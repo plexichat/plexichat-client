@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Settings - PlexiChat{% endblock %}
+{% block body_class %}settings-page{% endblock %}
+
+{% block content %}
+<div class="settings-container">
+    <aside class="settings-sidebar">
+        <div class="settings-header">
+            <a href="{{ url_for('app_page') }}" class="back-btn">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+                Back to App
+            </a>
+        </div>
+        <nav class="settings-nav">
+            <div class="nav-section">
+                <h4>User Settings</h4>
+                <a href="#account" class="active" data-section="account">My Account</a>
+                <a href="#profile" data-section="profile">Profile</a>
+                <a href="#security" data-section="security">Security</a>
+            </div>
+            <div class="nav-section">
+                <h4>App Settings</h4>
+                <a href="#appearance" data-section="appearance">Appearance</a>
+                <a href="#notifications" data-section="notifications">Notifications</a>
+            </div>
+            <div class="nav-divider"></div>
+            <a href="#" class="danger" id="logout-btn">Log Out</a>
+        </nav>
+    </aside>
+    
+    <main class="settings-main">
+        <!-- Account Section -->
+        <section id="account-section" class="settings-section active">
+            <h2>My Account</h2>
+            <div class="account-card">
+                <div class="account-banner"></div>
+                <div class="account-info">
+                    <div class="avatar-wrapper">
+                        <div class="avatar large" id="account-avatar"></div>
+                        <button class="btn btn-small" id="change-avatar-btn">Change Avatar</button>
+                    </div>
+                    <div class="account-details">
+                        <div class="detail-row">
+                            <label>Username</label>
+                            <span id="account-username">Loading...</span>
+                            <button class="btn btn-small" data-edit="username">Edit</button>
+                        </div>
+                        <div class="detail-row">
+                            <label>Email</label>
+                            <span id="account-email">Loading...</span>
+                            <button class="btn btn-small" data-edit="email">Edit</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="settings-card">
+                <h3>Password</h3>
+                <p>Change your password to keep your account secure.</p>
+                <button class="btn btn-secondary" id="change-password-btn">Change Password</button>
+            </div>
+        </section>
+        
+        <!-- Profile Section -->
+        <section id="profile-section" class="settings-section">
+            <h2>Profile</h2>
+            <div class="settings-card">
+                <h3>Custom Status</h3>
+                <form id="status-form">
+                    <div class="form-group">
+                        <label for="custom-status">Status Text</label>
+                        <input type="text" id="custom-status" maxlength="128" placeholder="What's on your mind?">
+                    </div>
+                    <div class="form-group">
+                        <label for="custom-emoji">Emoji</label>
+                        <input type="text" id="custom-emoji" maxlength="2" placeholder="💻">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save Status</button>
+                </form>
+            </div>
+        </section>
+        
+        <!-- Security Section -->
+        <section id="security-section" class="settings-section">
+            <h2>Security</h2>
+            <div class="settings-card">
+                <h3>Two-Factor Authentication</h3>
+                <p id="2fa-status">Loading 2FA status...</p>
+                <button class="btn btn-secondary" id="setup-2fa-btn">Setup 2FA</button>
+            </div>
+        </section>
+        
+        <!-- Appearance Section -->
+        <section id="appearance-section" class="settings-section">
+            <h2>Appearance</h2>
+            <div class="settings-card">
+                <h3>Theme</h3>
+                <div class="theme-options">
+                    <label class="theme-option">
+                        <input type="radio" name="theme" value="dark" checked>
+                        <span class="theme-preview dark"></span>
+                        <span>Dark</span>
+                    </label>
+                    <label class="theme-option">
+                        <input type="radio" name="theme" value="light">
+                        <span class="theme-preview light"></span>
+                        <span>Light</span>
+                    </label>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Notifications Section -->
+        <section id="notifications-section" class="settings-section">
+            <h2>Notifications</h2>
+            <div class="settings-card">
+                <h3>Desktop Notifications</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="desktop-notifications" checked>
+                    <span class="toggle-slider"></span>
+                    Enable desktop notifications
+                </label>
+            </div>
+        </section>
+    </main>
+</div>
+
+<!-- Edit Modal -->
+<div id="edit-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2 id="edit-modal-title">Edit</h2>
+            <button class="close-btn" data-close>&times;</button>
+        </div>
+        <form id="edit-form">
+            <div class="form-group">
+                <label id="edit-label">Value</label>
+                <input type="text" id="edit-input" required>
+            </div>
+            <div class="form-group" id="password-confirm-group">
+                <label for="current-password">Current Password</label>
+                <input type="password" id="current-password">
+            </div>
+            <div class="error-message" id="edit-error"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+{% endblock %}

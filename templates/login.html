@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Login - PlexiChat{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <div class="auth-card">
+        <div class="auth-header">
+            <h1>PlexiChat</h1>
+            <p>Welcome back! Sign in to continue.</p>
+        </div>
+        
+        <form id="login-form" class="auth-form">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" required autocomplete="username">
+            </div>
+            
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" required autocomplete="current-password">
+            </div>
+            
+            <div class="error-message" id="error-message"></div>
+            
+            <button type="submit" class="btn btn-primary btn-full">Sign In</button>
+        </form>
+        
+        <!-- 2FA Modal -->
+        <div id="twofa-modal" class="modal hidden">
+            <div class="modal-content">
+                <h2>Two-Factor Authentication</h2>
+                <p>Enter the code from your authenticator app or a backup code.</p>
+                <form id="twofa-form">
+                    <div class="form-group">
+                        <label for="twofa-code">Code</label>
+                        <input type="text" id="twofa-code" name="code" required maxlength="8" autocomplete="one-time-code">
+                    </div>
+                    <div class="error-message" id="twofa-error"></div>
+                    <button type="submit" class="btn btn-primary btn-full">Verify</button>
+                </form>
+            </div>
+        </div>
+        
+        <div class="auth-footer">
+            <p>Don't have an account? <a href="{{ url_for('register_page') }}">Sign up</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const loginForm = document.getElementById('login-form');
+    const twofaModal = document.getElementById('twofa-modal');
+    const twofaForm = document.getElementById('twofa-form');
+    const errorMessage = document.getElementById('error-message');
+    const twofaError = document.getElementById('twofa-error');
+    let challengeToken = null;
+
+    loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorMessage.textContent = '';
+        
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        
+        try {
+            const result = await PlexiAPI.login(username, password);
+            
+            if (result.error) {
+                errorMessage.textContent = result.error.message;
+            } else if (result.status === 'two_factor_required') {
+                challengeToken = result.challenge_token;
+                twofaModal.classList.remove('hidden');
+            } else if (result.token) {
+                window.location.href = '/app';
+            }
+        } catch (err) {
+            errorMessage.textContent = 'Connection error. Please try again.';
+        }
+    });
+
+    twofaForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        twofaError.textContent = '';
+        
+        const code = document.getElementById('twofa-code').value;
+        
+        try {
+            const result = await PlexiAPI.verify2FA(challengeToken, code);
+            
+            if (result.error) {
+                twofaError.textContent = result.error.message;
+            } else if (result.token) {
+                window.location.href = '/app';
+            }
+        } catch (err) {
+            twofaError.textContent = 'Verification failed. Please try again.';
+        }
+    });
+</script>
+{% endblock %}
