@@ -1,0 +1,219 @@
+# JavaScript Modules
+
+Frontend JavaScript for the PlexiChat web client.
+
+## Architecture
+
+The client uses a modular architecture with direct API calls to the FastAPI server.
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                      Browser                             │
+├─────────────────────────────────────────────────────────┤
+│  app.js (Entry Point)                                   │
+│    ├── state.js (Global State)                          │
+│    ├── api.js (REST Client) ──────► FastAPI Server      │
+│    ├── websocket.js (WS Client) ──► WebSocket Gateway   │
+│    ├── ui.js (UI Utilities)                             │
+│    └── Feature Modules                                  │
+│        ├── servers.js                                   │
+│        ├── channels.js                                  │
+│        ├── messages.js                                  │
+│        ├── members.js                                   │
+│        ├── friends.js                                   │
+│        └── settings.js                                  │
+└─────────────────────────────────────────────────────────┘
+```
+
+## Module Overview
+
+### Core Modules
+
+| Module | Purpose |
+|--------|---------|
+| `state.js` | Global application state (`AppState`) |
+| `api.js` | REST API client with caching |
+| `websocket.js` | WebSocket gateway for real-time events |
+| `ui.js` | Toast notifications, modals, themes |
+| `app.js` | Application initialization |
+
+### Feature Modules
+
+| Module | Purpose |
+|--------|---------|
+| `servers.js` | Server CRUD, invites, icons |
+| `channels.js` | Channel management, selection |
+| `messages.js` | Send, edit, delete, render messages |
+| `members.js` | Member list, kick, ban, roles |
+| `friends.js` | Friend requests, relationships |
+| `settings.js` | User settings page |
+
+## API Client (`api.js`)
+
+The `PlexiAPI` object handles all REST API communication.
+
+### Configuration
+
+```javascript
+// Direct API mode (default)
+window.PLEXICHAT_API_URL = 'http://localhost:8000/api/v1';
+window.PLEXICHAT_TOKEN = 'your-session-token';
+```
+
+### Caching
+
+GET requests are cached with configurable TTL:
+- `/users/@me` - 60 seconds
+- `/servers` - 30 seconds
+- Default - 15 seconds
+
+Cache is automatically invalidated on mutations.
+
+### Usage Examples
+
+```javascript
+// Get current user
+const user = await PlexiAPI.getMe();
+
+// Send a message
+await PlexiAPI.sendMessage(channelId, 'Hello!');
+
+// Get/set cloud settings
+const settings = await PlexiAPI.getSettings();
+await PlexiAPI.setSetting('theme', 'dark');
+```
+
+## WebSocket Client (`websocket.js`)
+
+The `WebSocketManager` handles real-time events.
+
+### Events Handled
+
+- `MESSAGE_CREATE` - New message
+- `MESSAGE_UPDATE` - Message edited
+- `MESSAGE_DELETE` - Message deleted
+- `PRESENCE_UPDATE` - User status change
+- `GUILD_*` - Server events
+- `CHANNEL_*` - Channel events
+- `RELATIONSHIP_*` - Friend events
+
+### Connection Flow
+
+1. Connect to gateway URL
+2. Receive `HELLO` with heartbeat interval
+3. Send `IDENTIFY` with token
+4. Receive `READY` event
+5. Start heartbeat loop
+
+## State Management (`state.js`)
+
+Global state is stored in `AppState`:
+
+```javascript
+const AppState = {
+    currentUser: null,      // Logged-in user
+    currentServer: null,    // Selected server
+    currentChannel: null,   // Selected channel
+    servers: [],            // User's servers
+    channels: {},           // Channels by server ID
+    messages: {},           // Messages by channel ID
+    members: {},            // Members by server ID
+    relationships: [],      // Friends/blocks
+    presences: {},          // User presences
+    replyingTo: null,       // Reply target
+    editingMessage: null,   // Edit target
+};
+```
+
+## UI Utilities (`ui.js`)
+
+### Toast Notifications
+
+```javascript
+showToast('Message sent!', 'success');
+showToast('Error occurred', 'error');
+showToast('Loading...', 'info');
+```
+
+### Modals
+
+```javascript
+openModal('create-server-modal');
+closeModal('create-server-modal');
+closeAllModals();
+```
+
+### Context Menu
+
+```javascript
+ContextMenu.show(x, y, [
+    { label: 'Edit', action: 'edit', handler: () => {} },
+    { separator: true },
+    { label: 'Delete', action: 'delete', danger: true, handler: () => {} }
+]);
+```
+
+### Theming
+
+```javascript
+// Apply theme (syncs to cloud)
+applyTheme('dark', true);
+applyAccentColor('#e94560', true);
+
+// Load from localStorage
+loadSavedTheme();
+
+// Load from cloud (after auth)
+await loadCloudSettings();
+```
+
+## Cloud Settings
+
+User preferences are synced to the server:
+
+| Setting | Description |
+|---------|-------------|
+| `theme` | `'dark'` or `'light'` |
+| `accent_color` | Hex color like `'#e94560'` |
+| `font_size` | Font size in pixels |
+| `compact_mode` | `'true'` or `'false'` |
+
+Settings are:
+1. Loaded from `localStorage` immediately (fast)
+2. Synced from cloud after authentication
+3. Saved to cloud on change (debounced)
+
+## IndexedDB Caching
+
+The client uses IndexedDB for offline caching:
+
+```javascript
+// Cache user data
+await cacheUser(user);
+
+// Get cached user
+const user = await getCachedUser('current');
+```
+
+## Error Handling
+
+API errors follow this format:
+
+```javascript
+{
+    error: {
+        code: 404,
+        message: 'Not found'
+    }
+}
+```
+
+Check for errors:
+
+```javascript
+const result = await PlexiAPI.getMe();
+if (result.error) {
+    showToast(result.error.message, 'error');
+    return;
+}
+```
