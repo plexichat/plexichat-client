@@ -99,7 +99,73 @@ function showMemberContextMenu(e, member) {
 }
 
 function showMemberProfile(member) {
-    showToast(`Viewing profile of ${member.nickname || member.username || 'Unknown'}`, 'info');
+    const userId = member.user_id || member.id;
+    
+    // Create profile modal if it doesn't exist
+    let modal = document.getElementById('user-profile-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'user-profile-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>User Profile</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="profile-content">
+                    <div class="profile-banner"></div>
+                    <div class="profile-info">
+                        <div class="profile-avatar" id="profile-avatar"></div>
+                        <div class="profile-details">
+                            <h3 id="profile-username">Loading...</h3>
+                            <p id="profile-status" class="profile-status"></p>
+                            <p id="profile-id" class="profile-id"></p>
+                        </div>
+                    </div>
+                    <div class="profile-actions" id="profile-actions"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+    }
+    
+    // Populate profile
+    const avatar = modal.querySelector('#profile-avatar');
+    avatar.style.background = getAvatarColor(userId);
+    if (member.avatar_url) {
+        avatar.style.backgroundImage = `url(${member.avatar_url})`;
+        avatar.style.backgroundSize = 'cover';
+    } else {
+        avatar.style.backgroundImage = 'none';
+    }
+    
+    modal.querySelector('#profile-username').textContent = member.nickname || member.username || 'Unknown User';
+    modal.querySelector('#profile-status').textContent = member.presence?.status || 'Offline';
+    modal.querySelector('#profile-id').textContent = `ID: ${userId}`;
+    
+    // Setup actions
+    const actionsEl = modal.querySelector('#profile-actions');
+    const isSelf = userId === AppState.currentUser?.id;
+    const isFriend = AppState.relationships.some(r => r.user_id === userId && r.status === 'friend');
+    
+    let actionsHtml = '';
+    if (!isSelf) {
+        actionsHtml += `<button class="btn btn-primary" onclick="openDM('${userId}')">Message</button>`;
+        if (!isFriend) {
+            actionsHtml += `<button class="btn btn-secondary" onclick="sendFriendRequest('${userId}')">Add Friend</button>`;
+        }
+        actionsHtml += `<button class="btn btn-secondary" onclick="navigator.clipboard.writeText('${userId}'); showToast('User ID copied', 'success')">Copy ID</button>`;
+    }
+    actionsEl.innerHTML = actionsHtml;
+    
+    modal.classList.remove('hidden');
 }
 
 async function kickMember(userId) {

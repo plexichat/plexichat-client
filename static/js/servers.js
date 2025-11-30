@@ -230,7 +230,16 @@ async function createServer(name, description) {
 }
 
 async function deleteServer(serverId) {
-    if (!confirm('Are you sure you want to delete this server? This action cannot be undone.')) return;
+    const server = AppState.servers.find(s => s.id === serverId);
+    if (!server) return;
+    
+    const serverName = prompt(`To delete "${server.name}", type the server name to confirm:`);
+    if (!serverName) return;
+    
+    if (serverName !== server.name) {
+        showToast('Server name does not match. Deletion cancelled.', 'error');
+        return;
+    }
     
     const result = await PlexiAPI.deleteServer(serverId);
     if (result.error) {
@@ -315,7 +324,72 @@ async function joinServer(inviteCode) {
 }
 
 function openServerSettings(server) {
-    showToast('Opening server settings for ' + server.name, 'info');
+    // Create server settings modal if it doesn't exist
+    let modal = document.getElementById('server-settings-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'server-settings-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h2>Server Settings</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="server-settings-content">
+                    <form id="server-settings-form">
+                        <div class="form-group">
+                            <label for="edit-server-name">Server Name</label>
+                            <input type="text" id="edit-server-name" required minlength="2" maxlength="100">
+                        </div>
+                        <div class="form-group">
+                            <label for="edit-server-description">Description</label>
+                            <textarea id="edit-server-description" maxlength="1000"></textarea>
+                        </div>
+                        <div class="error-message" id="server-settings-error"></div>
+                        <div class="modal-actions">
+                            <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                            <button type="submit" class="btn btn-primary">Save Changes</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        // Setup event handlers
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+        
+        modal.querySelector('#server-settings-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const serverId = modal.dataset.serverId;
+            const name = document.getElementById('edit-server-name').value.trim();
+            const description = document.getElementById('edit-server-description').value.trim();
+            const error = document.getElementById('server-settings-error');
+            
+            if (!name) {
+                error.textContent = 'Server name is required';
+                return;
+            }
+            
+            const result = await updateServer(serverId, { name, description: description || null });
+            if (result) {
+                modal.classList.add('hidden');
+            }
+        });
+    }
+    
+    // Populate form with current values
+    modal.dataset.serverId = server.id;
+    document.getElementById('edit-server-name').value = server.name;
+    document.getElementById('edit-server-description').value = server.description || '';
+    document.getElementById('server-settings-error').textContent = '';
+    
+    modal.classList.remove('hidden');
 }
 
 function handleServerCreate(data) {

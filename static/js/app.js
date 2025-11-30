@@ -231,9 +231,51 @@ function setupEventListeners() {
         openModal('add-friend-modal');
     });
     
-    document.getElementById('attach-btn')?.addEventListener('click', () => {
-        showToast('File attachments: Select a file to upload', 'info');
-    });
+    // File attachment button - create hidden file input
+    const attachBtn = document.getElementById('attach-btn');
+    if (attachBtn) {
+        let fileInput = document.getElementById('file-input');
+        if (!fileInput) {
+            fileInput = document.createElement('input');
+            fileInput.type = 'file';
+            fileInput.id = 'file-input';
+            fileInput.style.display = 'none';
+            fileInput.accept = 'image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip';
+            document.body.appendChild(fileInput);
+            
+            fileInput.addEventListener('change', async (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                
+                if (!AppState.currentChannel) {
+                    showToast('Select a channel first', 'error');
+                    return;
+                }
+                
+                if (file.size > 10 * 1024 * 1024) {
+                    showToast('File must be less than 10MB', 'error');
+                    return;
+                }
+                
+                showToast(`Uploading ${file.name}...`, 'info');
+                const result = await PlexiAPI.uploadAttachment(AppState.currentChannel.id, file);
+                if (result.error) {
+                    showToast('Failed to upload: ' + result.error.message, 'error');
+                } else {
+                    showToast('File uploaded!', 'success');
+                    // Send message with attachment
+                    if (result.url) {
+                        await sendMessage(`[Attachment: ${file.name}](${result.url})`);
+                    }
+                }
+                fileInput.value = '';
+            });
+        }
+        
+        attachBtn.addEventListener('click', () => {
+            fileInput.click();
+        });
+    }
     
     window.addEventListener('beforeunload', () => {
         WebSocketManager.disconnect();
