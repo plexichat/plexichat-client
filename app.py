@@ -837,6 +837,41 @@ def api_delete_emoji(server_id, emoji_id):
     return jsonify(api.delete_emoji(server_id, emoji_id))
 
 
+# ==================== User Settings Routes ====================
+
+@app.route("/api/users/@me/settings", methods=["GET"])
+@login_required
+def api_get_settings():
+    """Get all user settings."""
+    api = get_api()
+    return jsonify(api.get_settings())
+
+
+@app.route("/api/users/@me/settings/<key>", methods=["GET"])
+@login_required
+def api_get_setting(key):
+    """Get a specific setting."""
+    api = get_api()
+    return jsonify(api.get_setting(key))
+
+
+@app.route("/api/users/@me/settings/<key>", methods=["PUT"])
+@login_required
+def api_set_setting(key):
+    """Set a setting value."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.set_setting(key, data.get("value", "")))
+
+
+@app.route("/api/users/@me/settings/<key>", methods=["DELETE"])
+@login_required
+def api_delete_setting(key):
+    """Delete a setting."""
+    api = get_api()
+    return jsonify(api.delete_setting(key))
+
+
 # ==================== Status API Routes ====================
 
 @app.route("/api/health", methods=["GET"])
