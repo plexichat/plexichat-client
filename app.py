@@ -3,6 +3,11 @@ from flask import Flask, render_template, request, jsonify, session, redirect, u
 from flask_socketio import SocketIO, emit
 from functools import wraps
 import config
+
+# Define Client Version
+CLIENT_VERSION = "a.1.0-1"
+config.CLIENT_VERSION = CLIENT_VERSION
+
 from api_client import PlexiChatAPI
 from ws_client import PlexiChatGateway
 
@@ -15,8 +20,15 @@ active_gateways = {}
 
 
 def get_api() -> PlexiChatAPI:
-    """Get API client with current session token."""
-    api = PlexiChatAPI()
+    """Get API client with current session token and server address."""
+    # Get server address from session or use default
+    server_address = session.get("server_address")
+    if server_address:
+        base_url = f"{server_address}/api/v1"
+    else:
+        base_url = config.API_BASE_URL
+    
+    api = PlexiChatAPI(base_url=base_url)
     if "token" in session:
         api.set_token(session["token"])
     return api
@@ -423,6 +435,393 @@ def api_execute_webhook(webhook_id, token):
     api = get_api()
     wait = request.args.get("wait", "false").lower() == "true"
     return jsonify(api.execute_webhook(webhook_id, token, wait=wait, **data))
+
+
+# ==================== Config API Routes ====================
+
+@app.route("/api/config/server", methods=["POST"])
+def api_set_server_config():
+    """Set the server address."""
+    data = request.json
+    server_address = data.get("server_address", "").rstrip("/")
+    if server_address:
+        session["server_address"] = server_address
+        return jsonify({"success": True, "server_address": server_address})
+    return jsonify({"error": {"code": 400, "message": "Invalid server address"}}), 400
+
+
+@app.route("/api/config/server", methods=["GET"])
+def api_get_server_config():
+    """Get the current server address."""
+    server_address = session.get("server_address", config.API_BASE_URL.rsplit("/api", 1)[0])
+    return jsonify({"server_address": server_address})
+
+
+# ==================== 2FA Management Routes ====================
+
+@app.route("/api/auth/2fa/enable", methods=["POST"])
+@login_required
+def api_enable_2fa():
+    """Enable 2FA - returns QR code."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.enable_2fa(data.get("password", "")))
+
+
+@app.route("/api/auth/2fa/confirm", methods=["POST"])
+@login_required
+def api_confirm_2fa():
+    """Confirm 2FA setup."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.confirm_2fa(data.get("code", "")))
+
+
+@app.route("/api/auth/2fa/disable", methods=["POST"])
+@login_required
+def api_disable_2fa():
+    """Disable 2FA."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.disable_2fa(data.get("password", ""), data.get("code", "")))
+
+
+@app.route("/api/auth/2fa/status", methods=["GET"])
+@login_required
+def api_2fa_status():
+    """Get 2FA status."""
+    api = get_api()
+    return jsonify(api.get_2fa_status())
+
+
+# ==================== Session Management Routes ====================
+
+@app.route("/api/auth/sessions", methods=["GET"])
+@login_required
+def api_get_sessions():
+    """Get all active sessions."""
+    api = get_api()
+    return jsonify(api.get_sessions())
+
+
+@app.route("/api/auth/sessions/<session_id>", methods=["DELETE"])
+@login_required
+def api_revoke_session(session_id):
+    """Revoke a session."""
+    api = get_api()
+    return jsonify(api.revoke_session(session_id))
+
+
+# ==================== Media/Upload Routes ====================
+
+@app.route("/api/users/@me/avatar", methods=["POST"])
+@login_required
+def api_upload_avatar():
+    """Upload user avatar."""
+    if "file" not in request.files:
+        return jsonify({"error": {"code": 400, "message": "No file provided"}}), 400
+    
+    file = request.files["file"]
+    api = get_api()
+    return jsonify(api.upload_avatar(file_data=file.read()))
+
+
+@app.route("/api/servers/<server_id>/icon", methods=["POST"])
+@login_required
+def api_upload_server_icon(server_id):
+    """Upload server icon."""
+    if "file" not in request.files:
+        return jsonify({"error": {"code": 400, "message": "No file provided"}}), 400
+    
+    file = request.files["file"]
+    api = get_api()
+    return jsonify(api.upload_server_icon(server_id, file_data=file.read()))
+
+
+@app.route("/api/channels/<channel_id>/attachments", methods=["POST"])
+@login_required
+def api_upload_attachment(channel_id):
+    """Upload file attachment."""
+    if "file" not in request.files:
+        return jsonify({"error": {"code": 400, "message": "No file provided"}}), 400
+    
+    file = request.files["file"]
+    api = get_api()
+    return jsonify(api.upload_attachment(channel_id, file_data=file.read(), filename=file.filename))
+
+
+# ==================== Server Member Routes ====================
+
+@app.route("/api/servers/<server_id>/members", methods=["GET"])
+@login_required
+def api_get_server_members(server_id):
+    """Get server members."""
+    api = get_api()
+    limit = request.args.get("limit", 100, type=int)
+    after = request.args.get("after")
+    return jsonify(api.get_server_members(server_id, limit, after))
+
+
+@app.route("/api/servers/<server_id>/members/<user_id>", methods=["PATCH"])
+@login_required
+def api_update_member(server_id, user_id):
+    """Update server member."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.update_server_member(server_id, user_id, **data))
+
+
+@app.route("/api/servers/<server_id>/members/<user_id>", methods=["DELETE"])
+@login_required
+def api_kick_member(server_id, user_id):
+    """Kick member from server."""
+    api = get_api()
+    reason = request.json.get("reason") if request.json else None
+    return jsonify(api.kick_member(server_id, user_id, reason))
+
+
+@app.route("/api/servers/<server_id>/bans/<user_id>", methods=["PUT"])
+@login_required
+def api_ban_member(server_id, user_id):
+    """Ban member from server."""
+    data = request.json or {}
+    api = get_api()
+    return jsonify(api.ban_member(server_id, user_id, data.get("reason"), data.get("delete_message_days", 0)))
+
+
+@app.route("/api/servers/<server_id>/bans/<user_id>", methods=["DELETE"])
+@login_required
+def api_unban_member(server_id, user_id):
+    """Unban member from server."""
+    api = get_api()
+    return jsonify(api.unban_member(server_id, user_id))
+
+
+@app.route("/api/servers/<server_id>/bans", methods=["GET"])
+@login_required
+def api_get_bans(server_id):
+    """Get server bans."""
+    api = get_api()
+    return jsonify(api.get_bans(server_id))
+
+
+# ==================== Role Routes ====================
+
+@app.route("/api/servers/<server_id>/roles", methods=["GET"])
+@login_required
+def api_get_roles(server_id):
+    """Get server roles."""
+    api = get_api()
+    return jsonify(api.get_roles(server_id))
+
+
+@app.route("/api/servers/<server_id>/roles", methods=["POST"])
+@login_required
+def api_create_role(server_id):
+    """Create server role."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.create_role(server_id, **data))
+
+
+@app.route("/api/servers/<server_id>/roles/<role_id>", methods=["PATCH"])
+@login_required
+def api_update_role(server_id, role_id):
+    """Update server role."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.update_role(server_id, role_id, **data))
+
+
+@app.route("/api/servers/<server_id>/roles/<role_id>", methods=["DELETE"])
+@login_required
+def api_delete_role(server_id, role_id):
+    """Delete server role."""
+    api = get_api()
+    return jsonify(api.delete_role(server_id, role_id))
+
+
+# ==================== Invite Routes ====================
+
+@app.route("/api/channels/<channel_id>/invites", methods=["POST"])
+@login_required
+def api_create_invite(channel_id):
+    """Create channel invite."""
+    data = request.json or {}
+    api = get_api()
+    return jsonify(api.create_invite(
+        channel_id,
+        data.get("max_age", 86400),
+        data.get("max_uses", 0),
+        data.get("temporary", False)
+    ))
+
+
+@app.route("/api/invites/<invite_code>", methods=["GET"])
+def api_get_invite(invite_code):
+    """Get invite info."""
+    api = get_api()
+    return jsonify(api.get_invite(invite_code))
+
+
+@app.route("/api/invites/<invite_code>", methods=["POST"])
+@login_required
+def api_join_server(invite_code):
+    """Join server via invite."""
+    api = get_api()
+    return jsonify(api.join_server(invite_code))
+
+
+@app.route("/api/invites/<invite_code>", methods=["DELETE"])
+@login_required
+def api_delete_invite(invite_code):
+    """Delete invite."""
+    api = get_api()
+    return jsonify(api.delete_invite(invite_code))
+
+
+@app.route("/api/servers/<server_id>/invites", methods=["GET"])
+@login_required
+def api_get_server_invites(server_id):
+    """Get server invites."""
+    api = get_api()
+    return jsonify(api.get_server_invites(server_id))
+
+
+# ==================== Channel Management Routes ====================
+
+@app.route("/api/servers/<server_id>/channels", methods=["POST"])
+@login_required
+def api_create_channel(server_id):
+    """Create server channel."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.create_channel(server_id, **data))
+
+
+@app.route("/api/channels/<channel_id>/pins", methods=["GET"])
+@login_required
+def api_get_pins(channel_id):
+    """Get pinned messages."""
+    api = get_api()
+    return jsonify(api.get_pinned_messages(channel_id))
+
+
+@app.route("/api/channels/<channel_id>/pins/<message_id>", methods=["PUT"])
+@login_required
+def api_pin_message(channel_id, message_id):
+    """Pin a message."""
+    api = get_api()
+    return jsonify(api.pin_message(channel_id, message_id))
+
+
+@app.route("/api/channels/<channel_id>/pins/<message_id>", methods=["DELETE"])
+@login_required
+def api_unpin_message(channel_id, message_id):
+    """Unpin a message."""
+    api = get_api()
+    return jsonify(api.unpin_message(channel_id, message_id))
+
+
+@app.route("/api/channels/<channel_id>/typing", methods=["POST"])
+@login_required
+def api_typing(channel_id):
+    """Trigger typing indicator."""
+    api = get_api()
+    return jsonify(api.trigger_typing(channel_id))
+
+
+# ==================== DM Routes ====================
+
+@app.route("/api/users/@me/channels", methods=["GET"])
+@login_required
+def api_get_dm_channels():
+    """Get DM channels."""
+    api = get_api()
+    return jsonify(api.get_dm_channels())
+
+
+@app.route("/api/users/@me/channels", methods=["POST"])
+@login_required
+def api_create_dm():
+    """Create DM channel."""
+    data = request.json
+    api = get_api()
+    return jsonify(api.create_dm(data.get("recipient_id")))
+
+
+# ==================== Search Routes ====================
+
+@app.route("/api/channels/<channel_id>/messages/search", methods=["GET"])
+@login_required
+def api_search_channel_messages(channel_id):
+    """Search messages in channel."""
+    api = get_api()
+    return jsonify(api.search_messages(
+        channel_id=channel_id,
+        content=request.args.get("content"),
+        author_id=request.args.get("author_id"),
+        limit=request.args.get("limit", 25, type=int)
+    ))
+
+
+@app.route("/api/servers/<server_id>/messages/search", methods=["GET"])
+@login_required
+def api_search_server_messages(server_id):
+    """Search messages in server."""
+    api = get_api()
+    return jsonify(api.search_messages(
+        server_id=server_id,
+        content=request.args.get("content"),
+        author_id=request.args.get("author_id"),
+        limit=request.args.get("limit", 25, type=int)
+    ))
+
+
+# ==================== Audit Log Routes ====================
+
+@app.route("/api/servers/<server_id>/audit-logs", methods=["GET"])
+@login_required
+def api_get_audit_log(server_id):
+    """Get server audit log."""
+    api = get_api()
+    return jsonify(api.get_audit_log(
+        server_id,
+        user_id=request.args.get("user_id"),
+        action_type=request.args.get("action_type", type=int),
+        limit=request.args.get("limit", 50, type=int)
+    ))
+
+
+# ==================== Emoji Routes ====================
+
+@app.route("/api/servers/<server_id>/emojis", methods=["GET"])
+@login_required
+def api_get_emojis(server_id):
+    """Get server emojis."""
+    api = get_api()
+    return jsonify(api.get_server_emojis(server_id))
+
+
+@app.route("/api/servers/<server_id>/emojis", methods=["POST"])
+@login_required
+def api_create_emoji(server_id):
+    """Create custom emoji."""
+    if "file" not in request.files:
+        return jsonify({"error": {"code": 400, "message": "No file provided"}}), 400
+    
+    file = request.files["file"]
+    name = request.form.get("name", "emoji")
+    api = get_api()
+    return jsonify(api.create_emoji(server_id, name, file.read()))
+
+
+@app.route("/api/servers/<server_id>/emojis/<emoji_id>", methods=["DELETE"])
+@login_required
+def api_delete_emoji(server_id, emoji_id):
+    """Delete custom emoji."""
+    api = get_api()
+    return jsonify(api.delete_emoji(server_id, emoji_id))
 
 
 # ==================== Status API Routes ====================

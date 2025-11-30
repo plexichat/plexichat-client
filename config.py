@@ -9,7 +9,7 @@ API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000/api/v1")
 WS_GATEWAY_URL = os.getenv("WS_GATEWAY_URL", "ws://localhost:8000/gateway")
 
 # Client Configuration
-CLIENT_VERSION = "a.1.0-1"
+CLIENT_VERSION = None
 CLIENT_NAME = "PlexiChat Web Client"
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
 
