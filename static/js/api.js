@@ -457,5 +457,22 @@ const PlexiAPI = {
 
     async uploadAttachment(channelId, file) {
         return this.uploadFile(`/channels/${channelId}/attachments`, file);
+    },
+
+    // User Settings (Cloud-synced)
+    async getSettings() {
+        return this.request('GET', '/users/@me/settings');
+    },
+
+    async getSetting(key) {
+        return this.request('GET', `/users/@me/settings/${encodeURIComponent(key)}`);
+    },
+
+    async setSetting(key, value) {
+        return this.request('PUT', `/users/@me/settings/${encodeURIComponent(key)}`, { value });
+    },
+
+    async deleteSetting(key) {
+        return this.request('DELETE', `/users/@me/settings/${encodeURIComponent(key)}`);
     }
 };

@@ -58,6 +58,13 @@ A modern, feature-complete web client for the PlexiChat server.
 - File attachments
 - Image thumbnails
 
+### Cloud Settings
+- Theme sync across devices
+- Accent color sync
+- Font size preferences
+- Compact mode preference
+- Automatic cloud backup of UI settings
+
 ## Installation
 
 ```bash
@@ -208,6 +215,12 @@ This client supports all PlexiChat API endpoints:
 - `GET /invites/{code}` - Get invite info
 - `POST /invites/{code}` - Join server
 - `DELETE /invites/{code}` - Delete invite
+
+### User Settings
+- `GET /users/@me/settings` - Get all settings
+- `GET /users/@me/settings/{key}` - Get specific setting
+- `PUT /users/@me/settings/{key}` - Set a setting
+- `DELETE /users/@me/settings/{key}` - Delete a setting
 
 ### DMs
 - `GET /users/@me/channels` - List DM channels

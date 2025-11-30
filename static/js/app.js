@@ -20,6 +20,11 @@ async function init() {
         return;
     }
     
+    // Load cloud settings after user is authenticated
+    if (typeof loadCloudSettings === 'function') {
+        loadCloudSettings();
+    }
+    
     setupModalCloseHandlers();
     ContextMenu.init();
     EmojiPicker.init();

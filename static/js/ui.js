@@ -188,12 +188,19 @@ function renderAvatar(element, user) {
     }
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('plexichat-theme', theme);
+    
+    // Sync to cloud if requested (debounced in caller)
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('theme', theme).catch(err => {
+            console.warn('Failed to sync theme to cloud:', err);
+        });
+    }
 }
 
-function applyAccentColor(color) {
+function applyAccentColor(color, syncToCloud = false) {
     document.documentElement.style.setProperty('--accent', color);
     const r = parseInt(color.slice(1, 3), 16);
     const g = parseInt(color.slice(3, 5), 16);
@@ -201,11 +208,65 @@ function applyAccentColor(color) {
     const hover = `#${Math.min(255, r + 30).toString(16).padStart(2, '0')}${Math.min(255, g + 30).toString(16).padStart(2, '0')}${Math.min(255, b + 30).toString(16).padStart(2, '0')}`;
     document.documentElement.style.setProperty('--accent-hover', hover);
     localStorage.setItem('plexichat-accent', color);
+    
+    // Sync to cloud if requested
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('accent_color', color).catch(err => {
+            console.warn('Failed to sync accent color to cloud:', err);
+        });
+    }
 }
 
 function loadSavedTheme() {
+    // Load from localStorage first for instant display
     const theme = localStorage.getItem('plexichat-theme') || 'dark';
     const accent = localStorage.getItem('plexichat-accent') || '#e94560';
     applyTheme(theme);
     applyAccentColor(accent);
+}
+
+async function loadCloudSettings() {
+    // Load settings from cloud and apply if different from local
+    if (typeof PlexiAPI === 'undefined') return;
+    
+    try {
+        const result = await PlexiAPI.getSettings();
+        if (result.error) return;
+        
+        const settings = result.settings || {};
+        
+        // Apply cloud theme if different from local
+        if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
+            applyTheme(settings.theme);
+        }
+        
+        // Apply cloud accent color if different from local
+        if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
+            applyAccentColor(settings.accent_color);
+        }
+        
+        // Store any other settings for later use
+        if (settings.sidebar_collapsed) {
+            localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
+        }
+        
+        console.log('Cloud settings loaded:', Object.keys(settings).length, 'settings');
+    } catch (err) {
+        console.warn('Failed to load cloud settings:', err);
+    }
+}
+
+// Debounced setting sync to avoid too many API calls
+const _settingSyncTimers = {};
+function syncSettingToCloud(key, value, delay = 1000) {
+    if (_settingSyncTimers[key]) {
+        clearTimeout(_settingSyncTimers[key]);
+    }
+    _settingSyncTimers[key] = setTimeout(() => {
+        if (typeof PlexiAPI !== 'undefined') {
+            PlexiAPI.setSetting(key, value).catch(err => {
+                console.warn(`Failed to sync ${key} to cloud:`, err);
+            });
+        }
+    }, delay);
 }

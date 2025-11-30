@@ -400,13 +400,13 @@ function setupLogout() {
 function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
         input.addEventListener('change', (e) => {
-            applyTheme(e.target.value);
+            applyTheme(e.target.value, true);
         });
     });
     
     document.querySelectorAll('input[name="accent"]').forEach(input => {
         input.addEventListener('change', (e) => {
-            applyAccentColor(e.target.value);
+            applyAccentColor(e.target.value, true);
         });
     });
     
@@ -417,20 +417,28 @@ function setupTheme() {
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         localStorage.setItem('plexichat-font-size', size);
+        // Sync to cloud with debounce
+        syncSettingToCloud('font_size', size);
     });
     
     document.getElementById('compact-mode')?.addEventListener('change', (e) => {
         document.body.classList.toggle('compact-mode', e.target.checked);
         localStorage.setItem('plexichat-compact', e.target.checked);
+        // Sync to cloud
+        syncSettingToCloud('compact_mode', e.target.checked.toString());
     });
 }
 
-function applyTheme(theme) {
+function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('plexichat-theme', theme);
+    
+    if (syncToCloud) {
+        syncSettingToCloud('theme', theme);
+    }
 }
 
-function applyAccentColor(color) {
+function applyAccentColor(color, syncToCloud = false) {
     document.documentElement.style.setProperty('--accent', color);
     const r = parseInt(color.slice(1, 3), 16);
     const g = parseInt(color.slice(3, 5), 16);
@@ -438,6 +446,27 @@ function applyAccentColor(color) {
     const hover = `#${Math.min(255, r + 30).toString(16).padStart(2, '0')}${Math.min(255, g + 30).toString(16).padStart(2, '0')}${Math.min(255, b + 30).toString(16).padStart(2, '0')}`;
     document.documentElement.style.setProperty('--accent-hover', hover);
     localStorage.setItem('plexichat-accent', color);
+    
+    if (syncToCloud) {
+        syncSettingToCloud('accent_color', color);
+    }
+}
+
+// Debounced setting sync to avoid too many API calls
+const _settingSyncTimers = {};
+function syncSettingToCloud(key, value, delay = 1000) {
+    if (_settingSyncTimers[key]) {
+        clearTimeout(_settingSyncTimers[key]);
+    }
+    _settingSyncTimers[key] = setTimeout(() => {
+        PlexiAPI.setSetting(key, value).then(result => {
+            if (!result.error) {
+                console.log(`Setting '${key}' synced to cloud`);
+            }
+        }).catch(err => {
+            console.warn(`Failed to sync ${key} to cloud:`, err);
+        });
+    }, delay);
 }
 
 function setupAvatar() {
