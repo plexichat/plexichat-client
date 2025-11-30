@@ -173,15 +173,28 @@ User preferences are synced to the server:
 
 | Setting | Description |
 |---------|-------------|
-| `theme` | `'dark'` or `'light'` |
+| `theme` | `'dark'`, `'light'`, `'midnight'`, or `'forest'` |
 | `accent_color` | Hex color like `'#e94560'` |
-| `font_size` | Font size in pixels |
+| `font_size` | Font size in pixels (12-20) |
 | `compact_mode` | `'true'` or `'false'` |
 
 Settings are:
 1. Loaded from `localStorage` immediately (fast)
 2. Synced from cloud after authentication
 3. Saved to cloud on change (debounced)
+
+## Theme Support
+
+The client supports multiple themes via CSS custom properties:
+
+```css
+[data-theme="dark"] { /* Dark blue theme (default) */ }
+[data-theme="light"] { /* Light gray theme */ }
+[data-theme="midnight"] { /* Pure dark theme */ }
+[data-theme="forest"] { /* Dark green theme */ }
+```
+
+Accent colors are applied via `--accent` and `--accent-hover` CSS variables.
 
 ## IndexedDB Caching
 
