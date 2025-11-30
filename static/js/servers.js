@@ -24,7 +24,6 @@ function renderServerList() {
     const list = document.getElementById('server-list');
     if (!list) return;
     
-    const homeBtn = list.querySelector('.server-item.home');
     const divider = list.querySelector('.server-divider');
     
     list.querySelectorAll('.server-item:not(.home):not(.add-server)').forEach(el => el.remove());

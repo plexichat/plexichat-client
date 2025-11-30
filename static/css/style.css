@@ -1600,8 +1600,6 @@ a:hover { color: var(--accent-hover); }
     color: var(--warning);
 }
 
-}
-
 /* Theme Variations */
 [data-theme="light"] {
     --bg-primary: #f5f5f5;
@@ -1710,8 +1708,7 @@ body.compact-mode .server-item {
     font-size: var(--font-size-base);
 }
 
-/
-* User Profile Modal */
+/* User Profile Modal */
 .profile-content {
     text-align: center;
 }
