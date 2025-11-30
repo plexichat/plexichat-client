@@ -392,7 +392,10 @@ function setupLogout() {
         e.preventDefault();
         if (!confirm('Are you sure you want to log out?')) return;
         
+        // Logout from API server
         await PlexiAPI.logout();
+        // Clear Flask session
+        await fetch('/session/logout', { method: 'POST' });
         window.location.href = '/login';
     });
 }

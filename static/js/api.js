@@ -1,20 +1,22 @@
 /**
- * PlexiChat API Client - Frontend JavaScript with Caching
- * 
- * Supports both proxied (through Flask) and direct (to FastAPI) API calls.
- * Set window.PLEXICHAT_API_URL to use direct API calls.
+ * PlexiChat API Client - Direct API calls to FastAPI server
  */
 const PlexiAPI = {
-    // Use direct API URL if configured, otherwise proxy through Flask
-    baseUrl: window.PLEXICHAT_API_URL || '/api',
+    baseUrl: null,
+    token: null,
     
     // In-memory cache with TTL
     _cache: new Map(),
     _cacheTTL: {
-        '/users/@me': 60000,        // 1 minute for current user
-        '/servers': 30000,           // 30 seconds for server list
-        '/relationships/@me': 30000, // 30 seconds for relationships
-        'default': 15000             // 15 seconds default
+        '/users/@me': 60000,
+        '/servers': 30000,
+        '/relationships/@me': 30000,
+        'default': 15000
+    },
+
+    init(apiUrl, token) {
+        this.baseUrl = apiUrl.replace(/\/$/, '');
+        this.token = token;
     },
 
     _getCacheTTL(endpoint) {
@@ -31,10 +33,7 @@ const PlexiAPI = {
     },
 
     _setCache(key, data, ttl) {
-        this._cache.set(key, {
-            data,
-            expires: Date.now() + ttl
-        });
+        this._cache.set(key, { data, expires: Date.now() + ttl });
     },
 
     invalidateCache(pattern = null) {
@@ -50,41 +49,39 @@ const PlexiAPI = {
     },
 
     async request(method, endpoint, data = null, useCache = true) {
-        // Only cache GET requests
         const cacheKey = `${method}:${endpoint}`;
         if (method === 'GET' && useCache) {
             const cached = this._getCached(cacheKey);
-            if (cached) {
-                return cached;
-            }
+            if (cached) return cached;
         }
 
-        const headers = { 'Content-Type': 'application/json' };
-        
-        // Add auth token for direct API calls
-        if (window.PLEXICHAT_TOKEN && window.PLEXICHAT_API_URL) {
-            headers['Authorization'] = `Bearer ${window.PLEXICHAT_TOKEN}`;
-        }
-
-        const options = {
-            method,
-            headers,
-            credentials: window.PLEXICHAT_API_URL ? 'omit' : 'same-origin'
+        const headers = { 
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
         };
+        
+        if (this.token) {
+            headers['Authorization'] = `Bearer ${this.token}`;
+        }
+
+        const options = { method, headers };
         if (data) options.body = JSON.stringify(data);
         
         try {
             const response = await fetch(this.baseUrl + endpoint, options);
+            
+            if (response.status === 204) {
+                return { success: true };
+            }
+            
             const result = await response.json();
             
-            // Cache successful GET responses
             if (method === 'GET' && !result.error) {
                 this._setCache(cacheKey, result, this._getCacheTTL(endpoint));
             }
             
-            // Invalidate related caches on mutations
             if (method !== 'GET' && !result.error) {
-                this._invalidateRelatedCaches(endpoint, method);
+                this._invalidateRelatedCaches(endpoint);
             }
             
             return result;
@@ -93,20 +90,11 @@ const PlexiAPI = {
         }
     },
 
-    _invalidateRelatedCaches(endpoint, method) {
-        // Invalidate caches based on what was modified
-        if (endpoint.includes('/servers')) {
-            this.invalidateCache('/servers');
-        }
-        if (endpoint.includes('/channels')) {
-            this.invalidateCache('/channels');
-        }
-        if (endpoint.includes('/relationships')) {
-            this.invalidateCache('/relationships');
-        }
-        if (endpoint.includes('/users/@me')) {
-            this.invalidateCache('/users/@me');
-        }
+    _invalidateRelatedCaches(endpoint) {
+        if (endpoint.includes('/servers')) this.invalidateCache('/servers');
+        if (endpoint.includes('/channels')) this.invalidateCache('/channels');
+        if (endpoint.includes('/relationships')) this.invalidateCache('/relationships');
+        if (endpoint.includes('/users/@me')) this.invalidateCache('/users/@me');
     },
 
     // Auth
@@ -266,7 +254,7 @@ const PlexiAPI = {
         return this.request('DELETE', `/webhooks/${webhookId}`);
     },
 
-    // Status
+    // Health/Status
     async getHealth() {
         return this.request('GET', '/health');
     },
@@ -423,22 +411,20 @@ const PlexiAPI = {
         return this.request('DELETE', `/servers/${serverId}/emojis/${emojiId}`);
     },
 
-    // File uploads (using FormData)
+    // File uploads
     async uploadFile(endpoint, file) {
         const formData = new FormData();
         formData.append('file', file);
         
         const headers = {};
-        // Add auth token for direct API calls
-        if (window.PLEXICHAT_TOKEN && window.PLEXICHAT_API_URL) {
-            headers['Authorization'] = `Bearer ${window.PLEXICHAT_TOKEN}`;
+        if (this.token) {
+            headers['Authorization'] = `Bearer ${this.token}`;
         }
         
         try {
             const response = await fetch(this.baseUrl + endpoint, {
                 method: 'POST',
                 headers,
-                credentials: window.PLEXICHAT_API_URL ? 'omit' : 'same-origin',
                 body: formData
             });
             return await response.json();
@@ -459,7 +445,7 @@ const PlexiAPI = {
         return this.uploadFile(`/channels/${channelId}/attachments`, file);
     },
 
-    // User Settings (Cloud-synced)
+    // User Settings
     async getSettings() {
         return this.request('GET', '/users/@me/settings');
     },

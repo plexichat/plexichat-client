@@ -348,6 +348,15 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+    // Configuration from server
+    window.PLEXICHAT_API_URL = "{{ api_url }}";
+    window.PLEXICHAT_TOKEN = "{{ token }}";
+</script>
 <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+<script>
+    // Initialize API client
+    PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
+</script>
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}

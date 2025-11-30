@@ -6,7 +6,7 @@ import sys
 # Add client directory to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app import app, socketio
+from app import app
 import config
 
 if __name__ == "__main__":
@@ -15,16 +15,13 @@ if __name__ == "__main__":
 ║                   PlexiChat Web Client                       ║
 ║                      Version {config.CLIENT_VERSION}                         ║
 ╠══════════════════════════════════════════════════════════════╣
-║  Server: http://{config.HOST}:{config.PORT}                            ║
-║  API:    {config.API_BASE_URL}                  ║
+║  Client: http://{config.HOST}:{config.PORT}                            ║
+║  Configure server address in the login page                  ║
 ╚══════════════════════════════════════════════════════════════╝
     """)
     
-    socketio.run(
-        app,
+    app.run(
         host=config.HOST,
         port=config.PORT,
-        debug=config.DEBUG,
-        use_reloader=False,
-        allow_unsafe_werkzeug=True
+        debug=config.DEBUG
     )

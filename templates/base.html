@@ -10,27 +10,6 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {% block content %}{% endblock %}
-    <script>
-        // Configuration passed from server
-        window.PLEXICHAT_CONFIG = {
-            apiUrl: '{{ api_url | default("/api", true) }}',
-            wsUrl: '{{ ws_url | default("", true) }}',
-            token: '{{ token | default("", true) }}',
-            directApi: {{ direct_api | default("false", true) | lower }}
-        };
-        // Set API URL for direct calls if configured
-        if (window.PLEXICHAT_CONFIG.directApi && window.PLEXICHAT_CONFIG.apiUrl) {
-            window.PLEXICHAT_API_URL = window.PLEXICHAT_CONFIG.apiUrl;
-        }
-        if (window.PLEXICHAT_CONFIG.wsUrl) {
-            window.PLEXICHAT_WS_URL = window.PLEXICHAT_CONFIG.wsUrl;
-        }
-        if (window.PLEXICHAT_CONFIG.token) {
-            window.PLEXICHAT_TOKEN = window.PLEXICHAT_CONFIG.token;
-        }
-    </script>
-    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
     {% block scripts %}{% endblock %}
 </body>
 </html>

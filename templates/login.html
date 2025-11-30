@@ -65,7 +65,9 @@
     const errorMessage = document.getElementById('error-message');
     const twofaError = document.getElementById('twofa-error');
     const serverAddressInput = document.getElementById('server-address');
+    
     let challengeToken = null;
+    let currentServerAddress = null;
 
     // Load saved server address
     const savedServerAddress = localStorage.getItem('plexichat_server_address');
@@ -73,41 +75,53 @@
         serverAddressInput.value = savedServerAddress;
     }
 
+    async function apiRequest(serverAddress, endpoint, data) {
+        const url = `${serverAddress.replace(/\/$/, '')}/api/v1${endpoint}`;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify(data)
+            });
+            return await response.json();
+        } catch (error) {
+            return { error: { code: 0, message: `Connection failed: ${error.message}` } };
+        }
+    }
+
     loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         errorMessage.textContent = '';
         
-        const serverAddress = serverAddressInput.value.trim();
+        currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         const username = document.getElementById('username').value;
         const password = document.getElementById('password').value;
         
         // Save server address
-        localStorage.setItem('plexichat_server_address', serverAddress);
+        localStorage.setItem('plexichat_server_address', currentServerAddress);
         
-        // Update server address in session
-        try {
-            await fetch('/api/config/server', {
+        const result = await apiRequest(currentServerAddress, '/auth/login', { username, password });
+        
+        if (result.error) {
+            errorMessage.textContent = result.error.message;
+        } else if (result.status === 'two_factor_required') {
+            challengeToken = result.challenge_token;
+            twofaModal.classList.remove('hidden');
+        } else if (result.token) {
+            // Store session in Flask
+            await fetch('/session/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ server_address: serverAddress })
+                body: JSON.stringify({
+                    token: result.token,
+                    user: result.user,
+                    server_address: currentServerAddress
+                })
             });
-        } catch (err) {
-            // Continue even if this fails
-        }
-        
-        try {
-            const result = await PlexiAPI.login(username, password);
-            
-            if (result.error) {
-                errorMessage.textContent = result.error.message;
-            } else if (result.status === 'two_factor_required') {
-                challengeToken = result.challenge_token;
-                twofaModal.classList.remove('hidden');
-            } else if (result.token) {
-                window.location.href = '/app';
-            }
-        } catch (err) {
-            errorMessage.textContent = 'Connection error. Please try again.';
+            window.location.href = '/app';
         }
     });
 
@@ -117,16 +131,25 @@
         
         const code = document.getElementById('twofa-code').value;
         
-        try {
-            const result = await PlexiAPI.verify2FA(challengeToken, code);
-            
-            if (result.error) {
-                twofaError.textContent = result.error.message;
-            } else if (result.token) {
-                window.location.href = '/app';
-            }
-        } catch (err) {
-            twofaError.textContent = 'Verification failed. Please try again.';
+        const result = await apiRequest(currentServerAddress, '/auth/2fa', {
+            challenge_token: challengeToken,
+            code: code
+        });
+        
+        if (result.error) {
+            twofaError.textContent = result.error.message;
+        } else if (result.token) {
+            // Store session in Flask
+            await fetch('/session/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    token: result.token,
+                    user: result.user,
+                    server_address: currentServerAddress
+                })
+            });
+            window.location.href = '/app';
         }
     });
 </script>

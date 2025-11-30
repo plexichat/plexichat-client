@@ -12,6 +12,14 @@
         
         <form id="register-form" class="auth-form">
             <div class="form-group">
+                <label for="server-address">Server Address</label>
+                <input type="text" id="server-address" name="server_address" 
+                       value="http://localhost:8000" 
+                       placeholder="http://localhost:8000">
+                <small class="hint">API server URL</small>
+            </div>
+            
+            <div class="form-group">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" required minlength="3" maxlength="32" autocomplete="username">
                 <span class="hint">3-32 characters</span>
@@ -49,11 +57,36 @@
 <script>
     const registerForm = document.getElementById('register-form');
     const errorMessage = document.getElementById('error-message');
+    const serverAddressInput = document.getElementById('server-address');
+
+    // Load saved server address
+    const savedServerAddress = localStorage.getItem('plexichat_server_address');
+    if (savedServerAddress) {
+        serverAddressInput.value = savedServerAddress;
+    }
+
+    async function apiRequest(serverAddress, endpoint, data) {
+        const url = `${serverAddress.replace(/\/$/, '')}/api/v1${endpoint}`;
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify(data)
+            });
+            return await response.json();
+        } catch (error) {
+            return { error: { code: 0, message: `Connection failed: ${error.message}` } };
+        }
+    }
 
     registerForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         errorMessage.textContent = '';
         
+        const serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         const username = document.getElementById('username').value;
         const email = document.getElementById('email').value;
         const password = document.getElementById('password').value;
@@ -64,16 +97,25 @@
             return;
         }
         
-        try {
-            const result = await PlexiAPI.register(username, email, password);
-            
-            if (result.error) {
-                errorMessage.textContent = result.error.message;
-            } else if (result.token) {
-                window.location.href = '/app';
-            }
-        } catch (err) {
-            errorMessage.textContent = 'Registration failed. Please try again.';
+        // Save server address
+        localStorage.setItem('plexichat_server_address', serverAddress);
+        
+        const result = await apiRequest(serverAddress, '/auth/register', { username, email, password });
+        
+        if (result.error) {
+            errorMessage.textContent = result.error.message;
+        } else if (result.token) {
+            // Store session in Flask
+            await fetch('/session/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    token: result.token,
+                    user: result.user,
+                    server_address: serverAddress
+                })
+            });
+            window.location.href = '/app';
         }
     });
 </script>
