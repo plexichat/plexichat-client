@@ -130,10 +130,16 @@ async function doEnable2FA(password) {
     document.getElementById('2fa-setup-container').classList.remove('hidden');
     
     const qrImg = document.getElementById('2fa-qr-code');
-    if (result.qr_code) {
-        qrImg.src = `data:image/png;base64,${result.qr_code}`;
-    } else if (result.provisioning_uri) {
-        qrImg.src = `data:image/png;base64,${result.qr_code}`;
+    // Generate QR code from URI using a QR code library or show the URI
+    if (result.qr_uri) {
+        // For now, show the URI - in production, use a QR code generator
+        const qrContainer = qrImg.parentElement;
+        if (qrContainer) {
+            qrContainer.innerHTML = `<div class="qr-uri-display">
+                <p>Scan this QR code or enter the secret manually:</p>
+                <code>${result.qr_uri}</code>
+            </div>`;
+        }
     }
     
     if (result.secret) {
@@ -655,7 +661,8 @@ function getAvatarColor(id) {
 
 function formatDate(timestamp) {
     if (!timestamp) return 'Unknown';
-    const date = new Date(typeof timestamp === 'number' ? timestamp * 1000 : timestamp);
+    // Timestamps from API are in milliseconds
+    const date = new Date(timestamp);
     return date.toLocaleString();
 }
 

@@ -40,18 +40,21 @@ async function init() {
 }
 
 async function loadCurrentUser() {
-    // Try to load from IndexedDB cache first for instant display
-    const cachedUser = await getCachedUser('current');
-    if (cachedUser) {
-        AppState.currentUser = cachedUser;
-        updateUserPanel();
-    }
-    
-    // Then fetch fresh data from server
+    // Always verify with server first - don't trust cached data for auth
     const result = await PlexiAPI.getMe();
+    
     if (result.error) {
-        // If we had cached data, keep using it
-        if (cachedUser) return cachedUser;
+        // Auth failed - clear any cached data and redirect to login
+        console.warn('Auth check failed:', result.error.message);
+        try {
+            await clearCachedUser('current');
+        } catch (e) {}
+        
+        // Clear Flask session too
+        try {
+            await fetch('/session/logout', { method: 'POST' });
+        } catch (e) {}
+        
         return null;
     }
     
@@ -59,12 +62,14 @@ async function loadCurrentUser() {
     updateUserPanel();
     
     // Update cache
-    await cacheUser({ ...result, id: 'current' });
+    try {
+        await cacheUser({ ...result, id: 'current' });
+    } catch (e) {}
     
     return result;
 }
 
-function updateUserPanel() {
+async function updateUserPanel() {
     if (!AppState.currentUser) return;
     
     const avatar = document.getElementById('user-avatar');
@@ -73,7 +78,22 @@ function updateUserPanel() {
     
     if (avatar) renderAvatar(avatar, AppState.currentUser);
     if (username) username.textContent = AppState.currentUser.username;
-    if (status) status.textContent = 'Online';
+    
+    // Fetch and display actual presence
+    if (status) {
+        try {
+            const presence = await PlexiAPI.getPresence(AppState.currentUser.id);
+            if (presence && !presence.error) {
+                const statusText = presence.status === 'dnd' ? 'Do Not Disturb' : 
+                                   presence.status.charAt(0).toUpperCase() + presence.status.slice(1);
+                status.textContent = presence.custom_status || statusText;
+            } else {
+                status.textContent = 'Online';
+            }
+        } catch (e) {
+            status.textContent = 'Online';
+        }
+    }
 }
 
 function setupEventListeners() {
@@ -236,7 +256,7 @@ function setupEventListeners() {
         openModal('add-friend-modal');
     });
     
-    // File attachment button - create hidden file input
+    // File attachment button
     const attachBtn = document.getElementById('attach-btn');
     if (attachBtn) {
         let fileInput = document.getElementById('file-input');
@@ -268,7 +288,6 @@ function setupEventListeners() {
                     showToast('Failed to upload: ' + result.error.message, 'error');
                 } else {
                     showToast('File uploaded!', 'success');
-                    // Send message with attachment
                     if (result.url) {
                         await sendMessage(`[Attachment: ${file.name}](${result.url})`);
                     }

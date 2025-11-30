@@ -142,6 +142,17 @@ async function getCachedUser(userId) {
     });
 }
 
+async function clearCachedUser(userId) {
+    if (!AppState.db) return;
+    return new Promise((resolve) => {
+        const tx = AppState.db.transaction('users', 'readwrite');
+        const store = tx.objectStore('users');
+        const request = store.delete(userId);
+        request.onsuccess = () => resolve(true);
+        request.onerror = () => resolve(false);
+    });
+}
+
 async function clearCache() {
     if (!AppState.db) return;
     const stores = ['messages', 'servers', 'channels', 'users'];

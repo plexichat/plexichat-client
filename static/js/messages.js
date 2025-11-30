@@ -161,6 +161,11 @@ async function sendMessage(content, replyToId = null) {
         return;
     }
     
+    // Add message to UI immediately (the server returns the created message)
+    if (result && result.id) {
+        handleNewMessage(result);
+    }
+    
     clearReplyTo();
 }
 
@@ -171,6 +176,11 @@ async function editMessage(messageId, content) {
     if (result.error) {
         showToast('Failed to edit message: ' + result.error.message, 'error');
         return;
+    }
+    
+    // Update message in UI
+    if (result && result.id) {
+        handleMessageUpdate(result);
     }
     
     AppState.editingMessage = null;
@@ -186,6 +196,9 @@ async function deleteMessage(messageId) {
         showToast('Failed to delete message: ' + result.error.message, 'error');
         return;
     }
+    
+    // Remove message from UI
+    handleMessageDelete({ id: messageId, channel_id: AppState.currentChannel.id });
     
     showToast('Message deleted', 'success');
 }
