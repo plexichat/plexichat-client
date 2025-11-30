@@ -12,6 +12,14 @@
         
         <form id="login-form" class="auth-form">
             <div class="form-group">
+                <label for="server-address">Server Address</label>
+                <input type="text" id="server-address" name="server_address" 
+                       value="http://localhost:8000" 
+                       placeholder="http://localhost:8000">
+                <small class="hint">API server URL (e.g., http://localhost:8000)</small>
+            </div>
+            
+            <div class="form-group">
                 <label for="username">Username</label>
                 <input type="text" id="username" name="username" required autocomplete="username">
             </div>
@@ -56,14 +64,36 @@
     const twofaForm = document.getElementById('twofa-form');
     const errorMessage = document.getElementById('error-message');
     const twofaError = document.getElementById('twofa-error');
+    const serverAddressInput = document.getElementById('server-address');
     let challengeToken = null;
+
+    // Load saved server address
+    const savedServerAddress = localStorage.getItem('plexichat_server_address');
+    if (savedServerAddress) {
+        serverAddressInput.value = savedServerAddress;
+    }
 
     loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         errorMessage.textContent = '';
         
+        const serverAddress = serverAddressInput.value.trim();
         const username = document.getElementById('username').value;
         const password = document.getElementById('password').value;
+        
+        // Save server address
+        localStorage.setItem('plexichat_server_address', serverAddress);
+        
+        // Update server address in session
+        try {
+            await fetch('/api/config/server', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ server_address: serverAddress })
+            });
+        } catch (err) {
+            // Continue even if this fails
+        }
         
         try {
             const result = await PlexiAPI.login(username, password);

@@ -188,5 +188,178 @@ const PlexiAPI = {
 
     async getStatus() {
         return this.request('GET', '/status');
+    },
+
+    // 2FA Management
+    async enable2FA(password) {
+        return this.request('POST', '/auth/2fa/enable', { password });
+    },
+
+    async confirm2FA(code) {
+        return this.request('POST', '/auth/2fa/confirm', { code });
+    },
+
+    async disable2FA(password, code) {
+        return this.request('POST', '/auth/2fa/disable', { password, code });
+    },
+
+    async get2FAStatus() {
+        return this.request('GET', '/auth/2fa/status');
+    },
+
+    // Sessions
+    async getSessions() {
+        return this.request('GET', '/auth/sessions');
+    },
+
+    async revokeSession(sessionId) {
+        return this.request('DELETE', `/auth/sessions/${sessionId}`);
+    },
+
+    // Server Members
+    async getServerMembers(serverId, limit = 100, after = null) {
+        let url = `/servers/${serverId}/members?limit=${limit}`;
+        if (after) url += `&after=${after}`;
+        return this.request('GET', url);
+    },
+
+    async updateMember(serverId, userId, data) {
+        return this.request('PATCH', `/servers/${serverId}/members/${userId}`, data);
+    },
+
+    async kickMember(serverId, userId, reason = null) {
+        return this.request('DELETE', `/servers/${serverId}/members/${userId}`, { reason });
+    },
+
+    async banMember(serverId, userId, reason = null, deleteMessageDays = 0) {
+        return this.request('PUT', `/servers/${serverId}/bans/${userId}`, {
+            reason, delete_message_days: deleteMessageDays
+        });
+    },
+
+    async unbanMember(serverId, userId) {
+        return this.request('DELETE', `/servers/${serverId}/bans/${userId}`);
+    },
+
+    async getBans(serverId) {
+        return this.request('GET', `/servers/${serverId}/bans`);
+    },
+
+    // Roles
+    async getRoles(serverId) {
+        return this.request('GET', `/servers/${serverId}/roles`);
+    },
+
+    async createRole(serverId, data) {
+        return this.request('POST', `/servers/${serverId}/roles`, data);
+    },
+
+    async updateRole(serverId, roleId, data) {
+        return this.request('PATCH', `/servers/${serverId}/roles/${roleId}`, data);
+    },
+
+    async deleteRole(serverId, roleId) {
+        return this.request('DELETE', `/servers/${serverId}/roles/${roleId}`);
+    },
+
+    // Invites
+    async createInvite(channelId, maxAge = 86400, maxUses = 0, temporary = false) {
+        return this.request('POST', `/channels/${channelId}/invites`, {
+            max_age: maxAge, max_uses: maxUses, temporary
+        });
+    },
+
+    async getInvite(inviteCode) {
+        return this.request('GET', `/invites/${inviteCode}`);
+    },
+
+    async joinServer(inviteCode) {
+        return this.request('POST', `/invites/${inviteCode}`);
+    },
+
+    async deleteInvite(inviteCode) {
+        return this.request('DELETE', `/invites/${inviteCode}`);
+    },
+
+    async getServerInvites(serverId) {
+        return this.request('GET', `/servers/${serverId}/invites`);
+    },
+
+    // Channel Management
+    async createChannel(serverId, data) {
+        return this.request('POST', `/servers/${serverId}/channels`, data);
+    },
+
+    async getPinnedMessages(channelId) {
+        return this.request('GET', `/channels/${channelId}/pins`);
+    },
+
+    async pinMessage(channelId, messageId) {
+        return this.request('PUT', `/channels/${channelId}/pins/${messageId}`);
+    },
+
+    async unpinMessage(channelId, messageId) {
+        return this.request('DELETE', `/channels/${channelId}/pins/${messageId}`);
+    },
+
+    async triggerTyping(channelId) {
+        return this.request('POST', `/channels/${channelId}/typing`);
+    },
+
+    // DMs
+    async getDMChannels() {
+        return this.request('GET', '/users/@me/channels');
+    },
+
+    async createDM(userId) {
+        return this.request('POST', '/users/@me/channels', { recipient_id: userId });
+    },
+
+    // Search
+    async searchMessages(channelId, query, limit = 25) {
+        return this.request('GET', `/channels/${channelId}/messages/search?content=${encodeURIComponent(query)}&limit=${limit}`);
+    },
+
+    // Audit Log
+    async getAuditLog(serverId, limit = 50) {
+        return this.request('GET', `/servers/${serverId}/audit-logs?limit=${limit}`);
+    },
+
+    // Emojis
+    async getServerEmojis(serverId) {
+        return this.request('GET', `/servers/${serverId}/emojis`);
+    },
+
+    async deleteEmoji(serverId, emojiId) {
+        return this.request('DELETE', `/servers/${serverId}/emojis/${emojiId}`);
+    },
+
+    // File uploads (using FormData)
+    async uploadFile(endpoint, file) {
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        try {
+            const response = await fetch(this.baseUrl + endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                body: formData
+            });
+            return await response.json();
+        } catch (error) {
+            return { error: { code: 0, message: error.message } };
+        }
+    },
+
+    async uploadAvatar(file) {
+        return this.uploadFile('/users/@me/avatar', file);
+    },
+
+    async uploadServerIcon(serverId, file) {
+        return this.uploadFile(`/servers/${serverId}/icon`, file);
+    },
+
+    async uploadAttachment(channelId, file) {
+        return this.uploadFile(`/channels/${channelId}/attachments`, file);
     }
 };
