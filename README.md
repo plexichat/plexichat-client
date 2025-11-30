@@ -15,13 +15,15 @@ Browser <---> Flask (Frontend/Sessions) <---> PlexiChat API Server
 
 ## Features
 
-- User registration, login, and 2FA
+- User registration, login, and 2FA with QR code support
 - Server and channel management
 - Real-time messaging via WebSocket
-- Friend requests and relationships
-- File attachments and media
-- Cloud-synced settings
-- Customizable themes
+- Friend requests and relationships with proper user display
+- File attachments and media uploads (avatars, attachments)
+- Cloud-synced settings (theme, accent color, font size, compact mode)
+- Customizable themes (Dark, Light, Midnight, Forest)
+- Mobile-responsive layout with hamburger menu
+- Voice channel support (WebRTC signaling ready)
 
 ## Installation
 
@@ -65,14 +67,31 @@ plexichat-client/
 │   ├── app.html
 │   └── settings.html
 └── static/
-    ├── css/style.css
+    ├── css/style.css   # Styles with theme support
     └── js/
         ├── api.js      # Direct API client
         ├── websocket.js # WebSocket handler
-        ├── state.js    # App state & cache
+        ├── state.js    # App state & IndexedDB cache
         ├── app.js      # Main app logic
+        ├── servers.js  # Server/channel management
+        ├── messages.js # Message handling
+        ├── friends.js  # Friend/relationship management
+        ├── members.js  # Server member management
+        ├── channels.js # Channel operations
+        ├── ui.js       # UI utilities (toast, modals, themes)
         └── settings.js # Settings page
 ```
+
+## Themes
+
+The client supports multiple themes that can be changed in Settings > Appearance:
+
+- **Dark** (default) - Dark blue theme
+- **Light** - Light gray theme
+- **Midnight** - Pure dark theme
+- **Forest** - Dark green theme
+
+Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
