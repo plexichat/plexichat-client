@@ -76,7 +76,20 @@ def register_page():
 @login_required
 def app_page():
     """Main application page."""
-    return render_template("app.html")
+    # Get server address for direct API calls
+    server_address = session.get("server_address")
+    if server_address:
+        api_url = f"{server_address}/api/v1"
+        ws_url = server_address.replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
+    else:
+        api_url = config.API_BASE_URL
+        ws_url = config.WS_GATEWAY_URL if hasattr(config, 'WS_GATEWAY_URL') else None
+    
+    return render_template("app.html", 
+                          api_url=api_url,
+                          ws_url=ws_url or "",
+                          token=session.get("token", ""),
+                          direct_api="true")
 
 
 @app.route("/settings")

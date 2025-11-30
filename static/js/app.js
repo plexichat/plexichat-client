@@ -35,13 +35,27 @@ async function init() {
 }
 
 async function loadCurrentUser() {
+    // Try to load from IndexedDB cache first for instant display
+    const cachedUser = await getCachedUser('current');
+    if (cachedUser) {
+        AppState.currentUser = cachedUser;
+        updateUserPanel();
+    }
+    
+    // Then fetch fresh data from server
     const result = await PlexiAPI.getMe();
     if (result.error) {
+        // If we had cached data, keep using it
+        if (cachedUser) return cachedUser;
         return null;
     }
     
     AppState.currentUser = result;
     updateUserPanel();
+    
+    // Update cache
+    await cacheUser({ ...result, id: 'current' });
+    
     return result;
 }
 

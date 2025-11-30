@@ -14,7 +14,7 @@ class PlexiChatAPI:
         self.token: Optional[str] = None
         self.session = requests.Session()
         self.session.headers.update({"Content-Type": "application/json"})
-        self.timeout = 30
+        self.timeout = 10  # Reduced timeout for faster failure detection
     
     def _url(self, endpoint: str) -> str:
         return urljoin(self.base_url + "/", endpoint.lstrip("/"))

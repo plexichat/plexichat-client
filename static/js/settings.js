@@ -109,7 +109,11 @@ async function load2FAStatus() {
 }
 
 async function startEnable2FA() {
-    const password = prompt('Enter your password to enable 2FA:');
+    // Show password input modal instead of browser prompt
+    showEditModal('2fa-password');
+}
+
+async function doEnable2FA(password) {
     if (!password) return;
     
     const result = await PlexiAPI.enable2FA(password);
@@ -253,10 +257,11 @@ async function loadSessions() {
     
     container.innerHTML = sessions.map(session => {
         const isCurrent = session.current === true;
+        const deviceName = parseUserAgent(session.user_agent) || session.device || 'Unknown Device';
         return `
             <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${session.id}">
                 <div class="session-info">
-                    <div class="session-device">${escapeHtml(session.device || session.user_agent || 'Unknown Device')}${isCurrent ? ' (Current)' : ''}</div>
+                    <div class="session-device">${escapeHtml(deviceName)}${isCurrent ? ' (Current)' : ''}</div>
                     <div class="session-details">
                         <span>IP: ${escapeHtml(session.ip_address || session.ip || 'Unknown')}</span>
                         <span>Last active: ${formatDate(session.last_activity || session.last_used)}</span>
@@ -331,7 +336,10 @@ async function checkConnection() {
         statusText.textContent = 'Disconnected - ' + (result.error.message || 'Connection failed');
     } else {
         indicator.className = 'status-indicator online';
-        statusText.textContent = `Connected - Server v${result.version || 'unknown'}`;
+        // Get version info separately for proper display
+        const versionResult = await PlexiAPI.getVersion();
+        const versionStr = versionResult.version?.string || versionResult.version || 'unknown';
+        statusText.textContent = `Connected - Server version: ${versionStr}`;
     }
 }
 
@@ -498,6 +506,13 @@ function showEditModal(field) {
             input.value = '';
             passwordGroup?.classList.remove('hidden');
             break;
+        case '2fa-password':
+            title.textContent = 'Enable Two-Factor Authentication';
+            label.textContent = 'Enter your password to continue';
+            input.type = 'password';
+            input.value = '';
+            passwordGroup?.classList.add('hidden');
+            break;
     }
     
     modal.classList.remove('hidden');
@@ -522,6 +537,14 @@ async function handleEditSubmit(e) {
     }
     
     const data = {};
+    
+    if (field === '2fa-password') {
+        // Handle 2FA password submission
+        document.getElementById('edit-modal')?.classList.add('hidden');
+        error.textContent = '';
+        doEnable2FA(value);
+        return;
+    }
     
     if (field === 'password') {
         const currentPassword = document.getElementById('current-password')?.value;
@@ -602,6 +625,28 @@ function formatDate(timestamp) {
     if (!timestamp) return 'Unknown';
     const date = new Date(typeof timestamp === 'number' ? timestamp * 1000 : timestamp);
     return date.toLocaleString();
+}
+
+function parseUserAgent(ua) {
+    if (!ua) return null;
+    
+    // Extract browser and OS from user agent
+    let browser = 'Unknown Browser';
+    let os = 'Unknown OS';
+    
+    if (ua.includes('Firefox')) browser = 'Firefox';
+    else if (ua.includes('Edg/')) browser = 'Edge';
+    else if (ua.includes('Chrome')) browser = 'Chrome';
+    else if (ua.includes('Safari')) browser = 'Safari';
+    else if (ua.includes('Opera') || ua.includes('OPR')) browser = 'Opera';
+    
+    if (ua.includes('Windows')) os = 'Windows';
+    else if (ua.includes('Mac OS')) os = 'macOS';
+    else if (ua.includes('Linux')) os = 'Linux';
+    else if (ua.includes('Android')) os = 'Android';
+    else if (ua.includes('iPhone') || ua.includes('iPad')) os = 'iOS';
+    
+    return `${browser} on ${os}`;
 }
 
 function escapeHtml(text) {

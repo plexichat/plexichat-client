@@ -284,6 +284,11 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+    // Make auth token available to JavaScript for WebSocket connection
+    window.PLEXICHAT_TOKEN = "{{ session.get('token', '') }}";
+    window.PLEXICHAT_WS_URL = "{{ session.get('server_address', 'http://localhost:8000').replace('http://', 'ws://').replace('https://', 'wss://') }}/gateway";
+</script>
 <script src="{{ url_for('static', filename='js/api.js') }}"></script>
 <script src="{{ url_for('static', filename='js/state.js') }}"></script>
 <script src="{{ url_for('static', filename='js/ui.js') }}"></script>

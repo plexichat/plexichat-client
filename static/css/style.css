@@ -1537,3 +1537,175 @@ a:hover { color: var(--accent-hover); }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* Add Server Options */
+.add-server-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.option-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 24px;
+    background: var(--bg-tertiary);
+    border: 2px solid var(--border);
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: var(--transition);
+    text-align: center;
+    color: var(--text-primary);
+}
+
+.option-btn:hover {
+    border-color: var(--accent);
+    background: var(--bg-hover);
+}
+
+.option-btn svg {
+    width: 48px;
+    height: 48px;
+    color: var(--accent);
+}
+
+.option-btn span {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.option-btn p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin: 0;
+}
+
+/* Modal Description */
+.modal-description {
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+
+/* Improved User Caching Indicator */
+.cache-indicator {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-left: 4px;
+}
+
+.cache-indicator.stale {
+    color: var(--warning);
+}
+
+}
+
+/* Theme Variations */
+[data-theme="light"] {
+    --bg-primary: #f5f5f5;
+    --bg-secondary: #ffffff;
+    --bg-tertiary: #e8e8e8;
+    --bg-hover: #d0d0d0;
+    --text-primary: #1a1a1a;
+    --text-secondary: #4a4a4a;
+    --text-muted: #8a8a8a;
+    --border: #d0d0d0;
+    --shadow: rgba(0, 0, 0, 0.1);
+}
+
+[data-theme="midnight"] {
+    --bg-primary: #0d0d1a;
+    --bg-secondary: #12122a;
+    --bg-tertiary: #1a1a3a;
+    --bg-hover: #252550;
+    --text-primary: #e0e0ff;
+    --text-secondary: #9090c0;
+    --text-muted: #6060a0;
+    --border: #2a2a5a;
+    --shadow: rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="forest"] {
+    --bg-primary: #0d1a0d;
+    --bg-secondary: #122a12;
+    --bg-tertiary: #1a3a1a;
+    --bg-hover: #255025;
+    --text-primary: #e0ffe0;
+    --text-secondary: #90c090;
+    --text-muted: #60a060;
+    --accent: #4ade80;
+    --accent-hover: #6aee9a;
+    --border: #2a5a2a;
+    --shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* Compact Mode */
+body.compact-mode .message {
+    padding: 4px 16px;
+}
+
+body.compact-mode .message-avatar {
+    width: 24px;
+    height: 24px;
+}
+
+body.compact-mode .message-header {
+    font-size: 12px;
+}
+
+body.compact-mode .message-text {
+    font-size: 13px;
+}
+
+body.compact-mode .channel-item {
+    padding: 4px 12px;
+}
+
+body.compact-mode .server-item {
+    width: 40px;
+    height: 40px;
+}
+
+/* Theme Preview Swatches */
+.theme-preview {
+    width: 60px;
+    height: 40px;
+    border-radius: var(--radius);
+    border: 2px solid transparent;
+    transition: var(--transition);
+}
+
+.theme-preview.dark {
+    background: linear-gradient(135deg, #1a1a2e 50%, #16213e 50%);
+}
+
+.theme-preview.light {
+    background: linear-gradient(135deg, #f5f5f5 50%, #ffffff 50%);
+}
+
+.theme-preview.midnight {
+    background: linear-gradient(135deg, #0d0d1a 50%, #12122a 50%);
+}
+
+.theme-preview.forest {
+    background: linear-gradient(135deg, #0d1a0d 50%, #122a12 50%);
+}
+
+.theme-option input:checked + .theme-preview {
+    border-color: var(--accent);
+}
+
+/* Font Size Variable */
+:root {
+    --font-size-base: 14px;
+}
+
+.message-text {
+    font-size: var(--font-size-base);
+}
+
+.channel-item span {
+    font-size: var(--font-size-base);
+}

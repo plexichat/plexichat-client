@@ -1,22 +1,111 @@
 /**
- * PlexiChat API Client - Frontend JavaScript
+ * PlexiChat API Client - Frontend JavaScript with Caching
+ * 
+ * Supports both proxied (through Flask) and direct (to FastAPI) API calls.
+ * Set window.PLEXICHAT_API_URL to use direct API calls.
  */
 const PlexiAPI = {
-    baseUrl: '/api',
+    // Use direct API URL if configured, otherwise proxy through Flask
+    baseUrl: window.PLEXICHAT_API_URL || '/api',
+    
+    // In-memory cache with TTL
+    _cache: new Map(),
+    _cacheTTL: {
+        '/users/@me': 60000,        // 1 minute for current user
+        '/servers': 30000,           // 30 seconds for server list
+        '/relationships/@me': 30000, // 30 seconds for relationships
+        'default': 15000             // 15 seconds default
+    },
 
-    async request(method, endpoint, data = null) {
+    _getCacheTTL(endpoint) {
+        return this._cacheTTL[endpoint] || this._cacheTTL['default'];
+    },
+
+    _getCached(key) {
+        const cached = this._cache.get(key);
+        if (cached && Date.now() < cached.expires) {
+            return cached.data;
+        }
+        this._cache.delete(key);
+        return null;
+    },
+
+    _setCache(key, data, ttl) {
+        this._cache.set(key, {
+            data,
+            expires: Date.now() + ttl
+        });
+    },
+
+    invalidateCache(pattern = null) {
+        if (pattern) {
+            for (const key of this._cache.keys()) {
+                if (key.includes(pattern)) {
+                    this._cache.delete(key);
+                }
+            }
+        } else {
+            this._cache.clear();
+        }
+    },
+
+    async request(method, endpoint, data = null, useCache = true) {
+        // Only cache GET requests
+        const cacheKey = `${method}:${endpoint}`;
+        if (method === 'GET' && useCache) {
+            const cached = this._getCached(cacheKey);
+            if (cached) {
+                return cached;
+            }
+        }
+
+        const headers = { 'Content-Type': 'application/json' };
+        
+        // Add auth token for direct API calls
+        if (window.PLEXICHAT_TOKEN && window.PLEXICHAT_API_URL) {
+            headers['Authorization'] = `Bearer ${window.PLEXICHAT_TOKEN}`;
+        }
+
         const options = {
             method,
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'same-origin'
+            headers,
+            credentials: window.PLEXICHAT_API_URL ? 'omit' : 'same-origin'
         };
         if (data) options.body = JSON.stringify(data);
         
         try {
             const response = await fetch(this.baseUrl + endpoint, options);
-            return await response.json();
+            const result = await response.json();
+            
+            // Cache successful GET responses
+            if (method === 'GET' && !result.error) {
+                this._setCache(cacheKey, result, this._getCacheTTL(endpoint));
+            }
+            
+            // Invalidate related caches on mutations
+            if (method !== 'GET' && !result.error) {
+                this._invalidateRelatedCaches(endpoint, method);
+            }
+            
+            return result;
         } catch (error) {
             return { error: { code: 0, message: error.message } };
+        }
+    },
+
+    _invalidateRelatedCaches(endpoint, method) {
+        // Invalidate caches based on what was modified
+        if (endpoint.includes('/servers')) {
+            this.invalidateCache('/servers');
+        }
+        if (endpoint.includes('/channels')) {
+            this.invalidateCache('/channels');
+        }
+        if (endpoint.includes('/relationships')) {
+            this.invalidateCache('/relationships');
+        }
+        if (endpoint.includes('/users/@me')) {
+            this.invalidateCache('/users/@me');
         }
     },
 
@@ -339,10 +428,17 @@ const PlexiAPI = {
         const formData = new FormData();
         formData.append('file', file);
         
+        const headers = {};
+        // Add auth token for direct API calls
+        if (window.PLEXICHAT_TOKEN && window.PLEXICHAT_API_URL) {
+            headers['Authorization'] = `Bearer ${window.PLEXICHAT_TOKEN}`;
+        }
+        
         try {
             const response = await fetch(this.baseUrl + endpoint, {
                 method: 'POST',
-                credentials: 'same-origin',
+                headers,
+                credentials: window.PLEXICHAT_API_URL ? 'omit' : 'same-origin',
                 body: formData
             });
             return await response.json();

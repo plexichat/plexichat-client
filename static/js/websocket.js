@@ -25,7 +25,9 @@ const WebSocketManager = {
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
         
-        this.url = (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + 
+        // Use the URL from server config, or fallback to default
+        this.url = window.PLEXICHAT_WS_URL || 
+                   (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + 
                    window.location.host.replace(':5000', ':8000') + '/gateway';
         
         try {
@@ -211,10 +213,17 @@ const WebSocketManager = {
     },
     
     identify() {
+        // Get token from window variable set by server template
+        const token = window.PLEXICHAT_TOKEN || '';
+        if (!token) {
+            console.warn('No auth token available for WebSocket connection');
+            return;
+        }
+        
         this.send({
             op: WS_OPCODES.IDENTIFY,
             d: {
-                token: document.cookie.split('session_token=')[1]?.split(';')[0] || '',
+                token: token,
                 properties: {
                     os: navigator.platform,
                     browser: 'PlexiChat Web Client',
