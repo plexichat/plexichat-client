@@ -359,15 +359,15 @@ const PlexiAPI = {
     },
 
     async getInvite(inviteCode) {
-        return this.request('GET', `/invites/${inviteCode}`);
+        return this.request('GET', `/channels/invites/${inviteCode}`);
     },
 
     async joinServer(inviteCode) {
-        return this.request('POST', `/invites/${inviteCode}`);
+        return this.request('POST', `/channels/invites/${inviteCode}`);
     },
 
     async deleteInvite(inviteCode) {
-        return this.request('DELETE', `/invites/${inviteCode}`);
+        return this.request('DELETE', `/channels/invites/${inviteCode}`);
     },
 
     async getServerInvites(serverId) {

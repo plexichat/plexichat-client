@@ -514,11 +514,11 @@ class PlexiChatAPI:
     
     def get_invite(self, invite_code: str) -> Dict[str, Any]:
         """Get invite information."""
-        return self._request("GET", f"/invites/{invite_code}")
+        return self._request("GET", f"/channels/invites/{invite_code}")
     
     def delete_invite(self, invite_code: str) -> Dict[str, Any]:
         """Delete an invite."""
-        return self._request("DELETE", f"/invites/{invite_code}")
+        return self._request("DELETE", f"/channels/invites/{invite_code}")
     
     def get_server_invites(self, server_id: str) -> List[Dict[str, Any]]:
         """Get all server invites."""
@@ -526,7 +526,7 @@ class PlexiChatAPI:
     
     def join_server(self, invite_code: str) -> Dict[str, Any]:
         """Join a server via invite."""
-        return self._request("POST", f"/invites/{invite_code}")
+        return self._request("POST", f"/channels/invites/{invite_code}")
 
     # ==================== Channel Management ====================
     
