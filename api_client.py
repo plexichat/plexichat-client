@@ -619,21 +619,3 @@ class PlexiChatAPI:
     def delete_emoji(self, server_id: str, emoji_id: str) -> Dict[str, Any]:
         """Delete a custom emoji."""
         return self._request("DELETE", f"/servers/{server_id}/emojis/{emoji_id}")
-
-    # ==================== User Settings ====================
-    
-    def get_settings(self) -> Dict[str, Any]:
-        """Get all user settings."""
-        return self._request("GET", "/users/@me/settings")
-    
-    def get_setting(self, key: str) -> Dict[str, Any]:
-        """Get a specific setting by key."""
-        return self._request("GET", f"/users/@me/settings/{key}")
-    
-    def set_setting(self, key: str, value: str) -> Dict[str, Any]:
-        """Set a setting value (create or update)."""
-        return self._request("PUT", f"/users/@me/settings/{key}", json={"value": value})
-    
-    def delete_setting(self, key: str) -> Dict[str, Any]:
-        """Delete a setting."""
-        return self._request("DELETE", f"/users/@me/settings/{key}")
