@@ -1,0 +1,162 @@
+/**
+ * PlexiChat Channel Management
+ */
+
+function showChannelContextMenu(e, channel) {
+    e.preventDefault();
+    
+    const items = [
+        { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
+        { label: 'Create Invite', action: 'invite', handler: () => createChannelInvite(channel.id) },
+        { separator: true },
+        { label: 'Delete Channel', action: 'delete', danger: true, handler: () => deleteChannel(channel.id) }
+    ];
+    
+    ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+async function createChannel(serverId, name, type, topic) {
+    const result = await PlexiAPI.createChannel(serverId, {
+        name: name.toLowerCase().replace(/\s+/g, '-'),
+        type: type || 'text',
+        topic: topic || null
+    });
+    
+    if (result.error) {
+        showToast('Failed to create channel: ' + result.error.message, 'error');
+        return null;
+    }
+    
+    showToast('Channel created!', 'success');
+    await loadChannels(serverId);
+    selectChannel(result.id);
+    return result;
+}
+
+async function updateChannel(channelId, data) {
+    const result = await PlexiAPI.updateChannel(channelId, data);
+    if (result.error) {
+        showToast('Failed to update channel: ' + result.error.message, 'error');
+        return null;
+    }
+    
+    showToast('Channel updated', 'success');
+    
+    if (AppState.currentServer) {
+        await loadChannels(AppState.currentServer.id);
+    }
+    
+    if (AppState.currentChannel?.id === channelId) {
+        AppState.currentChannel = { ...AppState.currentChannel, ...data };
+        document.getElementById('content-title').textContent = '#' + AppState.currentChannel.name;
+    }
+    
+    return result;
+}
+
+async function deleteChannel(channelId) {
+    if (!confirm('Are you sure you want to delete this channel? This action cannot be undone.')) return;
+    
+    const result = await PlexiAPI.deleteChannel(channelId);
+    if (result.error) {
+        showToast('Failed to delete channel: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Channel deleted', 'success');
+    
+    if (AppState.currentChannel?.id === channelId) {
+        AppState.currentChannel = null;
+        document.getElementById('welcome-screen')?.classList.remove('hidden');
+        document.getElementById('messages-list')?.classList.add('hidden');
+        document.getElementById('message-input-container')?.classList.add('hidden');
+    }
+    
+    if (AppState.currentServer) {
+        await loadChannels(AppState.currentServer.id);
+    }
+}
+
+async function createChannelInvite(channelId) {
+    const maxAge = parseInt(document.getElementById('invite-max-age')?.value || '86400');
+    const maxUses = parseInt(document.getElementById('invite-max-uses')?.value || '0');
+    
+    const result = await PlexiAPI.createInvite(channelId, maxAge, maxUses);
+    if (result.error) {
+        showToast('Failed to create invite: ' + result.error.message, 'error');
+        return;
+    }
+    
+    const inviteLink = document.getElementById('invite-link');
+    if (inviteLink) {
+        inviteLink.value = `${window.location.origin}/invite/${result.code}`;
+    }
+    
+    openModal('create-invite-modal');
+}
+
+function openEditChannelModal(channel) {
+    const modal = document.getElementById('create-channel-modal');
+    if (!modal) return;
+    
+    modal.querySelector('h2').textContent = 'Edit Channel';
+    document.getElementById('channel-name').value = channel.name;
+    document.getElementById('channel-type').value = channel.channel_type;
+    document.getElementById('channel-topic').value = channel.topic || '';
+    
+    const form = document.getElementById('create-channel-form');
+    form.dataset.editId = channel.id;
+    
+    openModal('create-channel-modal');
+}
+
+function handleChannelCreate(data) {
+    const serverId = data.server_id;
+    if (!AppState.channels[serverId]) {
+        AppState.channels[serverId] = [];
+    }
+    
+    if (!AppState.channels[serverId].find(c => c.id === data.id)) {
+        AppState.channels[serverId].push(data);
+        if (AppState.currentServer?.id === serverId) {
+            renderChannelList(serverId);
+        }
+    }
+}
+
+function handleChannelUpdate(data) {
+    const serverId = data.server_id;
+    if (!AppState.channels[serverId]) return;
+    
+    const index = AppState.channels[serverId].findIndex(c => c.id === data.id);
+    if (index !== -1) {
+        AppState.channels[serverId][index] = { ...AppState.channels[serverId][index], ...data };
+        if (AppState.currentServer?.id === serverId) {
+            renderChannelList(serverId);
+        }
+        
+        if (AppState.currentChannel?.id === data.id) {
+            AppState.currentChannel = AppState.channels[serverId][index];
+            document.getElementById('content-title').textContent = '#' + data.name;
+        }
+    }
+}
+
+function handleChannelDelete(data) {
+    const serverId = data.server_id || AppState.currentServer?.id;
+    if (!serverId || !AppState.channels[serverId]) return;
+    
+    AppState.channels[serverId] = AppState.channels[serverId].filter(c => c.id !== data.id);
+    
+    if (AppState.currentServer?.id === serverId) {
+        renderChannelList(serverId);
+    }
+    
+    if (AppState.currentChannel?.id === data.id) {
+        AppState.currentChannel = null;
+        document.getElementById('welcome-screen')?.classList.remove('hidden');
+        document.getElementById('messages-list')?.classList.add('hidden');
+        document.getElementById('message-input-container')?.classList.add('hidden');
+        document.getElementById('content-title').textContent = 'Welcome';
+    }
+}

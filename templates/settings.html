@@ -17,11 +17,14 @@
                 <a href="#account" class="active" data-section="account">My Account</a>
                 <a href="#profile" data-section="profile">Profile</a>
                 <a href="#security" data-section="security">Security</a>
+                <a href="#sessions" data-section="sessions">Sessions</a>
             </div>
             <div class="nav-section">
                 <h4>App Settings</h4>
                 <a href="#appearance" data-section="appearance">Appearance</a>
                 <a href="#notifications" data-section="notifications">Notifications</a>
+                <a href="#privacy" data-section="privacy">Privacy</a>
+                <a href="#connection" data-section="connection">Connection</a>
             </div>
             <div class="nav-divider"></div>
             <a href="#" class="danger" id="logout-btn">Log Out</a>
@@ -37,6 +40,7 @@
                 <div class="account-info">
                     <div class="avatar-wrapper">
                         <div class="avatar large" id="account-avatar"></div>
+                        <input type="file" id="avatar-input" accept="image/*" hidden>
                         <button class="btn btn-small" id="change-avatar-btn">Change Avatar</button>
                     </div>
                     <div class="account-details">
@@ -50,6 +54,11 @@
                             <span id="account-email">Loading...</span>
                             <button class="btn btn-small" data-edit="email">Edit</button>
                         </div>
+                        <div class="detail-row">
+                            <label>User ID</label>
+                            <span id="account-id">Loading...</span>
+                            <button class="btn btn-small" onclick="copyUserId()">Copy</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -59,11 +68,32 @@
                 <p>Change your password to keep your account secure.</p>
                 <button class="btn btn-secondary" id="change-password-btn">Change Password</button>
             </div>
+            
+            <div class="settings-card danger-zone">
+                <h3>Danger Zone</h3>
+                <p>Permanently delete your account and all associated data.</p>
+                <button class="btn btn-danger" id="delete-account-btn">Delete Account</button>
+            </div>
         </section>
         
         <!-- Profile Section -->
         <section id="profile-section" class="settings-section">
             <h2>Profile</h2>
+            <div class="settings-card">
+                <h3>Presence Status</h3>
+                <form id="presence-form">
+                    <div class="form-group">
+                        <label for="presence-status">Status</label>
+                        <select id="presence-status">
+                            <option value="online">Online</option>
+                            <option value="idle">Idle</option>
+                            <option value="dnd">Do Not Disturb</option>
+                            <option value="invisible">Invisible</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Update Status</button>
+                </form>
+            </div>
             <div class="settings-card">
                 <h3>Custom Status</h3>
                 <form id="status-form">
@@ -86,7 +116,59 @@
             <div class="settings-card">
                 <h3>Two-Factor Authentication</h3>
                 <p id="2fa-status">Loading 2FA status...</p>
-                <button class="btn btn-secondary" id="setup-2fa-btn">Setup 2FA</button>
+                <div id="2fa-actions">
+                    <button class="btn btn-secondary" id="setup-2fa-btn">Enable 2FA</button>
+                </div>
+                <div id="2fa-setup-container" class="hidden">
+                    <div class="twofa-setup">
+                        <p>Scan this QR code with your authenticator app (Google Authenticator, Authy, etc.):</p>
+                        <div class="qr-container">
+                            <img id="2fa-qr-code" alt="2FA QR Code">
+                        </div>
+                        <p class="manual-entry">Or enter this code manually: <code id="2fa-secret"></code></p>
+                        <div class="backup-codes-section hidden" id="backup-codes-section">
+                            <h4>Backup Codes</h4>
+                            <p>Save these backup codes in a safe place. Each can only be used once.</p>
+                            <div class="backup-codes" id="backup-codes-list"></div>
+                        </div>
+                        <form id="confirm-2fa-form">
+                            <div class="form-group">
+                                <label for="2fa-confirm-code">Enter code from your app to confirm</label>
+                                <input type="text" id="2fa-confirm-code" maxlength="6" placeholder="000000" pattern="[0-9]{6}" required>
+                            </div>
+                            <div class="error-message" id="2fa-error"></div>
+                            <button type="submit" class="btn btn-primary">Confirm & Enable 2FA</button>
+                            <button type="button" class="btn btn-secondary" id="cancel-2fa-btn">Cancel</button>
+                        </form>
+                    </div>
+                </div>
+                <div id="2fa-disable-container" class="hidden">
+                    <form id="disable-2fa-form">
+                        <div class="form-group">
+                            <label for="disable-2fa-password">Password</label>
+                            <input type="password" id="disable-2fa-password" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="disable-2fa-code">2FA Code</label>
+                            <input type="text" id="disable-2fa-code" maxlength="6" placeholder="000000" required>
+                        </div>
+                        <div class="error-message" id="disable-2fa-error"></div>
+                        <button type="submit" class="btn btn-danger">Disable 2FA</button>
+                        <button type="button" class="btn btn-secondary" id="cancel-disable-2fa-btn">Cancel</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+        
+        <!-- Sessions Section -->
+        <section id="sessions-section" class="settings-section">
+            <h2>Active Sessions</h2>
+            <div class="settings-card">
+                <p>Manage your active sessions across devices.</p>
+                <div id="sessions-list" class="sessions-list">
+                    <p>Loading sessions...</p>
+                </div>
+                <button class="btn btn-danger" id="revoke-all-sessions-btn">Revoke All Other Sessions</button>
             </div>
         </section>
         
@@ -106,7 +188,43 @@
                         <span class="theme-preview light"></span>
                         <span>Light</span>
                     </label>
+                    <label class="theme-option">
+                        <input type="radio" name="theme" value="midnight">
+                        <span class="theme-preview midnight"></span>
+                        <span>Midnight</span>
+                    </label>
+                    <label class="theme-option">
+                        <input type="radio" name="theme" value="forest">
+                        <span class="theme-preview forest"></span>
+                        <span>Forest</span>
+                    </label>
                 </div>
+            </div>
+            <div class="settings-card">
+                <h3>Accent Color</h3>
+                <div class="accent-options">
+                    <label class="accent-option"><input type="radio" name="accent" value="#e94560" checked><span style="background:#e94560"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#4ade80"><span style="background:#4ade80"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#60a5fa"><span style="background:#60a5fa"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#a78bfa"><span style="background:#a78bfa"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#fbbf24"><span style="background:#fbbf24"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#f472b6"><span style="background:#f472b6"></span></label>
+                </div>
+            </div>
+            <div class="settings-card">
+                <h3>Font Size</h3>
+                <div class="form-group">
+                    <input type="range" id="font-size" min="12" max="20" value="14">
+                    <span id="font-size-value">14px</span>
+                </div>
+            </div>
+            <div class="settings-card">
+                <h3>Message Display</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="compact-mode">
+                    <span class="toggle-slider"></span>
+                    Compact Mode
+                </label>
             </div>
         </section>
         
@@ -120,6 +238,80 @@
                     <span class="toggle-slider"></span>
                     Enable desktop notifications
                 </label>
+            </div>
+            <div class="settings-card">
+                <h3>Notification Sounds</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="notification-sounds" checked>
+                    <span class="toggle-slider"></span>
+                    Play sounds for notifications
+                </label>
+            </div>
+            <div class="settings-card">
+                <h3>Message Notifications</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="dm-notifications" checked>
+                    <span class="toggle-slider"></span>
+                    Direct Messages
+                </label>
+                <label class="toggle">
+                    <input type="checkbox" id="mention-notifications" checked>
+                    <span class="toggle-slider"></span>
+                    Mentions
+                </label>
+            </div>
+        </section>
+        
+        <!-- Privacy Section -->
+        <section id="privacy-section" class="settings-section">
+            <h2>Privacy</h2>
+            <div class="settings-card">
+                <h3>Direct Messages</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="allow-dms" checked>
+                    <span class="toggle-slider"></span>
+                    Allow direct messages from server members
+                </label>
+            </div>
+            <div class="settings-card">
+                <h3>Friend Requests</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="allow-friend-requests" checked>
+                    <span class="toggle-slider"></span>
+                    Allow friend requests from everyone
+                </label>
+            </div>
+            <div class="settings-card">
+                <h3>Activity Status</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="show-activity" checked>
+                    <span class="toggle-slider"></span>
+                    Show current activity as status
+                </label>
+            </div>
+        </section>
+        
+        <!-- Connection Section -->
+        <section id="connection-section" class="settings-section">
+            <h2>Connection</h2>
+            <div class="settings-card">
+                <h3>Server Address</h3>
+                <p>Configure the PlexiChat server to connect to.</p>
+                <form id="server-config-form">
+                    <div class="form-group">
+                        <label for="server-address">Server URL</label>
+                        <input type="url" id="server-address" placeholder="http://localhost:8000">
+                    </div>
+                    <button type="submit" class="btn btn-primary">Save & Reconnect</button>
+                </form>
+            </div>
+            <div class="settings-card">
+                <h3>Connection Status</h3>
+                <div class="connection-status">
+                    <span class="status-indicator" id="connection-indicator"></span>
+                    <span id="connection-status-text">Checking...</span>
+                </div>
+                <button class="btn btn-secondary" id="check-connection-btn">Check Connection</button>
             </div>
         </section>
     </main>
@@ -138,7 +330,7 @@
                 <label id="edit-label">Value</label>
                 <input type="text" id="edit-input" required>
             </div>
-            <div class="form-group" id="password-confirm-group">
+            <div class="form-group hidden" id="password-confirm-group">
                 <label for="current-password">Current Password</label>
                 <input type="password" id="current-password">
             </div>
@@ -150,8 +342,12 @@
         </form>
     </div>
 </div>
+
+<!-- Toast Container -->
+<div id="toast-container" class="toast-container"></div>
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/api.js') }}"></script>
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}

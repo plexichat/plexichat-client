@@ -21,6 +21,9 @@
     <aside class="channel-sidebar">
         <div class="channel-header" id="channel-header">
             <h2>Direct Messages</h2>
+            <button class="icon-btn" id="add-dm-btn" title="New DM">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </button>
         </div>
         <div class="channel-list" id="channel-list"></div>
         <div class="user-panel" id="user-panel">
@@ -73,8 +76,30 @@
     </aside>
 </div>
 
+<!-- Add Server Modal -->
+<div id="add-server-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Add a Server</h2>
+            <button class="close-btn" data-close>&times;</button>
+        </div>
+        <div class="add-server-options">
+            <button class="option-btn" id="create-server-option">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                <span>Create a Server</span>
+                <p>Create your own server and invite friends</p>
+            </button>
+            <button class="option-btn" id="join-server-option">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
+                <span>Join a Server</span>
+                <p>Enter an invite code to join an existing server</p>
+            </button>
+        </div>
+    </div>
+</div>
 
-<!-- Modals -->
+<!-- Create Server Modal -->
 <div id="create-server-modal" class="modal hidden">
     <div class="modal-overlay"></div>
     <div class="modal-content">
@@ -85,12 +110,13 @@
         <form id="create-server-form">
             <div class="form-group">
                 <label for="server-name">Server Name</label>
-                <input type="text" id="server-name" required minlength="2" maxlength="100">
+                <input type="text" id="server-name" required minlength="2" maxlength="100" placeholder="My Awesome Server">
             </div>
             <div class="form-group">
                 <label for="server-description">Description (optional)</label>
-                <textarea id="server-description" maxlength="1000"></textarea>
+                <textarea id="server-description" maxlength="1000" placeholder="What's your server about?"></textarea>
             </div>
+            <div class="error-message" id="create-server-error"></div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" data-close>Cancel</button>
                 <button type="submit" class="btn btn-primary">Create</button>
@@ -99,43 +125,147 @@
     </div>
 </div>
 
-<div id="server-settings-modal" class="modal hidden">
+<!-- Join Server Modal -->
+<div id="join-server-modal" class="modal hidden">
     <div class="modal-overlay"></div>
-    <div class="modal-content modal-large">
+    <div class="modal-content">
         <div class="modal-header">
-            <h2>Server Settings</h2>
+            <h2>Join a Server</h2>
             <button class="close-btn" data-close>&times;</button>
         </div>
-        <div class="settings-layout">
-            <nav class="settings-nav">
-                <a href="#" class="active" data-tab="overview">Overview</a>
-                <a href="#" data-tab="channels">Channels</a>
-                <a href="#" data-tab="webhooks">Webhooks</a>
-                <div class="nav-divider"></div>
-                <a href="#" class="danger" data-tab="delete">Delete Server</a>
-            </nav>
-            <div class="settings-content" id="server-settings-content"></div>
+        <form id="join-server-form">
+            <div class="form-group">
+                <label for="invite-code">Invite Code</label>
+                <input type="text" id="invite-code" required placeholder="Enter invite code or link">
+                <span class="hint">Example: abc123 or https://plexichat.com/invite/abc123</span>
+            </div>
+            <div class="error-message" id="join-server-error"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Join Server</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Add Friend Modal -->
+<div id="add-friend-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Add Friend</h2>
+            <button class="close-btn" data-close>&times;</button>
+        </div>
+        <p class="modal-description">You can add a friend by their username or user ID.</p>
+        <form id="add-friend-form">
+            <div class="form-group">
+                <label for="friend-identifier">Username or User ID</label>
+                <input type="text" id="friend-identifier" required placeholder="Enter username or user ID">
+            </div>
+            <div class="form-group">
+                <label for="friend-message">Message (optional)</label>
+                <input type="text" id="friend-message" maxlength="256" placeholder="Hey, let's be friends!">
+            </div>
+            <div class="error-message" id="add-friend-error"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Send Friend Request</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Create Channel Modal -->
+<div id="create-channel-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Create Channel</h2>
+            <button class="close-btn" data-close>&times;</button>
+        </div>
+        <form id="create-channel-form">
+            <div class="form-group">
+                <label for="channel-name">Channel Name</label>
+                <input type="text" id="channel-name" required minlength="1" maxlength="100" placeholder="general">
+            </div>
+            <div class="form-group">
+                <label for="channel-type">Channel Type</label>
+                <select id="channel-type">
+                    <option value="text">Text Channel</option>
+                    <option value="voice">Voice Channel</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="channel-topic">Topic (optional)</label>
+                <input type="text" id="channel-topic" maxlength="1024" placeholder="What's this channel about?">
+            </div>
+            <div class="error-message" id="create-channel-error"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Create Channel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Create Invite Modal -->
+<div id="create-invite-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Invite People</h2>
+            <button class="close-btn" data-close>&times;</button>
+        </div>
+        <div id="invite-content">
+            <p>Share this invite link with others:</p>
+            <div class="invite-link-container">
+                <input type="text" id="invite-link" readonly>
+                <button class="btn btn-primary" id="copy-invite-btn">Copy</button>
+            </div>
+            <div class="invite-options">
+                <div class="form-group">
+                    <label for="invite-max-age">Expire After</label>
+                    <select id="invite-max-age">
+                        <option value="1800">30 minutes</option>
+                        <option value="3600">1 hour</option>
+                        <option value="21600">6 hours</option>
+                        <option value="43200">12 hours</option>
+                        <option value="86400" selected>1 day</option>
+                        <option value="604800">7 days</option>
+                        <option value="0">Never</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="invite-max-uses">Max Uses</label>
+                    <select id="invite-max-uses">
+                        <option value="0" selected>No limit</option>
+                        <option value="1">1 use</option>
+                        <option value="5">5 uses</option>
+                        <option value="10">10 uses</option>
+                        <option value="25">25 uses</option>
+                        <option value="50">50 uses</option>
+                        <option value="100">100 uses</option>
+                    </select>
+                </div>
+            </div>
+            <button class="btn btn-secondary" id="generate-new-invite-btn">Generate New Link</button>
         </div>
     </div>
 </div>
 
-<div id="user-settings-modal" class="modal hidden">
+<!-- Server Shutdown Notice -->
+<div id="server-shutdown-modal" class="modal hidden">
     <div class="modal-overlay"></div>
-    <div class="modal-content modal-large">
+    <div class="modal-content modal-warning">
         <div class="modal-header">
-            <h2>User Settings</h2>
-            <button class="close-btn" data-close>&times;</button>
+            <h2>⚠️ Server Notice</h2>
         </div>
-        <div class="settings-layout">
-            <nav class="settings-nav">
-                <a href="#" class="active" data-tab="account">My Account</a>
-                <a href="#" data-tab="profile">Profile</a>
-                <a href="#" data-tab="presence">Presence</a>
-                <a href="#" data-tab="friends">Friends</a>
-                <div class="nav-divider"></div>
-                <a href="#" class="danger" id="logout-btn">Log Out</a>
-            </nav>
-            <div class="settings-content" id="user-settings-content"></div>
+        <div id="shutdown-content">
+            <p id="shutdown-message">The server is shutting down...</p>
+            <p id="shutdown-details"></p>
+        </div>
+        <div class="modal-actions">
+            <button class="btn btn-primary" data-close>OK</button>
         </div>
     </div>
 </div>
@@ -154,5 +284,14 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/api.js') }}"></script>
+<script src="{{ url_for('static', filename='js/state.js') }}"></script>
+<script src="{{ url_for('static', filename='js/ui.js') }}"></script>
+<script src="{{ url_for('static', filename='js/websocket.js') }}"></script>
+<script src="{{ url_for('static', filename='js/servers.js') }}"></script>
+<script src="{{ url_for('static', filename='js/channels.js') }}"></script>
+<script src="{{ url_for('static', filename='js/messages.js') }}"></script>
+<script src="{{ url_for('static', filename='js/friends.js') }}"></script>
+<script src="{{ url_for('static', filename='js/members.js') }}"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 {% endblock %}

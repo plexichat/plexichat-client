@@ -1,0 +1,288 @@
+/**
+ * PlexiChat WebSocket Connection Handler
+ */
+
+const WS_OPCODES = {
+    DISPATCH: 0,
+    HEARTBEAT: 1,
+    IDENTIFY: 2,
+    PRESENCE_UPDATE: 3,
+    RECONNECT: 7,
+    INVALID_SESSION: 9,
+    HELLO: 10,
+    HEARTBEAT_ACK: 11,
+    SERVER_STATUS: 12,
+    VERSION_CHECK: 13
+};
+
+const WebSocketManager = {
+    url: null,
+    heartbeatInterval: null,
+    reconnectTimeout: null,
+    lastSequence: null,
+    sessionId: null,
+    
+    connect() {
+        if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
+        
+        this.url = (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + 
+                   window.location.host.replace(':5000', ':8000') + '/gateway';
+        
+        try {
+            AppState.ws = new WebSocket(this.url);
+            AppState.ws.onopen = () => this.onOpen();
+            AppState.ws.onmessage = (e) => this.onMessage(e);
+            AppState.ws.onclose = (e) => this.onClose(e);
+            AppState.ws.onerror = (e) => this.onError(e);
+        } catch (err) {
+            console.error('WebSocket connection failed:', err);
+            this.scheduleReconnect();
+        }
+    },
+    
+    onOpen() {
+        console.log('WebSocket connected');
+        AppState.wsReconnectAttempts = 0;
+    },
+    
+    onMessage(event) {
+        try {
+            const data = JSON.parse(event.data);
+            this.handleMessage(data);
+        } catch (err) {
+            console.error('Failed to parse WebSocket message:', err);
+        }
+    },
+    
+    handleMessage(data) {
+        const { op, d, s, t } = data;
+        
+        if (s) this.lastSequence = s;
+        
+        switch (op) {
+            case WS_OPCODES.HELLO:
+                this.startHeartbeat(d.heartbeat_interval);
+                this.identify();
+                break;
+                
+            case WS_OPCODES.HEARTBEAT_ACK:
+                break;
+                
+            case WS_OPCODES.DISPATCH:
+                this.handleDispatch(t, d);
+                break;
+                
+            case WS_OPCODES.RECONNECT:
+                this.reconnect();
+                break;
+                
+            case WS_OPCODES.INVALID_SESSION:
+                this.sessionId = null;
+                setTimeout(() => this.identify(), 1000);
+                break;
+                
+            case WS_OPCODES.SERVER_STATUS:
+                this.handleServerStatus(d);
+                break;
+                
+            case WS_OPCODES.VERSION_CHECK:
+                if (d.update_required) {
+                    showToast('Client update required. Please refresh the page.', 'warning');
+                }
+                break;
+        }
+    },
+    
+    handleDispatch(eventType, data) {
+        switch (eventType) {
+            case 'READY':
+                this.sessionId = data.session_id;
+                if (data.user) {
+                    AppState.currentUser = data.user;
+                    updateUserPanel();
+                }
+                break;
+                
+            case 'MESSAGE_CREATE':
+                handleNewMessage(data);
+                break;
+                
+            case 'MESSAGE_UPDATE':
+                handleMessageUpdate(data);
+                break;
+                
+            case 'MESSAGE_DELETE':
+                handleMessageDelete(data);
+                break;
+                
+            case 'MESSAGE_REACTION_ADD':
+                handleReactionAdd(data);
+                break;
+                
+            case 'MESSAGE_REACTION_REMOVE':
+                handleReactionRemove(data);
+                break;
+                
+            case 'GUILD_CREATE':
+                handleServerCreate(data);
+                break;
+                
+            case 'GUILD_UPDATE':
+                handleServerUpdate(data);
+                break;
+                
+            case 'GUILD_DELETE':
+                handleServerDelete(data);
+                break;
+                
+            case 'CHANNEL_CREATE':
+                handleChannelCreate(data);
+                break;
+                
+            case 'CHANNEL_UPDATE':
+                handleChannelUpdate(data);
+                break;
+                
+            case 'CHANNEL_DELETE':
+                handleChannelDelete(data);
+                break;
+                
+            case 'GUILD_MEMBER_ADD':
+                handleMemberAdd(data);
+                break;
+                
+            case 'GUILD_MEMBER_UPDATE':
+                handleMemberUpdate(data);
+                break;
+                
+            case 'GUILD_MEMBER_REMOVE':
+                handleMemberRemove(data);
+                break;
+                
+            case 'PRESENCE_UPDATE':
+                handlePresenceUpdate(data);
+                break;
+                
+            case 'TYPING_START':
+                handleTypingStart(data);
+                break;
+                
+            case 'RELATIONSHIP_ADD':
+                handleRelationshipAdd(data);
+                break;
+                
+            case 'RELATIONSHIP_REMOVE':
+                handleRelationshipRemove(data);
+                break;
+        }
+    },
+    
+    handleServerStatus(data) {
+        if (data.state === 'shutting_down' || data.state === 'maintenance') {
+            const modal = document.getElementById('server-shutdown-modal');
+            const msgEl = document.getElementById('shutdown-message');
+            const detailsEl = document.getElementById('shutdown-details');
+            
+            if (modal && msgEl) {
+                msgEl.textContent = data.message || 'The server is undergoing maintenance.';
+                if (detailsEl && data.estimated_downtime_seconds) {
+                    const mins = Math.ceil(data.estimated_downtime_seconds / 60);
+                    detailsEl.textContent = `Estimated downtime: ${mins} minute${mins !== 1 ? 's' : ''}`;
+                }
+                modal.classList.remove('hidden');
+            }
+            
+            showToast(data.message || 'Server is shutting down', 'warning');
+        }
+    },
+    
+    startHeartbeat(interval) {
+        this.stopHeartbeat();
+        this.heartbeatInterval = setInterval(() => {
+            this.send({ op: WS_OPCODES.HEARTBEAT, d: this.lastSequence });
+        }, interval);
+    },
+    
+    stopHeartbeat() {
+        if (this.heartbeatInterval) {
+            clearInterval(this.heartbeatInterval);
+            this.heartbeatInterval = null;
+        }
+    },
+    
+    identify() {
+        this.send({
+            op: WS_OPCODES.IDENTIFY,
+            d: {
+                token: document.cookie.split('session_token=')[1]?.split(';')[0] || '',
+                properties: {
+                    os: navigator.platform,
+                    browser: 'PlexiChat Web Client',
+                    device: 'web'
+                }
+            }
+        });
+    },
+    
+    send(data) {
+        if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) {
+            AppState.ws.send(JSON.stringify(data));
+        }
+    },
+    
+    updatePresence(status, customStatus = null, customEmoji = null) {
+        this.send({
+            op: WS_OPCODES.PRESENCE_UPDATE,
+            d: { status, custom_status: customStatus, custom_emoji: customEmoji }
+        });
+    },
+    
+    onClose(event) {
+        console.log('WebSocket closed:', event.code, event.reason);
+        this.stopHeartbeat();
+        
+        const nonReconnectCodes = [4004, 4010, 4011, 4012, 4013, 4014, 4015];
+        if (!nonReconnectCodes.includes(event.code)) {
+            this.scheduleReconnect();
+        } else if (event.code === 4015) {
+            showToast('Client version outdated. Please refresh the page.', 'error');
+        }
+    },
+    
+    onError(error) {
+        console.error('WebSocket error:', error);
+    },
+    
+    scheduleReconnect() {
+        if (this.reconnectTimeout) return;
+        
+        AppState.wsReconnectAttempts++;
+        const delay = Math.min(1000 * Math.pow(2, AppState.wsReconnectAttempts), 30000);
+        
+        console.log(`Reconnecting in ${delay}ms (attempt ${AppState.wsReconnectAttempts})`);
+        
+        this.reconnectTimeout = setTimeout(() => {
+            this.reconnectTimeout = null;
+            this.connect();
+        }, delay);
+    },
+    
+    reconnect() {
+        if (AppState.ws) {
+            AppState.ws.close();
+        }
+        this.connect();
+    },
+    
+    disconnect() {
+        this.stopHeartbeat();
+        if (this.reconnectTimeout) {
+            clearTimeout(this.reconnectTimeout);
+            this.reconnectTimeout = null;
+        }
+        if (AppState.ws) {
+            AppState.ws.close();
+            AppState.ws = null;
+        }
+    }
+};

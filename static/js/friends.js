@@ -1,0 +1,403 @@
+/**
+ * PlexiChat Friend/Relationship Management
+ */
+
+async function loadRelationships() {
+    const result = await PlexiAPI.getRelationships();
+    if (result.error) {
+        showToast('Failed to load relationships', 'error');
+        return;
+    }
+    
+    AppState.relationships = Array.isArray(result) ? result : [];
+}
+
+async function loadFriendsList() {
+    await loadRelationships();
+    renderFriendsList();
+}
+
+function renderFriendsList() {
+    const list = document.getElementById('channel-list');
+    if (!list) return;
+    
+    list.innerHTML = '';
+    
+    const addFriendBtn = document.createElement('div');
+    addFriendBtn.className = 'channel-item add-friend-btn';
+    addFriendBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        <span>Add Friend</span>
+    `;
+    addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
+    list.appendChild(addFriendBtn);
+    
+    const pending = AppState.relationships.filter(r => r.status === 'pending_incoming');
+    if (pending.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'channel-category';
+        header.innerHTML = `<span>Pending Requests — ${pending.length}</span>`;
+        list.appendChild(header);
+        
+        pending.forEach(rel => {
+            list.appendChild(createFriendRequestItem(rel));
+        });
+    }
+    
+    const outgoing = AppState.relationships.filter(r => r.status === 'pending_outgoing');
+    if (outgoing.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'channel-category';
+        header.innerHTML = `<span>Outgoing Requests — ${outgoing.length}</span>`;
+        list.appendChild(header);
+        
+        outgoing.forEach(rel => {
+            list.appendChild(createOutgoingRequestItem(rel));
+        });
+    }
+    
+    const friends = AppState.relationships.filter(r => r.status === 'friend');
+    if (friends.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'channel-category';
+        header.innerHTML = `<span>Friends — ${friends.length}</span>`;
+        list.appendChild(header);
+        
+        friends.forEach(rel => {
+            list.appendChild(createFriendItem(rel));
+        });
+    }
+    
+    const blocked = AppState.relationships.filter(r => r.status === 'blocked');
+    if (blocked.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'channel-category';
+        header.innerHTML = `<span>Blocked — ${blocked.length}</span>`;
+        list.appendChild(header);
+        
+        blocked.forEach(rel => {
+            list.appendChild(createBlockedItem(rel));
+        });
+    }
+    
+    if (AppState.relationships.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.innerHTML = '<p>No friends yet. Add some!</p>';
+        list.appendChild(empty);
+    }
+}
+
+function createFriendRequestItem(rel) {
+    const item = document.createElement('div');
+    item.className = 'friend-item';
+    item.dataset.userId = rel.user_id;
+    
+    item.innerHTML = `
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-info">
+            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
+            <span class="friend-status">Incoming friend request</span>
+        </div>
+        <div class="friend-actions">
+            <button class="btn-accept" title="Accept">✓</button>
+            <button class="btn-decline" title="Decline">✕</button>
+        </div>
+    `;
+    
+    item.querySelector('.btn-accept').addEventListener('click', (e) => {
+        e.stopPropagation();
+        acceptFriendRequest(rel.user_id);
+    });
+    
+    item.querySelector('.btn-decline').addEventListener('click', (e) => {
+        e.stopPropagation();
+        declineFriendRequest(rel.user_id);
+    });
+    
+    loadUserInfo(rel.user_id, item);
+    
+    return item;
+}
+
+function createOutgoingRequestItem(rel) {
+    const item = document.createElement('div');
+    item.className = 'friend-item';
+    item.dataset.userId = rel.user_id;
+    
+    item.innerHTML = `
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-info">
+            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
+            <span class="friend-status">Outgoing friend request</span>
+        </div>
+        <div class="friend-buttons">
+            <button class="icon-btn cancel-btn" title="Cancel Request">✕</button>
+        </div>
+    `;
+    
+    item.querySelector('.cancel-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        cancelFriendRequest(rel.user_id);
+    });
+    
+    loadUserInfo(rel.user_id, item);
+    
+    return item;
+}
+
+function createFriendItem(rel) {
+    const item = document.createElement('div');
+    item.className = 'friend-item';
+    item.dataset.userId = rel.user_id;
+    
+    item.innerHTML = `
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-info">
+            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
+            <span class="friend-status">Online</span>
+        </div>
+        <div class="friend-buttons">
+            <button class="icon-btn dm-btn" title="Message">💬</button>
+        </div>
+    `;
+    
+    item.addEventListener('click', () => openDM(rel.user_id));
+    
+    item.querySelector('.dm-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openDM(rel.user_id);
+    });
+    
+    item.addEventListener('contextmenu', (e) => showFriendContextMenu(e, rel));
+    
+    loadUserInfo(rel.user_id, item);
+    
+    return item;
+}
+
+function createBlockedItem(rel) {
+    const item = document.createElement('div');
+    item.className = 'friend-item';
+    item.dataset.userId = rel.user_id;
+    
+    item.innerHTML = `
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-info">
+            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
+            <span class="friend-status">Blocked</span>
+        </div>
+        <div class="friend-buttons">
+            <button class="icon-btn unblock-btn" title="Unblock">🔓</button>
+        </div>
+    `;
+    
+    item.querySelector('.unblock-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        unblockUser(rel.user_id);
+    });
+    
+    loadUserInfo(rel.user_id, item);
+    
+    return item;
+}
+
+async function loadUserInfo(userId, element) {
+    let user = await getCachedUser(userId);
+    
+    if (!user) {
+        const result = await PlexiAPI.getUser(userId);
+        if (!result.error) {
+            user = result;
+            await cacheUser(user);
+        }
+    }
+    
+    if (user) {
+        const nameEl = element.querySelector('.friend-name');
+        const avatarEl = element.querySelector('.friend-avatar');
+        
+        if (nameEl) nameEl.textContent = user.username;
+        if (avatarEl) renderAvatar(avatarEl, user);
+    }
+}
+
+function showFriendContextMenu(e, rel) {
+    e.preventDefault();
+    
+    const items = [
+        { label: 'Message', action: 'dm', handler: () => openDM(rel.user_id) },
+        { label: 'View Profile', action: 'profile', handler: () => showUserProfile(rel.user_id) },
+        { separator: true },
+        { label: 'Remove Friend', action: 'remove', danger: true, handler: () => removeFriend(rel.user_id) },
+        { label: 'Block', action: 'block', danger: true, handler: () => blockUser(rel.user_id) }
+    ];
+    
+    ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+async function sendFriendRequest(identifier, message = null) {
+    let userId = identifier;
+    
+    if (!/^\d+$/.test(identifier)) {
+        showToast('Please enter a valid user ID', 'error');
+        return;
+    }
+    
+    const result = await PlexiAPI.sendFriendRequest(userId, message);
+    if (result.error) {
+        let errorMsg = result.error.message;
+        if (result.error.code === 400) errorMsg = 'Cannot send friend request to yourself';
+        else if (result.error.code === 403) errorMsg = 'This user has blocked you';
+        else if (result.error.code === 404) errorMsg = 'User not found';
+        else if (result.error.code === 409) errorMsg = 'Friend request already sent or already friends';
+        
+        showToast(errorMsg, 'error');
+        return;
+    }
+    
+    showToast('Friend request sent!', 'success');
+    await loadFriendsList();
+}
+
+async function acceptFriendRequest(userId) {
+    const result = await PlexiAPI.acceptFriendRequest(userId);
+    if (result.error) {
+        showToast('Failed to accept friend request: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Friend request accepted!', 'success');
+    await loadFriendsList();
+}
+
+async function declineFriendRequest(userId) {
+    const result = await PlexiAPI.removeRelationship(userId);
+    if (result.error) {
+        showToast('Failed to decline friend request: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Friend request declined', 'success');
+    await loadFriendsList();
+}
+
+async function cancelFriendRequest(userId) {
+    const result = await PlexiAPI.removeRelationship(userId);
+    if (result.error) {
+        showToast('Failed to cancel friend request: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Friend request cancelled', 'success');
+    await loadFriendsList();
+}
+
+async function removeFriend(userId) {
+    if (!confirm('Are you sure you want to remove this friend?')) return;
+    
+    const result = await PlexiAPI.removeRelationship(userId);
+    if (result.error) {
+        showToast('Failed to remove friend: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Friend removed', 'success');
+    await loadFriendsList();
+}
+
+async function blockUser(userId) {
+    if (!confirm('Are you sure you want to block this user?')) return;
+    
+    const result = await PlexiAPI.blockUser(userId);
+    if (result.error) {
+        let errorMsg = result.error.message;
+        if (result.error.code === 400) errorMsg = 'Cannot block yourself';
+        else if (result.error.code === 404) errorMsg = 'User not found';
+        else if (result.error.code === 409) errorMsg = 'User already blocked';
+        
+        showToast(errorMsg, 'error');
+        return;
+    }
+    
+    showToast('User blocked', 'success');
+    await loadFriendsList();
+}
+
+async function unblockUser(userId) {
+    const result = await PlexiAPI.removeRelationship(userId);
+    if (result.error) {
+        showToast('Failed to unblock user: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('User unblocked', 'success');
+    await loadFriendsList();
+}
+
+async function openDM(userId) {
+    const result = await PlexiAPI.createDM(userId);
+    if (result.error) {
+        showToast('Failed to open DM: ' + result.error.message, 'error');
+        return;
+    }
+    
+    if (result.id) {
+        AppState.currentChannel = result;
+        document.getElementById('content-title').textContent = '@' + (result.recipient?.username || 'Direct Message');
+        document.getElementById('welcome-screen')?.classList.add('hidden');
+        document.getElementById('messages-list')?.classList.remove('hidden');
+        document.getElementById('message-input-container')?.classList.remove('hidden');
+        document.getElementById('members-sidebar')?.classList.add('hidden');
+        
+        await loadMessages(result.id);
+    }
+}
+
+function showUserProfile(userId) {
+    showToast('User profile view coming soon', 'info');
+}
+
+function handleRelationshipAdd(data) {
+    const existing = AppState.relationships.find(r => r.user_id === data.user_id);
+    if (existing) {
+        Object.assign(existing, data);
+    } else {
+        AppState.relationships.push(data);
+    }
+    
+    if (!AppState.currentServer) {
+        renderFriendsList();
+    }
+    
+    if (data.status === 'pending_incoming') {
+        showToast('New friend request received!', 'info');
+    }
+}
+
+function handleRelationshipRemove(data) {
+    AppState.relationships = AppState.relationships.filter(r => r.user_id !== data.user_id);
+    
+    if (!AppState.currentServer) {
+        renderFriendsList();
+    }
+}
+
+function handlePresenceUpdate(data) {
+    const rel = AppState.relationships.find(r => r.user_id === data.user_id);
+    if (rel) {
+        rel.presence = data;
+    }
+    
+    if (!AppState.currentServer) {
+        const item = document.querySelector(`.friend-item[data-user-id="${data.user_id}"]`);
+        if (item) {
+            const statusEl = item.querySelector('.friend-status');
+            if (statusEl) {
+                statusEl.textContent = data.status === 'online' ? 'Online' : 
+                                       data.status === 'idle' ? 'Idle' :
+                                       data.status === 'dnd' ? 'Do Not Disturb' : 'Offline';
+            }
+        }
+    }
+}

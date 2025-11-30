@@ -1,0 +1,211 @@
+/**
+ * PlexiChat Server Member Management
+ */
+
+async function loadMembers(serverId) {
+    const result = await PlexiAPI.getServerMembers(serverId);
+    if (result.error) {
+        showToast('Failed to load members', 'error');
+        return;
+    }
+    
+    AppState.members[serverId] = Array.isArray(result) ? result : [];
+    renderMembersList(serverId);
+}
+
+function renderMembersList(serverId) {
+    const list = document.getElementById('members-list');
+    if (!list) return;
+    
+    const members = AppState.members[serverId] || [];
+    
+    const online = members.filter(m => m.presence?.status === 'online' || m.presence?.status === 'idle' || m.presence?.status === 'dnd');
+    const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
+    
+    list.innerHTML = '';
+    
+    if (online.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'members-header';
+        header.innerHTML = `<h3>Online — ${online.length}</h3>`;
+        list.appendChild(header);
+        
+        online.forEach(member => {
+            list.appendChild(createMemberItem(member));
+        });
+    }
+    
+    if (offline.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'members-header';
+        header.innerHTML = `<h3>Offline — ${offline.length}</h3>`;
+        list.appendChild(header);
+        
+        offline.forEach(member => {
+            list.appendChild(createMemberItem(member));
+        });
+    }
+}
+
+function createMemberItem(member) {
+    const item = document.createElement('div');
+    item.className = 'member-item';
+    item.dataset.userId = member.user_id || member.id;
+    
+    const status = member.presence?.status || 'offline';
+    const statusClass = status === 'online' ? 'online' : 
+                        status === 'idle' ? 'idle' : 
+                        status === 'dnd' ? 'dnd' : 'offline';
+    
+    item.innerHTML = `
+        <div class="member-avatar" style="background: ${getAvatarColor(member.user_id || member.id)}">
+            <div class="member-status ${statusClass}"></div>
+        </div>
+        <span class="member-name">${escapeHtml(member.nickname || member.username || 'Unknown')}</span>
+    `;
+    
+    item.addEventListener('contextmenu', (e) => showMemberContextMenu(e, member));
+    item.addEventListener('click', () => showMemberProfile(member));
+    
+    return item;
+}
+
+function showMemberContextMenu(e, member) {
+    e.preventDefault();
+    
+    const isOwner = AppState.currentServer?.owner_id === AppState.currentUser?.id;
+    const isSelf = (member.user_id || member.id) === AppState.currentUser?.id;
+    
+    const items = [
+        { label: 'View Profile', action: 'profile', handler: () => showMemberProfile(member) },
+        { label: 'Message', action: 'dm', handler: () => openDM(member.user_id || member.id) }
+    ];
+    
+    if (!isSelf) {
+        const isFriend = AppState.relationships.some(r => r.user_id === (member.user_id || member.id) && r.status === 'friend');
+        
+        if (!isFriend) {
+            items.push({ label: 'Add Friend', action: 'friend', handler: () => sendFriendRequest(member.user_id || member.id) });
+        }
+    }
+    
+    if (isOwner && !isSelf) {
+        items.push({ separator: true });
+        items.push({ label: 'Kick', action: 'kick', danger: true, handler: () => kickMember(member.user_id || member.id) });
+        items.push({ label: 'Ban', action: 'ban', danger: true, handler: () => banMember(member.user_id || member.id) });
+    }
+    
+    ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+function showMemberProfile(member) {
+    showToast(`Viewing profile of ${member.nickname || member.username || 'Unknown'}`, 'info');
+}
+
+async function kickMember(userId) {
+    if (!AppState.currentServer) return;
+    
+    const reason = prompt('Reason for kick (optional):');
+    
+    const result = await PlexiAPI.kickMember(AppState.currentServer.id, userId, reason || null);
+    if (result.error) {
+        let errorMsg = result.error.message;
+        if (result.error.code === 403) errorMsg = 'You do not have permission to kick members';
+        else if (result.error.code === 404) errorMsg = 'Member not found';
+        
+        showToast(errorMsg, 'error');
+        return;
+    }
+    
+    showToast('Member kicked', 'success');
+    await loadMembers(AppState.currentServer.id);
+}
+
+async function banMember(userId) {
+    if (!AppState.currentServer) return;
+    
+    const reason = prompt('Reason for ban (optional):');
+    const deleteDays = confirm('Delete messages from the last 7 days?') ? 7 : 0;
+    
+    const result = await PlexiAPI.banMember(AppState.currentServer.id, userId, reason || null, deleteDays);
+    if (result.error) {
+        let errorMsg = result.error.message;
+        if (result.error.code === 403) errorMsg = 'You do not have permission to ban members';
+        else if (result.error.code === 404) errorMsg = 'Member not found';
+        
+        showToast(errorMsg, 'error');
+        return;
+    }
+    
+    showToast('Member banned', 'success');
+    await loadMembers(AppState.currentServer.id);
+}
+
+async function unbanMember(userId) {
+    if (!AppState.currentServer) return;
+    
+    const result = await PlexiAPI.unbanMember(AppState.currentServer.id, userId);
+    if (result.error) {
+        showToast('Failed to unban member: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Member unbanned', 'success');
+}
+
+async function viewBanList() {
+    if (!AppState.currentServer) return;
+    
+    const result = await PlexiAPI.getBans(AppState.currentServer.id);
+    if (result.error) {
+        showToast('Failed to load ban list: ' + result.error.message, 'error');
+        return;
+    }
+    
+    const bans = Array.isArray(result) ? result : [];
+    
+    if (bans.length === 0) {
+        showToast('No banned users', 'info');
+        return;
+    }
+    
+    showToast(`${bans.length} banned user(s)`, 'info');
+}
+
+function handleMemberAdd(data) {
+    const serverId = data.server_id || AppState.currentServer?.id;
+    if (!serverId || !AppState.members[serverId]) return;
+    
+    if (!AppState.members[serverId].find(m => (m.user_id || m.id) === (data.user_id || data.id))) {
+        AppState.members[serverId].push(data);
+        
+        if (AppState.currentServer?.id === serverId) {
+            renderMembersList(serverId);
+        }
+    }
+}
+
+function handleMemberUpdate(data) {
+    const serverId = data.server_id || AppState.currentServer?.id;
+    if (!serverId || !AppState.members[serverId]) return;
+    
+    const index = AppState.members[serverId].findIndex(m => (m.user_id || m.id) === (data.user_id || data.id));
+    if (index !== -1) {
+        AppState.members[serverId][index] = { ...AppState.members[serverId][index], ...data };
+        
+        if (AppState.currentServer?.id === serverId) {
+            renderMembersList(serverId);
+        }
+    }
+}
+
+function handleMemberRemove(data) {
+    const serverId = data.server_id || AppState.currentServer?.id;
+    if (!serverId || !AppState.members[serverId]) return;
+    
+    AppState.members[serverId] = AppState.members[serverId].filter(m => (m.user_id || m.id) !== (data.user_id || data.id));
+    
+    if (AppState.currentServer?.id === serverId) {
+        renderMembersList(serverId);
+    }
+}
