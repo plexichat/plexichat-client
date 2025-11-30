@@ -103,6 +103,8 @@ const WebSocketManager = {
                     AppState.currentUser = data.user;
                     updateUserPanel();
                 }
+                // Set status to online when connected
+                this.updatePresence('online');
                 break;
                 
             case 'MESSAGE_CREATE':

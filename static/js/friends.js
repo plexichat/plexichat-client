@@ -90,14 +90,17 @@ function renderFriendsList() {
 
 function createFriendRequestItem(rel) {
     const item = document.createElement('div');
-    item.className = 'friend-item';
+    item.className = 'friend-item friend-request';
     item.dataset.userId = rel.user_id;
+    
+    const messageHtml = rel.message ? `<span class="friend-request-message">"${escapeHtml(rel.message)}"</span>` : '';
     
     item.innerHTML = `
         <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
             <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
             <span class="friend-status">Incoming friend request</span>
+            ${messageHtml}
         </div>
         <div class="friend-actions">
             <button class="btn-accept" title="Accept">✓</button>
@@ -239,9 +242,15 @@ function showFriendContextMenu(e, rel) {
 async function sendFriendRequest(identifier, message = null) {
     let userId = identifier;
     
+    // Support both user ID and username lookup
     if (!/^\d+$/.test(identifier)) {
-        showToast('Please enter a valid user ID', 'error');
-        return;
+        // Try to find user by username
+        const searchResult = await PlexiAPI.searchUserByUsername(identifier);
+        if (searchResult.error || !searchResult.id) {
+            showToast('User not found. Try using their user ID instead.', 'error');
+            return;
+        }
+        userId = searchResult.id;
     }
     
     const result = await PlexiAPI.sendFriendRequest(userId, message);
@@ -336,6 +345,12 @@ async function unblockUser(userId) {
 }
 
 async function openDM(userId) {
+    // Don't open DM with yourself
+    if (userId === AppState.currentUser?.id || userId === String(AppState.currentUser?.id)) {
+        showToast('Cannot message yourself', 'error');
+        return;
+    }
+    
     const result = await PlexiAPI.createDM(userId);
     if (result.error) {
         showToast('Failed to open DM: ' + result.error.message, 'error');
@@ -343,8 +358,15 @@ async function openDM(userId) {
     }
     
     if (result.id) {
-        AppState.currentChannel = result;
-        document.getElementById('content-title').textContent = '@' + (result.recipient?.username || 'Direct Message');
+        // Store the recipient info properly
+        AppState.currentChannel = {
+            ...result,
+            channel_type: 'dm',
+            recipient_id: userId
+        };
+        
+        const recipientName = result.recipient?.username || 'Direct Message';
+        document.getElementById('content-title').textContent = '@' + recipientName;
         document.getElementById('welcome-screen')?.classList.add('hidden');
         document.getElementById('messages-list')?.classList.remove('hidden');
         document.getElementById('message-input-container')?.classList.remove('hidden');
@@ -389,15 +411,32 @@ function handlePresenceUpdate(data) {
         rel.presence = data;
     }
     
+    // Update current user status display if it's our own presence
+    if (data.user_id === AppState.currentUser?.id) {
+        const statusDisplay = document.getElementById('status-display');
+        if (statusDisplay) {
+            statusDisplay.textContent = formatStatusText(data.status, data.custom_status);
+        }
+    }
+    
     if (!AppState.currentServer) {
         const item = document.querySelector(`.friend-item[data-user-id="${data.user_id}"]`);
         if (item) {
             const statusEl = item.querySelector('.friend-status');
             if (statusEl) {
-                statusEl.textContent = data.status === 'online' ? 'Online' : 
-                                       data.status === 'idle' ? 'Idle' :
-                                       data.status === 'dnd' ? 'Do Not Disturb' : 'Offline';
+                statusEl.textContent = formatStatusText(data.status);
             }
         }
+    }
+}
+
+function formatStatusText(status, customStatus = null) {
+    if (customStatus) return customStatus;
+    switch (status) {
+        case 'online': return 'Online';
+        case 'idle': return 'Away';
+        case 'dnd': return 'Busy';
+        case 'invisible': return 'Invisible';
+        default: return 'Offline';
     }
 }

@@ -28,6 +28,7 @@ async function init() {
     setupModalCloseHandlers();
     ContextMenu.init();
     EmojiPicker.init();
+    setupMobileMenu();
     
     setupEventListeners();
     
@@ -84,15 +85,26 @@ async function updateUserPanel() {
         try {
             const presence = await PlexiAPI.getPresence(AppState.currentUser.id);
             if (presence && !presence.error) {
-                const statusText = presence.status === 'dnd' ? 'Do Not Disturb' : 
-                                   presence.status.charAt(0).toUpperCase() + presence.status.slice(1);
+                const statusText = formatUserStatus(presence.status);
                 status.textContent = presence.custom_status || statusText;
             } else {
+                // Set status to online if not set
+                await PlexiAPI.updatePresence('online');
                 status.textContent = 'Online';
             }
         } catch (e) {
             status.textContent = 'Online';
         }
+    }
+}
+
+function formatUserStatus(status) {
+    switch (status) {
+        case 'online': return 'Online';
+        case 'idle': return 'Away';
+        case 'dnd': return 'Busy';
+        case 'invisible': return 'Invisible';
+        default: return 'Offline';
     }
 }
 
@@ -303,6 +315,44 @@ function setupEventListeners() {
     
     window.addEventListener('beforeunload', () => {
         WebSocketManager.disconnect();
+    });
+    
+    // Handle browser back/forward navigation
+    window.addEventListener('popstate', (e) => {
+        if (e.state?.server) {
+            selectServer(e.state.server);
+            if (e.state.channel) {
+                selectChannel(e.state.channel);
+            }
+        }
+    });
+}
+
+function setupMobileMenu() {
+    const menuBtn = document.getElementById('mobile-menu-btn');
+    const serverSidebar = document.querySelector('.server-sidebar');
+    const channelSidebar = document.querySelector('.channel-sidebar');
+    const membersSidebar = document.getElementById('members-sidebar');
+    
+    // Create mobile overlay
+    let overlay = document.querySelector('.mobile-overlay');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.className = 'mobile-overlay';
+        document.body.appendChild(overlay);
+    }
+    
+    menuBtn?.addEventListener('click', () => {
+        serverSidebar?.classList.toggle('visible');
+        channelSidebar?.classList.toggle('visible');
+        overlay.classList.toggle('visible');
+    });
+    
+    overlay.addEventListener('click', () => {
+        serverSidebar?.classList.remove('visible');
+        channelSidebar?.classList.remove('visible');
+        membersSidebar?.classList.remove('visible');
+        overlay.classList.remove('visible');
     });
 }
 

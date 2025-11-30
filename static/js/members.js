@@ -54,8 +54,8 @@ function createMemberItem(member) {
     
     const status = member.presence?.status || 'offline';
     const statusClass = status === 'online' ? 'online' : 
-                        status === 'idle' ? 'idle' : 
-                        status === 'dnd' ? 'dnd' : 'offline';
+                        status === 'idle' ? 'away' : 
+                        status === 'dnd' ? 'busy' : 'offline';
     
     item.innerHTML = `
         <div class="member-avatar" style="background: ${getAvatarColor(member.user_id || member.id)}">
@@ -147,19 +147,23 @@ function showMemberProfile(member) {
     }
     
     modal.querySelector('#profile-username').textContent = member.nickname || member.username || 'Unknown User';
-    modal.querySelector('#profile-status').textContent = member.presence?.status || 'Offline';
+    const statusText = formatStatusText ? formatStatusText(member.presence?.status) : 
+                       (member.presence?.status === 'online' ? 'Online' : 
+                        member.presence?.status === 'idle' ? 'Away' : 
+                        member.presence?.status === 'dnd' ? 'Busy' : 'Offline');
+    modal.querySelector('#profile-status').textContent = statusText;
     modal.querySelector('#profile-id').textContent = `ID: ${userId}`;
     
     // Setup actions
     const actionsEl = modal.querySelector('#profile-actions');
-    const isSelf = userId === AppState.currentUser?.id;
-    const isFriend = AppState.relationships.some(r => r.user_id === userId && r.status === 'friend');
+    const isSelf = String(userId) === String(AppState.currentUser?.id);
+    const isFriend = AppState.relationships.some(r => String(r.user_id) === String(userId) && r.status === 'friend');
     
     let actionsHtml = '';
     if (!isSelf) {
-        actionsHtml += `<button class="btn btn-primary" onclick="openDM('${userId}')">Message</button>`;
+        actionsHtml += `<button class="btn btn-primary" onclick="openDM('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Message</button>`;
         if (!isFriend) {
-            actionsHtml += `<button class="btn btn-secondary" onclick="sendFriendRequest('${userId}')">Add Friend</button>`;
+            actionsHtml += `<button class="btn btn-secondary" onclick="sendFriendRequest('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Add Friend</button>`;
         }
         actionsHtml += `<button class="btn btn-secondary" onclick="navigator.clipboard.writeText('${userId}'); showToast('User ID copied', 'success')">Copy ID</button>`;
     }

@@ -43,6 +43,9 @@
     <!-- Main Content -->
     <main class="main-content">
         <div class="content-header" id="content-header">
+            <button class="mobile-menu-btn" id="mobile-menu-btn" title="Menu">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+            </button>
             <h3 id="content-title">Welcome</h3>
         </div>
         <div class="messages-container" id="messages-container">
@@ -137,7 +140,7 @@
             <div class="form-group">
                 <label for="invite-code">Invite Code</label>
                 <input type="text" id="invite-code" required placeholder="Enter invite code or link">
-                <span class="hint">Example: abc123 or https://plexichat.com/invite/abc123</span>
+                <span class="hint">Example: abc123 or paste the full invite link</span>
             </div>
             <div class="error-message" id="join-server-error"></div>
             <div class="modal-actions">

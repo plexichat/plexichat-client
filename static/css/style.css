@@ -595,9 +595,17 @@ a:hover { color: var(--accent-hover); }
 }
 
 .member-status.online { background: var(--success); }
-.member-status.idle { background: var(--warning); }
-.member-status.dnd { background: var(--error); }
+.member-status.away, .member-status.idle { background: var(--warning); }
+.member-status.busy, .member-status.dnd { background: var(--error); }
 .member-status.offline { background: var(--text-muted); }
+
+/* Voice channel styling */
+.channel-item.voice-channel {
+    opacity: 0.7;
+}
+.channel-item.voice-channel:hover {
+    opacity: 1;
+}
 
 .member-name {
     font-size: 14px;
@@ -1119,6 +1127,19 @@ a:hover { color: var(--accent-hover); }
 .friend-item .friend-status {
     font-size: 12px;
     color: var(--text-muted);
+    display: block;
+}
+
+.friend-item .friend-request-message {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+    margin-top: 4px;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .friend-item .friend-buttons {
@@ -1880,4 +1901,217 @@ body.compact-mode .server-item {
 
 .btn-danger:hover {
     background: #dc2626;
+}
+
+
+/* ==================== Mobile Responsive Styles ==================== */
+
+/* Mobile menu toggle button */
+.mobile-menu-btn {
+    display: none;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    padding: 8px;
+    cursor: pointer;
+}
+
+.mobile-menu-btn svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* Tablet and below */
+@media (max-width: 1024px) {
+    .members-sidebar {
+        position: fixed;
+        right: -240px;
+        top: 0;
+        bottom: 0;
+        z-index: 100;
+        transition: right 0.3s ease;
+    }
+    
+    .members-sidebar.visible {
+        right: 0;
+    }
+}
+
+/* Mobile styles */
+@media (max-width: 768px) {
+    .app-container {
+        flex-direction: column;
+    }
+    
+    .server-sidebar {
+        position: fixed;
+        left: -72px;
+        top: 0;
+        bottom: 0;
+        z-index: 101;
+        transition: left 0.3s ease;
+    }
+    
+    .server-sidebar.visible {
+        left: 0;
+    }
+    
+    .channel-sidebar {
+        position: fixed;
+        left: -240px;
+        top: 0;
+        bottom: 0;
+        z-index: 100;
+        transition: left 0.3s ease;
+        width: 240px;
+    }
+    
+    .channel-sidebar.visible {
+        left: 0;
+    }
+    
+    .main-content {
+        width: 100%;
+        margin-left: 0;
+    }
+    
+    .mobile-menu-btn {
+        display: block;
+    }
+    
+    .content-header {
+        padding: 12px 16px;
+    }
+    
+    .content-header h3 {
+        font-size: 14px;
+    }
+    
+    .messages-container {
+        padding: 12px;
+    }
+    
+    .message {
+        gap: 10px;
+    }
+    
+    .message-avatar {
+        width: 32px;
+        height: 32px;
+    }
+    
+    .message-input-container {
+        padding: 12px;
+    }
+    
+    .input-wrapper {
+        padding: 2px 8px;
+    }
+    
+    .input-wrapper input {
+        padding: 10px 0;
+        font-size: 14px;
+    }
+    
+    /* Modal adjustments */
+    .modal-content {
+        width: 95%;
+        max-width: none;
+        margin: 10px;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+    
+    .modal-large {
+        width: 95%;
+    }
+    
+    /* Settings page mobile */
+    .settings-container {
+        flex-direction: column;
+    }
+    
+    .settings-sidebar {
+        width: 100%;
+        position: relative;
+    }
+    
+    .settings-main {
+        padding: 16px;
+    }
+    
+    /* User panel mobile */
+    .user-panel {
+        padding: 8px 12px;
+    }
+    
+    .user-info .username {
+        font-size: 13px;
+    }
+    
+    .user-info .status {
+        font-size: 11px;
+    }
+}
+
+/* Small mobile */
+@media (max-width: 480px) {
+    .server-sidebar {
+        width: 60px;
+    }
+    
+    .server-item {
+        width: 44px;
+        height: 44px;
+        font-size: 14px;
+    }
+    
+    .channel-sidebar {
+        width: 100%;
+        left: -100%;
+    }
+    
+    .message-author {
+        font-size: 13px;
+    }
+    
+    .message-text {
+        font-size: 14px;
+    }
+    
+    .message-timestamp {
+        font-size: 10px;
+    }
+}
+
+/* Mobile overlay when sidebars are open */
+.mobile-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    z-index: 99;
+}
+
+.mobile-overlay.visible {
+    display: block;
+}
+
+/* Profile modal mobile */
+@media (max-width: 768px) {
+    #user-profile-modal .modal-content {
+        width: 95%;
+    }
+    
+    .profile-actions {
+        flex-direction: column;
+        gap: 8px;
+    }
+    
+    .profile-actions button {
+        width: 100%;
+    }
 }

@@ -309,6 +309,14 @@ function handleNewMessage(data) {
         
         cacheMessages(channelId, [data]);
     }
+    
+    // Clear typing indicator for the message author
+    if (AppState.typingUsers[channelId]?.[data.author_id]) {
+        const entry = AppState.typingUsers[channelId][data.author_id];
+        if (entry.timeoutId) clearTimeout(entry.timeoutId);
+        delete AppState.typingUsers[channelId][data.author_id];
+        updateTypingIndicator();
+    }
 }
 
 function handleMessageUpdate(data) {
@@ -412,19 +420,27 @@ function handleTypingStart(data) {
         AppState.typingUsers[data.channel_id] = {};
     }
     
-    AppState.typingUsers[data.channel_id][data.user_id] = {
-        username: data.username || 'Someone',
-        timestamp: Date.now()
-    };
+    // Clear any existing timeout for this user
+    const existingEntry = AppState.typingUsers[data.channel_id][data.user_id];
+    if (existingEntry?.timeoutId) {
+        clearTimeout(existingEntry.timeoutId);
+    }
     
-    updateTypingIndicator();
-    
-    setTimeout(() => {
+    // Set timeout to clear typing indicator after 5 seconds
+    const timeoutId = setTimeout(() => {
         if (AppState.typingUsers[data.channel_id]?.[data.user_id]) {
             delete AppState.typingUsers[data.channel_id][data.user_id];
             updateTypingIndicator();
         }
-    }, 8000);
+    }, 5000);
+    
+    AppState.typingUsers[data.channel_id][data.user_id] = {
+        username: data.username || 'Someone',
+        timestamp: Date.now(),
+        timeoutId: timeoutId
+    };
+    
+    updateTypingIndicator();
 }
 
 function updateTypingIndicator() {

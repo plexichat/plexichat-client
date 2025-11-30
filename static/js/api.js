@@ -397,6 +397,10 @@ const PlexiAPI = {
         return this.request('GET', `/channels/${channelId}/messages/search?content=${encodeURIComponent(query)}&limit=${limit}`);
     },
 
+    async searchUserByUsername(username) {
+        return this.request('GET', `/users/search?username=${encodeURIComponent(username)}`);
+    },
+
     // Audit Log
     async getAuditLog(serverId, limit = 50) {
         return this.request('GET', `/servers/${serverId}/audit-logs?limit=${limit}`);
