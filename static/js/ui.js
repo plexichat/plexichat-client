@@ -239,11 +239,28 @@ async function loadCloudSettings() {
         // Apply cloud theme if different from local
         if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
             applyTheme(settings.theme);
+            localStorage.setItem('plexichat-theme', settings.theme);
         }
         
         // Apply cloud accent color if different from local
         if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
             applyAccentColor(settings.accent_color);
+            localStorage.setItem('plexichat-accent', settings.accent_color);
+        }
+        
+        // Apply cloud font size if different from local
+        if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
+            document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
+            localStorage.setItem('plexichat-font-size', settings.font_size);
+        }
+        
+        // Apply cloud compact mode if different from local
+        if (settings.compact_mode !== undefined) {
+            const isCompact = settings.compact_mode === 'true';
+            if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
+                document.body.classList.toggle('compact-mode', isCompact);
+                localStorage.setItem('plexichat-compact', isCompact);
+            }
         }
         
         // Store any other settings for later use

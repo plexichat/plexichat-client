@@ -93,12 +93,13 @@ function createFriendRequestItem(rel) {
     item.className = 'friend-item friend-request';
     item.dataset.userId = rel.user_id;
     
+    const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
     const messageHtml = rel.message ? `<span class="friend-request-message">"${escapeHtml(rel.message)}"</span>` : '';
     
     item.innerHTML = `
         <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
+            <span class="friend-name">${escapeHtml(displayName)}</span>
             <span class="friend-status">Incoming friend request</span>
             ${messageHtml}
         </div>
@@ -107,6 +108,13 @@ function createFriendRequestItem(rel) {
             <button class="btn-decline" title="Decline">✕</button>
         </div>
     `;
+    
+    // Set avatar if available
+    if (rel.avatar_url) {
+        const avatarEl = item.querySelector('.friend-avatar');
+        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
+        avatarEl.style.backgroundSize = 'cover';
+    }
     
     item.querySelector('.btn-accept').addEventListener('click', (e) => {
         e.stopPropagation();
@@ -118,7 +126,10 @@ function createFriendRequestItem(rel) {
         declineFriendRequest(rel.user_id);
     });
     
-    loadUserInfo(rel.user_id, item);
+    // Only load additional user info if username is missing
+    if (!rel.username) {
+        loadUserInfo(rel.user_id, item);
+    }
     
     return item;
 }
@@ -128,10 +139,12 @@ function createOutgoingRequestItem(rel) {
     item.className = 'friend-item';
     item.dataset.userId = rel.user_id;
     
+    const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
+    
     item.innerHTML = `
         <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
+            <span class="friend-name">${escapeHtml(displayName)}</span>
             <span class="friend-status">Outgoing friend request</span>
         </div>
         <div class="friend-buttons">
@@ -139,12 +152,22 @@ function createOutgoingRequestItem(rel) {
         </div>
     `;
     
+    // Set avatar if available
+    if (rel.avatar_url) {
+        const avatarEl = item.querySelector('.friend-avatar');
+        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
+        avatarEl.style.backgroundSize = 'cover';
+    }
+    
     item.querySelector('.cancel-btn').addEventListener('click', (e) => {
         e.stopPropagation();
         cancelFriendRequest(rel.user_id);
     });
     
-    loadUserInfo(rel.user_id, item);
+    // Only load additional user info if username is missing
+    if (!rel.username) {
+        loadUserInfo(rel.user_id, item);
+    }
     
     return item;
 }
@@ -154,16 +177,28 @@ function createFriendItem(rel) {
     item.className = 'friend-item';
     item.dataset.userId = rel.user_id;
     
+    // Use the username from the relationship data (already enriched by server)
+    const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
+    const presenceStatus = rel.presence?.status || 'offline';
+    const statusText = formatStatusText(presenceStatus, rel.presence?.custom_status);
+    
     item.innerHTML = `
         <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
-            <span class="friend-status">Online</span>
+            <span class="friend-name">${escapeHtml(displayName)}</span>
+            <span class="friend-status">${escapeHtml(statusText)}</span>
         </div>
         <div class="friend-buttons">
             <button class="icon-btn dm-btn" title="Message">💬</button>
         </div>
     `;
+    
+    // Set avatar if available
+    if (rel.avatar_url) {
+        const avatarEl = item.querySelector('.friend-avatar');
+        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
+        avatarEl.style.backgroundSize = 'cover';
+    }
     
     item.addEventListener('click', () => openDM(rel.user_id));
     
@@ -174,7 +209,10 @@ function createFriendItem(rel) {
     
     item.addEventListener('contextmenu', (e) => showFriendContextMenu(e, rel));
     
-    loadUserInfo(rel.user_id, item);
+    // Only load additional user info if username is missing
+    if (!rel.username) {
+        loadUserInfo(rel.user_id, item);
+    }
     
     return item;
 }
@@ -184,10 +222,12 @@ function createBlockedItem(rel) {
     item.className = 'friend-item';
     item.dataset.userId = rel.user_id;
     
+    const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
+    
     item.innerHTML = `
         <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(rel.username || 'User ' + rel.user_id.slice(-4))}</span>
+            <span class="friend-name">${escapeHtml(displayName)}</span>
             <span class="friend-status">Blocked</span>
         </div>
         <div class="friend-buttons">
@@ -195,12 +235,22 @@ function createBlockedItem(rel) {
         </div>
     `;
     
+    // Set avatar if available
+    if (rel.avatar_url) {
+        const avatarEl = item.querySelector('.friend-avatar');
+        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
+        avatarEl.style.backgroundSize = 'cover';
+    }
+    
     item.querySelector('.unblock-btn').addEventListener('click', (e) => {
         e.stopPropagation();
         unblockUser(rel.user_id);
     });
     
-    loadUserInfo(rel.user_id, item);
+    // Only load additional user info if username is missing
+    if (!rel.username) {
+        loadUserInfo(rel.user_id, item);
+    }
     
     return item;
 }

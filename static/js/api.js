@@ -4,6 +4,10 @@
 const PlexiAPI = {
     baseUrl: null,
     token: null,
+    serverVersion: null,
+    clientVersion: null,
+    isCompatible: true,
+    updateRequired: false,
     
     // In-memory cache with TTL
     _cache: new Map(),
@@ -13,10 +17,57 @@ const PlexiAPI = {
         '/relationships/@me': 30000,
         'default': 15000
     },
+    
+    // Rate limit tracking
+    _rateLimits: new Map(),
+    _retryQueue: [],
 
     init(apiUrl, token) {
         this.baseUrl = apiUrl.replace(/\/$/, '');
         this.token = token;
+        this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
+    },
+    
+    /**
+     * Negotiate version compatibility with server on startup
+     * Should be called before any other API calls
+     */
+    async negotiateVersion() {
+        try {
+            const result = await this.request('POST', '/version/negotiate', {
+                client_version: this.clientVersion,
+                supported_versions: [this.clientVersion]
+            }, false);
+            
+            if (result.error) {
+                if (result.error.code === 'VERSION_OUTDATED' || result.error.code === 426) {
+                    this.isCompatible = false;
+                    this.updateRequired = true;
+                    return {
+                        compatible: false,
+                        updateRequired: true,
+                        message: result.error.message,
+                        updateUrl: result.error.update_url
+                    };
+                }
+                return { compatible: true, error: result.error };
+            }
+            
+            this.serverVersion = result.server_version;
+            this.isCompatible = result.compatible;
+            this.updateRequired = result.update_required || false;
+            
+            return {
+                compatible: result.compatible,
+                updateRequired: result.update_required,
+                updateRecommended: result.update_recommended,
+                message: result.message,
+                serverVersion: result.server_version
+            };
+        } catch (err) {
+            console.warn('Version negotiation failed:', err);
+            return { compatible: true, error: err.message };
+        }
     },
 
     _getCacheTTL(endpoint) {
@@ -48,7 +99,7 @@ const PlexiAPI = {
         }
     },
 
-    async request(method, endpoint, data = null, useCache = true) {
+    async request(method, endpoint, data = null, useCache = true, retryCount = 0) {
         const cacheKey = `${method}:${endpoint}`;
         if (method === 'GET' && useCache) {
             const cached = this._getCached(cacheKey);
@@ -70,6 +121,30 @@ const PlexiAPI = {
         try {
             const response = await fetch(this.baseUrl + endpoint, options);
             
+            // Handle rate limiting with retry-after
+            if (response.status === 429) {
+                const retryAfter = this._parseRetryAfter(response);
+                this._updateRateLimitInfo(endpoint, response);
+                
+                if (retryCount < 3 && retryAfter < 30) {
+                    console.log(`Rate limited on ${endpoint}, retrying in ${retryAfter}s`);
+                    await this._sleep(retryAfter * 1000);
+                    return this.request(method, endpoint, data, useCache, retryCount + 1);
+                }
+                
+                const result = await response.json().catch(() => ({}));
+                return { 
+                    error: { 
+                        code: 429, 
+                        message: 'Rate limited', 
+                        retry_after: retryAfter 
+                    } 
+                };
+            }
+            
+            // Store rate limit headers for tracking
+            this._updateRateLimitInfo(endpoint, response);
+            
             if (response.status === 204) {
                 return { success: true };
             }
@@ -88,6 +163,32 @@ const PlexiAPI = {
         } catch (error) {
             return { error: { code: 0, message: error.message } };
         }
+    },
+    
+    _parseRetryAfter(response) {
+        const retryHeader = response.headers.get('Retry-After');
+        if (retryHeader) {
+            const seconds = parseFloat(retryHeader);
+            if (!isNaN(seconds)) return seconds;
+        }
+        // Default retry after 1 second
+        return 1;
+    },
+    
+    _updateRateLimitInfo(endpoint, response) {
+        const bucket = response.headers.get('X-RateLimit-Bucket') || endpoint;
+        const remaining = parseInt(response.headers.get('X-RateLimit-Remaining') || '999');
+        const reset = parseInt(response.headers.get('X-RateLimit-Reset') || '0');
+        
+        this._rateLimits.set(bucket, { remaining, reset, endpoint });
+    },
+    
+    _sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    },
+    
+    getRateLimitInfo(endpoint) {
+        return this._rateLimits.get(endpoint) || null;
     },
 
     _invalidateRelatedCaches(endpoint) {
@@ -216,6 +317,12 @@ const PlexiAPI = {
         return this.request('GET', `/channels/${channelId}/messages/${messageId}/reactions`);
     },
 
+    async getReactionUsers(channelId, messageId, emoji, limit = 50, after = null) {
+        let url = `/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}?limit=${limit}`;
+        if (after) url += `&after=${after}`;
+        return this.request('GET', url);
+    },
+
     // Relationships
     async getRelationships() {
         return this.request('GET', '/relationships/@me');
@@ -252,6 +359,38 @@ const PlexiAPI = {
 
     async deleteWebhook(webhookId) {
         return this.request('DELETE', `/webhooks/${webhookId}`);
+    },
+
+    async executeWebhook(webhookId, token, content, options = {}) {
+        const data = { content };
+        if (options.username) data.username = options.username;
+        if (options.avatarUrl) data.avatar_url = options.avatarUrl;
+        if (options.embeds) data.embeds = options.embeds;
+        if (options.threadId) data.thread_id = options.threadId;
+        
+        const wait = options.wait ? '?wait=true' : '';
+        
+        // Webhook execution doesn't need auth token
+        const headers = { 'Content-Type': 'application/json' };
+        try {
+            const response = await fetch(`${this.baseUrl}/webhooks/${webhookId}/${token}${wait}`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(data)
+            });
+            if (response.status === 204) return { success: true };
+            return await response.json();
+        } catch (error) {
+            return { error: { code: 0, message: error.message } };
+        }
+    },
+
+    async getChannelWebhooks(channelId) {
+        return this.request('GET', `/channels/${channelId}/webhooks`);
+    },
+
+    async getServerWebhooks(serverId) {
+        return this.request('GET', `/servers/${serverId}/webhooks`);
     },
 
     // Health/Status

@@ -14,6 +14,16 @@ async function init() {
         console.warn('IndexedDB not available, caching disabled:', err);
     }
     
+    // Negotiate version with server before proceeding
+    const versionResult = await PlexiAPI.negotiateVersion();
+    if (versionResult.updateRequired) {
+        showVersionUpdateModal(versionResult);
+        return;
+    }
+    if (versionResult.updateRecommended) {
+        showToast('A newer version is available. Consider updating.', 'info');
+    }
+    
     const user = await loadCurrentUser();
     if (!user) {
         window.location.href = '/login';
@@ -38,6 +48,84 @@ async function init() {
     selectServer('home');
     
     WebSocketManager.connect();
+    
+    // Start status polling
+    startStatusPolling();
+}
+
+function showVersionUpdateModal(versionResult) {
+    const modal = document.createElement('div');
+    modal.className = 'modal';
+    modal.innerHTML = `
+        <div class="modal-overlay"></div>
+        <div class="modal-content modal-warning">
+            <div class="modal-header">
+                <h2>Update Required</h2>
+            </div>
+            <div class="modal-body">
+                <p>${versionResult.message || 'Your client version is outdated and no longer supported.'}</p>
+                <p>Please refresh the page or update your client to continue.</p>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="window.location.reload()">Refresh Page</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+let statusPollInterval = null;
+let statusPollRate = 60000; // 60 seconds normal
+
+function startStatusPolling() {
+    if (statusPollInterval) clearInterval(statusPollInterval);
+    
+    pollServerStatus();
+    statusPollInterval = setInterval(pollServerStatus, statusPollRate);
+}
+
+async function pollServerStatus() {
+    const result = await PlexiAPI.getStatus();
+    if (result.error) return;
+    
+    const state = result.state;
+    
+    if (state !== 'running') {
+        // Increase polling rate during non-running states
+        if (statusPollRate !== 5000) {
+            statusPollRate = 5000;
+            clearInterval(statusPollInterval);
+            statusPollInterval = setInterval(pollServerStatus, statusPollRate);
+        }
+        
+        if (state === 'maintenance' || state === 'shutting_down') {
+            showServerStatusNotice(result);
+        }
+    } else {
+        // Reset to normal polling rate
+        if (statusPollRate !== 60000) {
+            statusPollRate = 60000;
+            clearInterval(statusPollInterval);
+            statusPollInterval = setInterval(pollServerStatus, statusPollRate);
+        }
+    }
+}
+
+function showServerStatusNotice(status) {
+    const modal = document.getElementById('server-shutdown-modal');
+    if (modal) {
+        const msgEl = document.getElementById('shutdown-message');
+        const detailsEl = document.getElementById('shutdown-details');
+        
+        if (msgEl) {
+            msgEl.textContent = status.maintenance_message || 'The server is undergoing maintenance.';
+        }
+        if (detailsEl && status.estimated_downtime_seconds) {
+            const mins = Math.ceil(status.estimated_downtime_seconds / 60);
+            detailsEl.textContent = `Estimated downtime: ${mins} minute${mins !== 1 ? 's' : ''}`;
+        }
+        modal.classList.remove('hidden');
+    }
 }
 
 async function loadCurrentUser() {
@@ -330,6 +418,7 @@ function setupEventListeners() {
 
 function setupMobileMenu() {
     const menuBtn = document.getElementById('mobile-menu-btn');
+    const membersBtn = document.getElementById('mobile-members-btn');
     const serverSidebar = document.querySelector('.server-sidebar');
     const channelSidebar = document.querySelector('.channel-sidebar');
     const membersSidebar = document.getElementById('members-sidebar');
@@ -342,18 +431,175 @@ function setupMobileMenu() {
         document.body.appendChild(overlay);
     }
     
+    // Menu button toggles sidebars
     menuBtn?.addEventListener('click', () => {
-        serverSidebar?.classList.toggle('visible');
-        channelSidebar?.classList.toggle('visible');
-        overlay.classList.toggle('visible');
+        const isOpen = serverSidebar?.classList.contains('visible');
+        closeMobileSidebars();
+        if (!isOpen) {
+            serverSidebar?.classList.add('visible');
+            channelSidebar?.classList.add('visible');
+            overlay.classList.add('visible');
+        }
     });
     
-    overlay.addEventListener('click', () => {
-        serverSidebar?.classList.remove('visible');
-        channelSidebar?.classList.remove('visible');
-        membersSidebar?.classList.remove('visible');
-        overlay.classList.remove('visible');
+    // Members button toggles members sidebar
+    membersBtn?.addEventListener('click', () => {
+        const isOpen = membersSidebar?.classList.contains('visible');
+        closeMobileSidebars();
+        if (!isOpen) {
+            membersSidebar?.classList.remove('hidden');
+            membersSidebar?.classList.add('visible');
+            overlay.classList.add('visible');
+        }
     });
+    
+    // Overlay click closes all
+    overlay.addEventListener('click', closeMobileSidebars);
+    
+    // Setup mobile bottom navigation
+    setupMobileNav();
+    
+    // Setup touch interactions for messages
+    setupMobileTouchInteractions();
+    
+    // Handle swipe gestures
+    setupSwipeGestures();
+}
+
+function closeMobileSidebars() {
+    const serverSidebar = document.querySelector('.server-sidebar');
+    const channelSidebar = document.querySelector('.channel-sidebar');
+    const membersSidebar = document.getElementById('members-sidebar');
+    const overlay = document.querySelector('.mobile-overlay');
+    
+    serverSidebar?.classList.remove('visible');
+    channelSidebar?.classList.remove('visible');
+    membersSidebar?.classList.remove('visible');
+    overlay?.classList.remove('visible');
+}
+
+function setupMobileNav() {
+    const navHome = document.getElementById('nav-home');
+    const navServers = document.getElementById('nav-servers');
+    const navFriends = document.getElementById('nav-friends');
+    const navSettings = document.getElementById('nav-settings');
+    
+    navHome?.addEventListener('click', () => {
+        setActiveNavItem('nav-home');
+        selectServer('home');
+        closeMobileSidebars();
+    });
+    
+    navServers?.addEventListener('click', () => {
+        setActiveNavItem('nav-servers');
+        // Open server sidebar
+        const serverSidebar = document.querySelector('.server-sidebar');
+        const channelSidebar = document.querySelector('.channel-sidebar');
+        const overlay = document.querySelector('.mobile-overlay');
+        serverSidebar?.classList.add('visible');
+        channelSidebar?.classList.add('visible');
+        overlay?.classList.add('visible');
+    });
+    
+    navFriends?.addEventListener('click', () => {
+        setActiveNavItem('nav-friends');
+        selectServer('home');
+        closeMobileSidebars();
+    });
+    
+    navSettings?.addEventListener('click', () => {
+        window.location.href = '/settings';
+    });
+}
+
+function setActiveNavItem(activeId) {
+    document.querySelectorAll('.mobile-nav-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    document.getElementById(activeId)?.classList.add('active');
+}
+
+function setupMobileTouchInteractions() {
+    // Long press on messages to show actions
+    let pressTimer = null;
+    let currentMessage = null;
+    
+    document.addEventListener('touchstart', (e) => {
+        const message = e.target.closest('.message');
+        if (message) {
+            currentMessage = message;
+            pressTimer = setTimeout(() => {
+                // Remove show-actions from all other messages
+                document.querySelectorAll('.message.show-actions').forEach(m => {
+                    if (m !== message) m.classList.remove('show-actions');
+                });
+                message.classList.add('show-actions');
+                // Haptic feedback if available
+                if (navigator.vibrate) navigator.vibrate(50);
+            }, 500);
+        }
+    }, { passive: true });
+    
+    document.addEventListener('touchend', () => {
+        if (pressTimer) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+        }
+    }, { passive: true });
+    
+    document.addEventListener('touchmove', () => {
+        if (pressTimer) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+        }
+    }, { passive: true });
+    
+    // Tap elsewhere to hide message actions
+    document.addEventListener('click', (e) => {
+        if (!e.target.closest('.message') && !e.target.closest('.message-actions')) {
+            document.querySelectorAll('.message.show-actions').forEach(m => {
+                m.classList.remove('show-actions');
+            });
+        }
+    });
+}
+
+function setupSwipeGestures() {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    const minSwipeDistance = 50;
+    
+    document.addEventListener('touchstart', (e) => {
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    
+    document.addEventListener('touchend', (e) => {
+        if (!e.changedTouches[0]) return;
+        
+        const touchEndX = e.changedTouches[0].clientX;
+        const touchEndY = e.changedTouches[0].clientY;
+        const deltaX = touchEndX - touchStartX;
+        const deltaY = touchEndY - touchStartY;
+        
+        // Only handle horizontal swipes
+        if (Math.abs(deltaX) < minSwipeDistance || Math.abs(deltaY) > Math.abs(deltaX)) return;
+        
+        const serverSidebar = document.querySelector('.server-sidebar');
+        const isMenuOpen = serverSidebar?.classList.contains('visible');
+        
+        // Swipe right to open menu (only from left edge)
+        if (deltaX > 0 && touchStartX < 30 && !isMenuOpen) {
+            serverSidebar?.classList.add('visible');
+            document.querySelector('.channel-sidebar')?.classList.add('visible');
+            document.querySelector('.mobile-overlay')?.classList.add('visible');
+        }
+        
+        // Swipe left to close menu
+        if (deltaX < 0 && isMenuOpen) {
+            closeMobileSidebars();
+        }
+    }, { passive: true });
 }
 
 window.updateUserPanel = updateUserPanel;

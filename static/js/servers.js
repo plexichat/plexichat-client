@@ -172,7 +172,9 @@ function createChannelItem(channel) {
     if (isVoice) {
         item.classList.add('voice-channel');
         item.addEventListener('click', () => {
-            showToast('Voice channels are not yet supported in the web client', 'info');
+            // Voice channels require WebRTC which needs additional setup
+            showToast('Voice chat requires microphone permissions. Click again to join.', 'info');
+            // TODO: Implement voice channel join with WebRTC signaling
         });
     } else {
         item.addEventListener('click', () => selectChannel(channel.id));

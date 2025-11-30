@@ -14,6 +14,8 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
     loadSavedTheme();
     await loadUser();
+    // Load cloud settings after user is authenticated
+    await loadCloudSettingsForSettingsPage();
     await load2FAStatus();
     await loadSessions();
     loadServerConfig();
@@ -23,6 +25,57 @@ async function init() {
     setupTheme();
     setupAvatar();
     checkConnection();
+}
+
+async function loadCloudSettingsForSettingsPage() {
+    // Load settings from cloud and update UI
+    try {
+        const result = await PlexiAPI.getSettings();
+        if (result.error) return;
+        
+        const settings = result.settings || {};
+        
+        // Apply cloud theme
+        if (settings.theme) {
+            applyTheme(settings.theme);
+            localStorage.setItem('plexichat-theme', settings.theme);
+            const themeInput = document.querySelector(`input[name="theme"][value="${settings.theme}"]`);
+            if (themeInput) themeInput.checked = true;
+        }
+        
+        // Apply cloud accent color
+        if (settings.accent_color) {
+            applyAccentColor(settings.accent_color);
+            localStorage.setItem('plexichat-accent', settings.accent_color);
+            const accentInput = document.querySelector(`input[name="accent"][value="${settings.accent_color}"]`);
+            if (accentInput) accentInput.checked = true;
+        }
+        
+        // Apply cloud font size
+        if (settings.font_size) {
+            const fontSizeInput = document.getElementById('font-size');
+            const fontSizeValue = document.getElementById('font-size-value');
+            if (fontSizeInput) {
+                fontSizeInput.value = settings.font_size;
+                if (fontSizeValue) fontSizeValue.textContent = settings.font_size + 'px';
+                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
+                localStorage.setItem('plexichat-font-size', settings.font_size);
+            }
+        }
+        
+        // Apply cloud compact mode
+        if (settings.compact_mode !== undefined) {
+            const isCompact = settings.compact_mode === 'true';
+            document.body.classList.toggle('compact-mode', isCompact);
+            localStorage.setItem('plexichat-compact', isCompact);
+            const compactInput = document.getElementById('compact-mode');
+            if (compactInput) compactInput.checked = isCompact;
+        }
+        
+        console.log('Cloud settings loaded for settings page');
+    } catch (err) {
+        console.warn('Failed to load cloud settings:', err);
+    }
 }
 
 function loadSavedTheme() {
@@ -130,15 +183,15 @@ async function doEnable2FA(password) {
     document.getElementById('2fa-setup-container').classList.remove('hidden');
     
     const qrImg = document.getElementById('2fa-qr-code');
-    // Generate QR code from URI using a QR code library or show the URI
+    // Generate QR code from URI using QR code API
     if (result.qr_uri) {
-        // For now, show the URI - in production, use a QR code generator
         const qrContainer = qrImg.parentElement;
         if (qrContainer) {
-            qrContainer.innerHTML = `<div class="qr-uri-display">
-                <p>Scan this QR code or enter the secret manually:</p>
-                <code>${result.qr_uri}</code>
-            </div>`;
+            // Use a QR code generation API to create the image
+            const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
+            qrContainer.innerHTML = `
+                <img src="${qrApiUrl}" alt="2FA QR Code" style="width: 200px; height: 200px; background: white; padding: 10px; border-radius: 8px;">
+            `;
         }
     }
     
@@ -410,12 +463,14 @@ function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyTheme(e.target.value, true);
+            showToast('Theme updated', 'success');
         });
     });
     
     document.querySelectorAll('input[name="accent"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyAccentColor(e.target.value, true);
+            showToast('Accent color updated', 'success');
         });
     });
     
@@ -430,11 +485,17 @@ function setupTheme() {
         syncSettingToCloud('font_size', size);
     });
     
+    // Show toast when font size change is complete (on mouseup/touchend)
+    fontSizeInput?.addEventListener('change', () => {
+        showToast('Font size updated', 'success');
+    });
+    
     document.getElementById('compact-mode')?.addEventListener('change', (e) => {
         document.body.classList.toggle('compact-mode', e.target.checked);
         localStorage.setItem('plexichat-compact', e.target.checked);
         // Sync to cloud
         syncSettingToCloud('compact_mode', e.target.checked.toString());
+        showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 }
 
