@@ -348,6 +348,29 @@ function setupEventListeners() {
         window.location.href = '/settings';
     });
     
+    // Search and pinned messages
+    document.getElementById('search-btn')?.addEventListener('click', () => {
+        if (typeof showSearchModal === 'function') showSearchModal();
+    });
+    
+    document.getElementById('pinned-btn')?.addEventListener('click', () => {
+        if (typeof showPinnedMessages === 'function') showPinnedMessages();
+    });
+    
+    // Keyboard shortcuts
+    document.addEventListener('keydown', (e) => {
+        // Ctrl/Cmd + K for search
+        if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+            e.preventDefault();
+            if (typeof showSearchModal === 'function') showSearchModal();
+        }
+        // Ctrl/Cmd + P for pinned messages
+        if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
+            e.preventDefault();
+            if (typeof showPinnedMessages === 'function') showPinnedMessages();
+        }
+    });
+    
     document.querySelector('.server-item.home')?.addEventListener('click', () => {
         selectServer('home');
     });

@@ -127,6 +127,7 @@ function setupMessageEventHandlers(element, message) {
 function showMessageContextMenu(e, message) {
     e.preventDefault();
     const isOwn = message.author_id === AppState.currentUser?.id;
+    const isPinned = message.pinned;
     
     const items = [
         { label: 'Reply', action: 'reply', handler: () => setReplyTo(message) },
@@ -140,7 +141,13 @@ function showMessageContextMenu(e, message) {
         { label: 'Copy Message ID', action: 'copy-id', handler: () => {
             navigator.clipboard.writeText(message.id);
             showToast('Message ID copied', 'success');
-        }}
+        }},
+        { separator: true },
+        { 
+            label: isPinned ? 'Unpin Message' : 'Pin Message', 
+            action: 'pin', 
+            handler: () => isPinned ? unpinMessage(message.id) : pinMessage(message.id) 
+        }
     ];
     
     if (isOwn) {
@@ -150,6 +157,210 @@ function showMessageContextMenu(e, message) {
     }
     
     ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+async function pinMessage(messageId) {
+    if (!AppState.currentChannel) return;
+    
+    const result = await PlexiAPI.pinMessage(AppState.currentChannel.id, messageId);
+    if (result.error) {
+        showToast('Failed to pin message: ' + result.error.message, 'error');
+        return;
+    }
+    
+    // Update local state
+    const messages = AppState.messages[AppState.currentChannel.id] || [];
+    const message = messages.find(m => m.id === messageId);
+    if (message) message.pinned = true;
+    
+    showToast('Message pinned', 'success');
+}
+
+async function unpinMessage(messageId) {
+    if (!AppState.currentChannel) return;
+    
+    const result = await PlexiAPI.unpinMessage(AppState.currentChannel.id, messageId);
+    if (result.error) {
+        showToast('Failed to unpin message: ' + result.error.message, 'error');
+        return;
+    }
+    
+    // Update local state
+    const messages = AppState.messages[AppState.currentChannel.id] || [];
+    const message = messages.find(m => m.id === messageId);
+    if (message) message.pinned = false;
+    
+    showToast('Message unpinned', 'success');
+}
+
+async function showPinnedMessages() {
+    if (!AppState.currentChannel) {
+        showToast('Select a channel first', 'error');
+        return;
+    }
+    
+    const result = await PlexiAPI.getPinnedMessages(AppState.currentChannel.id);
+    if (result.error) {
+        showToast('Failed to load pinned messages: ' + result.error.message, 'error');
+        return;
+    }
+    
+    const pinnedMessages = Array.isArray(result) ? result : [];
+    showPinnedMessagesModal(pinnedMessages);
+}
+
+function showPinnedMessagesModal(messages) {
+    let modal = document.getElementById('pinned-messages-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'pinned-messages-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Pinned Messages</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="pinned-messages-list" id="pinned-messages-list"></div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+    }
+    
+    const list = modal.querySelector('#pinned-messages-list');
+    
+    if (messages.length === 0) {
+        list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
+    } else {
+        list.innerHTML = messages.map(msg => `
+            <div class="pinned-message" data-message-id="${msg.id}">
+                <div class="pinned-message-header">
+                    <span class="pinned-author">${escapeHtml(msg.author_username || 'Unknown')}</span>
+                    <span class="pinned-time">${formatTimestamp(msg.created_at)}</span>
+                </div>
+                <div class="pinned-content">${escapeHtml(msg.content || '')}</div>
+                <div class="pinned-actions">
+                    <button class="btn btn-small btn-secondary jump-btn">Jump to Message</button>
+                    <button class="btn btn-small btn-secondary unpin-btn">Unpin</button>
+                </div>
+            </div>
+        `).join('');
+        
+        list.querySelectorAll('.pinned-message').forEach(el => {
+            const msgId = el.dataset.messageId;
+            el.querySelector('.jump-btn').addEventListener('click', () => {
+                modal.classList.add('hidden');
+                scrollToMessage(msgId);
+            });
+            el.querySelector('.unpin-btn').addEventListener('click', async () => {
+                await unpinMessage(msgId);
+                el.remove();
+                if (list.querySelectorAll('.pinned-message').length === 0) {
+                    list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
+                }
+            });
+        });
+    }
+    
+    modal.classList.remove('hidden');
+}
+
+async function searchMessages(query) {
+    if (!AppState.currentChannel) {
+        showToast('Select a channel first', 'error');
+        return [];
+    }
+    
+    if (!query || query.trim().length < 2) {
+        showToast('Search query must be at least 2 characters', 'error');
+        return [];
+    }
+    
+    const result = await PlexiAPI.searchMessages(AppState.currentChannel.id, query.trim());
+    if (result.error) {
+        showToast('Search failed: ' + result.error.message, 'error');
+        return [];
+    }
+    
+    return Array.isArray(result) ? result : [];
+}
+
+function showSearchModal() {
+    let modal = document.getElementById('search-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'search-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Search Messages</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="search-container">
+                    <div class="form-group">
+                        <input type="text" id="search-input" placeholder="Search messages..." autocomplete="off">
+                    </div>
+                    <div class="search-results" id="search-results"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+        
+        let searchTimeout = null;
+        modal.querySelector('#search-input').addEventListener('input', (e) => {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(async () => {
+                const query = e.target.value;
+                const results = await searchMessages(query);
+                renderSearchResults(results);
+            }, 300);
+        });
+    }
+    
+    modal.querySelector('#search-input').value = '';
+    modal.querySelector('#search-results').innerHTML = '<div class="empty-state"><p>Type to search messages...</p></div>';
+    modal.classList.remove('hidden');
+    modal.querySelector('#search-input').focus();
+}
+
+function renderSearchResults(messages) {
+    const container = document.getElementById('search-results');
+    if (!container) return;
+    
+    if (messages.length === 0) {
+        container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
+        return;
+    }
+    
+    container.innerHTML = messages.map(msg => `
+        <div class="search-result" data-message-id="${msg.id}">
+            <div class="search-result-header">
+                <span class="search-author">${escapeHtml(msg.author_username || 'Unknown')}</span>
+                <span class="search-time">${formatTimestamp(msg.created_at)}</span>
+            </div>
+            <div class="search-content">${escapeHtml(msg.content || '')}</div>
+        </div>
+    `).join('');
+    
+    container.querySelectorAll('.search-result').forEach(el => {
+        el.addEventListener('click', () => {
+            document.getElementById('search-modal').classList.add('hidden');
+            scrollToMessage(el.dataset.messageId);
+        });
+    });
 }
 
 async function sendMessage(content, replyToId = null) {

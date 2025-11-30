@@ -2585,3 +2585,245 @@ body.compact-mode .message-header {
 body.compact-mode .message-text {
     font-size: 13px;
 }
+
+
+/* ==================== Pinned Messages & Search ==================== */
+
+/* Pinned Messages Modal */
+.pinned-messages-list {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.pinned-message {
+    padding: 16px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    margin-bottom: 12px;
+}
+
+.pinned-message-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.pinned-author {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.pinned-time {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.pinned-content {
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    word-wrap: break-word;
+}
+
+.pinned-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* Pinned indicator on messages */
+.message.pinned::before {
+    content: '📌';
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: 12px;
+}
+
+/* Search Modal */
+.search-container {
+    min-height: 200px;
+}
+
+.search-results {
+    max-height: 350px;
+    overflow-y: auto;
+    margin-top: 16px;
+}
+
+.search-result {
+    padding: 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.search-result:hover {
+    background: var(--bg-hover);
+}
+
+.search-result-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.search-author {
+    font-weight: 500;
+    color: var(--text-primary);
+    font-size: 13px;
+}
+
+.search-time {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.search-content {
+    color: var(--text-secondary);
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Search highlight */
+.search-highlight {
+    background: var(--warning);
+    color: var(--bg-primary);
+    padding: 0 2px;
+    border-radius: 2px;
+}
+
+/* Header actions */
+.content-header-actions {
+    display: flex;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.header-action-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 8px;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.header-action-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.header-action-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* Audit Log */
+.audit-log-list {
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.audit-entry {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.audit-entry:last-child {
+    border-bottom: none;
+}
+
+.audit-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.audit-info {
+    flex: 1;
+}
+
+.audit-action {
+    font-weight: 500;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.audit-details {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.audit-time {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+/* Roles Management */
+.role-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+}
+
+.role-color {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.role-name {
+    flex: 1;
+    font-weight: 500;
+}
+
+.role-actions {
+    display: flex;
+    gap: 4px;
+}
+
+/* Mobile adjustments for new features */
+@media (max-width: 768px) {
+    .pinned-messages-list,
+    .search-results,
+    .audit-log-list {
+        max-height: 60vh;
+    }
+    
+    .pinned-actions {
+        flex-direction: column;
+    }
+    
+    .pinned-actions .btn {
+        width: 100%;
+    }
+    
+    .content-header-actions {
+        display: none;
+    }
+    
+    /* Show in mobile menu instead */
+    .mobile-header-actions {
+        display: flex;
+        gap: 4px;
+    }
+}

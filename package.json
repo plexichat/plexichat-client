@@ -1,0 +1,23 @@
+{
+  "name": "plexichat-client",
+  "version": "1.0.0",
+  "description": "A modern web client for the PlexiChat server.",
+  "main": "index.js",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:ui": "npx playwright test --ui",
+    "test:headed": "npx playwright test --headed",
+    "test:chromium": "npx playwright test --project=chromium",
+    "test:mobile": "npx playwright test --project=mobile-chrome --project=mobile-safari",
+    "test:debug": "npx playwright test --debug",
+    "test:report": "npx playwright show-report test-results/html-report",
+    "playwright:install": "npx playwright install"
+  },
+  "keywords": ["plexichat", "chat", "client", "flask"],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.57.0"
+  }
+}
