@@ -286,6 +286,36 @@
     </div>
 </div>
 
+<!-- User Profile Modal -->
+<div id="user-profile-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content modal-profile">
+        <div class="modal-header">
+            <h2>User Profile</h2>
+            <button class="close-btn" data-close>&times;</button>
+        </div>
+        <div class="profile-content">
+            <div class="profile-banner"></div>
+            <div class="profile-avatar-section">
+                <div class="profile-avatar" id="profile-avatar"></div>
+                <span class="profile-presence-dot" id="profile-presence-dot"></span>
+            </div>
+            <div class="profile-info">
+                <h3 class="profile-username" id="profile-username">Loading...</h3>
+                <span class="profile-user-id" id="profile-user-id"></span>
+                <div class="profile-status" id="profile-status"></div>
+            </div>
+            <div class="profile-details">
+                <div class="profile-detail-item">
+                    <span class="detail-label">Member Since</span>
+                    <span class="detail-value" id="profile-created-at"></span>
+                </div>
+            </div>
+            <div class="profile-actions" id="profile-actions"></div>
+        </div>
+    </div>
+</div>
+
 <!-- Server Shutdown Notice -->
 <div id="server-shutdown-modal" class="modal hidden">
     <div class="modal-overlay"></div>

@@ -626,10 +626,147 @@ async function openDM(userId) {
     }
 }
 
-function showUserProfile(userId) {
-    // TODO: Implement user profile modal
-    console.log('View profile for user:', userId);
-    showToast('User profile view coming soon', 'info');
+async function showUserProfile(userId) {
+    const modal = document.getElementById('user-profile-modal');
+    if (!modal) return;
+    
+    // Show modal with loading state
+    openModal('user-profile-modal');
+    
+    const usernameEl = document.getElementById('profile-username');
+    const userIdEl = document.getElementById('profile-user-id');
+    const avatarEl = document.getElementById('profile-avatar');
+    const presenceDotEl = document.getElementById('profile-presence-dot');
+    const statusEl = document.getElementById('profile-status');
+    const createdAtEl = document.getElementById('profile-created-at');
+    const actionsEl = document.getElementById('profile-actions');
+    
+    // Reset to loading state
+    if (usernameEl) usernameEl.textContent = 'Loading...';
+    if (userIdEl) userIdEl.textContent = '';
+    if (statusEl) statusEl.textContent = '';
+    if (createdAtEl) createdAtEl.textContent = '';
+    if (actionsEl) actionsEl.innerHTML = '';
+    if (avatarEl) {
+        avatarEl.style.backgroundImage = '';
+        avatarEl.style.background = '#5865f2';
+    }
+    if (presenceDotEl) presenceDotEl.className = 'profile-presence-dot offline';
+    
+    try {
+        // Fetch user info
+        const user = await PlexiAPI.getUser(userId);
+        if (user.error) {
+            showToast('Failed to load user profile', 'error');
+            closeModal('user-profile-modal');
+            return;
+        }
+        
+        // Fetch presence info
+        const presence = await PlexiAPI.getPresence(userId);
+        
+        // Update UI with user data
+        if (usernameEl) usernameEl.textContent = user.username || 'Unknown User';
+        if (userIdEl) userIdEl.textContent = `ID: ${user.id}`;
+        
+        // Set avatar
+        if (avatarEl) {
+            if (user.avatar_url) {
+                avatarEl.style.backgroundImage = `url(${user.avatar_url})`;
+                avatarEl.style.backgroundSize = 'cover';
+            } else {
+                avatarEl.style.background = getAvatarColor(user.id);
+            }
+        }
+        
+        // Set presence
+        const status = presence?.status || 'offline';
+        if (presenceDotEl) presenceDotEl.className = `profile-presence-dot ${status}`;
+        if (statusEl) {
+            const statusText = formatStatusText(status, presence?.custom_status);
+            statusEl.textContent = statusText;
+            statusEl.className = `profile-status ${status}`;
+        }
+        
+        // Set created at date
+        if (createdAtEl && user.created_at) {
+            const date = new Date(user.created_at);
+            createdAtEl.textContent = date.toLocaleDateString(undefined, {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+        }
+        
+        // Set up action buttons
+        if (actionsEl) {
+            const isSelf = String(userId) === String(AppState.currentUser?.id);
+            const relationship = AppState.relationships.find(r => String(r.user_id) === String(userId));
+            
+            if (isSelf) {
+                actionsEl.innerHTML = '<span class="profile-self-label">This is you!</span>';
+            } else if (relationship?.status === 'friend') {
+                actionsEl.innerHTML = `
+                    <button class="btn btn-primary" id="profile-dm-btn">Send Message</button>
+                    <button class="btn btn-danger" id="profile-remove-btn">Remove Friend</button>
+                `;
+                document.getElementById('profile-dm-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    openDM(userId);
+                });
+                document.getElementById('profile-remove-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    removeFriend(userId);
+                });
+            } else if (relationship?.status === 'pending_incoming') {
+                actionsEl.innerHTML = `
+                    <button class="btn btn-primary" id="profile-accept-btn">Accept Request</button>
+                    <button class="btn btn-secondary" id="profile-decline-btn">Decline</button>
+                `;
+                document.getElementById('profile-accept-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    acceptFriendRequest(userId);
+                });
+                document.getElementById('profile-decline-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    declineFriendRequest(userId);
+                });
+            } else if (relationship?.status === 'pending_outgoing') {
+                actionsEl.innerHTML = `
+                    <button class="btn btn-secondary" id="profile-cancel-btn">Cancel Request</button>
+                `;
+                document.getElementById('profile-cancel-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    cancelFriendRequest(userId);
+                });
+            } else if (relationship?.status === 'blocked') {
+                actionsEl.innerHTML = `
+                    <button class="btn btn-secondary" id="profile-unblock-btn">Unblock</button>
+                `;
+                document.getElementById('profile-unblock-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    unblockUser(userId);
+                });
+            } else {
+                actionsEl.innerHTML = `
+                    <button class="btn btn-primary" id="profile-add-btn">Add Friend</button>
+                    <button class="btn btn-danger" id="profile-block-btn">Block</button>
+                `;
+                document.getElementById('profile-add-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    sendFriendRequest(userId);
+                });
+                document.getElementById('profile-block-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    blockUser(userId);
+                });
+            }
+        }
+    } catch (err) {
+        console.error('Error loading user profile:', err);
+        showToast('Failed to load user profile', 'error');
+        closeModal('user-profile-modal');
+    }
 }
 
 function handleRelationshipAdd(data) {

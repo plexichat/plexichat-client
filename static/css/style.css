@@ -1734,6 +1734,14 @@ body.compact-mode .server-item {
     text-align: center;
 }
 
+.modal-profile .modal-content {
+    max-width: 400px;
+}
+
+.profile-content {
+    text-align: center;
+}
+
 .profile-banner {
     height: 60px;
     background: linear-gradient(135deg, var(--accent) 0%, var(--bg-tertiary) 100%);
@@ -1741,9 +1749,10 @@ body.compact-mode .server-item {
     margin: -24px -24px 0 -24px;
 }
 
-.profile-info {
-    margin-top: -30px;
-    padding: 0 20px;
+.profile-avatar-section {
+    position: relative;
+    display: inline-block;
+    margin-top: -40px;
 }
 
 .profile-avatar {
@@ -1751,23 +1760,79 @@ body.compact-mode .server-item {
     height: 80px;
     border-radius: 50%;
     border: 4px solid var(--bg-secondary);
-    margin: 0 auto 12px;
+    background-size: cover;
+    background-position: center;
 }
 
-.profile-details h3 {
+.profile-presence-dot {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 3px solid var(--bg-secondary);
+}
+
+.profile-presence-dot.online { background: var(--success); }
+.profile-presence-dot.idle { background: var(--warning); }
+.profile-presence-dot.dnd { background: var(--danger); }
+.profile-presence-dot.offline { background: var(--text-muted); }
+.profile-presence-dot.invisible { background: var(--text-muted); }
+
+.profile-info {
+    margin-top: 12px;
+    padding: 0 20px;
+}
+
+.profile-username {
     font-size: 20px;
-    margin-bottom: 4px;
+    font-weight: 600;
+    margin: 0 0 4px 0;
+}
+
+.profile-user-id {
+    display: block;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-family: monospace;
 }
 
 .profile-status {
     color: var(--text-secondary);
     font-size: 14px;
+    margin-top: 8px;
 }
 
-.profile-id {
+.profile-status.online { color: var(--success); }
+.profile-status.idle { color: var(--warning); }
+.profile-status.dnd { color: var(--danger); }
+
+.profile-details {
+    margin-top: 16px;
+    padding: 12px 20px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    margin-left: -8px;
+    margin-right: -8px;
+}
+
+.profile-detail-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.detail-label {
     color: var(--text-muted);
     font-size: 12px;
-    margin-top: 8px;
+    text-transform: uppercase;
+    font-weight: 600;
+}
+
+.detail-value {
+    color: var(--text-primary);
+    font-size: 14px;
 }
 
 .profile-actions {
@@ -1776,6 +1841,11 @@ body.compact-mode .server-item {
     justify-content: center;
     margin-top: 20px;
     flex-wrap: wrap;
+}
+
+.profile-self-label {
+    color: var(--text-muted);
+    font-style: italic;
 }
 
 /* Server Settings Modal */
@@ -3166,4 +3236,192 @@ input[type="color"]::-webkit-color-swatch {
     text-align: center;
     padding: 20px;
     color: var(--text-muted);
+}
+
+/* ==================== Friend List Styles ==================== */
+.friend-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.friend-item:hover {
+    background: var(--bg-hover);
+}
+
+.friend-item.friend-request {
+    background: var(--bg-tertiary);
+    border-left: 3px solid var(--accent);
+}
+
+.friend-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    color: white;
+}
+
+.friend-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.friend-name {
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.friend-status {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.friend-request-message {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+    display: block;
+    margin-top: 4px;
+}
+
+.friend-buttons, .friend-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.friend-actions .btn-accept,
+.friend-actions .btn-decline {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+}
+
+.friend-actions .btn-accept {
+    background: var(--success);
+    color: white;
+}
+
+.friend-actions .btn-accept:hover {
+    background: #3ba55d;
+}
+
+.friend-actions .btn-decline {
+    background: var(--danger);
+    color: white;
+}
+
+.friend-actions .btn-decline:hover {
+    background: #c73e4a;
+}
+
+/* ==================== Presence Indicator ==================== */
+.presence-dot {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+    background: var(--text-muted);
+}
+
+.presence-dot.online {
+    background: var(--success);
+}
+
+.presence-dot.idle {
+    background: #faa61a;
+}
+
+.presence-dot.dnd {
+    background: var(--danger);
+}
+
+.presence-dot.offline {
+    background: var(--text-muted);
+}
+
+.presence-dot.invisible {
+    background: var(--text-muted);
+}
+
+/* ==================== Self Indicator ==================== */
+.self-indicator {
+    font-size: 11px;
+    color: var(--accent);
+    background: rgba(233, 69, 96, 0.15);
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-weight: normal;
+}
+
+/* ==================== Channel Category ==================== */
+.channel-category {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 12px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+}
+
+.channel-category .add-channel-btn {
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition: var(--transition);
+}
+
+.channel-category:hover .add-channel-btn {
+    opacity: 1;
+}
+
+.channel-category .add-channel-btn:hover {
+    color: var(--text-primary);
+}
+
+.channel-category .add-channel-btn svg {
+    width: 100%;
+    height: 100%;
+}
+
+/* ==================== No Messages State ==================== */
+.no-messages {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+    font-size: 14px;
 }
