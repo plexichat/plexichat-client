@@ -23,7 +23,12 @@ const PlexiAPI = {
     _retryQueue: [],
 
     init(apiUrl, token) {
-        this.baseUrl = apiUrl.replace(/\/$/, '');
+        // Ensure baseUrl includes /api/v1 prefix for all API calls
+        let base = apiUrl.replace(/\/$/, '');
+        if (!base.endsWith('/api/v1')) {
+            base = base + '/api/v1';
+        }
+        this.baseUrl = base;
         this.token = token;
         this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
     },
