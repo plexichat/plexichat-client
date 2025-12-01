@@ -359,22 +359,35 @@ function openServerSettings(server) {
                     <h2>Server Settings</h2>
                     <button class="close-btn" data-close>&times;</button>
                 </div>
+                <div class="settings-tabs">
+                    <button class="settings-tab active" data-tab="overview">Overview</button>
+                    <button class="settings-tab" data-tab="roles">Roles</button>
+                </div>
                 <div class="server-settings-content">
-                    <form id="server-settings-form">
-                        <div class="form-group">
-                            <label for="edit-server-name">Server Name</label>
-                            <input type="text" id="edit-server-name" required minlength="2" maxlength="100">
+                    <div class="settings-panel active" id="panel-overview">
+                        <form id="server-settings-form">
+                            <div class="form-group">
+                                <label for="edit-server-name">Server Name</label>
+                                <input type="text" id="edit-server-name" required minlength="2" maxlength="100">
+                            </div>
+                            <div class="form-group">
+                                <label for="edit-server-description">Description</label>
+                                <textarea id="edit-server-description" maxlength="1000"></textarea>
+                            </div>
+                            <div class="error-message" id="server-settings-error"></div>
+                            <div class="modal-actions">
+                                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                                <button type="submit" class="btn btn-primary">Save Changes</button>
+                            </div>
+                        </form>
+                    </div>
+                    <div class="settings-panel" id="panel-roles">
+                        <div class="roles-header">
+                            <h3>Roles</h3>
+                            <button class="btn btn-primary btn-sm" id="create-role-btn">Create Role</button>
                         </div>
-                        <div class="form-group">
-                            <label for="edit-server-description">Description</label>
-                            <textarea id="edit-server-description" maxlength="1000"></textarea>
-                        </div>
-                        <div class="error-message" id="server-settings-error"></div>
-                        <div class="modal-actions">
-                            <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                            <button type="submit" class="btn btn-primary">Save Changes</button>
-                        </div>
-                    </form>
+                        <div class="roles-list" id="roles-list"></div>
+                    </div>
                 </div>
             </div>
         `;
@@ -384,6 +397,20 @@ function openServerSettings(server) {
         modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+        
+        // Tab switching
+        modal.querySelectorAll('.settings-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+                modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
+                
+                if (tab.dataset.tab === 'roles') {
+                    loadServerRoles(modal.dataset.serverId);
+                }
+            });
         });
         
         modal.querySelector('#server-settings-form').addEventListener('submit', async (e) => {
@@ -403,6 +430,10 @@ function openServerSettings(server) {
                 modal.classList.add('hidden');
             }
         });
+        
+        modal.querySelector('#create-role-btn').addEventListener('click', () => {
+            openCreateRoleModal(modal.dataset.serverId);
+        });
     }
     
     // Populate form with current values
@@ -411,7 +442,217 @@ function openServerSettings(server) {
     document.getElementById('edit-server-description').value = server.description || '';
     document.getElementById('server-settings-error').textContent = '';
     
+    // Reset to overview tab
+    modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
+    modal.querySelectorAll('.settings-panel').forEach(p => p.classList.remove('active'));
+    modal.querySelector('[data-tab="overview"]').classList.add('active');
+    document.getElementById('panel-overview').classList.add('active');
+    
     modal.classList.remove('hidden');
+}
+
+// ==================== Role Management ====================
+
+async function loadServerRoles(serverId) {
+    const rolesList = document.getElementById('roles-list');
+    if (!rolesList) return;
+    
+    rolesList.innerHTML = '<div class="loading">Loading roles...</div>';
+    
+    const result = await PlexiAPI.getRoles(serverId);
+    if (result.error) {
+        rolesList.innerHTML = '<div class="error">Failed to load roles</div>';
+        return;
+    }
+    
+    const roles = Array.isArray(result) ? result : [];
+    AppState.roles = AppState.roles || {};
+    AppState.roles[serverId] = roles;
+    
+    renderRolesList(serverId, roles);
+}
+
+function renderRolesList(serverId, roles) {
+    const rolesList = document.getElementById('roles-list');
+    if (!rolesList) return;
+    
+    if (roles.length === 0) {
+        rolesList.innerHTML = '<div class="empty">No roles created yet</div>';
+        return;
+    }
+    
+    rolesList.innerHTML = '';
+    
+    // Sort by position (higher position = higher in list)
+    roles.sort((a, b) => (b.position || 0) - (a.position || 0));
+    
+    roles.forEach(role => {
+        const item = document.createElement('div');
+        item.className = 'role-item';
+        item.dataset.roleId = role.id;
+        
+        const colorStyle = role.color ? `background-color: ${role.color}` : '';
+        const defaultBadge = role.is_default ? '<span class="badge">Default</span>' : '';
+        
+        item.innerHTML = `
+            <div class="role-color" style="${colorStyle}"></div>
+            <span class="role-name">${escapeHtml(role.name)}</span>
+            ${defaultBadge}
+            <div class="role-actions">
+                <button class="icon-btn edit-role-btn" title="Edit">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                </button>
+                ${!role.is_default ? `
+                <button class="icon-btn delete-role-btn" title="Delete">
+                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                </button>
+                ` : ''}
+            </div>
+        `;
+        
+        item.querySelector('.edit-role-btn')?.addEventListener('click', () => openEditRoleModal(serverId, role));
+        item.querySelector('.delete-role-btn')?.addEventListener('click', () => deleteRole(serverId, role.id, role.name));
+        
+        rolesList.appendChild(item);
+    });
+}
+
+function openCreateRoleModal(serverId) {
+    let modal = document.getElementById('role-modal');
+    if (!modal) {
+        modal = createRoleModal();
+    }
+    
+    modal.dataset.serverId = serverId;
+    modal.dataset.roleId = '';
+    modal.querySelector('.modal-header h2').textContent = 'Create Role';
+    
+    // Reset form
+    document.getElementById('role-name').value = 'New Role';
+    document.getElementById('role-color').value = '#99aab5';
+    document.getElementById('role-hoist').checked = false;
+    document.getElementById('role-mentionable').checked = false;
+    document.getElementById('role-error').textContent = '';
+    
+    modal.classList.remove('hidden');
+}
+
+function openEditRoleModal(serverId, role) {
+    let modal = document.getElementById('role-modal');
+    if (!modal) {
+        modal = createRoleModal();
+    }
+    
+    modal.dataset.serverId = serverId;
+    modal.dataset.roleId = role.id;
+    modal.querySelector('.modal-header h2').textContent = 'Edit Role';
+    
+    // Populate form
+    document.getElementById('role-name').value = role.name;
+    document.getElementById('role-color').value = role.color || '#99aab5';
+    document.getElementById('role-hoist').checked = role.hoist || false;
+    document.getElementById('role-mentionable').checked = role.mentionable || false;
+    document.getElementById('role-error').textContent = '';
+    
+    modal.classList.remove('hidden');
+}
+
+function createRoleModal() {
+    const modal = document.createElement('div');
+    modal.id = 'role-modal';
+    modal.className = 'modal hidden';
+    modal.innerHTML = `
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Create Role</h2>
+                <button class="close-btn" data-close>&times;</button>
+            </div>
+            <form id="role-form">
+                <div class="form-group">
+                    <label for="role-name">Role Name</label>
+                    <input type="text" id="role-name" required minlength="1" maxlength="100" value="New Role">
+                </div>
+                <div class="form-group">
+                    <label for="role-color">Color</label>
+                    <input type="color" id="role-color" value="#99aab5">
+                </div>
+                <div class="form-group checkbox-group">
+                    <label>
+                        <input type="checkbox" id="role-hoist">
+                        Display separately in member list
+                    </label>
+                </div>
+                <div class="form-group checkbox-group">
+                    <label>
+                        <input type="checkbox" id="role-mentionable">
+                        Allow anyone to mention this role
+                    </label>
+                </div>
+                <div class="error-message" id="role-error"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    
+    modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+    modal.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => modal.classList.add('hidden'));
+    });
+    
+    modal.querySelector('#role-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const serverId = modal.dataset.serverId;
+        const roleId = modal.dataset.roleId;
+        const error = document.getElementById('role-error');
+        
+        const data = {
+            name: document.getElementById('role-name').value.trim(),
+            color: document.getElementById('role-color').value,
+            hoist: document.getElementById('role-hoist').checked,
+            mentionable: document.getElementById('role-mentionable').checked
+        };
+        
+        if (!data.name) {
+            error.textContent = 'Role name is required';
+            return;
+        }
+        
+        let result;
+        if (roleId) {
+            result = await PlexiAPI.updateRole(serverId, roleId, data);
+        } else {
+            result = await PlexiAPI.createRole(serverId, data);
+        }
+        
+        if (result.error) {
+            error.textContent = result.error.message || 'Failed to save role';
+            return;
+        }
+        
+        showToast(roleId ? 'Role updated' : 'Role created', 'success');
+        modal.classList.add('hidden');
+        loadServerRoles(serverId);
+    });
+    
+    return modal;
+}
+
+async function deleteRole(serverId, roleId, roleName) {
+    if (!confirm(`Are you sure you want to delete the role "${roleName}"?`)) return;
+    
+    const result = await PlexiAPI.deleteRole(serverId, roleId);
+    if (result.error) {
+        showToast('Failed to delete role: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Role deleted', 'success');
+    loadServerRoles(serverId);
 }
 
 function handleServerCreate(data) {

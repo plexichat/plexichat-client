@@ -9,6 +9,7 @@ const AppState = {
     channels: {},
     messages: {},
     members: {},
+    roles: {},
     relationships: [],
     replyingTo: null,
     editingMessage: null,

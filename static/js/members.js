@@ -3,6 +3,9 @@
  */
 
 async function loadMembers(serverId) {
+    // Load roles first for proper member display
+    await loadRolesForMembers(serverId);
+    
     const result = await PlexiAPI.getServerMembers(serverId);
     if (result.error) {
         showToast('Failed to load members', 'error');
@@ -13,26 +16,85 @@ async function loadMembers(serverId) {
     renderMembersList(serverId);
 }
 
+async function loadRolesForMembers(serverId) {
+    // Only load if not already cached
+    if (AppState.roles?.[serverId]) return;
+    
+    const result = await PlexiAPI.getRoles(serverId);
+    if (result.error) return;
+    
+    AppState.roles = AppState.roles || {};
+    AppState.roles[serverId] = Array.isArray(result) ? result : [];
+}
+
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
     
     const members = AppState.members[serverId] || [];
+    const serverRoles = AppState.roles?.[serverId] || [];
+    
+    // Get hoisted roles sorted by position
+    const hoistedRoles = serverRoles
+        .filter(r => r.hoist && !r.is_default)
+        .sort((a, b) => (b.position || 0) - (a.position || 0));
     
     const online = members.filter(m => m.presence?.status === 'online' || m.presence?.status === 'idle' || m.presence?.status === 'dnd');
     const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
     
     list.innerHTML = '';
     
-    if (online.length > 0) {
+    // Group online members by hoisted role
+    if (hoistedRoles.length > 0 && online.length > 0) {
+        const grouped = {};
+        const ungrouped = [];
+        
+        online.forEach(member => {
+            const memberRoleIds = member.roles || [];
+            let assigned = false;
+            
+            for (const role of hoistedRoles) {
+                if (memberRoleIds.includes(role.id) || memberRoleIds.includes(String(role.id))) {
+                    if (!grouped[role.id]) grouped[role.id] = [];
+                    grouped[role.id].push(member);
+                    assigned = true;
+                    break;
+                }
+            }
+            
+            if (!assigned) ungrouped.push(member);
+        });
+        
+        // Render hoisted role groups
+        hoistedRoles.forEach(role => {
+            const roleMembers = grouped[role.id] || [];
+            if (roleMembers.length > 0) {
+                const header = document.createElement('div');
+                header.className = 'members-header';
+                const colorStyle = role.color ? `style="color: ${role.color}"` : '';
+                header.innerHTML = `<h3 ${colorStyle}>${escapeHtml(role.name)} — ${roleMembers.length}</h3>`;
+                list.appendChild(header);
+                
+                roleMembers.forEach(member => list.appendChild(createMemberItem(member)));
+            }
+        });
+        
+        // Render ungrouped online members
+        if (ungrouped.length > 0) {
+            const header = document.createElement('div');
+            header.className = 'members-header';
+            header.innerHTML = `<h3>Online — ${ungrouped.length}</h3>`;
+            list.appendChild(header);
+            
+            ungrouped.forEach(member => list.appendChild(createMemberItem(member)));
+        }
+    } else if (online.length > 0) {
         const header = document.createElement('div');
         header.className = 'members-header';
         header.innerHTML = `<h3>Online — ${online.length}</h3>`;
         list.appendChild(header);
         
-        online.forEach(member => {
-            list.appendChild(createMemberItem(member));
-        });
+        online.forEach(member => list.appendChild(createMemberItem(member)));
     }
     
     if (offline.length > 0) {
@@ -41,9 +103,7 @@ function renderMembersList(serverId) {
         header.innerHTML = `<h3>Offline — ${offline.length}</h3>`;
         list.appendChild(header);
         
-        offline.forEach(member => {
-            list.appendChild(createMemberItem(member));
-        });
+        offline.forEach(member => list.appendChild(createMemberItem(member)));
     }
 }
 
@@ -57,17 +117,45 @@ function createMemberItem(member) {
                         status === 'idle' ? 'away' : 
                         status === 'dnd' ? 'busy' : 'offline';
     
+    // Get member's highest role color
+    const roleColor = getMemberRoleColor(member);
+    const nameStyle = roleColor ? `style="color: ${roleColor}"` : '';
+    
     item.innerHTML = `
         <div class="member-avatar" style="background: ${getAvatarColor(member.user_id || member.id)}">
             <div class="member-status ${statusClass}"></div>
         </div>
-        <span class="member-name">${escapeHtml(member.nickname || member.username || 'Unknown')}</span>
+        <span class="member-name" ${nameStyle}>${escapeHtml(member.nickname || member.username || 'Unknown')}</span>
     `;
     
     item.addEventListener('contextmenu', (e) => showMemberContextMenu(e, member));
     item.addEventListener('click', () => showMemberProfile(member));
     
     return item;
+}
+
+function getMemberRoleColor(member) {
+    if (!AppState.currentServer || !member.roles || member.roles.length === 0) {
+        return null;
+    }
+    
+    const serverId = AppState.currentServer.id;
+    const serverRoles = AppState.roles?.[serverId] || [];
+    
+    if (serverRoles.length === 0) return null;
+    
+    // Find member's roles and get the highest positioned one with a color
+    const memberRoles = serverRoles
+        .filter(r => member.roles.includes(r.id) || member.roles.includes(String(r.id)))
+        .sort((a, b) => (b.position || 0) - (a.position || 0));
+    
+    for (const role of memberRoles) {
+        if (role.color && role.color !== '#000000' && role.color !== '#99aab5') {
+            return role.color;
+        }
+    }
+    
+    return null;
 }
 
 function showMemberContextMenu(e, member) {
