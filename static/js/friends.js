@@ -32,7 +32,20 @@ function renderFriendsList() {
     addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
     list.appendChild(addFriendBtn);
     
-    const pending = AppState.relationships.filter(r => r.status === 'pending_incoming');
+    // Deduplicate relationships by user_id to prevent duplicate entries in UI
+    const seenUserIds = new Set();
+    const deduplicateRelationships = (relationships) => {
+        return relationships.filter(r => {
+            const uniqueKey = `${r.user_id}-${r.status}`;
+            if (seenUserIds.has(uniqueKey)) {
+                return false;
+            }
+            seenUserIds.add(uniqueKey);
+            return true;
+        });
+    };
+    
+    const pending = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'pending_incoming'));
     if (pending.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -44,7 +57,7 @@ function renderFriendsList() {
         });
     }
     
-    const outgoing = AppState.relationships.filter(r => r.status === 'pending_outgoing');
+    const outgoing = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'pending_outgoing'));
     if (outgoing.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -56,7 +69,7 @@ function renderFriendsList() {
         });
     }
     
-    const friends = AppState.relationships.filter(r => r.status === 'friend');
+    const friends = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'friend'));
     if (friends.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -68,7 +81,7 @@ function renderFriendsList() {
         });
     }
     
-    const blocked = AppState.relationships.filter(r => r.status === 'blocked');
+    const blocked = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'blocked'));
     if (blocked.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -233,8 +246,175 @@ function createFriendItem(rel) {
 }
 
 async function openPersonalNotes() {
-    // Personal notes - DM with yourself
-    showToast('Personal notes feature coming soon!', 'info');
+    // Personal notes - stored locally since server doesn't support self-DMs
+    AppState.currentServer = null;
+    AppState.currentChannel = {
+        id: 'personal-notes',
+        channel_type: 'notes',
+        name: 'Personal Notes'
+    };
+    
+    document.getElementById('content-title').textContent = '📝 Personal Notes';
+    document.getElementById('welcome-screen')?.classList.add('hidden');
+    document.getElementById('messages-list')?.classList.remove('hidden');
+    document.getElementById('message-input-container')?.classList.remove('hidden');
+    document.getElementById('members-sidebar')?.classList.add('hidden');
+    
+    await loadPersonalNotes();
+}
+
+async function loadPersonalNotes() {
+    const list = document.getElementById('messages-list');
+    if (!list) return;
+    
+    // Load notes from local storage
+    const notes = getPersonalNotes();
+    
+    if (notes.length === 0) {
+        list.innerHTML = '<div class="no-messages">No personal notes yet. Start writing!</div>';
+        return;
+    }
+    
+    list.innerHTML = notes.map(note => createNoteHTML(note)).join('');
+    
+    list.querySelectorAll('.message').forEach(el => {
+        const noteId = el.dataset.messageId;
+        const note = notes.find(n => n.id === noteId);
+        if (note) setupNoteEventHandlers(el, note);
+    });
+    
+    list.scrollTop = list.scrollHeight;
+}
+
+function getPersonalNotes() {
+    try {
+        const stored = localStorage.getItem('plexichat_personal_notes');
+        return stored ? JSON.parse(stored) : [];
+    } catch {
+        return [];
+    }
+}
+
+function savePersonalNotes(notes) {
+    try {
+        localStorage.setItem('plexichat_personal_notes', JSON.stringify(notes));
+    } catch (e) {
+        console.error('Failed to save notes:', e);
+    }
+}
+
+function createNoteHTML(note) {
+    const edited = note.edited_at ? '<span class="message-edited">(edited)</span>' : '';
+    
+    return `
+        <div class="message" data-message-id="${note.id}">
+            <div class="message-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id || 0)}">
+                <span class="presence-dot online"></span>
+            </div>
+            <div class="message-content">
+                <div class="message-header">
+                    <span class="message-author">${escapeHtml(AppState.currentUser?.username || 'You')}</span>
+                    <span class="message-timestamp">${formatTimestamp(note.created_at)}</span>
+                </div>
+                <div class="message-text">${escapeHtml(note.content || '')}${edited}</div>
+            </div>
+            <div class="message-actions">
+                <button class="icon-btn edit-btn" title="Edit">✏️</button>
+                <button class="icon-btn delete-btn" title="Delete">🗑️</button>
+            </div>
+        </div>
+    `;
+}
+
+function setupNoteEventHandlers(element, note) {
+    const editBtn = element.querySelector('.edit-btn');
+    const deleteBtn = element.querySelector('.delete-btn');
+    
+    editBtn?.addEventListener('click', () => startEditNote(note));
+    deleteBtn?.addEventListener('click', () => deleteNote(note.id));
+}
+
+function startEditNote(note) {
+    AppState.editingMessage = { ...note, isNote: true };
+    const input = document.getElementById('message-input');
+    if (input) {
+        input.value = note.content || '';
+        input.focus();
+        input.dataset.editId = note.id;
+    }
+}
+
+function deleteNote(noteId) {
+    if (!confirm('Delete this note?')) return;
+    
+    const notes = getPersonalNotes().filter(n => n.id !== noteId);
+    savePersonalNotes(notes);
+    
+    document.querySelector(`[data-message-id="${noteId}"]`)?.remove();
+    
+    if (notes.length === 0) {
+        const list = document.getElementById('messages-list');
+        if (list) list.innerHTML = '<div class="no-messages">No personal notes yet. Start writing!</div>';
+    }
+    
+    showToast('Note deleted', 'success');
+}
+
+async function sendPersonalNote(content) {
+    if (!content.trim()) return;
+    
+    const notes = getPersonalNotes();
+    const editId = document.getElementById('message-input')?.dataset.editId;
+    
+    if (editId && AppState.editingMessage?.isNote) {
+        // Edit existing note
+        const noteIndex = notes.findIndex(n => n.id === editId);
+        if (noteIndex !== -1) {
+            notes[noteIndex].content = content;
+            notes[noteIndex].edited_at = Date.now();
+            savePersonalNotes(notes);
+            
+            const el = document.querySelector(`[data-message-id="${editId}"]`);
+            if (el) {
+                const newEl = document.createElement('div');
+                newEl.innerHTML = createNoteHTML(notes[noteIndex]);
+                const noteDiv = newEl.firstElementChild;
+                setupNoteEventHandlers(noteDiv, notes[noteIndex]);
+                el.replaceWith(noteDiv);
+            }
+            
+            showToast('Note updated', 'success');
+        }
+        
+        AppState.editingMessage = null;
+        delete document.getElementById('message-input').dataset.editId;
+    } else {
+        // Create new note
+        const note = {
+            id: 'note-' + Date.now() + '-' + Math.random().toString(36).substring(2, 11),
+            content: content,
+            created_at: Date.now(),
+            edited_at: null
+        };
+        
+        notes.push(note);
+        savePersonalNotes(notes);
+        
+        const list = document.getElementById('messages-list');
+        if (list) {
+            const noMessages = list.querySelector('.no-messages');
+            if (noMessages) noMessages.remove();
+            
+            const noteEl = document.createElement('div');
+            noteEl.innerHTML = createNoteHTML(note);
+            const noteDiv = noteEl.firstElementChild;
+            setupNoteEventHandlers(noteDiv, note);
+            list.appendChild(noteDiv);
+            list.scrollTop = list.scrollHeight;
+        }
+        
+        showToast('Note saved', 'success');
+    }
 }
 
 function createBlockedItem(rel) {
@@ -415,9 +595,9 @@ async function unblockUser(userId) {
 }
 
 async function openDM(userId) {
-    // Don't open DM with yourself
+    // Open personal notes for self
     if (userId === AppState.currentUser?.id || userId === String(AppState.currentUser?.id)) {
-        showToast('Cannot message yourself', 'error');
+        await openPersonalNotes();
         return;
     }
     
@@ -447,6 +627,8 @@ async function openDM(userId) {
 }
 
 function showUserProfile(userId) {
+    // TODO: Implement user profile modal
+    console.log('View profile for user:', userId);
     showToast('User profile view coming soon', 'info');
 }
 
