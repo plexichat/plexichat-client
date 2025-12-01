@@ -32,7 +32,7 @@ def login_page():
     """Login page."""
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("login.html")
+    return render_template("login.html", default_server=config.DEFAULT_SERVER_ADDRESS)
 
 
 @app.route("/register")
@@ -40,7 +40,7 @@ def register_page():
     """Registration page."""
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("register.html")
+    return render_template("register.html", default_server=config.DEFAULT_SERVER_ADDRESS)
 
 
 @app.route("/app")

@@ -33,16 +33,25 @@ pip install -r requirements.txt
 
 ## Configuration
 
-Copy `.env.example` to `.env`:
+Create a `.env` file (optional):
 
 ```env
 SECRET_KEY=your-secret-key-here
 CLIENT_HOST=127.0.0.1
 CLIENT_PORT=5000
 DEBUG=true
+DEFAULT_SERVER_ADDRESS=http://localhost:8000
 ```
 
-The server address is configured in the login page and stored in the browser.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `SECRET_KEY` | `dev-secret-key...` | Flask session encryption key |
+| `CLIENT_HOST` | `127.0.0.1` | Client bind address |
+| `CLIENT_PORT` | `5000` | Client port |
+| `DEBUG` | `true` | Flask debug mode |
+| `DEFAULT_SERVER_ADDRESS` | `http://localhost:8000` | Pre-filled server address on login page |
+
+The server address can be changed by the user on the login page and is stored in the browser.
 
 ## Running
 

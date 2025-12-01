@@ -88,20 +88,17 @@ python run.py
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `API_BASE_URL` | `http://localhost:8000/api/v1` | Server API URL |
-| `WS_GATEWAY_URL` | `ws://localhost:8000/gateway` | WebSocket URL |
-| `SECRET_KEY` | (required) | Flask session key |
+| `SECRET_KEY` | `dev-secret-key...` | Flask session encryption key |
 | `CLIENT_HOST` | `127.0.0.1` | Client bind address |
 | `CLIENT_PORT` | `5000` | Client port |
 | `DEBUG` | `true` | Debug mode |
+| `DEFAULT_SERVER_ADDRESS` | `http://localhost:8000` | Pre-filled server address on login page |
 
 ### File Structure
 
 ```
 plexichat-client/
 ├── app.py              # Flask application
-├── api_client.py       # Python API client (for Flask proxy)
-├── ws_client.py        # Python WebSocket client
 ├── config.py           # Configuration
 ├── run.py              # Entry point
 ├── requirements.txt    # Dependencies

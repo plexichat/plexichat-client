@@ -14,9 +14,9 @@
             <div class="form-group">
                 <label for="server-address">Server Address</label>
                 <input type="text" id="server-address" name="server_address" 
-                       value="http://localhost:8000" 
-                       placeholder="http://localhost:8000">
-                <small class="hint">API server URL (e.g., http://localhost:8000)</small>
+                       value="{{ default_server }}" 
+                       placeholder="{{ default_server }}">
+                <small class="hint">API server URL (e.g., {{ default_server }})</small>
             </div>
             
             <div class="form-group">
