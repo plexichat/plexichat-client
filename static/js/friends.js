@@ -770,7 +770,10 @@ async function showUserProfile(userId) {
 }
 
 function handleRelationshipAdd(data) {
-    const existing = AppState.relationships.find(r => r.user_id === data.user_id);
+    // Handle both string and number user_id comparisons
+    const userId = String(data.user_id);
+    const existing = AppState.relationships.find(r => String(r.user_id) === userId);
+    
     if (existing) {
         Object.assign(existing, data);
     } else {
@@ -783,11 +786,15 @@ function handleRelationshipAdd(data) {
     
     if (data.status === 'pending_incoming') {
         showToast('New friend request received!', 'info');
+    } else if (data.status === 'friend') {
+        showToast(`You are now friends with ${data.username || 'a user'}!`, 'success');
     }
 }
 
 function handleRelationshipRemove(data) {
-    AppState.relationships = AppState.relationships.filter(r => r.user_id !== data.user_id);
+    // Handle both string and number user_id comparisons
+    const userId = String(data.user_id);
+    AppState.relationships = AppState.relationships.filter(r => String(r.user_id) !== userId);
     
     if (!AppState.currentServer) {
         renderFriendsList();
@@ -795,25 +802,73 @@ function handleRelationshipRemove(data) {
 }
 
 function handlePresenceUpdate(data) {
-    const rel = AppState.relationships.find(r => r.user_id === data.user_id);
+    // Handle both string and number user_id comparisons
+    const userId = String(data.user_id);
+    
+    const rel = AppState.relationships.find(r => String(r.user_id) === userId);
     if (rel) {
-        rel.presence = data;
+        rel.presence = {
+            status: data.status,
+            custom_status: data.custom_status,
+            custom_emoji: data.custom_emoji
+        };
     }
     
     // Update current user status display if it's our own presence
-    if (data.user_id === AppState.currentUser?.id) {
+    if (userId === String(AppState.currentUser?.id)) {
         const statusDisplay = document.getElementById('status-display');
         if (statusDisplay) {
             statusDisplay.textContent = formatStatusText(data.status, data.custom_status);
         }
+        // Update user panel presence dot
+        const userPanelDot = document.querySelector('#user-panel .presence-dot');
+        if (userPanelDot) {
+            userPanelDot.className = `presence-dot ${data.status}`;
+        }
     }
     
+    // Update friend item in the friends list
     if (!AppState.currentServer) {
         const item = document.querySelector(`.friend-item[data-user-id="${data.user_id}"]`);
         if (item) {
+            // Update status text
             const statusEl = item.querySelector('.friend-status');
             if (statusEl) {
-                statusEl.textContent = formatStatusText(data.status);
+                statusEl.textContent = formatStatusText(data.status, data.custom_status);
+            }
+            // Update presence dot
+            const presenceDot = item.querySelector('.presence-dot');
+            if (presenceDot) {
+                presenceDot.className = `presence-dot ${data.status}`;
+            }
+        }
+    }
+    
+    // Update member list if viewing a server
+    if (AppState.currentServer) {
+        const serverId = AppState.currentServer.id;
+        const members = AppState.members?.[serverId];
+        if (members) {
+            const member = members.find(m => String(m.user_id || m.id) === userId);
+            if (member) {
+                member.presence = {
+                    status: data.status,
+                    custom_status: data.custom_status
+                };
+                // Re-render the members list to update grouping (online/offline)
+                renderMembersList(serverId);
+            }
+        }
+        
+        // Also update the member item directly for immediate feedback
+        const memberItem = document.querySelector(`.member-item[data-user-id="${data.user_id}"]`);
+        if (memberItem) {
+            const statusEl = memberItem.querySelector('.member-status');
+            if (statusEl) {
+                const statusClass = data.status === 'online' ? 'online' : 
+                                    data.status === 'idle' ? 'away' : 
+                                    data.status === 'dnd' ? 'busy' : 'offline';
+                statusEl.className = `member-status ${statusClass}`;
             }
         }
     }
