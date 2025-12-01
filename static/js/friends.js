@@ -182,14 +182,19 @@ function createFriendItem(rel) {
     const presenceStatus = rel.presence?.status || 'offline';
     const statusText = formatStatusText(presenceStatus, rel.presence?.custom_status);
     
+    // Check if this is the current user (self-friend indicator)
+    const isSelf = String(rel.user_id) === String(AppState.currentUser?.id);
+    const selfIndicator = isSelf ? '<span class="self-indicator">(You)</span>' : '';
+    const presenceIndicator = `<span class="presence-dot ${presenceStatus}"></span>`;
+    
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">${presenceIndicator}</div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(displayName)}</span>
+            <span class="friend-name">${escapeHtml(displayName)}${selfIndicator}</span>
             <span class="friend-status">${escapeHtml(statusText)}</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn dm-btn" title="Message">💬</button>
+            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes">📝</button>' : '<button class="icon-btn dm-btn" title="Message">💬</button>'}
         </div>
     `;
     
@@ -200,11 +205,21 @@ function createFriendItem(rel) {
         avatarEl.style.backgroundSize = 'cover';
     }
     
-    item.addEventListener('click', () => openDM(rel.user_id));
+    item.addEventListener('click', () => {
+        if (isSelf) {
+            openPersonalNotes();
+        } else {
+            openDM(rel.user_id);
+        }
+    });
     
     item.querySelector('.dm-btn').addEventListener('click', (e) => {
         e.stopPropagation();
-        openDM(rel.user_id);
+        if (isSelf) {
+            openPersonalNotes();
+        } else {
+            openDM(rel.user_id);
+        }
     });
     
     item.addEventListener('contextmenu', (e) => showFriendContextMenu(e, rel));
@@ -215,6 +230,11 @@ function createFriendItem(rel) {
     }
     
     return item;
+}
+
+async function openPersonalNotes() {
+    // Personal notes - DM with yourself
+    showToast('Personal notes feature coming soon!', 'info');
 }
 
 function createBlockedItem(rel) {

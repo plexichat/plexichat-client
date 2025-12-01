@@ -17,7 +17,9 @@ const AppState = {
     wsReconnectAttempts: 0,
     wsHeartbeatInterval: null,
     typingUsers: {},
-    db: null
+    db: null,
+    currentInviteCode: null,
+    currentInviteServerId: null
 };
 
 const DB_NAME = 'PlexiChatCache';

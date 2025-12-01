@@ -338,8 +338,18 @@ function setupEventListeners() {
         }
     });
     
+    document.getElementById('copy-code-btn')?.addEventListener('click', () => {
+        const codeEl = document.getElementById('invite-code-value');
+        if (codeEl) {
+            navigator.clipboard.writeText(codeEl.textContent);
+            showToast('Invite code copied!', 'success');
+        }
+    });
+    
     document.getElementById('generate-new-invite-btn')?.addEventListener('click', () => {
-        if (AppState.currentServer) {
+        if (AppState.currentInviteServerId) {
+            createServerInvite(AppState.currentInviteServerId);
+        } else if (AppState.currentServer) {
             createServerInvite(AppState.currentServer.id);
         }
     });

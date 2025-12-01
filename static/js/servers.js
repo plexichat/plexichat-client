@@ -322,12 +322,136 @@ async function createServerInvite(serverId) {
         return;
     }
     
-    const inviteLink = document.getElementById('invite-link');
-    if (inviteLink) {
-        inviteLink.value = `${window.location.origin}/invite/${result.code}`;
+    // Store the current invite code
+    AppState.currentInviteCode = result.code;
+    AppState.currentInviteServerId = serverId;
+    
+    // Update the invite code display
+    const inviteCodeValue = document.getElementById('invite-code-value');
+    if (inviteCodeValue) {
+        inviteCodeValue.textContent = result.code;
     }
     
+    // Update the full link (for those who want it)
+    const inviteLink = document.getElementById('invite-link');
+    if (inviteLink) {
+        inviteLink.value = result.code;
+    }
+    
+    // Setup invite modal tabs
+    setupInviteModalTabs(serverId);
+    
+    // Load friends for the invite friends tab
+    loadFriendsForInvite(serverId);
+    
     openModal('create-invite-modal');
+}
+
+function setupInviteModalTabs(serverId) {
+    const tabs = document.querySelectorAll('.invite-tab');
+    const tabContents = document.querySelectorAll('.invite-tab-content');
+    
+    tabs.forEach(tab => {
+        // Remove old listeners by cloning
+        const newTab = tab.cloneNode(true);
+        tab.parentNode.replaceChild(newTab, tab);
+        
+        newTab.addEventListener('click', () => {
+            tabs.forEach(t => t.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+            
+            newTab.classList.add('active');
+            const tabId = newTab.dataset.tab;
+            document.getElementById(`invite-${tabId}-tab`)?.classList.add('active');
+            
+            if (tabId === 'friends') {
+                loadFriendsForInvite(serverId);
+            }
+        });
+    });
+    
+    // Reset to code tab
+    document.querySelector('.invite-tab[data-tab="code"]')?.classList.add('active');
+    document.getElementById('invite-code-tab')?.classList.add('active');
+    document.querySelector('.invite-tab[data-tab="friends"]')?.classList.remove('active');
+    document.getElementById('invite-friends-tab')?.classList.remove('active');
+}
+
+async function loadFriendsForInvite(serverId) {
+    const list = document.getElementById('friends-invite-list');
+    if (!list) return;
+    
+    list.innerHTML = '<div class="loading">Loading friends...</div>';
+    
+    // Get friends from relationships
+    const friends = AppState.relationships.filter(r => r.status === 'friend');
+    
+    if (friends.length === 0) {
+        list.innerHTML = '<div class="empty-state"><p>No friends to invite. Add some friends first!</p></div>';
+        return;
+    }
+    
+    list.innerHTML = '';
+    
+    friends.forEach(friend => {
+        const item = document.createElement('div');
+        item.className = 'friend-invite-item';
+        item.dataset.userId = friend.user_id;
+        
+        const displayName = friend.username || 'User ' + String(friend.user_id).slice(-4);
+        
+        item.innerHTML = `
+            <div class="friend-invite-avatar" style="background: ${getAvatarColor(friend.user_id)}"></div>
+            <span class="friend-invite-name">${escapeHtml(displayName)}</span>
+            <button class="btn btn-primary btn-sm invite-friend-btn">Invite</button>
+        `;
+        
+        if (friend.avatar_url) {
+            const avatarEl = item.querySelector('.friend-invite-avatar');
+            avatarEl.style.backgroundImage = `url(${friend.avatar_url})`;
+            avatarEl.style.backgroundSize = 'cover';
+        }
+        
+        item.querySelector('.invite-friend-btn').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await sendInviteToFriend(friend.user_id, displayName, serverId);
+            e.target.textContent = 'Sent!';
+            e.target.disabled = true;
+        });
+        
+        list.appendChild(item);
+    });
+}
+
+async function sendInviteToFriend(userId, username, serverId) {
+    // Send a DM with the invite code
+    const inviteCode = AppState.currentInviteCode;
+    if (!inviteCode) {
+        showToast('No invite code available', 'error');
+        return;
+    }
+    
+    // Create or get DM channel
+    const dmResult = await PlexiAPI.createDM(userId);
+    if (dmResult.error) {
+        showToast('Failed to send invite: ' + dmResult.error.message, 'error');
+        return;
+    }
+    
+    // Get server name
+    const server = AppState.servers.find(s => s.id === serverId);
+    const serverName = server?.name || 'a server';
+    
+    // Send the invite message
+    const message = `Hey! I'm inviting you to join ${serverName}. Use this invite code: **${inviteCode}**`;
+    const msgResult = await PlexiAPI.sendMessage(dmResult.id, message);
+    
+    if (msgResult.error) {
+        showToast('Failed to send invite message: ' + msgResult.error.message, 'error');
+        return;
+    }
+    
+    showToast(`Invite sent to ${username}!`, 'success');
 }
 
 async function joinServer(inviteCode) {

@@ -498,13 +498,20 @@ function handleNewMessage(data) {
         AppState.messages[channelId] = [];
     }
     
-    if (!AppState.messages[channelId].find(m => m.id === data.id)) {
+    // Check for duplicates using string comparison to handle type mismatches
+    if (!AppState.messages[channelId].find(m => String(m.id) === String(data.id))) {
         AppState.messages[channelId].push(data);
         
-        if (AppState.currentChannel?.id === channelId) {
+        // Compare channel IDs as strings to handle type mismatches
+        const currentChannelId = AppState.currentChannel?.id;
+        if (currentChannelId && String(currentChannelId) === String(channelId)) {
             const list = document.getElementById('messages-list');
             if (list) {
                 const wasAtBottom = list.scrollHeight - list.scrollTop <= list.clientHeight + 100;
+                
+                // Remove "no messages" placeholder if present
+                const noMessages = list.querySelector('.no-messages');
+                if (noMessages) noMessages.remove();
                 
                 const msgEl = document.createElement('div');
                 msgEl.innerHTML = createMessageHTML(data);
@@ -534,11 +541,12 @@ function handleMessageUpdate(data) {
     const channelId = data.channel_id;
     if (!AppState.messages[channelId]) return;
     
-    const index = AppState.messages[channelId].findIndex(m => m.id === data.id);
+    const index = AppState.messages[channelId].findIndex(m => String(m.id) === String(data.id));
     if (index !== -1) {
         AppState.messages[channelId][index] = { ...AppState.messages[channelId][index], ...data };
         
-        if (AppState.currentChannel?.id === channelId) {
+        const currentChannelId = AppState.currentChannel?.id;
+        if (currentChannelId && String(currentChannelId) === String(channelId)) {
             const el = document.querySelector(`[data-message-id="${data.id}"]`);
             if (el) {
                 const newEl = document.createElement('div');
@@ -555,9 +563,10 @@ function handleMessageDelete(data) {
     const channelId = data.channel_id;
     if (!AppState.messages[channelId]) return;
     
-    AppState.messages[channelId] = AppState.messages[channelId].filter(m => m.id !== data.id);
+    AppState.messages[channelId] = AppState.messages[channelId].filter(m => String(m.id) !== String(data.id));
     
-    if (AppState.currentChannel?.id === channelId) {
+    const currentChannelId = AppState.currentChannel?.id;
+    if (currentChannelId && String(currentChannelId) === String(channelId)) {
         document.querySelector(`[data-message-id="${data.id}"]`)?.remove();
     }
 }

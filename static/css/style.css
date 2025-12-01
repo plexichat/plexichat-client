@@ -2993,3 +2993,177 @@ input[type="color"]::-webkit-color-swatch {
     border: none;
     border-radius: 4px;
 }
+
+
+/* Self Indicator for Friends List */
+.self-indicator {
+    font-size: 11px;
+    color: var(--accent);
+    margin-left: 6px;
+    font-weight: normal;
+}
+
+/* Presence Dot */
+.presence-dot {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+    background: var(--text-muted);
+}
+
+.presence-dot.online { background: var(--success); }
+.presence-dot.idle { background: var(--warning); }
+.presence-dot.dnd { background: var(--error); }
+.presence-dot.offline { background: var(--text-muted); }
+
+.friend-avatar {
+    position: relative;
+}
+
+/* Invite Modal Tabs */
+.invite-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 8px;
+}
+
+.invite-tab {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 8px 16px;
+    cursor: pointer;
+    border-radius: var(--radius) var(--radius) 0 0;
+    transition: var(--transition);
+    font-size: 14px;
+}
+
+.invite-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.invite-tab.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border-bottom: 2px solid var(--accent);
+}
+
+.invite-tab-content {
+    display: none;
+}
+
+.invite-tab-content.active {
+    display: block;
+}
+
+/* Invite Code Display */
+.invite-code-display {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 20px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-lg);
+    margin-bottom: 16px;
+}
+
+.invite-code-value {
+    font-family: 'Courier New', monospace;
+    font-size: 24px;
+    font-weight: bold;
+    color: var(--accent);
+    letter-spacing: 2px;
+}
+
+/* Friends Invite List */
+.friends-invite-list {
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.friend-invite-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.friend-invite-item:hover {
+    background: var(--bg-hover);
+}
+
+.friend-invite-avatar {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+}
+
+.friend-invite-name {
+    flex: 1;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.invite-friend-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+}
+
+.invite-friend-btn:disabled {
+    background: var(--success);
+    cursor: default;
+}
+
+/* Button small variant */
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 12px;
+}
+
+/* Invite link container improvements */
+.invite-link-container label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+}
+
+/* Message highlight animation */
+.message.highlight {
+    animation: highlightPulse 2s ease-out;
+}
+
+@keyframes highlightPulse {
+    0% { background: rgba(233, 69, 96, 0.3); }
+    100% { background: transparent; }
+}
+
+/* Empty state styling */
+.empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+}
+
+.empty-state p {
+    margin: 0;
+}
+
+/* Loading state */
+.loading {
+    text-align: center;
+    padding: 20px;
+    color: var(--text-muted);
+}
