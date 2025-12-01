@@ -301,6 +301,13 @@ function setupEventListeners() {
         
         if (!content) return;
         
+        // Handle personal notes separately
+        if (AppState.currentChannel?.channel_type === 'notes') {
+            await sendPersonalNote(content);
+            messageInput.value = '';
+            return;
+        }
+        
         const editId = messageInput.dataset.editId;
         
         if (editId) {
