@@ -23,7 +23,11 @@ Browser <---> Flask (Frontend/Sessions) <---> PlexiChat API Server
 - Cloud-synced settings (theme, accent color, font size, compact mode)
 - Customizable themes (Dark, Light, Midnight, Forest)
 - Mobile-responsive layout with hamburger menu
-- Voice channel support (WebRTC signaling ready)
+- Voice channels with WebRTC (mute, deafen, speaking detection)
+- Video calls with camera toggle
+- Screen sharing support
+- Message search with real-time results
+- Pinned messages management
 
 ## Installation
 
@@ -88,7 +92,8 @@ plexichat-client/
         ├── members.js  # Server member management
         ├── channels.js # Channel operations
         ├── ui.js       # UI utilities (toast, modals, themes)
-        └── settings.js # Settings page
+        ├── settings.js # Settings page
+        └── voice.js    # Voice/video/screen share (WebRTC)
 ```
 
 ## Themes
