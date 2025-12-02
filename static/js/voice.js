@@ -1,0 +1,809 @@
+/**
+ * PlexiChat Voice/Video/Screen Share Module
+ * WebRTC-based real-time communication
+ */
+
+const VoiceManager = {
+    // Connection state
+    peerConnection: null,
+    localStream: null,
+    screenStream: null,
+    remoteStreams: new Map(),
+    
+    // Voice state
+    currentChannelId: null,
+    isMuted: false,
+    isDeafened: false,
+    isVideoEnabled: false,
+    isScreenSharing: false,
+    isSpeaking: false,
+    
+    // ICE servers (STUN/TURN)
+    iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+    ],
+    
+    // Audio analysis for speaking detection
+    audioContext: null,
+    analyser: null,
+    speakingThreshold: 0.01,
+    speakingCheckInterval: null,
+    
+    // WebSocket opcodes for voice
+    OPCODES: {
+        VOICE_STATE_UPDATE: 4,
+        VOICE_CONNECT: 20,
+        VOICE_DISCONNECT: 21,
+        VOICE_SDP_OFFER: 22,
+        VOICE_SDP_ANSWER: 23,
+        VOICE_ICE_CANDIDATE: 24,
+        VOICE_SPEAKING: 25,
+        VOICE_QUALITY: 26
+    },
+
+    /**
+     * Initialize voice manager
+     */
+    init() {
+        this._setupVoiceUI();
+        this._setupWebSocketHandlers();
+    },
+
+    /**
+     * Join a voice channel
+     */
+    async joinChannel(channelId) {
+        if (this.currentChannelId === channelId) {
+            return;
+        }
+
+        // Leave current channel if in one
+        if (this.currentChannelId) {
+            await this.leaveChannel();
+        }
+
+        try {
+            // Request microphone access
+            this.localStream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true
+                },
+                video: false
+            });
+
+            this.currentChannelId = channelId;
+            
+            // Create peer connection
+            await this._createPeerConnection();
+            
+            // Add local audio track
+            this.localStream.getAudioTracks().forEach(track => {
+                this.peerConnection.addTrack(track, this.localStream);
+            });
+
+            // Send voice connect to server
+            this._sendVoiceMessage(this.OPCODES.VOICE_CONNECT, {
+                channel_id: channelId
+            });
+
+            // Create and send SDP offer
+            const offer = await this.peerConnection.createOffer();
+            await this.peerConnection.setLocalDescription(offer);
+            
+            this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
+                channel_id: channelId,
+                sdp: offer.sdp
+            });
+
+            // Setup speaking detection
+            this._setupSpeakingDetection();
+            
+            // Update UI
+            this._updateVoiceUI();
+            showToast('Joined voice channel', 'success');
+
+        } catch (err) {
+            console.error('Failed to join voice channel:', err);
+            if (err.name === 'NotAllowedError') {
+                showToast('Microphone access denied. Please allow microphone access to use voice chat.', 'error');
+            } else if (err.name === 'NotFoundError') {
+                showToast('No microphone found. Please connect a microphone to use voice chat.', 'error');
+            } else {
+                showToast('Failed to join voice channel: ' + err.message, 'error');
+            }
+            this._cleanup();
+        }
+    },
+
+    /**
+     * Leave current voice channel
+     */
+    async leaveChannel() {
+        if (!this.currentChannelId) return;
+
+        this._sendVoiceMessage(this.OPCODES.VOICE_DISCONNECT, {
+            channel_id: this.currentChannelId
+        });
+
+        this._cleanup();
+        this._updateVoiceUI();
+        showToast('Left voice channel', 'info');
+    },
+
+    /**
+     * Toggle microphone mute
+     */
+    toggleMute() {
+        if (!this.localStream) return;
+
+        this.isMuted = !this.isMuted;
+        this.localStream.getAudioTracks().forEach(track => {
+            track.enabled = !this.isMuted;
+        });
+
+        this._sendVoiceStateUpdate();
+        this._updateVoiceUI();
+    },
+
+    /**
+     * Toggle deafen (mute all incoming audio)
+     */
+    toggleDeafen() {
+        this.isDeafened = !this.isDeafened;
+        
+        // Mute all remote audio
+        this.remoteStreams.forEach((stream, peerId) => {
+            const audioEl = document.getElementById(`voice-audio-${peerId}`);
+            if (audioEl) {
+                audioEl.muted = this.isDeafened;
+            }
+        });
+
+        // Also mute self when deafened
+        if (this.isDeafened && !this.isMuted) {
+            this.isMuted = true;
+            if (this.localStream) {
+                this.localStream.getAudioTracks().forEach(track => {
+                    track.enabled = false;
+                });
+            }
+        }
+
+        this._sendVoiceStateUpdate();
+        this._updateVoiceUI();
+    },
+
+    /**
+     * Toggle video
+     */
+    async toggleVideo() {
+        if (!this.currentChannelId) return;
+
+        try {
+            if (this.isVideoEnabled) {
+                // Stop video
+                if (this.localStream) {
+                    this.localStream.getVideoTracks().forEach(track => {
+                        track.stop();
+                        this.peerConnection?.removeTrack(
+                            this.peerConnection.getSenders().find(s => s.track === track)
+                        );
+                    });
+                }
+                this.isVideoEnabled = false;
+            } else {
+                // Start video
+                const videoStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        frameRate: { ideal: 30 }
+                    }
+                });
+
+                videoStream.getVideoTracks().forEach(track => {
+                    this.localStream.addTrack(track);
+                    this.peerConnection?.addTrack(track, this.localStream);
+                });
+
+                this.isVideoEnabled = true;
+                this._showLocalVideo(videoStream);
+            }
+
+            this._sendVoiceStateUpdate();
+            this._updateVoiceUI();
+
+        } catch (err) {
+            console.error('Failed to toggle video:', err);
+            if (err.name === 'NotAllowedError') {
+                showToast('Camera access denied', 'error');
+            } else {
+                showToast('Failed to access camera: ' + err.message, 'error');
+            }
+        }
+    },
+
+    /**
+     * Toggle screen sharing
+     */
+    async toggleScreenShare() {
+        if (!this.currentChannelId) return;
+
+        try {
+            if (this.isScreenSharing) {
+                // Stop screen share
+                if (this.screenStream) {
+                    this.screenStream.getTracks().forEach(track => {
+                        track.stop();
+                        const sender = this.peerConnection?.getSenders().find(s => s.track === track);
+                        if (sender) {
+                            this.peerConnection.removeTrack(sender);
+                        }
+                    });
+                    this.screenStream = null;
+                }
+                this.isScreenSharing = false;
+                this._hideScreenShare();
+            } else {
+                // Start screen share
+                this.screenStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: {
+                        cursor: 'always',
+                        displaySurface: 'monitor'
+                    },
+                    audio: true
+                });
+
+                // Handle user stopping share via browser UI
+                this.screenStream.getVideoTracks()[0].onended = () => {
+                    this.toggleScreenShare();
+                };
+
+                this.screenStream.getTracks().forEach(track => {
+                    this.peerConnection?.addTrack(track, this.screenStream);
+                });
+
+                this.isScreenSharing = true;
+                this._showScreenShare(this.screenStream);
+            }
+
+            this._sendVoiceStateUpdate();
+            this._updateVoiceUI();
+
+        } catch (err) {
+            console.error('Failed to toggle screen share:', err);
+            if (err.name === 'NotAllowedError') {
+                // User cancelled - not an error
+            } else {
+                showToast('Failed to share screen: ' + err.message, 'error');
+            }
+        }
+    },
+
+    /**
+     * Create WebRTC peer connection
+     */
+    async _createPeerConnection() {
+        this.peerConnection = new RTCPeerConnection({
+            iceServers: this.iceServers
+        });
+
+        // Handle ICE candidates
+        this.peerConnection.onicecandidate = (event) => {
+            if (event.candidate) {
+                this._sendVoiceMessage(this.OPCODES.VOICE_ICE_CANDIDATE, {
+                    channel_id: this.currentChannelId,
+                    candidate: event.candidate.candidate,
+                    sdp_mid: event.candidate.sdpMid,
+                    sdp_mline_index: event.candidate.sdpMLineIndex
+                });
+            }
+        };
+
+        // Handle incoming tracks
+        this.peerConnection.ontrack = (event) => {
+            const stream = event.streams[0];
+            const peerId = stream.id;
+            
+            this.remoteStreams.set(peerId, stream);
+            this._addRemoteAudio(peerId, stream);
+            
+            if (event.track.kind === 'video') {
+                this._showRemoteVideo(peerId, stream);
+            }
+        };
+
+        // Handle connection state changes
+        this.peerConnection.onconnectionstatechange = () => {
+            const state = this.peerConnection.connectionState;
+            console.log('Voice connection state:', state);
+            
+            if (state === 'failed' || state === 'disconnected') {
+                showToast('Voice connection lost. Reconnecting...', 'warning');
+                this._attemptReconnect();
+            }
+        };
+    },
+
+    /**
+     * Handle incoming SDP answer from server
+     */
+    async handleSDPAnswer(data) {
+        if (!this.peerConnection) return;
+
+        try {
+            await this.peerConnection.setRemoteDescription(
+                new RTCSessionDescription({
+                    type: 'answer',
+                    sdp: data.sdp
+                })
+            );
+        } catch (err) {
+            console.error('Failed to set remote description:', err);
+        }
+    },
+
+    /**
+     * Handle incoming ICE candidate from server
+     */
+    async handleICECandidate(data) {
+        if (!this.peerConnection) return;
+
+        try {
+            await this.peerConnection.addIceCandidate(
+                new RTCIceCandidate({
+                    candidate: data.candidate,
+                    sdpMid: data.sdp_mid,
+                    sdpMLineIndex: data.sdp_mline_index
+                })
+            );
+        } catch (err) {
+            console.error('Failed to add ICE candidate:', err);
+        }
+    },
+
+    /**
+     * Handle voice state update from server
+     */
+    handleVoiceStateUpdate(data) {
+        const userId = data.user_id;
+        const channelId = data.channel_id;
+
+        // Update voice participants UI
+        this._updateVoiceParticipants();
+
+        // Handle user leaving
+        if (!channelId && this.remoteStreams.has(userId)) {
+            this._removeRemoteStream(userId);
+        }
+    },
+
+    /**
+     * Handle speaking state update
+     */
+    handleSpeakingUpdate(data) {
+        const userId = data.user_id;
+        const speaking = data.speaking;
+
+        const participantEl = document.querySelector(`[data-voice-user="${userId}"]`);
+        if (participantEl) {
+            participantEl.classList.toggle('speaking', speaking);
+        }
+    },
+
+    /**
+     * Setup speaking detection using audio analysis
+     */
+    _setupSpeakingDetection() {
+        if (!this.localStream) return;
+
+        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        this.analyser = this.audioContext.createAnalyser();
+        this.analyser.fftSize = 256;
+
+        const source = this.audioContext.createMediaStreamSource(this.localStream);
+        source.connect(this.analyser);
+
+        const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+
+        this.speakingCheckInterval = setInterval(() => {
+            if (this.isMuted) {
+                if (this.isSpeaking) {
+                    this.isSpeaking = false;
+                    this._sendSpeakingState(false);
+                }
+                return;
+            }
+
+            this.analyser.getByteFrequencyData(dataArray);
+            const average = dataArray.reduce((a, b) => a + b) / dataArray.length / 255;
+
+            const wasSpeaking = this.isSpeaking;
+            this.isSpeaking = average > this.speakingThreshold;
+
+            if (wasSpeaking !== this.isSpeaking) {
+                this._sendSpeakingState(this.isSpeaking);
+                this._updateLocalSpeakingUI();
+            }
+        }, 100);
+    },
+
+    /**
+     * Send speaking state to server
+     */
+    _sendSpeakingState(speaking) {
+        this._sendVoiceMessage(this.OPCODES.VOICE_SPEAKING, {
+            channel_id: this.currentChannelId,
+            speaking: speaking
+        });
+    },
+
+    /**
+     * Send voice state update to server
+     */
+    _sendVoiceStateUpdate() {
+        if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) return;
+
+        AppState.ws.send(JSON.stringify({
+            op: this.OPCODES.VOICE_STATE_UPDATE,
+            d: {
+                channel_id: this.currentChannelId,
+                self_mute: this.isMuted,
+                self_deaf: this.isDeafened,
+                self_video: this.isVideoEnabled,
+                self_stream: this.isScreenSharing
+            }
+        }));
+    },
+
+    /**
+     * Send voice message via WebSocket
+     */
+    _sendVoiceMessage(opcode, data) {
+        if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) return;
+
+        AppState.ws.send(JSON.stringify({
+            op: opcode,
+            d: data
+        }));
+    },
+
+    /**
+     * Setup WebSocket handlers for voice events
+     */
+    _setupWebSocketHandlers() {
+        // These will be called from websocket.js handleMessage
+        window.VoiceManager = this;
+    },
+
+    /**
+     * Add remote audio element
+     */
+    _addRemoteAudio(peerId, stream) {
+        let audioEl = document.getElementById(`voice-audio-${peerId}`);
+        if (!audioEl) {
+            audioEl = document.createElement('audio');
+            audioEl.id = `voice-audio-${peerId}`;
+            audioEl.autoplay = true;
+            audioEl.muted = this.isDeafened;
+            document.body.appendChild(audioEl);
+        }
+        audioEl.srcObject = stream;
+    },
+
+    /**
+     * Remove remote stream
+     */
+    _removeRemoteStream(peerId) {
+        this.remoteStreams.delete(peerId);
+        
+        const audioEl = document.getElementById(`voice-audio-${peerId}`);
+        if (audioEl) {
+            audioEl.srcObject = null;
+            audioEl.remove();
+        }
+
+        const videoEl = document.getElementById(`voice-video-${peerId}`);
+        if (videoEl) {
+            videoEl.srcObject = null;
+            videoEl.remove();
+        }
+
+        this._updateVoiceParticipants();
+    },
+
+    /**
+     * Show local video preview
+     */
+    _showLocalVideo(stream) {
+        const container = document.getElementById('voice-video-container');
+        if (!container) return;
+
+        let videoEl = document.getElementById('voice-video-local');
+        if (!videoEl) {
+            videoEl = document.createElement('video');
+            videoEl.id = 'voice-video-local';
+            videoEl.className = 'voice-video local';
+            videoEl.autoplay = true;
+            videoEl.muted = true;
+            videoEl.playsInline = true;
+            container.appendChild(videoEl);
+        }
+        videoEl.srcObject = stream;
+        container.classList.remove('hidden');
+    },
+
+    /**
+     * Show remote video
+     */
+    _showRemoteVideo(peerId, stream) {
+        const container = document.getElementById('voice-video-container');
+        if (!container) return;
+
+        let videoEl = document.getElementById(`voice-video-${peerId}`);
+        if (!videoEl) {
+            videoEl = document.createElement('video');
+            videoEl.id = `voice-video-${peerId}`;
+            videoEl.className = 'voice-video remote';
+            videoEl.autoplay = true;
+            videoEl.playsInline = true;
+            container.appendChild(videoEl);
+        }
+        videoEl.srcObject = stream;
+        container.classList.remove('hidden');
+    },
+
+    /**
+     * Show screen share
+     */
+    _showScreenShare(stream) {
+        const container = document.getElementById('voice-video-container');
+        if (!container) return;
+
+        let videoEl = document.getElementById('voice-screen-share');
+        if (!videoEl) {
+            videoEl = document.createElement('video');
+            videoEl.id = 'voice-screen-share';
+            videoEl.className = 'voice-video screen-share';
+            videoEl.autoplay = true;
+            videoEl.muted = true;
+            videoEl.playsInline = true;
+            container.appendChild(videoEl);
+        }
+        videoEl.srcObject = stream;
+        container.classList.remove('hidden');
+    },
+
+    /**
+     * Hide screen share
+     */
+    _hideScreenShare() {
+        const videoEl = document.getElementById('voice-screen-share');
+        if (videoEl) {
+            videoEl.srcObject = null;
+            videoEl.remove();
+        }
+
+        const container = document.getElementById('voice-video-container');
+        if (container && container.children.length === 0) {
+            container.classList.add('hidden');
+        }
+    },
+
+    /**
+     * Setup voice UI elements
+     */
+    _setupVoiceUI() {
+        // Voice controls panel (shown when in voice)
+        let voicePanel = document.getElementById('voice-panel');
+        if (!voicePanel) {
+            voicePanel = document.createElement('div');
+            voicePanel.id = 'voice-panel';
+            voicePanel.className = 'voice-panel hidden';
+            voicePanel.innerHTML = `
+                <div class="voice-info">
+                    <span class="voice-channel-name"></span>
+                    <span class="voice-status">Connected</span>
+                </div>
+                <div class="voice-participants" id="voice-participants"></div>
+                <div class="voice-controls">
+                    <button class="voice-btn" id="voice-mute-btn" title="Mute">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>
+                    </button>
+                    <button class="voice-btn" id="voice-deafen-btn" title="Deafen">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 1c-4.97 0-9 4.03-9 9v7c0 1.66 1.34 3 3 3h3v-8H5v-2c0-3.87 3.13-7 7-7s7 3.13 7 7v2h-4v8h3c1.66 0 3-1.34 3-3v-7c0-4.97-4.03-9-9-9z"/></svg>
+                    </button>
+                    <button class="voice-btn" id="voice-video-btn" title="Video">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+                    </button>
+                    <button class="voice-btn" id="voice-screen-btn" title="Share Screen">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+                    </button>
+                    <button class="voice-btn danger" id="voice-disconnect-btn" title="Disconnect">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08c-.18-.17-.29-.42-.29-.7 0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg>
+                    </button>
+                </div>
+            `;
+            
+            const userPanel = document.querySelector('.user-panel');
+            if (userPanel) {
+                userPanel.parentNode.insertBefore(voicePanel, userPanel);
+            }
+
+            // Setup button handlers
+            document.getElementById('voice-mute-btn')?.addEventListener('click', () => this.toggleMute());
+            document.getElementById('voice-deafen-btn')?.addEventListener('click', () => this.toggleDeafen());
+            document.getElementById('voice-video-btn')?.addEventListener('click', () => this.toggleVideo());
+            document.getElementById('voice-screen-btn')?.addEventListener('click', () => this.toggleScreenShare());
+            document.getElementById('voice-disconnect-btn')?.addEventListener('click', () => this.leaveChannel());
+        }
+
+        // Video container
+        let videoContainer = document.getElementById('voice-video-container');
+        if (!videoContainer) {
+            videoContainer = document.createElement('div');
+            videoContainer.id = 'voice-video-container';
+            videoContainer.className = 'voice-video-container hidden';
+            document.querySelector('.content-area')?.appendChild(videoContainer);
+        }
+    },
+
+    /**
+     * Update voice UI state
+     */
+    _updateVoiceUI() {
+        const voicePanel = document.getElementById('voice-panel');
+        if (!voicePanel) return;
+
+        if (this.currentChannelId) {
+            voicePanel.classList.remove('hidden');
+            
+            // Update channel name
+            const channelName = voicePanel.querySelector('.voice-channel-name');
+            const channel = AppState.channels[AppState.currentServer?.id]?.find(c => c.id === this.currentChannelId);
+            if (channelName && channel) {
+                channelName.textContent = channel.name;
+            }
+
+            // Update button states
+            document.getElementById('voice-mute-btn')?.classList.toggle('active', this.isMuted);
+            document.getElementById('voice-deafen-btn')?.classList.toggle('active', this.isDeafened);
+            document.getElementById('voice-video-btn')?.classList.toggle('active', this.isVideoEnabled);
+            document.getElementById('voice-screen-btn')?.classList.toggle('active', this.isScreenSharing);
+        } else {
+            voicePanel.classList.add('hidden');
+        }
+
+        // Update channel list to show connected state
+        document.querySelectorAll('.channel-item.voice-channel').forEach(el => {
+            el.classList.toggle('connected', el.dataset.channelId === this.currentChannelId);
+        });
+    },
+
+    /**
+     * Update local speaking UI indicator
+     */
+    _updateLocalSpeakingUI() {
+        const localParticipant = document.querySelector('[data-voice-user="local"]');
+        if (localParticipant) {
+            localParticipant.classList.toggle('speaking', this.isSpeaking);
+        }
+    },
+
+    /**
+     * Update voice participants list
+     */
+    _updateVoiceParticipants() {
+        const container = document.getElementById('voice-participants');
+        if (!container) return;
+
+        container.innerHTML = '';
+
+        // Add local user
+        if (this.currentChannelId) {
+            const localEl = document.createElement('div');
+            localEl.className = 'voice-participant';
+            localEl.dataset.voiceUser = 'local';
+            localEl.innerHTML = `
+                <div class="voice-participant-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
+                <span class="voice-participant-name">${escapeHtml(AppState.currentUser?.username || 'You')}</span>
+                ${this.isMuted ? '<span class="voice-participant-muted">🔇</span>' : ''}
+            `;
+            container.appendChild(localEl);
+        }
+
+        // Add remote participants
+        this.remoteStreams.forEach((stream, peerId) => {
+            const el = document.createElement('div');
+            el.className = 'voice-participant';
+            el.dataset.voiceUser = peerId;
+            el.innerHTML = `
+                <div class="voice-participant-avatar" style="background: ${getAvatarColor(peerId)}"></div>
+                <span class="voice-participant-name">User</span>
+            `;
+            container.appendChild(el);
+        });
+    },
+
+    /**
+     * Attempt to reconnect after connection failure
+     */
+    async _attemptReconnect() {
+        const channelId = this.currentChannelId;
+        this._cleanup();
+        
+        // Wait a bit before reconnecting
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        
+        if (channelId) {
+            await this.joinChannel(channelId);
+        }
+    },
+
+    /**
+     * Cleanup all voice resources
+     */
+    _cleanup() {
+        // Stop speaking detection
+        if (this.speakingCheckInterval) {
+            clearInterval(this.speakingCheckInterval);
+            this.speakingCheckInterval = null;
+        }
+
+        // Close audio context
+        if (this.audioContext) {
+            this.audioContext.close();
+            this.audioContext = null;
+            this.analyser = null;
+        }
+
+        // Stop local streams
+        if (this.localStream) {
+            this.localStream.getTracks().forEach(track => track.stop());
+            this.localStream = null;
+        }
+
+        if (this.screenStream) {
+            this.screenStream.getTracks().forEach(track => track.stop());
+            this.screenStream = null;
+        }
+
+        // Close peer connection
+        if (this.peerConnection) {
+            this.peerConnection.close();
+            this.peerConnection = null;
+        }
+
+        // Remove remote audio elements
+        this.remoteStreams.forEach((stream, peerId) => {
+            const audioEl = document.getElementById(`voice-audio-${peerId}`);
+            if (audioEl) audioEl.remove();
+            const videoEl = document.getElementById(`voice-video-${peerId}`);
+            if (videoEl) videoEl.remove();
+        });
+        this.remoteStreams.clear();
+
+        // Remove video elements
+        document.getElementById('voice-video-local')?.remove();
+        document.getElementById('voice-screen-share')?.remove();
+        document.getElementById('voice-video-container')?.classList.add('hidden');
+
+        // Reset state
+        this.currentChannelId = null;
+        this.isMuted = false;
+        this.isDeafened = false;
+        this.isVideoEnabled = false;
+        this.isScreenSharing = false;
+        this.isSpeaking = false;
+    }
+};
+
+// Initialize on load
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => VoiceManager.init());
+} else {
+    VoiceManager.init();
+}

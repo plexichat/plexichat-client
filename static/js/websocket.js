@@ -7,12 +7,21 @@ const WS_OPCODES = {
     HEARTBEAT: 1,
     IDENTIFY: 2,
     PRESENCE_UPDATE: 3,
+    VOICE_STATE_UPDATE: 4,
     RECONNECT: 7,
     INVALID_SESSION: 9,
     HELLO: 10,
     HEARTBEAT_ACK: 11,
     SERVER_STATUS: 12,
-    VERSION_CHECK: 13
+    VERSION_CHECK: 13,
+    // Voice signaling opcodes
+    VOICE_CONNECT: 20,
+    VOICE_DISCONNECT: 21,
+    VOICE_SDP_OFFER: 22,
+    VOICE_SDP_ANSWER: 23,
+    VOICE_ICE_CANDIDATE: 24,
+    VOICE_SPEAKING: 25,
+    VOICE_QUALITY: 26
 };
 
 const WebSocketManager = {
@@ -90,6 +99,24 @@ const WebSocketManager = {
             case WS_OPCODES.VERSION_CHECK:
                 if (d.update_required) {
                     showToast('Client update required. Please refresh the page.', 'warning');
+                }
+                break;
+                
+            case WS_OPCODES.VOICE_SDP_ANSWER:
+                if (typeof VoiceManager !== 'undefined') {
+                    VoiceManager.handleSDPAnswer(d);
+                }
+                break;
+                
+            case WS_OPCODES.VOICE_ICE_CANDIDATE:
+                if (typeof VoiceManager !== 'undefined') {
+                    VoiceManager.handleICECandidate(d);
+                }
+                break;
+                
+            case WS_OPCODES.VOICE_SPEAKING:
+                if (typeof VoiceManager !== 'undefined') {
+                    VoiceManager.handleSpeakingUpdate(d);
                 }
                 break;
         }
@@ -177,6 +204,12 @@ const WebSocketManager = {
                 
             case 'RELATIONSHIP_REMOVE':
                 handleRelationshipRemove(data);
+                break;
+                
+            case 'VOICE_STATE_UPDATE':
+                if (typeof VoiceManager !== 'undefined') {
+                    VoiceManager.handleVoiceStateUpdate(data);
+                }
                 break;
         }
     },

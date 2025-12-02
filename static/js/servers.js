@@ -172,9 +172,15 @@ function createChannelItem(channel) {
     if (isVoice) {
         item.classList.add('voice-channel');
         item.addEventListener('click', () => {
-            // Voice channels require WebRTC which needs additional setup
-            showToast('Voice chat requires microphone permissions. Click again to join.', 'info');
-            // TODO: Implement voice channel join with WebRTC signaling
+            if (typeof VoiceManager !== 'undefined') {
+                if (VoiceManager.currentChannelId === channel.id) {
+                    VoiceManager.leaveChannel();
+                } else {
+                    VoiceManager.joinChannel(channel.id);
+                }
+            } else {
+                showToast('Voice module not loaded', 'error');
+            }
         });
     } else {
         item.addEventListener('click', () => selectChannel(channel.id));
