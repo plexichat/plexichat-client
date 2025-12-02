@@ -21,7 +21,8 @@ The client uses a modular architecture with direct API calls to the FastAPI serv
 │        ├── messages.js                                  │
 │        ├── members.js                                   │
 │        ├── friends.js                                   │
-│        └── settings.js                                  │
+│        ├── settings.js                                  │
+│        └── voice.js                                     │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -47,6 +48,7 @@ The client uses a modular architecture with direct API calls to the FastAPI serv
 | `members.js` | Member list, kick, ban, roles |
 | `friends.js` | Friend requests, relationships |
 | `settings.js` | User settings page |
+| `voice.js` | Voice/video/screen share (WebRTC) |
 
 ## API Client (`api.js`)
 
@@ -96,6 +98,8 @@ The `WebSocketManager` handles real-time events.
 - `GUILD_*` - Server events
 - `CHANNEL_*` - Channel events
 - `RELATIONSHIP_*` - Friend events
+- `VOICE_STATE_UPDATE` - Voice channel state changes
+- Voice signaling opcodes (20-26) - WebRTC negotiation
 
 ### Connection Flow
 
