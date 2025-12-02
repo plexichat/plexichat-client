@@ -50,6 +50,43 @@ function renderMessages(channelId) {
     });
 }
 
+function renderEmoji(emojiStr) {
+    // Check if it's a custom emoji: <:name:id> or <a:name:id>
+    const customMatch = emojiStr.match(/^<(a)?:([a-zA-Z0-9_]+):(\d+)>$/);
+    if (customMatch) {
+        const animated = customMatch[1] === 'a';
+        const name = customMatch[2];
+        const id = customMatch[3];
+        // Find emoji in server emojis cache
+        const serverEmoji = EmojiPicker.serverEmojis?.find(e => String(e.id) === id);
+        if (serverEmoji && serverEmoji.url) {
+            return `<img class="custom-emoji${animated ? ' animated' : ''}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
+        }
+        // Fallback: show as text
+        return `:${name}:`;
+    }
+    return emojiStr;
+}
+
+function renderMessageContent(content) {
+    if (!content) return '';
+    
+    // Escape HTML first
+    let html = escapeHtml(content);
+    
+    // Replace custom emoji patterns with images
+    html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
+        const serverEmoji = EmojiPicker.serverEmojis?.find(e => String(e.id) === id);
+        if (serverEmoji && serverEmoji.url) {
+            const animClass = animated ? ' animated' : '';
+            return `<img class="custom-emoji inline${animClass}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
+        }
+        return `:${name}:`;
+    });
+    
+    return html;
+}
+
 function createMessageHTML(message) {
     const isOwn = message.author_id === AppState.currentUser?.id;
     const edited = message.edited_at ? '<span class="message-edited">(edited)</span>' : '';
@@ -69,8 +106,8 @@ function createMessageHTML(message) {
     if (message.reactions && message.reactions.length > 0) {
         reactions = `<div class="message-reactions">
             ${message.reactions.map(r => `
-                <div class="reaction ${r.me ? 'me' : ''}" data-emoji="${r.emoji}">
-                    <span>${r.emoji}</span>
+                <div class="reaction ${r.me ? 'me' : ''}" data-emoji="${escapeHtml(r.emoji)}">
+                    <span>${renderEmoji(r.emoji)}</span>
                     <span class="reaction-count">${r.count}</span>
                 </div>
             `).join('')}
@@ -86,7 +123,7 @@ function createMessageHTML(message) {
                     <span class="message-author">${escapeHtml(message.author_username || 'Unknown User')}</span>
                     <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                 </div>
-                <div class="message-text">${escapeHtml(message.content || '')}${edited}</div>
+                <div class="message-text">${renderMessageContent(message.content)}${edited}</div>
                 ${reactions}
             </div>
             <div class="message-actions">
@@ -107,7 +144,8 @@ function setupMessageEventHandlers(element, message) {
     
     emojiBtn?.addEventListener('click', (e) => {
         const rect = e.target.getBoundingClientRect();
-        EmojiPicker.show(rect.left, rect.top, (emoji) => addReaction(message.id, emoji));
+        const serverId = AppState.currentServer?.id;
+        EmojiPicker.show(rect.left, rect.top, (emoji) => addReaction(message.id, emoji), serverId);
     });
     
     replyBtn?.addEventListener('click', () => setReplyTo(message));
@@ -132,7 +170,8 @@ function showMessageContextMenu(e, message) {
     const items = [
         { label: 'Reply', action: 'reply', handler: () => setReplyTo(message) },
         { label: 'Add Reaction', action: 'react', handler: () => {
-            EmojiPicker.show(e.clientX, e.clientY, (emoji) => addReaction(message.id, emoji));
+            const serverId = AppState.currentServer?.id;
+            EmojiPicker.show(e.clientX, e.clientY, (emoji) => addReaction(message.id, emoji), serverId);
         }},
         { label: 'Copy Text', action: 'copy', handler: () => {
             navigator.clipboard.writeText(message.content || '');

@@ -111,16 +111,55 @@ const ContextMenu = {
 const EmojiPicker = {
     element: null,
     callback: null,
-    emojis: ['😀','😂','😍','🥰','😎','🤔','😢','😡','👍','👎','❤️','🔥','⭐','🎉','💯','🙏','👏','💪','🤝','✅','❌','⚠️','💡','🎯'],
+    serverEmojis: [],
+    currentServerId: null,
+    unicodeEmojis: {
+        'Smileys': ['😀','😂','😍','🥰','😎','🤔','😢','😡','🥳','😴','🤯','🥺','😤','🙄','😏'],
+        'Gestures': ['👍','👎','👏','🙏','💪','🤝','✌️','🤞','👋','🖐️','✋','👊','🤜','🤛'],
+        'Symbols': ['❤️','🔥','⭐','🎉','💯','✅','❌','⚠️','💡','🎯','💎','🏆','🎁','🔔','💬'],
+        'Objects': ['📱','💻','🎮','🎧','📷','🎬','📚','✏️','🔧','💰','🎨','🎵','🎤','🎸']
+    },
     
     init() {
         this.element = document.getElementById('emoji-picker');
+        if (!this.element) return;
+        
+        this._renderPicker();
+        this._setupEventListeners();
+    },
+    
+    _renderPicker() {
         const grid = document.getElementById('emoji-grid');
-        if (grid) {
-            grid.innerHTML = this.emojis.map(e => 
+        if (!grid) return;
+        
+        let html = '';
+        
+        // Server custom emojis section
+        if (this.serverEmojis.length > 0) {
+            html += '<div class="emoji-category"><div class="emoji-category-title">Server Emojis</div><div class="emoji-category-grid">';
+            html += this.serverEmojis.map(e => 
+                `<div class="emoji-item custom-emoji" data-emoji="<:${e.name}:${e.id}>" data-custom="true" title=":${e.name}:">
+                    <img src="${e.url}" alt=":${e.name}:" loading="lazy">
+                </div>`
+            ).join('');
+            html += '</div></div>';
+        }
+        
+        // Unicode emoji categories
+        for (const [category, emojis] of Object.entries(this.unicodeEmojis)) {
+            html += `<div class="emoji-category"><div class="emoji-category-title">${category}</div><div class="emoji-category-grid">`;
+            html += emojis.map(e => 
                 `<div class="emoji-item" data-emoji="${e}">${e}</div>`
             ).join('');
-            
+            html += '</div></div>';
+        }
+        
+        grid.innerHTML = html;
+    },
+    
+    _setupEventListeners() {
+        const grid = document.getElementById('emoji-grid');
+        if (grid) {
             grid.addEventListener('click', (e) => {
                 const item = e.target.closest('.emoji-item');
                 if (item && this.callback) {
@@ -137,17 +176,56 @@ const EmojiPicker = {
         });
     },
     
-    show(x, y, callback) {
+    async loadServerEmojis(serverId) {
+        if (this.currentServerId === serverId && this.serverEmojis.length > 0) {
+            return;
+        }
+        
+        this.currentServerId = serverId;
+        
+        if (!serverId || typeof PlexiAPI === 'undefined') {
+            this.serverEmojis = [];
+            this._renderPicker();
+            return;
+        }
+        
+        try {
+            const result = await PlexiAPI.getServerEmojis(serverId);
+            if (!result.error && Array.isArray(result)) {
+                this.serverEmojis = result.filter(e => e.available && e.url);
+            } else {
+                this.serverEmojis = [];
+            }
+        } catch (err) {
+            console.warn('Failed to load server emojis:', err);
+            this.serverEmojis = [];
+        }
+        
+        this._renderPicker();
+    },
+    
+    show(x, y, callback, serverId = null) {
         if (!this.element) return;
         this.callback = callback;
-        this.element.style.left = `${Math.min(x, window.innerWidth - 280)}px`;
-        this.element.style.top = `${Math.min(y - 220, window.innerHeight - 250)}px`;
+        
+        // Load server emojis if server changed
+        if (serverId) {
+            this.loadServerEmojis(serverId);
+        }
+        
+        this.element.style.left = `${Math.min(x, window.innerWidth - 320)}px`;
+        this.element.style.top = `${Math.min(y - 300, window.innerHeight - 350)}px`;
         this.element.classList.remove('hidden');
     },
     
     hide() {
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
+    },
+    
+    clearCache() {
+        this.serverEmojis = [];
+        this.currentServerId = null;
     }
 };
 

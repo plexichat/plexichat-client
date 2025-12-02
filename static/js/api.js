@@ -555,6 +555,40 @@ const PlexiAPI = {
         return this.request('GET', `/servers/${serverId}/emojis`);
     },
 
+    async getEmojiCounts(serverId) {
+        return this.request('GET', `/servers/${serverId}/emojis/counts`);
+    },
+
+    async getEmoji(serverId, emojiId) {
+        return this.request('GET', `/servers/${serverId}/emojis/${emojiId}`);
+    },
+
+    async createEmoji(serverId, name, imageFile) {
+        const formData = new FormData();
+        formData.append('name', name);
+        formData.append('image', imageFile);
+        
+        const headers = {};
+        if (this.token) {
+            headers['Authorization'] = `Bearer ${this.token}`;
+        }
+        
+        try {
+            const response = await fetch(`${this.baseUrl}/servers/${serverId}/emojis`, {
+                method: 'POST',
+                headers,
+                body: formData
+            });
+            return await response.json();
+        } catch (error) {
+            return { error: { code: 0, message: error.message } };
+        }
+    },
+
+    async updateEmoji(serverId, emojiId, name) {
+        return this.request('PATCH', `/servers/${serverId}/emojis/${emojiId}`, { name });
+    },
+
     async deleteEmoji(serverId, emojiId) {
         return this.request('DELETE', `/servers/${serverId}/emojis/${emojiId}`);
     },
