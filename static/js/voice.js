@@ -156,7 +156,8 @@ const VoiceManager = {
         
         // Mute all remote audio
         this.remoteStreams.forEach((stream, peerId) => {
-            const audioEl = document.getElementById(`voice-audio-${peerId}`);
+            const safePeerId = this._sanitizePeerId(peerId);
+            const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
             if (audioEl) {
                 audioEl.muted = this.isDeafened;
             }
@@ -480,13 +481,22 @@ const VoiceManager = {
     },
 
     /**
+     * Sanitize peer ID for use in DOM element IDs
+     */
+    _sanitizePeerId(peerId) {
+        // Only allow alphanumeric, dash, underscore
+        return String(peerId).replace(/[^a-zA-Z0-9_-]/g, '');
+    },
+
+    /**
      * Add remote audio element
      */
     _addRemoteAudio(peerId, stream) {
-        let audioEl = document.getElementById(`voice-audio-${peerId}`);
+        const safePeerId = this._sanitizePeerId(peerId);
+        let audioEl = document.getElementById(`voice-audio-${safePeerId}`);
         if (!audioEl) {
             audioEl = document.createElement('audio');
-            audioEl.id = `voice-audio-${peerId}`;
+            audioEl.id = `voice-audio-${safePeerId}`;
             audioEl.autoplay = true;
             audioEl.muted = this.isDeafened;
             document.body.appendChild(audioEl);
@@ -499,14 +509,15 @@ const VoiceManager = {
      */
     _removeRemoteStream(peerId) {
         this.remoteStreams.delete(peerId);
+        const safePeerId = this._sanitizePeerId(peerId);
         
-        const audioEl = document.getElementById(`voice-audio-${peerId}`);
+        const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
         if (audioEl) {
             audioEl.srcObject = null;
             audioEl.remove();
         }
 
-        const videoEl = document.getElementById(`voice-video-${peerId}`);
+        const videoEl = document.getElementById(`voice-video-${safePeerId}`);
         if (videoEl) {
             videoEl.srcObject = null;
             videoEl.remove();
@@ -543,10 +554,11 @@ const VoiceManager = {
         const container = document.getElementById('voice-video-container');
         if (!container) return;
 
-        let videoEl = document.getElementById(`voice-video-${peerId}`);
+        const safePeerId = this._sanitizePeerId(peerId);
+        let videoEl = document.getElementById(`voice-video-${safePeerId}`);
         if (!videoEl) {
             videoEl = document.createElement('video');
-            videoEl.id = `voice-video-${peerId}`;
+            videoEl.id = `voice-video-${safePeerId}`;
             videoEl.className = 'voice-video remote';
             videoEl.autoplay = true;
             videoEl.playsInline = true;
@@ -717,11 +729,12 @@ const VoiceManager = {
 
         // Add remote participants
         this.remoteStreams.forEach((stream, peerId) => {
+            const safePeerId = this._sanitizePeerId(peerId);
             const el = document.createElement('div');
             el.className = 'voice-participant';
-            el.dataset.voiceUser = peerId;
+            el.dataset.voiceUser = safePeerId;
             el.innerHTML = `
-                <div class="voice-participant-avatar" style="background: ${getAvatarColor(peerId)}"></div>
+                <div class="voice-participant-avatar" style="background: ${getAvatarColor(safePeerId)}"></div>
                 <span class="voice-participant-name">User</span>
             `;
             container.appendChild(el);
@@ -779,9 +792,10 @@ const VoiceManager = {
 
         // Remove remote audio elements
         this.remoteStreams.forEach((stream, peerId) => {
-            const audioEl = document.getElementById(`voice-audio-${peerId}`);
+            const safePeerId = this._sanitizePeerId(peerId);
+            const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
             if (audioEl) audioEl.remove();
-            const videoEl = document.getElementById(`voice-video-${peerId}`);
+            const videoEl = document.getElementById(`voice-video-${safePeerId}`);
             if (videoEl) videoEl.remove();
         });
         this.remoteStreams.clear();
