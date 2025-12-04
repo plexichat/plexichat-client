@@ -87,6 +87,13 @@ function renderMessageContent(content) {
     // Render attachment links as actual media/downloads
     // Pattern: [Attachment: filename](url)
     html = html.replace(/\[Attachment: ([^\]]+)\]\(([^)]+)\)/g, (match, filename, url) => {
+        // Resolve relative URLs to API server
+        let resolvedUrl = url;
+        if (url.startsWith('/api/')) {
+            const apiBase = PlexiAPI.baseUrl ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') : '';
+            resolvedUrl = apiBase + url;
+        }
+        
         const ext = filename.split('.').pop().toLowerCase();
         const imageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
         const videoExts = ['mp4', 'webm', 'mov', 'avi'];
@@ -94,15 +101,15 @@ function renderMessageContent(content) {
         
         if (imageExts.includes(ext)) {
             return `<div class="attachment attachment-image">
-                <a href="${url}" target="_blank" rel="noopener">
-                    <img src="${url}" alt="${escapeHtml(filename)}" loading="lazy" class="attachment-preview">
+                <a href="${resolvedUrl}" target="_blank" rel="noopener">
+                    <img src="${resolvedUrl}" alt="${escapeHtml(filename)}" loading="lazy" class="attachment-preview">
                 </a>
                 <span class="attachment-name">${escapeHtml(filename)}</span>
             </div>`;
         } else if (videoExts.includes(ext)) {
             return `<div class="attachment attachment-video">
                 <video controls preload="metadata" class="attachment-preview">
-                    <source src="${url}" type="video/${ext === 'mov' ? 'quicktime' : ext}">
+                    <source src="${resolvedUrl}" type="video/${ext === 'mov' ? 'quicktime' : ext}">
                     Your browser does not support video playback.
                 </video>
                 <span class="attachment-name">${escapeHtml(filename)}</span>
@@ -110,14 +117,14 @@ function renderMessageContent(content) {
         } else if (audioExts.includes(ext)) {
             return `<div class="attachment attachment-audio">
                 <audio controls preload="metadata">
-                    <source src="${url}" type="audio/${ext === 'm4a' ? 'mp4' : ext}">
+                    <source src="${resolvedUrl}" type="audio/${ext === 'm4a' ? 'mp4' : ext}">
                     Your browser does not support audio playback.
                 </audio>
                 <span class="attachment-name">${escapeHtml(filename)}</span>
             </div>`;
         } else {
             return `<div class="attachment attachment-file">
-                <a href="${url}" target="_blank" rel="noopener" class="attachment-download" title="Download ${escapeHtml(filename)}">
+                <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-download" title="Download ${escapeHtml(filename)}">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
                     <span>${escapeHtml(filename)}</span>
                 </a>
