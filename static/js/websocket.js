@@ -141,6 +141,10 @@ const WebSocketManager = {
                 
             case 'MESSAGE_CREATE':
                 handleNewMessage(data);
+                // Trigger notification
+                if (typeof NotificationManager !== 'undefined') {
+                    NotificationManager.onNewMessage(data);
+                }
                 break;
                 
             case 'MESSAGE_UPDATE':
@@ -216,6 +220,10 @@ const WebSocketManager = {
                 
             case 'RELATIONSHIP_ADD':
                 handleRelationshipAdd(data);
+                // Trigger notification for friend requests
+                if (data.status === 'pending_incoming' && typeof NotificationManager !== 'undefined') {
+                    NotificationManager.onFriendRequest(data);
+                }
                 break;
                 
             case 'RELATIONSHIP_REMOVE':

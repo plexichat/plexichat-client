@@ -370,9 +370,17 @@ document.getElementById('revoke-all-sessions-btn')?.addEventListener('click', as
 });
 
 function loadServerConfig() {
+    const serverAddressInput = document.getElementById('server-address');
+    if (!serverAddressInput) return;
+    
     const savedAddress = localStorage.getItem('plexichat-server-address');
+    const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
+    
+    // Set placeholder to current configured URL
+    serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
+    
     if (savedAddress) {
-        document.getElementById('server-address').value = savedAddress;
+        serverAddressInput.value = savedAddress;
     }
 }
 
@@ -507,6 +515,42 @@ function setupTheme() {
         // Sync to cloud
         syncSettingToCloud('compact_mode', e.target.checked.toString());
         showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+    
+    // Notification settings
+    document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-browser-notif', e.target.checked);
+        if (e.target.checked && 'Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+        showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+    
+    document.getElementById('notification-sounds')?.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-sound-enabled', e.target.checked);
+        showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+    
+    // Load notification settings
+    const desktopNotif = document.getElementById('desktop-notifications');
+    const soundNotif = document.getElementById('notification-sounds');
+    if (desktopNotif) desktopNotif.checked = localStorage.getItem('plexichat-browser-notif') !== 'false';
+    if (soundNotif) soundNotif.checked = localStorage.getItem('plexichat-sound-enabled') !== 'false';
+    
+    // Privacy settings
+    document.getElementById('allow-dms')?.addEventListener('change', (e) => {
+        syncSettingToCloud('allow_dms_from_server_members', e.target.checked.toString());
+        showToast('DM settings updated', 'success');
+    });
+    
+    document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
+        syncSettingToCloud('allow_friend_requests', e.target.checked.toString());
+        showToast('Friend request settings updated', 'success');
+    });
+    
+    document.getElementById('show-activity')?.addEventListener('change', (e) => {
+        syncSettingToCloud('show_activity_status', e.target.checked.toString());
+        showToast('Activity status settings updated', 'success');
     });
 }
 
