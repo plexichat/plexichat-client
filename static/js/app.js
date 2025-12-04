@@ -455,7 +455,14 @@ function setupEventListeners() {
                 } else {
                     showToast('File uploaded!', 'success');
                     if (result.url) {
-                        await sendMessage(`[Attachment: ${file.name}](${result.url})`);
+                        // Prepend API base URL if the URL is relative
+                        let attachmentUrl = result.url;
+                        if (attachmentUrl.startsWith('/')) {
+                            // Get the API server base URL (without /api/v1 suffix)
+                            const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
+                            attachmentUrl = apiBase + attachmentUrl;
+                        }
+                        await sendMessage(`[Attachment: ${file.name}](${attachmentUrl})`);
                     }
                 }
                 fileInput.value = '';
