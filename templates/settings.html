@@ -26,6 +26,10 @@
                 <a href="#privacy" data-section="privacy">Privacy</a>
                 <a href="#connection" data-section="connection">Connection</a>
             </div>
+            <div class="nav-section">
+                <h4>Support</h4>
+                <a href="#feedback" data-section="feedback">Send Feedback</a>
+            </div>
             <div class="nav-divider"></div>
             <a href="#" class="danger" id="logout-btn">Log Out</a>
         </nav>
@@ -290,6 +294,45 @@
                     <span class="toggle-slider"></span>
                     Show current activity as status
                 </label>
+            </div>
+        </section>
+        
+        <!-- Feedback Section -->
+        <section id="feedback-section" class="settings-section">
+            <h2>Send Feedback</h2>
+            <div class="settings-card">
+                <p>Help us improve PlexiChat by sharing your thoughts, suggestions, or reporting issues.</p>
+                <form id="feedback-form">
+                    <div class="form-group">
+                        <label for="feedback-category">Category</label>
+                        <select id="feedback-category" title="Select a category for your feedback">
+                            <option value="general">General Feedback</option>
+                            <option value="bug">Bug Report</option>
+                            <option value="feature">Feature Request</option>
+                            <option value="improvement">Improvement Suggestion</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="feedback-rating">Rating (optional)</label>
+                        <div class="rating-stars" id="feedback-rating-stars">
+                            <span class="star" data-rating="1" title="1 star">★</span>
+                            <span class="star" data-rating="2" title="2 stars">★</span>
+                            <span class="star" data-rating="3" title="3 stars">★</span>
+                            <span class="star" data-rating="4" title="4 stars">★</span>
+                            <span class="star" data-rating="5" title="5 stars">★</span>
+                        </div>
+                        <input type="hidden" id="feedback-rating" value="">
+                    </div>
+                    <div class="form-group">
+                        <label for="feedback-content">Your Feedback</label>
+                        <textarea id="feedback-content" required minlength="10" maxlength="2000" rows="6" placeholder="Tell us what you think..." title="Enter your feedback (10-2000 characters)"></textarea>
+                        <span class="char-count"><span id="feedback-char-count">0</span>/2000</span>
+                    </div>
+                    <div class="error-message" id="feedback-error"></div>
+                    <div class="feedback-status" id="feedback-status"></div>
+                    <button type="submit" class="btn btn-primary" id="submit-feedback-btn">Submit Feedback</button>
+                </form>
             </div>
         </section>
         
