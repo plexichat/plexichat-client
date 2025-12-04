@@ -227,15 +227,30 @@ function setupEventListeners() {
         const name = document.getElementById('server-name').value.trim();
         const description = document.getElementById('server-description').value.trim();
         const error = document.getElementById('create-server-error');
+        const submitBtn = e.target.querySelector('button[type="submit"]');
         
         if (!name) {
             error.textContent = 'Server name is required';
             return;
         }
         
-        const result = await createServer(name, description || null);
-        if (result) {
-            closeModal('create-server-modal');
+        // Prevent double-click/spam by disabling button
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Creating...';
+        }
+        
+        try {
+            const result = await createServer(name, description || null);
+            if (result) {
+                closeModal('create-server-modal');
+            }
+        } finally {
+            // Re-enable button
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Create';
+            }
         }
     });
     
