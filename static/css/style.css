@@ -4403,3 +4403,251 @@ body.compact-mode .messages-list {
     text-align: center;
     color: var(--text-muted);
 }
+
+
+/* ==================== Server Settings Page ==================== */
+.modal-fullscreen {
+    width: 100vw;
+    height: 100vh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    margin: 0;
+}
+
+.server-settings-layout {
+    display: flex;
+    height: 100%;
+}
+
+.server-settings-sidebar {
+    width: 220px;
+    background: var(--bg-secondary);
+    padding: 20px 12px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+}
+
+.server-settings-header {
+    padding: 0 8px 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+}
+
+.server-settings-header h3 {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.server-settings-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+}
+
+.server-settings-nav .settings-tab {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.server-settings-nav .settings-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.server-settings-nav .settings-tab.active {
+    background: var(--accent);
+    color: white;
+}
+
+.server-settings-nav .settings-tab.danger {
+    color: var(--error);
+}
+
+.server-settings-nav .settings-tab.danger:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.server-settings-nav .settings-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 12px 0;
+}
+
+.close-settings-btn {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+    transition: var(--transition);
+    margin-top: auto;
+}
+
+.close-settings-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.close-settings-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.server-settings-main {
+    flex: 1;
+    padding: 40px 60px;
+    overflow-y: auto;
+    background: var(--bg-primary);
+}
+
+.server-settings-main h2 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.settings-description {
+    color: var(--text-muted);
+    font-size: 14px;
+    margin-bottom: 20px;
+}
+
+.server-settings-main .settings-card {
+    background: var(--bg-secondary);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.server-settings-main .settings-card h3 {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.server-icon-upload {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.server-icon-preview {
+    width: 80px;
+    height: 80px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    color: var(--text-muted);
+}
+
+.form-actions {
+    margin-top: 20px;
+}
+
+/* Invite Items */
+.invite-item, .ban-item, .audit-entry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+}
+
+.invite-info, .ban-info, .audit-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.invite-code {
+    font-family: monospace;
+    font-weight: 600;
+    color: var(--accent);
+}
+
+.invite-uses, .invite-creator, .ban-reason, .audit-action {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.ban-username, .audit-user {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.audit-time {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+/* Danger Zone */
+.danger-zone {
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid var(--error);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+}
+
+.danger-zone p {
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .server-settings-layout {
+        flex-direction: column;
+    }
+    
+    .server-settings-sidebar {
+        width: 100%;
+        flex-direction: row;
+        overflow-x: auto;
+        padding: 12px;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+    }
+    
+    .server-settings-nav {
+        flex-direction: row;
+        gap: 8px;
+    }
+    
+    .server-settings-header {
+        display: none;
+    }
+    
+    .close-settings-btn {
+        margin-top: 0;
+    }
+    
+    .server-settings-main {
+        padding: 20px;
+    }
+}

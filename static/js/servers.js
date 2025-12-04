@@ -484,40 +484,94 @@ function openServerSettings(server) {
         modal.className = 'modal hidden';
         modal.innerHTML = `
             <div class="modal-overlay"></div>
-            <div class="modal-content modal-large">
-                <div class="modal-header">
-                    <h2>Server Settings</h2>
-                    <button class="close-btn" data-close>&times;</button>
-                </div>
-                <div class="settings-tabs">
-                    <button class="settings-tab active" data-tab="overview">Overview</button>
-                    <button class="settings-tab" data-tab="roles">Roles</button>
-                </div>
-                <div class="server-settings-content">
-                    <div class="settings-panel active" id="panel-overview">
-                        <form id="server-settings-form">
-                            <div class="form-group">
-                                <label for="edit-server-name">Server Name</label>
-                                <input type="text" id="edit-server-name" required minlength="2" maxlength="100">
-                            </div>
-                            <div class="form-group">
-                                <label for="edit-server-description">Description</label>
-                                <textarea id="edit-server-description" maxlength="1000"></textarea>
-                            </div>
-                            <div class="error-message" id="server-settings-error"></div>
-                            <div class="modal-actions">
-                                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                                <button type="submit" class="btn btn-primary">Save Changes</button>
-                            </div>
-                        </form>
-                    </div>
-                    <div class="settings-panel" id="panel-roles">
-                        <div class="roles-header">
-                            <h3>Roles</h3>
-                            <button class="btn btn-primary btn-sm" id="create-role-btn">Create Role</button>
+            <div class="modal-content modal-large modal-fullscreen">
+                <div class="server-settings-layout">
+                    <aside class="server-settings-sidebar">
+                        <div class="server-settings-header">
+                            <h3 id="settings-server-name">Server Settings</h3>
                         </div>
-                        <div class="roles-list" id="roles-list"></div>
-                    </div>
+                        <nav class="server-settings-nav">
+                            <button class="settings-tab active" data-tab="overview" title="General server settings">Overview</button>
+                            <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
+                            <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button>
+                            <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
+                            <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
+                            <div class="settings-divider"></div>
+                            <button class="settings-tab danger" data-tab="delete" title="Delete this server">Delete Server</button>
+                        </nav>
+                        <button class="close-settings-btn" data-close title="Close settings">
+                            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                            ESC
+                        </button>
+                    </aside>
+                    <main class="server-settings-main">
+                        <div class="settings-panel active" id="panel-overview">
+                            <h2>Server Overview</h2>
+                            <form id="server-settings-form">
+                                <div class="settings-card">
+                                    <div class="form-group">
+                                        <label for="edit-server-name">Server Name</label>
+                                        <input type="text" id="edit-server-name" required minlength="2" maxlength="100" title="The name of your server">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="edit-server-description">Description</label>
+                                        <textarea id="edit-server-description" maxlength="1000" placeholder="What's your server about?" title="A brief description of your server"></textarea>
+                                    </div>
+                                </div>
+                                <div class="settings-card">
+                                    <h3>Server Icon</h3>
+                                    <div class="server-icon-upload">
+                                        <div class="server-icon-preview" id="server-icon-preview"></div>
+                                        <input type="file" id="server-icon-input" accept="image/*" hidden>
+                                        <button type="button" class="btn btn-secondary" id="change-server-icon-btn" title="Upload a new server icon">Change Icon</button>
+                                    </div>
+                                </div>
+                                <div class="error-message" id="server-settings-error"></div>
+                                <div class="form-actions">
+                                    <button type="submit" class="btn btn-primary">Save Changes</button>
+                                </div>
+                            </form>
+                        </div>
+                        <div class="settings-panel" id="panel-roles">
+                            <h2>Roles</h2>
+                            <p class="settings-description">Roles define permissions and can be assigned to members.</p>
+                            <div class="roles-header">
+                                <button class="btn btn-primary" id="create-role-btn" title="Create a new role">Create Role</button>
+                            </div>
+                            <div class="roles-list" id="roles-list"></div>
+                        </div>
+                        <div class="settings-panel" id="panel-invites">
+                            <h2>Invites</h2>
+                            <p class="settings-description">Manage active invites to your server.</p>
+                            <div class="invites-list" id="server-invites-list">
+                                <div class="loading">Loading invites...</div>
+                            </div>
+                        </div>
+                        <div class="settings-panel" id="panel-moderation">
+                            <h2>Moderation</h2>
+                            <div class="settings-card">
+                                <h3>Banned Users</h3>
+                                <p class="settings-description">View and manage banned users.</p>
+                                <div class="bans-list" id="bans-list">
+                                    <div class="loading">Loading bans...</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="settings-panel" id="panel-audit-log">
+                            <h2>Audit Log</h2>
+                            <p class="settings-description">View recent actions taken in your server.</p>
+                            <div class="audit-log-list" id="audit-log-list">
+                                <div class="loading">Loading audit log...</div>
+                            </div>
+                        </div>
+                        <div class="settings-panel" id="panel-delete">
+                            <h2>Delete Server</h2>
+                            <div class="danger-zone">
+                                <p>Deleting a server is permanent and cannot be undone. All channels, messages, and data will be lost.</p>
+                                <button class="btn btn-danger" id="confirm-delete-server-btn" title="Permanently delete this server">Delete Server</button>
+                            </div>
+                        </div>
+                    </main>
                 </div>
             </div>
         `;
@@ -529,6 +583,13 @@ function openServerSettings(server) {
             btn.addEventListener('click', () => modal.classList.add('hidden'));
         });
         
+        // ESC key to close
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+                modal.classList.add('hidden');
+            }
+        });
+        
         // Tab switching
         modal.querySelectorAll('.settings-tab').forEach(tab => {
             tab.addEventListener('click', () => {
@@ -537,8 +598,15 @@ function openServerSettings(server) {
                 tab.classList.add('active');
                 document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
                 
+                const serverId = modal.dataset.serverId;
                 if (tab.dataset.tab === 'roles') {
-                    loadServerRoles(modal.dataset.serverId);
+                    loadServerRoles(serverId);
+                } else if (tab.dataset.tab === 'invites') {
+                    loadServerInvites(serverId);
+                } else if (tab.dataset.tab === 'moderation') {
+                    loadServerBans(serverId);
+                } else if (tab.dataset.tab === 'audit-log') {
+                    loadServerAuditLog(serverId);
                 }
             });
         });
@@ -557,12 +625,46 @@ function openServerSettings(server) {
             
             const result = await updateServer(serverId, { name, description: description || null });
             if (result) {
-                modal.classList.add('hidden');
+                showToast('Server settings saved', 'success');
             }
         });
         
         modal.querySelector('#create-role-btn').addEventListener('click', () => {
             openCreateRoleModal(modal.dataset.serverId);
+        });
+        
+        modal.querySelector('#confirm-delete-server-btn').addEventListener('click', () => {
+            deleteServer(modal.dataset.serverId);
+            modal.classList.add('hidden');
+        });
+        
+        // Server icon upload
+        const iconInput = modal.querySelector('#server-icon-input');
+        modal.querySelector('#change-server-icon-btn')?.addEventListener('click', () => iconInput?.click());
+        iconInput?.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            if (file.size > 5 * 1024 * 1024) {
+                showToast('Icon must be less than 5MB', 'error');
+                return;
+            }
+            
+            const serverId = modal.dataset.serverId;
+            const result = await PlexiAPI.uploadServerIcon(serverId, file);
+            if (result.error) {
+                showToast('Failed to upload icon: ' + result.error.message, 'error');
+            } else {
+                showToast('Server icon updated!', 'success');
+                await loadServers();
+                // Update preview
+                const preview = document.getElementById('server-icon-preview');
+                if (preview && result.icon_url) {
+                    preview.style.backgroundImage = `url(${result.icon_url})`;
+                    preview.style.backgroundSize = 'cover';
+                }
+            }
+            iconInput.value = '';
         });
     }
     
@@ -814,4 +916,142 @@ function handleServerDelete(data) {
         AppState.currentChannel = null;
         selectServer('home');
     }
+}
+
+// ==================== Server Settings Helpers ====================
+
+async function loadServerInvites(serverId) {
+    const list = document.getElementById('server-invites-list');
+    if (!list) return;
+    
+    list.innerHTML = '<div class="loading">Loading invites...</div>';
+    
+    const result = await PlexiAPI.getServerInvites(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load invites</div>';
+        return;
+    }
+    
+    const invites = Array.isArray(result) ? result : [];
+    
+    if (invites.length === 0) {
+        list.innerHTML = '<div class="empty-state">No active invites</div>';
+        return;
+    }
+    
+    list.innerHTML = invites.map(invite => `
+        <div class="invite-item" data-code="${invite.code}">
+            <div class="invite-info">
+                <span class="invite-code">${invite.code}</span>
+                <span class="invite-uses">${invite.uses || 0}${invite.max_uses ? '/' + invite.max_uses : ''} uses</span>
+                <span class="invite-creator">by ${escapeHtml(invite.inviter?.username || 'Unknown')}</span>
+            </div>
+            <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
+        </div>
+    `).join('');
+    
+    list.querySelectorAll('.delete-invite-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const code = btn.closest('.invite-item').dataset.code;
+            const result = await PlexiAPI.deleteInvite(code);
+            if (result.error) {
+                showToast('Failed to delete invite', 'error');
+            } else {
+                showToast('Invite deleted', 'success');
+                loadServerInvites(serverId);
+            }
+        });
+    });
+}
+
+async function loadServerBans(serverId) {
+    const list = document.getElementById('bans-list');
+    if (!list) return;
+    
+    list.innerHTML = '<div class="loading">Loading bans...</div>';
+    
+    const result = await PlexiAPI.getBans(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load bans</div>';
+        return;
+    }
+    
+    const bans = Array.isArray(result) ? result : [];
+    
+    if (bans.length === 0) {
+        list.innerHTML = '<div class="empty-state">No banned users</div>';
+        return;
+    }
+    
+    list.innerHTML = bans.map(ban => `
+        <div class="ban-item" data-user-id="${ban.user_id}">
+            <div class="ban-info">
+                <span class="ban-username">${escapeHtml(ban.user?.username || 'Unknown User')}</span>
+                <span class="ban-reason">${ban.reason ? escapeHtml(ban.reason) : 'No reason provided'}</span>
+            </div>
+            <button class="btn btn-small btn-secondary unban-btn" title="Unban this user">Unban</button>
+        </div>
+    `).join('');
+    
+    list.querySelectorAll('.unban-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const userId = btn.closest('.ban-item').dataset.userId;
+            const result = await PlexiAPI.unbanMember(serverId, userId);
+            if (result.error) {
+                showToast('Failed to unban user', 'error');
+            } else {
+                showToast('User unbanned', 'success');
+                loadServerBans(serverId);
+            }
+        });
+    });
+}
+
+async function loadServerAuditLog(serverId) {
+    const list = document.getElementById('audit-log-list');
+    if (!list) return;
+    
+    list.innerHTML = '<div class="loading">Loading audit log...</div>';
+    
+    const result = await PlexiAPI.getAuditLog(serverId, 50);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load audit log</div>';
+        return;
+    }
+    
+    const entries = Array.isArray(result) ? result : (result.entries || []);
+    
+    if (entries.length === 0) {
+        list.innerHTML = '<div class="empty-state">No audit log entries</div>';
+        return;
+    }
+    
+    list.innerHTML = entries.map(entry => `
+        <div class="audit-entry">
+            <div class="audit-info">
+                <span class="audit-user">${escapeHtml(entry.user?.username || 'Unknown')}</span>
+                <span class="audit-action">${formatAuditAction(entry.action_type)}</span>
+                <span class="audit-target">${escapeHtml(entry.target_name || '')}</span>
+            </div>
+            <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
+        </div>
+    `).join('');
+}
+
+function formatAuditAction(action) {
+    const actions = {
+        'CHANNEL_CREATE': 'created channel',
+        'CHANNEL_UPDATE': 'updated channel',
+        'CHANNEL_DELETE': 'deleted channel',
+        'MEMBER_KICK': 'kicked member',
+        'MEMBER_BAN': 'banned member',
+        'MEMBER_UNBAN': 'unbanned member',
+        'ROLE_CREATE': 'created role',
+        'ROLE_UPDATE': 'updated role',
+        'ROLE_DELETE': 'deleted role',
+        'INVITE_CREATE': 'created invite',
+        'INVITE_DELETE': 'deleted invite',
+        'SERVER_UPDATE': 'updated server'
+    };
+    return actions[action] || action?.toLowerCase().replace(/_/g, ' ') || 'performed action';
 }
