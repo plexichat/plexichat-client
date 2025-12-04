@@ -28,6 +28,13 @@ Browser <---> Flask (Frontend/Sessions) <---> PlexiChat API Server
 - Screen sharing support
 - Message search with real-time results
 - Pinned messages management
+- Browser and in-app notifications with sounds
+- Personal notes (always visible in friends list)
+- Dedicated server settings page with roles, invites, bans, audit log
+- Feedback submission system
+- Privacy settings (DMs, friend requests, activity status)
+- Tooltips on all interactive elements
+- Compact message display mode
 
 ## Installation
 
@@ -100,6 +107,7 @@ plexichat-client/
         ├── channels.js # Channel operations
         ├── ui.js       # UI utilities (toast, modals, themes)
         ├── settings.js # Settings page
+        ├── notifications.js # Browser & in-app notifications
         └── voice.js    # Voice/video/screen share (WebRTC)
 ```
 
