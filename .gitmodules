@@ -1,3 +1,5 @@
 [submodule "utils/common-utils"]
 	path = utils/common-utils
-	url = ../common-utils
+	url = https://gitlab.com/plexichat/common-utils
+	update = checkout
+	fetchRecurseSubmodules = true
