@@ -130,8 +130,13 @@ const WebSocketManager = {
                     AppState.currentUser = data.user;
                     updateUserPanel();
                 }
-                // Set status to online when connected
+                // Set status to online when connected (default presence)
                 this.updatePresence('online');
+                // Update the user panel status display
+                const statusDisplay = document.getElementById('status-display');
+                if (statusDisplay && statusDisplay.textContent === 'Offline') {
+                    statusDisplay.textContent = 'Online';
+                }
                 break;
                 
             case 'MESSAGE_CREATE':
@@ -192,6 +197,17 @@ const WebSocketManager = {
                 
             case 'PRESENCE_UPDATE':
                 handlePresenceUpdate(data);
+                // Update own status display if it's our presence
+                if (data.user_id === AppState.currentUser?.id) {
+                    const statusDisplay = document.getElementById('status-display');
+                    if (statusDisplay) {
+                        const statusText = data.status === 'online' ? 'Online' : 
+                                          data.status === 'idle' ? 'Away' :
+                                          data.status === 'dnd' ? 'Busy' :
+                                          data.status === 'invisible' ? 'Invisible' : 'Offline';
+                        statusDisplay.textContent = data.custom_status || statusText;
+                    }
+                }
                 break;
                 
             case 'TYPING_START':
