@@ -45,7 +45,13 @@
                         </svg>
                     </button>
                 </div>
-                <span class="hint">Minimum 8 characters</span>
+                <div id="password-requirements" class="password-requirements">
+                    <div class="requirement" data-req="length"><span class="req-icon">✗</span> <span class="req-text">At least 8 characters</span></div>
+                    <div class="requirement" data-req="uppercase"><span class="req-icon">✗</span> <span class="req-text">One uppercase letter</span></div>
+                    <div class="requirement" data-req="lowercase"><span class="req-icon">✗</span> <span class="req-text">One lowercase letter</span></div>
+                    <div class="requirement" data-req="digit"><span class="req-icon">✗</span> <span class="req-text">One number</span></div>
+                    <div class="requirement" data-req="special"><span class="req-icon">✗</span> <span class="req-text">One special character</span></div>
+                </div>
             </div>
             
             <div class="form-group">
@@ -78,10 +84,45 @@
 {% endblock %}
 
 {% block scripts %}
+<style>
+    .password-requirements {
+        margin-top: 8px;
+        font-size: 0.85em;
+    }
+    .requirement {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 0;
+        color: #e74c3c;
+        transition: color 0.2s ease;
+    }
+    .requirement.satisfied {
+        color: #2ecc71;
+    }
+    .requirement .req-icon {
+        font-weight: bold;
+        width: 14px;
+    }
+    .requirement.satisfied .req-icon::before {
+        content: '✓';
+    }
+    .requirement:not(.satisfied) .req-icon::before {
+        content: '✗';
+    }
+    .requirement .req-icon {
+        font-size: 0;
+    }
+    .requirement .req-icon::before {
+        font-size: 0.85rem;
+    }
+</style>
 <script>
     const registerForm = document.getElementById('register-form');
     const errorMessage = document.getElementById('error-message');
     const serverAddressInput = document.getElementById('server-address');
+    const passwordInput = document.getElementById('password');
+    const requirementsContainer = document.getElementById('password-requirements');
 
     // Load saved server address
     const savedServerAddress = localStorage.getItem('plexichat_server_address');
@@ -89,22 +130,127 @@
         serverAddressInput.value = savedServerAddress;
     }
 
-    async function apiRequest(serverAddress, endpoint, data) {
+    // Default password requirements (will be updated from server)
+    let passwordRequirements = {
+        min_length: 8,
+        max_length: 128,
+        require_uppercase: true,
+        require_lowercase: true,
+        require_digit: true,
+        require_special: true
+    };
+
+    async function apiRequest(serverAddress, endpoint, data, method = 'POST') {
         const url = `${serverAddress.replace(/\/$/, '')}/api/v1${endpoint}`;
         try {
-            const response = await fetch(url, {
-                method: 'POST',
+            const options = {
+                method,
                 headers: {
                     'Content-Type': 'application/json',
                     'Accept': 'application/json'
-                },
-                body: JSON.stringify(data)
-            });
+                }
+            };
+            if (data) options.body = JSON.stringify(data);
+            
+            const response = await fetch(url, options);
             return await response.json();
         } catch (error) {
             return { error: { code: 0, message: `Connection failed: ${error.message}` } };
         }
     }
+
+    // Fetch password requirements from server
+    async function fetchPasswordRequirements() {
+        const serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
+        if (!serverAddress) return;
+        
+        const result = await apiRequest(serverAddress, '/auth/password-requirements', null, 'GET');
+        if (!result.error) {
+            passwordRequirements = result;
+            updateRequirementsDisplay();
+            // Update minlength attribute
+            passwordInput.minLength = passwordRequirements.min_length;
+        }
+    }
+
+    // Update the requirements display based on server config
+    function updateRequirementsDisplay() {
+        const reqs = requirementsContainer.querySelectorAll('.requirement');
+        reqs.forEach(req => {
+            const type = req.dataset.req;
+            switch (type) {
+                case 'length':
+                    req.querySelector('.req-text').textContent = `At least ${passwordRequirements.min_length} characters`;
+                    req.style.display = 'flex';
+                    break;
+                case 'uppercase':
+                    req.style.display = passwordRequirements.require_uppercase ? 'flex' : 'none';
+                    break;
+                case 'lowercase':
+                    req.style.display = passwordRequirements.require_lowercase ? 'flex' : 'none';
+                    break;
+                case 'digit':
+                    req.style.display = passwordRequirements.require_digit ? 'flex' : 'none';
+                    break;
+                case 'special':
+                    req.style.display = passwordRequirements.require_special ? 'flex' : 'none';
+                    break;
+            }
+        });
+        validatePassword();
+    }
+
+    // Validate password and update requirement indicators
+    function validatePassword() {
+        const password = passwordInput.value;
+        const reqs = requirementsContainer.querySelectorAll('.requirement');
+        
+        reqs.forEach(req => {
+            const type = req.dataset.req;
+            let satisfied = false;
+            
+            switch (type) {
+                case 'length':
+                    satisfied = password.length >= passwordRequirements.min_length;
+                    break;
+                case 'uppercase':
+                    satisfied = !passwordRequirements.require_uppercase || /[A-Z]/.test(password);
+                    break;
+                case 'lowercase':
+                    satisfied = !passwordRequirements.require_lowercase || /[a-z]/.test(password);
+                    break;
+                case 'digit':
+                    satisfied = !passwordRequirements.require_digit || /\d/.test(password);
+                    break;
+                case 'special':
+                    satisfied = !passwordRequirements.require_special || /[^A-Za-z0-9]/.test(password);
+                    break;
+            }
+            
+            req.classList.toggle('satisfied', satisfied);
+        });
+    }
+
+    // Check if all requirements are met
+    function allRequirementsMet() {
+        const password = passwordInput.value;
+        if (password.length < passwordRequirements.min_length) return false;
+        if (passwordRequirements.require_uppercase && !/[A-Z]/.test(password)) return false;
+        if (passwordRequirements.require_lowercase && !/[a-z]/.test(password)) return false;
+        if (passwordRequirements.require_digit && !/\d/.test(password)) return false;
+        if (passwordRequirements.require_special && !/[^A-Za-z0-9]/.test(password)) return false;
+        return true;
+    }
+
+    // Listen for password input changes
+    passwordInput.addEventListener('input', validatePassword);
+
+    // Fetch requirements when server address changes
+    serverAddressInput.addEventListener('change', fetchPasswordRequirements);
+    serverAddressInput.addEventListener('blur', fetchPasswordRequirements);
+
+    // Initial fetch of requirements
+    fetchPasswordRequirements();
 
     registerForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -115,6 +261,11 @@
         const email = document.getElementById('email').value;
         const password = document.getElementById('password').value;
         const confirmPassword = document.getElementById('confirm-password').value;
+
+        if (!allRequirementsMet()) {
+            errorMessage.textContent = 'Password does not meet all requirements.';
+            return;
+        }
         
         if (password !== confirmPassword) {
             errorMessage.textContent = 'Passwords do not match.';

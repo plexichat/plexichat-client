@@ -13,6 +13,17 @@ async function init() {
     } catch (err) {
         console.warn('IndexedDB not available, caching disabled:', err);
     }
+
+    // Wait for PlexiAPI to be initialized
+    if (window.PLEXICHAT_API_READY) {
+        try {
+            await window.PLEXICHAT_API_READY;
+        } catch (e) {
+            console.error('API init failed:', e);
+            showToast('Failed to initialize API. Please refresh.', 'error');
+            return;
+        }
+    }
     
     // Negotiate version with server before proceeding
     const versionResult = await PlexiAPI.negotiateVersion();

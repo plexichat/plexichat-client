@@ -379,7 +379,8 @@
 <script src="{{ url_for('static', filename='js/api.js') }}"></script>
 <script>
     // Initialize API client
-    PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
+    // Store promise so app.js can wait for it
+    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
 </script>
 <script src="{{ url_for('static', filename='js/state.js') }}"></script>
 <script src="{{ url_for('static', filename='js/ui.js') }}"></script>

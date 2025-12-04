@@ -13,6 +13,17 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
     loadSavedTheme();
+    
+    // Wait for PlexiAPI to be initialized
+    if (window.PLEXICHAT_API_READY) {
+        try {
+            await window.PLEXICHAT_API_READY;
+        } catch (e) {
+            console.error('API init failed:', e);
+            return;
+        }
+    }
+    
     await loadUser();
     // Load cloud settings after user is authenticated
     await loadCloudSettingsForSettingsPage();
