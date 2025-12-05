@@ -58,6 +58,12 @@ const VoiceManager = {
             return;
         }
 
+        // Check if mediaDevices is available (requires HTTPS or localhost)
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            showToast('Voice chat requires a secure connection (HTTPS). Please access the site via HTTPS to use voice features.', 'error');
+            return;
+        }
+
         // Leave current channel if in one
         if (this.currentChannelId) {
             await this.leaveChannel();

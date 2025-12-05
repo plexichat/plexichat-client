@@ -729,8 +729,10 @@ function handleReactionRemove(data) {
 }
 
 function handleTypingStart(data) {
+    // Ignore if not in the current channel
     if (data.channel_id !== AppState.currentChannel?.id) return;
-    if (data.user_id === AppState.currentUser?.id) return;
+    // IMPORTANT: Never show typing indicator for yourself
+    if (String(data.user_id) === String(AppState.currentUser?.id)) return;
     
     if (!AppState.typingUsers[data.channel_id]) {
         AppState.typingUsers[data.channel_id] = {};
@@ -795,6 +797,10 @@ function updateTypingIndicator() {
 let typingTimeout = null;
 function sendTypingIndicator() {
     if (!AppState.currentChannel) return;
+    // Don't send typing for personal notes (local only)
+    if (AppState.currentChannel.channel_type === 'notes') return;
+    // Don't send typing for voice channels
+    if (AppState.currentChannel.channel_type === 'voice') return;
     if (typingTimeout) return;
     
     PlexiAPI.triggerTyping(AppState.currentChannel.id);

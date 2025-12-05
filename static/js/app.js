@@ -324,8 +324,9 @@ function setupEventListeners() {
     messageForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const content = messageInput.value.trim();
+        const hasAttachments = AppState.pendingAttachments && AppState.pendingAttachments.length > 0;
         
-        if (!content) return;
+        if (!content && !hasAttachments) return;
         
         // Handle personal notes separately
         if (AppState.currentChannel?.channel_type === 'notes') {
@@ -340,7 +341,31 @@ function setupEventListeners() {
             await editMessage(editId, content);
             delete messageInput.dataset.editId;
         } else {
-            await sendMessage(content, AppState.replyingTo?.id || null);
+            // Upload attachments first if any
+            if (hasAttachments) {
+                for (const file of AppState.pendingAttachments) {
+                    showToast(`Uploading ${file.name}...`, 'info');
+                    const result = await PlexiAPI.uploadAttachment(AppState.currentChannel.id, file);
+                    if (result.error) {
+                        showToast('Failed to upload: ' + result.error.message, 'error');
+                    } else if (result.url) {
+                        let attachmentUrl = result.url;
+                        if (attachmentUrl.startsWith('/')) {
+                            const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
+                            attachmentUrl = apiBase + attachmentUrl;
+                        }
+                        // Send attachment with message content (first attachment gets the message)
+                        const msgContent = content ? `${content}\n[Attachment: ${file.name}](${attachmentUrl})` : `[Attachment: ${file.name}](${attachmentUrl})`;
+                        await sendMessage(msgContent, AppState.replyingTo?.id || null);
+                        // Clear content after first message so subsequent attachments don't repeat it
+                        if (content) messageInput.value = '';
+                    }
+                }
+                AppState.pendingAttachments = [];
+                clearAttachmentPreviews();
+            } else if (content) {
+                await sendMessage(content, AppState.replyingTo?.id || null);
+            }
         }
         
         messageInput.value = '';
@@ -422,7 +447,7 @@ function setupEventListeners() {
         openModal('add-friend-modal');
     });
     
-    // File attachment button
+    // File attachment button - now queues files instead of auto-sending
     const attachBtn = document.getElementById('attach-btn');
     if (attachBtn) {
         let fileInput = document.getElementById('file-input');
@@ -432,39 +457,35 @@ function setupEventListeners() {
             fileInput.id = 'file-input';
             fileInput.style.display = 'none';
             fileInput.accept = 'image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip';
+            fileInput.multiple = true;
             document.body.appendChild(fileInput);
             
-            fileInput.addEventListener('change', async (e) => {
-                const file = e.target.files[0];
-                if (!file) return;
+            fileInput.addEventListener('change', (e) => {
+                const files = Array.from(e.target.files);
+                if (!files.length) return;
                 
                 if (!AppState.currentChannel) {
                     showToast('Select a channel first', 'error');
+                    fileInput.value = '';
                     return;
                 }
                 
-                if (file.size > 10 * 1024 * 1024) {
-                    showToast('File must be less than 10MB', 'error');
-                    return;
+                // Initialize pending attachments array
+                if (!AppState.pendingAttachments) {
+                    AppState.pendingAttachments = [];
                 }
                 
-                showToast(`Uploading ${file.name}...`, 'info');
-                const result = await PlexiAPI.uploadAttachment(AppState.currentChannel.id, file);
-                if (result.error) {
-                    showToast('Failed to upload: ' + result.error.message, 'error');
-                } else {
-                    showToast('File uploaded!', 'success');
-                    if (result.url) {
-                        // Prepend API base URL if the URL is relative
-                        let attachmentUrl = result.url;
-                        if (attachmentUrl.startsWith('/')) {
-                            // Get the API server base URL (without /api/v1 suffix)
-                            const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
-                            attachmentUrl = apiBase + attachmentUrl;
-                        }
-                        await sendMessage(`[Attachment: ${file.name}](${attachmentUrl})`);
+                files.forEach(file => {
+                    if (file.size > 10 * 1024 * 1024) {
+                        showToast(`${file.name} is too large (max 10MB)`, 'error');
+                        return;
                     }
-                }
+                    
+                    // Add to pending attachments
+                    AppState.pendingAttachments.push(file);
+                });
+                
+                renderAttachmentPreviews();
                 fileInput.value = '';
             });
         }
@@ -473,6 +494,9 @@ function setupEventListeners() {
             fileInput.click();
         });
     }
+    
+    // Initialize pending attachments
+    AppState.pendingAttachments = [];
     
     window.addEventListener('beforeunload', () => {
         WebSocketManager.disconnect();
@@ -676,3 +700,75 @@ function setupSwipeGestures() {
 }
 
 window.updateUserPanel = updateUserPanel;
+
+// Attachment preview functions
+function renderAttachmentPreviews() {
+    let container = document.getElementById('attachment-preview-container');
+    const inputContainer = document.getElementById('message-input-container');
+    
+    if (!inputContainer) return;
+    
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'attachment-preview-container';
+        container.className = 'attachment-preview-container';
+        inputContainer.insertBefore(container, inputContainer.firstChild);
+    }
+    
+    if (!AppState.pendingAttachments || AppState.pendingAttachments.length === 0) {
+        container.remove();
+        return;
+    }
+    
+    container.innerHTML = AppState.pendingAttachments.map((file, index) => {
+        const isImage = file.type.startsWith('image/');
+        const fileSize = formatFileSize(file.size);
+        
+        if (isImage) {
+            const url = URL.createObjectURL(file);
+            return `
+                <div class="attachment-preview-item" data-index="${index}">
+                    <img src="${url}" alt="${escapeHtml(file.name)}">
+                    <div class="file-info">
+                        <span class="file-name">${escapeHtml(file.name)}</span>
+                        <span class="file-size">${fileSize}</span>
+                    </div>
+                    <button class="remove-attachment" onclick="removeAttachment(${index})">&times;</button>
+                </div>
+            `;
+        } else {
+            return `
+                <div class="attachment-preview-item" data-index="${index}">
+                    <div class="file-icon">📄</div>
+                    <div class="file-info">
+                        <span class="file-name">${escapeHtml(file.name)}</span>
+                        <span class="file-size">${fileSize}</span>
+                    </div>
+                    <button class="remove-attachment" onclick="removeAttachment(${index})">&times;</button>
+                </div>
+            `;
+        }
+    }).join('');
+}
+
+function removeAttachment(index) {
+    if (AppState.pendingAttachments) {
+        AppState.pendingAttachments.splice(index, 1);
+        renderAttachmentPreviews();
+    }
+}
+
+function clearAttachmentPreviews() {
+    AppState.pendingAttachments = [];
+    const container = document.getElementById('attachment-preview-container');
+    if (container) container.remove();
+}
+
+function formatFileSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+window.removeAttachment = removeAttachment;
+window.clearAttachmentPreviews = clearAttachmentPreviews;

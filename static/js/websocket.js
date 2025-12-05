@@ -132,10 +132,14 @@ const WebSocketManager = {
                 }
                 // Set status to online when connected (default presence)
                 this.updatePresence('online');
-                // Update the user panel status display
+                // Update the user panel status display immediately
                 const statusDisplay = document.getElementById('status-display');
-                if (statusDisplay && statusDisplay.textContent === 'Offline') {
+                if (statusDisplay) {
                     statusDisplay.textContent = 'Online';
+                }
+                // Also update presence via API to ensure server knows we're online
+                if (typeof PlexiAPI !== 'undefined') {
+                    PlexiAPI.updatePresence('online').catch(() => {});
                 }
                 break;
                 

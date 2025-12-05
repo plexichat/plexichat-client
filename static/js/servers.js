@@ -68,6 +68,11 @@ async function selectServer(serverId) {
         document.querySelector('.server-item.home')?.classList.add('active');
         document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
         document.getElementById('members-sidebar')?.classList.add('hidden');
+        // Clear the chat area when going home
+        document.getElementById('content-title').textContent = 'Welcome';
+        document.getElementById('welcome-screen')?.classList.remove('hidden');
+        document.getElementById('messages-list')?.classList.add('hidden');
+        document.getElementById('message-input-container')?.classList.add('hidden');
         // Update URL
         history.pushState({ server: 'home' }, '', '/app');
         await loadFriendsList();
@@ -78,6 +83,8 @@ async function selectServer(serverId) {
     if (!server) return;
     
     AppState.currentServer = server;
+    // Clear current channel when switching servers to avoid showing old DM
+    AppState.currentChannel = null;
     document.querySelector(`[data-server-id="${serverId}"]`)?.classList.add('active');
     
     const header = document.getElementById('channel-header');
@@ -90,6 +97,28 @@ async function selectServer(serverId) {
     
     await loadChannels(serverId);
     await loadMembers(serverId);
+    
+    // Auto-select the default channel for this server
+    const channels = AppState.channels[serverId] || [];
+    if (channels.length > 0) {
+        // First try to find the server's configured default channel
+        let defaultChannel = null;
+        if (server.default_channel_id) {
+            defaultChannel = channels.find(c => c.id === server.default_channel_id && c.channel_type === 'text');
+        }
+        // If no default configured, find a channel named "general"
+        if (!defaultChannel) {
+            defaultChannel = channels.find(c => c.name.toLowerCase() === 'general' && c.channel_type === 'text');
+        }
+        // If still no match, just pick the first text channel
+        if (!defaultChannel) {
+            defaultChannel = channels.find(c => c.channel_type === 'text');
+        }
+        // Select the channel if found
+        if (defaultChannel) {
+            await selectChannel(defaultChannel.id);
+        }
+    }
 }
 
 async function loadChannels(serverId) {
