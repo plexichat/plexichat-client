@@ -1,0 +1,107 @@
+# PlexiChat Client GitLab CI/CD Configuration
+# Pipeline order: lint -> security -> test
+
+stages:
+  - lint
+  - security
+  - test
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PYTHONUNBUFFERED: "1"
+
+cache:
+  key: ${CI_COMMIT_REF_SLUG}
+  paths:
+    - .cache/pip
+    - venv/
+    - node_modules/
+
+default:
+  image: python:3.11-slim
+  before_script:
+    - apt-get update && apt-get install -y git nodejs npm
+    - python -m venv venv
+    - . venv/bin/activate
+    - pip install --upgrade pip
+    - pip install -r requirements.txt
+    - git submodule update --init --recursive
+
+# =============================================================================
+# LINT STAGE
+# =============================================================================
+
+lint:python:
+  stage: lint
+  timeout: 10m
+  script:
+    - pip install ruff
+    - ruff check *.py utils/ --ignore E501,F401 || true
+  allow_failure: true
+
+lint:js:
+  stage: lint
+  timeout: 10m
+  script:
+    - npm install eslint --save-dev || true
+    - npx eslint static/js/*.js --no-error-on-unmatched-pattern || true
+  allow_failure: true
+
+# =============================================================================
+# SECURITY STAGE
+# =============================================================================
+
+secret_detection:
+  stage: security
+  image: registry.gitlab.com/gitlab-org/security-products/analyzers/secrets:latest
+  variables:
+    GIT_DEPTH: 50
+  before_script: []
+  script:
+    - /analyzer run
+  artifacts:
+    reports:
+      secret_detection: gl-secret-detection-report.json
+    paths:
+      - gl-secret-detection-report.json
+    expire_in: 30 days
+  allow_failure: false
+
+dependency_scanning:
+  stage: security
+  timeout: 15m
+  script:
+    - pip install pip-audit safety
+    - pip-audit -r requirements.txt --format json > pip-audit-report.json || true
+    - safety check -r requirements.txt --json > safety-report.json || true
+  artifacts:
+    paths:
+      - pip-audit-report.json
+      - safety-report.json
+    expire_in: 30 days
+  allow_failure: true
+
+# =============================================================================
+# TEST STAGE
+# =============================================================================
+
+test:e2e:
+  stage: test
+  timeout: 30m
+  image: mcr.microsoft.com/playwright:v1.40.0-jammy
+  before_script:
+    - apt-get update && apt-get install -y python3 python3-pip python3-venv
+    - python3 -m venv venv
+    - . venv/bin/activate
+    - pip install -r requirements.txt
+  script:
+    - npm ci
+    - npx playwright test --reporter=junit --output=test-results/
+  artifacts:
+    when: always
+    reports:
+      junit: test-results/results.xml
+    paths:
+      - test-results/
+    expire_in: 30 days
+  allow_failure: true
