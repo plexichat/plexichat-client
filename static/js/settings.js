@@ -614,15 +614,110 @@ function setupAvatar() {
             return;
         }
         
-        const result = await PlexiAPI.uploadAvatar(file);
-        if (result.error) {
-            showToast('Failed to upload avatar: ' + result.error.message, 'error');
-            return;
-        }
-        
-        showToast('Avatar updated!', 'success');
-        await loadUser();
+        // Show avatar preview modal instead of direct upload
+        showAvatarPreviewModal(file);
     });
+}
+
+function showAvatarPreviewModal(file) {
+    // Create modal if it doesn't exist
+    let modal = document.getElementById('avatar-preview-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'avatar-preview-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Edit Avatar</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="avatar-editor">
+                    <div class="avatar-preview-area">
+                        <div class="avatar-crop-container">
+                            <img id="avatar-preview-img" src="" alt="Preview">
+                            <div class="avatar-crop-circle"></div>
+                        </div>
+                    </div>
+                    <div class="avatar-controls">
+                        <div class="avatar-zoom-control">
+                            <label>Zoom</label>
+                            <input type="range" id="avatar-zoom" min="1" max="3" step="0.1" value="1">
+                        </div>
+                    </div>
+                    <div class="avatar-result-preview">
+                        <span>Preview:</span>
+                        <div class="avatar-result-circle" id="avatar-result-preview"></div>
+                    </div>
+                </div>
+                <div class="error-message" id="avatar-error"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="button" class="btn btn-primary" id="upload-avatar-btn">Upload Avatar</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+    }
+    
+    const img = modal.querySelector('#avatar-preview-img');
+    const zoomSlider = modal.querySelector('#avatar-zoom');
+    const resultPreview = modal.querySelector('#avatar-result-preview');
+    const uploadBtn = modal.querySelector('#upload-avatar-btn');
+    const error = modal.querySelector('#avatar-error');
+    
+    // Load image
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        img.src = e.target.result;
+        resultPreview.style.backgroundImage = `url(${e.target.result})`;
+        resultPreview.style.backgroundSize = 'cover';
+        resultPreview.style.backgroundPosition = 'center';
+    };
+    reader.readAsDataURL(file);
+    
+    // Reset zoom
+    zoomSlider.value = 1;
+    img.style.transform = 'scale(1)';
+    
+    // Zoom handler
+    zoomSlider.oninput = () => {
+        const scale = zoomSlider.value;
+        img.style.transform = `scale(${scale})`;
+        resultPreview.style.backgroundSize = `${scale * 100}%`;
+    };
+    
+    // Upload handler
+    uploadBtn.onclick = async () => {
+        uploadBtn.disabled = true;
+        uploadBtn.textContent = 'Uploading...';
+        error.textContent = '';
+        
+        try {
+            const result = await PlexiAPI.uploadAvatar(file);
+            if (result.error) {
+                error.textContent = result.error.message || 'Failed to upload avatar';
+                return;
+            }
+            
+            showToast('Avatar updated!', 'success');
+            modal.classList.add('hidden');
+            await loadUser();
+        } catch (err) {
+            error.textContent = 'Failed to upload avatar. Please try again.';
+        } finally {
+            uploadBtn.disabled = false;
+            uploadBtn.textContent = 'Upload Avatar';
+        }
+    };
+    
+    modal.classList.remove('hidden');
 }
 
 function showEditModal(field) {

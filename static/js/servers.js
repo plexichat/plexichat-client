@@ -473,12 +473,22 @@ async function sendInviteToFriend(userId, username, serverId) {
         return;
     }
     
-    // Get server name
+    // Get server info
     const server = AppState.servers.find(s => s.id === serverId);
     const serverName = server?.name || 'a server';
+    const memberCount = server?.member_count || 0;
+    const description = server?.description || '';
     
-    // Send the invite message
-    const message = `Hey! I'm inviting you to join ${serverName}. Use this invite code: **${inviteCode}**`;
+    // Build a rich invite message with server preview info
+    let message = `🎉 **Server Invite**\n\n`;
+    message += `**${serverName}**\n`;
+    if (description) {
+        message += `${description.substring(0, 100)}${description.length > 100 ? '...' : ''}\n`;
+    }
+    message += `👥 ${memberCount} member${memberCount !== 1 ? 's' : ''}\n\n`;
+    message += `📨 Join with code: \`${inviteCode}\`\n`;
+    message += `_Click the code to copy, then use "Join Server" in the server list._`;
+    
     const msgResult = await PlexiAPI.sendMessage(dmResult.id, message);
     
     if (msgResult.error) {
