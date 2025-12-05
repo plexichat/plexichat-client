@@ -323,6 +323,44 @@ const WebSocketManager = {
     
     onError(error) {
         console.error('WebSocket error:', error);
+        
+        // Check if this might be a certificate issue with HTTPS/WSS
+        if (this.url && this.url.startsWith('wss://') && AppState.wsReconnectAttempts === 0) {
+            // First connection attempt failed on WSS - likely certificate issue
+            const serverUrl = this.url.replace('wss://', 'https://').replace('/gateway', '');
+            this.showCertificateWarning(serverUrl);
+        }
+    },
+    
+    showCertificateWarning(serverUrl) {
+        // Check if warning already shown
+        if (document.getElementById('cert-warning-modal')) return;
+        
+        const modal = document.createElement('div');
+        modal.id = 'cert-warning-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-warning">
+                <div class="modal-header">
+                    <h2>⚠️ Connection Issue</h2>
+                </div>
+                <div class="modal-body">
+                    <p>Unable to establish a secure WebSocket connection.</p>
+                    <p>If the server uses a self-signed certificate, you need to accept it first:</p>
+                    <ol style="text-align: left; margin: 1rem 0;">
+                        <li>Click the button below to open the server in a new tab</li>
+                        <li>Accept the certificate warning in your browser</li>
+                        <li>Close that tab and refresh this page</li>
+                    </ol>
+                </div>
+                <div class="modal-actions">
+                    <a href="${serverUrl}/docs" target="_blank" class="btn btn-primary">Open Server</a>
+                    <button class="btn btn-secondary" onclick="this.closest('.modal').remove()">Dismiss</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
     },
     
     scheduleReconnect() {
