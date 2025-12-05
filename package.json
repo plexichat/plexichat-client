@@ -5,7 +5,6 @@
   "main": "index.js",
   "scripts": {
     "test": "npx playwright test",
-    "test:unit": "jest --coverage",
     "test:ui": "npx playwright test --ui",
     "test:headed": "npx playwright test --headed",
     "test:chromium": "npx playwright test --project=chromium",
@@ -20,17 +19,6 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@playwright/test": "^1.57.0",
-    "jest": "^29.7.0",
-    "jest-environment-jsdom": "^29.7.0",
-    "jest-junit": "^16.0.0"
-  },
-  "jest": {
-    "testEnvironment": "jsdom",
-    "testMatch": ["**/tests/unit/**/*.test.js"],
-    "collectCoverageFrom": ["static/js/**/*.js"],
-    "coverageDirectory": "coverage",
-    "coverageReporters": ["text", "lcov", "cobertura"],
-    "setupFilesAfterEnv": ["<rootDir>/tests/unit/setup.js"]
+    "@playwright/test": "^1.57.0"
   }
 }

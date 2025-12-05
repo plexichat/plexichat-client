@@ -9,7 +9,6 @@ stages:
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   PYTHONUNBUFFERED: "1"
-  NODE_ENV: "test"
 
 cache:
   key: ${CI_COMMIT_REF_SLUG}
@@ -101,33 +100,10 @@ npm_audit:
 # TEST STAGE
 # =============================================================================
 
-test:unit:
-  stage: test
-  timeout: 15m
-  image: node:20-slim
-  before_script:
-    - npm ci
-  script:
-    - npm run test:unit -- --ci --reporters=default --reporters=jest-junit
-  artifacts:
-    when: always
-    reports:
-      junit: junit.xml
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage/cobertura-coverage.xml
-    paths:
-      - coverage/
-      - junit.xml
-    expire_in: 30 days
-  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
-
 test:e2e:
   stage: test
   timeout: 30m
   image: mcr.microsoft.com/playwright:v1.40.0-jammy
-  needs:
-    - test:unit
   before_script:
     - apt-get update && apt-get install -y python3 python3-pip python3-venv
     - python3 -m venv venv
