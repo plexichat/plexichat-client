@@ -29,6 +29,8 @@ env/
 # IDE
 .idea/
 .vscode/
+.kiro/
+.qodo/
 *.swp
 *.swo
 *~
@@ -36,6 +38,7 @@ env/
 # Environment
 .env
 .env.local
+.env.*.local
 
 # Logs
 logs/
@@ -50,7 +53,11 @@ Thumbs.db
 .coverage
 htmlcov/
 test-results/
+coverage/
+junit.xml
 
 # Node.js
 node_modules/
-package-lock.json
+
+# Build artifacts
+*.pyc
