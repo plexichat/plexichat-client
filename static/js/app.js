@@ -8,6 +8,9 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
     loadSavedTheme();
     
+    // Check for HTTP connection and show warning
+    checkHttpConnection();
+    
     try {
         await initDB();
     } catch (err) {
@@ -83,6 +86,56 @@ function showVersionUpdateModal(versionResult) {
         </div>
     `;
     document.body.appendChild(modal);
+}
+
+/**
+ * Check if the connection is using HTTP and show a warning
+ */
+function checkHttpConnection() {
+    // Skip warning for localhost (development)
+    const isLocalhost = window.location.hostname === 'localhost' || 
+                        window.location.hostname === '127.0.0.1' ||
+                        window.location.hostname === '::1';
+    
+    // Check if already dismissed this session
+    const dismissed = sessionStorage.getItem('http-warning-dismissed');
+    
+    if (window.location.protocol === 'http:' && !isLocalhost && !dismissed) {
+        showHttpWarningModal();
+    }
+}
+
+function showHttpWarningModal() {
+    const modal = document.createElement('div');
+    modal.id = 'http-warning-modal';
+    modal.className = 'modal';
+    modal.innerHTML = `
+        <div class="modal-overlay"></div>
+        <div class="modal-content modal-warning">
+            <div class="modal-header">
+                <h2>⚠️ Insecure Connection</h2>
+            </div>
+            <div class="modal-body">
+                <p class="http-warning-title">You are connected using HTTP</p>
+                <p class="http-warning-danger">This means that all your data is sent UNENCRYPTED</p>
+                <ul class="http-warning-list">
+                    <li>Your messages can be read by others on the network</li>
+                    <li>Your login credentials may be intercepted</li>
+                    <li>Voice and video features will not work</li>
+                </ul>
+                <p class="http-warning-recommendation">For secure communication, please use HTTPS.</p>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" id="http-warning-continue">Continue Anyway</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    
+    modal.querySelector('#http-warning-continue').addEventListener('click', () => {
+        sessionStorage.setItem('http-warning-dismissed', 'true');
+        modal.remove();
+    });
 }
 
 let statusPollInterval = null;
