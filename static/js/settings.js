@@ -1068,5 +1068,25 @@ function setupTelemetrySettings() {
     });
 }
 
-// Initialize telemetry settings when DOM is ready
-document.addEventListener('DOMContentLoaded', setupTelemetrySettings);
+// ==================== Default DM Behavior Settings ====================
+
+function setupDefaultDMSettings() {
+    const dmBehaviorSelect = document.getElementById('default-dm-behavior');
+    if (!dmBehaviorSelect) return;
+    
+    // Load current setting
+    const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+    dmBehaviorSelect.value = currentBehavior;
+    
+    // Handle change
+    dmBehaviorSelect.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-default-dm-behavior', e.target.value);
+        showToast('Default DM behavior updated', 'success');
+    });
+}
+
+// Initialize settings when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    setupTelemetrySettings();
+    setupDefaultDMSettings();
+});

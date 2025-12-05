@@ -183,13 +183,17 @@ async function handleInitialRoute() {
                 await selectChannel(route.channel_id);
             }, 100);
         } else {
-            // Load last DM from settings or localStorage
-            const lastDmId = localStorage.getItem('plexichat-last-dm');
-            if (lastDmId) {
-                setTimeout(async () => {
-                    await selectChannel(lastDmId);
-                }, 100);
+            // Check default DM behavior setting
+            const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+            if (dmBehavior === 'last') {
+                const lastDmId = localStorage.getItem('plexichat-last-dm');
+                if (lastDmId) {
+                    setTimeout(async () => {
+                        await selectChannel(lastDmId);
+                    }, 100);
+                }
             }
+            // If 'none', just show the DM list (default behavior)
         }
     } else if (path === '/app/friends') {
         selectServer('home');
