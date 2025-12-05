@@ -5,19 +5,32 @@
   "main": "index.js",
   "scripts": {
     "test": "npx playwright test",
+    "test:unit": "jest --coverage",
     "test:ui": "npx playwright test --ui",
     "test:headed": "npx playwright test --headed",
     "test:chromium": "npx playwright test --project=chromium",
     "test:mobile": "npx playwright test --project=mobile-chrome --project=mobile-safari",
     "test:debug": "npx playwright test --debug",
     "test:report": "npx playwright show-report test-results/html-report",
-    "playwright:install": "npx playwright install"
+    "playwright:install": "npx playwright install",
+    "audit": "npm audit --audit-level=moderate"
   },
   "keywords": ["plexichat", "chat", "client", "flask"],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@playwright/test": "^1.57.0"
+    "@playwright/test": "^1.57.0",
+    "jest": "^29.7.0",
+    "jest-environment-jsdom": "^29.7.0",
+    "jest-junit": "^16.0.0"
+  },
+  "jest": {
+    "testEnvironment": "jsdom",
+    "testMatch": ["**/tests/unit/**/*.test.js"],
+    "collectCoverageFrom": ["static/js/**/*.js"],
+    "coverageDirectory": "coverage",
+    "coverageReporters": ["text", "lcov", "cobertura"],
+    "setupFilesAfterEnv": ["<rootDir>/tests/unit/setup.js"]
   }
 }
