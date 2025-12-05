@@ -238,6 +238,12 @@ async function selectChannel(channelId) {
         AppState.currentChannel = channel;
     }
     
+    // Track last DM for auto-open feature
+    const isDM = AppState.currentChannel.type === 'dm' || !serverId;
+    if (isDM) {
+        localStorage.setItem('plexichat-last-dm', channelId);
+    }
+    
     document.getElementById('content-title').textContent = '#' + AppState.currentChannel.name;
     document.getElementById('welcome-screen')?.classList.add('hidden');
     document.getElementById('messages-list')?.classList.remove('hidden');
@@ -246,6 +252,8 @@ async function selectChannel(channelId) {
     // Update URL
     if (serverId) {
         history.pushState({ server: serverId, channel: channelId }, '', `/app/servers/${serverId}/channels/${channelId}`);
+    } else if (isDM) {
+        history.pushState({ server: 'home', channel: channelId }, '', `/app/dms/${channelId}`);
     }
     
     await loadMessages(channelId);

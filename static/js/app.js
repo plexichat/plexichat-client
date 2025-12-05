@@ -59,7 +59,8 @@ async function init() {
     await loadServers();
     await loadRelationships();
     
-    selectServer('home');
+    // Handle deep linking from URL
+    await handleInitialRoute();
     
     WebSocketManager.connect();
     
@@ -140,6 +141,64 @@ function showHttpWarningModal() {
 
 let statusPollInterval = null;
 let statusPollRate = 60000; // 60 seconds normal
+
+/**
+ * Handle initial route from URL for deep linking support
+ */
+async function handleInitialRoute() {
+    const route = window.PLEXICHAT_INITIAL_ROUTE || {};
+    const path = route.path || window.location.pathname;
+    
+    // Parse the path to determine what to show
+    if (path.startsWith('/app/servers/') && route.server_id) {
+        // Navigate to specific server
+        const serverId = route.server_id;
+        const channelId = route.channel_id;
+        
+        // Check if server exists in loaded servers
+        const server = AppState.servers.find(s => s.id === serverId || s.id === parseInt(serverId));
+        if (server) {
+            await selectServer(server.id);
+            if (channelId) {
+                // Wait a bit for channels to load, then select the channel
+                setTimeout(async () => {
+                    const channels = AppState.channels[server.id] || [];
+                    const channel = channels.find(c => c.id === channelId || c.id === parseInt(channelId));
+                    if (channel) {
+                        await selectChannel(channel.id);
+                    }
+                }, 100);
+            }
+        } else {
+            // Server not found, go home
+            selectServer('home');
+            showToast('Server not found or you are not a member', 'error');
+        }
+    } else if (path.startsWith('/app/dms')) {
+        // Navigate to DMs
+        selectServer('home');
+        if (route.channel_id) {
+            // Select specific DM channel
+            setTimeout(async () => {
+                await selectChannel(route.channel_id);
+            }, 100);
+        } else {
+            // Load last DM from settings or localStorage
+            const lastDmId = localStorage.getItem('plexichat-last-dm');
+            if (lastDmId) {
+                setTimeout(async () => {
+                    await selectChannel(lastDmId);
+                }, 100);
+            }
+        }
+    } else if (path === '/app/friends') {
+        selectServer('home');
+        // Show friends list (already shown by default on home)
+    } else {
+        // Default: go home
+        selectServer('home');
+    }
+}
 
 function startStatusPolling() {
     if (statusPollInterval) clearInterval(statusPollInterval);

@@ -44,18 +44,31 @@ def register_page():
 
 
 @app.route("/app")
+@app.route("/app/servers/<server_id>")
+@app.route("/app/servers/<server_id>/channels/<channel_id>")
+@app.route("/app/dms")
+@app.route("/app/dms/<channel_id>")
+@app.route("/app/friends")
 @login_required
-def app_page():
-    """Main application page."""
+def app_page(server_id=None, channel_id=None):
+    """Main application page with optional deep linking."""
     server_address = session.get("server_address", "http://localhost:8000").rstrip("/")
     api_url = f"{server_address}/api/v1"
     ws_url = server_address.replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
+    
+    # Pass route info to template for client-side navigation
+    initial_route = {
+        "server_id": server_id,
+        "channel_id": channel_id,
+        "path": request.path
+    }
     
     return render_template("app.html", 
                           api_url=api_url,
                           ws_url=ws_url,
                           token=session.get("token", ""),
-                          client_version=config.CLIENT_VERSION)
+                          client_version=config.CLIENT_VERSION,
+                          initial_route=initial_route)
 
 
 @app.route("/settings")
