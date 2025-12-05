@@ -1042,3 +1042,31 @@ async function loadFeedbackStatus() {
 
 // Initialize feedback form when DOM is ready
 document.addEventListener('DOMContentLoaded', setupFeedbackForm);
+
+
+// ==================== Telemetry Settings ====================
+
+function setupTelemetrySettings() {
+    const telemetryToggle = document.getElementById('send-telemetry');
+    if (!telemetryToggle) return;
+    
+    // Load current setting
+    const isEnabled = localStorage.getItem('plexichat-telemetry-enabled') === 'true';
+    telemetryToggle.checked = isEnabled;
+    
+    // Handle toggle change
+    telemetryToggle.addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        localStorage.setItem('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
+        
+        // Update PlexiTelemetry if available
+        if (typeof PlexiTelemetry !== 'undefined') {
+            PlexiTelemetry.setEnabled(enabled);
+        }
+        
+        showToast('Telemetry ' + (enabled ? 'enabled' : 'disabled'), 'success');
+    });
+}
+
+// Initialize telemetry settings when DOM is ready
+document.addEventListener('DOMContentLoaded', setupTelemetrySettings);

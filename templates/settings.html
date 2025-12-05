@@ -310,6 +310,15 @@
                     Show current activity as status
                 </label>
             </div>
+            <div class="settings-card">
+                <h3>Send Anonymized Telemetry</h3>
+                <p class="setting-description">Help improve PlexiChat by sending anonymized performance data. No personal information is collected.</p>
+                <label class="toggle">
+                    <input type="checkbox" id="send-telemetry">
+                    <span class="toggle-slider"></span>
+                    Send anonymized telemetry
+                </label>
+            </div>
         </section>
         
         <!-- Feedback Section -->
@@ -419,5 +428,6 @@
     // Store promise so settings.js can wait for it
     window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
 </script>
+<script src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}
