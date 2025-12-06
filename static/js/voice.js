@@ -60,7 +60,18 @@ const VoiceManager = {
 
         // Check if mediaDevices is available (requires HTTPS or localhost)
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            showToast('Voice chat requires a secure connection (HTTPS). Please access the site via HTTPS to use voice features.', 'error');
+            // Check if we're on HTTPS but still having issues (self-signed cert)
+            if (window.location.protocol === 'https:') {
+                showToast('Voice chat may require accepting the server certificate. Try opening the API server URL directly in your browser first.', 'warning');
+            } else {
+                showToast('Voice chat requires a secure connection (HTTPS). Please access the site via HTTPS to use voice features.', 'error');
+            }
+            return;
+        }
+        
+        // Additional check for secure context
+        if (!window.isSecureContext) {
+            showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
             return;
         }
 

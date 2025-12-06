@@ -98,6 +98,8 @@ function renderMessageContent(content) {
         const imageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
         const videoExts = ['mp4', 'webm', 'mov', 'avi'];
         const audioExts = ['mp3', 'wav', 'ogg', 'flac', 'm4a'];
+        const textExts = ['txt', 'md', 'json', 'xml', 'csv', 'log', 'ini', 'cfg', 'yaml', 'yml', 'html', 'css', 'js', 'ts', 'py', 'java', 'c', 'cpp', 'h', 'hpp', 'sh', 'bat', 'ps1', 'sql', 'rb', 'go', 'rs', 'php'];
+        const pdfExts = ['pdf'];
         
         if (imageExts.includes(ext)) {
             return `<div class="attachment attachment-image">
@@ -116,11 +118,44 @@ function renderMessageContent(content) {
             </div>`;
         } else if (audioExts.includes(ext)) {
             return `<div class="attachment attachment-audio">
-                <audio controls preload="metadata">
-                    <source src="${resolvedUrl}" type="audio/${ext === 'm4a' ? 'mp4' : ext}">
-                    Your browser does not support audio playback.
-                </audio>
-                <span class="attachment-name">${escapeHtml(filename)}</span>
+                <div class="audio-preview-container">
+                    <div class="audio-icon">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+                    </div>
+                    <div class="audio-info">
+                        <span class="attachment-name">${escapeHtml(filename)}</span>
+                        <audio controls preload="metadata">
+                            <source src="${resolvedUrl}" type="audio/${ext === 'm4a' ? 'mp4' : ext}">
+                            Your browser does not support audio playback.
+                        </audio>
+                    </div>
+                </div>
+            </div>`;
+        } else if (textExts.includes(ext)) {
+            const uniqueId = 'text-preview-' + Math.random().toString(36).substr(2, 9);
+            // Queue text file fetch for preview
+            setTimeout(() => fetchTextPreview(uniqueId, resolvedUrl), 0);
+            return `<div class="attachment attachment-text">
+                <div class="text-preview-header">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                    <span class="attachment-name">${escapeHtml(filename)}</span>
+                    <a href="${resolvedUrl}" download="${escapeHtml(filename)}" class="text-download-btn" title="Download">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                    </a>
+                </div>
+                <pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre>
+            </div>`;
+        } else if (pdfExts.includes(ext)) {
+            return `<div class="attachment attachment-pdf">
+                <div class="pdf-preview-card" onclick="openPdfPreview('${resolvedUrl}', '${escapeHtml(filename)}')">
+                    <div class="pdf-icon">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="40" height="40"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
+                    </div>
+                    <div class="pdf-info">
+                        <span class="attachment-name">${escapeHtml(filename)}</span>
+                        <span class="pdf-hint">Click to preview</span>
+                    </div>
+                </div>
             </div>`;
         } else {
             return `<div class="attachment attachment-file">
@@ -145,16 +180,25 @@ function renderMessageContent(content) {
 }
 
 function createMessageHTML(message) {
-    const isOwn = message.author_id === AppState.currentUser?.id;
+    const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
     const edited = message.edited_at ? '<span class="message-edited">(edited)</span>' : '';
     
     let replyRef = '';
     if (message.reply_to_id) {
-        const replyMsg = AppState.messages[AppState.currentChannel?.id]?.find(m => m.id === message.reply_to_id);
+        // Try to find the reply message in current channel's messages
+        const channelId = message.channel_id || AppState.currentChannel?.id;
+        const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
         if (replyMsg) {
             replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
                 <span class="reply-author">${escapeHtml(replyMsg.author_username || 'Unknown')}</span>
                 <span class="reply-preview">${escapeHtml((replyMsg.content || '').substring(0, 50))}${replyMsg.content?.length > 50 ? '...' : ''}</span>
+            </div>`;
+        } else {
+            // Show placeholder for reply to message not in cache
+            replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                <span class="reply-preview reply-not-loaded">Click to load original message</span>
             </div>`;
         }
     }
@@ -470,6 +514,10 @@ async function sendMessage(content, replyToId = null) {
     
     // Add message to UI immediately (the server returns the created message)
     if (result && result.id) {
+        // Ensure channel_id is set for proper handling
+        result.channel_id = result.channel_id || AppState.currentChannel.id;
+        // Mark as own message for immediate scroll
+        result._isOwnMessage = true;
         handleNewMessage(result);
     }
     
@@ -603,6 +651,7 @@ function handleNewMessage(data) {
         if (currentChannelId && String(currentChannelId) === String(channelId)) {
             const list = document.getElementById('messages-list');
             if (list) {
+                // Check if user was near bottom before adding message
                 const wasAtBottom = list.scrollHeight - list.scrollTop <= list.clientHeight + 100;
                 
                 // Remove "no messages" placeholder if present
@@ -615,8 +664,18 @@ function handleNewMessage(data) {
                 setupMessageEventHandlers(messageDiv, data);
                 list.appendChild(messageDiv);
                 
-                if (wasAtBottom) {
-                    list.scrollTop = list.scrollHeight;
+                // Always scroll to bottom if user sent the message, or if they were near bottom
+                // Check both author_id match AND the _isOwnMessage flag for immediate sends
+                const isOwnMessage = String(data.author_id) === String(AppState.currentUser?.id) || data._isOwnMessage;
+                if (wasAtBottom || isOwnMessage) {
+                    // Use requestAnimationFrame to ensure DOM has updated, then double-check scroll
+                    requestAnimationFrame(() => {
+                        list.scrollTop = list.scrollHeight;
+                        // Double scroll for DMs which sometimes need extra push
+                        setTimeout(() => {
+                            list.scrollTop = list.scrollHeight;
+                        }, 50);
+                    });
                 }
             }
         }
@@ -808,4 +867,89 @@ function sendTypingIndicator() {
     typingTimeout = setTimeout(() => {
         typingTimeout = null;
     }, 5000);
+}
+
+
+// ==================== File Preview Functions ====================
+
+/**
+ * Fetch and display text file preview
+ */
+async function fetchTextPreview(elementId, url) {
+    const element = document.getElementById(elementId);
+    if (!element) return;
+    
+    try {
+        const response = await fetch(url, {
+            headers: {
+                'Authorization': PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : ''
+            }
+        });
+        
+        if (!response.ok) {
+            element.innerHTML = '<code class="text-preview-error">Failed to load preview</code>';
+            return;
+        }
+        
+        const text = await response.text();
+        // Limit preview to first 50 lines or 5000 characters
+        const lines = text.split('\n');
+        const previewLines = lines.slice(0, 50);
+        let preview = previewLines.join('\n');
+        
+        if (preview.length > 5000) {
+            preview = preview.substring(0, 5000) + '\n... (truncated)';
+        } else if (lines.length > 50) {
+            preview += '\n... (' + (lines.length - 50) + ' more lines)';
+        }
+        
+        element.innerHTML = '<code>' + escapeHtml(preview) + '</code>';
+    } catch (error) {
+        element.innerHTML = '<code class="text-preview-error">Failed to load preview</code>';
+    }
+}
+
+/**
+ * Open PDF preview modal
+ */
+function openPdfPreview(url, filename) {
+    let modal = document.getElementById('pdf-preview-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'pdf-preview-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h2 id="pdf-preview-title">PDF Preview</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="pdf-preview-body">
+                    <iframe id="pdf-preview-iframe" src="" frameborder="0"></iframe>
+                </div>
+                <div class="modal-actions">
+                    <a id="pdf-download-btn" href="" download="" class="btn btn-primary">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                        Download
+                    </a>
+                    <button class="btn btn-secondary" data-close>Close</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+    }
+    
+    // Set the PDF source and download link
+    document.getElementById('pdf-preview-title').textContent = filename || 'PDF Preview';
+    document.getElementById('pdf-preview-iframe').src = url;
+    document.getElementById('pdf-download-btn').href = url;
+    document.getElementById('pdf-download-btn').download = filename || 'document.pdf';
+    
+    modal.classList.remove('hidden');
 }
