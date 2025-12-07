@@ -306,10 +306,45 @@ a:hover { color: var(--accent-hover); }
     transition: width 0.3s ease, transform 0.3s ease;
 }
 
-/* Collapsible Sidebar */
-.channel-sidebar.collapsed {
-    width: 0;
+/* Collapsible Sidebar - Compact Mode (shows icons only) */
+.channel-sidebar.compact {
+    width: 60px;
     overflow: hidden;
+}
+
+.channel-sidebar.compact .channel-header h2,
+.channel-sidebar.compact .channel-item span,
+.channel-sidebar.compact .channel-category,
+.channel-sidebar.compact .user-info,
+.channel-sidebar.compact .user-actions {
+    display: none;
+}
+
+.channel-sidebar.compact .channel-item {
+    justify-content: center;
+    padding: 12px;
+}
+
+.channel-sidebar.compact .channel-item svg {
+    width: 24px;
+    height: 24px;
+}
+
+.channel-sidebar.compact .user-panel {
+    justify-content: center;
+}
+
+.channel-sidebar.compact .user-avatar {
+    margin: 0;
+}
+
+.channel-sidebar.compact .channel-header {
+    justify-content: center;
+    padding: 12px 8px;
+}
+
+.channel-sidebar.compact .channel-header .icon-btn {
+    display: none;
 }
 
 .sidebar-toggle-btn {
@@ -343,9 +378,8 @@ a:hover { color: var(--accent-hover); }
     transition: transform 0.3s ease;
 }
 
-.channel-sidebar.collapsed + .main-content .sidebar-toggle-btn,
 .sidebar-toggle-btn.collapsed {
-    left: 72px;
+    left: 132px;
 }
 
 .sidebar-toggle-btn.collapsed svg {
@@ -6402,86 +6436,55 @@ body.compact-mode .messages-list {
     }
 }
 
-/* ==================== Sidebar Toggle Improvements ==================== */
-.sidebar-toggle-btn {
+/* ==================== Scroll to Bottom Button ==================== */
+.scroll-to-bottom-btn {
     position: absolute;
-    left: 312px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 24px;
-    height: 48px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-left: none;
-    border-radius: 0 8px 8px 0;
-    cursor: pointer;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    z-index: 50;
-    transition: left 0.3s ease, background 0.2s ease;
+    gap: 6px;
+    padding: 8px 16px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    z-index: 100;
+    transition: var(--transition);
 }
 
-.sidebar-toggle-btn:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
+.scroll-to-bottom-btn:hover {
+    background: var(--accent-hover);
+    transform: translateX(-50%) scale(1.05);
 }
 
-.sidebar-toggle-btn svg {
-    width: 16px;
-    height: 16px;
-    transition: transform 0.3s ease;
-}
-
-.sidebar-toggle-btn.collapsed {
-    left: 72px;
-}
-
-.sidebar-toggle-btn.collapsed svg {
-    transform: rotate(180deg);
-}
-
-/* Collapsed sidebar state */
-.channel-sidebar.collapsed {
-    width: 0;
-    min-width: 0;
-    padding: 0;
-    overflow: hidden;
-}
-
-.channel-sidebar.collapsed .channel-header,
-.channel-sidebar.collapsed .channel-list,
-.channel-sidebar.collapsed .user-panel {
-    opacity: 0;
-    visibility: hidden;
-}
-
-/* Compact sidebar mode - shows icons only */
-.channel-sidebar.compact {
-    width: 60px;
-    min-width: 60px;
-}
-
-.channel-sidebar.compact .channel-header h2,
-.channel-sidebar.compact .channel-item span,
-.channel-sidebar.compact .user-info,
-.channel-sidebar.compact .channel-category span {
+.scroll-to-bottom-btn.hidden {
     display: none;
 }
 
-.channel-sidebar.compact .channel-item {
-    justify-content: center;
-    padding: 12px;
+.scroll-to-bottom-btn svg {
+    width: 20px;
+    height: 20px;
 }
 
-.channel-sidebar.compact .user-panel {
-    flex-direction: column;
-    padding: 8px;
+.scroll-to-bottom-btn .new-messages-count {
+    background: var(--error);
+    color: white;
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 18px;
+    text-align: center;
 }
 
-.channel-sidebar.compact .user-actions {
-    margin-top: 8px;
+.scroll-to-bottom-btn .new-messages-count:empty {
+    display: none;
 }
 
 /* ==================== Read Receipts ==================== */

@@ -63,24 +63,36 @@ const VoiceManager = {
                            window.location.hostname === '127.0.0.1' ||
                            window.location.hostname === '::1';
         
+        // Check if we're on HTTPS or localhost
+        const isSecure = window.location.protocol === 'https:' || isLocalhost;
+        
+        if (!isSecure) {
+            showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
+            return;
+        }
+        
         // Check if mediaDevices is available
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            // On HTTPS but mediaDevices not available - likely self-signed cert issue
+            // or browser doesn't support WebRTC
+            const apiUrl = window.PLEXICHAT_API_URL || '';
+            let serverHost = '';
+            try {
+                serverHost = apiUrl ? new URL(apiUrl).origin : '';
+            } catch (e) {
+                serverHost = apiUrl.replace(/\/api\/v1$/, '');
+            }
+            
             if (window.location.protocol === 'https:') {
-                // On HTTPS but mediaDevices not available - likely self-signed cert issue
-                const apiUrl = window.PLEXICHAT_API_URL || '';
-                const serverHost = apiUrl ? new URL(apiUrl).origin : '';
-                showToast('Voice chat requires accepting the server certificate. Click the notification to open the server.', 'warning');
-                // Show modal with instructions
+                showToast('Voice chat requires accepting the server certificate first.', 'warning');
                 this._showCertificateInstructions(serverHost);
-            } else if (!isLocalhost) {
-                showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
             } else {
-                showToast('Voice chat is not available. Check browser permissions.', 'error');
+                showToast('Voice chat is not available. Your browser may not support WebRTC.', 'error');
             }
             return;
         }
         
-        // Additional check for secure context (but allow localhost)
+        // Additional check for secure context
         if (!window.isSecureContext && !isLocalhost) {
             showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
             return;

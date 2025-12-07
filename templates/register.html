@@ -301,8 +301,18 @@
     passwordInput.addEventListener('input', validatePassword);
 
     // Fetch requirements when server address changes
-    serverAddressInput.addEventListener('change', fetchPasswordRequirements);
+    serverAddressInput.addEventListener('change', () => {
+        localStorage.setItem('plexichat_server_address', serverAddressInput.value.trim().replace(/\/$/, ''));
+        fetchPasswordRequirements();
+    });
     serverAddressInput.addEventListener('blur', fetchPasswordRequirements);
+    
+    // Also handle input event for immediate feedback
+    serverAddressInput.addEventListener('input', () => {
+        // Debounce the fetch to avoid too many requests
+        clearTimeout(window._fetchReqTimeout);
+        window._fetchReqTimeout = setTimeout(fetchPasswordRequirements, 500);
+    });
 
     // Initial fetch of requirements
     fetchPasswordRequirements();

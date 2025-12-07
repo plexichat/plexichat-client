@@ -260,5 +260,10 @@
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         localStorage.setItem('plexichat_server_address', currentServerAddress);
     });
+    
+    // Also handle input event for immediate feedback
+    serverAddressInput.addEventListener('input', () => {
+        currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
+    });
 </script>
 {% endblock %}
