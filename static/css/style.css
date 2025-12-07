@@ -7396,3 +7396,210 @@ body.compact-mode .messages-list {
 .friend-item .friend-avatar {
     position: relative;
 }
+
+
+/* ==================== Auth Page Improvements ==================== */
+.auth-divider {
+    display: flex;
+    align-items: center;
+    margin: 20px 0;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-transform: uppercase;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+.auth-divider span {
+    padding: 0 12px;
+}
+
+.btn-org {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+}
+
+.btn-org:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+}
+
+.btn-org svg {
+    opacity: 0.8;
+}
+
+/* Org Modal Styling */
+.modal-org {
+    max-width: 400px;
+}
+
+.modal-org .modal-header h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.modal-description {
+    color: var(--text-secondary);
+    font-size: 14px;
+    margin-bottom: 20px;
+    line-height: 1.5;
+}
+
+.modal-org .modal-actions {
+    margin-top: 20px;
+}
+
+.modal-org .btn-primary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Profile Modal Styling */
+.modal-profile {
+    max-width: 400px;
+    padding: 0;
+    overflow: hidden;
+}
+
+.modal-profile .modal-header {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.profile-content {
+    padding: 0;
+}
+
+.profile-banner {
+    height: 80px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--bg-tertiary) 100%);
+}
+
+.profile-avatar-section {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    margin-top: -40px;
+}
+
+.profile-avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 4px solid var(--bg-secondary);
+    background-size: cover;
+    background-position: center;
+}
+
+.profile-presence-dot {
+    position: absolute;
+    bottom: 4px;
+    right: calc(50% - 44px);
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 3px solid var(--bg-secondary);
+}
+
+.profile-presence-dot.online { background: var(--success); }
+.profile-presence-dot.idle { background: var(--warning); }
+.profile-presence-dot.dnd { background: var(--error); }
+.profile-presence-dot.offline { background: var(--text-muted); }
+
+.profile-info {
+    text-align: center;
+    padding: 16px 20px;
+}
+
+.profile-username {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.profile-user-id {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: monospace;
+}
+
+.profile-status {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--text-secondary);
+}
+
+.profile-status.online { color: var(--success); }
+.profile-status.idle { color: var(--warning); }
+.profile-status.dnd { color: var(--error); }
+
+.profile-details {
+    padding: 0 20px 16px;
+    border-top: 1px solid var(--border);
+    margin-top: 8px;
+}
+
+.profile-detail-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 0;
+    font-size: 13px;
+}
+
+.profile-detail-item .detail-label {
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.profile-detail-item .detail-value {
+    color: var(--text-primary);
+}
+
+.profile-actions {
+    padding: 16px 20px;
+    background: var(--bg-primary);
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+
+.profile-self-label {
+    color: var(--text-muted);
+    font-size: 13px;
+    font-style: italic;
+}
+
+/* Warning Modal */
+.modal-warning .modal-body {
+    padding: 16px 0;
+}
+
+.modal-warning .modal-body p {
+    margin-bottom: 12px;
+    color: var(--text-secondary);
+}
+
+.modal-warning .modal-body ol {
+    margin: 16px 0;
+    padding-left: 24px;
+}
+
+.modal-warning .modal-body li {
+    margin-bottom: 8px;
+    color: var(--text-secondary);
+}

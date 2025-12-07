@@ -93,9 +93,19 @@
             </div>
         </div>
         
+        <div class="auth-divider">
+            <span>or</span>
+        </div>
+        
+        <button type="button" class="btn btn-secondary btn-full btn-org" id="org-login-btn">
+            <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18">
+                <path d="M12 7V3H2v18h20V7H12zM6 19H4v-2h2v2zm0-4H4v-2h2v2zm0-4H4V9h2v2zm0-4H4V5h2v2zm4 12H8v-2h2v2zm0-4H8v-2h2v2zm0-4H8V9h2v2zm0-4H8V5h2v2zm10 12h-8v-2h2v-2h-2v-2h2v-2h-2V9h8v10zm-2-8h-2v2h2v-2zm0 4h-2v2h2v-2z"/>
+            </svg>
+            Sign in with Organization
+        </button>
+        
         <div class="auth-footer">
             <p>Don't have an account? <a href="{{ url_for('register_page') }}">Sign up</a></p>
-            <p style="margin-top: 8px;"><a href="#" id="org-login-link">Sign in with Organization ID</a></p>
         </div>
     </div>
 </div>
@@ -103,20 +113,26 @@
 <!-- Org ID Login Modal -->
 <div id="org-login-modal" class="modal hidden">
     <div class="modal-overlay"></div>
-    <div class="modal-content">
+    <div class="modal-content modal-org">
         <div class="modal-header">
-            <h2>Organization Login</h2>
+            <h2>🏢 Organization Login</h2>
             <button class="close-btn" data-close>&times;</button>
         </div>
+        <p class="modal-description">Enter your organization's unique identifier to sign in with your work account.</p>
         <form id="org-login-form">
             <div class="form-group">
                 <label for="org-id">Organization ID</label>
-                <input type="text" id="org-id" name="org_id" required placeholder="Enter your organization ID">
-                <small class="hint">Your organization administrator should have provided this</small>
+                <input type="text" id="org-id" name="org_id" required placeholder="e.g., acme-corp" autocomplete="organization">
+                <small class="hint">Contact your administrator if you don't know your organization ID</small>
             </div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                <button type="submit" class="btn btn-primary">Continue</button>
+                <button type="submit" class="btn btn-primary">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16">
+                        <path d="M10 17l5-5-5-5v10z"/>
+                    </svg>
+                    Continue
+                </button>
             </div>
         </form>
     </div>
@@ -240,9 +256,9 @@
     });
 
     // Org login modal
-    document.getElementById('org-login-link')?.addEventListener('click', (e) => {
-        e.preventDefault();
+    document.getElementById('org-login-btn')?.addEventListener('click', () => {
         document.getElementById('org-login-modal').classList.remove('hidden');
+        document.getElementById('org-id')?.focus();
     });
     
     document.getElementById('org-login-modal')?.querySelector('.modal-overlay')?.addEventListener('click', () => {
