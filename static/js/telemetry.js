@@ -7,8 +7,8 @@
 const PlexiTelemetry = {
     enabled: false,
     buffer: [],
-    maxBufferSize: 50,
-    flushIntervalMs: 30000, // 30 seconds
+    maxBufferSize: 100,
+    flushIntervalMs: 600000, // 10 minutes (was 30 seconds)
     flushTimer: null,
     
     /**
