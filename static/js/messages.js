@@ -74,17 +74,19 @@ function renderMessages(channelId) {
  * Scroll to bottom of messages list
  */
 function scrollToBottom(force = false) {
+    // The scrollable element is .messages-container, not #messages-list
     const list = document.getElementById('messages-list');
-    if (!list) return;
+    const container = list?.closest('.messages-container') || list?.parentElement;
+    if (!container) return;
     
     // Use requestAnimationFrame to ensure DOM is updated
     requestAnimationFrame(() => {
-        list.scrollTop = list.scrollHeight;
-        // Double-check scroll after a short delay (helps with DMs)
+        container.scrollTop = container.scrollHeight;
+        // Double-check scroll after a short delay (helps with DMs and images loading)
         if (force) {
             setTimeout(() => {
-                list.scrollTop = list.scrollHeight;
-            }, 50);
+                container.scrollTop = container.scrollHeight;
+            }, 100);
         }
     });
 }
@@ -94,16 +96,18 @@ function scrollToBottom(force = false) {
  */
 function isNearBottom(threshold = 150) {
     const list = document.getElementById('messages-list');
-    if (!list) return true;
-    return list.scrollHeight - list.scrollTop <= list.clientHeight + threshold;
+    const container = list?.closest('.messages-container') || list?.parentElement;
+    if (!container) return true;
+    return container.scrollHeight - container.scrollTop <= container.clientHeight + threshold;
 }
 
 /**
  * Setup scroll listener for scroll-to-bottom button
  */
 function setupScrollListener(list) {
-    if (!list || list._scrollListenerSetup) return;
-    list._scrollListenerSetup = true;
+    const container = list?.closest('.messages-container') || list?.parentElement;
+    if (!container || container._scrollListenerSetup) return;
+    container._scrollListenerSetup = true;
     
     // Create scroll-to-bottom button if it doesn't exist
     let scrollBtn = document.getElementById('scroll-to-bottom-btn');
@@ -124,18 +128,15 @@ function setupScrollListener(list) {
             AppState.unreadBelowCount = 0;
         });
         
-        const container = list.closest('.messages-container') || list.parentElement;
-        if (container) {
-            container.style.position = 'relative';
-            container.appendChild(scrollBtn);
-        }
+        container.style.position = 'relative';
+        container.appendChild(scrollBtn);
     }
     
     // Initialize unread count
     AppState.unreadBelowCount = 0;
     
-    // Listen for scroll events
-    list.addEventListener('scroll', () => {
+    // Listen for scroll events on the container (which has overflow-y: auto)
+    container.addEventListener('scroll', () => {
         const nearBottom = isNearBottom();
         if (nearBottom) {
             scrollBtn.classList.add('hidden');
