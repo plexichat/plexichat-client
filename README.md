@@ -1,17 +1,18 @@
-# PlexiChat Web Client
+# Plexichat Web Client
 
-A modern web client for the PlexiChat server. The client makes direct API calls to the PlexiChat server - Flask only serves the frontend and manages sessions.
+A modern web client for the Plexichat server. The client makes direct API calls to the Plexichat server - Flask only serves the frontend and manages sessions.
 
 ## Architecture
 
 ```
-Browser <---> Flask (Frontend/Sessions) <---> PlexiChat API Server
+Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
          HTML/JS                          Direct API calls from JS
 ```
 
 - Flask serves HTML templates and manages login sessions
-- JavaScript makes direct API calls to the PlexiChat server
-- WebSocket connects directly to the PlexiChat gateway
+- JavaScript makes direct API calls to the Plexichat server
+- WebSocket connects directly to the Plexichat gateway
+- IndexedDB caching for instant UI rendering on page load
 
 ## Features
 
@@ -35,6 +36,10 @@ Browser <---> Flask (Frontend/Sessions) <---> PlexiChat API Server
 - Privacy settings (DMs, friend requests, activity status)
 - Tooltips on all interactive elements
 - Compact message display mode
+- Message reactions with emoji support
+- Clickable usernames in messages to view profiles
+- Dynamic file upload limits based on user tier
+- Visual message editing mode indicator
 
 ## Installation
 
