@@ -5859,3 +5859,300 @@ body.compact-mode .messages-list {
     height: 18px;
     cursor: pointer;
 }
+
+
+/* ==================== Scroll to Bottom Button ==================== */
+.scroll-to-bottom-btn {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    transition: var(--transition);
+    z-index: 50;
+}
+
+.scroll-to-bottom-btn:hover {
+    background: var(--accent-hover);
+    transform: translateX(-50%) scale(1.05);
+}
+
+.scroll-to-bottom-btn.hidden {
+    display: none;
+}
+
+.scroll-to-bottom-btn svg {
+    flex-shrink: 0;
+}
+
+.scroll-to-bottom-btn .new-messages-count {
+    background: var(--error);
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-size: 11px;
+    min-width: 18px;
+    text-align: center;
+}
+
+.scroll-to-bottom-btn .new-messages-count:empty {
+    display: none;
+}
+
+/* ==================== Enhanced Presence Indicators ==================== */
+/* Friend list presence */
+.friend-avatar .presence-dot,
+.member-avatar .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 3px solid var(--bg-secondary);
+    background: var(--text-muted);
+}
+
+.presence-dot.online {
+    background: #3ba55d;
+    box-shadow: 0 0 6px rgba(59, 165, 93, 0.5);
+}
+
+.presence-dot.idle {
+    background: #faa61a;
+}
+
+.presence-dot.dnd {
+    background: #ed4245;
+}
+
+.presence-dot.offline,
+.presence-dot.invisible {
+    background: #747f8d;
+}
+
+/* Member list presence indicator */
+.member-item .member-avatar {
+    position: relative;
+}
+
+.member-item .member-status {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+}
+
+.member-status.online { background: #3ba55d; }
+.member-status.idle { background: #faa61a; }
+.member-status.dnd { background: #ed4245; }
+.member-status.offline { background: #747f8d; }
+
+/* ==================== Extended Accent Colors ==================== */
+/* Green accent */
+.accent-option span[style*="#4ade80"],
+.accent-option span[style*="#22c55e"] {
+    background: linear-gradient(135deg, #4ade80, #22c55e);
+}
+
+/* Ocean/Teal accent */
+.accent-option span[style*="#64ffda"],
+.accent-option span[style*="#14b8a6"] {
+    background: linear-gradient(135deg, #64ffda, #14b8a6);
+}
+
+/* Sky blue accent */
+.accent-option span[style*="#38bdf8"],
+.accent-option span[style*="#0ea5e9"] {
+    background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+}
+
+/* Indigo accent */
+.accent-option span[style*="#818cf8"],
+.accent-option span[style*="#6366f1"] {
+    background: linear-gradient(135deg, #818cf8, #6366f1);
+}
+
+/* Violet accent */
+.accent-option span[style*="#a78bfa"],
+.accent-option span[style*="#8b5cf6"] {
+    background: linear-gradient(135deg, #a78bfa, #8b5cf6);
+}
+
+/* Fuchsia accent */
+.accent-option span[style*="#e879f9"],
+.accent-option span[style*="#d946ef"] {
+    background: linear-gradient(135deg, #e879f9, #d946ef);
+}
+
+/* Rose accent */
+.accent-option span[style*="#fb7185"],
+.accent-option span[style*="#f43f5e"] {
+    background: linear-gradient(135deg, #fb7185, #f43f5e);
+}
+
+/* Orange accent */
+.accent-option span[style*="#fb923c"],
+.accent-option span[style*="#f97316"] {
+    background: linear-gradient(135deg, #fb923c, #f97316);
+}
+
+/* Amber accent */
+.accent-option span[style*="#fbbf24"],
+.accent-option span[style*="#f59e0b"] {
+    background: linear-gradient(135deg, #fbbf24, #f59e0b);
+}
+
+/* ==================== Avatar Crop Modal Fixes ==================== */
+.avatar-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.avatar-preview-area {
+    display: flex;
+    justify-content: center;
+    padding: 20px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+}
+
+.avatar-crop-container {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    overflow: hidden;
+    border-radius: var(--radius);
+    background: var(--bg-primary);
+}
+
+.avatar-crop-container img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.1s ease;
+}
+
+.avatar-crop-circle {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 180px;
+    height: 180px;
+    border: 3px dashed var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+}
+
+.avatar-controls {
+    padding: 0 20px;
+}
+
+.avatar-zoom-control {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.avatar-zoom-control label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    min-width: 50px;
+}
+
+.avatar-zoom-control input[type="range"] {
+    flex: 1;
+    height: 6px;
+    -webkit-appearance: none;
+    background: var(--bg-tertiary);
+    border-radius: 3px;
+    outline: none;
+}
+
+.avatar-zoom-control input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.avatar-result-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+}
+
+.avatar-result-preview span {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.avatar-result-circle {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--bg-primary);
+    background-size: cover;
+    background-position: center;
+    border: 2px solid var(--border);
+}
+
+/* ==================== HTTP Warning Modal ==================== */
+.http-warning-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--warning);
+    margin-bottom: 8px;
+}
+
+.http-warning-danger {
+    font-size: 16px;
+    color: var(--error);
+    font-weight: 500;
+    margin-bottom: 16px;
+}
+
+.http-warning-list {
+    text-align: left;
+    margin: 16px 0;
+    padding-left: 24px;
+}
+
+.http-warning-list li {
+    margin-bottom: 8px;
+    color: var(--text-secondary);
+}
+
+.http-warning-recommendation {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+/* ==================== Mobile Scroll Button ==================== */
+@media (max-width: 768px) {
+    .scroll-to-bottom-btn {
+        bottom: 140px;
+        padding: 10px 20px;
+    }
+}

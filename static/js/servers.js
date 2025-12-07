@@ -239,9 +239,10 @@ async function selectChannel(channelId) {
     }
     
     // Track last DM for auto-open feature
-    const isDM = AppState.currentChannel.type === 'dm' || !serverId;
+    const channelType = AppState.currentChannel.channel_type || AppState.currentChannel.type;
+    const isDM = channelType === 'dm' || channelType === 'group_dm' || !serverId;
     if (isDM) {
-        localStorage.setItem('plexichat-last-dm', channelId);
+        localStorage.setItem('plexichat-last-dm', String(channelId));
     }
     
     document.getElementById('content-title').textContent = '#' + AppState.currentChannel.name;

@@ -58,19 +58,30 @@ const VoiceManager = {
             return;
         }
 
-        // Check if mediaDevices is available (requires HTTPS or localhost)
+        // Check if we're on localhost (always allowed)
+        const isLocalhost = window.location.hostname === 'localhost' || 
+                           window.location.hostname === '127.0.0.1' ||
+                           window.location.hostname === '::1';
+        
+        // Check if mediaDevices is available
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            // Check if we're on HTTPS but still having issues (self-signed cert)
             if (window.location.protocol === 'https:') {
-                showToast('Voice chat may require accepting the server certificate. Try opening the API server URL directly in your browser first.', 'warning');
+                // On HTTPS but mediaDevices not available - likely self-signed cert issue
+                const apiUrl = window.PLEXICHAT_API_URL || '';
+                const serverHost = apiUrl ? new URL(apiUrl).origin : '';
+                showToast('Voice chat requires accepting the server certificate. Click the notification to open the server.', 'warning');
+                // Show modal with instructions
+                this._showCertificateInstructions(serverHost);
+            } else if (!isLocalhost) {
+                showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
             } else {
-                showToast('Voice chat requires a secure connection (HTTPS). Please access the site via HTTPS to use voice features.', 'error');
+                showToast('Voice chat is not available. Check browser permissions.', 'error');
             }
             return;
         }
         
-        // Additional check for secure context
-        if (!window.isSecureContext) {
+        // Additional check for secure context (but allow localhost)
+        if (!window.isSecureContext && !isLocalhost) {
             showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
             return;
         }
@@ -771,6 +782,45 @@ const VoiceManager = {
         if (channelId) {
             await this.joinChannel(channelId);
         }
+    },
+
+    /**
+     * Show certificate instructions modal for self-signed certs
+     */
+    _showCertificateInstructions(serverUrl) {
+        if (document.getElementById('voice-cert-modal')) return;
+        
+        const modal = document.createElement('div');
+        modal.id = 'voice-cert-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-warning">
+                <div class="modal-header">
+                    <h2>⚠️ Voice Chat Setup Required</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p>Voice chat requires accepting the server's security certificate.</p>
+                    <p>To enable voice chat:</p>
+                    <ol style="text-align: left; margin: 1rem 0;">
+                        <li>Click the button below to open the API server</li>
+                        <li>Accept the certificate warning in your browser</li>
+                        <li>Close that tab and try joining voice again</li>
+                    </ol>
+                </div>
+                <div class="modal-actions">
+                    ${serverUrl ? `<a href="${serverUrl}/docs" target="_blank" class="btn btn-primary">Open Server</a>` : ''}
+                    <button class="btn btn-secondary" data-close>Close</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.remove());
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.remove());
+        });
     },
 
     /**

@@ -90,8 +90,8 @@ async function loadCloudSettingsForSettingsPage() {
 }
 
 function loadSavedTheme() {
-    const theme = localStorage.getItem('plexichat-theme') || 'dark';
-    const accent = localStorage.getItem('plexichat-accent') || '#e94560';
+    const theme = localStorage.getItem('plexichat-theme') || 'ocean';
+    const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
     const compact = localStorage.getItem('plexichat-compact') === 'true';
     
@@ -386,9 +386,37 @@ function loadServerConfig() {
 
 document.getElementById('server-config-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const address = document.getElementById('server-address').value.trim();
+    let address = document.getElementById('server-address').value.trim();
     
     if (address) {
+        // Normalize the address
+        if (!address.startsWith('http://') && !address.startsWith('https://')) {
+            address = 'https://' + address;
+        }
+        // Remove trailing slash
+        address = address.replace(/\/+$/, '');
+        
+        // Test if HTTPS works when HTTP is entered
+        if (address.startsWith('http://')) {
+            const httpsAddress = address.replace('http://', 'https://');
+            showToast('Testing HTTPS connection...', 'info');
+            
+            try {
+                const response = await fetch(httpsAddress + '/api/v1/health', {
+                    method: 'GET',
+                    mode: 'cors',
+                    signal: AbortSignal.timeout(5000)
+                });
+                if (response.ok) {
+                    address = httpsAddress;
+                    showToast('HTTPS available, using secure connection', 'success');
+                }
+            } catch (e) {
+                // HTTPS not available, keep HTTP
+                showToast('HTTPS not available, using HTTP (insecure)', 'warning');
+            }
+        }
+        
         localStorage.setItem('plexichat-server-address', address);
         showToast('Server address saved. Reconnecting...', 'success');
         setTimeout(() => window.location.reload(), 1000);
@@ -401,23 +429,67 @@ document.getElementById('server-config-form')?.addEventListener('submit', async 
 async function checkConnection() {
     const indicator = document.getElementById('connection-indicator');
     const statusText = document.getElementById('connection-status-text');
+    const serverInput = document.getElementById('server-address');
     
     if (!indicator || !statusText) return;
     
     indicator.className = 'status-indicator checking';
     statusText.textContent = 'Checking...';
     
-    const result = await PlexiAPI.getHealth();
+    // If there's a custom server address entered, test that instead
+    let testUrl = null;
+    if (serverInput && serverInput.value.trim()) {
+        let addr = serverInput.value.trim();
+        if (!addr.startsWith('http://') && !addr.startsWith('https://')) {
+            addr = 'https://' + addr;
+        }
+        addr = addr.replace(/\/+$/, '');
+        testUrl = addr + '/api/v1/health';
+    }
     
-    if (result.error) {
+    try {
+        let result;
+        if (testUrl) {
+            // Test custom URL directly
+            const response = await fetch(testUrl, {
+                method: 'GET',
+                mode: 'cors',
+                signal: AbortSignal.timeout(10000)
+            });
+            if (response.ok) {
+                result = await response.json();
+            } else {
+                result = { error: { message: `HTTP ${response.status}` } };
+            }
+        } else {
+            result = await PlexiAPI.getHealth();
+        }
+        
+        if (result.error) {
+            indicator.className = 'status-indicator offline';
+            statusText.textContent = 'Disconnected - ' + (result.error.message || 'Connection failed');
+        } else {
+            indicator.className = 'status-indicator online';
+            // Get version info
+            let versionStr = 'unknown';
+            if (testUrl) {
+                try {
+                    const versionUrl = testUrl.replace('/health', '/version');
+                    const versionResp = await fetch(versionUrl, { mode: 'cors', signal: AbortSignal.timeout(5000) });
+                    if (versionResp.ok) {
+                        const versionData = await versionResp.json();
+                        versionStr = versionData.version?.string || versionData.version || 'unknown';
+                    }
+                } catch (e) {}
+            } else {
+                const versionResult = await PlexiAPI.getVersion();
+                versionStr = versionResult.version?.string || versionResult.version || 'unknown';
+            }
+            statusText.textContent = `Connected - Server version: ${versionStr}`;
+        }
+    } catch (e) {
         indicator.className = 'status-indicator offline';
-        statusText.textContent = 'Disconnected - ' + (result.error.message || 'Connection failed');
-    } else {
-        indicator.className = 'status-indicator online';
-        // Get version info separately for proper display
-        const versionResult = await PlexiAPI.getVersion();
-        const versionStr = versionResult.version?.string || versionResult.version || 'unknown';
-        statusText.textContent = `Connected - Server version: ${versionStr}`;
+        statusText.textContent = 'Disconnected - ' + (e.message || 'Connection failed');
     }
 }
 
@@ -872,8 +944,17 @@ function getAvatarColor(id) {
 
 function formatDate(timestamp) {
     if (!timestamp) return 'Unknown';
-    // Timestamps from API are in milliseconds
-    const date = new Date(timestamp);
+    // Timestamps from API are in seconds (Unix timestamp), convert to milliseconds
+    // If timestamp is less than year 2000 in ms, it's likely in seconds
+    let ts = timestamp;
+    if (ts < 946684800000) {
+        ts = ts * 1000;
+    }
+    const date = new Date(ts);
+    // Check for invalid date (1970 indicates wrong format)
+    if (date.getFullYear() < 2000) {
+        return 'Unknown';
+    }
     return date.toLocaleString();
 }
 

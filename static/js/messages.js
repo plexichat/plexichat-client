@@ -27,7 +27,11 @@ async function loadMessages(channelId) {
     await cacheMessages(channelId, messages);
     renderMessages(channelId);
     
-    list.scrollTop = list.scrollHeight;
+    // Scroll to bottom after loading
+    scrollToBottom(true);
+    
+    // Setup scroll listener for scroll-to-bottom button
+    setupScrollListener(list);
 }
 
 function renderMessages(channelId) {
@@ -48,6 +52,97 @@ function renderMessages(channelId) {
         const msg = messages.find(m => m.id === msgId);
         if (msg) setupMessageEventHandlers(el, msg);
     });
+}
+
+/**
+ * Scroll to bottom of messages list
+ */
+function scrollToBottom(force = false) {
+    const list = document.getElementById('messages-list');
+    if (!list) return;
+    
+    // Use requestAnimationFrame to ensure DOM is updated
+    requestAnimationFrame(() => {
+        list.scrollTop = list.scrollHeight;
+        // Double-check scroll after a short delay (helps with DMs)
+        if (force) {
+            setTimeout(() => {
+                list.scrollTop = list.scrollHeight;
+            }, 50);
+        }
+    });
+}
+
+/**
+ * Check if user is near bottom of messages
+ */
+function isNearBottom(threshold = 150) {
+    const list = document.getElementById('messages-list');
+    if (!list) return true;
+    return list.scrollHeight - list.scrollTop <= list.clientHeight + threshold;
+}
+
+/**
+ * Setup scroll listener for scroll-to-bottom button
+ */
+function setupScrollListener(list) {
+    if (!list || list._scrollListenerSetup) return;
+    list._scrollListenerSetup = true;
+    
+    // Create scroll-to-bottom button if it doesn't exist
+    let scrollBtn = document.getElementById('scroll-to-bottom-btn');
+    if (!scrollBtn) {
+        scrollBtn = document.createElement('button');
+        scrollBtn.id = 'scroll-to-bottom-btn';
+        scrollBtn.className = 'scroll-to-bottom-btn hidden';
+        scrollBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
+                <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
+            </svg>
+            <span class="new-messages-count"></span>
+        `;
+        scrollBtn.addEventListener('click', () => {
+            scrollToBottom(true);
+            scrollBtn.classList.add('hidden');
+            scrollBtn.querySelector('.new-messages-count').textContent = '';
+            AppState.unreadBelowCount = 0;
+        });
+        
+        const container = list.closest('.messages-container') || list.parentElement;
+        if (container) {
+            container.style.position = 'relative';
+            container.appendChild(scrollBtn);
+        }
+    }
+    
+    // Initialize unread count
+    AppState.unreadBelowCount = 0;
+    
+    // Listen for scroll events
+    list.addEventListener('scroll', () => {
+        const nearBottom = isNearBottom();
+        if (nearBottom) {
+            scrollBtn.classList.add('hidden');
+            AppState.unreadBelowCount = 0;
+            scrollBtn.querySelector('.new-messages-count').textContent = '';
+        } else {
+            scrollBtn.classList.remove('hidden');
+        }
+    });
+}
+
+/**
+ * Show new message indicator on scroll button
+ */
+function incrementUnreadBelow() {
+    const scrollBtn = document.getElementById('scroll-to-bottom-btn');
+    if (!scrollBtn || scrollBtn.classList.contains('hidden')) return;
+    
+    AppState.unreadBelowCount = (AppState.unreadBelowCount || 0) + 1;
+    const countEl = scrollBtn.querySelector('.new-messages-count');
+    if (countEl && AppState.unreadBelowCount > 0) {
+        countEl.textContent = AppState.unreadBelowCount > 99 ? '99+' : AppState.unreadBelowCount;
+    }
 }
 
 function renderEmoji(emojiStr) {
@@ -652,7 +747,7 @@ function handleNewMessage(data) {
             const list = document.getElementById('messages-list');
             if (list) {
                 // Check if user was near bottom before adding message
-                const wasAtBottom = list.scrollHeight - list.scrollTop <= list.clientHeight + 100;
+                const wasAtBottom = isNearBottom(150);
                 
                 // Remove "no messages" placeholder if present
                 const noMessages = list.querySelector('.no-messages');
@@ -668,14 +763,10 @@ function handleNewMessage(data) {
                 // Check both author_id match AND the _isOwnMessage flag for immediate sends
                 const isOwnMessage = String(data.author_id) === String(AppState.currentUser?.id) || data._isOwnMessage;
                 if (wasAtBottom || isOwnMessage) {
-                    // Use requestAnimationFrame to ensure DOM has updated, then double-check scroll
-                    requestAnimationFrame(() => {
-                        list.scrollTop = list.scrollHeight;
-                        // Double scroll for DMs which sometimes need extra push
-                        setTimeout(() => {
-                            list.scrollTop = list.scrollHeight;
-                        }, 50);
-                    });
+                    scrollToBottom(true);
+                } else {
+                    // User is scrolled up, show indicator
+                    incrementUnreadBelow();
                 }
             }
         }
