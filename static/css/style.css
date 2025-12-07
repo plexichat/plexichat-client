@@ -4546,6 +4546,59 @@ input[type="color"]::-webkit-color-swatch {
     word-break: break-all;
 }
 
+.attachment-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--bg-tertiary);
+    border-top: 1px solid var(--border);
+}
+
+.attachment-download-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    background: transparent;
+    transition: var(--transition);
+    text-decoration: none;
+}
+
+.attachment-download-btn:hover {
+    background: var(--bg-hover);
+    color: var(--accent);
+}
+
+.attachment-download-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.attachment-preview-link {
+    display: block;
+}
+
+.attachment-error {
+    padding: 20px;
+    text-align: center;
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
+}
+
+.pdf-download {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+}
+
+.attachment-pdf {
+    position: relative;
+}
+
 .inline-image {
     display: inline-block;
     margin: 4px 0;

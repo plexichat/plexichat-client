@@ -317,13 +317,13 @@ function renderMessageContent(content) {
     html = html.replace(/\[Attachment: ([^\]]+)\]\(([^)]+)\)/g, (match, filename, url) => {
         // Resolve relative URLs to API server and add auth token
         let resolvedUrl = url;
-        if (url.startsWith('/api/')) {
+        if (url.startsWith('/api/') || url.startsWith('/')) {
             const apiBase = PlexiAPI.baseUrl ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') : '';
             resolvedUrl = apiBase + url;
-            // Add auth token for media endpoints
-            if (PlexiAPI.token && url.includes('/media/')) {
-                resolvedUrl += (resolvedUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(PlexiAPI.token);
-            }
+        }
+        // Add auth token for media endpoints (check both /media/ and /api/v1/media/)
+        if (PlexiAPI.token && (url.includes('/media/') || resolvedUrl.includes('/media/'))) {
+            resolvedUrl += (resolvedUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(PlexiAPI.token);
         }
         
         const ext = filename.split('.').pop().toLowerCase();
@@ -333,12 +333,20 @@ function renderMessageContent(content) {
         const textExts = ['txt', 'md', 'json', 'xml', 'csv', 'log', 'ini', 'cfg', 'yaml', 'yml', 'html', 'css', 'js', 'ts', 'py', 'java', 'c', 'cpp', 'h', 'hpp', 'sh', 'bat', 'ps1', 'sql', 'rb', 'go', 'rs', 'php'];
         const pdfExts = ['pdf'];
         
+        // Download URL with download=1 param to force download
+        const downloadUrl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
+        
         if (imageExts.includes(ext)) {
             return `<div class="attachment attachment-image">
-                <a href="${resolvedUrl}" target="_blank" rel="noopener">
-                    <img src="${resolvedUrl}" alt="${escapeHtml(filename)}" loading="lazy" class="attachment-preview">
+                <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
+                    <img src="${resolvedUrl}" alt="${escapeHtml(filename)}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
-                <span class="attachment-name">${escapeHtml(filename)}</span>
+                <div class="attachment-footer">
+                    <span class="attachment-name">${escapeHtml(filename)}</span>
+                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn" title="Download">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                    </a>
+                </div>
             </div>`;
         } else if (videoExts.includes(ext)) {
             return `<div class="attachment attachment-video">
@@ -346,7 +354,12 @@ function renderMessageContent(content) {
                     <source src="${resolvedUrl}" type="video/${ext === 'mov' ? 'quicktime' : ext}">
                     Your browser does not support video playback.
                 </video>
-                <span class="attachment-name">${escapeHtml(filename)}</span>
+                <div class="attachment-footer">
+                    <span class="attachment-name">${escapeHtml(filename)}</span>
+                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn" title="Download">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                    </a>
+                </div>
             </div>`;
         } else if (audioExts.includes(ext)) {
             return `<div class="attachment attachment-audio">
@@ -361,6 +374,9 @@ function renderMessageContent(content) {
                             Your browser does not support audio playback.
                         </audio>
                     </div>
+                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn" title="Download">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                    </a>
                 </div>
             </div>`;
         } else if (textExts.includes(ext)) {
@@ -371,7 +387,7 @@ function renderMessageContent(content) {
                 <div class="text-preview-header">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                     <span class="attachment-name">${escapeHtml(filename)}</span>
-                    <a href="${resolvedUrl}" download="${escapeHtml(filename)}" class="text-download-btn" title="Download">
+                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="text-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -388,10 +404,13 @@ function renderMessageContent(content) {
                         <span class="pdf-hint">Click to preview</span>
                     </div>
                 </div>
+                <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn pdf-download" title="Download">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                </a>
             </div>`;
         } else {
             return `<div class="attachment attachment-file">
-                <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-download" title="Download ${escapeHtml(filename)}">
+                <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download" title="Download ${escapeHtml(filename)}">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
                     <span>${escapeHtml(filename)}</span>
                 </a>
