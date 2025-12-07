@@ -10,7 +10,7 @@ client:
 server:
   # Default server address pre-filled in login page
   # For production, set this to your API server address
-  default_address: "https://192.168.3.221:8000"
+  default_address: "https://plexichat-app.tail79f345.ts.net"
 
 flask:
   # IMPORTANT: Change this in production!

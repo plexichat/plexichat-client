@@ -38,9 +38,15 @@
         <form id="login-form" class="auth-form">
             <div class="form-group">
                 <label for="server-address">Server Address</label>
-                <input type="text" id="server-address" name="server_address" 
-                       value="{{ default_server }}" 
-                       placeholder="{{ default_server }}">
+                <div class="server-input-wrapper">
+                    <input type="text" id="server-address" name="server_address" 
+                           value="{{ default_server }}" 
+                           placeholder="{{ default_server }}">
+                    <button type="button" class="test-server-btn" id="test-server-btn" title="Test server connection">
+                        <span class="test-icon">🔗</span>
+                        <span class="test-status"></span>
+                    </button>
+                </div>
                 <small class="hint">API server URL (e.g., {{ default_server }})</small>
             </div>
             
@@ -265,5 +271,55 @@
     serverAddressInput.addEventListener('input', () => {
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
     });
+
+    // Test server connection
+    const testServerBtn = document.getElementById('test-server-btn');
+    const testIcon = testServerBtn.querySelector('.test-icon');
+    const testStatus = testServerBtn.querySelector('.test-status');
+    
+    async function testServerConnection() {
+        const serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
+        if (!serverAddress) {
+            testIcon.textContent = '❌';
+            testStatus.textContent = 'No URL';
+            return;
+        }
+        
+        testIcon.textContent = '⏳';
+        testStatus.textContent = '';
+        testServerBtn.disabled = true;
+        
+        try {
+            const response = await fetch(`${serverAddress}/api/v1/health`, {
+                method: 'GET',
+                signal: AbortSignal.timeout(10000)
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                testIcon.textContent = '✅';
+                testStatus.textContent = data.version || 'OK';
+                testServerBtn.classList.add('success');
+                testServerBtn.classList.remove('error');
+            } else {
+                testIcon.textContent = '❌';
+                testStatus.textContent = `${response.status}`;
+                testServerBtn.classList.add('error');
+                testServerBtn.classList.remove('success');
+            }
+        } catch (err) {
+            testIcon.textContent = '❌';
+            testStatus.textContent = 'Failed';
+            testServerBtn.classList.add('error');
+            testServerBtn.classList.remove('success');
+        } finally {
+            testServerBtn.disabled = false;
+        }
+    }
+    
+    testServerBtn.addEventListener('click', testServerConnection);
+    
+    // Auto-test on page load after a short delay
+    setTimeout(testServerConnection, 500);
 </script>
 {% endblock %}
