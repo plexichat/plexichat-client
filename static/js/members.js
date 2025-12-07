@@ -219,6 +219,20 @@ async function showMemberProfile(member) {
         console.warn('Failed to fetch presence:', e);
     }
     
+    // Fetch user features (badges, tier) if viewing own profile or if available
+    let userFeatures = null;
+    try {
+        // For own profile, use the features endpoint
+        if (String(userId) === String(AppState.currentUser?.id)) {
+            const featuresResult = await PlexiAPI.getMyFeatures();
+            if (!featuresResult.error) {
+                userFeatures = featuresResult;
+            }
+        }
+    } catch (e) {
+        console.warn('Failed to fetch user features:', e);
+    }
+    
     // Use the existing modal from app.html
     const modal = document.getElementById('user-profile-modal');
     if (!modal) {
@@ -282,6 +296,23 @@ async function showMemberProfile(member) {
             month: 'long',
             day: 'numeric'
         });
+    }
+    
+    // Populate badges
+    const badgesEl = modal.querySelector('#profile-badges');
+    if (badgesEl) {
+        if (userFeatures && userFeatures.badges && userFeatures.badges.length > 0) {
+            badgesEl.innerHTML = userFeatures.badges.map(badge => `
+                <span class="profile-badge" title="${escapeHtml(badge.description || badge.display_name || badge.name)}">
+                    <span class="badge-icon">${badge.icon || '🏷️'}</span>
+                    <span class="badge-name">${escapeHtml(badge.display_name || badge.name)}</span>
+                </span>
+            `).join('');
+            badgesEl.classList.remove('hidden');
+        } else {
+            badgesEl.innerHTML = '';
+            badgesEl.classList.add('hidden');
+        }
     }
     
     // Setup actions
