@@ -340,7 +340,7 @@ const VoiceManager = {
         }
         
         try {
-            const response = await PlexiChatAPI.request(`/voice/channels/${channelId}/info`);
+            const response = await PlexiAPI.request('GET', `/voice/channels/${channelId}/info`);
             if (response && response.ice_servers && response.ice_servers.length > 0) {
                 this.iceServers = response.ice_servers;
                 this.iceServersFetched = true;
