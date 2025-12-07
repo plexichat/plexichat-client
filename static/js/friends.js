@@ -279,7 +279,10 @@ async function loadPersonalNotes() {
     const list = document.getElementById('messages-list');
     if (!list) return;
     
-    // Load notes from local storage
+    // Try to load from cloud first (will merge with local)
+    await loadPersonalNotesFromCloud();
+    
+    // Get notes (now potentially merged from cloud)
     const notes = getPersonalNotes();
     
     if (notes.length === 0) {
@@ -298,20 +301,95 @@ async function loadPersonalNotes() {
     list.scrollTop = list.scrollHeight;
 }
 
+// Personal notes cache
+let _personalNotesCache = null;
+let _personalNotesLoaded = false;
+
+/**
+ * Get personal notes - loads from cloud first, falls back to local
+ */
 function getPersonalNotes() {
+    if (_personalNotesCache !== null) {
+        return _personalNotesCache;
+    }
     try {
         const stored = localStorage.getItem('plexichat_personal_notes');
-        return stored ? JSON.parse(stored) : [];
+        _personalNotesCache = stored ? JSON.parse(stored) : [];
+        return _personalNotesCache;
     } catch {
+        _personalNotesCache = [];
         return [];
     }
 }
 
+/**
+ * Save personal notes - saves to both local and cloud
+ */
 function savePersonalNotes(notes) {
+    _personalNotesCache = notes;
     try {
         localStorage.setItem('plexichat_personal_notes', JSON.stringify(notes));
     } catch (e) {
-        console.error('Failed to save notes:', e);
+        console.error('Failed to save notes locally:', e);
+    }
+    
+    // Sync to cloud (debounced)
+    syncPersonalNotesToCloud(notes);
+}
+
+// Debounce cloud sync
+let _notesSyncTimeout = null;
+function syncPersonalNotesToCloud(notes) {
+    if (_notesSyncTimeout) clearTimeout(_notesSyncTimeout);
+    _notesSyncTimeout = setTimeout(async () => {
+        try {
+            if (typeof PlexiAPI !== 'undefined') {
+                await PlexiAPI.setSetting('personal_notes', JSON.stringify(notes));
+                console.log('Personal notes synced to cloud');
+            }
+        } catch (e) {
+            console.warn('Failed to sync notes to cloud:', e);
+        }
+    }, 2000); // 2 second debounce
+}
+
+/**
+ * Load personal notes from cloud (called on app init)
+ */
+async function loadPersonalNotesFromCloud() {
+    if (_personalNotesLoaded) return;
+    _personalNotesLoaded = true;
+    
+    try {
+        if (typeof PlexiAPI === 'undefined') return;
+        
+        const result = await PlexiAPI.getSetting('personal_notes');
+        if (result.error) return;
+        
+        const cloudNotes = result.value ? JSON.parse(result.value) : [];
+        const localNotes = getPersonalNotes();
+        
+        // Merge: cloud notes take precedence, but keep local notes not in cloud
+        if (cloudNotes.length > 0) {
+            const cloudIds = new Set(cloudNotes.map(n => n.id));
+            const mergedNotes = [...cloudNotes];
+            
+            // Add local notes that aren't in cloud (created offline)
+            for (const localNote of localNotes) {
+                if (!cloudIds.has(localNote.id)) {
+                    mergedNotes.push(localNote);
+                }
+            }
+            
+            // Sort by created_at
+            mergedNotes.sort((a, b) => a.created_at - b.created_at);
+            
+            _personalNotesCache = mergedNotes;
+            localStorage.setItem('plexichat_personal_notes', JSON.stringify(mergedNotes));
+            console.log(`Loaded ${cloudNotes.length} notes from cloud, merged with ${localNotes.length} local`);
+        }
+    } catch (e) {
+        console.warn('Failed to load notes from cloud:', e);
     }
 }
 

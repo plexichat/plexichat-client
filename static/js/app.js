@@ -141,6 +141,7 @@ function showHttpWarningModal() {
 
 let statusPollInterval = null;
 let statusPollRate = 60000; // 60 seconds normal
+let wsConnected = false; // Track WebSocket connection state
 
 /**
  * Handle initial route from URL for deep linking support
@@ -207,8 +208,32 @@ async function handleInitialRoute() {
 function startStatusPolling() {
     if (statusPollInterval) clearInterval(statusPollInterval);
     
+    // Skip polling if WebSocket is connected (we get real-time updates)
+    if (wsConnected && AppState.ws?.readyState === WebSocket.OPEN) {
+        console.log('WebSocket connected, skipping status polling');
+        return;
+    }
+    
     pollServerStatus();
     statusPollInterval = setInterval(pollServerStatus, statusPollRate);
+}
+
+/**
+ * Called when WebSocket connects/disconnects to manage polling
+ */
+function onWebSocketStateChange(connected) {
+    wsConnected = connected;
+    if (connected) {
+        // Stop polling when WS is connected
+        if (statusPollInterval) {
+            clearInterval(statusPollInterval);
+            statusPollInterval = null;
+            console.log('WebSocket connected, stopped status polling');
+        }
+    } else {
+        // Resume polling when WS disconnects
+        startStatusPolling();
+    }
 }
 
 async function pollServerStatus() {

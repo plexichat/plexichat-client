@@ -80,10 +80,18 @@ async function getCachedMessages(channelId, limit = 50) {
         request.onsuccess = () => {
             const messages = request.result || [];
             messages.sort((a, b) => a.created_at - b.created_at);
+            // Return more messages for search, but limit for display
             resolve(messages.slice(-limit));
         };
         request.onerror = () => resolve([]);
     });
+}
+
+/**
+ * Get all cached messages for a channel (for search)
+ */
+async function getAllCachedMessages(channelId) {
+    return getCachedMessages(channelId, 1000);
 }
 
 async function cacheServers(servers) {
@@ -163,4 +171,67 @@ async function clearCache() {
         const tx = AppState.db.transaction(storeName, 'readwrite');
         tx.objectStore(storeName).clear();
     }
+}
+
+
+// ==================== URL Preview Cache ====================
+
+const URL_PREVIEW_CACHE_KEY = 'plexichat_url_previews';
+const URL_PREVIEW_MAX_AGE = 86400000; // 24 hours
+
+/**
+ * Get cached URL preview
+ * @param {string} url - URL to get preview for
+ * @returns {Object|null} - Cached preview data or null
+ */
+function getCachedUrlPreview(url) {
+    try {
+        const cache = JSON.parse(localStorage.getItem(URL_PREVIEW_CACHE_KEY) || '{}');
+        const entry = cache[url];
+        if (entry && Date.now() - entry.timestamp < URL_PREVIEW_MAX_AGE) {
+            return entry.data;
+        }
+        // Clean up expired entry
+        if (entry) {
+            delete cache[url];
+            localStorage.setItem(URL_PREVIEW_CACHE_KEY, JSON.stringify(cache));
+        }
+    } catch (e) {}
+    return null;
+}
+
+/**
+ * Cache URL preview data
+ * @param {string} url - URL to cache preview for
+ * @param {Object} data - Preview data to cache
+ */
+function cacheUrlPreview(url, data) {
+    try {
+        const cache = JSON.parse(localStorage.getItem(URL_PREVIEW_CACHE_KEY) || '{}');
+        
+        // Limit cache size to 100 entries
+        const keys = Object.keys(cache);
+        if (keys.length >= 100) {
+            // Remove oldest entries
+            const sorted = keys.sort((a, b) => cache[a].timestamp - cache[b].timestamp);
+            for (let i = 0; i < 20; i++) {
+                delete cache[sorted[i]];
+            }
+        }
+        
+        cache[url] = {
+            data: data,
+            timestamp: Date.now()
+        };
+        localStorage.setItem(URL_PREVIEW_CACHE_KEY, JSON.stringify(cache));
+    } catch (e) {}
+}
+
+/**
+ * Clear URL preview cache
+ */
+function clearUrlPreviewCache() {
+    try {
+        localStorage.removeItem(URL_PREVIEW_CACHE_KEY);
+    } catch (e) {}
 }

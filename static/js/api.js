@@ -9,14 +9,22 @@ const PlexiAPI = {
     isCompatible: true,
     updateRequired: false,
     
-    // In-memory cache with TTL
+    // In-memory cache with TTL (configurable)
     _cache: new Map(),
     _cacheTTL: {
-        '/users/@me': 60000,
-        '/servers': 30000,
-        '/relationships/@me': 30000,
-        'default': 15000
+        '/users/@me': 120000,        // 2 minutes
+        '/servers': 60000,           // 1 minute
+        '/relationships/@me': 300000, // 5 minutes (friends rarely change)
+        '/users/': 180000,           // 3 minutes for user lookups
+        'default': 30000             // 30 seconds default
     },
+    
+    // Pending requests for deduplication
+    _pendingRequests: new Map(),
+    
+    // User batch lookup queue
+    _userBatchQueue: [],
+    _userBatchTimeout: null,
     
     // Rate limit tracking
     _rateLimits: new Map(),
@@ -92,7 +100,21 @@ const PlexiAPI = {
     },
 
     _getCacheTTL(endpoint) {
-        return this._cacheTTL[endpoint] || this._cacheTTL['default'];
+        // Check for exact match first
+        if (this._cacheTTL[endpoint]) return this._cacheTTL[endpoint];
+        // Check for prefix matches (e.g., /users/123 matches /users/)
+        for (const [key, ttl] of Object.entries(this._cacheTTL)) {
+            if (key !== 'default' && endpoint.startsWith(key)) return ttl;
+        }
+        return this._cacheTTL['default'];
+    },
+    
+    /**
+     * Configure cache TTL values
+     * @param {Object} config - Object with endpoint patterns as keys and TTL in ms as values
+     */
+    configureCacheTTL(config) {
+        Object.assign(this._cacheTTL, config);
     },
 
     _getCached(key) {
@@ -122,9 +144,19 @@ const PlexiAPI = {
 
     async request(method, endpoint, data = null, useCache = true, retryCount = 0) {
         const cacheKey = `${method}:${endpoint}`;
+        
+        // Check cache first for GET requests
         if (method === 'GET' && useCache) {
             const cached = this._getCached(cacheKey);
             if (cached) return cached;
+        }
+        
+        // Deduplicate in-flight requests for GET
+        if (method === 'GET') {
+            const pending = this._pendingRequests.get(cacheKey);
+            if (pending) {
+                return pending;
+            }
         }
 
         const headers = { 
@@ -139,51 +171,64 @@ const PlexiAPI = {
         const options = { method, headers };
         if (data) options.body = JSON.stringify(data);
         
-        try {
-            const response = await fetch(this.baseUrl + endpoint, options);
-            
-            // Handle rate limiting with retry-after
-            if (response.status === 429) {
-                const retryAfter = this._parseRetryAfter(response);
-                this._updateRateLimitInfo(endpoint, response);
+        const requestPromise = (async () => {
+            try {
+                const response = await fetch(this.baseUrl + endpoint, options);
                 
-                if (retryCount < 3 && retryAfter < 30) {
-                    console.log(`Rate limited on ${endpoint}, retrying in ${retryAfter}s`);
-                    await this._sleep(retryAfter * 1000);
-                    return this.request(method, endpoint, data, useCache, retryCount + 1);
+                // Handle rate limiting with retry-after
+                if (response.status === 429) {
+                    const retryAfter = this._parseRetryAfter(response);
+                    this._updateRateLimitInfo(endpoint, response);
+                    
+                    if (retryCount < 3 && retryAfter < 30) {
+                        console.log(`Rate limited on ${endpoint}, retrying in ${retryAfter}s`);
+                        await this._sleep(retryAfter * 1000);
+                        return this.request(method, endpoint, data, useCache, retryCount + 1);
+                    }
+                    
+                    return { 
+                        error: { 
+                            code: 429, 
+                            message: 'Rate limited', 
+                            retry_after: retryAfter 
+                        } 
+                    };
                 }
                 
-                const result = await response.json().catch(() => ({}));
-                return { 
-                    error: { 
-                        code: 429, 
-                        message: 'Rate limited', 
-                        retry_after: retryAfter 
-                    } 
-                };
+                // Store rate limit headers for tracking
+                this._updateRateLimitInfo(endpoint, response);
+                
+                if (response.status === 204) {
+                    return { success: true };
+                }
+                
+                const result = await response.json();
+                
+                if (method === 'GET' && !result.error) {
+                    this._setCache(cacheKey, result, this._getCacheTTL(endpoint));
+                }
+                
+                if (method !== 'GET' && !result.error) {
+                    this._invalidateRelatedCaches(endpoint);
+                }
+                
+                return result;
+            } catch (error) {
+                return { error: { code: 0, message: error.message } };
+            } finally {
+                // Clean up pending request
+                if (method === 'GET') {
+                    this._pendingRequests.delete(cacheKey);
+                }
             }
-            
-            // Store rate limit headers for tracking
-            this._updateRateLimitInfo(endpoint, response);
-            
-            if (response.status === 204) {
-                return { success: true };
-            }
-            
-            const result = await response.json();
-            
-            if (method === 'GET' && !result.error) {
-                this._setCache(cacheKey, result, this._getCacheTTL(endpoint));
-            }
-            
-            if (method !== 'GET' && !result.error) {
-                this._invalidateRelatedCaches(endpoint);
-            }
-            
-            return result;
-        } catch (error) {
-            return { error: { code: 0, message: error.message } };
+        })();
+        
+        // Track pending GET requests for deduplication
+        if (method === 'GET') {
+            this._pendingRequests.set(cacheKey, requestPromise);
         }
+        
+        return requestPromise;
     },
     
     _parseRetryAfter(response) {
@@ -247,6 +292,43 @@ const PlexiAPI = {
 
     async getUser(userId) {
         return this.request('GET', `/users/${userId}`);
+    },
+    
+    /**
+     * Batch fetch multiple users - queues requests and fetches in batch
+     * @param {Array} userIds - Array of user IDs to fetch
+     * @returns {Promise<Object>} - Map of userId -> user data
+     */
+    async getUsersBatch(userIds) {
+        if (!userIds || userIds.length === 0) return {};
+        
+        // Check cache first
+        const results = {};
+        const uncachedIds = [];
+        
+        for (const id of userIds) {
+            const cached = this._getCached(`GET:/users/${id}`);
+            if (cached) {
+                results[id] = cached;
+            } else {
+                uncachedIds.push(id);
+            }
+        }
+        
+        // Fetch uncached users in parallel (limited concurrency)
+        if (uncachedIds.length > 0) {
+            const batchSize = 5;
+            for (let i = 0; i < uncachedIds.length; i += batchSize) {
+                const batch = uncachedIds.slice(i, i + batchSize);
+                const promises = batch.map(id => this.getUser(id).then(user => {
+                    if (!user.error) results[id] = user;
+                    return user;
+                }));
+                await Promise.all(promises);
+            }
+        }
+        
+        return results;
     },
 
     async updatePresence(status, customStatus = null, customEmoji = null) {
@@ -356,7 +438,12 @@ const PlexiAPI = {
     },
 
     async acceptFriendRequest(userId) {
-        return this.request('PUT', `/relationships/${userId}/accept`);
+        const result = await this.request('PUT', `/relationships/${userId}/accept`);
+        // Immediately invalidate relationships cache on accept
+        if (!result.error) {
+            this.invalidateCache('/relationships');
+        }
+        return result;
     },
 
     async removeRelationship(userId) {

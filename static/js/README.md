@@ -65,11 +65,36 @@ window.PLEXICHAT_TOKEN = 'your-session-token';
 ### Caching
 
 GET requests are cached with configurable TTL:
-- `/users/@me` - 60 seconds
-- `/servers` - 30 seconds
-- Default - 15 seconds
+- `/users/@me` - 2 minutes
+- `/servers` - 1 minute
+- `/relationships/@me` - 5 minutes (friends rarely change)
+- `/users/` - 3 minutes (user lookups)
+- Default - 30 seconds
 
 Cache is automatically invalidated on mutations.
+
+#### Configuring Cache TTL
+
+```javascript
+// Customize cache TTL values (in milliseconds)
+PlexiAPI.configureCacheTTL({
+    '/users/@me': 120000,        // 2 minutes
+    '/relationships/@me': 300000, // 5 minutes
+    'default': 30000             // 30 seconds
+});
+```
+
+#### Request Deduplication
+
+Duplicate in-flight GET requests are automatically deduplicated - if the same endpoint is requested multiple times before the first request completes, only one network request is made.
+
+#### Batch User Lookups
+
+```javascript
+// Fetch multiple users efficiently
+const users = await PlexiAPI.getUsersBatch([userId1, userId2, userId3]);
+// Returns: { [userId]: userData, ... }
+```
 
 ### Usage Examples
 
@@ -181,11 +206,20 @@ User preferences are synced to the server:
 | `accent_color` | Hex color like `'#e94560'` |
 | `font_size` | Font size in pixels (12-20) |
 | `compact_mode` | `'true'` or `'false'` |
+| `personal_notes` | JSON-encoded personal notes (synced across devices) |
 
 Settings are:
 1. Loaded from `localStorage` immediately (fast)
 2. Synced from cloud after authentication
 3. Saved to cloud on change (debounced)
+
+### Personal Notes
+
+Personal notes are stored locally and synced to the cloud:
+- Notes are saved to `localStorage` immediately for offline access
+- Notes are synced to cloud with a 2-second debounce
+- On login, cloud notes are merged with local notes
+- Notes created offline are preserved and synced when online
 
 ## Theme Support
 
@@ -210,6 +244,49 @@ await cacheUser(user);
 
 // Get cached user
 const user = await getCachedUser('current');
+```
+
+## Performance Optimizations
+
+### Client-Side Search
+
+Messages are searched client-side first using cached data:
+- Searches IndexedDB cache and in-memory state
+- Falls back to server search if no local results
+- Reduces server load for common searches
+
+### Virtual Scrolling
+
+For channels with 100+ messages, virtual scrolling is enabled:
+- Only renders visible messages plus a buffer
+- Significantly improves performance for large channels
+- Automatically manages scroll position
+
+### Typing Indicator Throttling
+
+Typing indicators are throttled to reduce server load:
+- Only sent every 10 seconds while typing
+- Silently ignores failures
+- Disabled for personal notes and voice channels
+
+### WebSocket-Aware Polling
+
+Status polling is disabled when WebSocket is connected:
+- Real-time updates come via WebSocket
+- Polling resumes if WebSocket disconnects
+- Reduces unnecessary API calls
+
+### Emoji Lookup Optimization
+
+Custom emoji lookups use O(1) Map-based lookup:
+- Emoji map is rebuilt when server changes
+- Significantly faster for messages with many custom emojis
+
+### Message Cache TTL
+
+Message cache TTL is configurable (default 2 minutes):
+```javascript
+setMessagesCacheTTL(120000); // 2 minutes
 ```
 
 ## Error Handling

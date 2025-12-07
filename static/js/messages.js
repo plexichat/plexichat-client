@@ -4,7 +4,16 @@
 
 // Track when messages were last fetched from server per channel
 const messagesFetchedAt = {};
-const MESSAGES_CACHE_TTL_MS = 30000; // 30 seconds - skip API if cache is fresh
+// Configurable cache TTL - default 2 minutes for better performance
+let MESSAGES_CACHE_TTL_MS = 120000;
+
+/**
+ * Configure message cache TTL
+ * @param {number} ttlMs - TTL in milliseconds
+ */
+function setMessagesCacheTTL(ttlMs) {
+    MESSAGES_CACHE_TTL_MS = ttlMs;
+}
 
 async function loadMessages(channelId) {
     const list = document.getElementById('messages-list');
@@ -50,6 +59,11 @@ async function loadMessages(channelId) {
     setupScrollListener(list);
 }
 
+// Virtual scrolling configuration
+const VIRTUAL_SCROLL_ENABLED = true;
+const VIRTUAL_SCROLL_BUFFER = 20; // Messages to render above/below viewport
+const MESSAGE_HEIGHT_ESTIMATE = 80; // Estimated height per message in pixels
+
 function renderMessages(channelId) {
     const list = document.getElementById('messages-list');
     if (!list) return;
@@ -61,13 +75,95 @@ function renderMessages(channelId) {
         return;
     }
     
-    list.innerHTML = messages.map(msg => createMessageHTML(msg)).join('');
+    // For small message counts, render all (no virtual scrolling needed)
+    if (!VIRTUAL_SCROLL_ENABLED || messages.length <= 100) {
+        list.innerHTML = messages.map(msg => createMessageHTML(msg)).join('');
+        
+        list.querySelectorAll('.message').forEach(el => {
+            const msgId = el.dataset.messageId;
+            const msg = messages.find(m => m.id === msgId);
+            if (msg) setupMessageEventHandlers(el, msg);
+        });
+        return;
+    }
     
+    // Virtual scrolling for large message counts
+    renderVirtualMessages(list, messages, channelId);
+}
+
+/**
+ * Virtual scrolling renderer - only renders visible messages + buffer
+ */
+function renderVirtualMessages(list, messages, channelId) {
+    const container = list.closest('.messages-container') || list.parentElement;
+    if (!container) {
+        // Fallback to full render
+        list.innerHTML = messages.map(msg => createMessageHTML(msg)).join('');
+        return;
+    }
+    
+    // Calculate visible range
+    const scrollTop = container.scrollTop;
+    const viewportHeight = container.clientHeight;
+    const totalHeight = messages.length * MESSAGE_HEIGHT_ESTIMATE;
+    
+    // Determine which messages to render
+    const startIndex = Math.max(0, Math.floor(scrollTop / MESSAGE_HEIGHT_ESTIMATE) - VIRTUAL_SCROLL_BUFFER);
+    const endIndex = Math.min(messages.length, Math.ceil((scrollTop + viewportHeight) / MESSAGE_HEIGHT_ESTIMATE) + VIRTUAL_SCROLL_BUFFER);
+    
+    const visibleMessages = messages.slice(startIndex, endIndex);
+    
+    // Create spacers for virtual scrolling
+    const topSpacerHeight = startIndex * MESSAGE_HEIGHT_ESTIMATE;
+    const bottomSpacerHeight = (messages.length - endIndex) * MESSAGE_HEIGHT_ESTIMATE;
+    
+    let html = '';
+    if (topSpacerHeight > 0) {
+        html += `<div class="virtual-spacer-top" style="height: ${topSpacerHeight}px;"></div>`;
+    }
+    
+    html += visibleMessages.map(msg => createMessageHTML(msg)).join('');
+    
+    if (bottomSpacerHeight > 0) {
+        html += `<div class="virtual-spacer-bottom" style="height: ${bottomSpacerHeight}px;"></div>`;
+    }
+    
+    list.innerHTML = html;
+    
+    // Setup event handlers for visible messages
     list.querySelectorAll('.message').forEach(el => {
         const msgId = el.dataset.messageId;
-        const msg = messages.find(m => m.id === msgId);
+        const msg = visibleMessages.find(m => String(m.id) === String(msgId));
         if (msg) setupMessageEventHandlers(el, msg);
     });
+    
+    // Setup scroll handler for virtual scrolling updates
+    if (!container._virtualScrollHandler) {
+        container._virtualScrollHandler = debounce(() => {
+            if (AppState.currentChannel?.id === channelId) {
+                const currentMessages = AppState.messages[channelId] || [];
+                if (currentMessages.length > 100) {
+                    renderVirtualMessages(list, currentMessages, channelId);
+                }
+            }
+        }, 100);
+        container.addEventListener('scroll', container._virtualScrollHandler);
+    }
+}
+
+/**
+ * Simple debounce utility
+ */
+function debounce(func, wait) {
+    let timeout;
+    return function executedFunction(...args) {
+        const later = () => {
+            clearTimeout(timeout);
+            func(...args);
+        };
+        clearTimeout(timeout);
+        timeout = setTimeout(later, wait);
+    };
 }
 
 /**
@@ -162,6 +258,25 @@ function incrementUnreadBelow() {
     }
 }
 
+// Emoji lookup cache for O(1) lookups
+let _emojiLookupMap = null;
+let _emojiLookupServerId = null;
+
+function _getEmojiLookupMap() {
+    const currentServerId = AppState.currentServer?.id;
+    // Rebuild map if server changed or emojis changed
+    if (_emojiLookupServerId !== currentServerId || !_emojiLookupMap) {
+        _emojiLookupMap = new Map();
+        if (EmojiPicker.serverEmojis) {
+            for (const emoji of EmojiPicker.serverEmojis) {
+                _emojiLookupMap.set(String(emoji.id), emoji);
+            }
+        }
+        _emojiLookupServerId = currentServerId;
+    }
+    return _emojiLookupMap;
+}
+
 function renderEmoji(emojiStr) {
     // Check if it's a custom emoji: <:name:id> or <a:name:id>
     const customMatch = emojiStr.match(/^<(a)?:([a-zA-Z0-9_]+):(\d+)>$/);
@@ -169,8 +284,8 @@ function renderEmoji(emojiStr) {
         const animated = customMatch[1] === 'a';
         const name = customMatch[2];
         const id = customMatch[3];
-        // Find emoji in server emojis cache
-        const serverEmoji = EmojiPicker.serverEmojis?.find(e => String(e.id) === id);
+        // O(1) lookup using Map
+        const serverEmoji = _getEmojiLookupMap().get(id);
         if (serverEmoji && serverEmoji.url) {
             return `<img class="custom-emoji${animated ? ' animated' : ''}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
         }
@@ -186,9 +301,9 @@ function renderMessageContent(content) {
     // Escape HTML first
     let html = escapeHtml(content);
     
-    // Replace custom emoji patterns with images
+    // Replace custom emoji patterns with images (using O(1) lookup)
     html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
-        const serverEmoji = EmojiPicker.serverEmojis?.find(e => String(e.id) === id);
+        const serverEmoji = _getEmojiLookupMap().get(id);
         if (serverEmoji && serverEmoji.url) {
             const animClass = animated ? ' animated' : '';
             return `<img class="custom-emoji inline${animClass}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
@@ -327,9 +442,15 @@ function createMessageHTML(message) {
         </div>`;
     }
     
+    // Build avatar style - use uploaded avatar if available, otherwise fallback to color
+    const avatarUrl = message.author_avatar_url || message.avatar_url;
+    const avatarStyle = avatarUrl 
+        ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
+        : `background: ${getAvatarColor(message.author_id)};`;
+    
     return `
         <div class="message" data-message-id="${message.id}">
-            <div class="message-avatar" style="background: ${getAvatarColor(message.author_id)}"></div>
+            <div class="message-avatar" style="${avatarStyle}"></div>
             <div class="message-content">
                 ${replyRef}
                 <div class="message-header">
@@ -523,7 +644,13 @@ function showPinnedMessagesModal(messages) {
     modal.classList.remove('hidden');
 }
 
-async function searchMessages(query) {
+/**
+ * Search messages - tries client-side first, falls back to server
+ * @param {string} query - Search query
+ * @param {boolean} forceServer - Force server-side search
+ * @returns {Array} - Matching messages
+ */
+async function searchMessages(query, forceServer = false) {
     if (!AppState.currentChannel) {
         showToast('Select a channel first', 'error');
         return [];
@@ -534,7 +661,50 @@ async function searchMessages(query) {
         return [];
     }
     
-    const result = await PlexiAPI.searchMessages(AppState.currentChannel.id, query.trim());
+    const searchTerm = query.trim().toLowerCase();
+    const channelId = AppState.currentChannel.id;
+    
+    // Try client-side search first if we have cached messages
+    if (!forceServer) {
+        const cachedMessages = AppState.messages[channelId] || [];
+        const indexedDbMessages = await getCachedMessages(channelId, 500);
+        
+        // Merge and deduplicate
+        const allMessages = [...cachedMessages];
+        for (const msg of indexedDbMessages) {
+            if (!allMessages.find(m => String(m.id) === String(msg.id))) {
+                allMessages.push(msg);
+            }
+        }
+        
+        if (allMessages.length > 0) {
+            const clientResults = allMessages.filter(msg => {
+                const content = (msg.content || '').toLowerCase();
+                const author = (msg.author_username || '').toLowerCase();
+                return content.includes(searchTerm) || author.includes(searchTerm);
+            });
+            
+            // Sort by relevance (exact match first) then by date
+            clientResults.sort((a, b) => {
+                const aContent = (a.content || '').toLowerCase();
+                const bContent = (b.content || '').toLowerCase();
+                const aExact = aContent.includes(searchTerm);
+                const bExact = bContent.includes(searchTerm);
+                if (aExact && !bExact) return -1;
+                if (!aExact && bExact) return 1;
+                return b.created_at - a.created_at;
+            });
+            
+            // If we found results locally, return them
+            if (clientResults.length > 0) {
+                console.log(`Client-side search found ${clientResults.length} results`);
+                return clientResults.slice(0, 25);
+            }
+        }
+    }
+    
+    // Fall back to server search
+    const result = await PlexiAPI.searchMessages(channelId, query.trim());
     if (result.error) {
         showToast('Search failed: ' + result.error.message, 'error');
         return [];
@@ -963,7 +1133,7 @@ function updateTypingIndicator() {
 
 let typingTimeout = null;
 let lastTypingSent = 0;
-const TYPING_THROTTLE_MS = 8000; // Only send typing every 8 seconds
+const TYPING_THROTTLE_MS = 10000; // Only send typing every 10 seconds (strict throttle)
 
 function sendTypingIndicator() {
     if (!AppState.currentChannel) return;
@@ -971,13 +1141,16 @@ function sendTypingIndicator() {
     if (AppState.currentChannel.channel_type === 'notes') return;
     // Don't send typing for voice channels
     if (AppState.currentChannel.channel_type === 'voice') return;
+    // Don't send typing for DMs if recipient is offline (optional optimization)
     
     const now = Date.now();
-    // Throttle: only send if enough time has passed since last send
+    // Strict throttle: only send if enough time has passed since last send
     if (now - lastTypingSent < TYPING_THROTTLE_MS) return;
     
     lastTypingSent = now;
-    PlexiAPI.triggerTyping(AppState.currentChannel.id);
+    PlexiAPI.triggerTyping(AppState.currentChannel.id).catch(() => {
+        // Silently ignore typing indicator failures
+    });
     
     // Clear any existing timeout
     if (typingTimeout) clearTimeout(typingTimeout);

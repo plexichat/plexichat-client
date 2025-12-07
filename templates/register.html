@@ -214,10 +214,26 @@
         }
     }
 
-    // Fetch password requirements from server
+    // Fetch password requirements from server (with localStorage caching)
     async function fetchPasswordRequirements() {
         const serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         if (!serverAddress) return;
+        
+        // Check localStorage cache first
+        const cacheKey = `plexichat_pwd_req_${serverAddress}`;
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+            try {
+                const cachedData = JSON.parse(cached);
+                // Cache valid for 24 hours
+                if (cachedData.timestamp && Date.now() - cachedData.timestamp < 86400000) {
+                    passwordRequirements = cachedData.requirements;
+                    updateRequirementsDisplay();
+                    passwordInput.minLength = passwordRequirements.min_length;
+                    return;
+                }
+            } catch (e) {}
+        }
         
         const result = await apiRequest(serverAddress, '/auth/password-requirements', null, 'GET');
         if (!result.error) {
@@ -225,6 +241,13 @@
             updateRequirementsDisplay();
             // Update minlength attribute
             passwordInput.minLength = passwordRequirements.min_length;
+            // Cache the requirements
+            try {
+                localStorage.setItem(cacheKey, JSON.stringify({
+                    requirements: result,
+                    timestamp: Date.now()
+                }));
+            } catch (e) {}
         }
     }
 

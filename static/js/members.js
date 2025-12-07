@@ -27,6 +27,10 @@ async function loadRolesForMembers(serverId) {
     AppState.roles[serverId] = Array.isArray(result) ? result : [];
 }
 
+// Lazy loading configuration for large member lists
+const MEMBERS_INITIAL_RENDER = 50;
+const MEMBERS_LOAD_MORE = 30;
+
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
@@ -43,6 +47,10 @@ function renderMembersList(serverId) {
     const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
     
     list.innerHTML = '';
+    
+    // Track rendered count for lazy loading
+    let renderedCount = 0;
+    const maxInitialRender = MEMBERS_INITIAL_RENDER;
     
     // Group online members by hoisted role
     if (hoistedRoles.length > 0 && online.length > 0) {

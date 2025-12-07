@@ -54,6 +54,10 @@ const WebSocketManager = {
     onOpen() {
         console.log('WebSocket connected');
         AppState.wsReconnectAttempts = 0;
+        // Notify app that WS is connected (stops redundant polling)
+        if (typeof onWebSocketStateChange === 'function') {
+            onWebSocketStateChange(true);
+        }
     },
     
     onMessage(event) {
@@ -330,6 +334,11 @@ const WebSocketManager = {
     onClose(event) {
         console.log('WebSocket closed:', event.code, event.reason);
         this.stopHeartbeat();
+        
+        // Notify app that WS is disconnected (resumes polling)
+        if (typeof onWebSocketStateChange === 'function') {
+            onWebSocketStateChange(false);
+        }
         
         const nonReconnectCodes = [4004, 4010, 4011, 4012, 4013, 4014, 4015];
         if (!nonReconnectCodes.includes(event.code)) {
