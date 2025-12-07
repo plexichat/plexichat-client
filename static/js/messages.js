@@ -315,11 +315,15 @@ function renderMessageContent(content) {
     // Render attachment links as actual media/downloads
     // Pattern: [Attachment: filename](url)
     html = html.replace(/\[Attachment: ([^\]]+)\]\(([^)]+)\)/g, (match, filename, url) => {
-        // Resolve relative URLs to API server
+        // Resolve relative URLs to API server and add auth token
         let resolvedUrl = url;
         if (url.startsWith('/api/')) {
             const apiBase = PlexiAPI.baseUrl ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') : '';
             resolvedUrl = apiBase + url;
+            // Add auth token for media endpoints
+            if (PlexiAPI.token && url.includes('/media/')) {
+                resolvedUrl += (resolvedUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(PlexiAPI.token);
+            }
         }
         
         const ext = filename.split('.').pop().toLowerCase();
