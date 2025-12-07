@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if is_org_login %}{{ org_name }} - {% endif %}Login - PlexiChat{% endblock %}
+{% block title %}{% if is_org_login %}{{ org_name }} - {% endif %}Login - Plexichat{% endblock %}
 {% block body_class %}auth-page{% endblock %}
 
 {% block head %}
@@ -30,7 +30,7 @@
             <h1>{{ org_name }}</h1>
             <p>Sign in to your organization account</p>
             {% else %}
-            <h1>PlexiChat</h1>
+            <h1>Plexichat</h1>
             <p>Welcome back! Sign in to continue.</p>
             {% endif %}
         </div>
