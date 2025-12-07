@@ -1,10 +1,14 @@
-"""PlexiChat Web Client - Flask Application (Frontend Only)."""
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
+"""PlexiChat Web Client - Flask Application with API Proxy."""
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, Response
 from functools import wraps
+import requests
 import config
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+
+# Internal API server address for proxying
+INTERNAL_API_SERVER = "http://127.0.0.1:8000"
 
 
 def login_required(f):
@@ -86,9 +90,15 @@ def invite_page(invite_code):
 @login_required
 def app_page(server_id=None, channel_id=None):
     """Main application page with optional deep linking."""
-    server_address = session.get("server_address", "http://localhost:8000").rstrip("/")
-    api_url = f"{server_address}/api/v1"
-    ws_url = server_address.replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
+    # Use the proxy URL (same origin) for API calls
+    # This allows the client to work through the Tailscale funnel
+    scheme = "https" if request.is_secure else "http"
+    host = request.host
+    api_url = f"{scheme}://{host}/api/v1"
+    
+    # WebSocket needs to connect to the internal server directly
+    # since Flask can't proxy WebSocket connections
+    ws_url = INTERNAL_API_SERVER.replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
     
     # Pass route info to template for client-side navigation
     initial_route = {
@@ -109,8 +119,10 @@ def app_page(server_id=None, channel_id=None):
 @login_required
 def settings_page():
     """User settings page."""
-    server_address = session.get("server_address", "http://localhost:8000").rstrip("/")
-    api_url = f"{server_address}/api/v1"
+    # Use the proxy URL (same origin) for API calls
+    scheme = "https" if request.is_secure else "http"
+    host = request.host
+    api_url = f"{scheme}://{host}/api/v1"
     
     return render_template("settings.html",
                           api_url=api_url,
@@ -154,6 +166,65 @@ def session_get_server():
         "server_address": session.get("server_address", "http://localhost:8000"),
         "token": session.get("token")
     })
+
+
+# ==================== API Proxy Routes ====================
+
+@app.route("/api/<path:path>", methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+def api_proxy(path):
+    """Proxy API requests to the internal API server."""
+    # Build the target URL
+    target_url = f"{INTERNAL_API_SERVER}/api/{path}"
+    
+    # Handle OPTIONS preflight
+    if request.method == "OPTIONS":
+        response = Response()
+        response.headers["Access-Control-Allow-Origin"] = request.headers.get("Origin", "*")
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, Accept, Origin, X-Requested-With"
+        response.headers["Access-Control-Allow-Credentials"] = "true"
+        response.headers["Access-Control-Max-Age"] = "600"
+        return response
+    
+    # Forward the request
+    headers = {}
+    for key, value in request.headers:
+        if key.lower() not in ["host", "content-length"]:
+            headers[key] = value
+    
+    try:
+        resp = requests.request(
+            method=request.method,
+            url=target_url,
+            headers=headers,
+            data=request.get_data(),
+            params=request.args,
+            timeout=30,
+            allow_redirects=False
+        )
+        
+        # Build response
+        excluded_headers = ["content-encoding", "content-length", "transfer-encoding", "connection"]
+        response_headers = [(k, v) for k, v in resp.raw.headers.items() if k.lower() not in excluded_headers]
+        
+        response = Response(resp.content, resp.status_code, response_headers)
+        
+        # Add CORS headers
+        origin = request.headers.get("Origin")
+        if origin:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+        
+        return response
+    except requests.exceptions.RequestException as e:
+        return jsonify({"error": {"code": 502, "message": f"API server unavailable: {str(e)}"}}), 502
+
+
+@app.route("/gateway")
+def gateway_proxy():
+    """WebSocket gateway - redirect to API server."""
+    # WebSocket proxying requires special handling, redirect for now
+    return jsonify({"error": {"code": 501, "message": "WebSocket proxy not implemented. Connect directly to API server."}}), 501
 
 
 if __name__ == "__main__":
