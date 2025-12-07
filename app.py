@@ -7,6 +7,12 @@ import config
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 
+# Session configuration for proper cookie handling
+app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HTTPS
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['PERMANENT_SESSION_LIFETIME'] = 86400 * 7  # 7 days
+
 # Internal API server address for proxying
 INTERNAL_API_SERVER = "http://127.0.0.1:8000"
 
@@ -135,9 +141,14 @@ def settings_page():
 def session_login():
     """Store login session data."""
     data = request.json
+    if not data or not data.get("token"):
+        return jsonify({"success": False, "error": "Missing token"}), 400
+    
+    session.permanent = True  # Use permanent session for longer lifetime
     session["token"] = data.get("token")
     session["user"] = data.get("user")
     session["server_address"] = data.get("server_address", "http://localhost:8000")
+    session.modified = True  # Ensure session is saved
     return jsonify({"success": True})
 
 

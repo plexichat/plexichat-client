@@ -194,16 +194,30 @@
             twofaModal.classList.remove('hidden');
         } else if (result.token) {
             // Store session in Flask
-            await fetch('/session/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    token: result.token,
-                    user: result.user,
-                    server_address: currentServerAddress
-                })
-            });
-            window.location.href = '/app';
+            try {
+                const sessionResponse = await fetch('/session/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        token: result.token,
+                        user: result.user,
+                        server_address: currentServerAddress
+                    })
+                });
+                
+                const sessionResult = await sessionResponse.json();
+                if (sessionResult.success) {
+                    // Also store token in localStorage as backup
+                    localStorage.setItem('plexichat_token', result.token);
+                    localStorage.setItem('plexichat_user', JSON.stringify(result.user));
+                    window.location.href = '/app';
+                } else {
+                    errorMessage.textContent = 'Failed to create session. Please try again.';
+                }
+            } catch (err) {
+                errorMessage.textContent = 'Session error: ' + err.message;
+            }
         }
     });
 
@@ -222,16 +236,30 @@
             twofaError.textContent = result.error.message;
         } else if (result.token) {
             // Store session in Flask
-            await fetch('/session/login', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    token: result.token,
-                    user: result.user,
-                    server_address: currentServerAddress
-                })
-            });
-            window.location.href = '/app';
+            try {
+                const sessionResponse = await fetch('/session/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        token: result.token,
+                        user: result.user,
+                        server_address: currentServerAddress
+                    })
+                });
+                
+                const sessionResult = await sessionResponse.json();
+                if (sessionResult.success) {
+                    // Also store token in localStorage as backup
+                    localStorage.setItem('plexichat_token', result.token);
+                    localStorage.setItem('plexichat_user', JSON.stringify(result.user));
+                    window.location.href = '/app';
+                } else {
+                    twofaError.textContent = 'Failed to create session. Please try again.';
+                }
+            } catch (err) {
+                twofaError.textContent = 'Session error: ' + err.message;
+            }
         }
     });
 
