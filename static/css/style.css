@@ -5682,6 +5682,7 @@ body.compact-mode .messages-list {
     flex: 1;
     height: 6px;
     -webkit-appearance: none;
+    appearance: none;
     background: var(--bg-tertiary);
     border-radius: 3px;
     outline: none;
@@ -5689,6 +5690,7 @@ body.compact-mode .messages-list {
 
 .avatar-zoom-control input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
+    appearance: none;
     width: 16px;
     height: 16px;
     background: var(--accent);
@@ -6137,6 +6139,7 @@ body.compact-mode .messages-list {
     flex: 1;
     height: 6px;
     -webkit-appearance: none;
+    appearance: none;
     background: var(--bg-tertiary);
     border-radius: 3px;
     outline: none;
@@ -6144,6 +6147,7 @@ body.compact-mode .messages-list {
 
 .avatar-zoom-control input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
+    appearance: none;
     width: 16px;
     height: 16px;
     background: var(--accent);
@@ -6675,10 +6679,12 @@ body.compact-mode .messages-list {
     background: var(--bg-tertiary);
     border-radius: 2px;
     -webkit-appearance: none;
+    appearance: none;
 }
 
 .avatar-zoom-control input[type="range"]::-webkit-slider-thumb {
     -webkit-appearance: none;
+    appearance: none;
     width: 16px;
     height: 16px;
     background: var(--accent);
