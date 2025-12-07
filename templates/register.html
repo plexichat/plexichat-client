@@ -1,14 +1,26 @@
 {% extends "base.html" %}
-{% block title %}Register - PlexiChat{% endblock %}
+{% block title %}{% if is_org_register %}{{ org_name }} - {% elif is_invite_register %}Join - {% endif %}Register - PlexiChat{% endblock %}
 {% block body_class %}auth-page{% endblock %}
 
 {% block content %}
 <div class="auth-container">
     <div class="auth-card">
         <div class="auth-header">
+            {% if is_org_register %}
+            <h1>{{ org_name }}</h1>
+            <p>Create your organization account</p>
+            {% elif is_invite_register %}
+            <h1>You're Invited!</h1>
+            <p>Create an account to join the organization</p>
+            {% else %}
             <h1>PlexiChat</h1>
             <p>Create your account to get started.</p>
+            {% endif %}
         </div>
+        
+        {% if invite_code %}
+        <input type="hidden" id="invite-code" value="{{ invite_code }}">
+        {% endif %}
         
         <form id="register-form" class="auth-form">
             <div class="form-group">
