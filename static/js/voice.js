@@ -18,11 +18,14 @@ const VoiceManager = {
     isScreenSharing: false,
     isSpeaking: false,
     
-    // ICE servers (STUN/TURN)
+    // ICE servers (STUN/TURN) - fetched from server, with fallback
     iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' }
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:stun3.l.google.com:19302' }
     ],
+    iceServersFetched: false,
     
     // Audio analysis for speaking detection
     audioContext: null,
@@ -104,6 +107,9 @@ const VoiceManager = {
         }
 
         try {
+            // Fetch ICE servers from server (includes TURN credentials)
+            await this._fetchIceServers(channelId);
+            
             // Request microphone access
             this.localStream = await navigator.mediaDevices.getUserMedia({
                 audio: {
@@ -116,7 +122,7 @@ const VoiceManager = {
 
             this.currentChannelId = channelId;
             
-            // Create peer connection
+            // Create peer connection with fetched ICE servers
             await this._createPeerConnection();
             
             // Add local audio track
@@ -325,11 +331,34 @@ const VoiceManager = {
     },
 
     /**
+     * Fetch ICE servers (STUN/TURN) from the server
+     * This includes TURN credentials for NAT traversal
+     */
+    async _fetchIceServers(channelId) {
+        if (this.iceServersFetched) {
+            return; // Already fetched
+        }
+        
+        try {
+            const response = await PlexiChatAPI.request(`/voice/channels/${channelId}/info`);
+            if (response && response.ice_servers && response.ice_servers.length > 0) {
+                this.iceServers = response.ice_servers;
+                this.iceServersFetched = true;
+                console.log('Fetched ICE servers from server:', this.iceServers.length, 'servers');
+            }
+        } catch (err) {
+            console.warn('Failed to fetch ICE servers, using defaults:', err);
+            // Keep using default STUN servers
+        }
+    },
+
+    /**
      * Create WebRTC peer connection
      */
     async _createPeerConnection() {
         this.peerConnection = new RTCPeerConnection({
-            iceServers: this.iceServers
+            iceServers: this.iceServers,
+            iceCandidatePoolSize: 10
         });
 
         // Handle ICE candidates
