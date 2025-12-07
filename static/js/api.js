@@ -730,6 +730,11 @@ const PlexiAPI = {
         return this.uploadFile(`/channels/${channelId}/attachments`, file);
     },
 
+    // User Features (tier, badges, limits)
+    async getMyFeatures() {
+        return this.request('GET', '/users/@me/features', null, true);
+    },
+
     // User Settings
     async getSettings() {
         return this.request('GET', '/users/@me/settings');

@@ -271,14 +271,16 @@ async function showMemberProfile(member) {
         statusEl.className = `profile-status ${status}`;
     }
     
-    // Populate created at
+    // Populate created at (Unix timestamp is in seconds, need milliseconds)
     const createdAtEl = modal.querySelector('#profile-created-at');
     if (createdAtEl && userData.created_at) {
-        const date = new Date(userData.created_at);
-        createdAtEl.textContent = date.toLocaleDateString(undefined, { 
-            year: 'numeric', 
-            month: 'long', 
-            day: 'numeric' 
+        // created_at is Unix timestamp in seconds, multiply by 1000 for JS Date
+        const timestamp = userData.created_at < 10000000000 ? userData.created_at * 1000 : userData.created_at;
+        const date = new Date(timestamp);
+        createdAtEl.textContent = date.toLocaleDateString(undefined, {
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
         });
     }
     

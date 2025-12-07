@@ -7,15 +7,14 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
     loadSavedTheme();
-    
+
     // Check for HTTP connection and show warning
     checkHttpConnection();
-    
-    try {
-        await initDB();
-    } catch (err) {
+
+    // Initialize DB early - don't wait, continue in parallel
+    const dbPromise = initDB().catch(err => {
         console.warn('IndexedDB not available, caching disabled:', err);
-    }
+    });
 
     // Wait for PlexiAPI to be initialized
     if (window.PLEXICHAT_API_READY) {
@@ -27,7 +26,24 @@ async function init() {
             return;
         }
     }
-    
+
+    // Setup UI components early - these don't need API
+    setupModalCloseHandlers();
+    ContextMenu.init();
+    EmojiPicker.init();
+    setupMobileMenu();
+    setupEventListeners();
+
+    // Wait for DB to be ready before loading cached data
+    await dbPromise;
+
+    // Load cached servers immediately for instant UI
+    const cachedServers = await getCachedServers();
+    if (cachedServers.length > 0) {
+        AppState.servers = cachedServers;
+        renderServerList();
+    }
+
     // Negotiate version with server before proceeding
     const versionResult = await PlexiAPI.negotiateVersion();
     if (versionResult.updateRequired) {
@@ -37,33 +53,29 @@ async function init() {
     if (versionResult.updateRecommended) {
         showToast('A newer version is available. Consider updating.', 'info');
     }
-    
+
     const user = await loadCurrentUser();
     if (!user) {
         window.location.href = '/login';
         return;
     }
-    
-    // Load cloud settings after user is authenticated
+
+    // Load cloud settings after user is authenticated (don't await)
     if (typeof loadCloudSettings === 'function') {
         loadCloudSettings();
     }
-    
-    setupModalCloseHandlers();
-    ContextMenu.init();
-    EmojiPicker.init();
-    setupMobileMenu();
-    
-    setupEventListeners();
-    
-    await loadServers();
-    await loadRelationships();
-    
+
+    // Load servers and relationships in parallel
+    await Promise.all([
+        loadServers(),
+        loadRelationships()
+    ]);
+
     // Handle deep linking from URL
     await handleInitialRoute();
-    
+
     WebSocketManager.connect();
-    
+
     // Start status polling
     startStatusPolling();
 }
@@ -281,32 +293,42 @@ function showServerStatusNotice(status) {
 }
 
 async function loadCurrentUser() {
-    // Always verify with server first - don't trust cached data for auth
+    // Try to load cached user first for instant UI render
+    let cachedUser = null;
+    try {
+        cachedUser = await getCachedUser('current');
+        if (cachedUser && cachedUser.username) {
+            AppState.currentUser = cachedUser;
+            updateUserPanel();
+        }
+    } catch (e) {}
+
+    // Always verify with server - don't trust cached data for auth
     const result = await PlexiAPI.getMe();
-    
+
     if (result.error) {
         // Auth failed - clear any cached data and redirect to login
         console.warn('Auth check failed:', result.error.message);
         try {
             await clearCachedUser('current');
         } catch (e) {}
-        
+
         // Clear Flask session too
         try {
             await fetch('/session/logout', { method: 'POST' });
         } catch (e) {}
-        
+
         return null;
     }
-    
+
     AppState.currentUser = result;
     updateUserPanel();
-    
+
     // Update cache
     try {
         await cacheUser({ ...result, id: 'current' });
     } catch (e) {}
-    
+
     return result;
 }
 
@@ -599,6 +621,17 @@ function setupEventListeners() {
     // File attachment button - now queues files instead of auto-sending
     const attachBtn = document.getElementById('attach-btn');
     if (attachBtn) {
+        // Get max file size from user features
+        let maxFileSizeMB = 10; // Default
+        PlexiAPI.getMyFeatures().then(features => {
+            if (features && features.tier_limits && features.tier_limits.max_file_size_mb) {
+                maxFileSizeMB = features.tier_limits.max_file_size_mb;
+                AppState.maxFileSizeMB = maxFileSizeMB;
+                // Update tooltip dynamically
+                attachBtn.title = `Attach a file (images, videos, documents up to ${maxFileSizeMB}MB)`;
+            }
+        }).catch(() => {});
+
         let fileInput = document.getElementById('file-input');
         if (!fileInput) {
             fileInput = document.createElement('input');
@@ -608,37 +641,40 @@ function setupEventListeners() {
             fileInput.accept = 'image/*,video/*,audio/*,.pdf,.doc,.docx,.txt,.zip';
             fileInput.multiple = true;
             document.body.appendChild(fileInput);
-            
+
             fileInput.addEventListener('change', (e) => {
                 const files = Array.from(e.target.files);
                 if (!files.length) return;
-                
+
                 if (!AppState.currentChannel) {
                     showToast('Select a channel first', 'error');
                     fileInput.value = '';
                     return;
                 }
-                
+
                 // Initialize pending attachments array
                 if (!AppState.pendingAttachments) {
                     AppState.pendingAttachments = [];
                 }
-                
+
+                // Use dynamic max file size from user tier
+                const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
+
                 files.forEach(file => {
-                    if (file.size > 10 * 1024 * 1024) {
-                        showToast(`${file.name} is too large (max 10MB)`, 'error');
+                    if (file.size > maxSize) {
+                        showToast(`${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`, 'error');
                         return;
                     }
-                    
+
                     // Add to pending attachments
                     AppState.pendingAttachments.push(file);
                 });
-                
+
                 renderAttachmentPreviews();
                 fileInput.value = '';
             });
         }
-        
+
         attachBtn.addEventListener('click', () => {
             fileInput.click();
         });

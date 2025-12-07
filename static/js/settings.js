@@ -961,17 +961,27 @@ function showAvatarPreviewModal(file) {
         uploadBtn.disabled = true;
         uploadBtn.textContent = 'Uploading...';
         error.textContent = '';
-        
+
         try {
             const result = await PlexiAPI.uploadAvatar(file);
             if (result.error) {
                 error.textContent = result.error.message || 'Failed to upload avatar';
                 return;
             }
-            
+
+            // Invalidate cache to ensure we get fresh data with new avatar URL
+            PlexiAPI.invalidateCache('/users/@me');
+
             showToast('Avatar updated!', 'success');
             modal.classList.add('hidden');
-            await loadUser();
+
+            // If the response includes the new avatar_url, update directly
+            if (result.avatar_url) {
+                currentUser.avatar_url = result.avatar_url;
+                updateAccountDisplay();
+            } else {
+                await loadUser();
+            }
         } catch (err) {
             error.textContent = 'Failed to upload avatar. Please try again.';
         } finally {

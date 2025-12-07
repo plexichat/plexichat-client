@@ -311,7 +311,7 @@ const WebSocketManager = {
                 token: token,
                 properties: {
                     os: navigator.platform,
-                    browser: 'PlexiChat Web Client',
+                    browser: 'Plexichat Web Client',
                     device: 'web'
                 }
             }

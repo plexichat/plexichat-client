@@ -22,7 +22,7 @@ const AppState = {
     currentInviteServerId: null
 };
 
-const DB_NAME = 'PlexiChatCache';
+const DB_NAME = 'PlexichatCache';
 const DB_VERSION = 1;
 
 async function initDB() {

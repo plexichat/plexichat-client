@@ -204,7 +204,7 @@ function setupScrollListener(list) {
     const container = list?.closest('.messages-container') || list?.parentElement;
     if (!container || container._scrollListenerSetup) return;
     container._scrollListenerSetup = true;
-    
+
     // Create scroll-to-bottom button if it doesn't exist
     let scrollBtn = document.getElementById('scroll-to-bottom-btn');
     if (!scrollBtn) {
@@ -215,6 +215,7 @@ function setupScrollListener(list) {
             <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
                 <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
             </svg>
+            <span>Jump to bottom</span>
             <span class="new-messages-count"></span>
         `;
         scrollBtn.addEventListener('click', () => {
@@ -223,14 +224,14 @@ function setupScrollListener(list) {
             scrollBtn.querySelector('.new-messages-count').textContent = '';
             AppState.unreadBelowCount = 0;
         });
-        
-        container.style.position = 'relative';
-        container.appendChild(scrollBtn);
+
+        // Append to the list so it uses sticky positioning
+        list.after(scrollBtn);
     }
-    
+
     // Initialize unread count
     AppState.unreadBelowCount = 0;
-    
+
     // Listen for scroll events on the container (which has overflow-y: auto)
     container.addEventListener('scroll', () => {
         const nearBottom = isNearBottom();
@@ -449,12 +450,12 @@ function createMessageHTML(message) {
         : `background: ${getAvatarColor(message.author_id)};`;
     
     return `
-        <div class="message" data-message-id="${message.id}">
-            <div class="message-avatar" style="${avatarStyle}"></div>
+        <div class="message" data-message-id="${message.id}" data-author-id="${message.author_id}">
+            <div class="message-avatar clickable-avatar" style="${avatarStyle}" data-user-id="${message.author_id}" title="View profile"></div>
             <div class="message-content">
                 ${replyRef}
                 <div class="message-header">
-                    <span class="message-author">${escapeHtml(message.author_username || 'Unknown User')}</span>
+                    <span class="message-author clickable-author" data-user-id="${message.author_id}" title="View profile">${escapeHtml(message.author_username || 'Unknown User')}</span>
                     <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                 </div>
                 <div class="message-text">${renderMessageContent(message.content)}${edited}</div>
@@ -475,24 +476,45 @@ function setupMessageEventHandlers(element, message) {
     const replyBtn = element.querySelector('.reply-btn');
     const editBtn = element.querySelector('.edit-btn');
     const deleteBtn = element.querySelector('.delete-btn');
-    
+
     emojiBtn?.addEventListener('click', (e) => {
         const rect = e.target.getBoundingClientRect();
         const serverId = AppState.currentServer?.id;
         EmojiPicker.show(rect.left, rect.top, (emoji) => addReaction(message.id, emoji), serverId);
     });
-    
+
     replyBtn?.addEventListener('click', () => setReplyTo(message));
     editBtn?.addEventListener('click', () => startEditMessage(message));
     deleteBtn?.addEventListener('click', () => deleteMessage(message.id));
-    
+
     element.querySelectorAll('.reaction').forEach(el => {
         el.addEventListener('click', () => toggleReaction(message.id, el.dataset.emoji));
     });
-    
+
     const replyRef = element.querySelector('.message-reply-ref');
     replyRef?.addEventListener('click', () => scrollToMessage(replyRef.dataset.replyId));
-    
+
+    // Add click handlers for author name and avatar to open profile
+    const authorEl = element.querySelector('.clickable-author');
+    const avatarEl = element.querySelector('.clickable-avatar');
+
+    const openAuthorProfile = () => {
+        const userId = message.author_id;
+        // Create a member-like object for showMemberProfile
+        const memberData = {
+            user_id: userId,
+            id: userId,
+            username: message.author_username,
+            avatar_url: message.author_avatar_url || message.avatar_url
+        };
+        if (typeof showMemberProfile === 'function') {
+            showMemberProfile(memberData);
+        }
+    };
+
+    authorEl?.addEventListener('click', openAuthorProfile);
+    avatarEl?.addEventListener('click', openAuthorProfile);
+
     element.addEventListener('contextmenu', (e) => showMessageContextMenu(e, message));
 }
 
@@ -808,19 +830,20 @@ async function sendMessage(content, replyToId = null) {
 
 async function editMessage(messageId, content) {
     if (!AppState.currentChannel) return;
-    
+
     const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content);
     if (result.error) {
         showToast('Failed to edit message: ' + result.error.message, 'error');
         return;
     }
-    
+
     // Update message in UI
     if (result && result.id) {
         handleMessageUpdate(result);
     }
-    
-    AppState.editingMessage = null;
+
+    // Clear edit state and UI
+    cancelEdit();
     showToast('Message edited', 'success');
 }
 
@@ -902,11 +925,59 @@ function clearReplyTo() {
 function startEditMessage(message) {
     AppState.editingMessage = message;
     const input = document.getElementById('message-input');
+    const inputContainer = document.getElementById('message-input-container');
+
     if (input) {
         input.value = message.content || '';
         input.focus();
         input.dataset.editId = message.id;
     }
+
+    // Add edit mode indicator
+    if (inputContainer) {
+        inputContainer.classList.add('editing-mode');
+
+        // Remove existing edit indicator
+        inputContainer.querySelector('.edit-indicator')?.remove();
+
+        // Add new edit indicator
+        const indicator = document.createElement('div');
+        indicator.className = 'edit-indicator';
+        indicator.innerHTML = `
+            <span class="edit-indicator-text">
+                <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
+                    <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+                </svg>
+                Editing message
+            </span>
+            <button type="button" class="cancel-edit" title="Cancel edit">✕</button>
+        `;
+        inputContainer.prepend(indicator);
+
+        indicator.querySelector('.cancel-edit').addEventListener('click', cancelEdit);
+    }
+
+    // Highlight the message being edited
+    document.querySelectorAll('.message.editing').forEach(el => el.classList.remove('editing'));
+    document.querySelector(`[data-message-id="${message.id}"]`)?.classList.add('editing');
+}
+
+function cancelEdit() {
+    AppState.editingMessage = null;
+    const input = document.getElementById('message-input');
+    const inputContainer = document.getElementById('message-input-container');
+
+    if (input) {
+        input.value = '';
+        delete input.dataset.editId;
+    }
+
+    if (inputContainer) {
+        inputContainer.classList.remove('editing-mode');
+        inputContainer.querySelector('.edit-indicator')?.remove();
+    }
+
+    document.querySelectorAll('.message.editing').forEach(el => el.classList.remove('editing'));
 }
 
 function scrollToMessage(messageId) {
