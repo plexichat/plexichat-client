@@ -8,7 +8,9 @@ const WS_OPCODES = {
     IDENTIFY: 2,
     PRESENCE_UPDATE: 3,
     VOICE_STATE_UPDATE: 4,
+    RESUME: 6,
     RECONNECT: 7,
+    REQUEST_GUILD_MEMBERS: 8,
     INVALID_SESSION: 9,
     HELLO: 10,
     HEARTBEAT_ACK: 11,
@@ -21,7 +23,10 @@ const WS_OPCODES = {
     VOICE_SDP_ANSWER: 23,
     VOICE_ICE_CANDIDATE: 24,
     VOICE_SPEAKING: 25,
-    VOICE_QUALITY: 26
+    VOICE_QUALITY: 26,
+    // Application interaction opcodes
+    INTERACTION_CREATE: 30,
+    INTERACTION_RESPONSE: 31
 };
 
 const WebSocketManager = {
@@ -54,6 +59,7 @@ const WebSocketManager = {
     onOpen() {
         console.log('WebSocket connected');
         AppState.wsReconnectAttempts = 0;
+        this.canResume = false; // Reset resume flag
         // Notify app that WS is connected (stops redundant polling)
         if (typeof onWebSocketStateChange === 'function') {
             onWebSocketStateChange(true);
@@ -77,7 +83,12 @@ const WebSocketManager = {
         switch (op) {
             case WS_OPCODES.HELLO:
                 this.startHeartbeat(d.heartbeat_interval);
-                this.identify();
+                // Try to resume if we have a session, otherwise identify
+                if (this.canResume && this.sessionId) {
+                    this.resume();
+                } else {
+                    this.identify();
+                }
                 break;
                 
             case WS_OPCODES.HEARTBEAT_ACK:
@@ -309,11 +320,31 @@ const WebSocketManager = {
             op: WS_OPCODES.IDENTIFY,
             d: {
                 token: token,
+                intents: 513, // Default intents bitmask
                 properties: {
                     os: navigator.platform,
                     browser: 'Plexichat Web Client',
                     device: 'web'
-                }
+                },
+                compress: false
+            }
+        });
+    },
+    
+    resume() {
+        const token = window.PLEXICHAT_TOKEN || '';
+        if (!token || !this.sessionId) {
+            console.warn('Cannot resume: missing token or session ID');
+            this.identify();
+            return;
+        }
+        
+        this.send({
+            op: WS_OPCODES.RESUME,
+            d: {
+                token: token,
+                session_id: this.sessionId,
+                seq: this.lastSequence || 0
             }
         });
     },
@@ -340,11 +371,27 @@ const WebSocketManager = {
             onWebSocketStateChange(false);
         }
         
+        // Non-reconnectable codes that require user action
         const nonReconnectCodes = [4004, 4010, 4011, 4012, 4013, 4014, 4015];
-        if (!nonReconnectCodes.includes(event.code)) {
+        // Resumable codes where we can try to resume the session
+        const resumableCodes = [4000, 4001, 4002, 4003, 4005, 4007, 4008, 4009];
+        
+        if (nonReconnectCodes.includes(event.code)) {
+            if (event.code === 4015) {
+                showToast('Client version outdated. Please refresh the page.', 'error');
+            } else if (event.code === 4004) {
+                showToast('Authentication failed. Please log in again.', 'error');
+            }
+            // Clear session on auth failure
+            if (event.code === 4004) {
+                this.sessionId = null;
+            }
+        } else if (resumableCodes.includes(event.code) && this.sessionId) {
+            // Try to resume session
+            this.canResume = true;
             this.scheduleReconnect();
-        } else if (event.code === 4015) {
-            showToast('Client version outdated. Please refresh the page.', 'error');
+        } else {
+            this.scheduleReconnect();
         }
     },
     
@@ -394,9 +441,11 @@ const WebSocketManager = {
         if (this.reconnectTimeout) return;
         
         AppState.wsReconnectAttempts++;
-        const delay = Math.min(1000 * Math.pow(2, AppState.wsReconnectAttempts), 30000);
+        // Add jitter to prevent thundering herd
+        const jitter = Math.random() * 1000;
+        const delay = Math.min(1000 * Math.pow(2, AppState.wsReconnectAttempts), 30000) + jitter;
         
-        console.log(`Reconnecting in ${delay}ms (attempt ${AppState.wsReconnectAttempts})`);
+        console.log(`Reconnecting in ${Math.round(delay)}ms (attempt ${AppState.wsReconnectAttempts})`);
         
         this.reconnectTimeout = setTimeout(() => {
             this.reconnectTimeout = null;
