@@ -255,10 +255,24 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
+/**
+ * Add auth token to media URLs that require authentication
+ */
+function getAuthenticatedMediaUrl(url) {
+    if (!url) return url;
+    // Only add token to our own media endpoints
+    if (url.includes('/api/v1/media/') && PlexiAPI && PlexiAPI.token) {
+        const separator = url.includes('?') ? '&' : '?';
+        return url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
+    }
+    return url;
+}
+
 function renderAvatar(element, user) {
     if (!element || !user) return;
     if (user.avatar_url) {
-        element.style.backgroundImage = `url(${user.avatar_url})`;
+        const avatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
+        element.style.backgroundImage = `url(${avatarUrl})`;
         element.style.backgroundSize = 'cover';
         element.style.backgroundPosition = 'center';
     } else {
