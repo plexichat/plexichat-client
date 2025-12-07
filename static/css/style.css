@@ -7603,3 +7603,387 @@ body.compact-mode .messages-list {
     margin-bottom: 8px;
     color: var(--text-secondary);
 }
+
+
+/* ==================== Scroll to Bottom Button ==================== */
+.scroll-to-bottom-btn {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 16px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    transition: var(--transition);
+    z-index: 100;
+}
+
+.scroll-to-bottom-btn:hover {
+    background: var(--accent-hover);
+    transform: translateX(-50%) scale(1.05);
+}
+
+.scroll-to-bottom-btn.hidden {
+    display: none;
+}
+
+.scroll-to-bottom-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.scroll-to-bottom-btn .new-messages-count {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.scroll-to-bottom-btn .new-messages-count:empty {
+    display: none;
+}
+
+/* ==================== Minimized Sidebar (Better than compact) ==================== */
+.channel-sidebar.minimized {
+    width: 60px;
+    overflow: visible;
+}
+
+.channel-sidebar.minimized .channel-header h2,
+.channel-sidebar.minimized .channel-category,
+.channel-sidebar.minimized .user-info,
+.channel-sidebar.minimized .user-actions {
+    display: none;
+}
+
+.channel-sidebar.minimized .channel-item {
+    justify-content: center;
+    padding: 12px;
+    position: relative;
+}
+
+.channel-sidebar.minimized .channel-item span {
+    display: none;
+}
+
+.channel-sidebar.minimized .channel-item svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* Show tooltip on hover for minimized sidebar */
+.channel-sidebar.minimized .channel-item::after {
+    content: attr(data-name);
+    position: absolute;
+    left: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    padding: 6px 12px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 1000;
+    box-shadow: 0 4px 12px var(--shadow);
+    margin-left: 8px;
+}
+
+.channel-sidebar.minimized .channel-item:hover::after {
+    opacity: 1;
+}
+
+.channel-sidebar.minimized .user-panel {
+    justify-content: center;
+    padding: 8px;
+}
+
+.channel-sidebar.minimized .user-avatar {
+    margin: 0;
+}
+
+.channel-sidebar.minimized .channel-header {
+    justify-content: center;
+    padding: 12px 8px;
+}
+
+.channel-sidebar.minimized .channel-header .icon-btn {
+    display: none;
+}
+
+/* Update toggle button position for minimized state */
+.sidebar-toggle-btn.collapsed {
+    left: 132px;
+}
+
+/* ==================== Typing Indicator ==================== */
+.typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: var(--text-muted);
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+}
+
+.typing-dots {
+    display: flex;
+    gap: 3px;
+}
+
+.typing-dots span {
+    width: 6px;
+    height: 6px;
+    background: var(--text-muted);
+    border-radius: 50%;
+    animation: typing-bounce 1.4s infinite ease-in-out both;
+}
+
+.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
+.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+.typing-dots span:nth-child(3) { animation-delay: 0s; }
+
+@keyframes typing-bounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
+    40% { transform: scale(1); opacity: 1; }
+}
+
+/* ==================== Read Receipts ==================== */
+.message-read-receipts {
+    display: flex;
+    gap: 2px;
+    margin-top: 4px;
+    justify-content: flex-end;
+}
+
+.read-receipt-avatar {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid var(--bg-tertiary);
+}
+
+.read-receipt-more {
+    font-size: 10px;
+    color: var(--text-muted);
+    padding: 0 4px;
+}
+
+/* ==================== Avatar Editor Styles ==================== */
+.avatar-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.avatar-preview-area {
+    display: flex;
+    justify-content: center;
+}
+
+.avatar-crop-container {
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    overflow: hidden;
+    position: relative;
+    cursor: move;
+    background: var(--bg-primary);
+    border: 2px solid var(--border);
+}
+
+.avatar-crop-container img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.1s ease;
+}
+
+.avatar-crop-circle {
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.avatar-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    align-items: center;
+}
+
+.avatar-zoom-control {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 250px;
+}
+
+.avatar-zoom-control label {
+    font-size: 12px;
+    color: var(--text-muted);
+    min-width: 40px;
+}
+
+.avatar-zoom-control input[type="range"] {
+    flex: 1;
+}
+
+.avatar-position-controls {
+    display: grid;
+    grid-template-columns: repeat(3, 32px);
+    grid-template-rows: repeat(3, 32px);
+    gap: 4px;
+}
+
+.avatar-position-btn {
+    width: 32px;
+    height: 32px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    cursor: pointer;
+    font-size: 14px;
+    transition: var(--transition);
+}
+
+.avatar-position-btn:hover {
+    background: var(--bg-hover);
+}
+
+.avatar-position-btn[data-dir="up"] { grid-column: 2; grid-row: 1; }
+.avatar-position-btn[data-dir="left"] { grid-column: 1; grid-row: 2; }
+.avatar-position-btn[data-dir="right"] { grid-column: 3; grid-row: 2; }
+.avatar-position-btn[data-dir="down"] { grid-column: 2; grid-row: 3; }
+
+.avatar-result-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: center;
+}
+
+.avatar-result-preview span {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.avatar-result-circle {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background-size: cover;
+    background-position: center;
+    border: 2px solid var(--border);
+}
+
+/* ==================== User Avatar Wrapper with Presence ==================== */
+.user-avatar-wrapper {
+    position: relative;
+    display: inline-block;
+}
+
+.user-avatar-wrapper .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-primary);
+}
+
+.presence-dot.online { background: var(--success); }
+.presence-dot.idle { background: var(--warning); }
+.presence-dot.dnd { background: var(--error); }
+.presence-dot.invisible, .presence-dot.offline { background: var(--text-muted); }
+
+/* ==================== HTTP Warning Modal ==================== */
+.http-warning-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--warning);
+    margin-bottom: 8px;
+}
+
+.http-warning-danger {
+    color: var(--error);
+    font-weight: 500;
+}
+
+.http-warning-list {
+    text-align: left;
+    margin: 16px 0;
+    padding-left: 20px;
+}
+
+.http-warning-list li {
+    margin-bottom: 8px;
+    color: var(--text-secondary);
+}
+
+.http-warning-recommendation {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+/* ==================== Organization Login Button ==================== */
+.btn-org {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn-org svg {
+    flex-shrink: 0;
+}
+
+.modal-org .modal-description {
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+    font-size: 14px;
+}
+
+/* ==================== Auth Divider ==================== */
+.auth-divider {
+    display: flex;
+    align-items: center;
+    margin: 20px 0;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+}
+
+.auth-divider span {
+    padding: 0 16px;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-transform: uppercase;
+}

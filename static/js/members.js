@@ -186,76 +186,112 @@ function showMemberContextMenu(e, member) {
     ContextMenu.show(e.clientX, e.clientY, items);
 }
 
-function showMemberProfile(member) {
+async function showMemberProfile(member) {
     const userId = member.user_id || member.id;
     
-    // Create profile modal if it doesn't exist
-    let modal = document.getElementById('user-profile-modal');
+    // Fetch full user data from API for accurate info
+    let userData = member;
+    try {
+        const result = await PlexiAPI.getUser(userId);
+        if (!result.error) {
+            userData = { ...member, ...result };
+        }
+    } catch (e) {
+        console.warn('Failed to fetch user data:', e);
+    }
+    
+    // Fetch presence
+    let presenceData = member.presence || {};
+    try {
+        const presenceResult = await PlexiAPI.getPresence(userId);
+        if (!presenceResult.error) {
+            presenceData = presenceResult;
+        }
+    } catch (e) {
+        console.warn('Failed to fetch presence:', e);
+    }
+    
+    // Use the existing modal from app.html
+    const modal = document.getElementById('user-profile-modal');
     if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'user-profile-modal';
-        modal.className = 'modal hidden';
-        modal.innerHTML = `
-            <div class="modal-overlay"></div>
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h2>User Profile</h2>
-                    <button class="close-btn" data-close>&times;</button>
-                </div>
-                <div class="profile-content">
-                    <div class="profile-banner"></div>
-                    <div class="profile-info">
-                        <div class="profile-avatar" id="profile-avatar"></div>
-                        <div class="profile-details">
-                            <h3 id="profile-username">Loading...</h3>
-                            <p id="profile-status" class="profile-status"></p>
-                            <p id="profile-id" class="profile-id"></p>
-                        </div>
-                    </div>
-                    <div class="profile-actions" id="profile-actions"></div>
-                </div>
-            </div>
-        `;
-        document.body.appendChild(modal);
-        
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        console.error('Profile modal not found');
+        return;
+    }
+    
+    // Populate profile avatar
+    const avatar = modal.querySelector('#profile-avatar');
+    if (avatar) {
+        if (userData.avatar_url) {
+            avatar.style.backgroundImage = `url(${userData.avatar_url})`;
+            avatar.style.backgroundSize = 'cover';
+            avatar.style.backgroundPosition = 'center';
+            avatar.style.backgroundColor = 'transparent';
+        } else {
+            avatar.style.backgroundImage = 'none';
+            avatar.style.background = getAvatarColor(userId);
+        }
+    }
+    
+    // Populate presence dot
+    const presenceDot = modal.querySelector('#profile-presence-dot');
+    if (presenceDot) {
+        const status = presenceData.status || 'offline';
+        presenceDot.className = `profile-presence-dot ${status}`;
+    }
+    
+    // Populate username
+    const usernameEl = modal.querySelector('#profile-username');
+    if (usernameEl) {
+        usernameEl.textContent = userData.nickname || userData.username || 'Unknown User';
+    }
+    
+    // Populate user ID
+    const userIdEl = modal.querySelector('#profile-user-id');
+    if (userIdEl) {
+        userIdEl.textContent = `ID: ${userId}`;
+    }
+    
+    // Populate status
+    const statusEl = modal.querySelector('#profile-status');
+    if (statusEl) {
+        const status = presenceData.status || 'offline';
+        const statusText = presenceData.custom_status || 
+                          (status === 'online' ? 'Online' : 
+                           status === 'idle' ? 'Away' : 
+                           status === 'dnd' ? 'Do Not Disturb' : 'Offline');
+        statusEl.textContent = statusText;
+        statusEl.className = `profile-status ${status}`;
+    }
+    
+    // Populate created at
+    const createdAtEl = modal.querySelector('#profile-created-at');
+    if (createdAtEl && userData.created_at) {
+        const date = new Date(userData.created_at);
+        createdAtEl.textContent = date.toLocaleDateString(undefined, { 
+            year: 'numeric', 
+            month: 'long', 
+            day: 'numeric' 
         });
     }
     
-    // Populate profile
-    const avatar = modal.querySelector('#profile-avatar');
-    avatar.style.background = getAvatarColor(userId);
-    if (member.avatar_url) {
-        avatar.style.backgroundImage = `url(${member.avatar_url})`;
-        avatar.style.backgroundSize = 'cover';
-    } else {
-        avatar.style.backgroundImage = 'none';
-    }
-    
-    modal.querySelector('#profile-username').textContent = member.nickname || member.username || 'Unknown User';
-    const statusText = formatStatusText ? formatStatusText(member.presence?.status) : 
-                       (member.presence?.status === 'online' ? 'Online' : 
-                        member.presence?.status === 'idle' ? 'Away' : 
-                        member.presence?.status === 'dnd' ? 'Busy' : 'Offline');
-    modal.querySelector('#profile-status').textContent = statusText;
-    modal.querySelector('#profile-id').textContent = `ID: ${userId}`;
-    
     // Setup actions
     const actionsEl = modal.querySelector('#profile-actions');
-    const isSelf = String(userId) === String(AppState.currentUser?.id);
-    const isFriend = AppState.relationships.some(r => String(r.user_id) === String(userId) && r.status === 'friend');
-    
-    let actionsHtml = '';
-    if (!isSelf) {
-        actionsHtml += `<button class="btn btn-primary" onclick="openDM('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Message</button>`;
-        if (!isFriend) {
-            actionsHtml += `<button class="btn btn-secondary" onclick="sendFriendRequest('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Add Friend</button>`;
+    if (actionsEl) {
+        const isSelf = String(userId) === String(AppState.currentUser?.id);
+        const isFriend = AppState.relationships?.some(r => String(r.user_id) === String(userId) && r.status === 'friend');
+        
+        let actionsHtml = '';
+        if (isSelf) {
+            actionsHtml = '<span class="profile-self-label">This is you</span>';
+        } else {
+            actionsHtml += `<button class="btn btn-primary" onclick="openDM('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Message</button>`;
+            if (!isFriend) {
+                actionsHtml += `<button class="btn btn-secondary" onclick="sendFriendRequest('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Add Friend</button>`;
+            }
+            actionsHtml += `<button class="btn btn-secondary" onclick="navigator.clipboard.writeText('${userId}'); showToast('User ID copied', 'success')">Copy ID</button>`;
         }
-        actionsHtml += `<button class="btn btn-secondary" onclick="navigator.clipboard.writeText('${userId}'); showToast('User ID copied', 'success')">Copy ID</button>`;
+        actionsEl.innerHTML = actionsHtml;
     }
-    actionsEl.innerHTML = actionsHtml;
     
     modal.classList.remove('hidden');
 }
