@@ -391,6 +391,32 @@ const VoiceManager = {
             const state = this.peerConnection.connectionState;
             console.log('Voice connection state:', state);
             
+            // Update status display
+            const statusEl = document.getElementById('voice-connection-status');
+            if (statusEl) {
+                switch (state) {
+                    case 'connecting':
+                        statusEl.textContent = 'Connecting...';
+                        statusEl.className = 'voice-status connecting';
+                        break;
+                    case 'connected':
+                        statusEl.textContent = 'Voice Connected';
+                        statusEl.className = 'voice-status connected';
+                        break;
+                    case 'disconnected':
+                        statusEl.textContent = 'Disconnected';
+                        statusEl.className = 'voice-status disconnected';
+                        break;
+                    case 'failed':
+                        statusEl.textContent = 'Connection Failed';
+                        statusEl.className = 'voice-status failed';
+                        break;
+                    default:
+                        statusEl.textContent = state;
+                        statusEl.className = 'voice-status';
+                }
+            }
+            
             if (state === 'failed' || state === 'disconnected') {
                 showToast('Voice connection lost. Reconnecting...', 'warning');
                 this._attemptReconnect();
@@ -687,7 +713,7 @@ const VoiceManager = {
             voicePanel.innerHTML = `
                 <div class="voice-info">
                     <span class="voice-channel-name"></span>
-                    <span class="voice-status">Connected</span>
+                    <span class="voice-status" id="voice-connection-status">Connecting...</span>
                 </div>
                 <div class="voice-participants" id="voice-participants"></div>
                 <div class="voice-controls">
