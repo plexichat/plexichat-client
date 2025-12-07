@@ -83,6 +83,65 @@ async function loadCloudSettingsForSettingsPage() {
             if (compactInput) compactInput.checked = isCompact;
         }
         
+        // Apply cloud timestamp visibility
+        if (settings.always_show_timestamps !== undefined) {
+            const showTimestamps = settings.always_show_timestamps === 'true';
+            document.body.classList.toggle('hide-timestamps', !showTimestamps);
+            localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+            const timestampInput = document.getElementById('always-show-timestamps');
+            if (timestampInput) timestampInput.checked = showTimestamps;
+        }
+        
+        // Apply cloud collapsible sidebar
+        if (settings.collapsible_sidebar !== undefined) {
+            const collapsible = settings.collapsible_sidebar === 'true';
+            localStorage.setItem('plexichat-collapsible-sidebar', collapsible);
+            const sidebarInput = document.getElementById('collapsible-sidebar');
+            if (sidebarInput) sidebarInput.checked = collapsible;
+        }
+        
+        // Apply privacy settings to UI
+        if (settings.allow_dms_from_server_members !== undefined) {
+            const allowDms = settings.allow_dms_from_server_members === 'true';
+            const dmInput = document.getElementById('allow-dms');
+            if (dmInput) dmInput.checked = allowDms;
+        }
+        
+        if (settings.allow_friend_requests !== undefined) {
+            const allowFr = settings.allow_friend_requests === 'true';
+            const frInput = document.getElementById('allow-friend-requests');
+            if (frInput) frInput.checked = allowFr;
+        }
+        
+        if (settings.show_activity_status !== undefined) {
+            const showActivity = settings.show_activity_status === 'true';
+            const activityInput = document.getElementById('show-activity');
+            if (activityInput) activityInput.checked = showActivity;
+        }
+        
+        if (settings.read_receipts_enabled !== undefined) {
+            const readReceipts = settings.read_receipts_enabled === 'true';
+            const rrInput = document.getElementById('read-receipts');
+            if (rrInput) rrInput.checked = readReceipts;
+        }
+        
+        if (settings.typing_indicators_enabled !== undefined) {
+            const typingInd = settings.typing_indicators_enabled === 'true';
+            const tiInput = document.getElementById('typing-indicators');
+            if (tiInput) tiInput.checked = typingInd;
+        }
+        
+        if (settings.show_online_status !== undefined) {
+            const showOnline = settings.show_online_status === 'true';
+            const onlineInput = document.getElementById('show-online-status');
+            if (onlineInput) onlineInput.checked = showOnline;
+        }
+        
+        if (settings.profile_visibility) {
+            const pvSelect = document.getElementById('profile-visibility');
+            if (pvSelect) pvSelect.value = settings.profile_visibility;
+        }
+        
         console.log('Cloud settings loaded for settings page');
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
@@ -624,6 +683,53 @@ function setupTheme() {
         syncSettingToCloud('show_activity_status', e.target.checked.toString());
         showToast('Activity status settings updated', 'success');
     });
+    
+    // New privacy settings
+    document.getElementById('read-receipts')?.addEventListener('change', (e) => {
+        syncSettingToCloud('read_receipts_enabled', e.target.checked.toString());
+        showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+    
+    document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
+        syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
+        showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+    
+    document.getElementById('show-online-status')?.addEventListener('change', (e) => {
+        syncSettingToCloud('show_online_status', e.target.checked.toString());
+        showToast('Online status visibility updated', 'success');
+    });
+    
+    document.getElementById('profile-visibility')?.addEventListener('change', (e) => {
+        syncSettingToCloud('profile_visibility', e.target.value);
+        showToast('Profile visibility updated', 'success');
+    });
+    
+    // Appearance settings - timestamps
+    document.getElementById('always-show-timestamps')?.addEventListener('change', (e) => {
+        document.body.classList.toggle('hide-timestamps', !e.target.checked);
+        localStorage.setItem('plexichat-hide-timestamps', (!e.target.checked).toString());
+        syncSettingToCloud('always_show_timestamps', e.target.checked.toString());
+        showToast('Timestamp visibility updated', 'success');
+    });
+    
+    // Load timestamp setting
+    const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
+    document.body.classList.toggle('hide-timestamps', hideTimestamps);
+    const timestampToggle = document.getElementById('always-show-timestamps');
+    if (timestampToggle) timestampToggle.checked = !hideTimestamps;
+    
+    // Collapsible sidebar setting
+    document.getElementById('collapsible-sidebar')?.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-collapsible-sidebar', e.target.checked.toString());
+        syncSettingToCloud('collapsible_sidebar', e.target.checked.toString());
+        showToast('Sidebar toggle ' + (e.target.checked ? 'enabled' : 'disabled') + '. Refresh to apply.', 'success');
+    });
+    
+    // Load collapsible sidebar setting
+    const collapsibleSidebar = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
+    const sidebarToggle = document.getElementById('collapsible-sidebar');
+    if (sidebarToggle) sidebarToggle.checked = collapsibleSidebar;
 }
 
 function applyTheme(theme, syncToCloud = false) {

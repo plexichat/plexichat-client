@@ -303,6 +303,51 @@ function loadSavedTheme() {
     const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
     applyTheme(theme);
     applyAccentColor(accent);
+    
+    // Load timestamp visibility setting
+    const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
+    document.body.classList.toggle('hide-timestamps', hideTimestamps);
+    
+    // Load compact mode
+    const isCompact = localStorage.getItem('plexichat-compact') === 'true';
+    document.body.classList.toggle('compact-mode', isCompact);
+    
+    // Setup sidebar toggle if enabled
+    setupSidebarToggle();
+}
+
+/**
+ * Setup collapsible sidebar toggle button
+ */
+function setupSidebarToggle() {
+    const toggleBtn = document.getElementById('sidebar-toggle-btn');
+    const channelSidebar = document.querySelector('.channel-sidebar');
+    
+    if (!toggleBtn || !channelSidebar) return;
+    
+    const collapsibleEnabled = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
+    
+    if (collapsibleEnabled) {
+        toggleBtn.classList.remove('hidden');
+        
+        // Load saved collapsed state
+        const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
+        if (isCollapsed) {
+            channelSidebar.classList.add('collapsed');
+            toggleBtn.classList.add('collapsed');
+        }
+        
+        // Toggle handler
+        toggleBtn.onclick = () => {
+            const collapsed = channelSidebar.classList.toggle('collapsed');
+            toggleBtn.classList.toggle('collapsed', collapsed);
+            localStorage.setItem('plexichat-sidebar-collapsed', collapsed.toString());
+            syncSettingToCloud('sidebar_collapsed', collapsed.toString());
+        };
+    } else {
+        toggleBtn.classList.add('hidden');
+        channelSidebar.classList.remove('collapsed');
+    }
 }
 
 async function loadCloudSettings() {
@@ -340,6 +385,19 @@ async function loadCloudSettings() {
                 document.body.classList.toggle('compact-mode', isCompact);
                 localStorage.setItem('plexichat-compact', isCompact);
             }
+        }
+        
+        // Apply cloud timestamp visibility
+        if (settings.always_show_timestamps !== undefined) {
+            const showTimestamps = settings.always_show_timestamps === 'true';
+            document.body.classList.toggle('hide-timestamps', !showTimestamps);
+            localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+        }
+        
+        // Apply cloud collapsible sidebar setting
+        if (settings.collapsible_sidebar !== undefined) {
+            localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
+            setupSidebarToggle();
         }
         
         // Store any other settings for later use

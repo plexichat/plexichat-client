@@ -256,6 +256,25 @@
                     <span class="toggle-slider"></span>
                     Compact Mode
                 </label>
+                <p class="setting-description">Reduce spacing between messages for a denser view.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Timestamps</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="always-show-timestamps" checked>
+                    <span class="toggle-slider"></span>
+                    Always show timestamps
+                </label>
+                <p class="setting-description">When disabled, timestamps only appear on hover.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Sidebar</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="collapsible-sidebar">
+                    <span class="toggle-slider"></span>
+                    Show sidebar toggle button
+                </label>
+                <p class="setting-description">Adds a button to collapse/expand the channel sidebar.</p>
             </div>
         </section>
         
@@ -305,6 +324,7 @@
                     <span class="toggle-slider"></span>
                     Allow direct messages from server members
                 </label>
+                <p class="setting-description">When disabled, only friends can send you DMs.</p>
             </div>
             <div class="settings-card">
                 <h3>Friend Requests</h3>
@@ -313,6 +333,7 @@
                     <span class="toggle-slider"></span>
                     Allow friend requests from everyone
                 </label>
+                <p class="setting-description">When disabled, no one can send you friend requests.</p>
             </div>
             <div class="settings-card">
                 <h3>Activity Status</h3>
@@ -321,6 +342,46 @@
                     <span class="toggle-slider"></span>
                     Show current activity as status
                 </label>
+                <p class="setting-description">Let others see what you're doing.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Read Receipts</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="read-receipts" checked>
+                    <span class="toggle-slider"></span>
+                    Send read receipts
+                </label>
+                <p class="setting-description">Let others know when you've read their messages.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Typing Indicators</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="typing-indicators" checked>
+                    <span class="toggle-slider"></span>
+                    Show when I'm typing
+                </label>
+                <p class="setting-description">Let others see when you're composing a message.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Online Status</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="show-online-status" checked>
+                    <span class="toggle-slider"></span>
+                    Show my online status
+                </label>
+                <p class="setting-description">When disabled, you'll appear offline to others.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Profile Visibility</h3>
+                <div class="form-group">
+                    <select id="profile-visibility" title="Select who can view your profile">
+                        <option value="everyone">Everyone</option>
+                        <option value="friends">Friends only</option>
+                        <option value="servers">Server members only</option>
+                        <option value="none">No one</option>
+                    </select>
+                </div>
+                <p class="setting-description">Control who can see your full profile information.</p>
             </div>
             <div class="settings-card">
                 <h3>Send Anonymized Telemetry</h3>

@@ -43,6 +43,11 @@
         </div>
     </aside>
 
+    <!-- Sidebar Toggle Button -->
+    <button class="sidebar-toggle-btn hidden" id="sidebar-toggle-btn" title="Toggle sidebar">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
+    </button>
+
     <!-- Main Content -->
     <main class="main-content">
         <div class="content-header" id="content-header">
@@ -139,6 +144,53 @@
             <button class="close-btn" data-close>&times;</button>
         </div>
         <form id="create-server-form">
+            <div class="form-group">
+                <label>Start from a template (optional)</label>
+                <div class="server-templates" id="server-templates">
+                    <label class="template-option">
+                        <input type="radio" name="server-template" value="blank" checked>
+                        <div class="template-card">
+                            <span class="template-icon">📝</span>
+                            <span class="template-name">Blank</span>
+                        </div>
+                    </label>
+                    <label class="template-option">
+                        <input type="radio" name="server-template" value="gaming">
+                        <div class="template-card">
+                            <span class="template-icon">🎮</span>
+                            <span class="template-name">Gaming</span>
+                        </div>
+                    </label>
+                    <label class="template-option">
+                        <input type="radio" name="server-template" value="study">
+                        <div class="template-card">
+                            <span class="template-icon">📚</span>
+                            <span class="template-name">Study Group</span>
+                        </div>
+                    </label>
+                    <label class="template-option">
+                        <input type="radio" name="server-template" value="team">
+                        <div class="template-card">
+                            <span class="template-icon">💼</span>
+                            <span class="template-name">Team</span>
+                        </div>
+                    </label>
+                    <label class="template-option">
+                        <input type="radio" name="server-template" value="community">
+                        <div class="template-card">
+                            <span class="template-icon">🌐</span>
+                            <span class="template-name">Community</span>
+                        </div>
+                    </label>
+                    <label class="template-option">
+                        <input type="radio" name="server-template" value="friends">
+                        <div class="template-card">
+                            <span class="template-icon">👥</span>
+                            <span class="template-name">Friends</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
             <div class="form-group">
                 <label for="server-name">Server Name</label>
                 <input type="text" id="server-name" required minlength="2" maxlength="100" placeholder="My Awesome Server">

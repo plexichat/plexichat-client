@@ -346,6 +346,8 @@ function setupEventListeners() {
         e.preventDefault();
         const name = document.getElementById('server-name').value.trim();
         const description = document.getElementById('server-description').value.trim();
+        const templateInput = document.querySelector('input[name="server-template"]:checked');
+        const template = templateInput ? templateInput.value : 'blank';
         const error = document.getElementById('create-server-error');
         const submitBtn = e.target.querySelector('button[type="submit"]');
         
@@ -361,9 +363,11 @@ function setupEventListeners() {
         }
         
         try {
-            const result = await createServer(name, description || null);
+            const result = await createServer(name, description || null, template);
             if (result) {
                 closeModal('create-server-modal');
+                // Reset form including template selection
+                e.target.reset();
             }
         } finally {
             // Re-enable button

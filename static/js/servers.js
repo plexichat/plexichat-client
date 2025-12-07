@@ -282,11 +282,73 @@ function showServerContextMenu(e, server) {
     ContextMenu.show(e.clientX, e.clientY, items);
 }
 
-async function createServer(name, description) {
+// Server template definitions
+const SERVER_TEMPLATES = {
+    blank: {
+        channels: []
+    },
+    gaming: {
+        channels: [
+            { name: 'general', type: 'text', topic: 'General chat' },
+            { name: 'looking-for-group', type: 'text', topic: 'Find teammates' },
+            { name: 'clips', type: 'text', topic: 'Share your best moments' },
+            { name: 'voice-chat', type: 'voice' },
+            { name: 'game-night', type: 'voice' }
+        ]
+    },
+    study: {
+        channels: [
+            { name: 'general', type: 'text', topic: 'General discussion' },
+            { name: 'resources', type: 'text', topic: 'Share study materials' },
+            { name: 'questions', type: 'text', topic: 'Ask for help' },
+            { name: 'study-room', type: 'voice' },
+            { name: 'quiet-focus', type: 'voice' }
+        ]
+    },
+    team: {
+        channels: [
+            { name: 'announcements', type: 'text', topic: 'Important updates' },
+            { name: 'general', type: 'text', topic: 'Team chat' },
+            { name: 'projects', type: 'text', topic: 'Project discussions' },
+            { name: 'random', type: 'text', topic: 'Off-topic chat' },
+            { name: 'meeting-room', type: 'voice' },
+            { name: 'standup', type: 'voice' }
+        ]
+    },
+    community: {
+        channels: [
+            { name: 'welcome', type: 'text', topic: 'Say hello!' },
+            { name: 'rules', type: 'text', topic: 'Community guidelines' },
+            { name: 'general', type: 'text', topic: 'Main chat' },
+            { name: 'introductions', type: 'text', topic: 'Introduce yourself' },
+            { name: 'off-topic', type: 'text', topic: 'Random discussions' },
+            { name: 'lounge', type: 'voice' }
+        ]
+    },
+    friends: {
+        channels: [
+            { name: 'general', type: 'text', topic: 'Hang out' },
+            { name: 'memes', type: 'text', topic: 'Share funny stuff' },
+            { name: 'plans', type: 'text', topic: 'Make plans' },
+            { name: 'hangout', type: 'voice' }
+        ]
+    }
+};
+
+async function createServer(name, description, template = 'blank') {
     const result = await PlexiAPI.createServer(name, description);
     if (result.error) {
         showToast('Failed to create server: ' + result.error.message, 'error');
         return null;
+    }
+    
+    // Apply template channels if not blank
+    const templateDef = SERVER_TEMPLATES[template];
+    if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
+        showToast('Creating channels from template...', 'info');
+        for (const ch of templateDef.channels) {
+            await PlexiAPI.createChannel(result.id, ch.name, ch.type, ch.topic || null);
+        }
     }
     
     showToast('Server created!', 'success');
