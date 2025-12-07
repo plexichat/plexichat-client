@@ -2,14 +2,29 @@
  * PlexiChat Message Handling
  */
 
+// Track when messages were last fetched from server per channel
+const messagesFetchedAt = {};
+const MESSAGES_CACHE_TTL_MS = 30000; // 30 seconds - skip API if cache is fresh
+
 async function loadMessages(channelId) {
     const list = document.getElementById('messages-list');
     if (!list) return;
     
     const cached = await getCachedMessages(channelId);
+    const now = Date.now();
+    const lastFetch = messagesFetchedAt[channelId] || 0;
+    const cacheIsFresh = (now - lastFetch) < MESSAGES_CACHE_TTL_MS;
+    
     if (cached.length > 0) {
         AppState.messages[channelId] = cached;
         renderMessages(channelId);
+        
+        // If cache is fresh, skip the API call entirely
+        if (cacheIsFresh) {
+            scrollToBottom(true);
+            setupScrollListener(list);
+            return;
+        }
     }
     
     const result = await PlexiAPI.getMessages(channelId, 50);
@@ -24,6 +39,7 @@ async function loadMessages(channelId) {
     messages.sort((a, b) => a.created_at - b.created_at);
     
     AppState.messages[channelId] = messages;
+    messagesFetchedAt[channelId] = Date.now(); // Track fetch time
     await cacheMessages(channelId, messages);
     renderMessages(channelId);
     
@@ -945,19 +961,30 @@ function updateTypingIndicator() {
 }
 
 let typingTimeout = null;
+let lastTypingSent = 0;
+const TYPING_THROTTLE_MS = 8000; // Only send typing every 8 seconds
+
 function sendTypingIndicator() {
     if (!AppState.currentChannel) return;
     // Don't send typing for personal notes (local only)
     if (AppState.currentChannel.channel_type === 'notes') return;
     // Don't send typing for voice channels
     if (AppState.currentChannel.channel_type === 'voice') return;
-    if (typingTimeout) return;
     
+    const now = Date.now();
+    // Throttle: only send if enough time has passed since last send
+    if (now - lastTypingSent < TYPING_THROTTLE_MS) return;
+    
+    lastTypingSent = now;
     PlexiAPI.triggerTyping(AppState.currentChannel.id);
     
+    // Clear any existing timeout
+    if (typingTimeout) clearTimeout(typingTimeout);
+    
+    // Reset the throttle after the interval
     typingTimeout = setTimeout(() => {
         typingTimeout = null;
-    }, 5000);
+    }, TYPING_THROTTLE_MS);
 }
 
 
