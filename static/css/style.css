@@ -6156,3 +6156,26 @@ body.compact-mode .messages-list {
         padding: 10px 20px;
     }
 }
+
+
+/* ==================== User Panel Presence Dot ==================== */
+.user-avatar-wrapper {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.user-avatar-wrapper .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 3px solid var(--bg-primary);
+}
+
+#user-presence-dot.online { background: #3ba55d; }
+#user-presence-dot.idle { background: #faa61a; }
+#user-presence-dot.dnd { background: #ed4245; }
+#user-presence-dot.offline { background: #747f8d; }
+#user-presence-dot.invisible { background: #747f8d; }

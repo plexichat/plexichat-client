@@ -291,6 +291,7 @@ async function updateUserPanel() {
     const avatar = document.getElementById('user-avatar');
     const username = document.getElementById('username-display');
     const status = document.getElementById('status-display');
+    const presenceDot = document.getElementById('user-presence-dot');
     
     if (avatar) renderAvatar(avatar, AppState.currentUser);
     if (username) username.textContent = AppState.currentUser.username;
@@ -299,16 +300,19 @@ async function updateUserPanel() {
     if (status) {
         try {
             const presence = await PlexiAPI.getPresence(AppState.currentUser.id);
-            if (presence && !presence.error) {
+            if (presence && !presence.error && presence.status) {
                 const statusText = formatUserStatus(presence.status);
                 status.textContent = presence.custom_status || statusText;
+                if (presenceDot) presenceDot.className = `presence-dot ${presence.status}`;
             } else {
                 // Set status to online if not set
                 await PlexiAPI.updatePresence('online');
                 status.textContent = 'Online';
+                if (presenceDot) presenceDot.className = 'presence-dot online';
             }
         } catch (e) {
             status.textContent = 'Online';
+            if (presenceDot) presenceDot.className = 'presence-dot online';
         }
     }
 }

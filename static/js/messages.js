@@ -879,8 +879,8 @@ function handleReactionRemove(data) {
 }
 
 function handleTypingStart(data) {
-    // Ignore if not in the current channel
-    if (data.channel_id !== AppState.currentChannel?.id) return;
+    // Ignore if not in the current channel (compare as strings to handle type mismatch)
+    if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
     // IMPORTANT: Never show typing indicator for yourself
     if (String(data.user_id) === String(AppState.currentUser?.id)) return;
     

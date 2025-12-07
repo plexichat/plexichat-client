@@ -134,8 +134,12 @@ const WebSocketManager = {
                 this.updatePresence('online');
                 // Update the user panel status display immediately
                 const statusDisplay = document.getElementById('status-display');
+                const presenceDot = document.getElementById('user-presence-dot');
                 if (statusDisplay) {
                     statusDisplay.textContent = 'Online';
+                }
+                if (presenceDot) {
+                    presenceDot.className = 'presence-dot online';
                 }
                 // Also update presence via API to ensure server knows we're online
                 if (typeof PlexiAPI !== 'undefined') {
@@ -205,15 +209,19 @@ const WebSocketManager = {
                 
             case 'PRESENCE_UPDATE':
                 handlePresenceUpdate(data);
-                // Update own status display if it's our presence
-                if (data.user_id === AppState.currentUser?.id) {
+                // Update own status display if it's our presence (compare as strings)
+                if (String(data.user_id) === String(AppState.currentUser?.id)) {
                     const statusDisplay = document.getElementById('status-display');
+                    const presenceDot = document.getElementById('user-presence-dot');
                     if (statusDisplay) {
                         const statusText = data.status === 'online' ? 'Online' : 
                                           data.status === 'idle' ? 'Away' :
                                           data.status === 'dnd' ? 'Busy' :
                                           data.status === 'invisible' ? 'Invisible' : 'Offline';
                         statusDisplay.textContent = data.custom_status || statusText;
+                    }
+                    if (presenceDot) {
+                        presenceDot.className = `presence-dot ${data.status}`;
                     }
                 }
                 break;
