@@ -813,8 +813,8 @@ function showAvatarPreviewModal(file) {
                 </div>
                 <div class="avatar-editor">
                     <div class="avatar-preview-area">
-                        <div class="avatar-crop-container">
-                            <img id="avatar-preview-img" src="" alt="Preview">
+                        <div class="avatar-crop-container" id="avatar-crop-container">
+                            <img id="avatar-preview-img" src="" alt="Preview" draggable="false">
                             <div class="avatar-crop-circle"></div>
                         </div>
                     </div>
@@ -823,6 +823,15 @@ function showAvatarPreviewModal(file) {
                             <label>Zoom</label>
                             <input type="range" id="avatar-zoom" min="1" max="3" step="0.1" value="1">
                         </div>
+                        <div class="avatar-position-controls">
+                            <button type="button" class="avatar-position-btn" data-dir="up" title="Move up">↑</button>
+                            <button type="button" class="avatar-position-btn" data-dir="left" title="Move left">←</button>
+                            <button type="button" class="avatar-position-btn" data-dir="right" title="Move right">→</button>
+                            <button type="button" class="avatar-position-btn" data-dir="down" title="Move down">↓</button>
+                        </div>
+                        <p style="font-size: 11px; color: var(--text-muted); text-align: center; margin-top: 8px;">
+                            Drag the image or use arrows to position
+                        </p>
                     </div>
                     <div class="avatar-result-preview">
                         <span>Preview:</span>
@@ -845,30 +854,106 @@ function showAvatarPreviewModal(file) {
     }
     
     const img = modal.querySelector('#avatar-preview-img');
+    const container = modal.querySelector('#avatar-crop-container');
     const zoomSlider = modal.querySelector('#avatar-zoom');
     const resultPreview = modal.querySelector('#avatar-result-preview');
     const uploadBtn = modal.querySelector('#upload-avatar-btn');
     const error = modal.querySelector('#avatar-error');
+    
+    // Position state
+    let posX = 50, posY = 50; // percentage
+    let scale = 1;
+    let isDragging = false;
+    let startX, startY;
+    
+    function updatePreview() {
+        img.style.transform = `scale(${scale})`;
+        img.style.transformOrigin = `${posX}% ${posY}%`;
+        resultPreview.style.backgroundSize = `${scale * 100}%`;
+        resultPreview.style.backgroundPosition = `${posX}% ${posY}%`;
+    }
     
     // Load image
     const reader = new FileReader();
     reader.onload = (e) => {
         img.src = e.target.result;
         resultPreview.style.backgroundImage = `url(${e.target.result})`;
-        resultPreview.style.backgroundSize = 'cover';
-        resultPreview.style.backgroundPosition = 'center';
+        posX = 50;
+        posY = 50;
+        scale = 1;
+        updatePreview();
     };
     reader.readAsDataURL(file);
     
     // Reset zoom
     zoomSlider.value = 1;
-    img.style.transform = 'scale(1)';
     
     // Zoom handler
     zoomSlider.oninput = () => {
-        const scale = zoomSlider.value;
-        img.style.transform = `scale(${scale})`;
-        resultPreview.style.backgroundSize = `${scale * 100}%`;
+        scale = parseFloat(zoomSlider.value);
+        updatePreview();
+    };
+    
+    // Position button handlers
+    modal.querySelectorAll('.avatar-position-btn').forEach(btn => {
+        btn.onclick = () => {
+            const dir = btn.dataset.dir;
+            const step = 5;
+            switch (dir) {
+                case 'up': posY = Math.max(0, posY - step); break;
+                case 'down': posY = Math.min(100, posY + step); break;
+                case 'left': posX = Math.max(0, posX - step); break;
+                case 'right': posX = Math.min(100, posX + step); break;
+            }
+            updatePreview();
+        };
+    });
+    
+    // Drag handlers
+    container.onmousedown = (e) => {
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        container.style.cursor = 'grabbing';
+    };
+    
+    document.onmousemove = (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        posX = Math.max(0, Math.min(100, posX - dx * 0.5));
+        posY = Math.max(0, Math.min(100, posY - dy * 0.5));
+        startX = e.clientX;
+        startY = e.clientY;
+        updatePreview();
+    };
+    
+    document.onmouseup = () => {
+        isDragging = false;
+        container.style.cursor = 'move';
+    };
+    
+    // Touch handlers for mobile
+    container.ontouchstart = (e) => {
+        isDragging = true;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+    };
+    
+    container.ontouchmove = (e) => {
+        if (!isDragging) return;
+        e.preventDefault();
+        const dx = e.touches[0].clientX - startX;
+        const dy = e.touches[0].clientY - startY;
+        posX = Math.max(0, Math.min(100, posX - dx * 0.5));
+        posY = Math.max(0, Math.min(100, posY - dy * 0.5));
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        updatePreview();
+    };
+    
+    container.ontouchend = () => {
+        isDragging = false;
     };
     
     // Upload handler

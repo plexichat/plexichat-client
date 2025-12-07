@@ -896,3 +896,43 @@ function formatStatusText(status, customStatus = null) {
         default: return 'Offline';
     }
 }
+
+/**
+ * Update friend presence indicator in the UI
+ * Called from websocket when PRESENCE_UPDATE is received
+ */
+function updateFriendPresence(userId, status) {
+    const userIdStr = String(userId);
+    
+    // Update in relationships array
+    const rel = AppState.relationships.find(r => String(r.user_id) === userIdStr);
+    if (rel) {
+        if (!rel.presence) rel.presence = {};
+        rel.presence.status = status;
+    }
+    
+    // Update friend item in the friends list
+    const friendItem = document.querySelector(`.friend-item[data-user-id="${userId}"]`);
+    if (friendItem) {
+        const presenceDot = friendItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${status}`;
+        }
+        const statusEl = friendItem.querySelector('.friend-status');
+        if (statusEl && !statusEl.textContent.includes('request')) {
+            statusEl.textContent = formatStatusText(status);
+        }
+    }
+    
+    // Update member item in server member list
+    const memberItem = document.querySelector(`.member-item[data-user-id="${userId}"]`);
+    if (memberItem) {
+        const statusEl = memberItem.querySelector('.member-status');
+        if (statusEl) {
+            const statusClass = status === 'online' ? 'online' : 
+                                status === 'idle' ? 'away' : 
+                                status === 'dnd' ? 'busy' : 'offline';
+            statusEl.className = `member-status ${statusClass}`;
+        }
+    }
+}

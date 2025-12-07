@@ -333,19 +333,20 @@ function setupSidebarToggle() {
         // Load saved collapsed state
         const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
         if (isCollapsed) {
-            channelSidebar.classList.add('collapsed');
+            channelSidebar.classList.add('compact');
             toggleBtn.classList.add('collapsed');
         }
         
-        // Toggle handler
+        // Toggle handler - use compact mode instead of collapsed
         toggleBtn.onclick = () => {
-            const collapsed = channelSidebar.classList.toggle('collapsed');
-            toggleBtn.classList.toggle('collapsed', collapsed);
-            localStorage.setItem('plexichat-sidebar-collapsed', collapsed.toString());
-            syncSettingToCloud('sidebar_collapsed', collapsed.toString());
+            const isCompact = channelSidebar.classList.toggle('compact');
+            toggleBtn.classList.toggle('collapsed', isCompact);
+            localStorage.setItem('plexichat-sidebar-collapsed', isCompact.toString());
+            syncSettingToCloud('sidebar_collapsed', isCompact.toString());
         };
     } else {
         toggleBtn.classList.add('hidden');
+        channelSidebar.classList.remove('compact');
         channelSidebar.classList.remove('collapsed');
     }
 }

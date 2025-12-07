@@ -1,0 +1,17 @@
+# PlexiChat Client Configuration
+# This file configures the web client defaults
+
+client:
+  version: "a.1.0-1"
+  host: "0.0.0.0"
+  port: 5000
+  debug: false
+
+server:
+  # Default server address pre-filled in login page
+  # For production, set this to your API server address
+  default_address: "https://192.168.3.221:8000"
+
+flask:
+  # IMPORTANT: Change this in production!
+  secret_key: "change-this-secret-key-in-production"

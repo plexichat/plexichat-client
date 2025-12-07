@@ -224,6 +224,8 @@ const WebSocketManager = {
                         presenceDot.className = `presence-dot ${data.status}`;
                     }
                 }
+                // Update friend list presence indicators
+                updateFriendPresence(data.user_id, data.status);
                 break;
                 
             case 'TYPING_START':

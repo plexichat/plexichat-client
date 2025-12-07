@@ -6303,3 +6303,643 @@ body.compact-mode .messages-list {
     color: var(--text-muted);
     margin-top: 8px;
 }
+
+/* ==================== Scroll to Bottom Button ==================== */
+.scroll-to-bottom-btn {
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 20px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px var(--shadow);
+    z-index: 100;
+    transition: var(--transition);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.scroll-to-bottom-btn:hover {
+    background: var(--accent-hover);
+    transform: translateX(-50%) translateY(-2px);
+}
+
+.scroll-to-bottom-btn.hidden {
+    display: none;
+}
+
+.scroll-to-bottom-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.scroll-to-bottom-btn .new-messages-count {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.scroll-to-bottom-btn .new-messages-count:empty {
+    display: none;
+}
+
+/* ==================== Typing Indicator ==================== */
+.typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    margin-bottom: 8px;
+}
+
+.typing-dots {
+    display: flex;
+    gap: 3px;
+}
+
+.typing-dots span {
+    width: 6px;
+    height: 6px;
+    background: var(--text-muted);
+    border-radius: 50%;
+    animation: typing-bounce 1.4s infinite ease-in-out both;
+}
+
+.typing-dots span:nth-child(1) {
+    animation-delay: -0.32s;
+}
+
+.typing-dots span:nth-child(2) {
+    animation-delay: -0.16s;
+}
+
+@keyframes typing-bounce {
+    0%, 80%, 100% {
+        transform: scale(0.6);
+        opacity: 0.5;
+    }
+    40% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+/* ==================== Sidebar Toggle Improvements ==================== */
+.sidebar-toggle-btn {
+    position: absolute;
+    left: 312px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 48px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-left: none;
+    border-radius: 0 8px 8px 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    z-index: 50;
+    transition: left 0.3s ease, background 0.2s ease;
+}
+
+.sidebar-toggle-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.sidebar-toggle-btn svg {
+    width: 16px;
+    height: 16px;
+    transition: transform 0.3s ease;
+}
+
+.sidebar-toggle-btn.collapsed {
+    left: 72px;
+}
+
+.sidebar-toggle-btn.collapsed svg {
+    transform: rotate(180deg);
+}
+
+/* Collapsed sidebar state */
+.channel-sidebar.collapsed {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.channel-sidebar.collapsed .channel-header,
+.channel-sidebar.collapsed .channel-list,
+.channel-sidebar.collapsed .user-panel {
+    opacity: 0;
+    visibility: hidden;
+}
+
+/* Compact sidebar mode - shows icons only */
+.channel-sidebar.compact {
+    width: 60px;
+    min-width: 60px;
+}
+
+.channel-sidebar.compact .channel-header h2,
+.channel-sidebar.compact .channel-item span,
+.channel-sidebar.compact .user-info,
+.channel-sidebar.compact .channel-category span {
+    display: none;
+}
+
+.channel-sidebar.compact .channel-item {
+    justify-content: center;
+    padding: 12px;
+}
+
+.channel-sidebar.compact .user-panel {
+    flex-direction: column;
+    padding: 8px;
+}
+
+.channel-sidebar.compact .user-actions {
+    margin-top: 8px;
+}
+
+/* ==================== Read Receipts ==================== */
+.message-read-receipts {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-top: 4px;
+}
+
+.read-receipt-avatar {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid var(--bg-tertiary);
+    margin-left: -4px;
+}
+
+.read-receipt-avatar:first-child {
+    margin-left: 0;
+}
+
+.read-receipt-count {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-left: 4px;
+}
+
+/* ==================== Profile Display Fixes ==================== */
+.profile-content {
+    position: relative;
+}
+
+.profile-banner {
+    height: 120px;
+    background: linear-gradient(135deg, var(--accent) 0%, var(--bg-tertiary) 100%);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+
+.profile-avatar-section {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    margin-top: -50px;
+}
+
+.profile-avatar {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: var(--accent);
+    background-size: cover;
+    background-position: center;
+    border: 6px solid var(--bg-secondary);
+}
+
+.profile-presence-dot {
+    position: absolute;
+    bottom: 5px;
+    right: calc(50% - 45px);
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 4px solid var(--bg-secondary);
+}
+
+.profile-presence-dot.online { background: var(--success); }
+.profile-presence-dot.idle { background: var(--warning); }
+.profile-presence-dot.dnd { background: var(--error); }
+.profile-presence-dot.offline { background: var(--text-muted); }
+
+.profile-info {
+    text-align: center;
+    padding: 16px;
+}
+
+.profile-username {
+    font-size: 24px;
+    font-weight: 600;
+    margin-bottom: 4px;
+}
+
+.profile-user-id {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: monospace;
+}
+
+.profile-status {
+    margin-top: 8px;
+    padding: 8px 16px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    display: inline-block;
+}
+
+.profile-status.online { color: var(--success); }
+.profile-status.idle { color: var(--warning); }
+.profile-status.dnd { color: var(--error); }
+.profile-status.offline { color: var(--text-muted); }
+
+.profile-details {
+    padding: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.profile-detail-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+}
+
+.profile-detail-item .detail-label {
+    color: var(--text-muted);
+    font-size: 12px;
+    text-transform: uppercase;
+    font-weight: 600;
+}
+
+.profile-detail-item .detail-value {
+    color: var(--text-primary);
+}
+
+.profile-actions {
+    padding: 16px;
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.profile-self-label {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* ==================== Avatar Editor Improvements ==================== */
+.avatar-editor {
+    padding: 16px;
+}
+
+.avatar-preview-area {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 16px;
+}
+
+.avatar-crop-container {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+}
+
+.avatar-crop-container img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    cursor: move;
+    transition: transform 0.1s ease;
+}
+
+.avatar-crop-circle {
+    position: absolute;
+    inset: 0;
+    border: 3px solid var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.avatar-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.avatar-zoom-control {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.avatar-zoom-control label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    min-width: 50px;
+}
+
+.avatar-zoom-control input[type="range"] {
+    flex: 1;
+    height: 4px;
+    background: var(--bg-tertiary);
+    border-radius: 2px;
+    -webkit-appearance: none;
+}
+
+.avatar-zoom-control input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.avatar-position-controls {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+}
+
+.avatar-position-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-tertiary);
+    border: none;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.avatar-position-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.avatar-result-preview {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: center;
+}
+
+.avatar-result-preview span {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.avatar-result-circle {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+    background-size: cover;
+    background-position: center;
+    border: 2px solid var(--border);
+}
+
+/* ==================== Presence Dot in User Panel ==================== */
+.user-avatar-wrapper {
+    position: relative;
+}
+
+.user-avatar-wrapper .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-primary);
+}
+
+.presence-dot.online { background: var(--success); }
+.presence-dot.idle { background: var(--warning); }
+.presence-dot.dnd { background: var(--error); }
+.presence-dot.invisible, .presence-dot.offline { background: var(--text-muted); }
+
+/* Friend avatar presence dot */
+.friend-avatar {
+    position: relative;
+}
+
+.friend-avatar .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+}
+
+/* ==================== Voice Channel Fixes ==================== */
+.voice-panel {
+    background: var(--bg-primary);
+    border-top: 1px solid var(--border);
+    padding: 12px;
+}
+
+.voice-panel.hidden {
+    display: none;
+}
+
+.voice-info {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+}
+
+.voice-channel-name {
+    font-weight: 600;
+    color: var(--success);
+    font-size: 13px;
+}
+
+.voice-status {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.voice-participants {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.voice-participant {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    font-size: 12px;
+}
+
+.voice-participant.speaking {
+    border: 2px solid var(--success);
+}
+
+.voice-participant-avatar {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+}
+
+.voice-participant-muted {
+    font-size: 10px;
+}
+
+.voice-controls {
+    display: flex;
+    gap: 8px;
+}
+
+.voice-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-secondary);
+    border: none;
+    border-radius: 50%;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.voice-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.voice-btn.active {
+    background: var(--error);
+    color: white;
+}
+
+.voice-btn.danger {
+    background: var(--error);
+    color: white;
+}
+
+.voice-btn.danger:hover {
+    background: #dc2626;
+}
+
+.voice-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.voice-video-container {
+    position: absolute;
+    top: 60px;
+    right: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    z-index: 100;
+}
+
+.voice-video-container.hidden {
+    display: none;
+}
+
+.voice-video {
+    width: 200px;
+    height: 150px;
+    border-radius: var(--radius);
+    background: var(--bg-primary);
+    object-fit: cover;
+}
+
+.voice-video.screen-share {
+    width: 400px;
+    height: 300px;
+}
+
+/* Voice channel connected state */
+.channel-item.voice-channel.connected {
+    background: rgba(74, 222, 128, 0.1);
+    border-left: 3px solid var(--success);
+}
+
+.channel-item.voice-channel.connected::after {
+    content: '🔊';
+    margin-left: auto;
+    font-size: 12px;
+}
+
+/* ==================== HTTP Warning Modal ==================== */
+.http-warning-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--warning);
+    margin-bottom: 8px;
+}
+
+.http-warning-danger {
+    color: var(--error);
+    font-weight: 500;
+    margin-bottom: 16px;
+}
+
+.http-warning-list {
+    text-align: left;
+    margin: 16px 0;
+    padding-left: 20px;
+}
+
+.http-warning-list li {
+    margin-bottom: 8px;
+    color: var(--text-secondary);
+}
+
+.http-warning-recommendation {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+/* ==================== Messages Container Position ==================== */
+.messages-container {
+    position: relative;
+}

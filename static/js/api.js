@@ -31,6 +31,22 @@ const PlexiAPI = {
         this.baseUrl = base;
         this.token = token;
         this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
+        
+        // Clear cache when API is re-initialized
+        this._cache.clear();
+    },
+    
+    /**
+     * Update the server address and re-initialize
+     */
+    setServerAddress(serverAddress) {
+        let base = serverAddress.replace(/\/$/, '');
+        if (!base.endsWith('/api/v1')) {
+            base = base + '/api/v1';
+        }
+        this.baseUrl = base;
+        this._cache.clear();
+        this._rateLimits.clear();
     },
     
     /**
@@ -642,5 +658,10 @@ const PlexiAPI = {
 
     async deleteSetting(key) {
         return this.request('DELETE', `/users/@me/settings/${encodeURIComponent(key)}`);
+    },
+
+    // Password requirements (public endpoint)
+    async getPasswordRequirements() {
+        return this.request('GET', '/auth/password-requirements', null, false);
     }
 };
