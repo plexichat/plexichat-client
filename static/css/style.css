@@ -8179,167 +8179,70 @@ body.compact-mode .messages-list {
     color: var(--error);
 }
 
-/* ==================== Mobile Responsive Styles ==================== */
+/* ==================== Additional Mobile Fixes ==================== */
+/* Note: Main mobile styles are defined earlier in this file around line 2601 */
+/* These are supplementary fixes for edge cases */
+
 @media (max-width: 768px) {
-    /* Hide sidebars by default on mobile */
-    .server-sidebar,
-    .channel-sidebar {
-        position: fixed;
-        left: -100%;
-        top: 0;
-        bottom: 60px;
-        z-index: 100;
-        transition: left 0.3s ease;
+    /* Ensure mobile menu buttons are visible */
+    #mobile-menu-btn,
+    #mobile-members-btn,
+    .mobile-menu-btn {
+        display: flex !important;
+        align-items: center;
+        justify-content: center;
     }
     
-    .server-sidebar.visible,
-    .channel-sidebar.visible {
-        left: 0;
-    }
-    
+    /* Fix sidebar z-index stacking */
     .server-sidebar {
-        width: 72px;
+        z-index: 102;
     }
     
     .channel-sidebar {
-        left: -100%;
-        width: calc(100% - 72px);
-        margin-left: 72px;
-    }
-    
-    .channel-sidebar.visible {
-        left: 72px;
-    }
-    
-    /* Members sidebar on mobile */
-    #members-sidebar {
-        position: fixed;
-        right: -100%;
-        top: 0;
-        bottom: 60px;
-        width: 80%;
-        max-width: 300px;
-        z-index: 100;
-        transition: right 0.3s ease;
-    }
-    
-    #members-sidebar.visible {
-        right: 0;
-    }
-    
-    /* Mobile overlay */
-    .mobile-overlay {
-        display: none;
-        position: fixed;
-        inset: 0;
-        background: rgba(0, 0, 0, 0.5);
-        z-index: 99;
-    }
-    
-    .mobile-overlay.visible {
-        display: block;
-    }
-    
-    /* Content area takes full width on mobile */
-    .content-area {
-        margin-left: 0;
-        width: 100%;
-        padding-bottom: 60px;
-    }
-    
-    /* Mobile header */
-    .content-header {
-        padding: 12px;
-    }
-    
-    /* Mobile bottom navigation */
-    .mobile-nav {
-        display: flex;
-        position: fixed;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        height: 60px;
-        background: var(--bg-secondary);
-        border-top: 1px solid var(--border);
         z-index: 101;
     }
     
-    .mobile-nav-items {
-        display: flex;
-        width: 100%;
-        justify-content: space-around;
-        align-items: center;
+    .mobile-overlay {
+        z-index: 100;
     }
     
-    .mobile-nav-item {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        padding: 8px 16px;
-        background: none;
-        border: none;
-        color: var(--text-secondary);
-        cursor: pointer;
-        transition: var(--transition);
+    /* Ensure main content doesn't overlap mobile nav */
+    .main-content {
+        padding-bottom: 60px;
+        min-height: calc(100vh - 60px);
+        min-height: calc(100dvh - 60px);
     }
     
-    .mobile-nav-item.active {
-        color: var(--accent);
-    }
-    
-    .mobile-nav-item svg {
-        width: 24px;
-        height: 24px;
-        margin-bottom: 2px;
-    }
-    
-    .mobile-nav-item span {
-        font-size: 10px;
-    }
-    
-    /* Mobile menu button */
-    #mobile-menu-btn,
-    #mobile-members-btn {
-        display: flex;
-    }
-    
-    /* Message input on mobile */
+    /* Fix message input positioning above mobile nav */
     .message-input-container {
-        padding: 8px;
-    }
-    
-    #message-input {
-        font-size: 16px; /* Prevents zoom on iOS */
-    }
-    
-    /* Modals on mobile */
-    .modal-content {
-        width: 95%;
-        max-width: none;
-        max-height: 90vh;
-        margin: 5vh auto;
-    }
-    
-    /* Voice panel on mobile */
-    .voice-panel {
         position: fixed;
         bottom: 60px;
         left: 0;
         right: 0;
-        z-index: 98;
+        z-index: 50;
+        background: var(--bg-tertiary);
+        border-top: 1px solid var(--border);
+    }
+    
+    /* Adjust messages container to account for fixed input */
+    .messages-container {
+        padding-bottom: 80px;
     }
 }
 
-/* Hide mobile nav on desktop */
+/* Hide mobile elements on desktop */
 @media (min-width: 769px) {
     .mobile-nav {
-        display: none;
+        display: none !important;
     }
     
     #mobile-menu-btn,
-    #mobile-members-btn {
-        display: none;
+    #mobile-members-btn,
+    .mobile-menu-btn {
+        display: none !important;
+    }
+    
+    .mobile-overlay {
+        display: none !important;
     }
 }
