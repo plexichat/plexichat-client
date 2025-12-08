@@ -6,6 +6,7 @@ __pycache__/
 .Python
 build/
 develop-eggs/
+config/
 dist/
 downloads/
 eggs/
@@ -61,3 +62,4 @@ node_modules/
 
 # Build artifacts
 *.pyc
+*.yaml
