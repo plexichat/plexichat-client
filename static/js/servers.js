@@ -3,21 +3,30 @@
  */
 
 async function loadServers() {
+    // Load from cache first for instant UI
     const cached = await getCachedServers();
-    if (cached.length > 0) {
+    if (cached.length > 0 && AppState.servers.length === 0) {
         AppState.servers = cached;
         renderServerList();
     }
     
+    // Fetch from API
     const result = await PlexiAPI.getServers();
     if (result.error) {
-        if (cached.length === 0) showToast('Failed to load servers', 'error');
+        // Only show error if we have no cached data
+        if (AppState.servers.length === 0) {
+            showToast('Failed to load servers', 'error');
+        }
         return;
     }
     
-    AppState.servers = Array.isArray(result) ? result : [];
-    await cacheServers(AppState.servers);
-    renderServerList();
+    // Only update if we got valid data
+    const servers = Array.isArray(result) ? result : [];
+    if (servers.length > 0 || AppState.servers.length === 0) {
+        AppState.servers = servers;
+        await cacheServers(AppState.servers);
+        renderServerList();
+    }
 }
 
 function renderServerList() {

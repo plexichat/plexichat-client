@@ -178,13 +178,26 @@ function loadSavedTheme() {
 }
 
 async function loadUser() {
-    const result = await PlexiAPI.getMe();
-    if (result.error) {
-        window.location.href = '/login';
-        return;
+    try {
+        const result = await PlexiAPI.getMe();
+        if (result.error) {
+            // Only redirect on auth errors (401, 403)
+            if (result.error.code === 401 || result.error.code === 403) {
+                console.warn('Auth failed, redirecting to login');
+                window.location.href = '/login';
+                return;
+            }
+            // For other errors, show toast but don't redirect
+            console.error('Failed to load user:', result.error);
+            showToast('Failed to load user data: ' + (result.error.message || 'Unknown error'), 'error');
+            return;
+        }
+        currentUser = result;
+        updateAccountDisplay();
+    } catch (err) {
+        console.error('Exception loading user:', err);
+        showToast('Network error loading user data', 'error');
     }
-    currentUser = result;
-    updateAccountDisplay();
 }
 
 function updateAccountDisplay() {
