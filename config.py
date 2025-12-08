@@ -35,7 +35,7 @@ try:
     # Default configuration
     default_config = {
         "client": {
-            "version": "a.1.0-1",
+            "version": "a.1.0-2",
             "host": "127.0.0.1",
             "port": 5000,
             "debug": True
@@ -54,7 +54,7 @@ except ImportError:
     pass
 
 # Client Configuration
-CLIENT_VERSION = "a.1.0-1"
+CLIENT_VERSION = "a.1.0-2"
 
 # Flask Configuration - use config system if available, fallback to env vars
 if _config_loaded:
