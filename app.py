@@ -8,13 +8,26 @@ app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 
 # Session configuration for proper cookie handling
-app.config['SESSION_COOKIE_SECURE'] = False  # Set to True in production with HTTPS
+# Detect if we're behind a proxy (Tailscale funnel, nginx, etc.)
+# SESSION_COOKIE_SECURE should be True when accessed via HTTPS
+app.config['SESSION_COOKIE_SECURE'] = False  # Will be set dynamically based on request
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['PERMANENT_SESSION_LIFETIME'] = 86400 * 7  # 7 days
 
+# Trust proxy headers for proper HTTPS detection
+app.config['PREFERRED_URL_SCHEME'] = 'https'
+
 # Internal API server address for proxying
 INTERNAL_API_SERVER = "http://127.0.0.1:8000"
+
+
+@app.before_request
+def before_request():
+    """Set secure cookie flag based on request scheme."""
+    # Check if request is HTTPS (directly or via proxy)
+    is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+    app.config['SESSION_COOKIE_SECURE'] = is_secure
 
 
 def login_required(f):
@@ -96,15 +109,27 @@ def invite_page(invite_code):
 @login_required
 def app_page(server_id=None, channel_id=None):
     """Main application page with optional deep linking."""
+    # Detect if we're behind HTTPS proxy
+    is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+    scheme = "https" if is_secure else "http"
+    ws_scheme = "wss" if is_secure else "ws"
+    host = request.host
+    
     # Use the proxy URL (same origin) for API calls
     # This allows the client to work through the Tailscale funnel
-    scheme = "https" if request.is_secure else "http"
-    host = request.host
     api_url = f"{scheme}://{host}/api/v1"
     
-    # WebSocket needs to connect to the internal server directly
-    # since Flask can't proxy WebSocket connections
-    ws_url = INTERNAL_API_SERVER.replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
+    # For WebSocket, we need to connect to the API server
+    # If behind funnel, use the API funnel URL; otherwise use internal server
+    # The API server is on port 8000, client on 5000/8443
+    if 'tail' in host or is_secure:
+        # Behind Tailscale funnel - use the API funnel URL
+        # API is at plexichat-app.tail79f345.ts.net (port 443 default)
+        api_host = host.replace(':8443', '')  # Remove client port if present
+        ws_url = f"{ws_scheme}://{api_host}/gateway"
+    else:
+        # Local development - connect directly to API server
+        ws_url = INTERNAL_API_SERVER.replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
     
     # Pass route info to template for client-side navigation
     initial_route = {
