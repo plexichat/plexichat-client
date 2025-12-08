@@ -9,15 +9,25 @@ const PlexiAPI = {
     isCompatible: true,
     updateRequired: false,
     
-    // In-memory cache with TTL (configurable)
+    // In-memory cache with TTL (configurable) - optimized for low latency
     _cache: new Map(),
     _cacheTTL: {
-        '/users/@me': 120000,        // 2 minutes
-        '/servers': 60000,           // 1 minute
-        '/relationships/@me': 300000, // 5 minutes (friends rarely change)
-        '/users/': 180000,           // 3 minutes for user lookups
-        'default': 30000             // 30 seconds default
+        '/users/@me': 300000,           // 5 minutes - user data rarely changes
+        '/users/@me/features': 600000,  // 10 minutes - tier/badges very stable
+        '/users/@me/settings': 300000,  // 5 minutes - settings rarely change
+        '/servers': 120000,             // 2 minutes - server list
+        '/servers/': 180000,            // 3 minutes - individual server data
+        '/relationships/@me': 300000,   // 5 minutes - friends rarely change
+        '/users/': 300000,              // 5 minutes - user profiles
+        '/channels/': 120000,           // 2 minutes - channel data
+        '/health': 30000,               // 30 seconds - health checks
+        '/version': 600000,             // 10 minutes - version rarely changes
+        '/status': 10000,               // 10 seconds - status can change
+        'default': 60000                // 1 minute default
     },
+    
+    // ETag cache for conditional requests
+    _etagCache: new Map(),
     
     // Pending requests for deduplication
     _pendingRequests: new Map(),
@@ -139,6 +149,62 @@ const PlexiAPI = {
             }
         } else {
             this._cache.clear();
+        }
+    },
+    
+    /**
+     * Preload commonly needed data for faster subsequent access
+     */
+    async preloadCommonData() {
+        // Fire off requests in parallel - don't await individually
+        const promises = [
+            this.getMe(),
+            this.getServers(),
+            this.getRelationships(),
+            this.getMyFeatures()
+        ];
+        await Promise.allSettled(promises);
+    },
+    
+    /**
+     * Warm the cache with specific data
+     */
+    warmCache(endpoint, data, ttl = null) {
+        const cacheKey = `GET:${endpoint}`;
+        const cacheTTL = ttl || this._getCacheTTL(endpoint);
+        this._setCache(cacheKey, data, cacheTTL);
+    },
+    
+    /**
+     * Get cache statistics for debugging
+     */
+    getCacheStats() {
+        let totalSize = 0;
+        let expiredCount = 0;
+        const now = Date.now();
+        
+        for (const [key, value] of this._cache.entries()) {
+            totalSize++;
+            if (value.expires < now) expiredCount++;
+        }
+        
+        return {
+            totalEntries: totalSize,
+            expiredEntries: expiredCount,
+            activeEntries: totalSize - expiredCount,
+            pendingRequests: this._pendingRequests.size
+        };
+    },
+    
+    /**
+     * Clean up expired cache entries
+     */
+    cleanupCache() {
+        const now = Date.now();
+        for (const [key, value] of this._cache.entries()) {
+            if (value.expires < now) {
+                this._cache.delete(key);
+            }
         }
     },
 
