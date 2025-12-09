@@ -457,6 +457,11 @@ function renderMessageContent(content) {
         </div>`;
     });
     
+    // Render @mentions
+    if (typeof renderMentions === 'function') {
+        html = renderMentions(html);
+    }
+    
     return html;
 }
 

@@ -28,6 +28,7 @@
 @import url('./components/context-menu.css');
 @import url('./components/emoji-picker.css');
 @import url('./components/toast.css');
+@import url('./components/mentions.css');
 
 /* ==================== Layout ==================== */
 @import url('./layout/grid.css');

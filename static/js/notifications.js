@@ -22,6 +22,9 @@ const NotificationManager = {
         this.soundEnabled = localStorage.getItem('plexichat-sound-enabled') !== 'false';
         this.browserEnabled = localStorage.getItem('plexichat-browser-notif') !== 'false';
         
+        // Load muted channels
+        this.loadMutedChannels();
+        
         // Request browser notification permission
         if (this.browserEnabled && 'Notification' in window) {
             this.permission = Notification.permission;
@@ -197,13 +200,62 @@ const NotificationManager = {
         }
     },
     
+    // Muted channels/conversations (stored in localStorage)
+    mutedChannels: new Set(),
+    
+    loadMutedChannels() {
+        try {
+            const stored = localStorage.getItem('plexichat-muted-channels');
+            if (stored) {
+                this.mutedChannels = new Set(JSON.parse(stored));
+            }
+        } catch (e) {
+            console.warn('Failed to load muted channels:', e);
+        }
+    },
+    
+    saveMutedChannels() {
+        try {
+            localStorage.setItem('plexichat-muted-channels', JSON.stringify([...this.mutedChannels]));
+        } catch (e) {
+            console.warn('Failed to save muted channels:', e);
+        }
+    },
+    
+    muteChannel(channelId) {
+        this.mutedChannels.add(String(channelId));
+        this.saveMutedChannels();
+    },
+    
+    unmuteChannel(channelId) {
+        this.mutedChannels.delete(String(channelId));
+        this.saveMutedChannels();
+    },
+    
+    isChannelMuted(channelId) {
+        return this.mutedChannels.has(String(channelId));
+    },
+    
+    toggleChannelMute(channelId) {
+        if (this.isChannelMuted(channelId)) {
+            this.unmuteChannel(channelId);
+            return false;
+        } else {
+            this.muteChannel(channelId);
+            return true;
+        }
+    },
+    
     // Handle new message notification
     onNewMessage(message) {
         // Don't notify for own messages
         if (message.author_id === AppState.currentUser?.id) return;
         
-        // Don't notify if viewing the same channel
+        // Don't notify if viewing the same channel and window is focused
         if (AppState.currentChannel?.id === message.channel_id && document.hasFocus()) return;
+        
+        // Don't notify if channel is muted
+        if (this.isChannelMuted(message.channel_id)) return;
         
         const authorName = message.author_username || 'Someone';
         const preview = (message.content || '').substring(0, 50);

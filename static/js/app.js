@@ -542,11 +542,38 @@ function setupEventListeners() {
         messageInput.value = '';
     });
     
-    messageInput?.addEventListener('input', () => {
+    messageInput?.addEventListener('input', (e) => {
         sendTypingIndicator();
+        // Check for @ mentions
+        handleMentionInput(e.target);
     });
     
     messageInput?.addEventListener('keydown', (e) => {
+        // Handle mention autocomplete navigation
+        if (MentionAutocomplete.isVisible) {
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                MentionAutocomplete.selectNext();
+                return;
+            }
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                MentionAutocomplete.selectPrev();
+                return;
+            }
+            if (e.key === 'Tab' || e.key === 'Enter') {
+                if (MentionAutocomplete.hasSelection()) {
+                    e.preventDefault();
+                    MentionAutocomplete.confirmSelection(messageInput);
+                    return;
+                }
+            }
+            if (e.key === 'Escape') {
+                MentionAutocomplete.hide();
+                return;
+            }
+        }
+        
         if (e.key === 'Escape') {
             if (AppState.editingMessage) {
                 AppState.editingMessage = null;

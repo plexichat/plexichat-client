@@ -4,6 +4,7 @@
 
 /* ==================== Content Header ==================== */
 .content-header {
+    position: relative;
     padding: var(--space-md) 20px;
     border-bottom: 1px solid var(--border);
     display: flex;
