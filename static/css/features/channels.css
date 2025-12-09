@@ -88,6 +88,42 @@
     margin-bottom: 6px;
 }
 
+/* ==================== Invite QR Code ==================== */
+.invite-qr-container {
+    margin: var(--space-md) 0;
+    text-align: center;
+}
+
+.invite-qr-container label {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-bottom: var(--space-sm);
+}
+
+.qr-code-display {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--space-md);
+    background: white;
+    border-radius: var(--radius);
+    width: fit-content;
+    margin: 0 auto;
+}
+
+.qr-code-image {
+    width: 150px;
+    height: 150px;
+    border-radius: 4px;
+}
+
+.qr-code-hint {
+    margin-top: var(--space-sm);
+    font-size: var(--text-xs);
+    color: #666;
+}
+
 .invite-options {
     display: flex;
     gap: var(--space-md);

@@ -2,6 +2,27 @@
  * PlexiChat Server Management
  */
 
+/**
+ * Generate QR code for invite link using external API
+ * @param {string} inviteCode - The invite code to encode
+ */
+function generateInviteQRCode(inviteCode) {
+    const qrContainer = document.getElementById('invite-qr-code');
+    if (!qrContainer) return;
+    
+    // Build the full invite URL
+    const baseUrl = window.location.origin;
+    const inviteUrl = `${baseUrl}/invite/${inviteCode}`;
+    
+    // Use QR Server API to generate QR code
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(inviteUrl)}`;
+    
+    qrContainer.innerHTML = `
+        <img src="${qrApiUrl}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
+        <p class="qr-code-hint">Scan with your phone to join</p>
+    `;
+}
+
 async function loadServers() {
     // Load from cache first for instant UI
     const cached = await getCachedServers();
@@ -463,6 +484,9 @@ async function createServerInvite(serverId) {
     if (inviteLink) {
         inviteLink.value = result.code;
     }
+    
+    // Generate QR code for the invite
+    generateInviteQRCode(result.code);
     
     // Setup invite modal tabs
     setupInviteModalTabs(serverId);

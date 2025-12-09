@@ -100,3 +100,83 @@
 .personal-notes-btn:hover {
     background: var(--bg-hover);
 }
+
+/* ==================== Self Item (Personal Notes) ==================== */
+.self-item {
+    background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
+    border-left: 3px solid var(--accent);
+}
+
+.self-indicator {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    font-weight: normal;
+}
+
+/* ==================== Friend Modal Tabs ==================== */
+.friend-modal-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: var(--space-md);
+    background: var(--bg-tertiary);
+    padding: 4px;
+    border-radius: var(--radius);
+}
+
+.friend-tab {
+    flex: 1;
+    padding: 10px 16px;
+    background: transparent;
+    border: none;
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    transition: var(--transition);
+}
+
+.friend-tab:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+
+.friend-tab.active {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.friend-tab-content {
+    display: none;
+}
+
+.friend-tab-content.active {
+    display: block;
+}
+
+/* ==================== Friend QR Code ==================== */
+.friend-qr-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: var(--space-lg);
+}
+
+.friend-qr-container .qr-code-display {
+    background: white;
+    padding: var(--space-md);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-md);
+}
+
+.friend-qr-container .qr-code-image {
+    width: 180px;
+    height: 180px;
+}
+
+.qr-username {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-top: var(--space-sm);
+}

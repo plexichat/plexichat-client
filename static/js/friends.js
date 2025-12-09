@@ -2,6 +2,62 @@
  * PlexiChat Friend/Relationship Management
  */
 
+/**
+ * Initialize friend modal tabs
+ */
+function initFriendModalTabs() {
+    const tabs = document.querySelectorAll('.friend-tab');
+    const tabContents = document.querySelectorAll('.friend-tab-content');
+    
+    tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+            tabs.forEach(t => t.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+            
+            tab.classList.add('active');
+            const tabId = tab.dataset.tab;
+            
+            if (tabId === 'search') {
+                document.getElementById('friend-search-tab')?.classList.add('active');
+            } else if (tabId === 'qr') {
+                document.getElementById('friend-qr-tab')?.classList.add('active');
+                generateFriendQRCode();
+            }
+        });
+    });
+}
+
+/**
+ * Generate QR code for adding current user as friend
+ */
+function generateFriendQRCode() {
+    const qrContainer = document.getElementById('friend-qr-code');
+    const usernameEl = document.getElementById('qr-username');
+    
+    if (!qrContainer || !AppState.currentUser) return;
+    
+    // Build a friend add URL with user ID
+    const baseUrl = window.location.origin;
+    const friendUrl = `${baseUrl}/add-friend/${AppState.currentUser.id}`;
+    
+    // Use QR Server API to generate QR code
+    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(friendUrl)}`;
+    
+    qrContainer.innerHTML = `
+        <img src="${qrApiUrl}" alt="Friend QR Code" class="qr-code-image" loading="lazy">
+        <p class="qr-code-hint">Others can scan this to add you</p>
+    `;
+    
+    if (usernameEl) {
+        usernameEl.textContent = `@${AppState.currentUser.username}`;
+    }
+}
+
+// Initialize tabs when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    initFriendModalTabs();
+});
+
 async function loadRelationships() {
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
