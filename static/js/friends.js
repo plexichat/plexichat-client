@@ -997,14 +997,16 @@ function handleRelationshipRemove(data) {
 function handlePresenceUpdate(data) {
     // Handle both string and number user_id comparisons
     const userId = String(data.user_id);
+    const presenceData = {
+        status: data.status,
+        custom_status: data.custom_status,
+        custom_emoji: data.custom_emoji
+    };
     
+    // Update in relationships array
     const rel = AppState.relationships.find(r => String(r.user_id) === userId);
     if (rel) {
-        rel.presence = {
-            status: data.status,
-            custom_status: data.custom_status,
-            custom_emoji: data.custom_emoji
-        };
+        rel.presence = presenceData;
     }
     
     // Update current user status display if it's our own presence
@@ -1018,51 +1020,61 @@ function handlePresenceUpdate(data) {
         if (userPanelDot) {
             userPanelDot.className = `presence-dot ${data.status}`;
         }
-    }
-    
-    // Update friend item in the friends list
-    if (!AppState.currentServer) {
-        const item = document.querySelector(`.friend-item[data-user-id="${data.user_id}"]`);
-        if (item) {
-            // Update status text
-            const statusEl = item.querySelector('.friend-status');
-            if (statusEl) {
-                statusEl.textContent = formatStatusText(data.status, data.custom_status);
-            }
-            // Update presence dot
-            const presenceDot = item.querySelector('.presence-dot');
-            if (presenceDot) {
-                presenceDot.className = `presence-dot ${data.status}`;
-            }
+        // Update user presence dot in header
+        const userPresenceDot = document.getElementById('user-presence-dot');
+        if (userPresenceDot) {
+            userPresenceDot.className = `presence-dot ${data.status}`;
         }
     }
     
-    // Update member list if viewing a server
-    if (AppState.currentServer) {
-        const serverId = AppState.currentServer.id;
-        const members = AppState.members?.[serverId];
+    // Update friend item in the friends list (always update, even when viewing server)
+    const friendItem = document.querySelector(`.friend-item[data-user-id="${data.user_id}"]`);
+    if (friendItem) {
+        const statusEl = friendItem.querySelector('.friend-status');
+        if (statusEl && !statusEl.textContent.includes('request')) {
+            statusEl.textContent = formatStatusText(data.status, data.custom_status);
+        }
+        const presenceDot = friendItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${data.status}`;
+        }
+    }
+    
+    // Update member list in all cached servers
+    for (const serverId in AppState.members) {
+        const members = AppState.members[serverId];
         if (members) {
             const member = members.find(m => String(m.user_id || m.id) === userId);
             if (member) {
-                member.presence = {
-                    status: data.status,
-                    custom_status: data.custom_status
-                };
-                // Re-render the members list to update grouping (online/offline)
-                renderMembersList(serverId);
+                const oldStatus = member.presence?.status;
+                member.presence = presenceData;
+                
+                // Only re-render if status changed between online/offline categories
+                // to avoid unnecessary DOM updates
+                const wasOnline = oldStatus === 'online' || oldStatus === 'idle' || oldStatus === 'dnd';
+                const isOnline = data.status === 'online' || data.status === 'idle' || data.status === 'dnd';
+                
+                if (AppState.currentServer?.id === serverId && wasOnline !== isOnline) {
+                    // Status category changed, need to re-render to move between sections
+                    renderMembersList(serverId);
+                } else if (AppState.currentServer?.id === serverId) {
+                    // Just update the presence dot in place
+                    updateMemberPresenceInPlace(userId, data.status);
+                }
             }
         }
-        
-        // Also update the member item directly for immediate feedback
-        const memberItem = document.querySelector(`.member-item[data-user-id="${data.user_id}"]`);
-        if (memberItem) {
-            const statusEl = memberItem.querySelector('.member-status');
-            if (statusEl) {
-                const statusClass = data.status === 'online' ? 'online' : 
-                                    data.status === 'idle' ? 'away' : 
-                                    data.status === 'dnd' ? 'busy' : 'offline';
-                statusEl.className = `member-status ${statusClass}`;
-            }
+    }
+}
+
+/**
+ * Update member presence dot in place without re-rendering the entire list
+ */
+function updateMemberPresenceInPlace(userId, status) {
+    const memberItem = document.querySelector(`.member-item[data-user-id="${userId}"]`);
+    if (memberItem) {
+        const presenceDot = memberItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${status}`;
         }
     }
 }
@@ -1081,6 +1093,7 @@ function formatStatusText(status, customStatus = null) {
 /**
  * Update friend presence indicator in the UI
  * Called from websocket when PRESENCE_UPDATE is received
+ * Note: This is a lightweight update for just the status dot
  */
 function updateFriendPresence(userId, status) {
     const userIdStr = String(userId);
@@ -1092,28 +1105,21 @@ function updateFriendPresence(userId, status) {
         rel.presence.status = status;
     }
     
-    // Update friend item in the friends list
+    // Update friend item presence dot
     const friendItem = document.querySelector(`.friend-item[data-user-id="${userId}"]`);
     if (friendItem) {
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
             presenceDot.className = `presence-dot ${status}`;
         }
-        const statusEl = friendItem.querySelector('.friend-status');
-        if (statusEl && !statusEl.textContent.includes('request')) {
-            statusEl.textContent = formatStatusText(status);
-        }
     }
     
-    // Update member item in server member list
+    // Update member item presence dot
     const memberItem = document.querySelector(`.member-item[data-user-id="${userId}"]`);
     if (memberItem) {
-        const statusEl = memberItem.querySelector('.member-status');
-        if (statusEl) {
-            const statusClass = status === 'online' ? 'online' : 
-                                status === 'idle' ? 'away' : 
-                                status === 'dnd' ? 'busy' : 'offline';
-            statusEl.className = `member-status ${statusClass}`;
+        const presenceDot = memberItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${status}`;
         }
     }
 }
