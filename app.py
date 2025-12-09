@@ -45,7 +45,7 @@ def login_page():
     """Login page."""
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("login.html", default_server=config.DEFAULT_SERVER_ADDRESS)
+    return render_template("login.html", default_server=config.DEFAULT_SERVER_ADDRESS, client_version=config.CLIENT_VERSION)
 
 
 @app.route("/register")
@@ -53,7 +53,7 @@ def register_page():
     """Registration page."""
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("register.html", default_server=config.DEFAULT_SERVER_ADDRESS)
+    return render_template("register.html", default_server=config.DEFAULT_SERVER_ADDRESS, client_version=config.CLIENT_VERSION)
 
 
 @app.route("/org/<org_name>/login")
@@ -64,7 +64,8 @@ def org_login_page(org_name):
     return render_template("login.html", 
                           default_server=config.DEFAULT_SERVER_ADDRESS,
                           org_name=org_name,
-                          is_org_login=True)
+                          is_org_login=True,
+                          client_version=config.CLIENT_VERSION)
 
 
 @app.route("/org/<org_name>/register")
@@ -75,7 +76,8 @@ def org_register_page(org_name):
     return render_template("register.html", 
                           default_server=config.DEFAULT_SERVER_ADDRESS,
                           org_name=org_name,
-                          is_org_register=True)
+                          is_org_register=True,
+                          client_version=config.CLIENT_VERSION)
 
 
 @app.route("/invite/<invite_code>")
@@ -86,7 +88,8 @@ def invite_page(invite_code):
     return render_template("register.html", 
                           default_server=config.DEFAULT_SERVER_ADDRESS,
                           invite_code=invite_code,
-                          is_invite_register=True)
+                          is_invite_register=True,
+                          client_version=config.CLIENT_VERSION)
 
 
 @app.route("/app")

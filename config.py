@@ -32,10 +32,13 @@ try:
     if not config_path:
         config_path = str(config_paths[0])
     
+    # Version defined once - single source of truth
+    _VERSION = "a.1.0-3"
+    
     # Default configuration
     default_config = {
         "client": {
-            "version": "a.1.0-2",
+            "version": _VERSION,
             "host": "127.0.0.1",
             "port": 5000,
             "debug": True
@@ -51,10 +54,10 @@ try:
     config_util.setup(config_path=config_path, default_config=default_config)
     _config_loaded = True
 except ImportError:
-    pass
+    _VERSION = "a.1.0-3"
 
-# Client Configuration
-CLIENT_VERSION = "a.1.0-2"
+# Client Configuration - single source of truth
+CLIENT_VERSION = _VERSION if '_VERSION' in dir() else "a.1.0-3"
 
 # Flask Configuration - use config system if available, fallback to env vars
 if _config_loaded:
