@@ -323,7 +323,8 @@ function getPersonalNotes() {
 }
 
 /**
- * Save personal notes - saves to both local and cloud
+ * Save personal notes - saves to localStorage only
+ * NOTE: Cloud sync disabled until proper notes channel is implemented on server
  */
 function savePersonalNotes(notes) {
     _personalNotesCache = notes;
@@ -332,65 +333,22 @@ function savePersonalNotes(notes) {
     } catch (e) {
         console.error('Failed to save notes locally:', e);
     }
-    
-    // Sync to cloud (debounced)
-    syncPersonalNotesToCloud(notes);
-}
-
-// Debounce cloud sync
-let _notesSyncTimeout = null;
-function syncPersonalNotesToCloud(notes) {
-    if (_notesSyncTimeout) clearTimeout(_notesSyncTimeout);
-    _notesSyncTimeout = setTimeout(async () => {
-        try {
-            if (typeof PlexiAPI !== 'undefined') {
-                await PlexiAPI.setSetting('personal_notes', JSON.stringify(notes));
-                console.log('Personal notes synced to cloud');
-            }
-        } catch (e) {
-            console.warn('Failed to sync notes to cloud:', e);
-        }
-    }, 2000); // 2 second debounce
+    // Cloud sync disabled - causes 404 errors
+    // TODO: Implement proper notes channel on server side
 }
 
 /**
  * Load personal notes from cloud (called on app init)
+ * NOTE: Cloud sync disabled - server doesn't support individual settings endpoint
+ * Personal notes are stored locally only until proper notes channel is implemented
  */
 async function loadPersonalNotesFromCloud() {
     if (_personalNotesLoaded) return;
     _personalNotesLoaded = true;
     
-    try {
-        if (typeof PlexiAPI === 'undefined') return;
-        
-        const result = await PlexiAPI.getSetting('personal_notes');
-        if (result.error) return;
-        
-        const cloudNotes = result.value ? JSON.parse(result.value) : [];
-        const localNotes = getPersonalNotes();
-        
-        // Merge: cloud notes take precedence, but keep local notes not in cloud
-        if (cloudNotes.length > 0) {
-            const cloudIds = new Set(cloudNotes.map(n => n.id));
-            const mergedNotes = [...cloudNotes];
-            
-            // Add local notes that aren't in cloud (created offline)
-            for (const localNote of localNotes) {
-                if (!cloudIds.has(localNote.id)) {
-                    mergedNotes.push(localNote);
-                }
-            }
-            
-            // Sort by created_at
-            mergedNotes.sort((a, b) => a.created_at - b.created_at);
-            
-            _personalNotesCache = mergedNotes;
-            localStorage.setItem('plexichat_personal_notes', JSON.stringify(mergedNotes));
-            console.log(`Loaded ${cloudNotes.length} notes from cloud, merged with ${localNotes.length} local`);
-        }
-    } catch (e) {
-        console.warn('Failed to load notes from cloud:', e);
-    }
+    // Cloud sync disabled - causes 404 errors
+    // TODO: Implement proper notes channel on server side
+    // For now, notes are stored locally only
 }
 
 function createNoteHTML(note) {
