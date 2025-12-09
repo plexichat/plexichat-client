@@ -8,6 +8,36 @@ const messagesFetchedAt = {};
 let MESSAGES_CACHE_TTL_MS = 120000;
 
 /**
+ * Get presence status for a message author
+ * Checks relationships (friends) and server members for presence data
+ */
+function getAuthorPresence(authorId) {
+    const authorIdStr = String(authorId);
+    
+    // Check if it's the current user
+    if (authorIdStr === String(AppState.currentUser?.id)) {
+        return 'online';
+    }
+    
+    // Check relationships (friends)
+    const rel = AppState.relationships?.find(r => String(r.user_id) === authorIdStr);
+    if (rel?.presence?.status) {
+        return rel.presence.status;
+    }
+    
+    // Check server members
+    if (AppState.currentServer?.id) {
+        const members = AppState.members?.[AppState.currentServer.id] || [];
+        const member = members.find(m => String(m.user_id || m.id) === authorIdStr);
+        if (member?.presence?.status) {
+            return member.presence.status;
+        }
+    }
+    
+    return 'offline';
+}
+
+/**
  * Configure message cache TTL
  * @param {number} ttlMs - TTL in milliseconds
  */
@@ -472,9 +502,15 @@ function createMessageHTML(message) {
         ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
         : `background: ${getAvatarColor(message.author_id)};`;
     
+    // Get author presence status
+    const authorPresence = getAuthorPresence(message.author_id);
+    const presenceClass = authorPresence || 'offline';
+    
     return `
         <div class="message" data-message-id="${message.id}" data-author-id="${message.author_id}">
-            <div class="message-avatar clickable-avatar" style="${avatarStyle}" data-user-id="${message.author_id}" title="View profile"></div>
+            <div class="message-avatar clickable-avatar" style="${avatarStyle}" data-user-id="${message.author_id}" title="View profile">
+                <span class="presence-dot ${presenceClass}"></span>
+            </div>
             <div class="message-content">
                 ${replyRef}
                 <div class="message-header">

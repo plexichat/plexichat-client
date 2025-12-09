@@ -25,6 +25,17 @@
     flex-shrink: 0;
     background-size: cover;
     background-position: center;
+    position: relative;
+}
+
+.message-avatar .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-primary);
 }
 
 .clickable-avatar {

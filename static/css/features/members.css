@@ -22,6 +22,35 @@
     color: var(--text-secondary);
 }
 
+/* ==================== Member Avatar with Presence ==================== */
+.member-avatar {
+    position: relative;
+}
+
+.member-avatar .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+}
+
+/* ==================== Member Status Indicator ==================== */
+.member-status {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.member-status.online { background: var(--success); }
+.member-status.away { background: var(--warning); }
+.member-status.busy { background: var(--error); }
+.member-status.offline { background: var(--text-muted); }
+
 /* ==================== Member List in Modal ==================== */
 .member-list-modal {
     max-height: 400px;

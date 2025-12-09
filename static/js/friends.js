@@ -23,17 +23,7 @@ function renderFriendsList() {
     
     list.innerHTML = '';
     
-    // Always show Personal Notes at the top
-    const personalNotesItem = document.createElement('div');
-    personalNotesItem.className = 'channel-item personal-notes-btn';
-    personalNotesItem.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>
-        <span>Personal Notes</span>
-    `;
-    personalNotesItem.title = 'Your personal notes - only visible to you';
-    personalNotesItem.addEventListener('click', () => openPersonalNotes());
-    list.appendChild(personalNotesItem);
-    
+    // Add Friend button at the top
     const addFriendBtn = document.createElement('div');
     addFriendBtn.className = 'channel-item add-friend-btn';
     addFriendBtn.innerHTML = `
@@ -43,6 +33,12 @@ function renderFriendsList() {
     addFriendBtn.title = 'Send a friend request';
     addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
     list.appendChild(addFriendBtn);
+    
+    // Add current user as "You" at the top of friends for personal notes
+    if (AppState.currentUser) {
+        const selfItem = createSelfItem();
+        list.appendChild(selfItem);
+    }
     
     // Deduplicate relationships by user_id to prevent duplicate entries in UI
     const seenUserIds = new Set();
@@ -257,9 +253,74 @@ function createFriendItem(rel) {
     return item;
 }
 
+/**
+ * Create a self-item for the friends list (for personal notes)
+ */
+function createSelfItem() {
+    const item = document.createElement('div');
+    item.className = 'friend-item self-item';
+    item.dataset.userId = AppState.currentUser?.id;
+    
+    const displayName = AppState.currentUser?.username || 'You';
+    const presenceStatus = 'online'; // Self is always online when viewing
+    const presenceIndicator = `<span class="presence-dot ${presenceStatus}"></span>`;
+    
+    item.innerHTML = `
+        <div class="friend-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id || 0)}">${presenceIndicator}</div>
+        <div class="friend-info">
+            <span class="friend-name">${escapeHtml(displayName)} <span class="self-indicator">(You)</span></span>
+            <span class="friend-status">Personal Notes</span>
+        </div>
+        <div class="friend-buttons">
+            <button class="icon-btn dm-btn" title="Personal Notes">📝</button>
+        </div>
+    `;
+    
+    // Set avatar if available
+    if (AppState.currentUser?.avatar_url) {
+        const avatarEl = item.querySelector('.friend-avatar');
+        avatarEl.style.backgroundImage = `url(${AppState.currentUser.avatar_url})`;
+        avatarEl.style.backgroundSize = 'cover';
+    }
+    
+    item.addEventListener('click', () => openPersonalNotes());
+    item.querySelector('.dm-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPersonalNotes();
+    });
+    
+    return item;
+}
+
 async function openPersonalNotes() {
-    // Personal notes - stored locally since server doesn't support self-DMs
     AppState.currentServer = null;
+    
+    // Try to get notes channel from server
+    try {
+        const result = await PlexiAPI.request('GET', '/users/@me/notes');
+        if (result && result.id && !result.error) {
+            // Use server-side notes channel
+            AppState.currentChannel = {
+                id: result.id,
+                channel_type: 'notes',
+                name: 'Personal Notes'
+            };
+            
+            document.getElementById('content-title').textContent = '📝 Personal Notes';
+            document.getElementById('welcome-screen')?.classList.add('hidden');
+            document.getElementById('messages-list')?.classList.remove('hidden');
+            document.getElementById('message-input-container')?.classList.remove('hidden');
+            document.getElementById('members-sidebar')?.classList.add('hidden');
+            
+            // Load messages from server
+            await loadMessages(result.id);
+            return;
+        }
+    } catch (e) {
+        console.warn('Failed to get notes channel from server, falling back to local:', e);
+    }
+    
+    // Fallback to local storage if server doesn't support notes
     AppState.currentChannel = {
         id: 'personal-notes',
         channel_type: 'notes',
@@ -411,6 +472,34 @@ function deleteNote(noteId) {
 async function sendPersonalNote(content) {
     if (!content.trim()) return;
     
+    // If we have a server-side notes channel, use the regular message API
+    if (AppState.currentChannel?.id && AppState.currentChannel.id !== 'personal-notes') {
+        const editId = document.getElementById('message-input')?.dataset.editId;
+        
+        if (editId && AppState.editingMessage) {
+            // Edit existing message via API
+            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, editId, content);
+            if (result.error) {
+                showToast('Failed to update note: ' + result.error.message, 'error');
+                return;
+            }
+            AppState.editingMessage = null;
+            delete document.getElementById('message-input').dataset.editId;
+            showToast('Note updated', 'success');
+        } else {
+            // Send new message via API
+            const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content);
+            if (result.error) {
+                showToast('Failed to save note: ' + result.error.message, 'error');
+                return;
+            }
+            // Message will be added via handleNewMessage
+            showToast('Note saved', 'success');
+        }
+        return;
+    }
+    
+    // Fallback to local storage
     const notes = getPersonalNotes();
     const editId = document.getElementById('message-input')?.dataset.editId;
     

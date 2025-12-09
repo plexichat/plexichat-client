@@ -121,17 +121,23 @@ function createMemberItem(member) {
     item.dataset.userId = member.user_id || member.id;
     
     const status = member.presence?.status || 'offline';
-    const statusClass = status === 'online' ? 'online' : 
-                        status === 'idle' ? 'away' : 
-                        status === 'dnd' ? 'busy' : 'offline';
+    const presenceClass = status === 'online' ? 'online' : 
+                          status === 'idle' ? 'idle' : 
+                          status === 'dnd' ? 'dnd' : 'offline';
     
     // Get member's highest role color
     const roleColor = getMemberRoleColor(member);
     const nameStyle = roleColor ? `style="color: ${roleColor}"` : '';
     
+    // Build avatar style
+    const avatarUrl = member.avatar_url;
+    const avatarStyle = avatarUrl 
+        ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
+        : `background: ${getAvatarColor(member.user_id || member.id)};`;
+    
     item.innerHTML = `
-        <div class="member-avatar" style="background: ${getAvatarColor(member.user_id || member.id)}">
-            <div class="member-status ${statusClass}"></div>
+        <div class="member-avatar" style="${avatarStyle}">
+            <span class="presence-dot ${presenceClass}"></span>
         </div>
         <span class="member-name" ${nameStyle}>${escapeHtml(member.nickname || member.username || 'Unknown')}</span>
     `;
