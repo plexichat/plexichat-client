@@ -100,6 +100,14 @@ async function loadCloudSettingsForSettingsPage() {
             if (sidebarInput) sidebarInput.checked = collapsible;
         }
         
+        // Apply cloud layout mode
+        if (settings.layout_mode) {
+            applyLayoutMode(settings.layout_mode);
+            localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
+            const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${settings.layout_mode}"]`);
+            if (layoutModeInput) layoutModeInput.checked = true;
+        }
+        
         // Apply privacy settings to UI
         if (settings.allow_dms_from_server_members !== undefined) {
             const allowDms = settings.allow_dms_from_server_members === 'true';
@@ -743,6 +751,20 @@ function setupTheme() {
     const collapsibleSidebar = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
     const sidebarToggle = document.getElementById('collapsible-sidebar');
     if (sidebarToggle) sidebarToggle.checked = collapsibleSidebar;
+    
+    // Layout mode setting
+    document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
+        input.addEventListener('change', (e) => {
+            applyLayoutMode(e.target.value, true);
+            showToast('Layout mode updated', 'success');
+        });
+    });
+    
+    // Load layout mode setting
+    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'classic';
+    const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${layoutMode}"]`);
+    if (layoutModeInput) layoutModeInput.checked = true;
+    applyLayoutMode(layoutMode);
 }
 
 function applyTheme(theme, syncToCloud = false) {
@@ -765,6 +787,19 @@ function applyAccentColor(color, syncToCloud = false) {
     
     if (syncToCloud) {
         syncSettingToCloud('accent_color', color);
+    }
+}
+
+function applyLayoutMode(mode, syncToCloud = false) {
+    // Remove existing layout mode classes
+    document.body.classList.remove('theme-classic', 'theme-next');
+    // Add new layout mode class
+    document.body.classList.add('theme-' + mode);
+    localStorage.setItem('plexichat-layout-mode', mode);
+    
+    // Sync to cloud if requested
+    if (syncToCloud) {
+        syncSettingToCloud('layout_mode', mode);
     }
 }
 

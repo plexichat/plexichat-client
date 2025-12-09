@@ -180,7 +180,35 @@
         <section id="appearance-section" class="settings-section">
             <h2>Appearance</h2>
             <div class="settings-card">
-                <h3>Theme</h3>
+                <h3>Layout Mode</h3>
+                <p class="setting-description">Choose between a compact gaming-focused layout or a spacious professional layout.</p>
+                <div class="layout-mode-options">
+                    <label class="layout-mode-option">
+                        <input type="radio" name="layout-mode" value="classic" checked>
+                        <div class="layout-mode-card">
+                            <div class="layout-mode-preview classic-preview">
+                                <div class="preview-sidebar"></div>
+                                <div class="preview-content"></div>
+                            </div>
+                            <span class="layout-mode-name">Classic</span>
+                            <small>Compact, gaming-focused</small>
+                        </div>
+                    </label>
+                    <label class="layout-mode-option">
+                        <input type="radio" name="layout-mode" value="next">
+                        <div class="layout-mode-card">
+                            <div class="layout-mode-preview next-preview">
+                                <div class="preview-sidebar"></div>
+                                <div class="preview-content"></div>
+                            </div>
+                            <span class="layout-mode-name">Next</span>
+                            <small>Spacious, professional</small>
+                        </div>
+                    </label>
+                </div>
+            </div>
+            <div class="settings-card">
+                <h3>Color Theme</h3>
                 <div class="theme-options">
                     <label class="theme-option">
                         <input type="radio" name="theme" value="ocean" checked>

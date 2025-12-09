@@ -293,6 +293,21 @@ function applyTheme(theme, syncToCloud = false) {
     }
 }
 
+function applyLayoutMode(mode, syncToCloud = false) {
+    // Remove existing layout mode classes
+    document.body.classList.remove('theme-classic', 'theme-next');
+    // Add new layout mode class
+    document.body.classList.add('theme-' + mode);
+    localStorage.setItem('plexichat-layout-mode', mode);
+    
+    // Sync to cloud if requested
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('layout_mode', mode).catch(err => {
+            console.warn('Failed to sync layout mode to cloud:', err);
+        });
+    }
+}
+
 function applyAccentColor(color, syncToCloud = false) {
     document.documentElement.style.setProperty('--accent', color);
     const r = parseInt(color.slice(1, 3), 16);
@@ -315,8 +330,11 @@ function loadSavedTheme() {
     // Default to ocean theme with green accent
     const theme = localStorage.getItem('plexichat-theme') || 'ocean';
     const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'classic';
+    
     applyTheme(theme);
     applyAccentColor(accent);
+    applyLayoutMode(layoutMode);
     
     // Load timestamp visibility setting
     const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
@@ -413,6 +431,12 @@ async function loadCloudSettings() {
         if (settings.collapsible_sidebar !== undefined) {
             localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
             setupSidebarToggle();
+        }
+        
+        // Apply cloud layout mode
+        if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
+            applyLayoutMode(settings.layout_mode);
+            localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
         }
         
         // Store any other settings for later use
