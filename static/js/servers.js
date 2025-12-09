@@ -12,32 +12,42 @@ async function loadServers() {
     
     // Fetch from API
     const result = await PlexiAPI.getServers();
+    console.log('[loadServers] API result:', result);
+    
     if (result.error) {
         // Only show error if we have no cached data
         if (AppState.servers.length === 0) {
             showToast('Failed to load servers', 'error');
         }
+        console.error('[loadServers] Error:', result.error);
         return;
     }
     
-    // Only update if we got valid data
+    // Always update and render when we get valid data from API
     const servers = Array.isArray(result) ? result : [];
-    if (servers.length > 0 || AppState.servers.length === 0) {
-        AppState.servers = servers;
-        await cacheServers(AppState.servers);
-        renderServerList();
-    }
+    console.log('[loadServers] Servers count:', servers.length);
+    AppState.servers = servers;
+    await cacheServers(AppState.servers);
+    renderServerList();
 }
 
 function renderServerList() {
     const list = document.getElementById('server-list');
-    if (!list) return;
+    if (!list) {
+        console.error('[renderServerList] server-list element not found!');
+        return;
+    }
+    
+    console.log('[renderServerList] Rendering', AppState.servers.length, 'servers');
     
     const divider = list.querySelector('.server-divider');
     
+    // Remove existing server items (except home and add-server)
     list.querySelectorAll('.server-item:not(.home):not(.add-server)').forEach(el => el.remove());
     list.querySelectorAll('.server-divider:not(:first-of-type)').forEach(el => el.remove());
     
+    // Insert servers after the divider
+    let insertAfter = divider;
     AppState.servers.forEach(server => {
         const item = document.createElement('div');
         item.className = 'server-item';
@@ -55,8 +65,9 @@ function renderServerList() {
         item.addEventListener('click', () => selectServer(server.id));
         item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
         
-        if (divider) {
-            divider.after(item);
+        if (insertAfter) {
+            insertAfter.after(item);
+            insertAfter = item; // Next server goes after this one
         } else {
             list.appendChild(item);
         }
