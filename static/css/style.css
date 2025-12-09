@@ -8039,6 +8039,27 @@ body.compact-mode .messages-list {
     border: 2px solid var(--border);
 }
 
+/* ==================== Avatar Preview Modal Specific Fixes ==================== */
+#avatar-preview-modal .modal-content {
+    max-width: 400px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+}
+
+#avatar-preview-modal .avatar-editor {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+#avatar-preview-modal .modal-actions {
+    flex-shrink: 0;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    margin-top: 16px;
+}
+
 /* ==================== User Avatar Wrapper with Presence ==================== */
 .user-avatar-wrapper {
     position: relative;
