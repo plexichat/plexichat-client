@@ -1,0 +1,100 @@
+/**
+ * PlexiChat Avatar Components
+ */
+
+/* ==================== User Avatar ==================== */
+.user-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent);
+    background-size: cover;
+    background-position: center;
+}
+
+.user-avatar-wrapper {
+    position: relative;
+}
+
+/* ==================== Message Avatar ==================== */
+.message-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    background-size: cover;
+    background-position: center;
+}
+
+.clickable-avatar {
+    cursor: pointer;
+    transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.clickable-avatar:hover {
+    transform: scale(1.1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+/* ==================== Member Avatar ==================== */
+.member-avatar {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background-size: cover;
+    background-position: center;
+}
+
+/* ==================== Friend Avatar ==================== */
+.friend-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    color: white;
+    background-size: cover;
+    background-position: center;
+}
+
+/* ==================== Profile Avatar ==================== */
+.profile-avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    border: 4px solid var(--bg-secondary);
+    background-size: cover;
+    background-position: center;
+}
+
+.profile-avatar-section {
+    position: relative;
+    display: inline-block;
+    margin-top: -40px;
+}
+
+/* ==================== Presence Dot ==================== */
+.presence-dot {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-secondary);
+    background: var(--text-muted);
+}
+
+.presence-dot.online { background: var(--success); }
+.presence-dot.idle { background: var(--warning); }
+.presence-dot.dnd { background: var(--error); }
+.presence-dot.offline { background: var(--text-muted); }
+.presence-dot.invisible { background: var(--text-muted); }

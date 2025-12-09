@@ -1,0 +1,102 @@
+/**
+ * PlexiChat Friends Feature Styles
+ */
+
+/* ==================== Friend Item ==================== */
+.friend-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.friend-item:hover {
+    background: var(--bg-hover);
+}
+
+.friend-item.friend-request {
+    background: var(--bg-tertiary);
+    border-left: 3px solid var(--accent);
+}
+
+/* ==================== Friend Info ==================== */
+.friend-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.friend-name {
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.friend-status {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.friend-request-message {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    font-style: italic;
+    display: block;
+    margin-top: 4px;
+}
+
+/* ==================== Friend Actions ==================== */
+.friend-buttons,
+.friend-actions {
+    display: flex;
+    gap: var(--space-sm);
+}
+
+.friend-actions .btn-accept,
+.friend-actions .btn-decline {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: var(--text-sm);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+}
+
+.friend-actions .btn-accept {
+    background: var(--success);
+    color: white;
+}
+
+.friend-actions .btn-accept:hover {
+    background: #3ba55d;
+}
+
+.friend-actions .btn-decline {
+    background: var(--error);
+    color: white;
+}
+
+.friend-actions .btn-decline:hover {
+    background: #c73e4a;
+}
+
+/* ==================== Personal Notes Button ==================== */
+.personal-notes-btn {
+    background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
+    border-left: 3px solid var(--accent);
+}
+
+.personal-notes-btn:hover {
+    background: var(--bg-hover);
+}

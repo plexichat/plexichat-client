@@ -1,0 +1,694 @@
+/**
+ * PlexiChat Sidebar Layouts
+ */
+
+/* ==================== Server Sidebar ==================== */
+.server-sidebar {
+    width: var(--server-sidebar-width);
+    background: var(--bg-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 0;
+    gap: var(--space-sm);
+    flex-shrink: 0;
+}
+
+.server-list {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-sm);
+    overflow-y: auto;
+    flex: 1;
+}
+
+.server-item {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: var(--transition);
+    color: var(--text-secondary);
+    font-weight: 600;
+    font-size: 18px;
+    background-size: cover;
+    background-position: center;
+}
+
+.server-item:hover,
+.server-item.active {
+    border-radius: var(--radius-lg);
+    background: var(--accent);
+    color: white;
+}
+
+.server-item svg {
+    width: 24px;
+    height: 24px;
+}
+
+.server-item.add-server {
+    background: transparent;
+    border: 2px dashed var(--border);
+}
+
+.server-item.add-server:hover {
+    border-color: var(--accent);
+    background: transparent;
+}
+
+.server-divider {
+    width: 32px;
+    height: 2px;
+    background: var(--border);
+    margin: 4px 0;
+}
+
+/* ==================== Channel Sidebar ==================== */
+.channel-sidebar {
+    width: var(--channel-sidebar-width);
+    background: var(--bg-secondary);
+    display: flex;
+    flex-direction: column;
+    transition: width 0.3s ease, transform 0.3s ease;
+    flex-shrink: 0;
+}
+
+/* Collapsible Sidebar - Compact Mode */
+.channel-sidebar.compact {
+    width: var(--channel-sidebar-compact-width);
+    overflow: hidden;
+}
+
+.channel-sidebar.compact .channel-header h2,
+.channel-sidebar.compact .channel-item span,
+.channel-sidebar.compact .channel-category,
+.channel-sidebar.compact .user-info,
+.channel-sidebar.compact .user-actions {
+    display: none;
+}
+
+.channel-sidebar.compact .channel-item {
+    justify-content: center;
+    padding: 12px;
+}
+
+.channel-sidebar.compact .channel-item svg {
+    width: 24px;
+    height: 24px;
+}
+
+.channel-sidebar.compact .user-panel {
+    justify-content: center;
+}
+
+.channel-sidebar.compact .user-avatar {
+    margin: 0;
+}
+
+.channel-sidebar.compact .channel-header {
+    justify-content: center;
+    padding: 12px 8px;
+}
+
+.channel-sidebar.compact .channel-header .icon-btn {
+    display: none;
+}
+
+
+/* ==================== Sidebar Toggle Button ==================== */
+.sidebar-toggle-btn {
+    position: absolute;
+    left: 312px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 48px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-left: none;
+    border-radius: 0 8px 8px 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    z-index: 50;
+    transition: left 0.3s ease, background 0.2s ease;
+}
+
+.sidebar-toggle-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.sidebar-toggle-btn svg {
+    width: 16px;
+    height: 16px;
+    transition: transform 0.3s ease;
+}
+
+.sidebar-toggle-btn.collapsed {
+    left: 132px;
+}
+
+.sidebar-toggle-btn.collapsed svg {
+    transform: rotate(180deg);
+}
+
+/* ==================== Channel Header ==================== */
+.channel-header {
+    padding: var(--space-md);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.channel-header h2 {
+    font-size: var(--text-base);
+    font-weight: 600;
+}
+
+/* ==================== Channel List ==================== */
+.channel-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-sm);
+}
+
+.channel-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: var(--transition);
+}
+
+.channel-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.channel-item.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.channel-item svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+/* Voice channel styling */
+.channel-item.voice-channel {
+    opacity: 0.7;
+}
+
+.channel-item.voice-channel:hover {
+    opacity: 1;
+}
+
+.channel-item.voice-channel.connected {
+    color: var(--success);
+    background: rgba(74, 222, 128, 0.1);
+}
+
+.channel-item.voice-channel.connected::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 60%;
+    background: var(--success);
+    border-radius: 0 2px 2px 0;
+}
+
+/* ==================== Channel Category ==================== */
+.channel-category {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 12px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+}
+
+.channel-category .add-channel-btn {
+    opacity: 0;
+    transition: var(--transition);
+}
+
+.channel-category:hover .add-channel-btn {
+    opacity: 1;
+}
+
+/* ==================== Members Sidebar ==================== */
+.members-sidebar {
+    width: var(--members-sidebar-width);
+    background: var(--bg-secondary);
+    padding: var(--space-md);
+    overflow-y: auto;
+    flex-shrink: 0;
+}
+
+.members-sidebar.hidden {
+    display: none;
+}
+
+.members-header {
+    margin-bottom: var(--space-md);
+}
+
+.members-header h3 {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* ==================== Settings Sidebar ==================== */
+.settings-sidebar {
+    width: var(--channel-sidebar-width);
+    background: var(--bg-secondary);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-header {
+    margin-bottom: 20px;
+}
+
+.back-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+}
+
+.back-btn:hover {
+    color: var(--text-primary);
+}
+
+.back-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.settings-sidebar .settings-nav {
+    flex: 1;
+}
+
+/* ==================== Settings Navigation ==================== */
+.settings-nav {
+    width: 180px;
+    flex-shrink: 0;
+}
+
+.settings-nav a {
+    display: block;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+}
+
+.settings-nav a:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.settings-nav a.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.settings-nav a.danger {
+    color: var(--error);
+}
+
+.settings-nav a.danger:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.nav-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 12px 0;
+}
+
+.nav-section {
+    margin-bottom: 20px;
+}
+
+.nav-section h4 {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 8px 12px;
+}
+
+/* ==================== Server Settings Sidebar ==================== */
+.server-settings-sidebar {
+    width: 220px;
+    background: var(--bg-secondary);
+    padding: 20px 12px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border);
+}
+
+.server-settings-header {
+    padding: 0 8px 16px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+}
+
+.server-settings-header h3 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.server-settings-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+}
+
+.server-settings-nav .settings-tab {
+    display: block;
+    width: 100%;
+    padding: 8px 12px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    text-align: left;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.server-settings-nav .settings-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.server-settings-nav .settings-tab.active {
+    background: var(--accent);
+    color: white;
+}
+
+.server-settings-nav .settings-tab.danger {
+    color: var(--error);
+}
+
+.server-settings-nav .settings-tab.danger:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.server-settings-nav .settings-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 12px 0;
+}
+
+.close-settings-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: var(--transition);
+    margin-top: auto;
+}
+
+.close-settings-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.close-settings-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+
+/* ==================== Sidebar Toggle Button ==================== */
+.sidebar-toggle-btn {
+    position: absolute;
+    left: 312px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 24px;
+    height: 48px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-left: none;
+    border-radius: 0 8px 8px 0;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    z-index: 50;
+    transition: left 0.3s ease, background 0.2s ease;
+}
+
+.sidebar-toggle-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.sidebar-toggle-btn svg {
+    width: 16px;
+    height: 16px;
+    transition: transform 0.3s ease;
+}
+
+.sidebar-toggle-btn.collapsed {
+    left: 132px;
+}
+
+.sidebar-toggle-btn.collapsed svg {
+    transform: rotate(180deg);
+}
+
+/* ==================== Channel Header ==================== */
+.channel-header {
+    padding: var(--space-md);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.channel-header h2 {
+    font-size: var(--text-base);
+    font-weight: 600;
+}
+
+/* ==================== Channel List ==================== */
+.channel-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--space-sm);
+}
+
+.channel-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: var(--transition);
+}
+
+.channel-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.channel-item.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.channel-item svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+/* Voice channel styling */
+.channel-item.voice-channel {
+    opacity: 0.7;
+}
+
+.channel-item.voice-channel:hover {
+    opacity: 1;
+}
+
+.channel-item.voice-channel.connected {
+    color: var(--success);
+    background: rgba(74, 222, 128, 0.1);
+}
+
+/* ==================== Channel Category ==================== */
+.channel-category {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 12px 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+}
+
+.channel-category .add-channel-btn {
+    opacity: 0;
+    transition: var(--transition);
+}
+
+.channel-category:hover .add-channel-btn {
+    opacity: 1;
+}
+
+/* ==================== Members Sidebar ==================== */
+.members-sidebar {
+    width: var(--members-sidebar-width);
+    background: var(--bg-secondary);
+    padding: var(--space-md);
+    overflow-y: auto;
+    flex-shrink: 0;
+}
+
+.members-sidebar.hidden {
+    display: none;
+}
+
+.members-header {
+    margin-bottom: var(--space-md);
+}
+
+.members-header h3 {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* ==================== Settings Sidebar ==================== */
+.settings-sidebar {
+    width: var(--channel-sidebar-width);
+    background: var(--bg-secondary);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-header {
+    margin-bottom: 20px;
+}
+
+.back-btn {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+}
+
+.back-btn:hover {
+    color: var(--text-primary);
+}
+
+.back-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+.settings-sidebar .settings-nav {
+    flex: 1;
+}
+
+/* ==================== Settings Navigation ==================== */
+.settings-nav {
+    width: 180px;
+    flex-shrink: 0;
+}
+
+.settings-nav a {
+    display: block;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+}
+
+.settings-nav a:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.settings-nav a.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.settings-nav a.danger {
+    color: var(--error);
+}
+
+.settings-nav a.danger:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.nav-divider {
+    height: 1px;
+    background: var(--border);
+    margin: 12px 0;
+}
+
+.nav-section {
+    margin-bottom: 20px;
+}
+
+.nav-section h4 {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 8px 12px;
+}

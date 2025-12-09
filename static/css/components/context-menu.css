@@ -1,0 +1,48 @@
+/**
+ * PlexiChat Context Menu Components
+ */
+
+/* ==================== Context Menu ==================== */
+.context-menu {
+    position: fixed;
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    padding: var(--space-sm) 0;
+    min-width: 180px;
+    box-shadow: 0 8px 24px var(--shadow);
+    z-index: var(--z-context-menu);
+}
+
+.context-menu.hidden {
+    display: none;
+}
+
+/* ==================== Context Menu Item ==================== */
+.context-menu-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    color: var(--text-primary);
+    transition: var(--transition);
+}
+
+.context-menu-item:hover {
+    background: var(--bg-hover);
+}
+
+.context-menu-item.danger {
+    color: var(--error);
+}
+
+.context-menu-item.danger:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+/* ==================== Context Menu Separator ==================== */
+.context-menu-separator {
+    height: 1px;
+    background: var(--border);
+    margin: var(--space-sm) 0;
+}

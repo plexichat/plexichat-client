@@ -1,101 +1,105 @@
-# CSS Styles
+# PlexiChat CSS Architecture
 
-Main stylesheet for the PlexiChat web client.
+This directory contains the modular CSS architecture for the PlexiChat web client.
 
-## Files
-
-- `style.css` - Complete application styles
-
-## Theming System
-
-The client uses CSS custom properties (variables) for theming:
-
-### Theme Variables
-
-```css
-:root {
-  --bg-primary: #1a1a2e;      /* Main background */
-  --bg-secondary: #16213e;    /* Sidebar/panel background */
-  --bg-tertiary: #0f3460;     /* Input/card background */
-  --text-primary: #eee;       /* Main text color */
-  --text-secondary: #aaa;     /* Muted text */
-  --accent: #e94560;          /* Accent color (customizable) */
-  --accent-hover: #ff6b6b;    /* Accent hover state */
-}
-```
-
-### Theme Modes
-
-Two built-in themes controlled via `data-theme` attribute on `<html>`:
-
-- `dark` (default) - Dark background with light text
-- `light` - Light background with dark text
-
-### Accent Colors
-
-Users can customize the accent color. Available presets:
-- `#e94560` - Red (default)
-- `#4ade80` - Green
-- `#60a5fa` - Blue
-- `#a78bfa` - Purple
-- `#fbbf24` - Yellow
-- `#f472b6` - Pink
-
-### Applying Themes
-
-Themes are applied via JavaScript:
-
-```javascript
-// Apply theme
-document.documentElement.setAttribute('data-theme', 'dark');
-
-// Apply accent color
-document.documentElement.style.setProperty('--accent', '#e94560');
-```
-
-## Layout Structure
-
-The app uses a three-column layout:
+## Structure
 
 ```
-┌─────────┬──────────────┬─────────────────────────────┐
-│ Server  │   Channel    │         Messages            │
-│  List   │    List      │                             │
-│  72px   │   240px      │         flex: 1             │
-│         │              │                             │
-│         │              ├─────────────────────────────┤
-│         │              │      Message Input          │
-└─────────┴──────────────┴─────────────────────────────┘
+css/
+├── main.css              # Main entry point - imports all modules
+├── base/                 # Foundation styles
+│   ├── reset.css         # CSS reset/normalize
+│   ├── variables.css     # CSS custom properties
+│   └── typography.css    # Font and text styles
+├── components/           # Reusable UI components
+│   ├── buttons.css       # Button styles
+│   ├── inputs.css        # Form inputs
+│   ├── modals.css        # Modal dialogs
+│   ├── cards.css         # Card components
+│   ├── avatars.css       # Avatar styles
+│   ├── badges.css        # Badges and indicators
+│   ├── tooltips.css      # Tooltip styles
+│   ├── context-menu.css  # Right-click menus
+│   ├── emoji-picker.css  # Emoji picker
+│   └── toast.css         # Toast notifications
+├── layout/               # Page structure
+│   ├── grid.css          # Grid utilities
+│   ├── sidebar.css       # Sidebar layouts
+│   ├── header.css        # Header styles
+│   ├── main-content.css  # Main content area
+│   └── user-panel.css    # User panel and voice
+├── features/             # Feature-specific styles
+│   ├── messages.css      # Message display
+│   ├── channels.css      # Channel list
+│   ├── servers.css       # Server list
+│   ├── members.css       # Member list
+│   ├── friends.css       # Friends list
+│   ├── voice.css         # Voice/video
+│   └── settings.css      # Settings page
+├── themes/               # Layout mode themes
+│   ├── classic.css       # Gaming-focused layout
+│   └── next.css          # Professional layout
+└── utilities/            # Helper styles
+    ├── animations.css    # Keyframes
+    ├── helpers.css       # Utility classes
+    └── responsive.css    # Media queries
 ```
 
-## Responsive Design
+## Theme System
 
-- Mobile breakpoint: 768px
-- Sidebar collapses on mobile
-- Touch-friendly tap targets (44px minimum)
+### Layout Modes
+PlexiChat supports two layout modes:
+- **Classic** (`theme-classic`): Compact, gaming-focused
+- **Next** (`theme-next`): Spacious, professional
 
-## Component Classes
+Apply via class on `<body>`:
+```html
+<body class="theme-classic">
+<body class="theme-next">
+```
 
-### Buttons
-- `.btn` - Base button
-- `.btn-primary` - Primary action
-- `.btn-secondary` - Secondary action
-- `.btn-danger` - Destructive action
-- `.btn-small` - Compact button
+### Color Themes
+Independent of layout mode, color themes are applied via `data-theme` attribute:
+- dark, light, midnight, forest, ocean, sunset, nord
 
-### Forms
-- `.form-group` - Form field container
-- `.form-input` - Text input
-- `.form-label` - Input label
-- `.error-message` - Validation error
+```html
+<html data-theme="ocean">
+```
 
-### Messages
-- `.message` - Message container
-- `.message-content` - Message text
-- `.message-author` - Author name
-- `.message-timestamp` - Time display
+### Combining Themes
+Users can combine any layout mode with any color theme:
+- Classic + Dark
+- Next + Ocean
+- etc.
 
-### Modals
-- `.modal` - Modal container
-- `.modal-overlay` - Background overlay
-- `.modal-content` - Modal body
+## CSS Variables
+
+Key variables defined in `base/variables.css`:
+- `--bg-primary`, `--bg-secondary`, `--bg-tertiary`, `--bg-hover`
+- `--text-primary`, `--text-secondary`, `--text-muted`
+- `--accent`, `--accent-hover`
+- `--success`, `--warning`, `--error`
+- `--space-xs` through `--space-2xl`
+- `--radius`, `--radius-lg`, etc.
+
+## Usage
+
+Include `main.css` in your HTML:
+```html
+<link rel="stylesheet" href="/static/css/main.css">
+```
+
+Or for legacy support, the original `style.css` is still available.
+
+## Development
+
+When adding new styles:
+1. Identify the appropriate module
+2. Add styles to that module
+3. Use CSS variables for colors and spacing
+4. Test in both layout modes
+5. Test responsive behavior
+
+## Migration from style.css
+
+The original monolithic `style.css` has been split into these modules. Both files are available during the transition period.

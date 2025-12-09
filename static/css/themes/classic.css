@@ -1,0 +1,82 @@
+/**
+ * PlexiChat Classic Theme
+ * Gaming-focused, compact layout mode
+ */
+
+body.theme-classic {
+    /* Classic mode uses default spacing - compact and dense */
+}
+
+/* ==================== Compact Server Sidebar ==================== */
+body.theme-classic .server-sidebar {
+    width: 72px;
+}
+
+body.theme-classic .server-item {
+    width: 48px;
+    height: 48px;
+}
+
+/* ==================== Dense Channel Sidebar ==================== */
+body.theme-classic .channel-sidebar {
+    width: 240px;
+}
+
+body.theme-classic .channel-item {
+    padding: 8px 12px;
+}
+
+/* ==================== Compact Messages ==================== */
+body.theme-classic .message {
+    padding: 8px 12px;
+    gap: 12px;
+}
+
+body.theme-classic .message-avatar {
+    width: 40px;
+    height: 40px;
+}
+
+/* ==================== Dense Members Sidebar ==================== */
+body.theme-classic .members-sidebar {
+    width: 240px;
+}
+
+body.theme-classic .member-item {
+    padding: 6px 8px;
+}
+
+/* ==================== Vibrant Accents ==================== */
+body.theme-classic .server-item.active,
+body.theme-classic .server-item:hover {
+    border-radius: 16px;
+}
+
+body.theme-classic .channel-item.active {
+    background: var(--bg-tertiary);
+}
+
+/* ==================== Traditional Chat Style ==================== */
+body.theme-classic .messages-list {
+    gap: 4px;
+}
+
+body.theme-classic .message:hover {
+    background: rgba(0, 0, 0, 0.1);
+}
+
+/* ==================== Icon-Heavy Navigation ==================== */
+body.theme-classic .channel-item svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* ==================== Compact Header ==================== */
+body.theme-classic .content-header {
+    padding: 12px 16px;
+}
+
+/* ==================== Dense User Panel ==================== */
+body.theme-classic .user-panel {
+    padding: 10px 12px;
+}

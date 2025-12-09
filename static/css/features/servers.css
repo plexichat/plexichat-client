@@ -1,0 +1,150 @@
+/**
+ * PlexiChat Servers Feature Styles
+ */
+
+/* Server styles are primarily in layout/sidebar.css */
+/* This file contains server-specific feature styles */
+
+/* ==================== Server Icon Upload ==================== */
+.server-icon-upload {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+}
+
+.server-icon-preview {
+    width: 80px;
+    height: 80px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    color: var(--text-muted);
+    background-size: cover;
+    background-position: center;
+}
+
+/* ==================== Server Settings Tabs ==================== */
+.server-settings-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-sm);
+}
+
+.server-settings-tabs button {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 8px 16px;
+    cursor: pointer;
+    border-radius: var(--radius) var(--radius) 0 0;
+    transition: var(--transition);
+}
+
+.server-settings-tabs button:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.server-settings-tabs button.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+/* ==================== Settings Tabs ==================== */
+.settings-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+}
+
+.settings-tab {
+    padding: 8px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.settings-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.settings-tab.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.settings-panel {
+    display: none;
+}
+
+.settings-panel.active {
+    display: block;
+}
+
+/* ==================== Audit Log ==================== */
+.audit-log-list {
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.audit-entry {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.audit-entry:last-child {
+    border-bottom: none;
+}
+
+.audit-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.audit-info {
+    flex: 1;
+}
+
+.audit-action,
+.audit-user {
+    font-weight: 500;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.audit-details {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.audit-time {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+/* ==================== Form Actions ==================== */
+.form-actions {
+    margin-top: 20px;
+}

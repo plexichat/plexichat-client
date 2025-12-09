@@ -1,0 +1,165 @@
+/**
+ * PlexiChat Next Theme
+ * Professional, clean layout mode
+ */
+
+body.theme-next {
+    /* Next mode uses generous spacing */
+}
+
+/* ==================== Wider Server Sidebar ==================== */
+body.theme-next .server-sidebar {
+    width: 80px;
+    padding: 16px 0;
+}
+
+body.theme-next .server-item {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+}
+
+body.theme-next .server-item:hover,
+body.theme-next .server-item.active {
+    border-radius: 18px;
+}
+
+/* ==================== Spacious Channel Sidebar ==================== */
+body.theme-next .channel-sidebar {
+    width: 280px;
+}
+
+body.theme-next .channel-header {
+    padding: 20px;
+}
+
+body.theme-next .channel-header h2 {
+    font-size: 18px;
+}
+
+body.theme-next .channel-item {
+    padding: 12px 16px;
+    margin-bottom: 4px;
+    border-radius: 10px;
+}
+
+body.theme-next .channel-item span {
+    font-size: 15px;
+}
+
+/* ==================== Card-Style Messages ==================== */
+body.theme-next .message {
+    padding: 16px;
+    gap: 16px;
+    margin-bottom: 8px;
+    border-radius: 12px;
+    background: var(--bg-secondary);
+}
+
+body.theme-next .message:hover {
+    background: var(--bg-hover);
+}
+
+body.theme-next .message-avatar {
+    width: 44px;
+    height: 44px;
+}
+
+body.theme-next .message-author {
+    font-size: 15px;
+}
+
+body.theme-next .message-text {
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+body.theme-next .messages-list {
+    gap: 8px;
+}
+
+/* ==================== Prominent Header ==================== */
+body.theme-next .content-header {
+    padding: 20px 24px;
+    background: var(--bg-secondary);
+    border-bottom: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+body.theme-next .content-header h3 {
+    font-size: 18px;
+}
+
+/* ==================== Spacious User Panel ==================== */
+body.theme-next .user-panel {
+    padding: 16px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border);
+}
+
+body.theme-next .user-avatar {
+    width: 40px;
+    height: 40px;
+}
+
+body.theme-next .user-info .username {
+    font-size: 15px;
+}
+
+/* ==================== Members Sidebar Hidden by Default ==================== */
+body.theme-next .members-sidebar {
+    width: 260px;
+}
+
+body.theme-next .member-item {
+    padding: 12px;
+    border-radius: 10px;
+}
+
+/* ==================== Enhanced Input ==================== */
+body.theme-next .message-input-container {
+    padding: 20px 24px;
+}
+
+body.theme-next .input-wrapper {
+    border-radius: 16px;
+    padding: 8px 16px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+body.theme-next .input-wrapper input {
+    padding: 14px 0;
+    font-size: 15px;
+}
+
+/* ==================== Rounded Modals ==================== */
+body.theme-next .modal-content {
+    border-radius: 16px;
+    padding: 28px;
+}
+
+body.theme-next .modal-header h2 {
+    font-size: 22px;
+}
+
+/* ==================== Enhanced Cards ==================== */
+body.theme-next .settings-card {
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+/* ==================== Subtle Shadows ==================== */
+body.theme-next .server-item {
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+body.theme-next .toast {
+    border-radius: 12px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+}
+
+/* ==================== Better Readability ==================== */
+body.theme-next {
+    --font-size-base: 15px;
+}

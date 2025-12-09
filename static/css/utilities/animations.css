@@ -1,0 +1,33 @@
+/**
+ * PlexiChat Animations
+ */
+
+/* ==================== Pulse Animation ==================== */
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* ==================== Highlight Animation ==================== */
+@keyframes highlightPulse {
+    0% { background: rgba(233, 69, 96, 0.3); }
+    100% { background: transparent; }
+}
+
+/* ==================== Scrollbar ==================== */
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+}

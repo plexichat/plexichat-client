@@ -1,0 +1,169 @@
+/**
+ * PlexiChat Main Content Layout
+ */
+
+/* ==================== Main Content ==================== */
+.main-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-tertiary);
+    min-width: 0;
+}
+
+/* ==================== Messages Container ==================== */
+.messages-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    position: relative;
+}
+
+/* ==================== Welcome Screen ==================== */
+.welcome-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.welcome-screen h2 {
+    margin-bottom: var(--space-sm);
+    color: var(--text-primary);
+}
+
+/* ==================== Messages List ==================== */
+.messages-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* ==================== Message Input Container ==================== */
+.message-input-container {
+    padding: var(--space-md) 20px;
+    background: var(--bg-tertiary);
+}
+
+.message-input-container.hidden {
+    display: none;
+}
+
+/* Edit Mode Indicator */
+.message-input-container.editing-mode {
+    border-top: 2px solid var(--accent);
+}
+
+.edit-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius) var(--radius) 0 0;
+    margin-bottom: 4px;
+}
+
+.edit-indicator-text {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: 13px;
+    color: var(--accent);
+    font-weight: 500;
+}
+
+.edit-indicator-text svg {
+    opacity: 0.9;
+}
+
+.cancel-edit {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px 8px;
+    font-size: var(--text-sm);
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.cancel-edit:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+/* ==================== Settings Main ==================== */
+.settings-main {
+    flex: 1;
+    padding: 40px 60px;
+    overflow-y: auto;
+    background: var(--bg-tertiary);
+}
+
+.settings-section {
+    display: none;
+    max-width: 740px;
+}
+
+.settings-section.active {
+    display: block;
+}
+
+.settings-section h2 {
+    font-size: var(--text-xl);
+    margin-bottom: var(--space-lg);
+}
+
+.settings-content {
+    flex: 1;
+}
+
+/* ==================== Server Settings Main ==================== */
+.server-settings-main {
+    flex: 1;
+    padding: 40px 60px;
+    overflow-y: auto;
+    background: var(--bg-primary);
+}
+
+.server-settings-main h2 {
+    font-size: var(--text-xl);
+    font-weight: 600;
+    margin-bottom: var(--space-sm);
+}
+
+.settings-description {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    margin-bottom: 20px;
+}
+
+/* ==================== Empty State ==================== */
+.empty-state {
+    text-align: center;
+    padding: 40px 20px;
+    color: var(--text-muted);
+}
+
+.empty-state p {
+    margin: 0;
+}
+
+/* ==================== Loading State ==================== */
+.loading {
+    text-align: center;
+    padding: 20px;
+    color: var(--text-muted);
+}
+
+/* ==================== No Messages State ==================== */
+.no-messages {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}

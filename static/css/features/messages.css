@@ -1,0 +1,596 @@
+/**
+ * PlexiChat Message Feature Styles
+ */
+
+/* ==================== Message ==================== */
+.message {
+    display: flex;
+    gap: var(--space-md);
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    position: relative;
+}
+
+.message:hover {
+    background: rgba(0, 0, 0, 0.1);
+}
+
+.message.editing {
+    background: rgba(var(--accent-rgb, 233, 69, 96), 0.1);
+    border-left: 3px solid var(--accent);
+}
+
+.message.pinned::before {
+    content: '📌';
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: var(--text-xs);
+}
+
+.message.highlight {
+    animation: message-highlight 2s ease;
+}
+
+@keyframes message-highlight {
+    0%, 30% { background: rgba(233, 69, 96, 0.2); }
+    100% { background: transparent; }
+}
+
+/* ==================== Message Content ==================== */
+.message-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.message-header {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-sm);
+    margin-bottom: 4px;
+}
+
+.message-author {
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+.clickable-author {
+    cursor: pointer;
+    transition: color var(--transition-fast);
+}
+
+.clickable-author:hover {
+    color: var(--accent);
+    text-decoration: underline;
+}
+
+.message-timestamp {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.message-text {
+    color: var(--text-primary);
+    word-wrap: break-word;
+    font-size: var(--font-size-base);
+}
+
+.message-edited {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-left: 4px;
+}
+
+/* Hide timestamps setting */
+body.hide-timestamps .message-timestamp {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+body.hide-timestamps .message:hover .message-timestamp {
+    opacity: 1;
+}
+
+/* ==================== Message Actions ==================== */
+.message-actions {
+    display: none;
+    position: absolute;
+    right: 16px;
+    top: 4px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    padding: 4px;
+    box-shadow: 0 4px 12px var(--shadow);
+    z-index: 10;
+    border: 1px solid var(--border);
+}
+
+.message:hover .message-actions {
+    display: flex;
+    gap: 4px;
+}
+
+.message-actions .icon-btn {
+    padding: 6px;
+    font-size: var(--text-sm);
+}
+
+
+/* ==================== Reply Reference ==================== */
+.message-reply-ref {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    margin-bottom: 4px;
+    background: var(--bg-tertiary);
+    border-left: 2px solid var(--accent);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.message-reply-ref:hover {
+    background: var(--bg-hover);
+}
+
+.message-reply-ref .reply-icon {
+    color: var(--text-muted);
+    flex-shrink: 0;
+}
+
+.message-reply-ref .reply-author {
+    color: var(--accent);
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+.message-reply-ref .reply-preview {
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.message-reply-ref .reply-not-loaded {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* ==================== Reply Indicator ==================== */
+.reply-indicator {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 8px 16px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius) var(--radius) 0 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.reply-indicator .reply-author {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.reply-indicator .reply-content {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-muted);
+}
+
+.reply-indicator .cancel-reply {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 18px;
+    padding: 0 4px;
+    line-height: 1;
+}
+
+.reply-indicator .cancel-reply:hover {
+    color: var(--text-primary);
+}
+
+/* ==================== Reactions ==================== */
+.message-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: var(--space-sm);
+}
+
+.reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.reaction:hover {
+    background: var(--bg-hover);
+}
+
+.reaction.me {
+    border: 1px solid var(--accent);
+}
+
+.reaction-count {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.reaction .custom-emoji {
+    width: 16px;
+    height: 16px;
+}
+
+/* ==================== Typing Indicator ==================== */
+.typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 4px 16px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    min-height: 24px;
+}
+
+.typing-indicator.hidden {
+    display: none;
+}
+
+.typing-dots {
+    display: flex;
+    gap: 3px;
+}
+
+.typing-dots span {
+    width: 6px;
+    height: 6px;
+    background: var(--text-muted);
+    border-radius: 50%;
+    animation: typingBounce 1.4s infinite ease-in-out both;
+}
+
+.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
+.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+.typing-dots span:nth-child(3) { animation-delay: 0s; }
+
+@keyframes typingBounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
+    40% { transform: scale(1); opacity: 1; }
+}
+
+/* ==================== Attachments ==================== */
+.attachment {
+    margin-top: var(--space-sm);
+    border-radius: var(--radius);
+    overflow: hidden;
+    max-width: 400px;
+}
+
+.attachment-image {
+    display: block;
+}
+
+.attachment-image .attachment-preview {
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.attachment-image .attachment-preview:hover {
+    opacity: 0.9;
+}
+
+.attachment-image .attachment-name {
+    display: block;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.attachment-video {
+    background: var(--bg-secondary);
+    padding: var(--space-sm);
+}
+
+.attachment-video video {
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: var(--radius);
+}
+
+.attachment-audio {
+    background: var(--bg-secondary);
+    padding: 12px;
+    border-radius: var(--radius);
+}
+
+.attachment-audio audio {
+    width: 100%;
+    max-width: 300px;
+}
+
+.attachment-file {
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.attachment-download {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    color: var(--text-primary);
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+.attachment-download:hover {
+    background: var(--bg-hover);
+    color: var(--accent);
+}
+
+.attachment-download svg {
+    flex-shrink: 0;
+    color: var(--accent);
+}
+
+.attachment-download span {
+    word-break: break-all;
+}
+
+/* ==================== Compact Mode ==================== */
+body.compact-mode .message {
+    padding: 2px 0;
+    gap: var(--space-sm);
+}
+
+body.compact-mode .message-avatar {
+    width: 24px;
+    height: 24px;
+}
+
+body.compact-mode .message-header {
+    display: inline;
+    margin-bottom: 0;
+}
+
+body.compact-mode .message-author {
+    font-size: 13px;
+}
+
+body.compact-mode .message-timestamp {
+    font-size: 10px;
+}
+
+body.compact-mode .message-text {
+    display: inline;
+    font-size: 13px;
+}
+
+body.compact-mode .messages-list {
+    gap: 0;
+}
+
+
+/* ==================== Reply Reference ==================== */
+.message-reply-ref {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    margin-bottom: 4px;
+    background: var(--bg-tertiary);
+    border-left: 2px solid var(--accent);
+    border-radius: 0 var(--radius) var(--radius) 0;
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.message-reply-ref:hover {
+    background: var(--bg-hover);
+}
+
+.message-reply-ref .reply-author {
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.message-reply-ref .reply-preview {
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ==================== Reply Indicator ==================== */
+.reply-indicator {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 8px 16px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius) var(--radius) 0 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.reply-indicator .reply-author {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.reply-indicator .reply-content {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.reply-indicator .cancel-reply {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 18px;
+    padding: 0 4px;
+}
+
+/* ==================== Reactions ==================== */
+.message-reactions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: var(--space-sm);
+}
+
+.reaction {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.reaction:hover {
+    background: var(--bg-hover);
+}
+
+.reaction.me {
+    border: 1px solid var(--accent);
+}
+
+.reaction-count {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+/* ==================== Typing Indicator ==================== */
+.typing-indicator {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 4px 16px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    min-height: 24px;
+}
+
+.typing-indicator.hidden {
+    display: none;
+}
+
+.typing-dots {
+    display: flex;
+    gap: 3px;
+}
+
+.typing-dots span {
+    width: 6px;
+    height: 6px;
+    background: var(--text-muted);
+    border-radius: 50%;
+    animation: typingBounce 1.4s infinite ease-in-out both;
+}
+
+.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
+.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+.typing-dots span:nth-child(3) { animation-delay: 0s; }
+
+@keyframes typingBounce {
+    0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
+    40% { transform: scale(1); opacity: 1; }
+}
+
+/* ==================== Attachments ==================== */
+.attachment {
+    margin-top: var(--space-sm);
+    border-radius: var(--radius);
+    overflow: hidden;
+    max-width: 400px;
+}
+
+.attachment-image .attachment-preview {
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: var(--radius);
+    cursor: pointer;
+}
+
+.attachment-video video {
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: var(--radius);
+}
+
+.attachment-audio {
+    background: var(--bg-secondary);
+    padding: 12px;
+    border-radius: var(--radius);
+}
+
+.attachment-file {
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+}
+
+.attachment-download {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    color: var(--text-primary);
+    transition: var(--transition);
+}
+
+.attachment-download:hover {
+    background: var(--bg-hover);
+    color: var(--accent);
+}
+
+/* ==================== Compact Mode ==================== */
+body.compact-mode .message {
+    padding: 2px 0;
+    gap: var(--space-sm);
+}
+
+body.compact-mode .message-avatar {
+    width: 24px;
+    height: 24px;
+}
+
+body.compact-mode .message-header {
+    display: inline;
+    margin-bottom: 0;
+}
+
+body.compact-mode .message-text {
+    display: inline;
+    font-size: 13px;
+}
+
+body.compact-mode .messages-list {
+    gap: 0;
+}
