@@ -320,7 +320,7 @@ const WebSocketManager = {
             op: WS_OPCODES.IDENTIFY,
             d: {
                 token: token,
-                intents: 513, // Default intents bitmask
+                intents: 32509, // All non-privileged intents (guilds, messages, typing, reactions, DMs)
                 properties: {
                     os: navigator.platform,
                     browser: 'Plexichat Web Client',
