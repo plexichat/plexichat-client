@@ -821,5 +821,117 @@ const PlexiAPI = {
     // Password requirements (public endpoint)
     async getPasswordRequirements() {
         return this.request('GET', '/auth/password-requirements', null, false);
+    },
+
+    // ==================== Media Upload System ====================
+    
+    // Report content hash for moderation
+    async reportContentHash(hashValue, reason, details = null) {
+        return this.request('POST', '/media/report', { hash_value: hashValue, reason, details });
+    },
+
+    // Check if a hash is blocked
+    async checkHashStatus(hashValue) {
+        return this.request('GET', `/media/hash/${hashValue}/status`);
+    },
+
+    // Get compression system status
+    async getCompressionStatus() {
+        return this.request('GET', '/media/compression/status');
+    },
+
+    // Chunked upload - create session
+    async createUploadSession(filename, contentType, totalSize) {
+        return this.request('POST', '/media/upload/session', {
+            filename,
+            content_type: contentType,
+            total_size: totalSize
+        });
+    },
+
+    // Chunked upload - upload a chunk
+    async uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
+        const formData = new FormData();
+        formData.append('file', new Blob([chunkData]));
+        
+        let url = `${this.baseUrl}/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
+        if (checksum) url += `&chunk_checksum=${checksum}`;
+        
+        const headers = {};
+        if (this.token) {
+            headers['Authorization'] = `Bearer ${this.token}`;
+        }
+        
+        try {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers,
+                body: formData
+            });
+            return await response.json();
+        } catch (error) {
+            return { error: { code: 0, message: error.message } };
+        }
+    },
+
+    // Chunked upload - complete session
+    async completeUploadSession(sessionId) {
+        return this.request('POST', `/media/upload/complete/${sessionId}`);
+    },
+
+    // Chunked upload - cancel session
+    async cancelUploadSession(sessionId) {
+        return this.request('DELETE', `/media/upload/session/${sessionId}`);
+    },
+
+    // Get user's active upload sessions
+    async getUploadSessions() {
+        return this.request('GET', '/media/upload/sessions');
+    },
+
+    // Smart upload - automatically uses chunked for large files
+    async smartUpload(file, onProgress = null) {
+        const CHUNK_THRESHOLD = 5 * 1024 * 1024; // 5MB - use chunked for larger files
+        
+        if (file.size <= CHUNK_THRESHOLD) {
+            // Use regular upload for small files
+            return { chunked: false, file };
+        }
+        
+        // Use chunked upload for large files
+        const session = await this.createUploadSession(file.name, file.type || 'application/octet-stream', file.size);
+        if (session.error) {
+            return session;
+        }
+        
+        const chunkSize = session.chunk_size;
+        const totalChunks = session.total_chunks;
+        let uploadedChunks = 0;
+        
+        for (let i = 0; i < totalChunks; i++) {
+            const start = i * chunkSize;
+            const end = Math.min(start + chunkSize, file.size);
+            const chunk = file.slice(start, end);
+            const chunkData = await chunk.arrayBuffer();
+            
+            const result = await this.uploadChunk(session.session_id, i, chunkData);
+            if (!result.success) {
+                return { error: { message: result.error || 'Chunk upload failed' } };
+            }
+            
+            uploadedChunks++;
+            if (onProgress) {
+                onProgress({
+                    uploaded: uploadedChunks,
+                    total: totalChunks,
+                    percent: result.progress_percent
+                });
+            }
+            
+            if (result.is_complete) break;
+        }
+        
+        const completeResult = await this.completeUploadSession(session.session_id);
+        return { chunked: true, ...completeResult };
     }
 };

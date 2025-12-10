@@ -609,6 +609,17 @@ function showMessageContextMenu(e, message) {
         }
     ];
     
+    // Add report option for messages with attachments (not own messages)
+    if (!isOwn && message.attachments && message.attachments.length > 0) {
+        items.push({ separator: true });
+        items.push({ 
+            label: 'Report Content', 
+            action: 'report', 
+            danger: true,
+            handler: () => showReportContentModal(message) 
+        });
+    }
+    
     if (isOwn) {
         items.push({ separator: true });
         items.push({ label: 'Edit', action: 'edit', handler: () => startEditMessage(message) });
@@ -1379,4 +1390,135 @@ function openPdfPreview(url, filename) {
     document.getElementById('pdf-download-btn').download = filename || 'document.pdf';
     
     modal.classList.remove('hidden');
+}
+
+
+// ==================== Content Reporting ====================
+
+/**
+ * Show the report content modal for a message with attachments
+ */
+function showReportContentModal(message) {
+    let modal = document.getElementById('report-content-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'report-content-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Report Content</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p style="color: var(--text-muted); margin-bottom: 16px;">
+                        Report this content for violating community guidelines. 
+                        Reports are reviewed by moderators.
+                    </p>
+                    <div class="form-group">
+                        <label for="report-attachment">Attachment</label>
+                        <select id="report-attachment" class="form-input">
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="report-reason">Reason</label>
+                        <select id="report-reason" class="form-input">
+                            <option value="inappropriate">Inappropriate Content</option>
+                            <option value="harassment">Harassment</option>
+                            <option value="spam">Spam</option>
+                            <option value="illegal">Illegal Content</option>
+                            <option value="malware">Malware/Virus</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="report-details">Additional Details (optional)</label>
+                        <textarea id="report-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-close>Cancel</button>
+                    <button class="btn btn-danger" id="submit-report-btn">Submit Report</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+    }
+    
+    // Populate attachments dropdown
+    const attachmentSelect = document.getElementById('report-attachment');
+    attachmentSelect.innerHTML = message.attachments.map((att, i) => 
+        `<option value="${i}" data-hash="${att.hash || ''}">${att.filename || 'Attachment ' + (i + 1)}</option>`
+    ).join('');
+    
+    // Store message data for submission
+    modal.dataset.messageId = message.id;
+    modal.dataset.attachments = JSON.stringify(message.attachments);
+    
+    // Reset form
+    document.getElementById('report-reason').value = 'inappropriate';
+    document.getElementById('report-details').value = '';
+    
+    // Setup submit handler
+    const submitBtn = document.getElementById('submit-report-btn');
+    submitBtn.onclick = () => submitContentReport(modal, message);
+    
+    modal.classList.remove('hidden');
+}
+
+/**
+ * Submit a content report
+ */
+async function submitContentReport(modal, message) {
+    const attachmentIndex = parseInt(document.getElementById('report-attachment').value);
+    const reason = document.getElementById('report-reason').value;
+    const details = document.getElementById('report-details').value.trim();
+    
+    const attachments = JSON.parse(modal.dataset.attachments);
+    const attachment = attachments[attachmentIndex];
+    
+    if (!attachment) {
+        showToast('Please select an attachment to report', 'error');
+        return;
+    }
+    
+    // Get or compute hash
+    let hashValue = attachment.hash;
+    
+    if (!hashValue) {
+        // If no hash stored, we need to compute it from the file
+        // For now, use a placeholder approach - report by URL
+        showToast('Unable to report: attachment hash not available', 'error');
+        return;
+    }
+    
+    const submitBtn = document.getElementById('submit-report-btn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Submitting...';
+    
+    try {
+        const result = await PlexiAPI.reportContentHash(
+            hashValue,
+            reason,
+            details || null
+        );
+        
+        if (result.error) {
+            showToast('Failed to submit report: ' + result.error.message, 'error');
+        } else {
+            showToast('Report submitted successfully', 'success');
+            modal.classList.add('hidden');
+        }
+    } catch (error) {
+        showToast('Failed to submit report', 'error');
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Report';
+    }
 }
