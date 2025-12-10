@@ -59,6 +59,20 @@
     height: 100px;
 }
 
+/* Change Avatar Button - match other settings buttons */
+.avatar-wrapper .btn {
+    margin-top: var(--space-sm);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border: none;
+    padding: 6px 12px;
+    font-size: var(--text-xs);
+}
+
+.avatar-wrapper .btn:hover {
+    background: var(--bg-hover);
+}
+
 .account-details {
     flex: 1;
 }

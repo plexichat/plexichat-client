@@ -33,7 +33,7 @@ try:
         config_path = str(config_paths[0])
     
     # Version defined once - single source of truth
-    _VERSION = "a.1.0-6"
+    _VERSION = "a.1.0-7"
     
     # Default configuration
     default_config = {
@@ -54,10 +54,10 @@ try:
     config_util.setup(config_path=config_path, default_config=default_config)
     _config_loaded = True
 except ImportError:
-    _VERSION = "a.1.0-6"
+    _VERSION = "a.1.0-7"
 
 # Client Configuration - single source of truth
-CLIENT_VERSION = _VERSION if '_VERSION' in dir() else "a.1.0-6"
+CLIENT_VERSION = _VERSION if '_VERSION' in dir() else "a.1.0-7"
 
 # Flask Configuration - use config system if available, fallback to env vars
 if _config_loaded:

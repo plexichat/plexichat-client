@@ -19,13 +19,205 @@ function initFriendModalTabs() {
             
             if (tabId === 'search') {
                 document.getElementById('friend-search-tab')?.classList.add('active');
+                QRScanner.stop();
+            } else if (tabId === 'scan') {
+                document.getElementById('friend-scan-tab')?.classList.add('active');
             } else if (tabId === 'qr') {
                 document.getElementById('friend-qr-tab')?.classList.add('active');
                 generateFriendQRCode();
+                QRScanner.stop();
             }
         });
     });
+    
+    // Initialize QR scanner buttons
+    document.getElementById('start-qr-scanner')?.addEventListener('click', () => QRScanner.start());
+    document.getElementById('stop-qr-scanner')?.addEventListener('click', () => QRScanner.stop());
 }
+
+/**
+ * QR Code Scanner for adding friends
+ */
+const QRScanner = {
+    stream: null,
+    scanning: false,
+    animationFrame: null,
+    
+    async start() {
+        const video = document.getElementById('qr-scanner-video');
+        const statusEl = document.getElementById('qr-scanner-status');
+        const errorEl = document.getElementById('qr-scanner-error');
+        const startBtn = document.getElementById('start-qr-scanner');
+        const stopBtn = document.getElementById('stop-qr-scanner');
+        
+        if (!video || this.scanning) return;
+        
+        errorEl.textContent = '';
+        statusEl.innerHTML = '<span class="status-text">Starting camera...</span>';
+        
+        try {
+            // Request camera access
+            this.stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: 'environment' }
+            });
+            
+            video.srcObject = this.stream;
+            await video.play();
+            
+            this.scanning = true;
+            startBtn?.classList.add('hidden');
+            stopBtn?.classList.remove('hidden');
+            statusEl.innerHTML = '<span class="status-text">Point camera at a QR code</span>';
+            
+            // Start scanning
+            this.scan();
+        } catch (err) {
+            console.error('Camera access error:', err);
+            errorEl.textContent = 'Could not access camera. Please allow camera permissions.';
+            statusEl.innerHTML = '<span class="status-text">Camera access denied</span>';
+            statusEl.classList.add('error');
+        }
+    },
+    
+    stop() {
+        const video = document.getElementById('qr-scanner-video');
+        const statusEl = document.getElementById('qr-scanner-status');
+        const startBtn = document.getElementById('start-qr-scanner');
+        const stopBtn = document.getElementById('stop-qr-scanner');
+        
+        this.scanning = false;
+        
+        if (this.animationFrame) {
+            cancelAnimationFrame(this.animationFrame);
+            this.animationFrame = null;
+        }
+        
+        if (this.stream) {
+            this.stream.getTracks().forEach(track => track.stop());
+            this.stream = null;
+        }
+        
+        if (video) {
+            video.srcObject = null;
+        }
+        
+        startBtn?.classList.remove('hidden');
+        stopBtn?.classList.add('hidden');
+        statusEl?.classList.remove('success', 'error');
+        if (statusEl) {
+            statusEl.innerHTML = '<span class="status-text">Click to start camera</span>';
+        }
+    },
+    
+    scan() {
+        if (!this.scanning) return;
+        
+        const video = document.getElementById('qr-scanner-video');
+        if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) {
+            this.animationFrame = requestAnimationFrame(() => this.scan());
+            return;
+        }
+        
+        // Create canvas for image processing
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+        
+        // Get image data
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        
+        // Try to decode QR code using jsQR library if available
+        if (typeof jsQR !== 'undefined') {
+            const code = jsQR(imageData.data, imageData.width, imageData.height);
+            if (code) {
+                this.handleQRCode(code.data);
+                return;
+            }
+        } else {
+            // Fallback: Try to use BarcodeDetector API if available
+            if ('BarcodeDetector' in window) {
+                this.scanWithBarcodeDetector(video);
+                return;
+            }
+        }
+        
+        // Continue scanning
+        this.animationFrame = requestAnimationFrame(() => this.scan());
+    },
+    
+    async scanWithBarcodeDetector(video) {
+        try {
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            const codes = await detector.detect(video);
+            
+            if (codes.length > 0) {
+                this.handleQRCode(codes[0].rawValue);
+                return;
+            }
+        } catch (err) {
+            console.warn('BarcodeDetector error:', err);
+        }
+        
+        // Continue scanning
+        if (this.scanning) {
+            this.animationFrame = requestAnimationFrame(() => this.scan());
+        }
+    },
+    
+    handleQRCode(data) {
+        const statusEl = document.getElementById('qr-scanner-status');
+        const errorEl = document.getElementById('qr-scanner-error');
+        
+        console.log('QR Code detected:', data);
+        
+        // Check if it's a valid friend add URL
+        const friendMatch = data.match(/\/add-friend\/(\d+)/);
+        if (friendMatch) {
+            const userId = friendMatch[1];
+            
+            // Check if trying to add self
+            if (String(userId) === String(AppState.currentUser?.id)) {
+                errorEl.textContent = "You can't add yourself as a friend!";
+                statusEl.classList.add('error');
+                this.stop();
+                return;
+            }
+            
+            statusEl.innerHTML = '<span class="status-text">✓ QR Code detected! Sending friend request...</span>';
+            statusEl.classList.add('success');
+            
+            // Stop scanning
+            this.stop();
+            
+            // Send friend request
+            sendFriendRequest(userId).then(() => {
+                // Close modal after successful request
+                closeModal('add-friend-modal');
+            });
+        } else {
+            errorEl.textContent = 'Invalid QR code. Please scan a Plexichat friend QR code.';
+            statusEl.classList.add('error');
+            
+            // Continue scanning after a brief pause
+            setTimeout(() => {
+                errorEl.textContent = '';
+                statusEl.classList.remove('error');
+                if (this.scanning) {
+                    this.animationFrame = requestAnimationFrame(() => this.scan());
+                }
+            }, 2000);
+        }
+    }
+};
+
+// Stop scanner when modal is closed
+document.addEventListener('click', (e) => {
+    if (e.target.matches('[data-close]') || e.target.matches('.modal-overlay')) {
+        QRScanner.stop();
+    }
+});
 
 /**
  * Generate QR code for adding current user as friend

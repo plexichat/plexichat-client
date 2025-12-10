@@ -162,6 +162,37 @@ async function handleInitialRoute() {
     const route = window.PLEXICHAT_INITIAL_ROUTE || {};
     const path = route.path || window.location.pathname;
     
+    // Check for URL parameters (e.g., add_friend from QR code)
+    const urlParams = new URLSearchParams(window.location.search);
+    const addFriendId = urlParams.get('add_friend');
+    const inviteCode = urlParams.get('invite');
+    
+    if (addFriendId) {
+        // Handle add friend from QR code
+        selectServer('home');
+        // Wait for UI to be ready, then send friend request
+        setTimeout(async () => {
+            if (String(addFriendId) === String(AppState.currentUser?.id)) {
+                showToast("You can't add yourself as a friend!", 'error');
+            } else {
+                await sendFriendRequest(addFriendId);
+            }
+            // Clean up URL
+            window.history.replaceState({}, '', '/app');
+        }, 500);
+        return;
+    }
+    
+    if (inviteCode) {
+        // Handle server invite
+        selectServer('home');
+        setTimeout(async () => {
+            await handleInviteCode(inviteCode);
+            window.history.replaceState({}, '', '/app');
+        }, 500);
+        return;
+    }
+    
     // Parse the path to determine what to show
     if (path.startsWith('/app/servers/') && route.server_id) {
         // Navigate to specific server

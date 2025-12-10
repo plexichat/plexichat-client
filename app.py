@@ -92,6 +92,15 @@ def invite_page(invite_code):
                           client_version=config.CLIENT_VERSION)
 
 
+@app.route("/add-friend/<user_id>")
+def add_friend_page(user_id):
+    """Add friend via QR code - redirects to app with friend request."""
+    if "token" in session:
+        return redirect(url_for("app_page") + f"?add_friend={user_id}")
+    # If not logged in, redirect to login with return URL
+    return redirect(url_for("login_page") + f"?next=/add-friend/{user_id}")
+
+
 @app.route("/app")
 @app.route("/app/servers/<server_id>")
 @app.route("/app/servers/<server_id>/channels/<channel_id>")
