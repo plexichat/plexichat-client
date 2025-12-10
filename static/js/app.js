@@ -374,6 +374,39 @@ function formatUserStatus(status) {
     }
 }
 
+/**
+ * Show status selection menu when clicking on user avatar
+ */
+function showStatusMenu(e) {
+    const items = [
+        { label: '🟢 Online', action: 'online', handler: () => setUserStatus('online') },
+        { label: '🟡 Away', action: 'idle', handler: () => setUserStatus('idle') },
+        { label: '🔴 Busy', action: 'dnd', handler: () => setUserStatus('dnd') },
+        { label: '⚫ Invisible', action: 'invisible', handler: () => setUserStatus('invisible') },
+        { separator: true },
+        { label: '⚙️ Settings', action: 'settings', handler: () => window.location.href = '/settings' }
+    ];
+    
+    ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+async function setUserStatus(status) {
+    const result = await PlexiAPI.updatePresence(status);
+    if (result.error) {
+        showToast('Failed to update status: ' + result.error.message, 'error');
+        return;
+    }
+    
+    // Update UI
+    const statusDisplay = document.getElementById('status-display');
+    const presenceDot = document.getElementById('user-presence-dot');
+    
+    if (statusDisplay) statusDisplay.textContent = formatUserStatus(status);
+    if (presenceDot) presenceDot.className = `presence-dot ${status}`;
+    
+    showToast('Status updated', 'success');
+}
+
 function setupEventListeners() {
     document.getElementById('add-server-btn')?.addEventListener('click', () => {
         openModal('add-server-modal');
@@ -612,6 +645,12 @@ function setupEventListeners() {
     
     document.getElementById('settings-btn')?.addEventListener('click', () => {
         window.location.href = '/settings';
+    });
+    
+    // User avatar click - show status menu
+    document.getElementById('user-avatar')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showStatusMenu(e);
     });
     
     // Search and pinned messages
