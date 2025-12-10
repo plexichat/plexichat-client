@@ -36,6 +36,12 @@
     </aside>
     
     <main class="settings-main">
+        <div class="settings-mobile-header">
+            <button id="settings-mobile-menu-btn" class="icon-btn">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+            </button>
+            <h3>Settings</h3>
+        </div>
         <!-- Account Section -->
         <section id="account-section" class="settings-section active">
             <h2>My Account</h2>
@@ -606,5 +612,49 @@
     window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
 </script>
 <script src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
+<script src="{{ url_for('static', filename='js/mobile.js') }}"></script>
+<script>
+    // Mobile settings handling
+    document.addEventListener('DOMContentLoaded', () => {
+        const mobileMenuBtn = document.getElementById('settings-mobile-menu-btn');
+        const sidebar = document.querySelector('.settings-sidebar');
+        let overlay = document.querySelector('.mobile-overlay');
+
+        if (!overlay) {
+            overlay = document.createElement('div');
+            overlay.className = 'mobile-overlay';
+            document.body.appendChild(overlay);
+        }
+
+        function toggleSidebar() {
+            const isOpen = sidebar.classList.contains('open');
+            if (isOpen) {
+                sidebar.classList.remove('open');
+                overlay.classList.remove('active');
+            } else {
+                sidebar.classList.add('open');
+                overlay.classList.add('active');
+            }
+        }
+
+        mobileMenuBtn?.addEventListener('click', toggleSidebar);
+        
+        // Also allow closing by clicking overlay
+        overlay?.addEventListener('click', () => {
+             sidebar.classList.remove('open');
+             overlay.classList.remove('active');
+        });
+
+        // Close sidebar when clicking a link
+        document.querySelectorAll('.settings-nav a').forEach(link => {
+            link.addEventListener('click', () => {
+                if (window.innerWidth <= 768) {
+                    sidebar.classList.remove('open');
+                    overlay.classList.remove('active');
+                }
+            });
+        });
+    });
+</script>
 <script src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}

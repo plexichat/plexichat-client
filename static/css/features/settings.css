@@ -4,6 +4,10 @@
 
 /* Settings layout styles are in layout/sidebar.css and layout/main-content.css */
 
+.settings-mobile-header {
+    display: none;
+}
+
 /* ==================== Theme Options ==================== */
 .theme-options {
     display: flex;

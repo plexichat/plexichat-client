@@ -444,6 +444,37 @@ body.mobile-layout .settings-main {
     padding: 20px 16px;
 }
 
+body.mobile-layout .settings-mobile-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 20px;
+}
+
+body.mobile-layout .settings-mobile-header h3 {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+body.mobile-layout .settings-mobile-header .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+body.mobile-layout .settings-mobile-header .icon-btn:active {
+    background: var(--bg-hover);
+}
+
 /* ==================== Mobile User Panel ==================== */
 body.mobile-layout .user-panel {
     display: none;
