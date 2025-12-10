@@ -13,9 +13,12 @@ body.theme-next {
     --next-gap: 16px;
 }
 
-/* ==================== App Container - Column Layout ==================== */
+/* ==================== App Container - Row Layout with Top Padding ==================== */
 body.theme-next .app-container {
-    flex-direction: column;
+    display: flex;
+    flex-direction: row;
+    height: 100vh;
+    padding-top: var(--next-topbar-height);
 }
 
 /* ==================== Top Server Bar (Horizontal) ==================== */
@@ -27,6 +30,7 @@ body.theme-next .server-sidebar {
     height: var(--next-topbar-height);
     width: 100%;
     flex-direction: row;
+    align-items: center;
     padding: 8px 16px;
     gap: 12px;
     overflow-x: auto;
@@ -44,6 +48,7 @@ body.theme-next .server-sidebar::-webkit-scrollbar {
 body.theme-next .server-list {
     flex-direction: row;
     gap: 8px;
+    align-items: center;
 }
 
 body.theme-next .server-item {
@@ -75,19 +80,10 @@ body.theme-next #add-server-btn {
     min-width: 40px;
 }
 
-/* ==================== Below-Topbar Wrapper ==================== */
-/* The app-container needs to push content below the fixed topbar */
-body.theme-next .app-container {
-    padding-top: var(--next-topbar-height);
-    height: 100vh;
-    display: flex;
-    flex-direction: row;
-}
-
 /* ==================== Channel Sidebar ==================== */
 body.theme-next .channel-sidebar {
     width: var(--next-sidebar-width);
-    height: calc(100vh - var(--next-topbar-height));
+    height: 100%;
     background: var(--bg-secondary);
     border-right: 1px solid var(--border);
     display: flex;
@@ -102,7 +98,7 @@ body.theme-next .main-content {
     flex-direction: column;
     min-width: 0;
     background: var(--bg-tertiary);
-    height: calc(100vh - var(--next-topbar-height));
+    height: 100%;
 }
 
 body.theme-next .channel-header {
@@ -257,7 +253,7 @@ body.theme-next .input-wrapper input {
 /* ==================== Members Sidebar ==================== */
 body.theme-next .members-sidebar {
     width: var(--next-members-width);
-    height: calc(100vh - var(--next-topbar-height));
+    height: 100%;
     background: var(--bg-secondary);
     border-left: 1px solid var(--border);
     padding: 12px;
@@ -384,47 +380,4 @@ body.theme-next .welcome-screen h2 {
 /* ==================== Settings - Inherit from base ==================== */
 /* Settings pages should work exactly like Classic - no overrides needed */
 
-/* ==================== Mobile ==================== */
-@media (max-width: 768px) {
-    body.theme-next .server-sidebar {
-        height: 48px;
-        padding: 4px 12px;
-    }
-    
-    body.theme-next .server-item {
-        width: 36px;
-        height: 36px;
-        min-width: 36px;
-    }
-    
-    body.theme-next .main-content {
-        margin-top: 48px;
-        height: calc(100vh - 48px);
-    }
-    
-    body.theme-next .channel-sidebar {
-        position: fixed;
-        left: -100%;
-        top: 48px;
-        height: calc(100vh - 48px);
-        z-index: 90;
-        transition: left 0.3s ease;
-    }
-    
-    body.theme-next .channel-sidebar.visible {
-        left: 0;
-    }
-    
-    body.theme-next .members-sidebar {
-        position: fixed;
-        right: -100%;
-        top: 48px;
-        height: calc(100vh - 48px);
-        z-index: 90;
-        transition: right 0.3s ease;
-    }
-    
-    body.theme-next .members-sidebar.visible {
-        right: 0;
-    }
-}
+/* Mobile styles removed - mobile will be a separate theme */
