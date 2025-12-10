@@ -31,7 +31,7 @@ async function init() {
     setupModalCloseHandlers();
     ContextMenu.init();
     EmojiPicker.init();
-    setupMobileMenu();
+    // Mobile menu handled by mobile.js
     setupEventListeners();
 
     // Wait for DB to be ready before loading cached data
@@ -804,108 +804,14 @@ function setupEventListeners() {
     });
 }
 
-function setupMobileMenu() {
-    const menuBtn = document.getElementById('mobile-menu-btn');
-    const membersBtn = document.getElementById('mobile-members-btn');
-    const serverSidebar = document.querySelector('.server-sidebar');
-    const channelSidebar = document.querySelector('.channel-sidebar');
-    const membersSidebar = document.getElementById('members-sidebar');
-    
-    // Create mobile overlay
-    let overlay = document.querySelector('.mobile-overlay');
-    if (!overlay) {
-        overlay = document.createElement('div');
-        overlay.className = 'mobile-overlay';
-        document.body.appendChild(overlay);
-    }
-    
-    // Menu button toggles sidebars
-    menuBtn?.addEventListener('click', () => {
-        const isOpen = serverSidebar?.classList.contains('visible');
-        closeMobileSidebars();
-        if (!isOpen) {
-            serverSidebar?.classList.add('visible');
-            channelSidebar?.classList.add('visible');
-            overlay.classList.add('visible');
-        }
-    });
-    
-    // Members button toggles members sidebar
-    membersBtn?.addEventListener('click', () => {
-        const isOpen = membersSidebar?.classList.contains('visible');
-        closeMobileSidebars();
-        if (!isOpen) {
-            membersSidebar?.classList.remove('hidden');
-            membersSidebar?.classList.add('visible');
-            overlay.classList.add('visible');
-        }
-    });
-    
-    // Overlay click closes all
-    overlay.addEventListener('click', closeMobileSidebars);
-    
-    // Setup mobile bottom navigation
-    setupMobileNav();
-    
-    // Setup touch interactions for messages
-    setupMobileTouchInteractions();
-    
-    // Handle swipe gestures
-    setupSwipeGestures();
-}
+// Mobile handling functions moved to mobile.js
+// This ensures no conflicts with MobileManager
 
-function closeMobileSidebars() {
-    const serverSidebar = document.querySelector('.server-sidebar');
-    const channelSidebar = document.querySelector('.channel-sidebar');
-    const membersSidebar = document.getElementById('members-sidebar');
-    const overlay = document.querySelector('.mobile-overlay');
-    
-    serverSidebar?.classList.remove('visible');
-    channelSidebar?.classList.remove('visible');
-    membersSidebar?.classList.remove('visible');
-    overlay?.classList.remove('visible');
-}
 
-function setupMobileNav() {
-    const navHome = document.getElementById('nav-home');
-    const navServers = document.getElementById('nav-servers');
-    const navFriends = document.getElementById('nav-friends');
-    const navSettings = document.getElementById('nav-settings');
-    
-    navHome?.addEventListener('click', () => {
-        setActiveNavItem('nav-home');
-        selectServer('home');
-        closeMobileSidebars();
-    });
-    
-    navServers?.addEventListener('click', () => {
-        setActiveNavItem('nav-servers');
-        // Open server sidebar
-        const serverSidebar = document.querySelector('.server-sidebar');
-        const channelSidebar = document.querySelector('.channel-sidebar');
-        const overlay = document.querySelector('.mobile-overlay');
-        serverSidebar?.classList.add('visible');
-        channelSidebar?.classList.add('visible');
-        overlay?.classList.add('visible');
-    });
-    
-    navFriends?.addEventListener('click', () => {
-        setActiveNavItem('nav-friends');
-        selectServer('home');
-        closeMobileSidebars();
-    });
-    
-    navSettings?.addEventListener('click', () => {
-        window.location.href = '/settings';
-    });
-}
 
-function setActiveNavItem(activeId) {
-    document.querySelectorAll('.mobile-nav-item').forEach(item => {
-        item.classList.remove('active');
-    });
-    document.getElementById(activeId)?.classList.add('active');
-}
+
+
+
 
 function setupMobileTouchInteractions() {
     // Long press on messages to show actions
@@ -974,13 +880,13 @@ function setupSwipeGestures() {
         if (Math.abs(deltaX) < minSwipeDistance || Math.abs(deltaY) > Math.abs(deltaX)) return;
         
         const serverSidebar = document.querySelector('.server-sidebar');
-        const isMenuOpen = serverSidebar?.classList.contains('visible');
+        const isMenuOpen = serverSidebar?.classList.contains('open');
         
         // Swipe right to open menu (only from left edge)
         if (deltaX > 0 && touchStartX < 30 && !isMenuOpen) {
-            serverSidebar?.classList.add('visible');
-            document.querySelector('.channel-sidebar')?.classList.add('visible');
-            document.querySelector('.mobile-overlay')?.classList.add('visible');
+            serverSidebar?.classList.add('open');
+            document.querySelector('.channel-sidebar')?.classList.add('open');
+            document.querySelector('.mobile-overlay')?.classList.add('active');
         }
         
         // Swipe left to close menu

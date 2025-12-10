@@ -59,57 +59,59 @@ const MobileManager = {
      * Setup mobile bottom navigation handlers
      */
     setupMobileNavigation() {
-        const navItems = document.querySelectorAll('.mobile-nav-item');
-        
-        navItems.forEach(item => {
-            item.addEventListener('click', (e) => {
-                if (!this.isMobile) return;
-                
-                const id = item.id;
-                
-                // Remove active from all
-                navItems.forEach(i => i.classList.remove('active'));
-                item.classList.add('active');
-                
-                // Handle navigation
-                switch (id) {
-                    case 'nav-home':
-                        this.closeAllSidebars();
-                        // Navigate to home/DMs
-                        if (typeof selectServer === 'function') {
-                            selectServer('home');
-                        }
-                        break;
-                    case 'nav-servers':
-                        this.toggleServerSidebar();
-                        break;
-                    case 'nav-friends':
-                        this.closeAllSidebars();
-                        // Navigate to home first to show friends list
-                        if (typeof selectServer === 'function') {
-                            selectServer('home');
-                        }
-                        // Then load and render friends list
-                        if (typeof loadFriendsList === 'function') {
-                            loadFriendsList();
-                        } else if (typeof renderFriendsList === 'function') {
-                            renderFriendsList();
-                        }
-                        break;
-                    case 'nav-settings':
-                        window.location.href = '/settings';
-                        break;
-                }
-            });
+        // Use event delegation for better performance and reliability
+        const navContainer = document.querySelector('.mobile-nav-items');
+        if (!navContainer) return;
+
+        navContainer.addEventListener('click', (e) => {
+            const item = e.target.closest('.mobile-nav-item');
+            if (!item) return;
+            
+            // Allow navigation even if isMobile check fails (e.g. resized window)
+            // provided the nav is visible (which it is only via CSS mobile-layout)
+            
+            const id = item.id;
+            
+            // Remove active from all
+            document.querySelectorAll('.mobile-nav-item').forEach(i => i.classList.remove('active'));
+            item.classList.add('active');
+            
+            // Handle navigation
+            switch (id) {
+                case 'nav-home':
+                    this.closeAllSidebars();
+                    // Navigate to home/DMs
+                    if (typeof selectServer === 'function') {
+                        selectServer('home');
+                    }
+                    break;
+                case 'nav-servers':
+                    this.toggleServerSidebar();
+                    break;
+                case 'nav-friends':
+                    this.closeAllSidebars();
+                    // Navigate to home first to show friends list
+                    if (typeof selectServer === 'function') {
+                        selectServer('home');
+                    }
+                    // Then load and render friends list
+                    if (typeof loadFriendsList === 'function') {
+                        loadFriendsList();
+                    } else if (typeof renderFriendsList === 'function') {
+                        renderFriendsList();
+                    }
+                    break;
+                case 'nav-settings':
+                    window.location.href = '/settings';
+                    break;
+            }
         });
         
         // Mobile menu button
         const menuBtn = document.getElementById('mobile-menu-btn');
         if (menuBtn) {
             menuBtn.addEventListener('click', () => {
-                if (this.isMobile) {
-                    this.toggleChannelSidebar();
-                }
+                this.toggleChannelSidebar();
             });
         }
         
@@ -117,9 +119,7 @@ const MobileManager = {
         const membersBtn = document.getElementById('mobile-members-btn');
         if (membersBtn) {
             membersBtn.addEventListener('click', () => {
-                if (this.isMobile) {
-                    this.toggleMembersSidebar();
-                }
+                this.toggleMembersSidebar();
             });
         }
     },
