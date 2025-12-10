@@ -715,6 +715,15 @@ function setupEventListeners() {
         openModal('add-friend-modal');
     });
     
+    // Welcome screen quick action buttons
+    document.getElementById('welcome-add-friend')?.addEventListener('click', () => {
+        openModal('add-friend-modal');
+    });
+    
+    document.getElementById('welcome-join-server')?.addEventListener('click', () => {
+        openModal('join-server-modal');
+    });
+    
     // File attachment button - now queues files instead of auto-sending
     const attachBtn = document.getElementById('attach-btn');
     if (attachBtn) {

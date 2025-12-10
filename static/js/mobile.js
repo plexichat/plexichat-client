@@ -85,9 +85,15 @@ const MobileManager = {
                         break;
                     case 'nav-friends':
                         this.closeAllSidebars();
-                        // Navigate to friends
+                        // Navigate to home first to show friends list
                         if (typeof selectServer === 'function') {
                             selectServer('home');
+                        }
+                        // Then load and render friends list
+                        if (typeof loadFriendsList === 'function') {
+                            loadFriendsList();
+                        } else if (typeof renderFriendsList === 'function') {
+                            renderFriendsList();
                         }
                         break;
                     case 'nav-settings':
@@ -141,6 +147,7 @@ const MobileManager = {
     setupTouchHandlers() {
         // Long press on messages to show actions
         let longPressTimer;
+        let pressedMessage = null;
         const messagesList = document.getElementById('messages-list');
         
         if (messagesList) {
@@ -148,26 +155,38 @@ const MobileManager = {
                 const message = e.target.closest('.message');
                 if (!message || !this.isMobile) return;
                 
+                pressedMessage = message;
+                message.classList.add('pressing');
+                
                 longPressTimer = setTimeout(() => {
                     // Remove show-actions from other messages
                     document.querySelectorAll('.message.show-actions').forEach(m => {
                         m.classList.remove('show-actions');
                     });
+                    message.classList.remove('pressing');
                     message.classList.add('show-actions');
                     
                     // Vibrate if supported
                     if (navigator.vibrate) {
                         navigator.vibrate(50);
                     }
-                }, 500);
+                }, 400);
             });
             
             messagesList.addEventListener('touchend', () => {
                 clearTimeout(longPressTimer);
+                if (pressedMessage) {
+                    pressedMessage.classList.remove('pressing');
+                    pressedMessage = null;
+                }
             });
             
             messagesList.addEventListener('touchmove', () => {
                 clearTimeout(longPressTimer);
+                if (pressedMessage) {
+                    pressedMessage.classList.remove('pressing');
+                    pressedMessage = null;
+                }
             });
         }
         
@@ -191,12 +210,16 @@ const MobileManager = {
     setupSwipeGestures() {
         let touchStartX = 0;
         let touchStartY = 0;
-        const swipeThreshold = 50;
+        let touchStartTime = 0;
+        const swipeThreshold = 60;
+        const edgeThreshold = 40;
+        const maxSwipeTime = 300; // ms
         
         document.addEventListener('touchstart', (e) => {
             if (!this.isMobile) return;
             touchStartX = e.touches[0].clientX;
             touchStartY = e.touches[0].clientY;
+            touchStartTime = Date.now();
         }, { passive: true });
         
         document.addEventListener('touchend', (e) => {
@@ -206,29 +229,35 @@ const MobileManager = {
             const touchEndY = e.changedTouches[0].clientY;
             const deltaX = touchEndX - touchStartX;
             const deltaY = touchEndY - touchStartY;
+            const swipeTime = Date.now() - touchStartTime;
             
-            // Only handle horizontal swipes
-            if (Math.abs(deltaX) < swipeThreshold || Math.abs(deltaY) > Math.abs(deltaX)) {
+            // Only handle quick horizontal swipes
+            if (Math.abs(deltaX) < swipeThreshold || Math.abs(deltaY) > Math.abs(deltaX) * 0.7) {
+                return;
+            }
+            
+            // Ignore slow drags
+            if (swipeTime > maxSwipeTime) {
                 return;
             }
             
             // Swipe right from left edge - open channel sidebar
-            if (deltaX > 0 && touchStartX < 30) {
+            if (deltaX > 0 && touchStartX < edgeThreshold && !this.isChannelSidebarOpen()) {
                 this.openChannelSidebar();
             }
             
             // Swipe left from right edge - open members sidebar
-            if (deltaX < 0 && touchStartX > window.innerWidth - 30) {
+            if (deltaX < 0 && touchStartX > window.innerWidth - edgeThreshold && !this.isMembersSidebarOpen()) {
                 this.openMembersSidebar();
             }
             
             // Swipe left when sidebar is open - close it
-            if (deltaX < 0 && this.isChannelSidebarOpen()) {
+            if (deltaX < -swipeThreshold && this.isChannelSidebarOpen()) {
                 this.closeAllSidebars();
             }
             
             // Swipe right when members sidebar is open - close it
-            if (deltaX > 0 && this.isMembersSidebarOpen()) {
+            if (deltaX > swipeThreshold && this.isMembersSidebarOpen()) {
                 this.closeAllSidebars();
             }
         }, { passive: true });
