@@ -256,12 +256,20 @@ function escapeHtml(text) {
 }
 
 /**
- * Add auth token to media URLs that require authentication
+ * Add auth token to media URLs and ensure absolute URL for API endpoints
  */
 function getAuthenticatedMediaUrl(url) {
     if (!url) return url;
-    // Add token to our own media and avatar endpoints
-    if ((url.includes('/api/v1/media/') || url.includes('/api/v1/avatars/')) && PlexiAPI && PlexiAPI.token) {
+    
+    // If it's a relative API URL, make it absolute using the API base URL
+    if (url.startsWith('/api/v1/') && PlexiAPI && PlexiAPI.baseUrl) {
+        // baseUrl already ends with /api/v1, so remove that prefix from url
+        const endpoint = url.replace('/api/v1', '');
+        url = PlexiAPI.baseUrl + endpoint;
+    }
+    
+    // Add token to media endpoints that require authentication
+    if (url.includes('/api/v1/media/') && PlexiAPI && PlexiAPI.token) {
         const separator = url.includes('?') ? '&' : '?';
         return url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
     }

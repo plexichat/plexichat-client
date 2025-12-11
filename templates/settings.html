@@ -611,6 +611,7 @@
     // Store promise so settings.js can wait for it
     window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
 </script>
+<script src="{{ url_for('static', filename='js/ui.js') }}"></script>
 <script src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
 <script src="{{ url_for('static', filename='js/mobile.js') }}"></script>
 <script>
