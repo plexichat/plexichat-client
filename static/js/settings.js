@@ -627,7 +627,18 @@ function setupLogout() {
         // Clear Flask session
         await fetch('/session/logout', { method: 'POST' });
         window.location.href = '/login';
-    });
+    };
+
+    const logoutBtn = document.getElementById('logout-btn-settings');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', handleLogout);
+    }
+
+    // Also handle the main UI logout button (in user panel)
+    const mainLogoutBtn = document.getElementById('logout-btn');
+    if (mainLogoutBtn) {
+        mainLogoutBtn.addEventListener('click', handleLogout);
+    }
 }
 
 function setupTheme() {
