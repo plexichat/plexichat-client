@@ -86,14 +86,18 @@ const MobileManager = {
                     }
                     break;
                 case 'nav-servers':
-                    this.toggleServerSidebar();
+                    // Only open server sidebar (not channel sidebar)
+                    this.toggleServerSidebarOnly();
                     break;
                 case 'nav-friends':
+                    // Open channel sidebar to show friends/DMs list
                     this.closeAllSidebars();
                     // Navigate to home first to show friends list
                     if (typeof selectServer === 'function') {
                         selectServer('home');
                     }
+                    // Open the channel sidebar to show DMs/friends
+                    this.openChannelSidebar();
                     // Then load and render friends list
                     if (typeof loadFriendsList === 'function') {
                         loadFriendsList();
@@ -264,7 +268,7 @@ const MobileManager = {
     },
     
     /**
-     * Toggle server sidebar
+     * Toggle server sidebar (opens both server and channel sidebars)
      */
     toggleServerSidebar() {
         const serverSidebar = document.querySelector('.server-sidebar');
@@ -276,6 +280,22 @@ const MobileManager = {
         } else {
             serverSidebar?.classList.add('open');
             channelSidebar?.classList.add('open');
+            overlay?.classList.add('active');
+        }
+    },
+    
+    /**
+     * Toggle server sidebar only (without channel sidebar)
+     */
+    toggleServerSidebarOnly() {
+        const serverSidebar = document.querySelector('.server-sidebar');
+        const overlay = document.querySelector('.mobile-overlay');
+        
+        if (serverSidebar?.classList.contains('open')) {
+            this.closeAllSidebars();
+        } else {
+            this.closeAllSidebars();
+            serverSidebar?.classList.add('open');
             overlay?.classList.add('active');
         }
     },
@@ -361,8 +381,33 @@ const MobileManager = {
         document.querySelector('.channel-sidebar')?.classList.remove('open');
         document.querySelector('.members-sidebar')?.classList.remove('open');
         document.querySelector('.mobile-overlay')?.classList.remove('active');
+    },
+    
+    /**
+     * Setup listeners to close sidebars when selecting items
+     */
+    setupSidebarCloseOnSelect() {
+        // Close sidebars when clicking on a channel/DM item
+        document.addEventListener('click', (e) => {
+            if (!this.isMobile) return;
+            
+            // Close sidebars when clicking on channel items, friend items, or DM items
+            const clickedItem = e.target.closest('.channel-item, .friend-item, .dm-item, .server-item[data-server]');
+            if (clickedItem) {
+                // Small delay to allow the click handler to process first
+                setTimeout(() => this.closeAllSidebars(), 100);
+            }
+        });
     }
 };
+
+// Close sidebars when selecting items (called after init)
+document.addEventListener('DOMContentLoaded', () => {
+    // Delay to ensure MobileManager is initialized
+    setTimeout(() => {
+        MobileManager.setupSidebarCloseOnSelect();
+    }, 100);
+});
 
 // Initialize on DOM ready
 document.addEventListener('DOMContentLoaded', () => {

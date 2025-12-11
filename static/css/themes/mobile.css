@@ -88,6 +88,15 @@ body.mobile-layout .main-content {
     bottom: var(--mobile-nav-height);
     z-index: 50;
     background: var(--bg-primary);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+body.mobile-layout .messages-container {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 8px;
 }
 
 body.mobile-layout .content-header {
@@ -298,9 +307,12 @@ body.mobile-layout .message.pressing {
 /* ==================== Mobile Message Input ==================== */
 body.mobile-layout .message-input-container {
     padding: 8px 12px;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    padding-bottom: 8px;
+    margin-bottom: 0;
     background: var(--bg-tertiary);
     border-top: 1px solid var(--border);
+    position: relative;
+    z-index: 60;
 }
 
 body.mobile-layout .input-wrapper {
@@ -652,6 +664,12 @@ body.mobile-layout .welcome-screen {
     justify-content: center;
     text-align: center;
     height: 100%;
+}
+
+/* Hide members button on welcome screen since there are no members to show */
+body.mobile-layout .welcome-screen ~ .mobile-members-btn,
+body.mobile-layout:has(.welcome-screen:not(.hidden)) .mobile-members-btn {
+    display: none;
 }
 
 body.mobile-layout .welcome-screen h2 {

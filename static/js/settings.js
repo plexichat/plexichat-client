@@ -187,7 +187,10 @@ function loadSavedTheme() {
 
 async function loadUser() {
     try {
+        console.log('Loading user data...');
         const result = await PlexiAPI.getMe();
+        console.log('User API response:', result);
+        
         if (result.error) {
             // Only redirect on auth errors (401, 403)
             if (result.error.code === 401 || result.error.code === 403) {
@@ -200,7 +203,10 @@ async function loadUser() {
             showToast('Failed to load user data: ' + (result.error.message || 'Unknown error'), 'error');
             return;
         }
-        currentUser = result;
+        
+        // Handle both direct response and wrapped response
+        currentUser = result.user || result;
+        console.log('Current user set to:', currentUser);
         updateAccountDisplay();
     } catch (err) {
         console.error('Exception loading user:', err);
@@ -209,18 +215,37 @@ async function loadUser() {
 }
 
 function updateAccountDisplay() {
-    if (!currentUser) return;
+    if (!currentUser) {
+        console.warn('updateAccountDisplay called but currentUser is null');
+        return;
+    }
     
-    document.getElementById('account-username').textContent = currentUser.username;
-    document.getElementById('account-email').textContent = currentUser.email;
-    document.getElementById('account-id').textContent = currentUser.id;
+    console.log('Updating account display with:', currentUser);
+    
+    const usernameEl = document.getElementById('account-username');
+    const emailEl = document.getElementById('account-email');
+    const idEl = document.getElementById('account-id');
+    
+    if (usernameEl) usernameEl.textContent = currentUser.username || 'Unknown';
+    if (emailEl) emailEl.textContent = currentUser.email || 'Not set';
+    if (idEl) idEl.textContent = currentUser.id || 'Unknown';
     
     const avatar = document.getElementById('account-avatar');
-    if (currentUser.avatar_url) {
-        avatar.style.backgroundImage = `url(${getAuthenticatedMediaUrl(currentUser.avatar_url)})`;
-        avatar.style.backgroundSize = 'cover';
-    } else {
-        avatar.style.background = getAvatarColor(currentUser.id);
+    if (avatar) {
+        if (currentUser.avatar_url) {
+            const avatarUrl = typeof getAuthenticatedMediaUrl === 'function' 
+                ? getAuthenticatedMediaUrl(currentUser.avatar_url) 
+                : currentUser.avatar_url;
+            avatar.style.backgroundImage = `url(${avatarUrl})`;
+            avatar.style.backgroundSize = 'cover';
+            avatar.style.backgroundPosition = 'center';
+        } else {
+            const color = typeof getAvatarColor === 'function' 
+                ? getAvatarColor(currentUser.id) 
+                : '#4ade80';
+            avatar.style.background = color;
+            avatar.style.backgroundImage = 'none';
+        }
     }
 }
 
