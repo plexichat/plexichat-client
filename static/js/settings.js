@@ -618,26 +618,40 @@ function setupForms() {
 }
 
 function setupLogout() {
-    document.getElementById('logout-btn')?.addEventListener('click', async (e) => {
-        e.preventDefault();
-        if (!confirm('Are you sure you want to log out?')) return;
+    const handleLogout = async (e) => {
+        if (e) e.preventDefault();
         
-        // Logout from API server
-        await PlexiAPI.logout();
-        // Clear Flask session
-        await fetch('/session/logout', { method: 'POST' });
-        window.location.href = '/login';
-    });
+        if (!confirm('Are you sure you want to log out?')) return;
 
-    const logoutBtn = document.getElementById('logout-btn-settings');
+        try {
+            // Attempt to logout from API server
+            try {
+                await PlexiAPI.logout();
+            } catch (err) {
+                console.warn('API logout failed:', err);
+            }
+            
+            // Attempt to clear Flask session
+            try {
+                await fetch('/session/logout', { method: 'POST' });
+            } catch (err) {
+                console.warn('Session logout failed:', err);
+            }
+        } finally {
+            // Always redirect to login page
+            window.location.href = '/login';
+        }
+    };
+
+    const logoutBtn = document.getElementById('logout-btn');
     if (logoutBtn) {
+        // Remove old listeners by cloning (optional but cleaner) or just add new one
         logoutBtn.addEventListener('click', handleLogout);
     }
 
-    // Also handle the main UI logout button (in user panel)
-    const mainLogoutBtn = document.getElementById('logout-btn');
-    if (mainLogoutBtn) {
-        mainLogoutBtn.addEventListener('click', handleLogout);
+    const logoutBtnSettings = document.getElementById('logout-btn-settings');
+    if (logoutBtnSettings) {
+        logoutBtnSettings.addEventListener('click', handleLogout);
     }
 }
 
