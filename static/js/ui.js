@@ -260,8 +260,8 @@ function escapeHtml(text) {
  */
 function getAuthenticatedMediaUrl(url) {
     if (!url) return url;
-    // Only add token to our own media endpoints
-    if (url.includes('/api/v1/media/') && PlexiAPI && PlexiAPI.token) {
+    // Add token to our own media and avatar endpoints
+    if ((url.includes('/api/v1/media/') || url.includes('/api/v1/avatars/')) && PlexiAPI && PlexiAPI.token) {
         const separator = url.includes('?') ? '&' : '?';
         return url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
     }

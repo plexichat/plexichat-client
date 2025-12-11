@@ -2757,24 +2757,24 @@ body.compact-mode .server-item {
         width: 100%;
     }
     
-    /* Settings page mobile */
-    .settings-container {
+    /* Settings page mobile - only for non-mobile-layout (tablet responsive) */
+    body:not(.mobile-layout) .settings-container {
         flex-direction: column;
     }
     
-    .settings-sidebar {
+    body:not(.mobile-layout) .settings-sidebar {
         width: 100%;
         position: relative;
         padding: 12px;
     }
     
-    .settings-sidebar .settings-nav {
+    body:not(.mobile-layout) .settings-sidebar .settings-nav {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
     }
     
-    .settings-sidebar .settings-nav a {
+    body:not(.mobile-layout) .settings-sidebar .settings-nav a {
         flex: 1;
         min-width: 100px;
         text-align: center;
@@ -2782,11 +2782,11 @@ body.compact-mode .server-item {
         font-size: 12px;
     }
     
-    .settings-main {
+    body:not(.mobile-layout) .settings-main {
         padding: 16px;
     }
     
-    .settings-section h2 {
+    body:not(.mobile-layout) .settings-section h2 {
         font-size: 18px;
     }
     
@@ -8405,52 +8405,53 @@ body.compact-mode .messages-list {
         text-align: center;
     }
     
-    /* Settings page mobile layout */
-    .settings-container {
-        flex-direction: column !important;
-        height: auto !important;
-        min-height: 100vh !important;
+    /* Settings page mobile layout - handled by mobile.css for mobile-layout class */
+    /* Only apply these styles when NOT using mobile-layout (tablet/desktop responsive) */
+    body:not(.mobile-layout) .settings-container {
+        flex-direction: column;
+        height: auto;
+        min-height: 100vh;
     }
     
-    .settings-sidebar {
-        width: 100% !important;
-        position: sticky !important;
-        top: 0 !important;
-        z-index: 10 !important;
-        background: var(--bg-secondary) !important;
-        max-height: none !important;
-        overflow: visible !important;
+    body:not(.mobile-layout) .settings-sidebar {
+        width: 100%;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+        background: var(--bg-secondary);
+        max-height: none;
+        overflow: visible;
     }
     
-    .settings-sidebar .settings-nav {
-        display: flex !important;
-        flex-wrap: wrap !important;
-        gap: 4px !important;
-        padding: 8px !important;
+    body:not(.mobile-layout) .settings-sidebar .settings-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        padding: 8px;
     }
     
-    .settings-sidebar .settings-nav a {
-        flex: 0 0 auto !important;
-        padding: 8px 12px !important;
-        font-size: 12px !important;
-        white-space: nowrap !important;
+    body:not(.mobile-layout) .settings-sidebar .settings-nav a {
+        flex: 0 0 auto;
+        padding: 8px 12px;
+        font-size: 12px;
+        white-space: nowrap;
     }
     
-    .settings-sidebar .nav-section {
-        display: contents !important;
+    body:not(.mobile-layout) .settings-sidebar .nav-section {
+        display: contents;
     }
     
-    .settings-sidebar .nav-section h4 {
-        display: none !important;
+    body:not(.mobile-layout) .settings-sidebar .nav-section h4 {
+        display: none;
     }
     
-    .settings-sidebar .nav-divider {
-        display: none !important;
+    body:not(.mobile-layout) .settings-sidebar .nav-divider {
+        display: none;
     }
     
-    .settings-main {
-        padding: 16px !important;
-        overflow-y: auto !important;
+    body:not(.mobile-layout) .settings-main {
+        padding: 16px;
+        overflow-y: auto;
     }
 }
 
