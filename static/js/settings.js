@@ -217,7 +217,7 @@ function updateAccountDisplay() {
     
     const avatar = document.getElementById('account-avatar');
     if (currentUser.avatar_url) {
-        avatar.style.backgroundImage = `url(${currentUser.avatar_url})`;
+        avatar.style.backgroundImage = `url(${getAuthenticatedMediaUrl(currentUser.avatar_url)})`;
         avatar.style.backgroundSize = 'cover';
     } else {
         avatar.style.background = getAvatarColor(currentUser.id);

@@ -130,8 +130,8 @@ function createMemberItem(member) {
     const nameStyle = roleColor ? `style="color: ${roleColor}"` : '';
     
     // Build avatar style
-    const avatarUrl = member.avatar_url;
-    const avatarStyle = avatarUrl 
+    const avatarUrl = getAuthenticatedMediaUrl(member.avatar_url);
+    const avatarStyle = member.avatar_url 
         ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
         : `background: ${getAvatarColor(member.user_id || member.id)};`;
     
@@ -250,7 +250,7 @@ async function showMemberProfile(member) {
     const avatar = modal.querySelector('#profile-avatar');
     if (avatar) {
         if (userData.avatar_url) {
-            avatar.style.backgroundImage = `url(${userData.avatar_url})`;
+            avatar.style.backgroundImage = `url(${getAuthenticatedMediaUrl(userData.avatar_url)})`;
             avatar.style.backgroundSize = 'cover';
             avatar.style.backgroundPosition = 'center';
             avatar.style.backgroundColor = 'transparent';

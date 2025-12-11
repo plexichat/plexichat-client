@@ -139,7 +139,7 @@ const EmojiPicker = {
             html += '<div class="emoji-category"><div class="emoji-category-title">Server Emojis</div><div class="emoji-category-grid">';
             html += this.serverEmojis.map(e => 
                 `<div class="emoji-item custom-emoji" data-emoji="<:${e.name}:${e.id}>" data-custom="true" title=":${e.name}:">
-                    <img src="${e.url}" alt=":${e.name}:" loading="lazy">
+                    <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${e.name}:" loading="lazy">
                 </div>`
             ).join('');
             html += '</div></div>';

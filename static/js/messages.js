@@ -12,29 +12,33 @@ let MESSAGES_CACHE_TTL_MS = 120000;
  * Checks relationships (friends) and server members for presence data
  */
 function getAuthorPresence(authorId) {
-    const authorIdStr = String(authorId);
-    
-    // Check if it's the current user
-    if (authorIdStr === String(AppState.currentUser?.id)) {
-        return 'online';
+  const authorIdStr = String(authorId);
+
+  // Check if it's the current user
+  if (authorIdStr === String(AppState.currentUser?.id)) {
+    return "online";
+  }
+
+  // Check relationships (friends)
+  const rel = AppState.relationships?.find(
+    (r) => String(r.user_id) === authorIdStr
+  );
+  if (rel?.presence?.status) {
+    return rel.presence.status;
+  }
+
+  // Check server members
+  if (AppState.currentServer?.id) {
+    const members = AppState.members?.[AppState.currentServer.id] || [];
+    const member = members.find(
+      (m) => String(m.user_id || m.id) === authorIdStr
+    );
+    if (member?.presence?.status) {
+      return member.presence.status;
     }
-    
-    // Check relationships (friends)
-    const rel = AppState.relationships?.find(r => String(r.user_id) === authorIdStr);
-    if (rel?.presence?.status) {
-        return rel.presence.status;
-    }
-    
-    // Check server members
-    if (AppState.currentServer?.id) {
-        const members = AppState.members?.[AppState.currentServer.id] || [];
-        const member = members.find(m => String(m.user_id || m.id) === authorIdStr);
-        if (member?.presence?.status) {
-            return member.presence.status;
-        }
-    }
-    
-    return 'offline';
+  }
+
+  return "offline";
 }
 
 /**
@@ -42,51 +46,51 @@ function getAuthorPresence(authorId) {
  * @param {number} ttlMs - TTL in milliseconds
  */
 function setMessagesCacheTTL(ttlMs) {
-    MESSAGES_CACHE_TTL_MS = ttlMs;
+  MESSAGES_CACHE_TTL_MS = ttlMs;
 }
 
 async function loadMessages(channelId) {
-    const list = document.getElementById('messages-list');
-    if (!list) return;
-    
-    const cached = await getCachedMessages(channelId);
-    const now = Date.now();
-    const lastFetch = messagesFetchedAt[channelId] || 0;
-    const cacheIsFresh = (now - lastFetch) < MESSAGES_CACHE_TTL_MS;
-    
-    if (cached.length > 0) {
-        AppState.messages[channelId] = cached;
-        renderMessages(channelId);
-        
-        // If cache is fresh, skip the API call entirely
-        if (cacheIsFresh) {
-            scrollToBottom(true);
-            setupScrollListener(list);
-            return;
-        }
-    }
-    
-    const result = await PlexiAPI.getMessages(channelId, 50);
-    if (result.error) {
-        if (cached.length === 0) {
-            list.innerHTML = '<div class="no-messages">Failed to load messages</div>';
-        }
-        return;
-    }
-    
-    const messages = Array.isArray(result) ? result : [];
-    messages.sort((a, b) => a.created_at - b.created_at);
-    
-    AppState.messages[channelId] = messages;
-    messagesFetchedAt[channelId] = Date.now(); // Track fetch time
-    await cacheMessages(channelId, messages);
+  const list = document.getElementById("messages-list");
+  if (!list) return;
+
+  const cached = await getCachedMessages(channelId);
+  const now = Date.now();
+  const lastFetch = messagesFetchedAt[channelId] || 0;
+  const cacheIsFresh = now - lastFetch < MESSAGES_CACHE_TTL_MS;
+
+  if (cached.length > 0) {
+    AppState.messages[channelId] = cached;
     renderMessages(channelId);
-    
-    // Scroll to bottom after loading
-    scrollToBottom(true);
-    
-    // Setup scroll listener for scroll-to-bottom button
-    setupScrollListener(list);
+
+    // If cache is fresh, skip the API call entirely
+    if (cacheIsFresh) {
+      scrollToBottom(true);
+      setupScrollListener(list);
+      return;
+    }
+  }
+
+  const result = await PlexiAPI.getMessages(channelId, 50);
+  if (result.error) {
+    if (cached.length === 0) {
+      list.innerHTML = '<div class="no-messages">Failed to load messages</div>';
+    }
+    return;
+  }
+
+  const messages = Array.isArray(result) ? result : [];
+  messages.sort((a, b) => a.created_at - b.created_at);
+
+  AppState.messages[channelId] = messages;
+  messagesFetchedAt[channelId] = Date.now(); // Track fetch time
+  await cacheMessages(channelId, messages);
+  renderMessages(channelId);
+
+  // Scroll to bottom after loading
+  scrollToBottom(true);
+
+  // Setup scroll listener for scroll-to-bottom button
+  setupScrollListener(list);
 }
 
 // Virtual scrolling configuration
@@ -95,198 +99,211 @@ const VIRTUAL_SCROLL_BUFFER = 20; // Messages to render above/below viewport
 const MESSAGE_HEIGHT_ESTIMATE = 80; // Estimated height per message in pixels
 
 function renderMessages(channelId) {
-    const list = document.getElementById('messages-list');
-    if (!list) return;
-    
-    const messages = AppState.messages[channelId] || [];
-    
-    if (messages.length === 0) {
-        list.innerHTML = '<div class="no-messages">No messages yet. Start the conversation!</div>';
-        return;
-    }
-    
-    // For small message counts, render all (no virtual scrolling needed)
-    if (!VIRTUAL_SCROLL_ENABLED || messages.length <= 100) {
-        list.innerHTML = messages.map(msg => createMessageHTML(msg)).join('');
-        
-        list.querySelectorAll('.message').forEach(el => {
-            const msgId = el.dataset.messageId;
-            const msg = messages.find(m => m.id === msgId);
-            if (msg) setupMessageEventHandlers(el, msg);
-        });
-        return;
-    }
-    
-    // Virtual scrolling for large message counts
-    renderVirtualMessages(list, messages, channelId);
+  const list = document.getElementById("messages-list");
+  if (!list) return;
+
+  const messages = AppState.messages[channelId] || [];
+
+  if (messages.length === 0) {
+    list.innerHTML =
+      '<div class="no-messages">No messages yet. Start the conversation!</div>';
+    return;
+  }
+
+  // For small message counts, render all (no virtual scrolling needed)
+  if (!VIRTUAL_SCROLL_ENABLED || messages.length <= 100) {
+    list.innerHTML = messages.map((msg) => createMessageHTML(msg)).join("");
+
+    list.querySelectorAll(".message").forEach((el) => {
+      const msgId = el.dataset.messageId;
+      const msg = messages.find((m) => m.id === msgId);
+      if (msg) setupMessageEventHandlers(el, msg);
+    });
+    return;
+  }
+
+  // Virtual scrolling for large message counts
+  renderVirtualMessages(list, messages, channelId);
 }
 
 /**
  * Virtual scrolling renderer - only renders visible messages + buffer
  */
 function renderVirtualMessages(list, messages, channelId) {
-    const container = list.closest('.messages-container') || list.parentElement;
-    if (!container) {
-        // Fallback to full render
-        list.innerHTML = messages.map(msg => createMessageHTML(msg)).join('');
-        return;
-    }
-    
-    // Calculate visible range
-    const scrollTop = container.scrollTop;
-    const viewportHeight = container.clientHeight;
-    const totalHeight = messages.length * MESSAGE_HEIGHT_ESTIMATE;
-    
-    // Determine which messages to render
-    const startIndex = Math.max(0, Math.floor(scrollTop / MESSAGE_HEIGHT_ESTIMATE) - VIRTUAL_SCROLL_BUFFER);
-    const endIndex = Math.min(messages.length, Math.ceil((scrollTop + viewportHeight) / MESSAGE_HEIGHT_ESTIMATE) + VIRTUAL_SCROLL_BUFFER);
-    
-    const visibleMessages = messages.slice(startIndex, endIndex);
-    
-    // Create spacers for virtual scrolling
-    const topSpacerHeight = startIndex * MESSAGE_HEIGHT_ESTIMATE;
-    const bottomSpacerHeight = (messages.length - endIndex) * MESSAGE_HEIGHT_ESTIMATE;
-    
-    let html = '';
-    if (topSpacerHeight > 0) {
-        html += `<div class="virtual-spacer-top" style="height: ${topSpacerHeight}px;"></div>`;
-    }
-    
-    html += visibleMessages.map(msg => createMessageHTML(msg)).join('');
-    
-    if (bottomSpacerHeight > 0) {
-        html += `<div class="virtual-spacer-bottom" style="height: ${bottomSpacerHeight}px;"></div>`;
-    }
-    
-    list.innerHTML = html;
-    
-    // Setup event handlers for visible messages
-    list.querySelectorAll('.message').forEach(el => {
-        const msgId = el.dataset.messageId;
-        const msg = visibleMessages.find(m => String(m.id) === String(msgId));
-        if (msg) setupMessageEventHandlers(el, msg);
-    });
-    
-    // Setup scroll handler for virtual scrolling updates
-    if (!container._virtualScrollHandler) {
-        container._virtualScrollHandler = debounce(() => {
-            if (AppState.currentChannel?.id === channelId) {
-                const currentMessages = AppState.messages[channelId] || [];
-                if (currentMessages.length > 100) {
-                    renderVirtualMessages(list, currentMessages, channelId);
-                }
-            }
-        }, 100);
-        container.addEventListener('scroll', container._virtualScrollHandler);
-    }
+  const container = list.closest(".messages-container") || list.parentElement;
+  if (!container) {
+    // Fallback to full render
+    list.innerHTML = messages.map((msg) => createMessageHTML(msg)).join("");
+    return;
+  }
+
+  // Calculate visible range
+  const scrollTop = container.scrollTop;
+  const viewportHeight = container.clientHeight;
+  const totalHeight = messages.length * MESSAGE_HEIGHT_ESTIMATE;
+
+  // Determine which messages to render
+  const startIndex = Math.max(
+    0,
+    Math.floor(scrollTop / MESSAGE_HEIGHT_ESTIMATE) - VIRTUAL_SCROLL_BUFFER
+  );
+  const endIndex = Math.min(
+    messages.length,
+    Math.ceil((scrollTop + viewportHeight) / MESSAGE_HEIGHT_ESTIMATE) +
+      VIRTUAL_SCROLL_BUFFER
+  );
+
+  const visibleMessages = messages.slice(startIndex, endIndex);
+
+  // Create spacers for virtual scrolling
+  const topSpacerHeight = startIndex * MESSAGE_HEIGHT_ESTIMATE;
+  const bottomSpacerHeight =
+    (messages.length - endIndex) * MESSAGE_HEIGHT_ESTIMATE;
+
+  let html = "";
+  if (topSpacerHeight > 0) {
+    html += `<div class="virtual-spacer-top" style="height: ${topSpacerHeight}px;"></div>`;
+  }
+
+  html += visibleMessages.map((msg) => createMessageHTML(msg)).join("");
+
+  if (bottomSpacerHeight > 0) {
+    html += `<div class="virtual-spacer-bottom" style="height: ${bottomSpacerHeight}px;"></div>`;
+  }
+
+  list.innerHTML = html;
+
+  // Setup event handlers for visible messages
+  list.querySelectorAll(".message").forEach((el) => {
+    const msgId = el.dataset.messageId;
+    const msg = visibleMessages.find((m) => String(m.id) === String(msgId));
+    if (msg) setupMessageEventHandlers(el, msg);
+  });
+
+  // Setup scroll handler for virtual scrolling updates
+  if (!container._virtualScrollHandler) {
+    container._virtualScrollHandler = debounce(() => {
+      if (AppState.currentChannel?.id === channelId) {
+        const currentMessages = AppState.messages[channelId] || [];
+        if (currentMessages.length > 100) {
+          renderVirtualMessages(list, currentMessages, channelId);
+        }
+      }
+    }, 100);
+    container.addEventListener("scroll", container._virtualScrollHandler);
+  }
 }
 
 /**
  * Simple debounce utility
  */
 function debounce(func, wait) {
-    let timeout;
-    return function executedFunction(...args) {
-        const later = () => {
-            clearTimeout(timeout);
-            func(...args);
-        };
-        clearTimeout(timeout);
-        timeout = setTimeout(later, wait);
+  let timeout;
+  return function executedFunction(...args) {
+    const later = () => {
+      clearTimeout(timeout);
+      func(...args);
     };
+    clearTimeout(timeout);
+    timeout = setTimeout(later, wait);
+  };
 }
 
 /**
  * Scroll to bottom of messages list
  */
 function scrollToBottom(force = false) {
-    // The scrollable element is .messages-container, not #messages-list
-    const list = document.getElementById('messages-list');
-    const container = list?.closest('.messages-container') || list?.parentElement;
-    if (!container) return;
-    
-    // Use requestAnimationFrame to ensure DOM is updated
-    requestAnimationFrame(() => {
+  // The scrollable element is .messages-container, not #messages-list
+  const list = document.getElementById("messages-list");
+  const container = list?.closest(".messages-container") || list?.parentElement;
+  if (!container) return;
+
+  // Use requestAnimationFrame to ensure DOM is updated
+  requestAnimationFrame(() => {
+    container.scrollTop = container.scrollHeight;
+    // Double-check scroll after a short delay (helps with DMs and images loading)
+    if (force) {
+      setTimeout(() => {
         container.scrollTop = container.scrollHeight;
-        // Double-check scroll after a short delay (helps with DMs and images loading)
-        if (force) {
-            setTimeout(() => {
-                container.scrollTop = container.scrollHeight;
-            }, 100);
-        }
-    });
+      }, 100);
+    }
+  });
 }
 
 /**
  * Check if user is near bottom of messages
  */
 function isNearBottom(threshold = 150) {
-    const list = document.getElementById('messages-list');
-    const container = list?.closest('.messages-container') || list?.parentElement;
-    if (!container) return true;
-    return container.scrollHeight - container.scrollTop <= container.clientHeight + threshold;
+  const list = document.getElementById("messages-list");
+  const container = list?.closest(".messages-container") || list?.parentElement;
+  if (!container) return true;
+  return (
+    container.scrollHeight - container.scrollTop <=
+    container.clientHeight + threshold
+  );
 }
 
 /**
  * Setup scroll listener for scroll-to-bottom button
  */
 function setupScrollListener(list) {
-    const container = list?.closest('.messages-container') || list?.parentElement;
-    if (!container || container._scrollListenerSetup) return;
-    container._scrollListenerSetup = true;
+  const container = list?.closest(".messages-container") || list?.parentElement;
+  if (!container || container._scrollListenerSetup) return;
+  container._scrollListenerSetup = true;
 
-    // Create scroll-to-bottom button if it doesn't exist
-    let scrollBtn = document.getElementById('scroll-to-bottom-btn');
-    if (!scrollBtn) {
-        scrollBtn = document.createElement('button');
-        scrollBtn.id = 'scroll-to-bottom-btn';
-        scrollBtn.className = 'scroll-to-bottom-btn hidden';
-        scrollBtn.innerHTML = `
+  // Create scroll-to-bottom button if it doesn't exist
+  let scrollBtn = document.getElementById("scroll-to-bottom-btn");
+  if (!scrollBtn) {
+    scrollBtn = document.createElement("button");
+    scrollBtn.id = "scroll-to-bottom-btn";
+    scrollBtn.className = "scroll-to-bottom-btn hidden";
+    scrollBtn.innerHTML = `
             <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20">
                 <path d="M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/>
             </svg>
             <span>Jump to bottom</span>
             <span class="new-messages-count"></span>
         `;
-        scrollBtn.addEventListener('click', () => {
-            scrollToBottom(true);
-            scrollBtn.classList.add('hidden');
-            scrollBtn.querySelector('.new-messages-count').textContent = '';
-            AppState.unreadBelowCount = 0;
-        });
-
-        // Append to the list so it uses sticky positioning
-        list.after(scrollBtn);
-    }
-
-    // Initialize unread count
-    AppState.unreadBelowCount = 0;
-
-    // Listen for scroll events on the container (which has overflow-y: auto)
-    container.addEventListener('scroll', () => {
-        const nearBottom = isNearBottom();
-        if (nearBottom) {
-            scrollBtn.classList.add('hidden');
-            AppState.unreadBelowCount = 0;
-            scrollBtn.querySelector('.new-messages-count').textContent = '';
-        } else {
-            scrollBtn.classList.remove('hidden');
-        }
+    scrollBtn.addEventListener("click", () => {
+      scrollToBottom(true);
+      scrollBtn.classList.add("hidden");
+      scrollBtn.querySelector(".new-messages-count").textContent = "";
+      AppState.unreadBelowCount = 0;
     });
+
+    // Append to the list so it uses sticky positioning
+    list.after(scrollBtn);
+  }
+
+  // Initialize unread count
+  AppState.unreadBelowCount = 0;
+
+  // Listen for scroll events on the container (which has overflow-y: auto)
+  container.addEventListener("scroll", () => {
+    const nearBottom = isNearBottom();
+    if (nearBottom) {
+      scrollBtn.classList.add("hidden");
+      AppState.unreadBelowCount = 0;
+      scrollBtn.querySelector(".new-messages-count").textContent = "";
+    } else {
+      scrollBtn.classList.remove("hidden");
+    }
+  });
 }
 
 /**
  * Show new message indicator on scroll button
  */
 function incrementUnreadBelow() {
-    const scrollBtn = document.getElementById('scroll-to-bottom-btn');
-    if (!scrollBtn || scrollBtn.classList.contains('hidden')) return;
-    
-    AppState.unreadBelowCount = (AppState.unreadBelowCount || 0) + 1;
-    const countEl = scrollBtn.querySelector('.new-messages-count');
-    if (countEl && AppState.unreadBelowCount > 0) {
-        countEl.textContent = AppState.unreadBelowCount > 99 ? '99+' : AppState.unreadBelowCount;
-    }
+  const scrollBtn = document.getElementById("scroll-to-bottom-btn");
+  if (!scrollBtn || scrollBtn.classList.contains("hidden")) return;
+
+  AppState.unreadBelowCount = (AppState.unreadBelowCount || 0) + 1;
+  const countEl = scrollBtn.querySelector(".new-messages-count");
+  if (countEl && AppState.unreadBelowCount > 0) {
+    countEl.textContent =
+      AppState.unreadBelowCount > 99 ? "99+" : AppState.unreadBelowCount;
+  }
 }
 
 // Emoji lookup cache for O(1) lookups
@@ -294,398 +311,558 @@ let _emojiLookupMap = null;
 let _emojiLookupServerId = null;
 
 function _getEmojiLookupMap() {
-    const currentServerId = AppState.currentServer?.id;
-    // Rebuild map if server changed or emojis changed
-    if (_emojiLookupServerId !== currentServerId || !_emojiLookupMap) {
-        _emojiLookupMap = new Map();
-        if (EmojiPicker.serverEmojis) {
-            for (const emoji of EmojiPicker.serverEmojis) {
-                _emojiLookupMap.set(String(emoji.id), emoji);
-            }
-        }
-        _emojiLookupServerId = currentServerId;
+  const currentServerId = AppState.currentServer?.id;
+  // Rebuild map if server changed or emojis changed
+  if (_emojiLookupServerId !== currentServerId || !_emojiLookupMap) {
+    _emojiLookupMap = new Map();
+    if (EmojiPicker.serverEmojis) {
+      for (const emoji of EmojiPicker.serverEmojis) {
+        _emojiLookupMap.set(String(emoji.id), emoji);
+      }
     }
-    return _emojiLookupMap;
+    _emojiLookupServerId = currentServerId;
+  }
+  return _emojiLookupMap;
 }
 
 function renderEmoji(emojiStr) {
-    // Check if it's a custom emoji: <:name:id> or <a:name:id>
-    const customMatch = emojiStr.match(/^<(a)?:([a-zA-Z0-9_]+):(\d+)>$/);
-    if (customMatch) {
-        const animated = customMatch[1] === 'a';
-        const name = customMatch[2];
-        const id = customMatch[3];
-        // O(1) lookup using Map
-        const serverEmoji = _getEmojiLookupMap().get(id);
-        if (serverEmoji && serverEmoji.url) {
-            return `<img class="custom-emoji${animated ? ' animated' : ''}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
-        }
-        // Fallback: show as text
-        return `:${name}:`;
+  // Check if it's a custom emoji: <:name:id> or <a:name:id>
+  const customMatch = emojiStr.match(/^<(a)?:([a-zA-Z0-9_]+):(\d+)>$/);
+  if (customMatch) {
+    const animated = customMatch[1] === "a";
+    const name = customMatch[2];
+    const id = customMatch[3];
+    // O(1) lookup using Map
+    const serverEmoji = _getEmojiLookupMap().get(id);
+    if (serverEmoji && serverEmoji.url) {
+      return `<img class="custom-emoji${animated ? " animated" : ""}" src="${
+        serverEmoji.url
+      }" alt=":${name}:" title=":${name}:">`;
     }
-    return emojiStr;
+    // Fallback: show as text
+    return `:${name}:`;
+  }
+  return emojiStr;
 }
 
 function renderMessageContent(content) {
-    if (!content) return '';
-    
-    // Escape HTML first
-    let html = escapeHtml(content);
-    
-    // Replace custom emoji patterns with images (using O(1) lookup)
-    html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
-        const serverEmoji = _getEmojiLookupMap().get(id);
-        if (serverEmoji && serverEmoji.url) {
-            const animClass = animated ? ' animated' : '';
-            return `<img class="custom-emoji inline${animClass}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
-        }
-        return `:${name}:`;
-    });
-    
-    // Render attachment links as actual media/downloads
-    // Pattern: [Attachment: filename](url)
-    html = html.replace(/\[Attachment: ([^\]]+)\]\(([^)]+)\)/g, (match, filename, url) => {
-        // Resolve relative URLs to API server and add auth token
-        let resolvedUrl = url;
-        if (url.startsWith('/api/') || url.startsWith('/')) {
-            const apiBase = PlexiAPI.baseUrl ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') : '';
-            resolvedUrl = apiBase + url;
-        }
-        // Add auth token for media endpoints (check both /media/ and /api/v1/media/)
-        if (PlexiAPI.token && (url.includes('/media/') || resolvedUrl.includes('/media/'))) {
-            resolvedUrl += (resolvedUrl.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(PlexiAPI.token);
-        }
-        
-        const ext = filename.split('.').pop().toLowerCase();
-        const imageExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'];
-        const videoExts = ['mp4', 'webm', 'mov', 'avi'];
-        const audioExts = ['mp3', 'wav', 'ogg', 'flac', 'm4a'];
-        const textExts = ['txt', 'md', 'json', 'xml', 'csv', 'log', 'ini', 'cfg', 'yaml', 'yml', 'html', 'css', 'js', 'ts', 'py', 'java', 'c', 'cpp', 'h', 'hpp', 'sh', 'bat', 'ps1', 'sql', 'rb', 'go', 'rs', 'php'];
-        const pdfExts = ['pdf'];
-        
-        // Download URL with download=1 param to force download
-        const downloadUrl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
-        
-        if (imageExts.includes(ext)) {
-            return `<div class="attachment attachment-image">
+  if (!content) return "";
+
+  // Escape HTML first
+  let html = escapeHtml(content);
+
+  // Replace custom emoji patterns with images (using O(1) lookup)
+  html = html.replace(
+    /&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g,
+    (match, animated, name, id) => {
+      const serverEmoji = _getEmojiLookupMap().get(id);
+      if (serverEmoji && serverEmoji.url) {
+        const animClass = animated ? " animated" : "";
+        return `<img class="custom-emoji inline${animClass}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
+      }
+      return `:${name}:`;
+    }
+  );
+
+  // Render attachment links as actual media/downloads
+  // Pattern: [Attachment: filename](url)
+  html = html.replace(
+    /\[Attachment: ([^\]]+)\]\(([^)]+)\)/g,
+    (match, filename, url) => {
+      // Resolve relative URLs to API server and add auth token
+      let resolvedUrl = url;
+      if (url.startsWith("/api/") || url.startsWith("/")) {
+        const apiBase = PlexiAPI.baseUrl
+          ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, "")
+          : "";
+        resolvedUrl = apiBase + url;
+      }
+      // Add auth token for media endpoints (check both /media/ and /api/v1/media/)
+      if (
+        PlexiAPI.token &&
+        (url.includes("/media/") || resolvedUrl.includes("/media/"))
+      ) {
+        resolvedUrl +=
+          (resolvedUrl.includes("?") ? "&" : "?") +
+          "token=" +
+          encodeURIComponent(PlexiAPI.token);
+      }
+
+      const ext = filename.split(".").pop().toLowerCase();
+      const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
+      const videoExts = ["mp4", "webm", "mov", "avi"];
+      const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
+      const textExts = [
+        "txt",
+        "md",
+        "json",
+        "xml",
+        "csv",
+        "log",
+        "ini",
+        "cfg",
+        "yaml",
+        "yml",
+        "html",
+        "css",
+        "js",
+        "ts",
+        "py",
+        "java",
+        "c",
+        "cpp",
+        "h",
+        "hpp",
+        "sh",
+        "bat",
+        "ps1",
+        "sql",
+        "rb",
+        "go",
+        "rs",
+        "php",
+      ];
+      const pdfExts = ["pdf"];
+
+      // Download URL with download=1 param to force download
+      const downloadUrl =
+        resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
+
+      if (imageExts.includes(ext)) {
+        return `<div class="attachment attachment-image">
                 <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
-                    <img src="${resolvedUrl}" alt="${escapeHtml(filename)}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+                    <img src="${resolvedUrl}" alt="${escapeHtml(
+          filename
+        )}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
                 <div class="attachment-footer">
                     <span class="attachment-name">${escapeHtml(filename)}</span>
-                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn" title="Download">
+                    <a href="${downloadUrl}" download="${escapeHtml(
+          filename
+        )}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
             </div>`;
-        } else if (videoExts.includes(ext)) {
-            return `<div class="attachment attachment-video">
+      } else if (videoExts.includes(ext)) {
+        return `<div class="attachment attachment-video">
                 <video controls preload="metadata" class="attachment-preview">
-                    <source src="${resolvedUrl}" type="video/${ext === 'mov' ? 'quicktime' : ext}">
+                    <source src="${resolvedUrl}" type="video/${
+          ext === "mov" ? "quicktime" : ext
+        }">
                     Your browser does not support video playback.
                 </video>
                 <div class="attachment-footer">
                     <span class="attachment-name">${escapeHtml(filename)}</span>
-                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn" title="Download">
+                    <a href="${downloadUrl}" download="${escapeHtml(
+          filename
+        )}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
             </div>`;
-        } else if (audioExts.includes(ext)) {
-            return `<div class="attachment attachment-audio">
+      } else if (audioExts.includes(ext)) {
+        return `<div class="attachment attachment-audio">
                 <div class="audio-preview-container">
                     <div class="audio-icon">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
                     </div>
                     <div class="audio-info">
-                        <span class="attachment-name">${escapeHtml(filename)}</span>
+                        <span class="attachment-name">${escapeHtml(
+                          filename
+                        )}</span>
                         <audio controls preload="metadata">
-                            <source src="${resolvedUrl}" type="audio/${ext === 'm4a' ? 'mp4' : ext}">
+                            <source src="${resolvedUrl}" type="audio/${
+          ext === "m4a" ? "mp4" : ext
+        }">
                             Your browser does not support audio playback.
                         </audio>
                     </div>
-                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn" title="Download">
+                    <a href="${downloadUrl}" download="${escapeHtml(
+          filename
+        )}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
             </div>`;
-        } else if (textExts.includes(ext)) {
-            const uniqueId = 'text-preview-' + Math.random().toString(36).substr(2, 9);
-            // Queue text file fetch for preview
-            setTimeout(() => fetchTextPreview(uniqueId, resolvedUrl), 0);
-            return `<div class="attachment attachment-text">
+      } else if (textExts.includes(ext)) {
+        const uniqueId =
+          "text-preview-" + Math.random().toString(36).substr(2, 9);
+        // Queue text file fetch for preview
+        setTimeout(() => fetchTextPreview(uniqueId, resolvedUrl), 0);
+        return `<div class="attachment attachment-text">
                 <div class="text-preview-header">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                     <span class="attachment-name">${escapeHtml(filename)}</span>
-                    <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="text-download-btn" title="Download">
+                    <a href="${downloadUrl}" download="${escapeHtml(
+          filename
+        )}" class="text-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
                 <pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre>
             </div>`;
-        } else if (pdfExts.includes(ext)) {
-            return `<div class="attachment attachment-pdf">
-                <div class="pdf-preview-card" onclick="openPdfPreview('${resolvedUrl}', '${escapeHtml(filename)}')">
+      } else if (pdfExts.includes(ext)) {
+        return `<div class="attachment attachment-pdf">
+                <div class="pdf-preview-card" onclick="openPdfPreview('${resolvedUrl}', '${escapeHtml(
+          filename
+        )}')">
                     <div class="pdf-icon">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="40" height="40"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
                     </div>
                     <div class="pdf-info">
-                        <span class="attachment-name">${escapeHtml(filename)}</span>
+                        <span class="attachment-name">${escapeHtml(
+                          filename
+                        )}</span>
                         <span class="pdf-hint">Click to preview</span>
                     </div>
                 </div>
-                <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download-btn pdf-download" title="Download">
+                <a href="${downloadUrl}" download="${escapeHtml(
+          filename
+        )}" class="attachment-download-btn pdf-download" title="Download">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                 </a>
             </div>`;
-        } else {
-            return `<div class="attachment attachment-file">
-                <a href="${downloadUrl}" download="${escapeHtml(filename)}" class="attachment-download" title="Download ${escapeHtml(filename)}">
+      } else {
+        return `<div class="attachment attachment-file">
+                <a href="${downloadUrl}" download="${escapeHtml(
+          filename
+        )}" class="attachment-download" title="Download ${escapeHtml(
+          filename
+        )}">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
                     <span>${escapeHtml(filename)}</span>
                 </a>
             </div>`;
-        }
-    });
-    
-    // Also handle plain URLs to media files
-    html = html.replace(/(?<!href="|src=")(https?:\/\/[^\s<]+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
-        return `<div class="attachment attachment-image inline-image">
+      }
+    }
+  );
+
+  // Also handle plain URLs to media files
+  html = html.replace(
+    /(?<!href="|src=")(https?:\/\/[^\s<]+\.(jpg|jpeg|png|gif|webp))/gi,
+    (match, url) => {
+      return `<div class="attachment attachment-image inline-image">
             <a href="${url}" target="_blank" rel="noopener">
                 <img src="${url}" alt="Image" loading="lazy" class="attachment-preview">
             </a>
         </div>`;
-    });
-    
-    // Render @mentions
-    if (typeof renderMentions === 'function') {
-        html = renderMentions(html);
     }
-    
-    return html;
+  );
+
+  // Render @mentions
+  if (typeof renderMentions === "function") {
+    html = renderMentions(html);
+  }
+
+  return html;
 }
 
 function createMessageHTML(message) {
-    const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
-    const edited = message.edited_at ? '<span class="message-edited">(edited)</span>' : '';
-    
-    let replyRef = '';
-    if (message.reply_to_id) {
-        // Try to find the reply message in current channel's messages
-        const channelId = message.channel_id || AppState.currentChannel?.id;
-        const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
-        if (replyMsg) {
-            replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+  const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
+  const edited = message.edited_at
+    ? '<span class="message-edited">(edited)</span>'
+    : "";
+
+  let replyRef = "";
+  if (message.reply_to_id) {
+    // Try to find the reply message in current channel's messages
+    const channelId = message.channel_id || AppState.currentChannel?.id;
+    const replyMsg = AppState.messages[channelId]?.find(
+      (m) => String(m.id) === String(message.reply_to_id)
+    );
+    if (replyMsg) {
+      replyRef = `<div class="message-reply-ref" data-reply-id="${
+        message.reply_to_id
+      }">
                 <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
-                <span class="reply-author">${escapeHtml(replyMsg.author_username || 'Unknown')}</span>
-                <span class="reply-preview">${escapeHtml((replyMsg.content || '').substring(0, 50))}${replyMsg.content?.length > 50 ? '...' : ''}</span>
+                <span class="reply-author">${escapeHtml(
+                  replyMsg.author_username || "Unknown"
+                )}</span>
+                <span class="reply-preview">${escapeHtml(
+                  (replyMsg.content || "").substring(0, 50)
+                )}${replyMsg.content?.length > 50 ? "..." : ""}</span>
             </div>`;
-        } else {
-            // Show placeholder for reply to message not in cache
-            replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+    } else {
+      // Show placeholder for reply to message not in cache
+      replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
                 <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
                 <span class="reply-preview reply-not-loaded">Click to load original message</span>
             </div>`;
-        }
     }
-    
-    let reactions = '';
-    if (message.reactions && message.reactions.length > 0) {
-        reactions = `<div class="message-reactions">
-            ${message.reactions.map(r => `
-                <div class="reaction ${r.me ? 'me' : ''}" data-emoji="${escapeHtml(r.emoji)}">
+  }
+
+  let reactions = "";
+  if (message.reactions && message.reactions.length > 0) {
+    reactions = `<div class="message-reactions">
+            ${message.reactions
+              .map(
+                (r) => `
+                <div class="reaction ${
+                  r.me ? "me" : ""
+                }" data-emoji="${escapeHtml(r.emoji)}">
                     <span>${renderEmoji(r.emoji)}</span>
                     <span class="reaction-count">${r.count}</span>
                 </div>
-            `).join('')}
+            `
+              )
+              .join("")}
         </div>`;
-    }
-    
-    // Build avatar style - use uploaded avatar if available, otherwise fallback to color
-    const avatarUrl = message.author_avatar_url || message.avatar_url;
-    const avatarStyle = avatarUrl 
-        ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
-        : `background: ${getAvatarColor(message.author_id)};`;
-    
-    // Get author presence status
-    const authorPresence = getAuthorPresence(message.author_id);
-    const presenceClass = authorPresence || 'offline';
-    
-    return `
-        <div class="message" data-message-id="${message.id}" data-author-id="${message.author_id}">
-            <div class="message-avatar clickable-avatar" style="${avatarStyle}" data-user-id="${message.author_id}" title="View profile">
+  }
+
+  // Build avatar style - use uploaded avatar if available, otherwise fallback to color
+  const rawAvatarUrl = message.author_avatar_url || message.avatar_url;
+  const avatarUrl = getAuthenticatedMediaUrl(rawAvatarUrl);
+  const avatarStyle = rawAvatarUrl
+    ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
+    : `background: ${getAvatarColor(message.author_id)};`;
+
+  // Get author presence status
+  const authorPresence = getAuthorPresence(message.author_id);
+  const presenceClass = authorPresence || "offline";
+
+  return `
+        <div class="message" data-message-id="${message.id}" data-author-id="${
+    message.author_id
+  }">
+            <div class="message-avatar clickable-avatar" style="${avatarStyle}" data-user-id="${
+    message.author_id
+  }" title="View profile">
                 <span class="presence-dot ${presenceClass}"></span>
             </div>
             <div class="message-content">
                 ${replyRef}
                 <div class="message-header">
-                    <span class="message-author clickable-author" data-user-id="${message.author_id}" title="View profile">${escapeHtml(message.author_username || 'Unknown User')}</span>
-                    <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                    <span class="message-author clickable-author" data-user-id="${
+                      message.author_id
+                    }" title="View profile">${escapeHtml(
+    message.author_username || "Unknown User"
+  )}</span>
+                    <span class="message-timestamp">${formatTimestamp(
+                      message.created_at
+                    )}</span>
                 </div>
-                <div class="message-text">${renderMessageContent(message.content)}${edited}</div>
+                <div class="message-text">${renderMessageContent(
+                  message.content
+                )}${edited}</div>
                 ${reactions}
             </div>
             <div class="message-actions">
                 <button class="icon-btn emoji-btn" title="Add Reaction">😀</button>
                 <button class="icon-btn reply-btn" title="Reply">↩</button>
-                ${isOwn ? '<button class="icon-btn edit-btn" title="Edit">✏️</button>' : ''}
-                ${isOwn ? '<button class="icon-btn delete-btn" title="Delete">🗑️</button>' : ''}
+                ${
+                  isOwn
+                    ? '<button class="icon-btn edit-btn" title="Edit">✏️</button>'
+                    : ""
+                }
+                ${
+                  isOwn
+                    ? '<button class="icon-btn delete-btn" title="Delete">🗑️</button>'
+                    : ""
+                }
             </div>
         </div>
     `;
 }
 
 function setupMessageEventHandlers(element, message) {
-    const emojiBtn = element.querySelector('.emoji-btn');
-    const replyBtn = element.querySelector('.reply-btn');
-    const editBtn = element.querySelector('.edit-btn');
-    const deleteBtn = element.querySelector('.delete-btn');
+  const emojiBtn = element.querySelector(".emoji-btn");
+  const replyBtn = element.querySelector(".reply-btn");
+  const editBtn = element.querySelector(".edit-btn");
+  const deleteBtn = element.querySelector(".delete-btn");
 
-    emojiBtn?.addEventListener('click', (e) => {
-        const rect = e.target.getBoundingClientRect();
-        const serverId = AppState.currentServer?.id;
-        EmojiPicker.show(rect.left, rect.top, (emoji) => addReaction(message.id, emoji), serverId);
-    });
+  emojiBtn?.addEventListener("click", (e) => {
+    const rect = e.target.getBoundingClientRect();
+    const serverId = AppState.currentServer?.id;
+    EmojiPicker.show(
+      rect.left,
+      rect.top,
+      (emoji) => addReaction(message.id, emoji),
+      serverId
+    );
+  });
 
-    replyBtn?.addEventListener('click', () => setReplyTo(message));
-    editBtn?.addEventListener('click', () => startEditMessage(message));
-    deleteBtn?.addEventListener('click', () => deleteMessage(message.id));
+  replyBtn?.addEventListener("click", () => setReplyTo(message));
+  editBtn?.addEventListener("click", () => startEditMessage(message));
+  deleteBtn?.addEventListener("click", () => deleteMessage(message.id));
 
-    element.querySelectorAll('.reaction').forEach(el => {
-        el.addEventListener('click', () => toggleReaction(message.id, el.dataset.emoji));
-    });
+  element.querySelectorAll(".reaction").forEach((el) => {
+    el.addEventListener("click", () =>
+      toggleReaction(message.id, el.dataset.emoji)
+    );
+  });
 
-    const replyRef = element.querySelector('.message-reply-ref');
-    replyRef?.addEventListener('click', () => scrollToMessage(replyRef.dataset.replyId));
+  const replyRef = element.querySelector(".message-reply-ref");
+  replyRef?.addEventListener("click", () =>
+    scrollToMessage(replyRef.dataset.replyId)
+  );
 
-    // Add click handlers for author name and avatar to open profile
-    const authorEl = element.querySelector('.clickable-author');
-    const avatarEl = element.querySelector('.clickable-avatar');
+  // Add click handlers for author name and avatar to open profile
+  const authorEl = element.querySelector(".clickable-author");
+  const avatarEl = element.querySelector(".clickable-avatar");
 
-    const openAuthorProfile = () => {
-        const userId = message.author_id;
-        // Create a member-like object for showMemberProfile
-        const memberData = {
-            user_id: userId,
-            id: userId,
-            username: message.author_username,
-            avatar_url: message.author_avatar_url || message.avatar_url
-        };
-        if (typeof showMemberProfile === 'function') {
-            showMemberProfile(memberData);
-        }
+  const openAuthorProfile = () => {
+    const userId = message.author_id;
+    // Create a member-like object for showMemberProfile
+    const memberData = {
+      user_id: userId,
+      id: userId,
+      username: message.author_username,
+      avatar_url: message.author_avatar_url || message.avatar_url,
     };
+    if (typeof showMemberProfile === "function") {
+      showMemberProfile(memberData);
+    }
+  };
 
-    authorEl?.addEventListener('click', openAuthorProfile);
-    avatarEl?.addEventListener('click', openAuthorProfile);
+  authorEl?.addEventListener("click", openAuthorProfile);
+  avatarEl?.addEventListener("click", openAuthorProfile);
 
-    element.addEventListener('contextmenu', (e) => showMessageContextMenu(e, message));
+  element.addEventListener("contextmenu", (e) =>
+    showMessageContextMenu(e, message)
+  );
 }
 
 function showMessageContextMenu(e, message) {
-    e.preventDefault();
-    const isOwn = message.author_id === AppState.currentUser?.id;
-    const isPinned = message.pinned;
-    
-    const items = [
-        { label: 'Reply', action: 'reply', handler: () => setReplyTo(message) },
-        { label: 'Add Reaction', action: 'react', handler: () => {
-            const serverId = AppState.currentServer?.id;
-            EmojiPicker.show(e.clientX, e.clientY, (emoji) => addReaction(message.id, emoji), serverId);
-        }},
-        { label: 'Copy Text', action: 'copy', handler: () => {
-            navigator.clipboard.writeText(message.content || '');
-            showToast('Copied to clipboard', 'success');
-        }},
-        { label: 'Copy Message ID', action: 'copy-id', handler: () => {
-            navigator.clipboard.writeText(message.id);
-            showToast('Message ID copied', 'success');
-        }},
-        { separator: true },
-        { 
-            label: isPinned ? 'Unpin Message' : 'Pin Message', 
-            action: 'pin', 
-            handler: () => isPinned ? unpinMessage(message.id) : pinMessage(message.id) 
-        }
-    ];
-    
-    // Add report option for messages with attachments (not own messages)
-    if (!isOwn && message.attachments && message.attachments.length > 0) {
-        items.push({ separator: true });
-        items.push({ 
-            label: 'Report Content', 
-            action: 'report', 
-            danger: true,
-            handler: () => showReportContentModal(message) 
-        });
-    }
-    
-    if (isOwn) {
-        items.push({ separator: true });
-        items.push({ label: 'Edit', action: 'edit', handler: () => startEditMessage(message) });
-        items.push({ label: 'Delete', action: 'delete', danger: true, handler: () => deleteMessage(message.id) });
-    }
-    
-    ContextMenu.show(e.clientX, e.clientY, items);
+  e.preventDefault();
+  const isOwn = message.author_id === AppState.currentUser?.id;
+  const isPinned = message.pinned;
+
+  const items = [
+    { label: "Reply", action: "reply", handler: () => setReplyTo(message) },
+    {
+      label: "Add Reaction",
+      action: "react",
+      handler: () => {
+        const serverId = AppState.currentServer?.id;
+        EmojiPicker.show(
+          e.clientX,
+          e.clientY,
+          (emoji) => addReaction(message.id, emoji),
+          serverId
+        );
+      },
+    },
+    {
+      label: "Copy Text",
+      action: "copy",
+      handler: () => {
+        navigator.clipboard.writeText(message.content || "");
+        showToast("Copied to clipboard", "success");
+      },
+    },
+    {
+      label: "Copy Message ID",
+      action: "copy-id",
+      handler: () => {
+        navigator.clipboard.writeText(message.id);
+        showToast("Message ID copied", "success");
+      },
+    },
+    { separator: true },
+    {
+      label: isPinned ? "Unpin Message" : "Pin Message",
+      action: "pin",
+      handler: () =>
+        isPinned ? unpinMessage(message.id) : pinMessage(message.id),
+    },
+  ];
+
+  // Add report option for messages with attachments (not own messages)
+  if (!isOwn && message.attachments && message.attachments.length > 0) {
+    items.push({ separator: true });
+    items.push({
+      label: "Report Content",
+      action: "report",
+      danger: true,
+      handler: () => showReportContentModal(message),
+    });
+  }
+
+  if (isOwn) {
+    items.push({ separator: true });
+    items.push({
+      label: "Edit",
+      action: "edit",
+      handler: () => startEditMessage(message),
+    });
+    items.push({
+      label: "Delete",
+      action: "delete",
+      danger: true,
+      handler: () => deleteMessage(message.id),
+    });
+  }
+
+  ContextMenu.show(e.clientX, e.clientY, items);
 }
 
 async function pinMessage(messageId) {
-    if (!AppState.currentChannel) return;
-    
-    const result = await PlexiAPI.pinMessage(AppState.currentChannel.id, messageId);
-    if (result.error) {
-        showToast('Failed to pin message: ' + result.error.message, 'error');
-        return;
-    }
-    
-    // Update local state
-    const messages = AppState.messages[AppState.currentChannel.id] || [];
-    const message = messages.find(m => m.id === messageId);
-    if (message) message.pinned = true;
-    
-    showToast('Message pinned', 'success');
+  if (!AppState.currentChannel) return;
+
+  const result = await PlexiAPI.pinMessage(
+    AppState.currentChannel.id,
+    messageId
+  );
+  if (result.error) {
+    showToast("Failed to pin message: " + result.error.message, "error");
+    return;
+  }
+
+  // Update local state
+  const messages = AppState.messages[AppState.currentChannel.id] || [];
+  const message = messages.find((m) => m.id === messageId);
+  if (message) message.pinned = true;
+
+  showToast("Message pinned", "success");
 }
 
 async function unpinMessage(messageId) {
-    if (!AppState.currentChannel) return;
-    
-    const result = await PlexiAPI.unpinMessage(AppState.currentChannel.id, messageId);
-    if (result.error) {
-        showToast('Failed to unpin message: ' + result.error.message, 'error');
-        return;
-    }
-    
-    // Update local state
-    const messages = AppState.messages[AppState.currentChannel.id] || [];
-    const message = messages.find(m => m.id === messageId);
-    if (message) message.pinned = false;
-    
-    showToast('Message unpinned', 'success');
+  if (!AppState.currentChannel) return;
+
+  const result = await PlexiAPI.unpinMessage(
+    AppState.currentChannel.id,
+    messageId
+  );
+  if (result.error) {
+    showToast("Failed to unpin message: " + result.error.message, "error");
+    return;
+  }
+
+  // Update local state
+  const messages = AppState.messages[AppState.currentChannel.id] || [];
+  const message = messages.find((m) => m.id === messageId);
+  if (message) message.pinned = false;
+
+  showToast("Message unpinned", "success");
 }
 
 async function showPinnedMessages() {
-    if (!AppState.currentChannel) {
-        showToast('Select a channel first', 'error');
-        return;
-    }
-    
-    const result = await PlexiAPI.getPinnedMessages(AppState.currentChannel.id);
-    if (result.error) {
-        showToast('Failed to load pinned messages: ' + result.error.message, 'error');
-        return;
-    }
-    
-    const pinnedMessages = Array.isArray(result) ? result : [];
-    showPinnedMessagesModal(pinnedMessages);
+  if (!AppState.currentChannel) {
+    showToast("Select a channel first", "error");
+    return;
+  }
+
+  const result = await PlexiAPI.getPinnedMessages(AppState.currentChannel.id);
+  if (result.error) {
+    showToast(
+      "Failed to load pinned messages: " + result.error.message,
+      "error"
+    );
+    return;
+  }
+
+  const pinnedMessages = Array.isArray(result) ? result : [];
+  showPinnedMessagesModal(pinnedMessages);
 }
 
 function showPinnedMessagesModal(messages) {
-    let modal = document.getElementById('pinned-messages-modal');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'pinned-messages-modal';
-        modal.className = 'modal hidden';
-        modal.innerHTML = `
+  let modal = document.getElementById("pinned-messages-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "pinned-messages-modal";
+    modal.className = "modal hidden";
+    modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
@@ -695,50 +872,64 @@ function showPinnedMessagesModal(messages) {
                 <div class="pinned-messages-list" id="pinned-messages-list"></div>
             </div>
         `;
-        document.body.appendChild(modal);
-        
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
-        });
-    }
-    
-    const list = modal.querySelector('#pinned-messages-list');
-    
-    if (messages.length === 0) {
-        list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
-    } else {
-        list.innerHTML = messages.map(msg => `
+    document.body.appendChild(modal);
+
+    modal
+      .querySelector(".modal-overlay")
+      .addEventListener("click", () => modal.classList.add("hidden"));
+    modal.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => modal.classList.add("hidden"));
+    });
+  }
+
+  const list = modal.querySelector("#pinned-messages-list");
+
+  if (messages.length === 0) {
+    list.innerHTML =
+      '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
+  } else {
+    list.innerHTML = messages
+      .map(
+        (msg) => `
             <div class="pinned-message" data-message-id="${msg.id}">
                 <div class="pinned-message-header">
-                    <span class="pinned-author">${escapeHtml(msg.author_username || 'Unknown')}</span>
-                    <span class="pinned-time">${formatTimestamp(msg.created_at)}</span>
+                    <span class="pinned-author">${escapeHtml(
+                      msg.author_username || "Unknown"
+                    )}</span>
+                    <span class="pinned-time">${formatTimestamp(
+                      msg.created_at
+                    )}</span>
                 </div>
-                <div class="pinned-content">${escapeHtml(msg.content || '')}</div>
+                <div class="pinned-content">${escapeHtml(
+                  msg.content || ""
+                )}</div>
                 <div class="pinned-actions">
                     <button class="btn btn-small btn-secondary jump-btn">Jump to Message</button>
                     <button class="btn btn-small btn-secondary unpin-btn">Unpin</button>
                 </div>
             </div>
-        `).join('');
-        
-        list.querySelectorAll('.pinned-message').forEach(el => {
-            const msgId = el.dataset.messageId;
-            el.querySelector('.jump-btn').addEventListener('click', () => {
-                modal.classList.add('hidden');
-                scrollToMessage(msgId);
-            });
-            el.querySelector('.unpin-btn').addEventListener('click', async () => {
-                await unpinMessage(msgId);
-                el.remove();
-                if (list.querySelectorAll('.pinned-message').length === 0) {
-                    list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
-                }
-            });
-        });
-    }
-    
-    modal.classList.remove('hidden');
+        `
+      )
+      .join("");
+
+    list.querySelectorAll(".pinned-message").forEach((el) => {
+      const msgId = el.dataset.messageId;
+      el.querySelector(".jump-btn").addEventListener("click", () => {
+        modal.classList.add("hidden");
+        scrollToMessage(msgId);
+      });
+      el.querySelector(".unpin-btn").addEventListener("click", async () => {
+        await unpinMessage(msgId);
+        el.remove();
+        if (list.querySelectorAll(".pinned-message").length === 0) {
+          list.innerHTML =
+            '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
+        }
+      });
+    });
+  }
+
+  modal.classList.remove("hidden");
 }
 
 /**
@@ -748,75 +939,75 @@ function showPinnedMessagesModal(messages) {
  * @returns {Array} - Matching messages
  */
 async function searchMessages(query, forceServer = false) {
-    if (!AppState.currentChannel) {
-        showToast('Select a channel first', 'error');
-        return [];
+  if (!AppState.currentChannel) {
+    showToast("Select a channel first", "error");
+    return [];
+  }
+
+  if (!query || query.trim().length < 2) {
+    showToast("Search query must be at least 2 characters", "error");
+    return [];
+  }
+
+  const searchTerm = query.trim().toLowerCase();
+  const channelId = AppState.currentChannel.id;
+
+  // Try client-side search first if we have cached messages
+  if (!forceServer) {
+    const cachedMessages = AppState.messages[channelId] || [];
+    const indexedDbMessages = await getCachedMessages(channelId, 500);
+
+    // Merge and deduplicate
+    const allMessages = [...cachedMessages];
+    for (const msg of indexedDbMessages) {
+      if (!allMessages.find((m) => String(m.id) === String(msg.id))) {
+        allMessages.push(msg);
+      }
     }
-    
-    if (!query || query.trim().length < 2) {
-        showToast('Search query must be at least 2 characters', 'error');
-        return [];
+
+    if (allMessages.length > 0) {
+      const clientResults = allMessages.filter((msg) => {
+        const content = (msg.content || "").toLowerCase();
+        const author = (msg.author_username || "").toLowerCase();
+        return content.includes(searchTerm) || author.includes(searchTerm);
+      });
+
+      // Sort by relevance (exact match first) then by date
+      clientResults.sort((a, b) => {
+        const aContent = (a.content || "").toLowerCase();
+        const bContent = (b.content || "").toLowerCase();
+        const aExact = aContent.includes(searchTerm);
+        const bExact = bContent.includes(searchTerm);
+        if (aExact && !bExact) return -1;
+        if (!aExact && bExact) return 1;
+        return b.created_at - a.created_at;
+      });
+
+      // If we found results locally, return them
+      if (clientResults.length > 0) {
+        console.log(`Client-side search found ${clientResults.length} results`);
+        return clientResults.slice(0, 25);
+      }
     }
-    
-    const searchTerm = query.trim().toLowerCase();
-    const channelId = AppState.currentChannel.id;
-    
-    // Try client-side search first if we have cached messages
-    if (!forceServer) {
-        const cachedMessages = AppState.messages[channelId] || [];
-        const indexedDbMessages = await getCachedMessages(channelId, 500);
-        
-        // Merge and deduplicate
-        const allMessages = [...cachedMessages];
-        for (const msg of indexedDbMessages) {
-            if (!allMessages.find(m => String(m.id) === String(msg.id))) {
-                allMessages.push(msg);
-            }
-        }
-        
-        if (allMessages.length > 0) {
-            const clientResults = allMessages.filter(msg => {
-                const content = (msg.content || '').toLowerCase();
-                const author = (msg.author_username || '').toLowerCase();
-                return content.includes(searchTerm) || author.includes(searchTerm);
-            });
-            
-            // Sort by relevance (exact match first) then by date
-            clientResults.sort((a, b) => {
-                const aContent = (a.content || '').toLowerCase();
-                const bContent = (b.content || '').toLowerCase();
-                const aExact = aContent.includes(searchTerm);
-                const bExact = bContent.includes(searchTerm);
-                if (aExact && !bExact) return -1;
-                if (!aExact && bExact) return 1;
-                return b.created_at - a.created_at;
-            });
-            
-            // If we found results locally, return them
-            if (clientResults.length > 0) {
-                console.log(`Client-side search found ${clientResults.length} results`);
-                return clientResults.slice(0, 25);
-            }
-        }
-    }
-    
-    // Fall back to server search
-    const result = await PlexiAPI.searchMessages(channelId, query.trim());
-    if (result.error) {
-        showToast('Search failed: ' + result.error.message, 'error');
-        return [];
-    }
-    
-    return Array.isArray(result) ? result : [];
+  }
+
+  // Fall back to server search
+  const result = await PlexiAPI.searchMessages(channelId, query.trim());
+  if (result.error) {
+    showToast("Search failed: " + result.error.message, "error");
+    return [];
+  }
+
+  return Array.isArray(result) ? result : [];
 }
 
 function showSearchModal() {
-    let modal = document.getElementById('search-modal');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'search-modal';
-        modal.className = 'modal hidden';
-        modal.innerHTML = `
+  let modal = document.getElementById("search-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "search-modal";
+    modal.className = "modal hidden";
+    modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
@@ -831,194 +1022,234 @@ function showSearchModal() {
                 </div>
             </div>
         `;
-        document.body.appendChild(modal);
-        
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
-        });
-        
-        let searchTimeout = null;
-        modal.querySelector('#search-input').addEventListener('input', (e) => {
-            clearTimeout(searchTimeout);
-            searchTimeout = setTimeout(async () => {
-                const query = e.target.value;
-                const results = await searchMessages(query);
-                renderSearchResults(results);
-            }, 300);
-        });
-    }
-    
-    modal.querySelector('#search-input').value = '';
-    modal.querySelector('#search-results').innerHTML = '<div class="empty-state"><p>Type to search messages...</p></div>';
-    modal.classList.remove('hidden');
-    modal.querySelector('#search-input').focus();
+    document.body.appendChild(modal);
+
+    modal
+      .querySelector(".modal-overlay")
+      .addEventListener("click", () => modal.classList.add("hidden"));
+    modal.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => modal.classList.add("hidden"));
+    });
+
+    let searchTimeout = null;
+    modal.querySelector("#search-input").addEventListener("input", (e) => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(async () => {
+        const query = e.target.value;
+        const results = await searchMessages(query);
+        renderSearchResults(results);
+      }, 300);
+    });
+  }
+
+  modal.querySelector("#search-input").value = "";
+  modal.querySelector("#search-results").innerHTML =
+    '<div class="empty-state"><p>Type to search messages...</p></div>';
+  modal.classList.remove("hidden");
+  modal.querySelector("#search-input").focus();
 }
 
 function renderSearchResults(messages) {
-    const container = document.getElementById('search-results');
-    if (!container) return;
-    
-    if (messages.length === 0) {
-        container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>';
-        return;
-    }
-    
-    container.innerHTML = messages.map(msg => `
+  const container = document.getElementById("search-results");
+  if (!container) return;
+
+  if (messages.length === 0) {
+    container.innerHTML =
+      '<div class="empty-state"><p>No messages found.</p></div>';
+    return;
+  }
+
+  container.innerHTML = messages
+    .map(
+      (msg) => `
         <div class="search-result" data-message-id="${msg.id}">
             <div class="search-result-header">
-                <span class="search-author">${escapeHtml(msg.author_username || 'Unknown')}</span>
-                <span class="search-time">${formatTimestamp(msg.created_at)}</span>
+                <span class="search-author">${escapeHtml(
+                  msg.author_username || "Unknown"
+                )}</span>
+                <span class="search-time">${formatTimestamp(
+                  msg.created_at
+                )}</span>
             </div>
-            <div class="search-content">${escapeHtml(msg.content || '')}</div>
+            <div class="search-content">${escapeHtml(msg.content || "")}</div>
         </div>
-    `).join('');
-    
-    container.querySelectorAll('.search-result').forEach(el => {
-        el.addEventListener('click', () => {
-            document.getElementById('search-modal').classList.add('hidden');
-            scrollToMessage(el.dataset.messageId);
-        });
+    `
+    )
+    .join("");
+
+  container.querySelectorAll(".search-result").forEach((el) => {
+    el.addEventListener("click", () => {
+      document.getElementById("search-modal").classList.add("hidden");
+      scrollToMessage(el.dataset.messageId);
     });
+  });
 }
 
 async function sendMessage(content, replyToId = null) {
-    if (!AppState.currentChannel) return;
-    
-    const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId);
-    if (result.error) {
-        showToast('Failed to send message: ' + result.error.message, 'error');
-        return;
-    }
-    
-    // Add message to UI immediately (the server returns the created message)
-    if (result && result.id) {
-        // Ensure channel_id is set for proper handling
-        result.channel_id = result.channel_id || AppState.currentChannel.id;
-        // Mark as own message for immediate scroll
-        result._isOwnMessage = true;
-        handleNewMessage(result);
-    }
-    
-    clearReplyTo();
+  if (!AppState.currentChannel) return;
+
+  const result = await PlexiAPI.sendMessage(
+    AppState.currentChannel.id,
+    content,
+    replyToId
+  );
+  if (result.error) {
+    showToast("Failed to send message: " + result.error.message, "error");
+    return;
+  }
+
+  // Add message to UI immediately (the server returns the created message)
+  if (result && result.id) {
+    // Ensure channel_id is set for proper handling
+    result.channel_id = result.channel_id || AppState.currentChannel.id;
+    // Mark as own message for immediate scroll
+    result._isOwnMessage = true;
+    handleNewMessage(result);
+  }
+
+  clearReplyTo();
 }
 
 async function editMessage(messageId, content) {
-    if (!AppState.currentChannel) return;
+  if (!AppState.currentChannel) return;
 
-    const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content);
-    if (result.error) {
-        showToast('Failed to edit message: ' + result.error.message, 'error');
-        return;
-    }
+  const result = await PlexiAPI.editMessage(
+    AppState.currentChannel.id,
+    messageId,
+    content
+  );
+  if (result.error) {
+    showToast("Failed to edit message: " + result.error.message, "error");
+    return;
+  }
 
-    // Update message in UI
-    if (result && result.id) {
-        handleMessageUpdate(result);
-    }
+  // Update message in UI
+  if (result && result.id) {
+    handleMessageUpdate(result);
+  }
 
-    // Clear edit state and UI
-    cancelEdit();
-    showToast('Message edited', 'success');
+  // Clear edit state and UI
+  cancelEdit();
+  showToast("Message edited", "success");
 }
 
 async function deleteMessage(messageId) {
-    if (!AppState.currentChannel) return;
-    if (!confirm('Delete this message?')) return;
-    
-    const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, messageId);
-    if (result.error) {
-        showToast('Failed to delete message: ' + result.error.message, 'error');
-        return;
-    }
-    
-    // Remove message from UI
-    handleMessageDelete({ id: messageId, channel_id: AppState.currentChannel.id });
-    
-    showToast('Message deleted', 'success');
+  if (!AppState.currentChannel) return;
+  if (!confirm("Delete this message?")) return;
+
+  const result = await PlexiAPI.deleteMessage(
+    AppState.currentChannel.id,
+    messageId
+  );
+  if (result.error) {
+    showToast("Failed to delete message: " + result.error.message, "error");
+    return;
+  }
+
+  // Remove message from UI
+  handleMessageDelete({
+    id: messageId,
+    channel_id: AppState.currentChannel.id,
+  });
+
+  showToast("Message deleted", "success");
 }
 
 async function addReaction(messageId, emoji) {
-    if (!AppState.currentChannel) return;
-    
-    const result = await PlexiAPI.addReaction(AppState.currentChannel.id, messageId, emoji);
-    if (result.error) {
-        showToast('Failed to add reaction: ' + result.error.message, 'error');
-    }
+  if (!AppState.currentChannel) return;
+
+  const result = await PlexiAPI.addReaction(
+    AppState.currentChannel.id,
+    messageId,
+    emoji
+  );
+  if (result.error) {
+    showToast("Failed to add reaction: " + result.error.message, "error");
+  }
 }
 
 async function removeReaction(messageId, emoji) {
-    if (!AppState.currentChannel) return;
-    
-    const result = await PlexiAPI.removeReaction(AppState.currentChannel.id, messageId, emoji);
-    if (result.error) {
-        showToast('Failed to remove reaction: ' + result.error.message, 'error');
-    }
+  if (!AppState.currentChannel) return;
+
+  const result = await PlexiAPI.removeReaction(
+    AppState.currentChannel.id,
+    messageId,
+    emoji
+  );
+  if (result.error) {
+    showToast("Failed to remove reaction: " + result.error.message, "error");
+  }
 }
 
 async function toggleReaction(messageId, emoji) {
-    if (!AppState.currentChannel) return;
-    
-    const messages = AppState.messages[AppState.currentChannel.id] || [];
-    const message = messages.find(m => m.id === messageId);
-    const reaction = message?.reactions?.find(r => r.emoji === emoji);
-    
-    if (reaction?.me) {
-        await removeReaction(messageId, emoji);
-    } else {
-        await addReaction(messageId, emoji);
-    }
+  if (!AppState.currentChannel) return;
+
+  const messages = AppState.messages[AppState.currentChannel.id] || [];
+  const message = messages.find((m) => m.id === messageId);
+  const reaction = message?.reactions?.find((r) => r.emoji === emoji);
+
+  if (reaction?.me) {
+    await removeReaction(messageId, emoji);
+  } else {
+    await addReaction(messageId, emoji);
+  }
 }
 
 function setReplyTo(message) {
-    AppState.replyingTo = message;
-    
-    let indicator = document.querySelector('.reply-indicator');
-    if (!indicator) {
-        indicator = document.createElement('div');
-        indicator.className = 'reply-indicator';
-        const inputContainer = document.getElementById('message-input-container');
-        inputContainer?.insertBefore(indicator, inputContainer.firstChild);
-    }
-    
-    indicator.innerHTML = `
+  AppState.replyingTo = message;
+
+  let indicator = document.querySelector(".reply-indicator");
+  if (!indicator) {
+    indicator = document.createElement("div");
+    indicator.className = "reply-indicator";
+    const inputContainer = document.getElementById("message-input-container");
+    inputContainer?.insertBefore(indicator, inputContainer.firstChild);
+  }
+
+  indicator.innerHTML = `
         <span>Replying to</span>
-        <span class="reply-author">${escapeHtml(message.author_username || 'Unknown')}</span>
-        <span class="reply-content">${escapeHtml((message.content || '').substring(0, 50))}</span>
+        <span class="reply-author">${escapeHtml(
+          message.author_username || "Unknown"
+        )}</span>
+        <span class="reply-content">${escapeHtml(
+          (message.content || "").substring(0, 50)
+        )}</span>
         <button class="cancel-reply">&times;</button>
     `;
-    
-    indicator.querySelector('.cancel-reply').addEventListener('click', clearReplyTo);
-    document.getElementById('message-input')?.focus();
+
+  indicator
+    .querySelector(".cancel-reply")
+    .addEventListener("click", clearReplyTo);
+  document.getElementById("message-input")?.focus();
 }
 
 function clearReplyTo() {
-    AppState.replyingTo = null;
-    document.querySelector('.reply-indicator')?.remove();
+  AppState.replyingTo = null;
+  document.querySelector(".reply-indicator")?.remove();
 }
 
 function startEditMessage(message) {
-    AppState.editingMessage = message;
-    const input = document.getElementById('message-input');
-    const inputContainer = document.getElementById('message-input-container');
+  AppState.editingMessage = message;
+  const input = document.getElementById("message-input");
+  const inputContainer = document.getElementById("message-input-container");
 
-    if (input) {
-        input.value = message.content || '';
-        input.focus();
-        input.dataset.editId = message.id;
-    }
+  if (input) {
+    input.value = message.content || "";
+    input.focus();
+    input.dataset.editId = message.id;
+  }
 
-    // Add edit mode indicator
-    if (inputContainer) {
-        inputContainer.classList.add('editing-mode');
+  // Add edit mode indicator
+  if (inputContainer) {
+    inputContainer.classList.add("editing-mode");
 
-        // Remove existing edit indicator
-        inputContainer.querySelector('.edit-indicator')?.remove();
+    // Remove existing edit indicator
+    inputContainer.querySelector(".edit-indicator")?.remove();
 
-        // Add new edit indicator
-        const indicator = document.createElement('div');
-        indicator.className = 'edit-indicator';
-        indicator.innerHTML = `
+    // Add new edit indicator
+    const indicator = document.createElement("div");
+    indicator.className = "edit-indicator";
+    indicator.innerHTML = `
             <span class="edit-indicator-text">
                 <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
                     <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
@@ -1027,251 +1258,283 @@ function startEditMessage(message) {
             </span>
             <button type="button" class="cancel-edit" title="Cancel edit">✕</button>
         `;
-        inputContainer.prepend(indicator);
+    inputContainer.prepend(indicator);
 
-        indicator.querySelector('.cancel-edit').addEventListener('click', cancelEdit);
-    }
+    indicator
+      .querySelector(".cancel-edit")
+      .addEventListener("click", cancelEdit);
+  }
 
-    // Highlight the message being edited
-    document.querySelectorAll('.message.editing').forEach(el => el.classList.remove('editing'));
-    document.querySelector(`[data-message-id="${message.id}"]`)?.classList.add('editing');
+  // Highlight the message being edited
+  document
+    .querySelectorAll(".message.editing")
+    .forEach((el) => el.classList.remove("editing"));
+  document
+    .querySelector(`[data-message-id="${message.id}"]`)
+    ?.classList.add("editing");
 }
 
 function cancelEdit() {
-    AppState.editingMessage = null;
-    const input = document.getElementById('message-input');
-    const inputContainer = document.getElementById('message-input-container');
+  AppState.editingMessage = null;
+  const input = document.getElementById("message-input");
+  const inputContainer = document.getElementById("message-input-container");
 
-    if (input) {
-        input.value = '';
-        delete input.dataset.editId;
-    }
+  if (input) {
+    input.value = "";
+    delete input.dataset.editId;
+  }
 
-    if (inputContainer) {
-        inputContainer.classList.remove('editing-mode');
-        inputContainer.querySelector('.edit-indicator')?.remove();
-    }
+  if (inputContainer) {
+    inputContainer.classList.remove("editing-mode");
+    inputContainer.querySelector(".edit-indicator")?.remove();
+  }
 
-    document.querySelectorAll('.message.editing').forEach(el => el.classList.remove('editing'));
+  document
+    .querySelectorAll(".message.editing")
+    .forEach((el) => el.classList.remove("editing"));
 }
 
 function scrollToMessage(messageId) {
-    const el = document.querySelector(`[data-message-id="${messageId}"]`);
-    if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('highlight');
-        setTimeout(() => el.classList.remove('highlight'), 2000);
-    }
+  const el = document.querySelector(`[data-message-id="${messageId}"]`);
+  if (el) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("highlight");
+    setTimeout(() => el.classList.remove("highlight"), 2000);
+  }
 }
 
 function handleNewMessage(data) {
-    const channelId = data.channel_id;
-    if (!AppState.messages[channelId]) {
-        AppState.messages[channelId] = [];
-    }
-    
-    // Check for duplicates using string comparison to handle type mismatches
-    if (!AppState.messages[channelId].find(m => String(m.id) === String(data.id))) {
-        AppState.messages[channelId].push(data);
-        
-        // Compare channel IDs as strings to handle type mismatches
-        const currentChannelId = AppState.currentChannel?.id;
-        if (currentChannelId && String(currentChannelId) === String(channelId)) {
-            const list = document.getElementById('messages-list');
-            if (list) {
-                // Check if user was near bottom before adding message
-                const wasAtBottom = isNearBottom(150);
-                
-                // Remove "no messages" placeholder if present
-                const noMessages = list.querySelector('.no-messages');
-                if (noMessages) noMessages.remove();
-                
-                const msgEl = document.createElement('div');
-                msgEl.innerHTML = createMessageHTML(data);
-                const messageDiv = msgEl.firstElementChild;
-                setupMessageEventHandlers(messageDiv, data);
-                list.appendChild(messageDiv);
-                
-                // Always scroll to bottom if user sent the message, or if they were near bottom
-                // Check both author_id match AND the _isOwnMessage flag for immediate sends
-                const isOwnMessage = String(data.author_id) === String(AppState.currentUser?.id) || data._isOwnMessage;
-                if (wasAtBottom || isOwnMessage) {
-                    scrollToBottom(true);
-                } else {
-                    // User is scrolled up, show indicator
-                    incrementUnreadBelow();
-                }
-            }
+  const channelId = data.channel_id;
+  if (!AppState.messages[channelId]) {
+    AppState.messages[channelId] = [];
+  }
+
+  // Check for duplicates using string comparison to handle type mismatches
+  if (
+    !AppState.messages[channelId].find((m) => String(m.id) === String(data.id))
+  ) {
+    AppState.messages[channelId].push(data);
+
+    // Compare channel IDs as strings to handle type mismatches
+    const currentChannelId = AppState.currentChannel?.id;
+    if (currentChannelId && String(currentChannelId) === String(channelId)) {
+      const list = document.getElementById("messages-list");
+      if (list) {
+        // Check if user was near bottom before adding message
+        const wasAtBottom = isNearBottom(150);
+
+        // Remove "no messages" placeholder if present
+        const noMessages = list.querySelector(".no-messages");
+        if (noMessages) noMessages.remove();
+
+        const msgEl = document.createElement("div");
+        msgEl.innerHTML = createMessageHTML(data);
+        const messageDiv = msgEl.firstElementChild;
+        setupMessageEventHandlers(messageDiv, data);
+        list.appendChild(messageDiv);
+
+        // Always scroll to bottom if user sent the message, or if they were near bottom
+        // Check both author_id match AND the _isOwnMessage flag for immediate sends
+        const isOwnMessage =
+          String(data.author_id) === String(AppState.currentUser?.id) ||
+          data._isOwnMessage;
+        if (wasAtBottom || isOwnMessage) {
+          scrollToBottom(true);
+        } else {
+          // User is scrolled up, show indicator
+          incrementUnreadBelow();
         }
-        
-        cacheMessages(channelId, [data]);
+      }
     }
-    
-    // Clear typing indicator for the message author
-    if (AppState.typingUsers[channelId]?.[data.author_id]) {
-        const entry = AppState.typingUsers[channelId][data.author_id];
-        if (entry.timeoutId) clearTimeout(entry.timeoutId);
-        delete AppState.typingUsers[channelId][data.author_id];
-        updateTypingIndicator();
-    }
+
+    cacheMessages(channelId, [data]);
+  }
+
+  // Clear typing indicator for the message author
+  if (AppState.typingUsers[channelId]?.[data.author_id]) {
+    const entry = AppState.typingUsers[channelId][data.author_id];
+    if (entry.timeoutId) clearTimeout(entry.timeoutId);
+    delete AppState.typingUsers[channelId][data.author_id];
+    updateTypingIndicator();
+  }
 }
 
 function handleMessageUpdate(data) {
-    const channelId = data.channel_id;
-    if (!AppState.messages[channelId]) return;
-    
-    const index = AppState.messages[channelId].findIndex(m => String(m.id) === String(data.id));
-    if (index !== -1) {
-        AppState.messages[channelId][index] = { ...AppState.messages[channelId][index], ...data };
-        
-        const currentChannelId = AppState.currentChannel?.id;
-        if (currentChannelId && String(currentChannelId) === String(channelId)) {
-            const el = document.querySelector(`[data-message-id="${data.id}"]`);
-            if (el) {
-                const newEl = document.createElement('div');
-                newEl.innerHTML = createMessageHTML(AppState.messages[channelId][index]);
-                const messageDiv = newEl.firstElementChild;
-                setupMessageEventHandlers(messageDiv, AppState.messages[channelId][index]);
-                el.replaceWith(messageDiv);
-            }
-        }
+  const channelId = data.channel_id;
+  if (!AppState.messages[channelId]) return;
+
+  const index = AppState.messages[channelId].findIndex(
+    (m) => String(m.id) === String(data.id)
+  );
+  if (index !== -1) {
+    AppState.messages[channelId][index] = {
+      ...AppState.messages[channelId][index],
+      ...data,
+    };
+
+    const currentChannelId = AppState.currentChannel?.id;
+    if (currentChannelId && String(currentChannelId) === String(channelId)) {
+      const el = document.querySelector(`[data-message-id="${data.id}"]`);
+      if (el) {
+        const newEl = document.createElement("div");
+        newEl.innerHTML = createMessageHTML(
+          AppState.messages[channelId][index]
+        );
+        const messageDiv = newEl.firstElementChild;
+        setupMessageEventHandlers(
+          messageDiv,
+          AppState.messages[channelId][index]
+        );
+        el.replaceWith(messageDiv);
+      }
     }
+  }
 }
 
 function handleMessageDelete(data) {
-    const channelId = data.channel_id;
-    if (!AppState.messages[channelId]) return;
-    
-    AppState.messages[channelId] = AppState.messages[channelId].filter(m => String(m.id) !== String(data.id));
-    
-    const currentChannelId = AppState.currentChannel?.id;
-    if (currentChannelId && String(currentChannelId) === String(channelId)) {
-        document.querySelector(`[data-message-id="${data.id}"]`)?.remove();
-    }
+  const channelId = data.channel_id;
+  if (!AppState.messages[channelId]) return;
+
+  AppState.messages[channelId] = AppState.messages[channelId].filter(
+    (m) => String(m.id) !== String(data.id)
+  );
+
+  const currentChannelId = AppState.currentChannel?.id;
+  if (currentChannelId && String(currentChannelId) === String(channelId)) {
+    document.querySelector(`[data-message-id="${data.id}"]`)?.remove();
+  }
 }
 
 function handleReactionAdd(data) {
-    const channelId = data.channel_id;
-    if (!AppState.messages[channelId]) return;
-    
-    const message = AppState.messages[channelId].find(m => m.id === data.message_id);
-    if (!message) return;
-    
-    if (!message.reactions) message.reactions = [];
-    
-    const existing = message.reactions.find(r => r.emoji === data.emoji);
-    if (existing) {
-        existing.count++;
-        if (data.user_id === AppState.currentUser?.id) existing.me = true;
-    } else {
-        message.reactions.push({
-            emoji: data.emoji,
-            count: 1,
-            me: data.user_id === AppState.currentUser?.id
-        });
+  const channelId = data.channel_id;
+  if (!AppState.messages[channelId]) return;
+
+  const message = AppState.messages[channelId].find(
+    (m) => m.id === data.message_id
+  );
+  if (!message) return;
+
+  if (!message.reactions) message.reactions = [];
+
+  const existing = message.reactions.find((r) => r.emoji === data.emoji);
+  if (existing) {
+    existing.count++;
+    if (data.user_id === AppState.currentUser?.id) existing.me = true;
+  } else {
+    message.reactions.push({
+      emoji: data.emoji,
+      count: 1,
+      me: data.user_id === AppState.currentUser?.id,
+    });
+  }
+
+  if (AppState.currentChannel?.id === channelId) {
+    const el = document.querySelector(`[data-message-id="${data.message_id}"]`);
+    if (el) {
+      const newEl = document.createElement("div");
+      newEl.innerHTML = createMessageHTML(message);
+      const messageDiv = newEl.firstElementChild;
+      setupMessageEventHandlers(messageDiv, message);
+      el.replaceWith(messageDiv);
     }
-    
-    if (AppState.currentChannel?.id === channelId) {
-        const el = document.querySelector(`[data-message-id="${data.message_id}"]`);
-        if (el) {
-            const newEl = document.createElement('div');
-            newEl.innerHTML = createMessageHTML(message);
-            const messageDiv = newEl.firstElementChild;
-            setupMessageEventHandlers(messageDiv, message);
-            el.replaceWith(messageDiv);
-        }
-    }
+  }
 }
 
 function handleReactionRemove(data) {
-    const channelId = data.channel_id;
-    if (!AppState.messages[channelId]) return;
-    
-    const message = AppState.messages[channelId].find(m => m.id === data.message_id);
-    if (!message || !message.reactions) return;
-    
-    const existing = message.reactions.find(r => r.emoji === data.emoji);
-    if (existing) {
-        existing.count--;
-        if (data.user_id === AppState.currentUser?.id) existing.me = false;
-        if (existing.count <= 0) {
-            message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
-        }
+  const channelId = data.channel_id;
+  if (!AppState.messages[channelId]) return;
+
+  const message = AppState.messages[channelId].find(
+    (m) => m.id === data.message_id
+  );
+  if (!message || !message.reactions) return;
+
+  const existing = message.reactions.find((r) => r.emoji === data.emoji);
+  if (existing) {
+    existing.count--;
+    if (data.user_id === AppState.currentUser?.id) existing.me = false;
+    if (existing.count <= 0) {
+      message.reactions = message.reactions.filter(
+        (r) => r.emoji !== data.emoji
+      );
     }
-    
-    if (AppState.currentChannel?.id === channelId) {
-        const el = document.querySelector(`[data-message-id="${data.message_id}"]`);
-        if (el) {
-            const newEl = document.createElement('div');
-            newEl.innerHTML = createMessageHTML(message);
-            const messageDiv = newEl.firstElementChild;
-            setupMessageEventHandlers(messageDiv, message);
-            el.replaceWith(messageDiv);
-        }
+  }
+
+  if (AppState.currentChannel?.id === channelId) {
+    const el = document.querySelector(`[data-message-id="${data.message_id}"]`);
+    if (el) {
+      const newEl = document.createElement("div");
+      newEl.innerHTML = createMessageHTML(message);
+      const messageDiv = newEl.firstElementChild;
+      setupMessageEventHandlers(messageDiv, message);
+      el.replaceWith(messageDiv);
     }
+  }
 }
 
 function handleTypingStart(data) {
-    // Ignore if not in the current channel (compare as strings to handle type mismatch)
-    if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
-    // IMPORTANT: Never show typing indicator for yourself
-    if (String(data.user_id) === String(AppState.currentUser?.id)) return;
-    
-    if (!AppState.typingUsers[data.channel_id]) {
-        AppState.typingUsers[data.channel_id] = {};
+  // Ignore if not in the current channel (compare as strings to handle type mismatch)
+  if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
+  // IMPORTANT: Never show typing indicator for yourself
+  if (String(data.user_id) === String(AppState.currentUser?.id)) return;
+
+  if (!AppState.typingUsers[data.channel_id]) {
+    AppState.typingUsers[data.channel_id] = {};
+  }
+
+  // Clear any existing timeout for this user
+  const existingEntry = AppState.typingUsers[data.channel_id][data.user_id];
+  if (existingEntry?.timeoutId) {
+    clearTimeout(existingEntry.timeoutId);
+  }
+
+  // Set timeout to clear typing indicator after 5 seconds
+  const timeoutId = setTimeout(() => {
+    if (AppState.typingUsers[data.channel_id]?.[data.user_id]) {
+      delete AppState.typingUsers[data.channel_id][data.user_id];
+      updateTypingIndicator();
     }
-    
-    // Clear any existing timeout for this user
-    const existingEntry = AppState.typingUsers[data.channel_id][data.user_id];
-    if (existingEntry?.timeoutId) {
-        clearTimeout(existingEntry.timeoutId);
-    }
-    
-    // Set timeout to clear typing indicator after 5 seconds
-    const timeoutId = setTimeout(() => {
-        if (AppState.typingUsers[data.channel_id]?.[data.user_id]) {
-            delete AppState.typingUsers[data.channel_id][data.user_id];
-            updateTypingIndicator();
-        }
-    }, 5000);
-    
-    AppState.typingUsers[data.channel_id][data.user_id] = {
-        username: data.username || 'Someone',
-        timestamp: Date.now(),
-        timeoutId: timeoutId
-    };
-    
-    updateTypingIndicator();
+  }, 5000);
+
+  AppState.typingUsers[data.channel_id][data.user_id] = {
+    username: data.username || "Someone",
+    timestamp: Date.now(),
+    timeoutId: timeoutId,
+  };
+
+  updateTypingIndicator();
 }
 
 function updateTypingIndicator() {
-    let indicator = document.querySelector('.typing-indicator');
-    const channelId = AppState.currentChannel?.id;
-    const typingUsers = channelId ? Object.values(AppState.typingUsers[channelId] || {}) : [];
-    
-    if (typingUsers.length === 0) {
-        indicator?.remove();
-        return;
-    }
-    
-    if (!indicator) {
-        indicator = document.createElement('div');
-        indicator.className = 'typing-indicator';
-        const inputContainer = document.getElementById('message-input-container');
-        inputContainer?.parentNode?.insertBefore(indicator, inputContainer);
-    }
-    
-    const names = typingUsers.map(u => u.username);
-    let text = '';
-    if (names.length === 1) {
-        text = `${names[0]} is typing`;
-    } else if (names.length === 2) {
-        text = `${names[0]} and ${names[1]} are typing`;
-    } else {
-        text = `${names.length} people are typing`;
-    }
-    
-    indicator.innerHTML = `
+  let indicator = document.querySelector(".typing-indicator");
+  const channelId = AppState.currentChannel?.id;
+  const typingUsers = channelId
+    ? Object.values(AppState.typingUsers[channelId] || {})
+    : [];
+
+  if (typingUsers.length === 0) {
+    indicator?.remove();
+    return;
+  }
+
+  if (!indicator) {
+    indicator = document.createElement("div");
+    indicator.className = "typing-indicator";
+    const inputContainer = document.getElementById("message-input-container");
+    inputContainer?.parentNode?.insertBefore(indicator, inputContainer);
+  }
+
+  const names = typingUsers.map((u) => u.username);
+  let text = "";
+  if (names.length === 1) {
+    text = `${names[0]} is typing`;
+  } else if (names.length === 2) {
+    text = `${names[0]} and ${names[1]} are typing`;
+  } else {
+    text = `${names.length} people are typing`;
+  }
+
+  indicator.innerHTML = `
         <div class="typing-dots"><span></span><span></span><span></span></div>
         <span>${text}</span>
     `;
@@ -1282,31 +1545,30 @@ let lastTypingSent = 0;
 const TYPING_THROTTLE_MS = 10000; // Only send typing every 10 seconds (strict throttle)
 
 function sendTypingIndicator() {
-    if (!AppState.currentChannel) return;
-    // Don't send typing for personal notes (local only)
-    if (AppState.currentChannel.channel_type === 'notes') return;
-    // Don't send typing for voice channels
-    if (AppState.currentChannel.channel_type === 'voice') return;
-    // Don't send typing for DMs if recipient is offline (optional optimization)
-    
-    const now = Date.now();
-    // Strict throttle: only send if enough time has passed since last send
-    if (now - lastTypingSent < TYPING_THROTTLE_MS) return;
-    
-    lastTypingSent = now;
-    PlexiAPI.triggerTyping(AppState.currentChannel.id).catch(() => {
-        // Silently ignore typing indicator failures
-    });
-    
-    // Clear any existing timeout
-    if (typingTimeout) clearTimeout(typingTimeout);
-    
-    // Reset the throttle after the interval
-    typingTimeout = setTimeout(() => {
-        typingTimeout = null;
-    }, TYPING_THROTTLE_MS);
-}
+  if (!AppState.currentChannel) return;
+  // Don't send typing for personal notes (local only)
+  if (AppState.currentChannel.channel_type === "notes") return;
+  // Don't send typing for voice channels
+  if (AppState.currentChannel.channel_type === "voice") return;
+  // Don't send typing for DMs if recipient is offline (optional optimization)
 
+  const now = Date.now();
+  // Strict throttle: only send if enough time has passed since last send
+  if (now - lastTypingSent < TYPING_THROTTLE_MS) return;
+
+  lastTypingSent = now;
+  PlexiAPI.triggerTyping(AppState.currentChannel.id).catch(() => {
+    // Silently ignore typing indicator failures
+  });
+
+  // Clear any existing timeout
+  if (typingTimeout) clearTimeout(typingTimeout);
+
+  // Reset the throttle after the interval
+  typingTimeout = setTimeout(() => {
+    typingTimeout = null;
+  }, TYPING_THROTTLE_MS);
+}
 
 // ==================== File Preview Functions ====================
 
@@ -1314,49 +1576,51 @@ function sendTypingIndicator() {
  * Fetch and display text file preview
  */
 async function fetchTextPreview(elementId, url) {
-    const element = document.getElementById(elementId);
-    if (!element) return;
-    
-    try {
-        const response = await fetch(url, {
-            headers: {
-                'Authorization': PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : ''
-            }
-        });
-        
-        if (!response.ok) {
-            element.innerHTML = '<code class="text-preview-error">Failed to load preview</code>';
-            return;
-        }
-        
-        const text = await response.text();
-        // Limit preview to first 50 lines or 5000 characters
-        const lines = text.split('\n');
-        const previewLines = lines.slice(0, 50);
-        let preview = previewLines.join('\n');
-        
-        if (preview.length > 5000) {
-            preview = preview.substring(0, 5000) + '\n... (truncated)';
-        } else if (lines.length > 50) {
-            preview += '\n... (' + (lines.length - 50) + ' more lines)';
-        }
-        
-        element.innerHTML = '<code>' + escapeHtml(preview) + '</code>';
-    } catch (error) {
-        element.innerHTML = '<code class="text-preview-error">Failed to load preview</code>';
+  const element = document.getElementById(elementId);
+  if (!element) return;
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Authorization: PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : "",
+      },
+    });
+
+    if (!response.ok) {
+      element.innerHTML =
+        '<code class="text-preview-error">Failed to load preview</code>';
+      return;
     }
+
+    const text = await response.text();
+    // Limit preview to first 50 lines or 5000 characters
+    const lines = text.split("\n");
+    const previewLines = lines.slice(0, 50);
+    let preview = previewLines.join("\n");
+
+    if (preview.length > 5000) {
+      preview = preview.substring(0, 5000) + "\n... (truncated)";
+    } else if (lines.length > 50) {
+      preview += "\n... (" + (lines.length - 50) + " more lines)";
+    }
+
+    element.innerHTML = "<code>" + escapeHtml(preview) + "</code>";
+  } catch (error) {
+    element.innerHTML =
+      '<code class="text-preview-error">Failed to load preview</code>';
+  }
 }
 
 /**
  * Open PDF preview modal
  */
 function openPdfPreview(url, filename) {
-    let modal = document.getElementById('pdf-preview-modal');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'pdf-preview-modal';
-        modal.className = 'modal';
-        modal.innerHTML = `
+  let modal = document.getElementById("pdf-preview-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "pdf-preview-modal";
+    modal.className = "modal";
+    modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-large">
                 <div class="modal-header">
@@ -1375,23 +1639,26 @@ function openPdfPreview(url, filename) {
                 </div>
             </div>
         `;
-        document.body.appendChild(modal);
-        
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
-        });
-    }
-    
-    // Set the PDF source and download link
-    document.getElementById('pdf-preview-title').textContent = filename || 'PDF Preview';
-    document.getElementById('pdf-preview-iframe').src = url;
-    document.getElementById('pdf-download-btn').href = url;
-    document.getElementById('pdf-download-btn').download = filename || 'document.pdf';
-    
-    modal.classList.remove('hidden');
-}
+    document.body.appendChild(modal);
 
+    modal
+      .querySelector(".modal-overlay")
+      .addEventListener("click", () => modal.classList.add("hidden"));
+    modal.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => modal.classList.add("hidden"));
+    });
+  }
+
+  // Set the PDF source and download link
+  document.getElementById("pdf-preview-title").textContent =
+    filename || "PDF Preview";
+  document.getElementById("pdf-preview-iframe").src = url;
+  document.getElementById("pdf-download-btn").href = url;
+  document.getElementById("pdf-download-btn").download =
+    filename || "document.pdf";
+
+  modal.classList.remove("hidden");
+}
 
 // ==================== Content Reporting ====================
 
@@ -1399,12 +1666,12 @@ function openPdfPreview(url, filename) {
  * Show the report content modal for a message with attachments
  */
 function showReportContentModal(message) {
-    let modal = document.getElementById('report-content-modal');
-    if (!modal) {
-        modal = document.createElement('div');
-        modal.id = 'report-content-modal';
-        modal.className = 'modal';
-        modal.innerHTML = `
+  let modal = document.getElementById("report-content-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "report-content-modal";
+    modal.className = "modal";
+    modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content">
                 <div class="modal-header">
@@ -1443,82 +1710,91 @@ function showReportContentModal(message) {
                 </div>
             </div>
         `;
-        document.body.appendChild(modal);
-        
-        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
-        modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
-        });
-    }
-    
-    // Populate attachments dropdown
-    const attachmentSelect = document.getElementById('report-attachment');
-    attachmentSelect.innerHTML = message.attachments.map((att, i) => 
-        `<option value="${i}" data-hash="${att.hash || ''}">${att.filename || 'Attachment ' + (i + 1)}</option>`
-    ).join('');
-    
-    // Store message data for submission
-    modal.dataset.messageId = message.id;
-    modal.dataset.attachments = JSON.stringify(message.attachments);
-    
-    // Reset form
-    document.getElementById('report-reason').value = 'inappropriate';
-    document.getElementById('report-details').value = '';
-    
-    // Setup submit handler
-    const submitBtn = document.getElementById('submit-report-btn');
-    submitBtn.onclick = () => submitContentReport(modal, message);
-    
-    modal.classList.remove('hidden');
+    document.body.appendChild(modal);
+
+    modal
+      .querySelector(".modal-overlay")
+      .addEventListener("click", () => modal.classList.add("hidden"));
+    modal.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => modal.classList.add("hidden"));
+    });
+  }
+
+  // Populate attachments dropdown
+  const attachmentSelect = document.getElementById("report-attachment");
+  attachmentSelect.innerHTML = message.attachments
+    .map(
+      (att, i) =>
+        `<option value="${i}" data-hash="${att.hash || ""}">${
+          att.filename || "Attachment " + (i + 1)
+        }</option>`
+    )
+    .join("");
+
+  // Store message data for submission
+  modal.dataset.messageId = message.id;
+  modal.dataset.attachments = JSON.stringify(message.attachments);
+
+  // Reset form
+  document.getElementById("report-reason").value = "inappropriate";
+  document.getElementById("report-details").value = "";
+
+  // Setup submit handler
+  const submitBtn = document.getElementById("submit-report-btn");
+  submitBtn.onclick = () => submitContentReport(modal, message);
+
+  modal.classList.remove("hidden");
 }
 
 /**
  * Submit a content report
  */
 async function submitContentReport(modal, message) {
-    const attachmentIndex = parseInt(document.getElementById('report-attachment').value);
-    const reason = document.getElementById('report-reason').value;
-    const details = document.getElementById('report-details').value.trim();
-    
-    const attachments = JSON.parse(modal.dataset.attachments);
-    const attachment = attachments[attachmentIndex];
-    
-    if (!attachment) {
-        showToast('Please select an attachment to report', 'error');
-        return;
+  const attachmentIndex = parseInt(
+    document.getElementById("report-attachment").value
+  );
+  const reason = document.getElementById("report-reason").value;
+  const details = document.getElementById("report-details").value.trim();
+
+  const attachments = JSON.parse(modal.dataset.attachments);
+  const attachment = attachments[attachmentIndex];
+
+  if (!attachment) {
+    showToast("Please select an attachment to report", "error");
+    return;
+  }
+
+  // Get or compute hash
+  let hashValue = attachment.hash;
+
+  if (!hashValue) {
+    // If no hash stored, we need to compute it from the file
+    // For now, use a placeholder approach - report by URL
+    showToast("Unable to report: attachment hash not available", "error");
+    return;
+  }
+
+  const submitBtn = document.getElementById("submit-report-btn");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Submitting...";
+
+  try {
+    const result = await PlexiAPI.reportContentHash(
+      hashValue,
+      reason,
+      details || null
+    );
+
+    if (result.error) {
+      showToast("Failed to submit report: " + result.error.message, "error");
+    } else {
+      showToast("Report submitted successfully", "success");
+      modal.classList.add("hidden");
     }
-    
-    // Get or compute hash
-    let hashValue = attachment.hash;
-    
-    if (!hashValue) {
-        // If no hash stored, we need to compute it from the file
-        // For now, use a placeholder approach - report by URL
-        showToast('Unable to report: attachment hash not available', 'error');
-        return;
-    }
-    
-    const submitBtn = document.getElementById('submit-report-btn');
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Submitting...';
-    
-    try {
-        const result = await PlexiAPI.reportContentHash(
-            hashValue,
-            reason,
-            details || null
-        );
-        
-        if (result.error) {
-            showToast('Failed to submit report: ' + result.error.message, 'error');
-        } else {
-            showToast('Report submitted successfully', 'success');
-            modal.classList.add('hidden');
-        }
-    } catch (error) {
-        showToast('Failed to submit report', 'error');
-    } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Submit Report';
-    }
+  } catch (error) {
+    showToast("Failed to submit report", "error");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Submit Report";
+  }
 }

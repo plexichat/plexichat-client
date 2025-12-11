@@ -123,8 +123,9 @@ const MentionAutocomplete = {
         }
         
         dropdown.innerHTML = this.matches.map((user, i) => {
+            const avatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
             const avatarStyle = user.avatar_url 
-                ? `background-image: url(${user.avatar_url}); background-size: cover;`
+                ? `background-image: url(${avatarUrl}); background-size: cover;`
                 : `background: ${getAvatarColor(user.id)};`;
             
             return `

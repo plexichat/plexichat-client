@@ -76,7 +76,7 @@ function renderServerList() {
         item.title = server.name;
         
         if (server.icon_url) {
-            item.style.backgroundImage = `url(${server.icon_url})`;
+            item.style.backgroundImage = `url(${getAuthenticatedMediaUrl(server.icon_url)})`;
             item.style.backgroundSize = 'cover';
             item.style.backgroundPosition = 'center';
         } else {
@@ -558,7 +558,7 @@ async function loadFriendsForInvite(serverId) {
         
         if (friend.avatar_url) {
             const avatarEl = item.querySelector('.friend-invite-avatar');
-            avatarEl.style.backgroundImage = `url(${friend.avatar_url})`;
+            avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(friend.avatar_url)})`;
             avatarEl.style.backgroundSize = 'cover';
         }
         

@@ -381,7 +381,7 @@ function createFriendRequestItem(rel) {
     // Set avatar if available
     if (rel.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
+        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
     }
     
@@ -424,7 +424,7 @@ function createOutgoingRequestItem(rel) {
     // Set avatar if available
     if (rel.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
+        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
     }
     
@@ -470,7 +470,7 @@ function createFriendItem(rel) {
     // Set avatar if available
     if (rel.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
+        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
     }
     
@@ -527,7 +527,7 @@ function createSelfItem() {
     // Set avatar if available
     if (AppState.currentUser?.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${AppState.currentUser.avatar_url})`;
+        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(AppState.currentUser.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
     }
     
