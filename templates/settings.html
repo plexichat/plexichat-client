@@ -174,6 +174,36 @@
         <section id="sessions-section" class="settings-section">
             <h2>Active Sessions</h2>
             <div class="settings-card">
+                <h3>Session Settings</h3>
+                <div class="form-group">
+                    <label for="session-duration">Session Duration</label>
+                    <select id="session-duration" title="How long sessions stay active">
+                        <option value="24">24 hours</option>
+                        <option value="72">3 days</option>
+                        <option value="168" selected>7 days (default)</option>
+                        <option value="336">14 days</option>
+                        <option value="720">30 days</option>
+                    </select>
+                </div>
+                <p class="setting-description">How long you stay logged in before needing to sign in again.</p>
+                <label class="toggle">
+                    <input type="checkbox" id="extend-session-on-activity" checked>
+                    <span class="toggle-slider"></span>
+                    Extend session on activity
+                </label>
+                <p class="setting-description">Automatically extend your session when you're active.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Trusted Devices</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="remember-device">
+                    <span class="toggle-slider"></span>
+                    Remember this device
+                </label>
+                <p class="setting-description">Skip 2FA on this device for 30 days. Only enable on personal devices you trust.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Active Sessions</h3>
                 <p>Manage your active sessions across devices.</p>
                 <div id="sessions-list" class="sessions-list">
                     <p>Loading sessions...</p>
@@ -501,6 +531,31 @@
                         <option value="none">Show DM list only</option>
                     </select>
                 </div>
+            </div>
+            <div class="settings-card">
+                <h3>Message Requests</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="filter-message-requests" checked>
+                    <span class="toggle-slider"></span>
+                    Filter message requests
+                </label>
+                <p class="setting-description">Messages from non-friends go to a separate requests folder.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Server Invites</h3>
+                <div class="form-group">
+                    <select id="server-invite-privacy" title="Who can invite you to servers">
+                        <option value="everyone">Everyone</option>
+                        <option value="friends">Friends only</option>
+                        <option value="none">No one</option>
+                    </select>
+                </div>
+                <p class="setting-description">Control who can send you server invites.</p>
+            </div>
+            <div class="settings-card">
+                <h3>Data & Privacy</h3>
+                <button class="btn btn-secondary" id="request-data-btn">Request My Data</button>
+                <p class="setting-description">Download a copy of your data including messages, settings, and account info.</p>
             </div>
         </section>
         

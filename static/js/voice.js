@@ -478,6 +478,32 @@ const VoiceManager = {
     },
 
     /**
+     * Handle voice server update from server (connection info)
+     */
+    handleVoiceServerUpdate(data) {
+        console.log('Voice server update received:', data);
+        
+        // Update ICE servers if provided
+        if (data.ice_servers && data.ice_servers.length > 0) {
+            this.iceServers = data.ice_servers;
+            this.iceServersFetched = true;
+            console.log('Updated ICE servers from server:', this.iceServers.length);
+        }
+        
+        // Store session ID if provided
+        if (data.session_id) {
+            this.voiceSessionId = data.session_id;
+        }
+        
+        // Update connection status
+        const statusEl = document.getElementById('voice-connection-status');
+        if (statusEl) {
+            statusEl.textContent = 'Connected to voice server';
+            statusEl.className = 'voice-status connected';
+        }
+    },
+
+    /**
      * Handle speaking state update
      */
     handleSpeakingUpdate(data) {

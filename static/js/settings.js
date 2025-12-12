@@ -1525,3 +1525,97 @@ document.addEventListener('DOMContentLoaded', () => {
     setupTelemetrySettings();
     setupDefaultDMSettings();
 });
+
+
+// ==================== Session Settings ====================
+
+function setupSessionSettings() {
+    const sessionDuration = document.getElementById('session-duration');
+    const extendOnActivity = document.getElementById('extend-session-on-activity');
+    const rememberDevice = document.getElementById('remember-device');
+    const requestDataBtn = document.getElementById('request-data-btn');
+    const filterMessageRequests = document.getElementById('filter-message-requests');
+    const serverInvitePrivacy = document.getElementById('server-invite-privacy');
+    
+    // Load current settings
+    if (sessionDuration) {
+        const savedDuration = localStorage.getItem('plexichat-session-duration') || '168';
+        sessionDuration.value = savedDuration;
+        
+        sessionDuration.addEventListener('change', (e) => {
+            localStorage.setItem('plexichat-session-duration', e.target.value);
+            syncSettingToCloud('session_duration_hours', e.target.value);
+            showToast('Session duration updated', 'success');
+        });
+    }
+    
+    if (extendOnActivity) {
+        const savedExtend = localStorage.getItem('plexichat-extend-session') !== 'false';
+        extendOnActivity.checked = savedExtend;
+        
+        extendOnActivity.addEventListener('change', (e) => {
+            localStorage.setItem('plexichat-extend-session', e.target.checked.toString());
+            syncSettingToCloud('extend_session_on_activity', e.target.checked.toString());
+            showToast('Session extension ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        });
+    }
+    
+    if (rememberDevice) {
+        const savedRemember = localStorage.getItem('plexichat-remember-device') === 'true';
+        rememberDevice.checked = savedRemember;
+        
+        rememberDevice.addEventListener('change', (e) => {
+            localStorage.setItem('plexichat-remember-device', e.target.checked.toString());
+            syncSettingToCloud('remember_device', e.target.checked.toString());
+            showToast('Device trust ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        });
+    }
+    
+    // Privacy settings
+    if (filterMessageRequests) {
+        const savedFilter = localStorage.getItem('plexichat-filter-message-requests') !== 'false';
+        filterMessageRequests.checked = savedFilter;
+        
+        filterMessageRequests.addEventListener('change', (e) => {
+            localStorage.setItem('plexichat-filter-message-requests', e.target.checked.toString());
+            syncSettingToCloud('filter_message_requests', e.target.checked.toString());
+            showToast('Message request filtering ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        });
+    }
+    
+    if (serverInvitePrivacy) {
+        const savedPrivacy = localStorage.getItem('plexichat-server-invite-privacy') || 'everyone';
+        serverInvitePrivacy.value = savedPrivacy;
+        
+        serverInvitePrivacy.addEventListener('change', (e) => {
+            localStorage.setItem('plexichat-server-invite-privacy', e.target.value);
+            syncSettingToCloud('server_invite_privacy', e.target.value);
+            showToast('Server invite privacy updated', 'success');
+        });
+    }
+    
+    // Request data button
+    if (requestDataBtn) {
+        requestDataBtn.addEventListener('click', async () => {
+            requestDataBtn.disabled = true;
+            requestDataBtn.textContent = 'Requesting...';
+            
+            try {
+                const result = await PlexiAPI.request('POST', '/users/@me/data-request');
+                if (result.error) {
+                    showToast('Failed to request data: ' + result.error.message, 'error');
+                } else {
+                    showToast('Data request submitted. You will receive an email when ready.', 'success');
+                }
+            } catch (err) {
+                showToast('Failed to request data. Please try again.', 'error');
+            } finally {
+                requestDataBtn.disabled = false;
+                requestDataBtn.textContent = 'Request My Data';
+            }
+        });
+    }
+}
+
+// Initialize session settings when DOM is ready
+document.addEventListener('DOMContentLoaded', setupSessionSettings);

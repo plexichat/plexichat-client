@@ -651,8 +651,36 @@ body.mobile-layout.settings-page .mobile-overlay.active {
 }
 
 /* ==================== Mobile User Panel ==================== */
+/* Show user panel at bottom of channel sidebar on mobile */
 body.mobile-layout .user-panel {
-    display: none;
+    display: flex;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--bg-tertiary);
+    border-top: 1px solid var(--border);
+    padding: 12px 16px;
+    z-index: 10;
+}
+
+body.mobile-layout .channel-sidebar {
+    padding-bottom: 70px; /* Make room for user panel */
+}
+
+body.mobile-layout .user-panel .user-avatar {
+    width: 36px;
+    height: 36px;
+}
+
+body.mobile-layout .user-panel .user-info {
+    flex: 1;
+    min-width: 0;
+}
+
+body.mobile-layout .user-panel .user-actions {
+    display: flex;
+    gap: 4px;
 }
 
 /* ==================== Mobile Welcome Screen ==================== */
@@ -751,15 +779,49 @@ body.mobile-layout .search-container.open {
 }
 
 /* ==================== Mobile Voice Controls ==================== */
-body.mobile-layout .voice-controls {
+body.mobile-layout .voice-panel {
     position: fixed;
-    bottom: 70px;
+    bottom: var(--mobile-nav-height);
     left: 0;
     right: 0;
-    background: var(--bg-secondary);
-    padding: 12px;
-    border-top: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(74, 222, 128, 0.15), var(--bg-secondary));
+    border-top: 2px solid var(--success);
+    padding: 12px 16px;
     z-index: 150;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+body.mobile-layout .voice-panel.hidden {
+    display: none;
+}
+
+body.mobile-layout .voice-controls {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
+
+body.mobile-layout .voice-btn {
+    min-width: 48px;
+    min-height: 48px;
+}
+
+body.mobile-layout .voice-participants {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    max-height: 80px;
+    overflow-y: auto;
+}
+
+body.mobile-layout .voice-participant {
+    padding: 4px 8px;
+}
+
+body.mobile-layout .voice-participant-avatar {
+    width: 24px;
+    height: 24px;
 }
 
 /* ==================== Mobile Context Menu ==================== */

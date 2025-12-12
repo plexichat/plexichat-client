@@ -370,6 +370,12 @@ async function updateUserPanel() {
     const username = document.getElementById('username-display');
     const status = document.getElementById('status-display');
     const presenceDot = document.getElementById('user-presence-dot');
+    const userPanel = document.getElementById('user-panel');
+    
+    // Ensure user panel is visible
+    if (userPanel) {
+        userPanel.style.display = 'flex';
+    }
     
     if (avatar) renderAvatar(avatar, AppState.currentUser);
     if (username) username.textContent = AppState.currentUser.username;
@@ -382,15 +388,20 @@ async function updateUserPanel() {
                 const statusText = formatUserStatus(presence.status);
                 status.textContent = presence.custom_status || statusText;
                 if (presenceDot) presenceDot.className = `presence-dot ${presence.status}`;
+                // Store current status in AppState for consistency
+                AppState.currentUserStatus = presence.status;
             } else {
                 // Set status to online if not set
                 await PlexiAPI.updatePresence('online');
                 status.textContent = 'Online';
                 if (presenceDot) presenceDot.className = 'presence-dot online';
+                AppState.currentUserStatus = 'online';
             }
         } catch (e) {
-            status.textContent = 'Online';
-            if (presenceDot) presenceDot.className = 'presence-dot online';
+            // Use cached status or default to online
+            const cachedStatus = AppState.currentUserStatus || 'online';
+            status.textContent = formatUserStatus(cachedStatus);
+            if (presenceDot) presenceDot.className = `presence-dot ${cachedStatus}`;
         }
     }
 }

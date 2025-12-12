@@ -272,6 +272,13 @@ const WebSocketManager = {
                     VoiceManager.handleVoiceStateUpdate(data);
                 }
                 break;
+                
+            case 'VOICE_SERVER_UPDATE':
+                // Voice server info received after connecting to voice channel
+                if (typeof VoiceManager !== 'undefined') {
+                    VoiceManager.handleVoiceServerUpdate(data);
+                }
+                break;
         }
     },
     
