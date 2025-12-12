@@ -6,25 +6,39 @@ let currentUser = null;
 let twoFASecret = null;
 let twoFABackupCodes = null;
 
-const sections = document.querySelectorAll('.settings-section');
-const navLinks = document.querySelectorAll('.settings-nav a[data-section]');
+// These will be populated after DOM is ready
+let sections = null;
+let navLinks = null;
 
 document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
-    loadSavedTheme();
+    console.log('Settings init() starting...');
+    
+    try {
+        loadSavedTheme();
+        console.log('Theme loaded');
+    } catch (e) {
+        console.error('Error loading theme:', e);
+    }
     
     // Wait for PlexiAPI to be initialized
     if (window.PLEXICHAT_API_READY) {
         try {
             await window.PLEXICHAT_API_READY;
+            console.log('API ready');
         } catch (e) {
             console.error('API init failed:', e);
-            return;
+            // Don't return - continue with setup even if API fails
         }
     }
     
-    await loadUser();
+    try {
+        await loadUser();
+        console.log('User loaded');
+    } catch (e) {
+        console.error('Error loading user:', e);
+    }
     // Load cloud settings after user is authenticated
     await loadCloudSettingsForSettingsPage();
     await load2FAStatus();
@@ -601,6 +615,12 @@ async function checkConnection() {
 document.getElementById('check-connection-btn')?.addEventListener('click', checkConnection);
 
 function setupNavigation() {
+    // Query DOM elements now that DOM is ready
+    sections = document.querySelectorAll('.settings-section');
+    navLinks = document.querySelectorAll('.settings-nav a[data-section]');
+    
+    console.log('Setting up navigation, found', navLinks.length, 'nav links and', sections.length, 'sections');
+    
     navLinks.forEach(link => {
         link.addEventListener('click', (e) => {
             e.preventDefault();
