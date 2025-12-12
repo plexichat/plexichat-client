@@ -1158,3 +1158,232 @@ body.mobile-layout .toast {
     width: 100%;
     max-width: none;
 }
+
+
+/* ==================== Mobile Servers Sheet ==================== */
+.mobile-sheet {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 300;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.mobile-sheet.open {
+    opacity: 1;
+    visibility: visible;
+}
+
+.mobile-sheet-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.6);
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}
+
+.mobile-sheet-content {
+    position: relative;
+    background: var(--bg-secondary);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    max-height: 80vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.mobile-sheet.open .mobile-sheet-content {
+    transform: translateY(0);
+}
+
+.mobile-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.mobile-sheet-header h3 {
+    font-size: 18px;
+    font-weight: 600;
+    margin: 0;
+    color: var(--text-primary);
+}
+
+.mobile-sheet-close {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-sheet-close:active {
+    background: var(--bg-hover);
+    transform: scale(0.95);
+}
+
+.mobile-sheet-close svg {
+    width: 20px;
+    height: 20px;
+}
+
+.mobile-sheet-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Mobile Servers Grid */
+.mobile-servers-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.mobile-server-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 8px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: var(--transition);
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-server-item:active {
+    background: var(--bg-hover);
+    transform: scale(0.95);
+}
+
+.mobile-server-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-lg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+    font-weight: 600;
+    color: white;
+    background-position: center;
+    background-size: cover;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    transition: var(--transition);
+}
+
+.mobile-server-item:active .mobile-server-icon {
+    transform: scale(0.95);
+}
+
+.mobile-server-name {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    text-align: center;
+    max-width: 80px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mobile-servers-empty {
+    text-align: center;
+    padding: 32px 16px;
+    color: var(--text-muted);
+}
+
+.mobile-servers-empty p {
+    margin: 0;
+}
+
+.mobile-servers-empty .hint {
+    font-size: 13px;
+    margin-top: 8px;
+}
+
+/* Mobile Server Actions */
+.mobile-servers-actions {
+    display: flex;
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.mobile-server-action {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: var(--transition);
+    -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-server-action:active {
+    background: var(--bg-hover);
+    transform: scale(0.98);
+}
+
+.mobile-server-action-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: var(--transition);
+}
+
+.mobile-server-action-icon.create {
+    background: var(--accent);
+    color: white;
+}
+
+.mobile-server-action-icon.join {
+    background: var(--success);
+    color: white;
+}
+
+.mobile-server-action-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.mobile-server-action span {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+}

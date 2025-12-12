@@ -148,3 +148,44 @@
 .form-actions {
     margin-top: 20px;
 }
+
+/* ==================== Server Join Modal Tabs ==================== */
+.server-join-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: var(--space-md);
+    background: var(--bg-tertiary);
+    padding: 4px;
+    border-radius: var(--radius);
+}
+
+.server-join-tab {
+    flex: 1;
+    padding: 10px 16px;
+    background: transparent;
+    border: none;
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    transition: var(--transition);
+}
+
+.server-join-tab:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+
+.server-join-tab.active {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.server-join-tab-content {
+    display: none;
+}
+
+.server-join-tab-content.active {
+    display: block;
+}

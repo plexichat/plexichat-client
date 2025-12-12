@@ -86,8 +86,8 @@ const MobileManager = {
                     }
                     break;
                 case 'nav-servers':
-                    // Only open server sidebar (not channel sidebar)
-                    this.toggleServerSidebarOnly();
+                    // Show mobile servers sheet
+                    this.showMobileServersSheet();
                     break;
                 case 'nav-friends':
                     // Open channel sidebar to show friends/DMs list
@@ -400,6 +400,135 @@ const MobileManager = {
                 setTimeout(() => this.closeAllSidebars(), 100);
             }
         });
+    },
+    
+    /**
+     * Show mobile servers sheet with server grid and QR join option
+     */
+    showMobileServersSheet() {
+        // Remove existing sheet if any
+        const existingSheet = document.getElementById('mobile-servers-sheet');
+        if (existingSheet) {
+            existingSheet.remove();
+        }
+        
+        // Create the sheet
+        const sheet = document.createElement('div');
+        sheet.id = 'mobile-servers-sheet';
+        sheet.className = 'mobile-sheet';
+        sheet.innerHTML = `
+            <div class="mobile-sheet-overlay"></div>
+            <div class="mobile-sheet-content">
+                <div class="mobile-sheet-header">
+                    <h3>Servers</h3>
+                    <button class="mobile-sheet-close" aria-label="Close">
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                    </button>
+                </div>
+                <div class="mobile-sheet-body">
+                    <div class="mobile-servers-grid" id="mobile-servers-grid">
+                        <!-- Servers will be rendered here -->
+                    </div>
+                    <div class="mobile-servers-actions">
+                        <button class="mobile-server-action" id="mobile-create-server">
+                            <div class="mobile-server-action-icon create">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                            </div>
+                            <span>Create Server</span>
+                        </button>
+                        <button class="mobile-server-action" id="mobile-join-server">
+                            <div class="mobile-server-action-icon join">
+                                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M19 5h-6v6h6V5zm-6 8h1.5v1.5H13V13zm1.5 1.5H16V16h-1.5v-1.5zM16 13h1.5v1.5H16V13zm-3 3h1.5v1.5H13V16zm1.5 1.5H16V19h-1.5v-1.5zM16 16h1.5v1.5H16V16zm1.5-1.5H19V16h-1.5v-1.5zm0 3H19V19h-1.5v-1.5zM19 13h-1.5v1.5H19V13z"/></svg>
+                            </div>
+                            <span>Join via QR</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(sheet);
+        
+        // Render servers
+        this.renderMobileServersGrid();
+        
+        // Setup event listeners
+        sheet.querySelector('.mobile-sheet-overlay').addEventListener('click', () => this.closeMobileServersSheet());
+        sheet.querySelector('.mobile-sheet-close').addEventListener('click', () => this.closeMobileServersSheet());
+        
+        sheet.querySelector('#mobile-create-server').addEventListener('click', () => {
+            this.closeMobileServersSheet();
+            openModal('create-server-modal');
+        });
+        
+        sheet.querySelector('#mobile-join-server').addEventListener('click', () => {
+            this.closeMobileServersSheet();
+            openModal('join-server-modal');
+            // Switch to QR tab
+            const scanTab = document.querySelector('.server-join-tab[data-tab="scan"]');
+            if (scanTab) scanTab.click();
+        });
+        
+        // Animate in
+        requestAnimationFrame(() => {
+            sheet.classList.add('open');
+        });
+    },
+    
+    /**
+     * Render servers in the mobile grid
+     */
+    renderMobileServersGrid() {
+        const grid = document.getElementById('mobile-servers-grid');
+        if (!grid || !AppState?.servers) return;
+        
+        if (AppState.servers.length === 0) {
+            grid.innerHTML = `
+                <div class="mobile-servers-empty">
+                    <p>No servers yet</p>
+                    <p class="hint">Create or join a server to get started</p>
+                </div>
+            `;
+            return;
+        }
+        
+        grid.innerHTML = AppState.servers.map(server => {
+            const iconStyle = server.icon_url 
+                ? `background-image: url(${typeof getAuthenticatedMediaUrl === 'function' ? getAuthenticatedMediaUrl(server.icon_url) : server.icon_url}); background-size: cover;`
+                : `background: ${typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : '#5865f2'};`;
+            const initial = server.name ? server.name.charAt(0).toUpperCase() : '?';
+            
+            return `
+                <button class="mobile-server-item" data-server-id="${server.id}" title="${server.name}">
+                    <div class="mobile-server-icon" style="${iconStyle}">
+                        ${server.icon_url ? '' : initial}
+                    </div>
+                    <span class="mobile-server-name">${server.name}</span>
+                </button>
+            `;
+        }).join('');
+        
+        // Add click handlers
+        grid.querySelectorAll('.mobile-server-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const serverId = item.dataset.serverId;
+                this.closeMobileServersSheet();
+                if (typeof selectServer === 'function') {
+                    selectServer(serverId);
+                }
+            });
+        });
+    },
+    
+    /**
+     * Close mobile servers sheet
+     */
+    closeMobileServersSheet() {
+        const sheet = document.getElementById('mobile-servers-sheet');
+        if (sheet) {
+            sheet.classList.remove('open');
+            setTimeout(() => sheet.remove(), 300);
+        }
     }
 };
 

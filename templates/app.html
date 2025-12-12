@@ -228,18 +228,49 @@
             <h2>Join a Server</h2>
             <button class="close-btn" data-close>&times;</button>
         </div>
-        <form id="join-server-form">
-            <div class="form-group">
-                <label for="invite-code">Invite Code</label>
-                <input type="text" id="invite-code" required placeholder="Enter invite code or link">
-                <span class="hint">Example: abc123 or paste the full invite link</span>
+        <div class="server-join-tabs">
+            <button class="server-join-tab active" data-tab="code">Enter Code</button>
+            <button class="server-join-tab" data-tab="scan">Scan QR</button>
+        </div>
+        <!-- Code Tab -->
+        <div class="server-join-tab-content active" id="server-code-tab">
+            <p class="modal-description">Enter an invite code or link to join a server.</p>
+            <form id="join-server-form">
+                <div class="form-group">
+                    <label for="invite-code">Invite Code</label>
+                    <input type="text" id="invite-code" required placeholder="Enter invite code or link">
+                    <span class="hint">Example: abc123 or paste the full invite link</span>
+                </div>
+                <div class="error-message" id="join-server-error"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary">Join Server</button>
+                </div>
+            </form>
+        </div>
+        <!-- QR Scanner Tab -->
+        <div class="server-join-tab-content" id="server-scan-tab">
+            <p class="modal-description">Scan a server invite QR code to join.</p>
+            <div class="qr-scanner-container">
+                <div id="server-qr-scanner-preview" class="qr-scanner-preview">
+                    <video id="server-qr-scanner-video" autoplay playsinline></video>
+                    <div class="qr-scanner-overlay">
+                        <div class="qr-scanner-frame"></div>
+                    </div>
+                </div>
+                <div id="server-qr-scanner-status" class="qr-scanner-status">
+                    <span class="status-text">Click to start camera</span>
+                </div>
+                <div class="qr-scanner-actions">
+                    <button type="button" class="btn btn-primary" id="start-server-qr-scanner">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M19 5h-6v6h6V5zm-6 8h1.5v1.5H13V13zm1.5 1.5H16V16h-1.5v-1.5zM16 13h1.5v1.5H16V13zm-3 3h1.5v1.5H13V16zm1.5 1.5H16V19h-1.5v-1.5zM16 16h1.5v1.5H16V16zm1.5-1.5H19V16h-1.5v-1.5zm0 3H19V19h-1.5v-1.5zM19 13h-1.5v1.5H19V13z"/></svg>
+                        Start Scanner
+                    </button>
+                    <button type="button" class="btn btn-secondary hidden" id="stop-server-qr-scanner">Stop Scanner</button>
+                </div>
+                <div class="error-message" id="server-qr-scanner-error"></div>
             </div>
-            <div class="error-message" id="join-server-error"></div>
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                <button type="submit" class="btn btn-primary">Join Server</button>
-            </div>
-        </form>
+        </div>
     </div>
 </div>
 
