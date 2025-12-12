@@ -1,0 +1,286 @@
+/**
+ * PlexiChat Profile Modal Styles
+ * Clean, modern profile card design
+ */
+
+/* ==================== Profile Modal ==================== */
+.modal-profile {
+    max-width: 360px;
+}
+
+.modal-profile .modal-content {
+    padding: 0;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+}
+
+.modal-profile .modal-header {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 10;
+    padding: 12px;
+    margin: 0;
+    border: none;
+    background: transparent;
+}
+
+.modal-profile .modal-header h2 {
+    display: none;
+}
+
+.modal-profile .close-btn {
+    background: rgba(0, 0, 0, 0.5);
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 20px;
+    transition: var(--transition);
+}
+
+.modal-profile .close-btn:hover {
+    background: rgba(0, 0, 0, 0.7);
+}
+
+/* ==================== Profile Content ==================== */
+.profile-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+}
+
+/* ==================== Profile Banner ==================== */
+.profile-banner {
+    width: 100%;
+    height: 100px;
+    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, #000));
+    position: relative;
+}
+
+/* ==================== Profile Avatar Section ==================== */
+.profile-avatar-section {
+    position: relative;
+    margin-top: -50px;
+    z-index: 5;
+}
+
+.profile-avatar {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    border: 6px solid var(--bg-secondary);
+    background: var(--accent);
+    background-size: cover;
+    background-position: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 36px;
+    font-weight: 700;
+    color: white;
+    text-transform: uppercase;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.profile-avatar .avatar-initials {
+    font-size: 36px;
+    font-weight: 700;
+    color: white;
+    text-transform: uppercase;
+    line-height: 1;
+}
+
+.profile-presence-dot {
+    position: absolute;
+    bottom: 6px;
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 4px solid var(--bg-secondary);
+    background: var(--text-muted);
+}
+
+.profile-presence-dot.online { background: var(--success); }
+.profile-presence-dot.idle { background: var(--warning); }
+.profile-presence-dot.dnd { background: var(--error); }
+.profile-presence-dot.offline { background: var(--text-muted); }
+.profile-presence-dot.invisible { background: var(--text-muted); }
+
+/* ==================== Profile Info ==================== */
+.profile-info {
+    padding: 16px 24px 8px;
+    width: 100%;
+}
+
+.profile-username {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin: 0 0 4px 0;
+    word-break: break-word;
+}
+
+.profile-user-id {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    display: block;
+    margin-bottom: 8px;
+}
+
+.profile-status {
+    font-size: 14px;
+    color: var(--text-secondary);
+    padding: 6px 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    display: inline-block;
+}
+
+.profile-status.online { color: var(--success); }
+.profile-status.idle { color: var(--warning); }
+.profile-status.dnd { color: var(--error); }
+
+/* ==================== Profile Badges ==================== */
+.profile-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    padding: 12px 24px;
+    width: 100%;
+}
+
+.profile-badges.hidden {
+    display: none;
+}
+
+.profile-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-lg);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-primary);
+    transition: var(--transition);
+}
+
+.profile-badge:hover {
+    background: var(--bg-hover);
+    transform: translateY(-1px);
+}
+
+.badge-icon {
+    font-size: 14px;
+}
+
+.badge-name {
+    color: var(--text-secondary);
+}
+
+/* Alpha Tester Badge - Special styling */
+.profile-badge[title*="Alpha"] {
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.2), rgba(236, 72, 153, 0.2));
+    border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+.profile-badge[title*="Alpha"] .badge-icon {
+    animation: pulse-glow 2s ease-in-out infinite;
+}
+
+.profile-badge[title*="Alpha"] .badge-name {
+    background: linear-gradient(90deg, #a855f7, #ec4899);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    font-weight: 600;
+}
+
+@keyframes pulse-glow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+/* Staff Badge */
+.profile-badge[title*="Staff"] {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(249, 115, 22, 0.2));
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.profile-badge[title*="Staff"] .badge-name {
+    color: var(--error);
+    font-weight: 600;
+}
+
+/* Verified Badge */
+.profile-badge[title*="Verified"] {
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(6, 182, 212, 0.2));
+    border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.profile-badge[title*="Verified"] .badge-name {
+    color: #3b82f6;
+    font-weight: 600;
+}
+
+/* ==================== Profile Details ==================== */
+.profile-details {
+    width: 100%;
+    padding: 12px 24px;
+    border-top: 1px solid var(--border);
+    margin-top: 8px;
+}
+
+.profile-detail-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+}
+
+.detail-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+}
+
+.detail-value {
+    font-size: 14px;
+    color: var(--text-primary);
+}
+
+/* ==================== Profile Actions ==================== */
+.profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    padding: 16px 24px 24px;
+    width: 100%;
+}
+
+.profile-actions .btn {
+    flex: 1;
+    min-width: 100px;
+    max-width: 140px;
+}
+
+.profile-self-label {
+    font-size: 14px;
+    color: var(--text-muted);
+    font-style: italic;
+    padding: 8px 16px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+}

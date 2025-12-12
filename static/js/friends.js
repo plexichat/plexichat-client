@@ -1054,14 +1054,9 @@ async function showUserProfile(userId) {
         if (usernameEl) usernameEl.textContent = user.username || 'Unknown User';
         if (userIdEl) userIdEl.textContent = `ID: ${user.id}`;
         
-        // Set avatar
+        // Set avatar with initials fallback
         if (avatarEl) {
-            if (user.avatar_url) {
-                avatarEl.style.backgroundImage = `url(${user.avatar_url})`;
-                avatarEl.style.backgroundSize = 'cover';
-            } else {
-                avatarEl.style.background = getAvatarColor(user.id);
-            }
+            renderAvatar(avatarEl, user, true);
         }
         
         // Set presence

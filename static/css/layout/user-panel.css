@@ -38,8 +38,8 @@
 
 /* ==================== Voice Panel ==================== */
 .voice-panel {
-    background: var(--bg-secondary);
-    border-top: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(74, 222, 128, 0.1), var(--bg-secondary));
+    border-top: 2px solid var(--success);
     padding: 12px;
 }
 
@@ -58,11 +58,32 @@
     font-weight: 600;
     color: var(--success);
     font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.voice-channel-name::before {
+    content: '🔊';
+    font-size: 12px;
 }
 
 .voice-status {
     font-size: 11px;
     color: var(--text-muted);
+}
+
+.voice-status.connecting {
+    color: var(--warning);
+}
+
+.voice-status.connected {
+    color: var(--success);
+}
+
+.voice-status.disconnected,
+.voice-status.failed {
+    color: var(--error);
 }
 
 /* ==================== Voice Participants ==================== */

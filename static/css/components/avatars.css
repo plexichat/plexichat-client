@@ -10,7 +10,28 @@
     background: var(--accent);
     background-size: cover;
     background-position: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
+
+/* ==================== Avatar Initials ==================== */
+.avatar-initials {
+    font-size: 12px;
+    font-weight: 600;
+    color: white;
+    text-transform: uppercase;
+    line-height: 1;
+    pointer-events: none;
+}
+
+/* Scale initials based on avatar size */
+.user-avatar .avatar-initials { font-size: 12px; }
+.message-avatar .avatar-initials { font-size: 14px; }
+.member-avatar .avatar-initials { font-size: 11px; }
+.friend-avatar .avatar-initials { font-size: 14px; }
+.profile-avatar .avatar-initials { font-size: 36px; }
+.avatar.large .avatar-initials { font-size: 28px; }
 
 .user-avatar-wrapper {
     position: relative;

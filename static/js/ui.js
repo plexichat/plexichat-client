@@ -276,17 +276,55 @@ function getAuthenticatedMediaUrl(url) {
     return url;
 }
 
-function renderAvatar(element, user) {
+/**
+ * Get initials from a username (first 1-2 characters)
+ */
+function getAvatarInitials(username) {
+    if (!username) return '?';
+    const name = username.trim();
+    if (name.length === 0) return '?';
+    // Return first 2 characters, or just 1 if username is 1 char
+    return name.substring(0, Math.min(2, name.length)).toUpperCase();
+}
+
+/**
+ * Render avatar with image or initials fallback
+ */
+function renderAvatar(element, user, showInitials = true) {
     if (!element || !user) return;
+    
+    // Clear any existing initials
+    const existingInitials = element.querySelector('.avatar-initials');
+    if (existingInitials) existingInitials.remove();
+    
     if (user.avatar_url) {
         const avatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
         element.style.backgroundImage = `url(${avatarUrl})`;
         element.style.backgroundSize = 'cover';
         element.style.backgroundPosition = 'center';
+        element.style.backgroundColor = 'transparent';
+        element.textContent = '';
     } else {
         element.style.background = getAvatarColor(user.id);
         element.style.backgroundImage = 'none';
+        
+        // Add initials if enabled
+        if (showInitials && user.username) {
+            const initials = getAvatarInitials(user.username);
+            const initialsEl = document.createElement('span');
+            initialsEl.className = 'avatar-initials';
+            initialsEl.textContent = initials;
+            element.textContent = '';
+            element.appendChild(initialsEl);
+        }
     }
+}
+
+/**
+ * Render avatar with initials for profile modal (larger size)
+ */
+function renderProfileAvatar(element, user) {
+    renderAvatar(element, user, true);
 }
 
 function applyTheme(theme, syncToCloud = false) {

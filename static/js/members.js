@@ -246,18 +246,10 @@ async function showMemberProfile(member) {
         return;
     }
     
-    // Populate profile avatar
+    // Populate profile avatar with initials fallback
     const avatar = modal.querySelector('#profile-avatar');
     if (avatar) {
-        if (userData.avatar_url) {
-            avatar.style.backgroundImage = `url(${getAuthenticatedMediaUrl(userData.avatar_url)})`;
-            avatar.style.backgroundSize = 'cover';
-            avatar.style.backgroundPosition = 'center';
-            avatar.style.backgroundColor = 'transparent';
-        } else {
-            avatar.style.backgroundImage = 'none';
-            avatar.style.background = getAvatarColor(userId);
-        }
+        renderAvatar(avatar, { ...userData, id: userId }, true);
     }
     
     // Populate presence dot

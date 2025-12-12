@@ -212,6 +212,7 @@
 /* Voice channel styling */
 .channel-item.voice-channel {
     opacity: 0.7;
+    position: relative;
 }
 
 .channel-item.voice-channel:hover {
@@ -220,19 +221,87 @@
 
 .channel-item.voice-channel.connected {
     color: var(--success);
-    background: rgba(74, 222, 128, 0.1);
+    background: rgba(74, 222, 128, 0.15);
+    opacity: 1;
+    border-left: 3px solid var(--success);
+    padding-left: 9px;
 }
 
-.channel-item.voice-channel.connected::before {
-    content: '';
+/* Voice channel participants indicator */
+.voice-channel-participants {
+    display: none;
     position: absolute;
-    left: 0;
+    left: 100%;
     top: 50%;
     transform: translateY(-50%);
-    width: 3px;
-    height: 60%;
-    background: var(--success);
-    border-radius: 0 2px 2px 0;
+    margin-left: 8px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    min-width: 150px;
+    max-width: 250px;
+    z-index: 100;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.channel-item.voice-channel:hover .voice-channel-participants {
+    display: block;
+}
+
+.voice-channel-participants-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.voice-channel-participant {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+}
+
+.voice-channel-participant-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+}
+
+.voice-channel-participant-name {
+    font-size: 13px;
+    color: var(--text-primary);
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.voice-channel-participant.speaking {
+    color: var(--success);
+}
+
+.voice-channel-participant.speaking .voice-channel-participant-avatar {
+    box-shadow: 0 0 0 2px var(--success);
+}
+
+/* Voice channel video preview in hover */
+.voice-channel-video-preview {
+    margin-top: 8px;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--bg-tertiary);
+}
+
+.voice-channel-video-preview video {
+    width: 100%;
+    height: auto;
+    max-height: 120px;
+    object-fit: cover;
 }
 
 /* ==================== Channel Category ==================== */

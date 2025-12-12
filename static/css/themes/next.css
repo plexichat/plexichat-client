@@ -377,6 +377,47 @@ body.theme-next .welcome-screen h2 {
     margin-bottom: 8px;
 }
 
+/* ==================== Voice Indicator in Top Bar ==================== */
+body.theme-next .voice-indicator-topbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    background: rgba(74, 222, 128, 0.15);
+    border: 1px solid var(--success);
+    border-radius: var(--radius);
+    margin-left: auto;
+    margin-right: 12px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+body.theme-next .voice-indicator-topbar:hover {
+    background: rgba(74, 222, 128, 0.25);
+}
+
+body.theme-next .voice-indicator-topbar .voice-indicator-icon {
+    width: 16px;
+    height: 16px;
+    color: var(--success);
+    animation: pulse-voice 2s ease-in-out infinite;
+}
+
+body.theme-next .voice-indicator-topbar .voice-indicator-text {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--success);
+}
+
+body.theme-next .voice-indicator-topbar.hidden {
+    display: none;
+}
+
+@keyframes pulse-voice {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
 /* ==================== Settings - Inherit from base ==================== */
 /* Settings pages should work exactly like Classic - no overrides needed */
 
