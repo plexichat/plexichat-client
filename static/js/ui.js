@@ -268,8 +268,9 @@ function getAuthenticatedMediaUrl(url) {
         url = PlexiAPI.baseUrl + endpoint;
     }
     
-    // Add token to media endpoints that require authentication
-    if (url.includes('/api/v1/media/') && PlexiAPI && PlexiAPI.token) {
+    // Add token to media and avatar endpoints that require authentication
+    const needsAuth = url.includes('/api/v1/media/') || url.includes('/api/v1/avatars/');
+    if (needsAuth && PlexiAPI && PlexiAPI.token) {
         const separator = url.includes('?') ? '&' : '?';
         return url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
     }
