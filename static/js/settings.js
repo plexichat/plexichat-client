@@ -923,22 +923,7 @@ function applyLayoutMode(mode, syncToCloud = false) {
     }
 }
 
-// Debounced setting sync to avoid too many API calls
-const _settingSyncTimers = {};
-function syncSettingToCloud(key, value, delay = 1000) {
-    if (_settingSyncTimers[key]) {
-        clearTimeout(_settingSyncTimers[key]);
-    }
-    _settingSyncTimers[key] = setTimeout(() => {
-        PlexiAPI.setSetting(key, value).then(result => {
-            if (!result.error) {
-                console.log(`Setting '${key}' synced to cloud`);
-            }
-        }).catch(err => {
-            console.warn(`Failed to sync ${key} to cloud:`, err);
-        });
-    }, delay);
-}
+// syncSettingToCloud is defined in ui.js - use that version
 
 function setupAvatar() {
     const avatarBtn = document.getElementById('change-avatar-btn');
