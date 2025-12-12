@@ -1124,6 +1124,11 @@ function showAvatarPreviewModal(file) {
 
             // Invalidate cache to ensure we get fresh data with new avatar URL
             PlexiAPI.invalidateCache('/users/@me');
+            
+            // Force refresh avatar cache to bust browser caching
+            if (typeof refreshAvatarCache === 'function') {
+                refreshAvatarCache();
+            }
 
             showToast('Avatar updated!', 'success');
             modal.classList.add('hidden');
@@ -1131,7 +1136,15 @@ function showAvatarPreviewModal(file) {
             // If the response includes the new avatar_url, update directly
             if (result.avatar_url) {
                 currentUser.avatar_url = result.avatar_url;
+                // Also update AppState.currentUser if it exists (for app.html)
+                if (typeof AppState !== 'undefined' && AppState.currentUser) {
+                    AppState.currentUser.avatar_url = result.avatar_url;
+                }
                 updateAccountDisplay();
+                // Update user panel in main app if available
+                if (typeof updateUserPanel === 'function') {
+                    updateUserPanel();
+                }
             } else {
                 await loadUser();
             }

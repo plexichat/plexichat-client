@@ -257,8 +257,9 @@ function escapeHtml(text) {
 
 /**
  * Add auth token to media URLs and ensure absolute URL for API endpoints
+ * Also adds cache-busting for avatar URLs to ensure fresh images after upload
  */
-function getAuthenticatedMediaUrl(url) {
+function getAuthenticatedMediaUrl(url, cacheBust = false) {
     if (!url) return url;
     
     // If it's a relative API URL, make it absolute using the API base URL
@@ -268,13 +269,31 @@ function getAuthenticatedMediaUrl(url) {
         url = PlexiAPI.baseUrl + endpoint;
     }
     
-    // Add token to media and avatar endpoints that require authentication
-    const needsAuth = url.includes('/api/v1/media/') || url.includes('/api/v1/avatars/');
+    // Add token to media endpoints that require authentication
+    const needsAuth = url.includes('/api/v1/media/');
     if (needsAuth && PlexiAPI && PlexiAPI.token) {
         const separator = url.includes('?') ? '&' : '?';
-        return url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
+        url = url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
     }
+    
+    // Add cache-busting for avatar URLs to ensure fresh images
+    // Use a session-based timestamp that changes on page load
+    if (url.includes('/api/v1/avatars/') || url.includes('/avatars/')) {
+        const separator = url.includes('?') ? '&' : '?';
+        // Use AppState.avatarCacheBust if available, otherwise use session start time
+        const cacheBustValue = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
+        url = url + separator + 'v=' + cacheBustValue;
+    }
+    
     return url;
+}
+
+/**
+ * Force refresh all avatar URLs by updating the cache bust value
+ * Call this after uploading a new avatar
+ */
+function refreshAvatarCache() {
+    window.AVATAR_CACHE_BUST = Date.now();
 }
 
 /**

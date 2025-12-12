@@ -364,9 +364,12 @@ function createFriendRequestItem(rel) {
     
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
     const messageHtml = rel.message ? `<span class="friend-request-message">"${escapeHtml(rel.message)}"</span>` : '';
+    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
     
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+            <span class="avatar-initials">${initials}</span>
+        </div>
         <div class="friend-info">
             <span class="friend-name">${escapeHtml(displayName)}</span>
             <span class="friend-status">Incoming friend request</span>
@@ -378,11 +381,13 @@ function createFriendRequestItem(rel) {
         </div>
     `;
     
-    // Set avatar if available
+    // Set avatar if available - hide initials when image is set
     if (rel.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
         avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
+        const initialsEl = avatarEl.querySelector('.avatar-initials');
+        if (initialsEl) initialsEl.style.display = 'none';
     }
     
     item.querySelector('.btn-accept').addEventListener('click', (e) => {
@@ -409,9 +414,12 @@ function createOutgoingRequestItem(rel) {
     item.dataset.userId = rel.user_id;
     
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
+    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
     
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+            <span class="avatar-initials">${initials}</span>
+        </div>
         <div class="friend-info">
             <span class="friend-name">${escapeHtml(displayName)}</span>
             <span class="friend-status">Outgoing friend request</span>
@@ -421,11 +429,13 @@ function createOutgoingRequestItem(rel) {
         </div>
     `;
     
-    // Set avatar if available
+    // Set avatar if available - hide initials when image is set
     if (rel.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
         avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
+        const initialsEl = avatarEl.querySelector('.avatar-initials');
+        if (initialsEl) initialsEl.style.display = 'none';
     }
     
     item.querySelector('.cancel-btn').addEventListener('click', (e) => {
@@ -450,6 +460,7 @@ function createFriendItem(rel) {
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
     const presenceStatus = rel.presence?.status || 'offline';
     const statusText = formatStatusText(presenceStatus, rel.presence?.custom_status);
+    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
     
     // Check if this is the current user (self-friend indicator)
     const isSelf = String(rel.user_id) === String(AppState.currentUser?.id);
@@ -457,7 +468,10 @@ function createFriendItem(rel) {
     const presenceIndicator = `<span class="presence-dot ${presenceStatus}"></span>`;
     
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">${presenceIndicator}</div>
+        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+            <span class="avatar-initials">${initials}</span>
+            ${presenceIndicator}
+        </div>
         <div class="friend-info">
             <span class="friend-name">${escapeHtml(displayName)}${selfIndicator}</span>
             <span class="friend-status">${escapeHtml(statusText)}</span>
@@ -467,11 +481,13 @@ function createFriendItem(rel) {
         </div>
     `;
     
-    // Set avatar if available
+    // Set avatar if available - hide initials when image is set
     if (rel.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
         avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
+        const initialsEl = avatarEl.querySelector('.avatar-initials');
+        if (initialsEl) initialsEl.style.display = 'none';
     }
     
     item.addEventListener('click', () => {
@@ -512,9 +528,13 @@ function createSelfItem() {
     const displayName = AppState.currentUser?.username || 'You';
     const presenceStatus = 'online'; // Self is always online when viewing
     const presenceIndicator = `<span class="presence-dot ${presenceStatus}"></span>`;
+    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
     
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id || 0)}">${presenceIndicator}</div>
+        <div class="friend-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id || 0)}">
+            <span class="avatar-initials">${initials}</span>
+            ${presenceIndicator}
+        </div>
         <div class="friend-info">
             <span class="friend-name">${escapeHtml(displayName)} <span class="self-indicator">(You)</span></span>
             <span class="friend-status">Personal Notes</span>
@@ -524,11 +544,13 @@ function createSelfItem() {
         </div>
     `;
     
-    // Set avatar if available
+    // Set avatar if available - hide initials when image is set
     if (AppState.currentUser?.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
         avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(AppState.currentUser.avatar_url)})`;
         avatarEl.style.backgroundSize = 'cover';
+        const initialsEl = avatarEl.querySelector('.avatar-initials');
+        if (initialsEl) initialsEl.style.display = 'none';
     }
     
     item.addEventListener('click', () => openPersonalNotes());

@@ -131,15 +131,19 @@ function createMemberItem(member) {
     
     // Build avatar style
     const avatarUrl = getAuthenticatedMediaUrl(member.avatar_url);
+    const displayName = member.nickname || member.username || 'Unknown';
+    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
     const avatarStyle = member.avatar_url 
         ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
         : `background: ${getAvatarColor(member.user_id || member.id)};`;
+    const initialsHtml = member.avatar_url ? '' : `<span class="avatar-initials">${initials}</span>`;
     
     item.innerHTML = `
         <div class="member-avatar" style="${avatarStyle}">
+            ${initialsHtml}
             <span class="presence-dot ${presenceClass}"></span>
         </div>
-        <span class="member-name" ${nameStyle}>${escapeHtml(member.nickname || member.username || 'Unknown')}</span>
+        <span class="member-name" ${nameStyle}>${escapeHtml(displayName)}</span>
     `;
     
     item.addEventListener('contextmenu', (e) => showMemberContextMenu(e, member));

@@ -613,9 +613,12 @@ function createMessageHTML(message) {
   // Build avatar style - use uploaded avatar if available, otherwise fallback to color
   const rawAvatarUrl = message.author_avatar_url || message.avatar_url;
   const avatarUrl = getAuthenticatedMediaUrl(rawAvatarUrl);
+  const authorName = message.author_username || "Unknown User";
+  const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
   const avatarStyle = rawAvatarUrl
     ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
     : `background: ${getAvatarColor(message.author_id)};`;
+  const initialsHtml = rawAvatarUrl ? '' : `<span class="avatar-initials">${initials}</span>`;
 
   // Get author presence status
   const authorPresence = getAuthorPresence(message.author_id);
@@ -628,6 +631,7 @@ function createMessageHTML(message) {
             <div class="message-avatar clickable-avatar" style="${avatarStyle}" data-user-id="${
     message.author_id
   }" title="View profile">
+                ${initialsHtml}
                 <span class="presence-dot ${presenceClass}"></span>
             </div>
             <div class="message-content">

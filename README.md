@@ -129,4 +129,4 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Current version: `a.1.0-21`
+Current version: `a.1.0-22`
