@@ -654,19 +654,34 @@ function setupNavigation() {
     sections = document.querySelectorAll('.settings-section');
     navLinks = document.querySelectorAll('.settings-nav a[data-section]');
     
-    console.log('Setting up navigation, found', navLinks.length, 'nav links and', sections.length, 'sections');
+    console.log('setupNavigation: found', navLinks.length, 'nav links and', sections.length, 'sections');
     
-    navLinks.forEach(link => {
+    if (navLinks.length === 0) {
+        console.error('No nav links found!');
+        return;
+    }
+    
+    navLinks.forEach((link, idx) => {
+        console.log('Adding handler to:', link.dataset.section);
         link.addEventListener('click', (e) => {
             e.preventDefault();
+            e.stopPropagation();
             const section = link.dataset.section;
+            console.log('Clicked:', section);
             
+            // Update nav active state
             navLinks.forEach(l => l.classList.remove('active'));
             link.classList.add('active');
             
+            // Update section visibility
             sections.forEach(s => s.classList.remove('active'));
             const targetSection = document.getElementById(`${section}-section`);
-            if (targetSection) targetSection.classList.add('active');
+            if (targetSection) {
+                targetSection.classList.add('active');
+                console.log('Activated section:', targetSection.id);
+            } else {
+                console.error('Section not found:', `${section}-section`);
+            }
         });
     });
 }
