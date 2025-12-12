@@ -15,6 +15,25 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
     console.log('Settings init() starting...');
     
+    // Setup navigation FIRST - this is critical for the page to work
+    try {
+        setupNavigation();
+        console.log('Navigation setup complete');
+    } catch (e) {
+        console.error('Error setting up navigation:', e);
+    }
+    
+    // Setup forms and other UI handlers
+    try {
+        setupForms();
+        setupLogout();
+        setupTheme();
+        setupAvatar();
+        console.log('UI handlers setup complete');
+    } catch (e) {
+        console.error('Error setting up UI handlers:', e);
+    }
+    
     try {
         loadSavedTheme();
         console.log('Theme loaded');
@@ -33,23 +52,39 @@ async function init() {
         }
     }
     
+    // Load user data
     try {
         await loadUser();
         console.log('User loaded');
     } catch (e) {
         console.error('Error loading user:', e);
     }
+    
     // Load cloud settings after user is authenticated
-    await loadCloudSettingsForSettingsPage();
-    await load2FAStatus();
-    await loadSessions();
-    loadServerConfig();
-    setupNavigation();
-    setupForms();
-    setupLogout();
-    setupTheme();
-    setupAvatar();
-    checkConnection();
+    try {
+        await loadCloudSettingsForSettingsPage();
+    } catch (e) {
+        console.error('Error loading cloud settings:', e);
+    }
+    
+    try {
+        await load2FAStatus();
+    } catch (e) {
+        console.error('Error loading 2FA status:', e);
+    }
+    
+    try {
+        await loadSessions();
+    } catch (e) {
+        console.error('Error loading sessions:', e);
+    }
+    
+    try {
+        loadServerConfig();
+        checkConnection();
+    } catch (e) {
+        console.error('Error loading server config:', e);
+    }
 }
 
 async function loadCloudSettingsForSettingsPage() {
