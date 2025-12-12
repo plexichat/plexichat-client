@@ -982,3 +982,179 @@ body.mobile-layout .notification-dropdown {
     max-height: calc(100vh - 56px - var(--mobile-nav-height) - 16px);
     border-radius: var(--radius-lg);
 }
+
+
+/* ==================== Additional Mobile Fixes ==================== */
+
+/* Ensure mobile nav is visible on mobile */
+body.mobile-layout .mobile-nav {
+    display: flex !important;
+}
+
+/* Hide mobile nav on desktop */
+body:not(.mobile-layout) .mobile-nav {
+    display: none !important;
+}
+
+/* Hide mobile menu buttons on desktop */
+body:not(.mobile-layout) .mobile-menu-btn,
+body:not(.mobile-layout) .mobile-members-btn {
+    display: none !important;
+}
+
+/* Show mobile menu buttons on mobile */
+body.mobile-layout .mobile-menu-btn,
+body.mobile-layout .mobile-members-btn {
+    display: flex !important;
+}
+
+/* Fix channel sidebar positioning on mobile */
+body.mobile-layout .channel-sidebar {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Ensure channel list takes available space */
+body.mobile-layout .channel-list {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 80px; /* Space for user panel */
+}
+
+/* Mobile message input improvements */
+body.mobile-layout .message-input-container {
+    position: sticky;
+    bottom: 0;
+    z-index: 60;
+}
+
+/* Mobile typing indicator */
+body.mobile-layout .typing-indicator {
+    padding: 4px 12px;
+    font-size: 12px;
+}
+
+/* Mobile attachment preview */
+body.mobile-layout .attachment-preview {
+    max-width: 100%;
+    padding: 8px;
+}
+
+body.mobile-layout .attachment-preview-item {
+    max-width: calc(50% - 8px);
+}
+
+/* Mobile profile modal */
+body.mobile-layout .modal-profile .profile-content {
+    padding: 16px;
+}
+
+body.mobile-layout .modal-profile .profile-avatar {
+    width: 80px;
+    height: 80px;
+}
+
+/* Mobile server settings */
+body.mobile-layout .server-settings-container {
+    flex-direction: column;
+}
+
+body.mobile-layout .server-settings-sidebar {
+    width: 100%;
+    max-width: none;
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 200;
+    transform: translateX(-100%);
+    transition: transform 0.3s ease;
+}
+
+body.mobile-layout .server-settings-sidebar.open {
+    transform: translateX(0);
+}
+
+/* Mobile voice video container */
+body.mobile-layout .voice-video-container {
+    position: fixed;
+    bottom: calc(var(--mobile-nav-height) + 80px);
+    right: 8px;
+    left: 8px;
+    max-width: none;
+    justify-content: center;
+}
+
+body.mobile-layout .voice-video {
+    width: calc(50% - 8px);
+    max-width: 180px;
+    height: auto;
+    aspect-ratio: 4/3;
+}
+
+body.mobile-layout .voice-video.screen-share {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    aspect-ratio: 16/9;
+}
+
+/* Mobile friend list improvements */
+body.mobile-layout .friends-container {
+    padding: 12px;
+}
+
+body.mobile-layout .friend-item {
+    margin-bottom: 8px;
+}
+
+body.mobile-layout .friend-actions {
+    gap: 8px;
+}
+
+body.mobile-layout .friend-actions .btn {
+    padding: 8px 12px;
+    font-size: 13px;
+}
+
+/* Mobile DM list */
+body.mobile-layout .dm-item {
+    padding: 12px 16px;
+    min-height: 56px;
+}
+
+body.mobile-layout .dm-avatar {
+    width: 40px;
+    height: 40px;
+}
+
+/* Mobile search results */
+body.mobile-layout .search-results {
+    max-height: calc(100vh - 120px);
+}
+
+body.mobile-layout .search-result-item {
+    padding: 12px;
+}
+
+/* Mobile pinned messages */
+body.mobile-layout .pinned-messages-container {
+    max-height: calc(100vh - 120px);
+}
+
+/* Prevent body scroll when sidebar is open */
+body.mobile-layout.sidebar-open {
+    overflow: hidden;
+}
+
+/* Mobile toast positioning */
+body.mobile-layout .toast-container {
+    bottom: calc(var(--mobile-nav-height) + 16px);
+    left: 16px;
+    right: 16px;
+}
+
+body.mobile-layout .toast {
+    width: 100%;
+    max-width: none;
+}

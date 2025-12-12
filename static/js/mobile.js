@@ -328,6 +328,7 @@ const MobileManager = {
         serverSidebar?.classList.add('open');
         channelSidebar?.classList.add('open');
         overlay?.classList.add('active');
+        document.body.classList.add('sidebar-open');
     },
     
     /**
@@ -381,6 +382,7 @@ const MobileManager = {
         document.querySelector('.channel-sidebar')?.classList.remove('open');
         document.querySelector('.members-sidebar')?.classList.remove('open');
         document.querySelector('.mobile-overlay')?.classList.remove('active');
+        document.body.classList.remove('sidebar-open');
     },
     
     /**

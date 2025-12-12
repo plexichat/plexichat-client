@@ -364,7 +364,7 @@ async function loadCurrentUser() {
 }
 
 async function updateUserPanel() {
-    if (!AppState.currentUser) return;
+    if (!AppState.currentUser || !AppState.currentUser.id) return;
     
     const avatar = document.getElementById('user-avatar');
     const username = document.getElementById('username-display');
@@ -380,8 +380,8 @@ async function updateUserPanel() {
     if (avatar) renderAvatar(avatar, AppState.currentUser);
     if (username) username.textContent = AppState.currentUser.username;
     
-    // Fetch and display actual presence
-    if (status) {
+    // Fetch and display actual presence - only if we have a valid user ID
+    if (status && AppState.currentUser.id) {
         try {
             const presence = await PlexiAPI.getPresence(AppState.currentUser.id);
             if (presence && !presence.error && presence.status) {
@@ -398,11 +398,16 @@ async function updateUserPanel() {
                 AppState.currentUserStatus = 'online';
             }
         } catch (e) {
+            console.warn('Failed to fetch presence:', e);
             // Use cached status or default to online
             const cachedStatus = AppState.currentUserStatus || 'online';
             status.textContent = formatUserStatus(cachedStatus);
             if (presenceDot) presenceDot.className = `presence-dot ${cachedStatus}`;
         }
+    } else if (status) {
+        // No user ID yet, show default
+        status.textContent = 'Online';
+        if (presenceDot) presenceDot.className = 'presence-dot online';
     }
 }
 
