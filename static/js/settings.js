@@ -281,14 +281,11 @@ function updateAccountDisplay() {
     
     const avatar = document.getElementById('account-avatar');
     if (avatar) {
-        if (currentUser.avatar_url) {
-            const avatarUrl = typeof getAuthenticatedMediaUrl === 'function' 
-                ? getAuthenticatedMediaUrl(currentUser.avatar_url) 
-                : currentUser.avatar_url;
-            avatar.style.backgroundImage = `url(${avatarUrl})`;
-            avatar.style.backgroundSize = 'cover';
-            avatar.style.backgroundPosition = 'center';
+        // Use renderAvatar for consistent avatar loading (fetches from avatar API)
+        if (typeof renderAvatar === 'function') {
+            renderAvatar(avatar, currentUser);
         } else {
+            // Fallback if renderAvatar not available
             const color = typeof getAvatarColor === 'function' 
                 ? getAvatarColor(currentUser.id) 
                 : '#4ade80';
