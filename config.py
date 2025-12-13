@@ -69,7 +69,7 @@ try:
                 "form_action": ["'self'"],
                 "upgrade_insecure_requests": True,
                 "block_mixed_content": True,
-                "strict_dynamic": True,
+                "strict_dynamic": False,
                 "style_nonce": False
             },
             "hsts": {
@@ -174,7 +174,7 @@ else:
             "form_action": ["'self'"],
             "upgrade_insecure_requests": True,
             "block_mixed_content": True,
-            "strict_dynamic": True,
+            "strict_dynamic": False,
             "style_nonce": False
         },
         "hsts": {
