@@ -302,17 +302,29 @@ async function showMemberProfile(member) {
         });
     }
     
-    // Populate badges
+    // Populate badges with tier limits tooltip
     const badgesEl = modal.querySelector('#profile-badges');
     if (badgesEl) {
         if (userFeatures && userFeatures.badges && userFeatures.badges.length > 0) {
             badgesEl.innerHTML = userFeatures.badges.map(badge => `
-                <span class="profile-badge" title="${escapeHtml(badge.description || badge.display_name || badge.name)}">
+                <span class="profile-badge" 
+                      data-badge-name="${escapeHtml(badge.name)}"
+                      style="--badge-color: ${badge.color || '#6b7280'}">
                     <span class="badge-icon">${badge.icon || '🏷️'}</span>
                     <span class="badge-name">${escapeHtml(badge.display_name || badge.name)}</span>
                 </span>
             `).join('');
             badgesEl.classList.remove('hidden');
+            
+            // Add hover handlers for tier limits tooltip
+            if (userFeatures.tier_limits) {
+                badgesEl.querySelectorAll('.profile-badge').forEach(badgeEl => {
+                    badgeEl.addEventListener('mouseenter', (e) => {
+                        showTierLimitsTooltip(e, userFeatures.tier, userFeatures.tier_limits);
+                    });
+                    badgeEl.addEventListener('mouseleave', hideTierLimitsTooltip);
+                });
+            }
         } else {
             badgesEl.innerHTML = '';
             badgesEl.classList.add('hidden');
@@ -446,5 +458,96 @@ function handleMemberRemove(data) {
     
     if (AppState.currentServer?.id === serverId) {
         renderMembersList(serverId);
+    }
+}
+
+// ==================== Tier Limits Tooltip ====================
+
+/**
+ * Show tooltip with tier limits when hovering over a badge
+ */
+function showTierLimitsTooltip(event, tierName, tierLimits) {
+    // Remove any existing tooltip
+    hideTierLimitsTooltip();
+    
+    const tooltip = document.createElement('div');
+    tooltip.id = 'tier-limits-tooltip';
+    tooltip.className = 'tier-limits-tooltip';
+    
+    // Format the tier limits for display
+    const limitLabels = {
+        max_voice_minutes_per_day: 'Voice (daily)',
+        max_video_minutes_per_day: 'Video (daily)',
+        max_file_uploads_per_day: 'File uploads (daily)',
+        max_file_size_mb: 'Max file size',
+        max_servers: 'Max servers',
+        max_message_length: 'Message length',
+        max_reactions_per_message: 'Reactions per message',
+        max_pins_per_channel: 'Pins per channel',
+        custom_emoji_slots: 'Custom emoji slots'
+    };
+    
+    const formatValue = (key, value) => {
+        if (value === -1) return 'Unlimited';
+        if (key === 'max_file_size_mb') return `${value} MB`;
+        if (key.includes('minutes')) return `${value} min`;
+        return value.toLocaleString();
+    };
+    
+    let limitsHtml = '';
+    for (const [key, label] of Object.entries(limitLabels)) {
+        if (tierLimits[key] !== undefined) {
+            const value = formatValue(key, tierLimits[key]);
+            const isUnlimited = tierLimits[key] === -1;
+            limitsHtml += `
+                <div class="tier-limit-row ${isUnlimited ? 'unlimited' : ''}">
+                    <span class="tier-limit-label">${label}</span>
+                    <span class="tier-limit-value">${value}</span>
+                </div>
+            `;
+        }
+    }
+    
+    tooltip.innerHTML = `
+        <div class="tier-tooltip-header">
+            <span class="tier-tooltip-icon">⭐</span>
+            <span class="tier-tooltip-name">${escapeHtml(tierName || 'Standard')} Tier</span>
+        </div>
+        <div class="tier-tooltip-subtitle">Rate Limits & Features</div>
+        <div class="tier-limits-list">
+            ${limitsHtml}
+        </div>
+    `;
+    
+    document.body.appendChild(tooltip);
+    
+    // Position the tooltip
+    const rect = event.target.getBoundingClientRect();
+    const tooltipRect = tooltip.getBoundingClientRect();
+    
+    let left = rect.left + (rect.width / 2) - (tooltipRect.width / 2);
+    let top = rect.bottom + 8;
+    
+    // Keep tooltip within viewport
+    if (left < 10) left = 10;
+    if (left + tooltipRect.width > window.innerWidth - 10) {
+        left = window.innerWidth - tooltipRect.width - 10;
+    }
+    if (top + tooltipRect.height > window.innerHeight - 10) {
+        top = rect.top - tooltipRect.height - 8;
+    }
+    
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+    tooltip.classList.add('visible');
+}
+
+/**
+ * Hide the tier limits tooltip
+ */
+function hideTierLimitsTooltip() {
+    const tooltip = document.getElementById('tier-limits-tooltip');
+    if (tooltip) {
+        tooltip.remove();
     }
 }

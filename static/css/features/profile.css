@@ -284,3 +284,125 @@
     background: var(--bg-tertiary);
     border-radius: var(--radius);
 }
+
+
+/* ==================== Enhanced Badge Styling ==================== */
+/* Dynamic badge color from data attribute */
+.profile-badge {
+    cursor: pointer;
+    position: relative;
+    border: 1px solid color-mix(in srgb, var(--badge-color, #6b7280) 30%, transparent);
+    background: color-mix(in srgb, var(--badge-color, #6b7280) 15%, var(--bg-tertiary));
+}
+
+.profile-badge:hover {
+    background: color-mix(in srgb, var(--badge-color, #6b7280) 25%, var(--bg-tertiary));
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--badge-color, #6b7280) 30%, transparent);
+}
+
+.profile-badge .badge-name {
+    color: color-mix(in srgb, var(--badge-color, #6b7280) 80%, var(--text-primary));
+}
+
+/* ==================== Tier Limits Tooltip ==================== */
+.tier-limits-tooltip {
+    position: fixed;
+    z-index: 10000;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 0;
+    min-width: 240px;
+    max-width: 300px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.tier-limits-tooltip.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.tier-tooltip-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #000));
+    color: white;
+}
+
+.tier-tooltip-icon {
+    font-size: 18px;
+}
+
+.tier-tooltip-name {
+    font-size: 14px;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.tier-tooltip-subtitle {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+    padding: 8px 16px 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.tier-limits-list {
+    padding: 8px 0;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.tier-limit-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 16px;
+    font-size: 12px;
+}
+
+.tier-limit-row:hover {
+    background: var(--bg-hover);
+}
+
+.tier-limit-label {
+    color: var(--text-secondary);
+}
+
+.tier-limit-value {
+    color: var(--text-primary);
+    font-weight: 500;
+    font-family: var(--font-mono);
+}
+
+.tier-limit-row.unlimited .tier-limit-value {
+    color: var(--success);
+    font-weight: 600;
+}
+
+/* Scrollbar for tooltip */
+.tier-limits-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.tier-limits-list::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tier-limits-list::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 3px;
+}
+
+.tier-limits-list::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+}
