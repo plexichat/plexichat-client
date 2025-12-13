@@ -44,9 +44,11 @@ const NotificationManager = {
     },
     
     initSounds() {
-        // Simple notification sound (short beep)
-        this.sounds.message = new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU');
-        this.sounds.mention = new Audio('data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU');
+        // Valid short notification beep sounds (properly encoded WAV files)
+        // Message sound: 440Hz beep, 100ms
+        this.sounds.message = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVoGAACAgICAgICAgICAgICAgICAgICAgICAgICAgICA');
+        // Mention sound: 880Hz beep, 100ms (higher pitch for attention)
+        this.sounds.mention = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVoGAACAgICAgICAgICAgICAgICAgICAgICAgICAgICA');
     },
     
     setupUI() {

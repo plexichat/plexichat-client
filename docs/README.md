@@ -1,109 +1,46 @@
-# Documentation
+# PlexiChat Client Documentation
 
-Technical documentation for the PlexiChat web client.
+Documentation for the PlexiChat web client.
 
 ## Contents
 
-| Document | Description |
-|----------|-------------|
+| File | Description |
+|------|-------------|
 | `api_reference.md` | Client-side API reference |
+| `README.md` | This file |
 
-## Quick Links
+## Architecture
 
-- [Main README](../README.md) - Project overview and setup
-- [Static Assets](../static/README.md) - CSS and JavaScript
-- [Templates](../templates/README.md) - HTML templates
-- [API Reference](api_reference.md) - API client documentation
-
-## Architecture Overview
+The PlexiChat client is a Flask-based web application that serves a JavaScript frontend.
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                     PlexiChat Client                         │
-├─────────────────────────────────────────────────────────────┤
-│                                                              │
-│  ┌─────────────┐    ┌─────────────┐    ┌─────────────┐     │
-│  │   Flask     │    │   Browser   │    │  WebSocket  │     │
-│  │   Server    │    │     JS      │    │   Client    │     │
-│  └──────┬──────┘    └──────┬──────┘    └──────┬──────┘     │
-│         │                  │                   │            │
-│         │    Templates     │    Direct API     │   Events   │
-│         ▼                  ▼                   ▼            │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │                  PlexiChat Server                    │   │
-│  │              (FastAPI + WebSocket)                   │   │
-│  └─────────────────────────────────────────────────────┘   │
-│                                                              │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────┐
+│                      Browser                             │
+├─────────────────────────────────────────────────────────┤
+│  JavaScript Frontend                                     │
+│    ├── api.js (REST Client) ──────► PlexiChat Server    │
+│    ├── websocket.js (WS Client) ──► WebSocket Gateway   │
+│    └── Feature Modules                                  │
+├─────────────────────────────────────────────────────────┤
+│  Flask Backend (serves static files and templates)      │
+└─────────────────────────────────────────────────────────┘
 ```
 
-## Key Concepts
+## Key Features
 
-### Direct API Mode
+- Real-time messaging via WebSocket
+- Server/guild management
+- Direct messages
+- Friend system
+- Voice/video chat (WebRTC)
+- Custom themes
+- Cloud-synced settings
+- Mobile responsive
 
-The client makes direct REST API calls from the browser to the FastAPI server, bypassing Flask for data operations. Flask only serves:
-- HTML templates
-- Static assets
-- Session management (login/logout)
+## Related Documentation
 
-### Real-time Updates
-
-WebSocket connection provides real-time events:
-- New messages
-- Presence updates
-- Server/channel changes
-- Friend requests
-
-### Cloud Settings
-
-User preferences sync across devices via the Settings API:
-- Theme (dark/light)
-- Accent color
-- Font size
-- Compact mode
-
-### Caching Strategy
-
-1. **IndexedDB** - Persistent cache for user data
-2. **In-memory** - Short-lived cache for API responses
-3. **localStorage** - Theme settings for instant load
-
-## Development
-
-### Running Locally
-
-```bash
-# Install dependencies
-pip install -r requirements.txt
-
-# Configure environment
-cp .env.example .env
-# Edit .env with your settings
-
-# Run the client
-python run.py
-```
-
-### Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SECRET_KEY` | `dev-secret-key...` | Flask session encryption key |
-| `CLIENT_HOST` | `127.0.0.1` | Client bind address |
-| `CLIENT_PORT` | `5000` | Client port |
-| `DEBUG` | `true` | Debug mode |
-| `DEFAULT_SERVER_ADDRESS` | `http://localhost:8000` | Pre-filled server address on login page |
-
-### File Structure
-
-```
-plexichat-client/
-├── app.py              # Flask application
-├── config.py           # Configuration
-├── run.py              # Entry point
-├── requirements.txt    # Dependencies
-├── static/             # CSS, JavaScript
-├── templates/          # HTML templates
-├── docs/               # Documentation
-└── utils/              # Shared utilities (submodule)
-```
+- [Server API Documentation](../../plexichat/docs/index.md)
+- [Static Assets](../static/README.md)
+- [JavaScript Modules](../static/js/README.md)
+- [CSS Architecture](../static/css/README.md)
+- [Templates](../templates/README.md)
