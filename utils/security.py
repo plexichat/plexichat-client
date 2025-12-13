@@ -301,7 +301,7 @@ def get_default_security_config() -> dict:
                 'form_action': ["'self'"],
                 'upgrade_insecure_requests': True,
                 'block_mixed_content': True,
-                'strict_dynamic': True,
+                'strict_dynamic': False,  # Disabled - we load external scripts directly via <script src>
                 'style_nonce': False,  # Set to True to require nonce for inline styles
             },
             'hsts': {

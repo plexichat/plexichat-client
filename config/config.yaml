@@ -67,7 +67,8 @@ security:
     upgrade_insecure_requests: true
     block_mixed_content: true
     # strict-dynamic allows nonce-based scripts to load other scripts
-    strict_dynamic: true
+    # Disabled because we load external scripts directly via <script src>
+    strict_dynamic: false
     # Set to true to require nonce for inline styles (stricter but may break styling)
     style_nonce: false
 
