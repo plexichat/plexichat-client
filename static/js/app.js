@@ -345,10 +345,14 @@ async function loadCurrentUser() {
             await clearCachedUser('current');
         } catch (e) {}
 
-        // Clear Flask session too
+        // Clear Flask session too - MUST complete before redirect
         try {
             await fetch('/session/logout', { method: 'POST' });
-        } catch (e) {}
+            // Small delay to ensure session is cleared before redirect
+            await new Promise(resolve => setTimeout(resolve, 100));
+        } catch (e) {
+            console.warn('Failed to clear session:', e);
+        }
 
         return null;
     }
@@ -390,39 +394,18 @@ async function updateUserPanel() {
     if (avatar) renderAvatar(avatar, AppState.currentUser);
     if (username) username.textContent = AppState.currentUser.username;
     
-    // Validate user ID is numeric before making API calls
-    const userId = AppState.currentUser.id;
-    const isValidUserId = typeof userId === 'number' || (typeof userId === 'string' && /^\d+$/.test(userId));
+    // Get preferred connected status from localStorage (set by user in settings)
+    const preferredStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+    const displayStatus = preferredStatus === 'invisible' ? 'offline' : preferredStatus;
     
-    // Fetch and display actual presence - only if we have a valid numeric user ID
-    if (status && isValidUserId) {
-        try {
-            const presence = await PlexiAPI.getPresence(AppState.currentUser.id);
-            if (presence && !presence.error && presence.status) {
-                const statusText = formatUserStatus(presence.status);
-                status.textContent = presence.custom_status || statusText;
-                if (presenceDot) presenceDot.className = `presence-dot ${presence.status}`;
-                // Store current status in AppState for consistency
-                AppState.currentUserStatus = presence.status;
-            } else {
-                // Set status to online if not set
-                await PlexiAPI.updatePresence('online');
-                status.textContent = 'Online';
-                if (presenceDot) presenceDot.className = 'presence-dot online';
-                AppState.currentUserStatus = 'online';
-            }
-        } catch (e) {
-            console.warn('Failed to fetch presence:', e);
-            // Use cached status or default to online
-            const cachedStatus = AppState.currentUserStatus || 'online';
-            status.textContent = formatUserStatus(cachedStatus);
-            if (presenceDot) presenceDot.className = `presence-dot ${cachedStatus}`;
-        }
-    } else if (status) {
-        // No user ID yet, show default
-        status.textContent = 'Online';
-        if (presenceDot) presenceDot.className = 'presence-dot online';
+    // Set status immediately from preference (don't wait for API)
+    if (status) {
+        status.textContent = formatUserStatus(displayStatus);
     }
+    if (presenceDot) {
+        presenceDot.className = `presence-dot ${displayStatus}`;
+    }
+    AppState.currentUserStatus = preferredStatus;
 }
 
 function formatUserStatus(status) {
