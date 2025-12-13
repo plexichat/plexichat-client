@@ -60,6 +60,17 @@ async function init() {
         console.error('Error loading user:', e);
     }
     
+    // Initialize presence status dropdown with saved preference
+    try {
+        const savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+        const presenceSelect = document.getElementById('presence-status');
+        if (presenceSelect) {
+            presenceSelect.value = savedStatus;
+        }
+    } catch (e) {
+        console.error('Error loading presence preference:', e);
+    }
+    
     // Load cloud settings after user is authenticated
     try {
         await loadCloudSettingsForSettingsPage();
@@ -1285,11 +1296,19 @@ async function handleStatusSubmit(e) {
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
     
+    // Save as preferred connected status
+    localStorage.setItem('plexichat-connected-status', status);
+    
     const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
     
     if (result.error) {
         showToast('Failed to update status: ' + result.error.message, 'error');
         return;
+    }
+    
+    // Update WebSocket presence too
+    if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
+        WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
     }
     
     showToast('Status updated!', 'success');
@@ -1301,6 +1320,9 @@ async function handlePresenceSubmit(e) {
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
     
+    // Save as preferred connected status - this is what status to show when connected
+    localStorage.setItem('plexichat-connected-status', status);
+    
     const result = await PlexiAPI.updatePresence(status);
     
     if (result.error) {
@@ -1308,7 +1330,12 @@ async function handlePresenceSubmit(e) {
         return;
     }
     
-    showToast('Presence updated!', 'success');
+    // Update WebSocket presence too
+    if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
+        WebSocketManager.updatePresence(status);
+    }
+    
+    showToast('Presence updated! This will be your default status when connected.', 'success');
 }
 
 function copyUserId() {

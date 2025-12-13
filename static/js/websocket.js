@@ -145,26 +145,30 @@ const WebSocketManager = {
                     AppState.currentUser = data.user;
                     updateUserPanel();
                 }
-                // Set status to online when connected (default presence)
-                // Use both WebSocket and API to ensure server knows we're online
-                this.updatePresence('online');
+                // Get user's preferred connected status (default: online)
+                // This is what status to show when connected - can be online, dnd, or invisible
+                const preferredStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+                const displayStatus = preferredStatus === 'invisible' ? 'offline' : preferredStatus;
+                
+                // Set presence immediately via WebSocket
+                this.updatePresence(preferredStatus);
                 
                 // Update the user panel status display immediately
                 const statusDisplay = document.getElementById('status-display');
                 const presenceDot = document.getElementById('user-presence-dot');
                 if (statusDisplay) {
-                    statusDisplay.textContent = 'Online';
+                    statusDisplay.textContent = formatUserStatus ? formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
                 }
                 if (presenceDot) {
-                    presenceDot.className = 'presence-dot online';
+                    presenceDot.className = `presence-dot ${displayStatus}`;
                 }
                 
-                // Also update presence via API to ensure server knows we're online
-                // This is a fallback in case WebSocket presence update doesn't work
+                // Store current status in AppState
+                AppState.currentUserStatus = preferredStatus;
+                
+                // Also update presence via API as fallback
                 if (typeof PlexiAPI !== 'undefined') {
-                    PlexiAPI.updatePresence('online').then(() => {
-                        console.log('Presence set to online via API');
-                    }).catch((err) => {
+                    PlexiAPI.updatePresence(preferredStatus).catch((err) => {
                         console.warn('Failed to set presence via API:', err);
                     });
                 }
@@ -360,6 +364,10 @@ const WebSocketManager = {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) {
             AppState.ws.send(JSON.stringify(data));
         }
+    },
+    
+    isConnected() {
+        return AppState.ws && AppState.ws.readyState === WebSocket.OPEN;
     },
     
     updatePresence(status, customStatus = null, customEmoji = null) {
