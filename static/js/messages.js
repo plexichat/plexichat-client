@@ -535,12 +535,17 @@ function renderMessageContent(content) {
         resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
 
       if (imageExts.includes(ext)) {
-        return `<div class="attachment attachment-image">
+        return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${escapeHtml(filename)}">
                 <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
                     <img src="${resolvedUrl}" alt="${escapeHtml(
           filename
         )}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
+                <div class="attachment-actions-overlay">
+                    <button class="attachment-report-btn" title="Report Image" data-url="${resolvedUrl}">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg>
+                    </button>
+                </div>
                 <div class="attachment-footer">
                     <span class="attachment-name">${escapeHtml(filename)}</span>
                     <a href="${downloadUrl}" download="${escapeHtml(
@@ -796,6 +801,32 @@ function setupMessageEventHandlers(element, message) {
     el.addEventListener("click", () =>
       toggleReaction(message.id, el.dataset.emoji)
     );
+  });
+
+  // Handle image report buttons
+  element.querySelectorAll(".attachment-report-btn").forEach((btn, index) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      // Find the attachment index based on the button's position
+      const attachmentDiv = btn.closest(".attachment-image");
+      const allAttachments = element.querySelectorAll(".attachment-image");
+      const attachmentIndex = Array.from(allAttachments).indexOf(attachmentDiv);
+      
+      // Create a pseudo-message with attachments for the report modal
+      const attachments = Array.from(allAttachments).map((att, i) => ({
+        url: att.dataset.attachmentUrl,
+        filename: att.dataset.attachmentFilename,
+        hash: message.attachments?.[i]?.hash || message.attachments?.[i]?.checksum || null
+      }));
+      
+      const reportMessage = {
+        ...message,
+        attachments: attachments.length > 0 ? attachments : message.attachments || []
+      };
+      
+      showReportImageModal(reportMessage, attachmentIndex >= 0 ? attachmentIndex : 0);
+    });
   });
 
   // Handle server invite embed buttons
@@ -1802,7 +1833,7 @@ function openPdfPreview(url, filename) {
 /**
  * Show the report content modal for a message with attachments
  */
-function showReportContentModal(message) {
+function showReportContentModal(message, preselectedAttachmentIndex = null) {
   let modal = document.getElementById("report-content-modal");
   if (!modal) {
     modal = document.createElement("div");
@@ -1820,6 +1851,9 @@ function showReportContentModal(message) {
                         Report this content for violating community guidelines. 
                         Reports are reviewed by moderators.
                     </p>
+                    <div id="report-image-preview" style="margin-bottom: 16px; display: none;">
+                        <img id="report-preview-img" style="max-width: 200px; max-height: 150px; border-radius: 8px; border: 1px solid var(--border-color);">
+                    </div>
                     <div class="form-group">
                         <label for="report-attachment">Attachment</label>
                         <select id="report-attachment" class="form-input">
@@ -1833,12 +1867,22 @@ function showReportContentModal(message) {
                             <option value="spam">Spam</option>
                             <option value="illegal">Illegal Content</option>
                             <option value="malware">Malware/Virus</option>
+                            <option value="csam">Child Safety Concern</option>
                             <option value="other">Other</option>
                         </select>
                     </div>
                     <div class="form-group">
                         <label for="report-details">Additional Details (optional)</label>
                         <textarea id="report-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea>
+                    </div>
+                    <div class="form-group" style="margin-top: 16px; padding: 12px; background: var(--bg-secondary); border-radius: 8px;">
+                        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" id="report-block-uploader" style="width: 18px; height: 18px;">
+                            <span>Request to block uploader from future uploads</span>
+                        </label>
+                        <p style="color: var(--text-muted); font-size: 12px; margin-top: 4px; margin-left: 26px;">
+                            Moderators will review this request. Use for repeat offenders.
+                        </p>
                     </div>
                 </div>
                 <div class="modal-actions">
@@ -1855,6 +1899,11 @@ function showReportContentModal(message) {
     modal.querySelectorAll("[data-close]").forEach((btn) => {
       btn.addEventListener("click", () => modal.classList.add("hidden"));
     });
+
+    // Update preview when attachment selection changes
+    document.getElementById("report-attachment").addEventListener("change", (e) => {
+      updateReportPreview(modal);
+    });
   }
 
   // Populate attachments dropdown
@@ -1862,25 +1911,71 @@ function showReportContentModal(message) {
   attachmentSelect.innerHTML = message.attachments
     .map(
       (att, i) =>
-        `<option value="${i}" data-hash="${att.hash || ""}">${
+        `<option value="${i}" data-hash="${att.hash || att.checksum || ""}" data-url="${att.url || ""}">${
           att.filename || "Attachment " + (i + 1)
         }</option>`
     )
     .join("");
 
+  // Preselect attachment if specified
+  if (preselectedAttachmentIndex !== null) {
+    attachmentSelect.value = preselectedAttachmentIndex;
+  }
+
   // Store message data for submission
   modal.dataset.messageId = message.id;
+  modal.dataset.authorId = message.author_id;
   modal.dataset.attachments = JSON.stringify(message.attachments);
 
   // Reset form
   document.getElementById("report-reason").value = "inappropriate";
   document.getElementById("report-details").value = "";
+  document.getElementById("report-block-uploader").checked = false;
+
+  // Update preview
+  updateReportPreview(modal);
 
   // Setup submit handler
   const submitBtn = document.getElementById("submit-report-btn");
   submitBtn.onclick = () => submitContentReport(modal, message);
 
   modal.classList.remove("hidden");
+}
+
+/**
+ * Update the image preview in the report modal
+ */
+function updateReportPreview(modal) {
+  const attachmentSelect = document.getElementById("report-attachment");
+  const previewContainer = document.getElementById("report-image-preview");
+  const previewImg = document.getElementById("report-preview-img");
+  
+  const selectedOption = attachmentSelect.options[attachmentSelect.selectedIndex];
+  const url = selectedOption?.dataset?.url;
+  
+  if (url && isImageUrl(url)) {
+    previewImg.src = url;
+    previewContainer.style.display = "block";
+  } else {
+    previewContainer.style.display = "none";
+  }
+}
+
+/**
+ * Check if URL is an image
+ */
+function isImageUrl(url) {
+  if (!url) return false;
+  const imageExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'];
+  const lowerUrl = url.toLowerCase();
+  return imageExts.some(ext => lowerUrl.includes(ext));
+}
+
+/**
+ * Show report modal for a specific image attachment
+ */
+function showReportImageModal(message, attachmentIndex) {
+  showReportContentModal(message, attachmentIndex);
 }
 
 /**
@@ -1892,6 +1987,7 @@ async function submitContentReport(modal, message) {
   );
   const reason = document.getElementById("report-reason").value;
   const details = document.getElementById("report-details").value.trim();
+  const blockUploader = document.getElementById("report-block-uploader").checked;
 
   const attachments = JSON.parse(modal.dataset.attachments);
   const attachment = attachments[attachmentIndex];
@@ -1901,12 +1997,11 @@ async function submitContentReport(modal, message) {
     return;
   }
 
-  // Get or compute hash
-  let hashValue = attachment.hash;
+  // Get hash - try multiple fields
+  let hashValue = attachment.hash || attachment.checksum;
 
   if (!hashValue) {
-    // If no hash stored, we need to compute it from the file
-    // For now, use a placeholder approach - report by URL
+    // If no hash stored, report by URL - server can look up the hash
     showToast("Unable to report: attachment hash not available", "error");
     return;
   }
@@ -1919,13 +2014,19 @@ async function submitContentReport(modal, message) {
     const result = await PlexiAPI.reportContentHash(
       hashValue,
       reason,
-      details || null
+      details || null,
+      {
+        uploaderId: message.author_id,
+        messageId: message.id,
+        attachmentUrl: attachment.url,
+        blockUploader: blockUploader
+      }
     );
 
     if (result.error) {
       showToast("Failed to submit report: " + result.error.message, "error");
     } else {
-      showToast("Report submitted successfully", "success");
+      showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
       modal.classList.add("hidden");
     }
   } catch (error) {

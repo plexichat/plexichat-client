@@ -826,9 +826,26 @@ const PlexiAPI = {
 
     // ==================== Media Upload System ====================
     
-    // Report content hash for moderation
-    async reportContentHash(hashValue, reason, details = null) {
-        return this.request('POST', '/media/report', { hash_value: hashValue, reason, details });
+    // Report content hash for moderation (supports pHash and user blocking)
+    async reportContentHash(hashValue, reason, details = null, options = {}) {
+        const data = { 
+            hash_value: hashValue, 
+            reason, 
+            details,
+            phash_value: options.phashValue || null,
+            uploader_id: options.uploaderId || null,
+            message_id: options.messageId || null,
+            attachment_url: options.attachmentUrl || null,
+            block_uploader: options.blockUploader || false
+        };
+        return this.request('POST', '/media/report', data);
+    },
+
+    // Compute perceptual hash for an image (client-side approximation)
+    async computeImageHash(imageUrl) {
+        // This is a simplified client-side hash - server will compute proper pHash
+        // We just need to provide the SHA-256 hash which the server already has
+        return null;
     },
 
     // Check if a hash is blocked

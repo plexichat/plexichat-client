@@ -283,6 +283,7 @@ body.hide-timestamps .message:hover .message-timestamp {
 
 .attachment-image {
     display: block;
+    position: relative;
 }
 
 .attachment-image .attachment-preview {
@@ -302,6 +303,46 @@ body.hide-timestamps .message:hover .message-timestamp {
     font-size: 11px;
     color: var(--text-muted);
     margin-top: 4px;
+}
+
+/* Report button overlay for images */
+.attachment-actions-overlay {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+    z-index: 10;
+}
+
+.attachment-image:hover .attachment-actions-overlay {
+    opacity: 1;
+}
+
+.attachment-report-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.7);
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease, transform 0.1s ease;
+}
+
+.attachment-report-btn:hover {
+    background: var(--danger);
+    transform: scale(1.1);
+}
+
+.attachment-report-btn svg {
+    width: 16px;
+    height: 16px;
 }
 
 .attachment-video {
