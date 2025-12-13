@@ -153,6 +153,9 @@ body.theme-next .user-avatar {
     width: 34px;
     height: 34px;
     border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 /* ==================== Content Header ==================== */
@@ -198,6 +201,9 @@ body.theme-next .message-avatar {
     width: 38px;
     height: 38px;
     border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 body.theme-next .message-author {
@@ -289,6 +295,9 @@ body.theme-next .member-avatar {
     width: 32px;
     height: 32px;
     border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 /* ==================== Friends View ==================== */
@@ -308,6 +317,9 @@ body.theme-next .friend-avatar {
     width: 38px;
     height: 38px;
     border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 /* ==================== Modals ==================== */

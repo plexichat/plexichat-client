@@ -381,14 +381,9 @@ function createFriendRequestItem(rel) {
         </div>
     `;
     
-    // Set avatar if available - hide initials when image is set
-    if (rel.avatar_url) {
-        const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
-        avatarEl.style.backgroundSize = 'cover';
-        const initialsEl = avatarEl.querySelector('.avatar-initials');
-        if (initialsEl) initialsEl.style.display = 'none';
-    }
+    // Try to load avatar by user ID
+    const avatarEl = item.querySelector('.friend-avatar');
+    loadAvatarByUserId(avatarEl, rel.user_id);
     
     item.querySelector('.btn-accept').addEventListener('click', (e) => {
         e.stopPropagation();
@@ -429,14 +424,9 @@ function createOutgoingRequestItem(rel) {
         </div>
     `;
     
-    // Set avatar if available - hide initials when image is set
-    if (rel.avatar_url) {
-        const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
-        avatarEl.style.backgroundSize = 'cover';
-        const initialsEl = avatarEl.querySelector('.avatar-initials');
-        if (initialsEl) initialsEl.style.display = 'none';
-    }
+    // Try to load avatar by user ID
+    const avatarEl = item.querySelector('.friend-avatar');
+    loadAvatarByUserId(avatarEl, rel.user_id);
     
     item.querySelector('.cancel-btn').addEventListener('click', (e) => {
         e.stopPropagation();
@@ -481,14 +471,9 @@ function createFriendItem(rel) {
         </div>
     `;
     
-    // Set avatar if available - hide initials when image is set
-    if (rel.avatar_url) {
-        const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(rel.avatar_url)})`;
-        avatarEl.style.backgroundSize = 'cover';
-        const initialsEl = avatarEl.querySelector('.avatar-initials');
-        if (initialsEl) initialsEl.style.display = 'none';
-    }
+    // Try to load avatar by user ID
+    const avatarEl = item.querySelector('.friend-avatar');
+    loadAvatarByUserId(avatarEl, rel.user_id);
     
     item.addEventListener('click', () => {
         if (isSelf) {
@@ -544,13 +529,10 @@ function createSelfItem() {
         </div>
     `;
     
-    // Set avatar if available - hide initials when image is set
-    if (AppState.currentUser?.avatar_url) {
+    // Try to load avatar by user ID
+    if (AppState.currentUser?.id) {
         const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(AppState.currentUser.avatar_url)})`;
-        avatarEl.style.backgroundSize = 'cover';
-        const initialsEl = avatarEl.querySelector('.avatar-initials');
-        if (initialsEl) initialsEl.style.display = 'none';
+        loadAvatarByUserId(avatarEl, AppState.currentUser.id);
     }
     
     item.addEventListener('click', () => openPersonalNotes());

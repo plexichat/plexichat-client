@@ -257,9 +257,8 @@ function escapeHtml(text) {
 
 /**
  * Add auth token to media URLs and ensure absolute URL for API endpoints
- * Also adds cache-busting for avatar URLs to ensure fresh images after upload
  */
-function getAuthenticatedMediaUrl(url, cacheBust = false) {
+function getAuthenticatedMediaUrl(url) {
     if (!url) return url;
     
     // If it's a relative API URL, make it absolute using the API base URL
@@ -276,16 +275,18 @@ function getAuthenticatedMediaUrl(url, cacheBust = false) {
         url = url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
     }
     
-    // Add cache-busting for avatar URLs to ensure fresh images
-    // Use a session-based timestamp that changes on page load
-    if (url.includes('/api/v1/avatars/') || url.includes('/avatars/')) {
-        const separator = url.includes('?') ? '&' : '?';
-        // Use AppState.avatarCacheBust if available, otherwise use session start time
-        const cacheBustValue = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
-        url = url + separator + 'v=' + cacheBustValue;
-    }
-    
     return url;
+}
+
+/**
+ * Get avatar URL for a user by their ID
+ * Avatars are stored in DB and served at /api/v1/avatars/users/{user_id}
+ */
+function getAvatarUrl(userId) {
+    if (!userId) return null;
+    const cacheBust = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
+    const baseUrl = PlexiAPI?.baseUrl || '';
+    return `${baseUrl}/avatars/users/${userId}?v=${cacheBust}`;
 }
 
 /**
@@ -309,34 +310,42 @@ function getAvatarInitials(username) {
 
 /**
  * Render avatar with image or initials fallback
+ * Always tries to load avatar by user ID, falls back to initials on error
  */
 function renderAvatar(element, user, showInitials = true) {
     if (!element || !user) return;
     
-    // Clear any existing initials
-    const existingInitials = element.querySelector('.avatar-initials');
-    if (existingInitials) existingInitials.remove();
+    const userId = user.id || user.user_id;
+    const username = user.username || user.display_name || 'User';
+    const initials = getAvatarInitials(username);
     
-    if (user.avatar_url) {
-        const avatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
-        element.style.backgroundImage = `url(${avatarUrl})`;
-        element.style.backgroundSize = 'cover';
-        element.style.backgroundPosition = 'center';
-        element.style.backgroundColor = 'transparent';
-        element.textContent = '';
-    } else {
-        element.style.background = getAvatarColor(user.id);
-        element.style.backgroundImage = 'none';
-        
-        // Add initials if enabled
-        if (showInitials && user.username) {
-            const initials = getAvatarInitials(user.username);
-            const initialsEl = document.createElement('span');
-            initialsEl.className = 'avatar-initials';
-            initialsEl.textContent = initials;
-            element.textContent = '';
-            element.appendChild(initialsEl);
-        }
+    // Clear element
+    element.textContent = '';
+    element.style.backgroundImage = 'none';
+    element.style.background = getAvatarColor(userId);
+    
+    // Add initials as fallback (always present, hidden when image loads)
+    if (showInitials) {
+        const initialsEl = document.createElement('span');
+        initialsEl.className = 'avatar-initials';
+        initialsEl.textContent = initials;
+        element.appendChild(initialsEl);
+    }
+    
+    // Try to load avatar image
+    if (userId) {
+        const avatarUrl = getAvatarUrl(userId);
+        const img = new Image();
+        img.onload = () => {
+            element.style.backgroundImage = `url(${avatarUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+            // Hide initials when image loads
+            const initEl = element.querySelector('.avatar-initials');
+            if (initEl) initEl.style.display = 'none';
+        };
+        // On error, initials remain visible (already set)
+        img.src = avatarUrl;
     }
 }
 
@@ -345,6 +354,29 @@ function renderAvatar(element, user, showInitials = true) {
  */
 function renderProfileAvatar(element, user) {
     renderAvatar(element, user, true);
+}
+
+/**
+ * Load avatar by user ID into an element
+ * Shows initials as fallback if avatar doesn't exist
+ */
+function loadAvatarByUserId(element, userId) {
+    if (!element || !userId) return;
+    
+    const avatarUrl = getAvatarUrl(userId);
+    if (!avatarUrl) return;
+    
+    const img = new Image();
+    img.onload = () => {
+        element.style.backgroundImage = `url(${avatarUrl})`;
+        element.style.backgroundSize = 'cover';
+        element.style.backgroundPosition = 'center';
+        // Hide initials when image loads
+        const initEl = element.querySelector('.avatar-initials');
+        if (initEl) initEl.style.display = 'none';
+    };
+    // On error, initials remain visible (already set in HTML)
+    img.src = avatarUrl;
 }
 
 function applyTheme(theme, syncToCloud = false) {

@@ -118,6 +118,12 @@ function renderMessages(channelId) {
       const msgId = el.dataset.messageId;
       const msg = messages.find((m) => m.id === msgId);
       if (msg) setupMessageEventHandlers(el, msg);
+      // Load avatar by user ID
+      const avatarEl = el.querySelector('.message-avatar');
+      const authorId = el.dataset.authorId;
+      if (avatarEl && authorId && typeof loadAvatarByUserId === 'function') {
+        loadAvatarByUserId(avatarEl, authorId);
+      }
     });
     return;
   }
@@ -178,6 +184,12 @@ function renderVirtualMessages(list, messages, channelId) {
     const msgId = el.dataset.messageId;
     const msg = visibleMessages.find((m) => String(m.id) === String(msgId));
     if (msg) setupMessageEventHandlers(el, msg);
+    // Load avatar by user ID
+    const avatarEl = el.querySelector('.message-avatar');
+    const authorId = el.dataset.authorId;
+    if (avatarEl && authorId && typeof loadAvatarByUserId === 'function') {
+      loadAvatarByUserId(avatarEl, authorId);
+    }
   });
 
   // Setup scroll handler for virtual scrolling updates
@@ -610,15 +622,10 @@ function createMessageHTML(message) {
         </div>`;
   }
 
-  // Build avatar style - use uploaded avatar if available, otherwise fallback to color
-  const rawAvatarUrl = message.author_avatar_url || message.avatar_url;
-  const avatarUrl = getAuthenticatedMediaUrl(rawAvatarUrl);
+  // Build avatar - always use user ID to construct URL
   const authorName = message.author_username || "Unknown User";
   const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
-  const avatarStyle = rawAvatarUrl
-    ? `background-image: url(${avatarUrl}); background-size: cover; background-position: center;`
-    : `background: ${getAvatarColor(message.author_id)};`;
-  const initialsHtml = rawAvatarUrl ? '' : `<span class="avatar-initials">${initials}</span>`;
+  const avatarColor = getAvatarColor(message.author_id);
 
   // Get author presence status
   const authorPresence = getAuthorPresence(message.author_id);
@@ -628,10 +635,10 @@ function createMessageHTML(message) {
         <div class="message" data-message-id="${message.id}" data-author-id="${
     message.author_id
   }">
-            <div class="message-avatar clickable-avatar" style="${avatarStyle}" data-user-id="${
+            <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${
     message.author_id
   }" title="View profile">
-                ${initialsHtml}
+                <span class="avatar-initials">${initials}</span>
                 <span class="presence-dot ${presenceClass}"></span>
             </div>
             <div class="message-content">
