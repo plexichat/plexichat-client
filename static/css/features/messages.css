@@ -666,6 +666,19 @@ body.compact-mode .messages-list {
     object-fit: cover;
 }
 
+.message-embed .embed-thumbnail-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+}
+
+.message-embed .embed-thumbnail-fallback span {
+    color: white;
+    font-weight: 600;
+    font-size: 1.25rem;
+}
+
 .message-embed .embed-body {
     flex: 1;
     min-width: 0;

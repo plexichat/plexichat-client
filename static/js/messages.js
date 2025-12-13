@@ -383,12 +383,22 @@ function renderServerInviteEmbed(embed) {
   const inviteCode = escapeHtml(embed.invite_code);
   const memberCount = embed.fields?.find(f => f.name === 'Members')?.value || '?';
   const thumbnailUrl = embed.thumbnail?.url || '';
+  const serverId = embed.server_id || '';
   const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
+  
+  // Generate fallback icon with server initials
+  const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
+  const fallbackColor = typeof getAvatarColor === 'function' ? getAvatarColor(serverId) : '#5865f2';
+  
+  // Use thumbnail if available, otherwise show fallback initials
+  const thumbnailHtml = thumbnailUrl 
+    ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="Server icon" class="server-invite-icon" data-fallback-initials="${serverInitials}" data-fallback-color="${fallbackColor}"></div>`
+    : `<div class="embed-thumbnail embed-thumbnail-fallback" style="background: ${fallbackColor}"><span>${serverInitials}</span></div>`;
   
   return `
     <div class="message-embed server-invite-embed" style="border-left-color: ${color}">
       <div class="embed-content">
-        ${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="Server icon" onerror="this.style.display='none'"></div>` : ''}
+        ${thumbnailHtml}
         <div class="embed-body">
           <div class="embed-header">
             <span class="embed-title">${serverName}</span>
@@ -396,16 +406,13 @@ function renderServerInviteEmbed(embed) {
           ${description ? `<div class="embed-description">${description}</div>` : ''}
           <div class="embed-fields">
             <div class="embed-field inline">
-              <span class="field-name">👥 Members</span>
+              <span class="field-name">Members</span>
               <span class="field-value">${memberCount}</span>
             </div>
           </div>
           <div class="embed-actions">
             <button class="btn btn-primary btn-sm join-server-btn" data-invite-code="${inviteCode}" title="Join this server">
               Join Server
-            </button>
-            <button class="btn btn-secondary btn-sm copy-invite-btn" data-invite-code="${inviteCode}" title="Copy invite code">
-              Copy Code
             </button>
           </div>
         </div>
@@ -841,13 +848,16 @@ function setupMessageEventHandlers(element, message) {
     });
   });
   
-  element.querySelectorAll(".copy-invite-btn").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const inviteCode = btn.dataset.inviteCode;
-      if (inviteCode) {
-        navigator.clipboard.writeText(inviteCode);
-        showToast('Invite code copied!', 'success');
+  // Handle server invite icon load errors - show fallback initials
+  element.querySelectorAll(".server-invite-icon").forEach((img) => {
+    img.addEventListener("error", () => {
+      const initials = img.dataset.fallbackInitials || '?';
+      const color = img.dataset.fallbackColor || '#5865f2';
+      const parent = img.parentElement;
+      if (parent) {
+        parent.classList.add('embed-thumbnail-fallback');
+        parent.style.background = color;
+        parent.innerHTML = `<span>${initials}</span>`;
       }
     });
   });

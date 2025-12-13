@@ -725,7 +725,8 @@ async function createServerInvite(serverId) {
         return;
     }
     
-    const maxAge = parseInt(document.getElementById('invite-max-age')?.value || '86400');
+    // Default: 7 days expiry (604800 seconds), unlimited uses
+    const maxAge = parseInt(document.getElementById('invite-max-age')?.value || '604800');
     const maxUses = parseInt(document.getElementById('invite-max-uses')?.value || '0');
     
     const result = await PlexiAPI.createInvite(textChannel.id, maxAge, maxUses);
@@ -839,12 +840,28 @@ async function loadFriendsForInvite(serverId) {
 }
 
 async function sendInviteToFriend(userId, username, serverId) {
-    // Send a DM with the invite code as an embed
-    const inviteCode = AppState.currentInviteCode;
-    if (!inviteCode) {
-        showToast('No invite code available', 'error');
+    // Get server info
+    const server = AppState.servers.find(s => s.id === serverId);
+    const serverName = server?.name || 'a server';
+    const memberCount = server?.member_count || 0;
+    const description = server?.description || '';
+    
+    // Get a text channel to create invite for
+    const channels = AppState.channels[serverId] || [];
+    const textChannel = channels.find(c => c.channel_type === 'text');
+    
+    if (!textChannel) {
+        showToast('No text channel available for invite', 'error');
         return;
     }
+    
+    // Create a single-use invite specifically for this user (max_uses=1, expires in 7 days)
+    const inviteResult = await PlexiAPI.createInvite(textChannel.id, 604800, 1);
+    if (inviteResult.error) {
+        showToast('Failed to create invite: ' + inviteResult.error.message, 'error');
+        return;
+    }
+    const inviteCode = inviteResult.code;
     
     // Create or get DM channel
     const dmResult = await PlexiAPI.createDM(userId);
@@ -852,12 +869,6 @@ async function sendInviteToFriend(userId, username, serverId) {
         showToast('Failed to send invite: ' + dmResult.error.message, 'error');
         return;
     }
-    
-    // Get server info
-    const server = AppState.servers.find(s => s.id === serverId);
-    const serverName = server?.name || 'a server';
-    const memberCount = server?.member_count || 0;
-    const description = server?.description || '';
     
     // Build server icon URL for embed thumbnail
     const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(serverId) : null;
@@ -869,8 +880,7 @@ async function sendInviteToFriend(userId, username, serverId) {
         description: description ? description.substring(0, 200) : 'Click the button below to join this server!',
         color: 0x5865f2, // Discord-like blurple
         fields: [
-            { name: 'Members', value: `${memberCount}`, inline: true },
-            { name: 'Invite Code', value: inviteCode, inline: true }
+            { name: 'Members', value: `${memberCount}`, inline: true }
         ],
         footer: { text: 'Server Invite' },
         timestamp: new Date().toISOString(),
@@ -888,7 +898,7 @@ async function sendInviteToFriend(userId, username, serverId) {
     // Send message with embed (minimal text content for fallback)
     const msgResult = await PlexiAPI.sendMessage(
         dmResult.id, 
-        `📨 Server invite to **${serverName}** - Code: \`${inviteCode}\``,
+        `Server invite to ${serverName}`,
         null, // no reply
         null, // no attachments
         [inviteEmbed]
@@ -1394,13 +1404,26 @@ async function loadServerInvites(serverId) {
     
     list.querySelectorAll('.delete-invite-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
-            const code = btn.closest('.invite-item').dataset.code;
+            const inviteItem = btn.closest('.invite-item');
+            const code = inviteItem.dataset.code;
+            
+            // Disable button and show loading state
+            btn.disabled = true;
+            btn.textContent = 'Deleting...';
+            
             const result = await PlexiAPI.deleteInvite(code);
             if (result.error) {
                 showToast('Failed to delete invite', 'error');
+                btn.disabled = false;
+                btn.textContent = 'Delete';
             } else {
                 showToast('Invite deleted', 'success');
-                loadServerInvites(serverId);
+                // Remove the item from DOM immediately
+                inviteItem.remove();
+                // Check if list is now empty
+                if (list.querySelectorAll('.invite-item').length === 0) {
+                    list.innerHTML = '<div class="empty-state">No active invites</div>';
+                }
             }
         });
     });
