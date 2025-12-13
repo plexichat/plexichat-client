@@ -72,11 +72,13 @@
 /* ==================== Channel Sidebar ==================== */
 .channel-sidebar {
     width: var(--channel-sidebar-width);
-    background: var(--bg-secondary);
     display: flex;
     flex-direction: column;
     transition: width 0.3s ease, transform 0.3s ease;
     flex-shrink: 0;
+    /* PlexiChat unique styling - subtle gradient background */
+    background: linear-gradient(180deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--bg-secondary) 95%, var(--accent) 5%) 100%);
+    border-right: 1px solid var(--border);
 }
 
 /* Collapsible Sidebar - Compact Mode */
@@ -119,7 +121,6 @@
 .channel-sidebar.compact .channel-header .icon-btn {
     display: none;
 }
-
 
 /* ==================== Sidebar Toggle Button ==================== */
 .sidebar-toggle-btn {
@@ -168,11 +169,34 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    /* PlexiChat unique - subtle accent tint on header */
+    background: color-mix(in srgb, var(--bg-secondary) 97%, var(--accent) 3%);
 }
 
 .channel-header h2 {
     font-size: var(--text-base);
     font-weight: 600;
+    /* PlexiChat unique - truncate long server names with ellipsis */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 160px;
+}
+
+/* Channel header dropdown button */
+#channel-header-menu-btn {
+    padding: 4px 8px;
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+#channel-header-menu-btn:hover {
+    background: var(--bg-hover);
+}
+
+#channel-header-menu-btn svg {
+    width: 18px;
+    height: 18px;
 }
 
 /* ==================== Channel List ==================== */
@@ -191,16 +215,22 @@
     cursor: pointer;
     color: var(--text-secondary);
     transition: var(--transition);
+    /* PlexiChat unique - subtle left border indicator */
+    border-left: 2px solid transparent;
+    margin-left: 2px;
 }
 
 .channel-item:hover {
     background: var(--bg-hover);
     color: var(--text-primary);
+    border-left-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 .channel-item.active {
     background: var(--bg-tertiary);
     color: var(--text-primary);
+    /* PlexiChat unique - accent border on active channel */
+    border-left-color: var(--accent);
 }
 
 .channel-item svg {
@@ -325,6 +355,7 @@
 .channel-category:hover .add-channel-btn {
     opacity: 1;
 }
+
 
 /* ==================== Members Sidebar ==================== */
 .members-sidebar {
@@ -527,237 +558,4 @@
 .close-settings-btn svg {
     width: 18px;
     height: 18px;
-}
-
-
-/* ==================== Sidebar Toggle Button ==================== */
-.sidebar-toggle-btn {
-    position: absolute;
-    left: 312px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 24px;
-    height: 48px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-left: none;
-    border-radius: 0 8px 8px 0;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-muted);
-    z-index: 50;
-    transition: left 0.3s ease, background 0.2s ease;
-}
-
-.sidebar-toggle-btn:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-}
-
-.sidebar-toggle-btn svg {
-    width: 16px;
-    height: 16px;
-    transition: transform 0.3s ease;
-}
-
-.sidebar-toggle-btn.collapsed {
-    left: 132px;
-}
-
-.sidebar-toggle-btn.collapsed svg {
-    transform: rotate(180deg);
-}
-
-/* ==================== Channel Header ==================== */
-.channel-header {
-    padding: var(--space-md);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-}
-
-.channel-header h2 {
-    font-size: var(--text-base);
-    font-weight: 600;
-}
-
-/* ==================== Channel List ==================== */
-.channel-list {
-    flex: 1;
-    overflow-y: auto;
-    padding: var(--space-sm);
-}
-
-.channel-item {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    padding: 8px 12px;
-    border-radius: var(--radius);
-    cursor: pointer;
-    color: var(--text-secondary);
-    transition: var(--transition);
-}
-
-.channel-item:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-}
-
-.channel-item.active {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-}
-
-.channel-item svg {
-    width: 20px;
-    height: 20px;
-    flex-shrink: 0;
-}
-
-/* Voice channel styling */
-.channel-item.voice-channel {
-    opacity: 0.7;
-}
-
-.channel-item.voice-channel:hover {
-    opacity: 1;
-}
-
-.channel-item.voice-channel.connected {
-    color: var(--success);
-    background: rgba(74, 222, 128, 0.1);
-}
-
-/* ==================== Channel Category ==================== */
-.channel-category {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 16px 12px 6px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    letter-spacing: 0.5px;
-}
-
-.channel-category .add-channel-btn {
-    opacity: 0;
-    transition: var(--transition);
-}
-
-.channel-category:hover .add-channel-btn {
-    opacity: 1;
-}
-
-/* ==================== Members Sidebar ==================== */
-.members-sidebar {
-    width: var(--members-sidebar-width);
-    background: var(--bg-secondary);
-    padding: var(--space-md);
-    overflow-y: auto;
-    flex-shrink: 0;
-}
-
-.members-sidebar.hidden {
-    display: none;
-}
-
-.members-header {
-    margin-bottom: var(--space-md);
-}
-
-.members-header h3 {
-    font-size: var(--text-xs);
-    font-weight: 600;
-    text-transform: uppercase;
-    color: var(--text-muted);
-}
-
-/* ==================== Settings Sidebar ==================== */
-.settings-sidebar {
-    width: var(--channel-sidebar-width);
-    background: var(--bg-secondary);
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-}
-
-.settings-header {
-    margin-bottom: 20px;
-}
-
-.back-btn {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    color: var(--text-secondary);
-    font-size: var(--text-sm);
-}
-
-.back-btn:hover {
-    color: var(--text-primary);
-}
-
-.back-btn svg {
-    width: 20px;
-    height: 20px;
-}
-
-.settings-sidebar .settings-nav {
-    flex: 1;
-}
-
-/* ==================== Settings Navigation ==================== */
-.settings-nav {
-    width: 180px;
-    flex-shrink: 0;
-}
-
-.settings-nav a {
-    display: block;
-    padding: 8px 12px;
-    border-radius: var(--radius);
-    color: var(--text-secondary);
-    margin-bottom: 4px;
-}
-
-.settings-nav a:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-}
-
-.settings-nav a.active {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-}
-
-.settings-nav a.danger {
-    color: var(--error);
-}
-
-.settings-nav a.danger:hover {
-    background: rgba(239, 68, 68, 0.1);
-}
-
-.nav-divider {
-    height: 1px;
-    background: var(--border);
-    margin: 12px 0;
-}
-
-.nav-section {
-    margin-bottom: 20px;
-}
-
-.nav-section h4 {
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    padding: 8px 12px;
 }
