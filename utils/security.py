@@ -140,15 +140,12 @@ def build_permissions_policy(config: dict) -> str:
     
     policies = []
     
-    # Default restrictive policies
+    # Default restrictive policies (only standardized features)
     default_policies = {
         'accelerometer': '()',
-        'ambient-light-sensor': '()',
         'autoplay': '(self)',
-        'battery': '()',
         'camera': '(self)',  # Allow for QR scanning
         'display-capture': '()',
-        'document-domain': '()',
         'encrypted-media': '(self)',
         'fullscreen': '(self)',
         'geolocation': '()',
@@ -160,7 +157,6 @@ def build_permissions_policy(config: dict) -> str:
         'picture-in-picture': '(self)',
         'publickey-credentials-get': '()',
         'screen-wake-lock': '()',
-        'sync-xhr': '()',
         'usb': '()',
         'xr-spatial-tracking': '()',
     }
@@ -293,7 +289,7 @@ def get_default_security_config() -> dict:
                 'font_src': ["'self'", "https://fonts.gstatic.com"],
                 'img_src': ["'self'", "data:", "blob:", "https:", "http:", "https://api.qrserver.com"],
                 'connect_src': ["'self'", "wss:", "ws:", "https:", "http:"],  # Allow API connections
-                'media_src': ["'self'", "blob:"],
+                'media_src': ["'self'", "blob:", "data:"],
                 'object_src': ["'none'"],
                 'frame_src': ["'none'"],
                 'frame_ancestors': ["'none'"],
