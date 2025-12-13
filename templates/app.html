@@ -21,8 +21,13 @@
     <aside class="channel-sidebar">
         <div class="channel-header" id="channel-header">
             <h2>Direct Messages</h2>
+            <!-- DM mode: Add friend button -->
             <button class="icon-btn" id="add-dm-btn" title="Start a new conversation or add a friend">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </button>
+            <!-- Server mode: Dropdown menu button (hidden by default) -->
+            <button class="icon-btn hidden" id="channel-header-menu-btn" title="Server options">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
             </button>
         </div>
         <div class="channel-list" id="channel-list"></div>

@@ -738,6 +738,13 @@ function setupEventListeners() {
         openModal('add-friend-modal');
     });
     
+    // Channel header menu button (shown when viewing a server)
+    document.getElementById('channel-header-menu-btn')?.addEventListener('click', (e) => {
+        if (AppState.currentServer) {
+            showServerHeaderMenu(e, AppState.currentServer);
+        }
+    });
+    
     // Welcome screen quick action buttons
     document.getElementById('welcome-add-friend')?.addEventListener('click', () => {
         openModal('add-friend-modal');

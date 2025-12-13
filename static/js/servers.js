@@ -317,6 +317,10 @@ async function selectServer(serverId) {
     // Hide server settings button by default
     const serverSettingsBtn = document.getElementById('server-settings-btn');
     
+    // Get channel header buttons
+    const addDmBtn = document.getElementById('add-dm-btn');
+    const channelMenuBtn = document.getElementById('channel-header-menu-btn');
+    
     if (serverId === 'home') {
         AppState.currentServer = null;
         AppState.currentChannel = null;
@@ -325,6 +329,9 @@ async function selectServer(serverId) {
         document.getElementById('members-sidebar')?.classList.add('hidden');
         // Hide server settings button when at home
         serverSettingsBtn?.classList.add('hidden');
+        // Show add DM button, hide server menu button
+        addDmBtn?.classList.remove('hidden');
+        channelMenuBtn?.classList.add('hidden');
         // Clear the chat area when going home
         document.getElementById('content-title').textContent = 'Welcome';
         document.getElementById('welcome-screen')?.classList.remove('hidden');
@@ -351,6 +358,10 @@ async function selectServer(serverId) {
     
     // Show server settings button when viewing a server
     serverSettingsBtn?.classList.remove('hidden');
+    
+    // Hide add DM button, show server menu button
+    addDmBtn?.classList.add('hidden');
+    channelMenuBtn?.classList.remove('hidden');
     
     // Update URL
     history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
@@ -522,24 +533,59 @@ async function selectChannel(channelId) {
 
 function showServerContextMenu(e, server) {
     e.preventDefault();
+    showServerMenu(e.clientX, e.clientY, server);
+}
+
+/**
+ * Show server header dropdown menu (from channel header button)
+ */
+function showServerHeaderMenu(e, server) {
+    e.stopPropagation();
+    const rect = e.target.getBoundingClientRect();
+    showServerMenu(rect.left, rect.bottom + 4, server);
+}
+
+/**
+ * Show server menu at specified position
+ */
+function showServerMenu(x, y, server) {
     const isOwner = server.owner_id === AppState.currentUser?.id;
+    const isAdmin = isOwner; // TODO: Check for admin role
     
     const items = [
         { label: 'Invite People', action: 'invite', handler: () => createServerInvite(server.id) },
-        { separator: true },
-        { label: 'Server Settings', action: 'settings', handler: () => openServerSettings(server) },
-        { label: 'Create Channel', action: 'create-channel', handler: () => openModal('create-channel-modal') }
     ];
     
-    if (isOwner) {
+    // Admin-only options
+    if (isAdmin) {
         items.push({ separator: true });
+        items.push({ label: 'Server Settings', action: 'settings', handler: () => openServerSettings(server) });
+        items.push({ label: 'Create Channel', action: 'create-channel', handler: () => openModal('create-channel-modal') });
+    }
+    
+    // Non-admin: Show server profile option
+    if (!isAdmin) {
+        items.push({ separator: true });
+        items.push({ label: 'Server Profile', action: 'profile', handler: () => openServerProfile(server) });
+    }
+    
+    items.push({ separator: true });
+    
+    if (isOwner) {
         items.push({ label: 'Delete Server', action: 'delete', danger: true, handler: () => deleteServer(server.id) });
     } else {
-        items.push({ separator: true });
         items.push({ label: 'Leave Server', action: 'leave', danger: true, handler: () => leaveServer(server.id) });
     }
     
-    ContextMenu.show(e.clientX, e.clientY, items);
+    ContextMenu.show(x, y, items);
+}
+
+/**
+ * Open server profile modal (for non-admins to see their profile in this server)
+ */
+function openServerProfile(server) {
+    // TODO: Implement server profile modal showing user's nickname, roles, etc.
+    showToast('Server profile coming soon', 'info');
 }
 
 // Server template definitions
