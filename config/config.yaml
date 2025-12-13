@@ -42,6 +42,8 @@ security:
       - "'self'"
       - "data:"
       - "blob:"
+      - "https:"
+      - "http:"
       - "https://api.qrserver.com"
       - "https://cdn.jsdelivr.net"
     # Allow connections to any API server (user-configurable)

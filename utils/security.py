@@ -291,7 +291,7 @@ def get_default_security_config() -> dict:
                 'script_src': ["'self'", "https://cdn.jsdelivr.net"],
                 'style_src': ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],  # unsafe-inline for inline styles only
                 'font_src': ["'self'", "https://fonts.gstatic.com"],
-                'img_src': ["'self'", "data:", "blob:", "https://api.qrserver.com"],
+                'img_src': ["'self'", "data:", "blob:", "https:", "http:", "https://api.qrserver.com"],
                 'connect_src': ["'self'", "wss:", "ws:", "https:", "http:"],  # Allow API connections
                 'media_src': ["'self'", "blob:"],
                 'object_src': ["'none'"],
