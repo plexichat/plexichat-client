@@ -1387,3 +1387,114 @@ body.mobile-layout .toast {
     font-weight: 500;
     color: var(--text-primary);
 }
+
+
+/* ==================== Critical Mobile Fixes ==================== */
+
+/* Ensure messages list is visible and scrollable */
+body.mobile-layout .messages-list {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    min-height: 0; /* Important for flex children to scroll */
+}
+
+body.mobile-layout .messages-list:not(.hidden) {
+    display: block !important;
+}
+
+/* Fix messages container height calculation */
+body.mobile-layout .messages-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0; /* Critical for nested flex scroll */
+    overflow: hidden;
+}
+
+/* Ensure main content fills available space */
+body.mobile-layout .main-content {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--mobile-nav-height));
+    height: calc(100dvh - var(--mobile-nav-height)); /* Dynamic viewport height for mobile */
+}
+
+/* Fix message input positioning on mobile */
+body.mobile-layout .message-input-container {
+    flex-shrink: 0;
+    position: relative;
+    z-index: 60;
+    background: var(--bg-tertiary);
+}
+
+/* Ensure new messages are visible */
+body.mobile-layout .message {
+    opacity: 1;
+    transform: none;
+}
+
+/* Fix welcome screen on mobile */
+body.mobile-layout .welcome-screen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+}
+
+body.mobile-layout .welcome-screen.hidden {
+    display: none !important;
+}
+
+/* Member presence dots on mobile */
+body.mobile-layout .member-item .presence-dot {
+    width: 10px;
+    height: 10px;
+    border-width: 2px;
+}
+
+/* Ensure content header is visible */
+body.mobile-layout .content-header {
+    flex-shrink: 0;
+    z-index: 55;
+}
+
+/* Fix scroll-to-bottom button position on mobile */
+body.mobile-layout .scroll-to-bottom {
+    bottom: 80px; /* Above message input */
+    right: 16px;
+}
+
+/* Improve touch scrolling */
+body.mobile-layout * {
+    -webkit-tap-highlight-color: transparent;
+}
+
+body.mobile-layout .messages-container,
+body.mobile-layout .messages-list,
+body.mobile-layout .channel-list,
+body.mobile-layout .members-list {
+    overscroll-behavior-y: contain;
+}
+
+/* Fix keyboard pushing content */
+@supports (height: 100dvh) {
+    body.mobile-layout .main-content {
+        height: calc(100dvh - var(--mobile-nav-height));
+    }
+    
+    body.mobile-layout .server-sidebar,
+    body.mobile-layout .channel-sidebar,
+    body.mobile-layout .members-sidebar {
+        height: calc(100dvh - var(--mobile-nav-height));
+    }
+}
+
+/* Ensure no-messages placeholder is visible */
+body.mobile-layout .no-messages {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--text-muted);
+}
