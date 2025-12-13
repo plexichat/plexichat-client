@@ -600,7 +600,8 @@ const PlexiAPI = {
 
     // Sessions
     async getSessions() {
-        return this.request('GET', '/auth/sessions');
+        // Don't cache sessions - always fetch fresh data
+        return this.request('GET', '/auth/sessions', null, false);
     },
 
     async revokeSession(sessionId) {
