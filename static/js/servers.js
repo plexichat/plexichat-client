@@ -944,7 +944,9 @@ function openServerSettings(server) {
                         </div>
                         <nav class="server-settings-nav">
                             <button class="settings-tab active" data-tab="overview" title="General server settings">Overview</button>
+                            <button class="settings-tab" data-tab="channels" title="Channel settings">Channels</button>
                             <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
+                            <button class="settings-tab" data-tab="emoji" title="Manage custom emoji">Emoji</button>
                             <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button>
                             <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
                             <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
@@ -984,6 +986,31 @@ function openServerSettings(server) {
                                 </div>
                             </form>
                         </div>
+                        <div class="settings-panel" id="panel-channels">
+                            <h2>Channel Settings</h2>
+                            <p class="settings-description">Configure default channels and channel behavior.</p>
+                            <div class="settings-card">
+                                <h3>Default Channel</h3>
+                                <p class="settings-hint">The channel new members see when they join.</p>
+                                <div class="form-group">
+                                    <select id="default-channel-select" class="form-select">
+                                        <option value="">Loading channels...</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="settings-card">
+                                <h3>System Messages Channel</h3>
+                                <p class="settings-hint">Where system messages like welcome messages are sent.</p>
+                                <div class="form-group">
+                                    <select id="system-channel-select" class="form-select">
+                                        <option value="">None</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-actions">
+                                <button type="button" class="btn btn-primary" id="save-channel-settings-btn">Save Channel Settings</button>
+                            </div>
+                        </div>
                         <div class="settings-panel" id="panel-roles">
                             <h2>Roles</h2>
                             <p class="settings-description">Roles define permissions and can be assigned to members.</p>
@@ -991,6 +1018,21 @@ function openServerSettings(server) {
                                 <button class="btn btn-primary" id="create-role-btn" title="Create a new role">Create Role</button>
                             </div>
                             <div class="roles-list" id="roles-list"></div>
+                        </div>
+                        <div class="settings-panel" id="panel-emoji">
+                            <h2>Custom Emoji</h2>
+                            <p class="settings-description">Upload and manage custom emoji for your server.</p>
+                            <div class="emoji-upload-section">
+                                <input type="file" id="emoji-upload-input" accept="image/png,image/gif,image/jpeg,image/webp" hidden multiple>
+                                <button class="btn btn-primary" id="upload-emoji-btn">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                                    Upload Emoji
+                                </button>
+                                <span class="emoji-limit-hint" id="emoji-limit-hint">0 / 50 slots used</span>
+                            </div>
+                            <div class="emoji-list" id="server-emoji-list">
+                                <div class="loading">Loading emoji...</div>
+                            </div>
                         </div>
                         <div class="settings-panel" id="panel-invites">
                             <h2>Invites</h2>
@@ -1051,8 +1093,12 @@ function openServerSettings(server) {
                 document.getElementById(`panel-${tab.dataset.tab}`).classList.add('active');
                 
                 const serverId = modal.dataset.serverId;
-                if (tab.dataset.tab === 'roles') {
+                if (tab.dataset.tab === 'channels') {
+                    loadChannelSettings(serverId);
+                } else if (tab.dataset.tab === 'roles') {
                     loadServerRoles(serverId);
+                } else if (tab.dataset.tab === 'emoji') {
+                    loadServerEmoji(serverId);
                 } else if (tab.dataset.tab === 'invites') {
                     loadServerInvites(serverId);
                 } else if (tab.dataset.tab === 'moderation') {
@@ -1117,6 +1163,48 @@ function openServerSettings(server) {
                 }
             }
             iconInput.value = '';
+        });
+        
+        // Channel settings save button
+        modal.querySelector('#save-channel-settings-btn')?.addEventListener('click', async () => {
+            const serverId = modal.dataset.serverId;
+            const defaultChannelId = document.getElementById('default-channel-select')?.value || null;
+            const systemChannelId = document.getElementById('system-channel-select')?.value || null;
+            
+            const result = await updateServer(serverId, { 
+                default_channel_id: defaultChannelId ? parseInt(defaultChannelId) : null
+            });
+            if (result) {
+                showToast('Channel settings saved', 'success');
+            }
+        });
+        
+        // Emoji upload button
+        const emojiInput = modal.querySelector('#emoji-upload-input');
+        modal.querySelector('#upload-emoji-btn')?.addEventListener('click', () => emojiInput?.click());
+        emojiInput?.addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+            
+            const serverId = modal.dataset.serverId;
+            for (const file of files) {
+                if (file.size > 256 * 1024) {
+                    showToast(`${file.name} is too large (max 256KB)`, 'error');
+                    continue;
+                }
+                
+                // Get emoji name from filename (without extension)
+                const name = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 32);
+                
+                const result = await PlexiAPI.createEmoji(serverId, name, file);
+                if (result.error) {
+                    showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                } else {
+                    showToast(`Emoji :${name}: uploaded!`, 'success');
+                }
+            }
+            emojiInput.value = '';
+            loadServerEmoji(serverId);
         });
     }
     
@@ -1371,6 +1459,95 @@ function handleServerDelete(data) {
 }
 
 // ==================== Server Settings Helpers ====================
+
+async function loadChannelSettings(serverId) {
+    const defaultSelect = document.getElementById('default-channel-select');
+    const systemSelect = document.getElementById('system-channel-select');
+    if (!defaultSelect || !systemSelect) return;
+    
+    // Get channels for this server
+    const channels = AppState.channels[serverId] || [];
+    const textChannels = channels.filter(c => c.channel_type === 'text' || c.type === 'text');
+    
+    // Get current server settings
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    
+    // Populate default channel select
+    defaultSelect.innerHTML = '<option value="">Select a channel...</option>' + 
+        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('');
+    
+    // Populate system channel select
+    systemSelect.innerHTML = '<option value="">None (disabled)</option>' + 
+        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('');
+}
+
+async function loadServerEmoji(serverId) {
+    const list = document.getElementById('server-emoji-list');
+    const limitHint = document.getElementById('emoji-limit-hint');
+    if (!list) return;
+    
+    list.innerHTML = '<div class="loading">Loading emoji...</div>';
+    
+    const result = await PlexiAPI.getServerEmojis(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load emoji</div>';
+        return;
+    }
+    
+    const emoji = Array.isArray(result) ? result : [];
+    
+    // Update limit hint
+    if (limitHint) {
+        limitHint.textContent = `${emoji.length} / 50 slots used`;
+    }
+    
+    if (emoji.length === 0) {
+        list.innerHTML = '<div class="empty">No custom emoji yet. Upload some!</div>';
+        return;
+    }
+    
+    list.innerHTML = emoji.map(e => `
+        <div class="emoji-item" data-emoji-id="${e.id}">
+            <img src="${e.url}" alt=":${escapeHtml(e.name)}:" class="emoji-preview" loading="lazy">
+            <div class="emoji-info">
+                <span class="emoji-name">:${escapeHtml(e.name)}:</span>
+                <span class="emoji-uploader">by ${escapeHtml(e.uploader_name || 'Unknown')}</span>
+            </div>
+            <div class="emoji-actions">
+                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeHtml(e.name)}:">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+                </button>
+                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${e.id}" data-emoji-name="${escapeHtml(e.name)}">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                </button>
+            </div>
+        </div>
+    `).join('');
+    
+    // Add event listeners
+    list.querySelectorAll('.copy-emoji-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            navigator.clipboard.writeText(btn.dataset.code);
+            showToast('Emoji code copied!', 'success');
+        });
+    });
+    
+    list.querySelectorAll('.delete-emoji-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const emojiId = btn.dataset.emojiId;
+            const emojiName = btn.dataset.emojiName;
+            if (!confirm(`Delete emoji :${emojiName}:?`)) return;
+            
+            const result = await PlexiAPI.deleteEmoji(serverId, emojiId);
+            if (result.error) {
+                showToast('Failed to delete emoji: ' + result.error.message, 'error');
+            } else {
+                showToast('Emoji deleted', 'success');
+                loadServerEmoji(serverId);
+            }
+        });
+    });
+}
 
 async function loadServerInvites(serverId) {
     const list = document.getElementById('server-invites-list');

@@ -1391,47 +1391,64 @@ body.mobile-layout .toast {
 
 /* ==================== Critical Mobile Fixes ==================== */
 
-/* Ensure messages list is visible and scrollable */
-body.mobile-layout .messages-list {
-    flex: 1;
-    overflow-y: auto;
+/* Ensure main content fills available space and is a proper flex container */
+body.mobile-layout .main-content {
+    display: flex !important;
+    flex-direction: column !important;
+    height: calc(100vh - var(--mobile-nav-height));
+    height: calc(100dvh - var(--mobile-nav-height)); /* Dynamic viewport height for mobile */
+    overflow: hidden !important;
+    position: relative;
+}
+
+/* Fix messages container - this is the scrollable area */
+body.mobile-layout .messages-container {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important; /* Critical for nested flex scroll */
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch;
-    min-height: 0; /* Important for flex children to scroll */
+    padding: 12px !important;
+    padding-bottom: 8px !important;
+}
+
+/* Ensure messages list displays properly */
+body.mobile-layout .messages-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px;
+    min-height: 0;
 }
 
 body.mobile-layout .messages-list:not(.hidden) {
-    display: block !important;
+    display: flex !important;
 }
 
-/* Fix messages container height calculation */
-body.mobile-layout .messages-container {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0; /* Critical for nested flex scroll */
-    overflow: hidden;
+body.mobile-layout .messages-list.hidden {
+    display: none !important;
 }
 
-/* Ensure main content fills available space */
-body.mobile-layout .main-content {
-    display: flex;
-    flex-direction: column;
-    height: calc(100vh - var(--mobile-nav-height));
-    height: calc(100dvh - var(--mobile-nav-height)); /* Dynamic viewport height for mobile */
-}
-
-/* Fix message input positioning on mobile */
+/* Fix message input positioning on mobile - must not be inside scroll area */
 body.mobile-layout .message-input-container {
-    flex-shrink: 0;
-    position: relative;
+    flex: 0 0 auto !important;
+    position: relative !important;
     z-index: 60;
     background: var(--bg-tertiary);
+    padding: 8px 12px !important;
+    border-top: 1px solid var(--border);
+}
+
+body.mobile-layout .message-input-container:not(.hidden) {
+    display: block !important;
 }
 
 /* Ensure new messages are visible */
 body.mobile-layout .message {
     opacity: 1;
     transform: none;
+    flex-shrink: 0;
 }
 
 /* Fix welcome screen on mobile */
@@ -1448,8 +1465,26 @@ body.mobile-layout .welcome-screen.hidden {
     display: none !important;
 }
 
-/* Member presence dots on mobile */
+/* Member presence dots on mobile - ensure visibility */
 body.mobile-layout .member-item .presence-dot {
+    width: 10px;
+    height: 10px;
+    border-width: 2px;
+    display: block !important;
+}
+
+body.mobile-layout .member-avatar {
+    position: relative;
+}
+
+body.mobile-layout .member-avatar .presence-dot {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+}
+
+/* Message avatar presence dots */
+body.mobile-layout .message-avatar .presence-dot {
     width: 10px;
     height: 10px;
     border-width: 2px;
@@ -1457,14 +1492,16 @@ body.mobile-layout .member-item .presence-dot {
 
 /* Ensure content header is visible */
 body.mobile-layout .content-header {
-    flex-shrink: 0;
+    flex: 0 0 auto !important;
     z-index: 55;
 }
 
 /* Fix scroll-to-bottom button position on mobile */
-body.mobile-layout .scroll-to-bottom {
+body.mobile-layout .scroll-to-bottom-btn {
     bottom: 80px; /* Above message input */
     right: 16px;
+    position: fixed;
+    z-index: 70;
 }
 
 /* Improve touch scrolling */
@@ -1473,7 +1510,6 @@ body.mobile-layout * {
 }
 
 body.mobile-layout .messages-container,
-body.mobile-layout .messages-list,
 body.mobile-layout .channel-list,
 body.mobile-layout .members-list {
     overscroll-behavior-y: contain;
@@ -1497,4 +1533,15 @@ body.mobile-layout .no-messages {
     padding: 40px 20px;
     text-align: center;
     color: var(--text-muted);
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Fix for iOS Safari viewport issues */
+@supports (-webkit-touch-callout: none) {
+    body.mobile-layout .main-content {
+        height: -webkit-fill-available;
+    }
 }

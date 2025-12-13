@@ -189,3 +189,104 @@
 .server-join-tab-content.active {
     display: block;
 }
+
+
+/* ==================== Server Emoji Management ==================== */
+.emoji-upload-section {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.emoji-limit-hint {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+}
+
+#server-emoji-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-md);
+}
+
+#server-emoji-list .emoji-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+#server-emoji-list .emoji-item:hover {
+    background: var(--bg-hover);
+}
+
+#server-emoji-list .emoji-preview {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    border-radius: var(--radius);
+}
+
+#server-emoji-list .emoji-info {
+    flex: 1;
+    min-width: 0;
+}
+
+#server-emoji-list .emoji-name {
+    display: block;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#server-emoji-list .emoji-uploader {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+#server-emoji-list .emoji-actions {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: var(--transition);
+}
+
+#server-emoji-list .emoji-item:hover .emoji-actions {
+    opacity: 1;
+}
+
+/* ==================== Channel Settings ==================== */
+.settings-hint {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    margin-bottom: var(--space-sm);
+}
+
+.form-select {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.form-select:hover {
+    border-color: var(--accent);
+}
+
+.form-select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+}

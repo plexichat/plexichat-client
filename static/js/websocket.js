@@ -172,6 +172,14 @@ const WebSocketManager = {
                         console.warn('Failed to set presence via API:', err);
                     });
                 }
+                
+                // Refresh members list to get updated presence data
+                // This ensures presence dots are accurate after WebSocket connects
+                if (AppState.currentServer?.id && typeof loadMembers === 'function') {
+                    loadMembers(AppState.currentServer.id).catch((err) => {
+                        console.warn('Failed to refresh members on connect:', err);
+                    });
+                }
                 break;
                 
             case 'MESSAGE_CREATE':
