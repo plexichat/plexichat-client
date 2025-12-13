@@ -12,7 +12,30 @@ async function loadMembers(serverId) {
         return;
     }
     
-    AppState.members[serverId] = Array.isArray(result) ? result : [];
+    const members = Array.isArray(result) ? result : [];
+    
+    // Enrich presence data from relationships (which are kept up-to-date by WebSocket)
+    // The API may return stale presence, but relationships have real-time updates
+    members.forEach(member => {
+        const memberId = String(member.user_id || member.id);
+        
+        // Check if this is the current user - use their known status
+        if (memberId === String(AppState.currentUser?.id)) {
+            const currentStatus = AppState.currentUserStatus || 
+                                  localStorage.getItem('plexichat-connected-status') || 
+                                  'online';
+            member.presence = { status: currentStatus };
+            return;
+        }
+        
+        // Check relationships for up-to-date presence
+        const rel = AppState.relationships?.find(r => String(r.user_id) === memberId);
+        if (rel?.presence?.status) {
+            member.presence = rel.presence;
+        }
+    });
+    
+    AppState.members[serverId] = members;
     renderMembersList(serverId);
 }
 
