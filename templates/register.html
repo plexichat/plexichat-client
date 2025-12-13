@@ -3,18 +3,18 @@
 {% block body_class %}auth-page{% endblock %}
 
 {% block head %}
-<script>
+<script nonce="{{ csp_nonce }}">
     // Apply saved theme immediately to prevent flash
     (function() {
-        const theme = localStorage.getItem('plexichat-theme') || 'ocean';
-        const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+        var theme = localStorage.getItem('plexichat-theme') || 'ocean';
+        var accent = localStorage.getItem('plexichat-accent') || '#4ade80';
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.style.setProperty('--accent', accent);
         // Calculate hover color
-        const r = parseInt(accent.slice(1, 3), 16);
-        const g = parseInt(accent.slice(3, 5), 16);
-        const b = parseInt(accent.slice(5, 7), 16);
-        const hover = '#' + Math.min(255, r + 30).toString(16).padStart(2, '0') + 
+        var r = parseInt(accent.slice(1, 3), 16);
+        var g = parseInt(accent.slice(3, 5), 16);
+        var b = parseInt(accent.slice(5, 7), 16);
+        var hover = '#' + Math.min(255, r + 30).toString(16).padStart(2, '0') + 
                       Math.min(255, g + 30).toString(16).padStart(2, '0') + 
                       Math.min(255, b + 30).toString(16).padStart(2, '0');
         document.documentElement.style.setProperty('--accent-hover', hover);
@@ -175,21 +175,21 @@
         font-size: 0.85rem;
     }
 </style>
-<script>
-    const registerForm = document.getElementById('register-form');
-    const errorMessage = document.getElementById('error-message');
-    const serverAddressInput = document.getElementById('server-address');
-    const passwordInput = document.getElementById('password');
-    const requirementsContainer = document.getElementById('password-requirements');
+<script nonce="{{ csp_nonce }}">
+    var registerForm = document.getElementById('register-form');
+    var errorMessage = document.getElementById('error-message');
+    var serverAddressInput = document.getElementById('server-address');
+    var passwordInput = document.getElementById('password');
+    var requirementsContainer = document.getElementById('password-requirements');
 
     // Load saved server address
-    const savedServerAddress = localStorage.getItem('plexichat_server_address');
+    var savedServerAddress = localStorage.getItem('plexichat_server_address');
     if (savedServerAddress) {
         serverAddressInput.value = savedServerAddress;
     }
 
     // Default password requirements (will be updated from server)
-    let passwordRequirements = {
+    var passwordRequirements = {
         min_length: 8,
         max_length: 128,
         require_uppercase: true,

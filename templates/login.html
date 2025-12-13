@@ -3,18 +3,18 @@
 {% block body_class %}auth-page{% endblock %}
 
 {% block head %}
-<script>
+<script nonce="{{ csp_nonce }}">
     // Apply saved theme immediately to prevent flash
     (function() {
-        const theme = localStorage.getItem('plexichat-theme') || 'ocean';
-        const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+        var theme = localStorage.getItem('plexichat-theme') || 'ocean';
+        var accent = localStorage.getItem('plexichat-accent') || '#4ade80';
         document.documentElement.setAttribute('data-theme', theme);
         document.documentElement.style.setProperty('--accent', accent);
         // Calculate hover color
-        const r = parseInt(accent.slice(1, 3), 16);
-        const g = parseInt(accent.slice(3, 5), 16);
-        const b = parseInt(accent.slice(5, 7), 16);
-        const hover = '#' + Math.min(255, r + 30).toString(16).padStart(2, '0') + 
+        var r = parseInt(accent.slice(1, 3), 16);
+        var g = parseInt(accent.slice(3, 5), 16);
+        var b = parseInt(accent.slice(5, 7), 16);
+        var hover = '#' + Math.min(255, r + 30).toString(16).padStart(2, '0') + 
                       Math.min(255, g + 30).toString(16).padStart(2, '0') + 
                       Math.min(255, b + 30).toString(16).padStart(2, '0');
         document.documentElement.style.setProperty('--accent-hover', hover);
@@ -143,27 +143,27 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-    const loginForm = document.getElementById('login-form');
-    const twofaModal = document.getElementById('twofa-modal');
-    const twofaForm = document.getElementById('twofa-form');
-    const errorMessage = document.getElementById('error-message');
-    const twofaError = document.getElementById('twofa-error');
-    const serverAddressInput = document.getElementById('server-address');
+<script nonce="{{ csp_nonce }}">
+    var loginForm = document.getElementById('login-form');
+    var twofaModal = document.getElementById('twofa-modal');
+    var twofaForm = document.getElementById('twofa-form');
+    var errorMessage = document.getElementById('error-message');
+    var twofaError = document.getElementById('twofa-error');
+    var serverAddressInput = document.getElementById('server-address');
     
-    let challengeToken = null;
-    let currentServerAddress = null;
+    var challengeToken = null;
+    var currentServerAddress = null;
 
     // Load saved server address
-    const savedServerAddress = localStorage.getItem('plexichat_server_address');
+    var savedServerAddress = localStorage.getItem('plexichat_server_address');
     if (savedServerAddress) {
         serverAddressInput.value = savedServerAddress;
     }
 
     async function apiRequest(serverAddress, endpoint, data) {
-        const url = `${serverAddress.replace(/\/$/, '')}/api/v1${endpoint}`;
+        var url = serverAddress.replace(/\/$/, '') + '/api/v1' + endpoint;
         try {
-            const response = await fetch(url, {
+            var response = await fetch(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
@@ -177,18 +177,18 @@
         }
     }
 
-    loginForm.addEventListener('submit', async (e) => {
+    loginForm.addEventListener('submit', async function(e) {
         e.preventDefault();
         errorMessage.textContent = '';
         
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
-        const username = document.getElementById('username').value;
-        const password = document.getElementById('password').value;
+        var username = document.getElementById('username').value;
+        var password = document.getElementById('password').value;
         
         // Save server address
         localStorage.setItem('plexichat_server_address', currentServerAddress);
         
-        const result = await apiRequest(currentServerAddress, '/auth/login', { username, password });
+        var result = await apiRequest(currentServerAddress, '/auth/login', { username: username, password: password });
         
         if (result.error) {
             errorMessage.textContent = result.error.message;
@@ -198,7 +198,7 @@
         } else if (result.token) {
             // Store session in Flask
             try {
-                const sessionResponse = await fetch('/session/login', {
+                var sessionResponse = await fetch('/session/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'same-origin',
@@ -209,7 +209,7 @@
                     })
                 });
                 
-                const sessionResult = await sessionResponse.json();
+                var sessionResult = await sessionResponse.json();
                 if (sessionResult.success) {
                     // Also store token in localStorage as backup
                     localStorage.setItem('plexichat_token', result.token);
@@ -224,13 +224,13 @@
         }
     });
 
-    twofaForm.addEventListener('submit', async (e) => {
+    twofaForm.addEventListener('submit', async function(e) {
         e.preventDefault();
         twofaError.textContent = '';
         
-        const code = document.getElementById('twofa-code').value;
+        var code = document.getElementById('twofa-code').value;
         
-        const result = await apiRequest(currentServerAddress, '/auth/2fa', {
+        var result = await apiRequest(currentServerAddress, '/auth/2fa', {
             challenge_token: challengeToken,
             code: code
         });
@@ -240,7 +240,7 @@
         } else if (result.token) {
             // Store session in Flask
             try {
-                const sessionResponse = await fetch('/session/login', {
+                var sessionResponse = await fetch('/session/login', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'same-origin',
@@ -251,7 +251,7 @@
                     })
                 });
                 
-                const sessionResult = await sessionResponse.json();
+                var sessionResult = await sessionResponse.json();
                 if (sessionResult.success) {
                     // Also store token in localStorage as backup
                     localStorage.setItem('plexichat_token', result.token);
@@ -267,12 +267,12 @@
     });
 
     // Toggle password visibility
-    document.querySelectorAll('.toggle-password').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const targetId = btn.dataset.target;
-            const input = document.getElementById(targetId);
-            const eyeIcon = btn.querySelector('.eye-icon');
-            const eyeOffIcon = btn.querySelector('.eye-off-icon');
+    document.querySelectorAll('.toggle-password').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var targetId = btn.dataset.target;
+            var input = document.getElementById(targetId);
+            var eyeIcon = btn.querySelector('.eye-icon');
+            var eyeOffIcon = btn.querySelector('.eye-off-icon');
             
             if (input.type === 'password') {
                 input.type = 'text';
@@ -287,45 +287,60 @@
     });
 
     // Org login modal
-    document.getElementById('org-login-btn')?.addEventListener('click', () => {
-        document.getElementById('org-login-modal').classList.remove('hidden');
-        document.getElementById('org-id')?.focus();
-    });
+    var orgLoginBtn = document.getElementById('org-login-btn');
+    if (orgLoginBtn) {
+        orgLoginBtn.addEventListener('click', function() {
+            document.getElementById('org-login-modal').classList.remove('hidden');
+            var orgIdInput = document.getElementById('org-id');
+            if (orgIdInput) orgIdInput.focus();
+        });
+    }
     
-    document.getElementById('org-login-modal')?.querySelector('.modal-overlay')?.addEventListener('click', () => {
-        document.getElementById('org-login-modal').classList.add('hidden');
-    });
-    
-    document.getElementById('org-login-modal')?.querySelectorAll('[data-close]').forEach(btn => {
-        btn.addEventListener('click', () => document.getElementById('org-login-modal').classList.add('hidden'));
-    });
-    
-    document.getElementById('org-login-form')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const orgId = document.getElementById('org-id').value.trim();
-        if (orgId) {
-            window.location.href = '/org/' + encodeURIComponent(orgId) + '/login';
+    var orgLoginModal = document.getElementById('org-login-modal');
+    if (orgLoginModal) {
+        var modalOverlay = orgLoginModal.querySelector('.modal-overlay');
+        if (modalOverlay) {
+            modalOverlay.addEventListener('click', function() {
+                document.getElementById('org-login-modal').classList.add('hidden');
+            });
         }
-    });
+        
+        orgLoginModal.querySelectorAll('[data-close]').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                document.getElementById('org-login-modal').classList.add('hidden');
+            });
+        });
+    }
+    
+    var orgLoginForm = document.getElementById('org-login-form');
+    if (orgLoginForm) {
+        orgLoginForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var orgId = document.getElementById('org-id').value.trim();
+            if (orgId) {
+                window.location.href = '/org/' + encodeURIComponent(orgId) + '/login';
+            }
+        });
+    }
 
     // Re-initialize API when server address changes
-    serverAddressInput.addEventListener('change', () => {
+    serverAddressInput.addEventListener('change', function() {
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         localStorage.setItem('plexichat_server_address', currentServerAddress);
     });
     
     // Also handle input event for immediate feedback
-    serverAddressInput.addEventListener('input', () => {
+    serverAddressInput.addEventListener('input', function() {
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
     });
 
     // Test server connection
-    const testServerBtn = document.getElementById('test-server-btn');
-    const testIcon = testServerBtn.querySelector('.test-icon');
-    const testStatus = testServerBtn.querySelector('.test-status');
+    var testServerBtn = document.getElementById('test-server-btn');
+    var testIcon = testServerBtn.querySelector('.test-icon');
+    var testStatus = testServerBtn.querySelector('.test-status');
     
     async function testServerConnection() {
-        const serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
+        var serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         if (!serverAddress) {
             testIcon.textContent = '❌';
             testStatus.textContent = 'No URL';
@@ -337,20 +352,20 @@
         testServerBtn.disabled = true;
         
         try {
-            const response = await fetch(`${serverAddress}/api/v1/health`, {
+            var response = await fetch(serverAddress + '/api/v1/health', {
                 method: 'GET',
                 signal: AbortSignal.timeout(10000)
             });
             
             if (response.ok) {
-                const data = await response.json();
+                var data = await response.json();
                 testIcon.textContent = '✅';
                 testStatus.textContent = data.version || 'OK';
                 testServerBtn.classList.add('success');
                 testServerBtn.classList.remove('error');
             } else {
                 testIcon.textContent = '❌';
-                testStatus.textContent = `${response.status}`;
+                testStatus.textContent = String(response.status);
                 testServerBtn.classList.add('error');
                 testServerBtn.classList.remove('success');
             }

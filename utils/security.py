@@ -1,0 +1,333 @@
+"""
+Security utilities for PlexiChat client.
+
+Provides:
+- CSP nonce generation
+- Security headers middleware
+- Secure cookie configuration
+"""
+
+import secrets
+import base64
+from functools import wraps
+from flask import g, request, make_response
+
+
+def generate_csp_nonce() -> str:
+    """
+    Generate a cryptographically secure nonce for CSP.
+    
+    Returns:
+        Base64-encoded 16-byte random nonce
+    """
+    return base64.b64encode(secrets.token_bytes(16)).decode('utf-8')
+
+
+def get_csp_nonce() -> str:
+    """
+    Get or create CSP nonce for current request.
+    Stores nonce in Flask's g object for reuse within same request.
+    
+    Returns:
+        CSP nonce string
+    """
+    if not hasattr(g, 'csp_nonce'):
+        g.csp_nonce = generate_csp_nonce()
+    return g.csp_nonce
+
+
+def build_csp_header(config: dict, nonce: str) -> str:
+    """
+    Build Content-Security-Policy header value.
+    
+    Args:
+        config: Security configuration dictionary
+        nonce: CSP nonce for inline scripts
+        
+    Returns:
+        CSP header value string
+    """
+    csp_config = config.get('content_security_policy', {})
+    
+    if not csp_config.get('enabled', True):
+        return ''
+    
+    # Base directives
+    directives = []
+    
+    # default-src
+    default_src = csp_config.get('default_src', ["'self'"])
+    directives.append(f"default-src {' '.join(default_src)}")
+    
+    # script-src - use nonce, no unsafe-inline, no unsafe-eval
+    script_src = csp_config.get('script_src', ["'self'"])
+    script_sources = list(script_src)
+    script_sources.append(f"'nonce-{nonce}'")
+    # Add strict-dynamic for nonce-based scripts to load other scripts
+    if csp_config.get('strict_dynamic', True):
+        script_sources.append("'strict-dynamic'")
+    directives.append(f"script-src {' '.join(script_sources)}")
+    
+    # style-src
+    style_src = csp_config.get('style_src', ["'self'"])
+    style_sources = list(style_src)
+    # Allow nonce for inline styles if needed
+    if csp_config.get('style_nonce', False):
+        style_sources.append(f"'nonce-{nonce}'")
+    directives.append(f"style-src {' '.join(style_sources)}")
+    
+    # img-src
+    img_src = csp_config.get('img_src', ["'self'", "data:", "blob:"])
+    directives.append(f"img-src {' '.join(img_src)}")
+    
+    # font-src
+    font_src = csp_config.get('font_src', ["'self'"])
+    directives.append(f"font-src {' '.join(font_src)}")
+    
+    # connect-src - API and WebSocket connections
+    connect_src = csp_config.get('connect_src', ["'self'"])
+    directives.append(f"connect-src {' '.join(connect_src)}")
+    
+    # media-src
+    media_src = csp_config.get('media_src', ["'self'", "blob:"])
+    directives.append(f"media-src {' '.join(media_src)}")
+    
+    # object-src - disable plugins
+    object_src = csp_config.get('object_src', ["'none'"])
+    directives.append(f"object-src {' '.join(object_src)}")
+    
+    # frame-src
+    frame_src = csp_config.get('frame_src', ["'none'"])
+    directives.append(f"frame-src {' '.join(frame_src)}")
+    
+    # frame-ancestors - clickjacking protection
+    frame_ancestors = csp_config.get('frame_ancestors', ["'none'"])
+    directives.append(f"frame-ancestors {' '.join(frame_ancestors)}")
+    
+    # base-uri
+    base_uri = csp_config.get('base_uri', ["'self'"])
+    directives.append(f"base-uri {' '.join(base_uri)}")
+    
+    # form-action
+    form_action = csp_config.get('form_action', ["'self'"])
+    directives.append(f"form-action {' '.join(form_action)}")
+    
+    # upgrade-insecure-requests
+    if csp_config.get('upgrade_insecure_requests', True):
+        directives.append("upgrade-insecure-requests")
+    
+    # block-all-mixed-content (deprecated but still useful for older browsers)
+    if csp_config.get('block_mixed_content', True):
+        directives.append("block-all-mixed-content")
+    
+    return '; '.join(directives)
+
+
+def build_permissions_policy(config: dict) -> str:
+    """
+    Build Permissions-Policy header value.
+    
+    Args:
+        config: Security configuration dictionary
+        
+    Returns:
+        Permissions-Policy header value string
+    """
+    pp_config = config.get('permissions_policy', {})
+    
+    if not pp_config.get('enabled', True):
+        return ''
+    
+    policies = []
+    
+    # Default restrictive policies
+    default_policies = {
+        'accelerometer': '()',
+        'ambient-light-sensor': '()',
+        'autoplay': '(self)',
+        'battery': '()',
+        'camera': '(self)',  # Allow for QR scanning
+        'display-capture': '()',
+        'document-domain': '()',
+        'encrypted-media': '(self)',
+        'fullscreen': '(self)',
+        'geolocation': '()',
+        'gyroscope': '()',
+        'magnetometer': '()',
+        'microphone': '(self)',  # Allow for voice chat
+        'midi': '()',
+        'payment': '()',
+        'picture-in-picture': '(self)',
+        'publickey-credentials-get': '()',
+        'screen-wake-lock': '()',
+        'sync-xhr': '()',
+        'usb': '()',
+        'xr-spatial-tracking': '()',
+    }
+    
+    # Merge with config overrides
+    final_policies = {**default_policies, **pp_config.get('policies', {})}
+    
+    for feature, value in final_policies.items():
+        policies.append(f"{feature}={value}")
+    
+    return ', '.join(policies)
+
+
+def apply_security_headers(response, config: dict, nonce: str):
+    """
+    Apply security headers to a response.
+    
+    Args:
+        response: Flask response object
+        config: Security configuration dictionary
+        nonce: CSP nonce
+        
+    Returns:
+        Modified response with security headers
+    """
+    security_config = config.get('security', {})
+    
+    # Content-Security-Policy
+    csp = build_csp_header(security_config, nonce)
+    if csp:
+        # Use Content-Security-Policy-Report-Only for testing
+        if security_config.get('csp_report_only', False):
+            response.headers['Content-Security-Policy-Report-Only'] = csp
+        else:
+            response.headers['Content-Security-Policy'] = csp
+    
+    # Strict-Transport-Security (HSTS)
+    hsts_config = security_config.get('hsts', {})
+    if hsts_config.get('enabled', True):
+        max_age = hsts_config.get('max_age', 31536000)  # 1 year default
+        hsts_value = f"max-age={max_age}"
+        if hsts_config.get('include_subdomains', True):
+            hsts_value += "; includeSubDomains"
+        if hsts_config.get('preload', False):
+            hsts_value += "; preload"
+        response.headers['Strict-Transport-Security'] = hsts_value
+    
+    # X-Content-Type-Options
+    if security_config.get('x_content_type_options', True):
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+    
+    # X-Frame-Options (backup for CSP frame-ancestors)
+    x_frame = security_config.get('x_frame_options', 'DENY')
+    if x_frame:
+        response.headers['X-Frame-Options'] = x_frame
+    
+    # X-XSS-Protection (legacy, but still useful)
+    if security_config.get('x_xss_protection', True):
+        response.headers['X-XSS-Protection'] = '1; mode=block'
+    
+    # Referrer-Policy
+    referrer_policy = security_config.get('referrer_policy', 'strict-origin-when-cross-origin')
+    if referrer_policy:
+        response.headers['Referrer-Policy'] = referrer_policy
+    
+    # Permissions-Policy
+    pp = build_permissions_policy(security_config)
+    if pp:
+        response.headers['Permissions-Policy'] = pp
+    
+    # Cross-Origin-Opener-Policy
+    coop = security_config.get('cross_origin_opener_policy', 'same-origin')
+    if coop:
+        response.headers['Cross-Origin-Opener-Policy'] = coop
+    
+    # Cross-Origin-Embedder-Policy
+    coep = security_config.get('cross_origin_embedder_policy', '')
+    if coep:
+        response.headers['Cross-Origin-Embedder-Policy'] = coep
+    
+    # Cross-Origin-Resource-Policy
+    corp = security_config.get('cross_origin_resource_policy', 'same-origin')
+    if corp:
+        response.headers['Cross-Origin-Resource-Policy'] = corp
+    
+    # Cache-Control for sensitive pages
+    if security_config.get('no_cache_sensitive', True):
+        # Don't cache HTML pages by default
+        if 'text/html' in response.content_type:
+            response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, private'
+            response.headers['Pragma'] = 'no-cache'
+            response.headers['Expires'] = '0'
+    
+    return response
+
+
+def create_security_middleware(app, config: dict):
+    """
+    Create and register security middleware for Flask app.
+    
+    Args:
+        app: Flask application
+        config: Security configuration dictionary
+    """
+    @app.after_request
+    def add_security_headers(response):
+        nonce = getattr(g, 'csp_nonce', generate_csp_nonce())
+        return apply_security_headers(response, config, nonce)
+    
+    @app.context_processor
+    def inject_csp_nonce():
+        """Make CSP nonce available in all templates."""
+        return {'csp_nonce': get_csp_nonce()}
+
+
+def get_default_security_config() -> dict:
+    """
+    Get default security configuration.
+    
+    Returns:
+        Default security configuration dictionary
+    """
+    return {
+        'security': {
+            'content_security_policy': {
+                'enabled': True,
+                'default_src': ["'self'"],
+                'script_src': ["'self'", "https://cdn.jsdelivr.net"],
+                'style_src': ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],  # unsafe-inline for inline styles only
+                'font_src': ["'self'", "https://fonts.gstatic.com"],
+                'img_src': ["'self'", "data:", "blob:", "https://api.qrserver.com"],
+                'connect_src': ["'self'", "wss:", "ws:", "https:", "http:"],  # Allow API connections
+                'media_src': ["'self'", "blob:"],
+                'object_src': ["'none'"],
+                'frame_src': ["'none'"],
+                'frame_ancestors': ["'none'"],
+                'base_uri': ["'self'"],
+                'form_action': ["'self'"],
+                'upgrade_insecure_requests': True,
+                'block_mixed_content': True,
+                'strict_dynamic': True,
+                'style_nonce': False,  # Set to True to require nonce for inline styles
+            },
+            'hsts': {
+                'enabled': True,
+                'max_age': 31536000,  # 1 year
+                'include_subdomains': True,
+                'preload': False,  # Set to True after testing, requires HSTS preload submission
+            },
+            'x_content_type_options': True,
+            'x_frame_options': 'DENY',
+            'x_xss_protection': True,
+            'referrer_policy': 'strict-origin-when-cross-origin',
+            'cross_origin_opener_policy': 'same-origin',
+            'cross_origin_embedder_policy': '',  # Can break some features, leave empty by default
+            'cross_origin_resource_policy': 'same-origin',
+            'no_cache_sensitive': True,
+            'csp_report_only': False,  # Set to True to test CSP without blocking
+            'permissions_policy': {
+                'enabled': True,
+                'policies': {},  # Override default policies here
+            },
+        },
+        'cookies': {
+            'secure': True,  # Set dynamically based on HTTPS
+            'httponly': True,
+            'samesite': 'Lax',
+            'session_lifetime': 604800,  # 7 days in seconds
+        },
+    }

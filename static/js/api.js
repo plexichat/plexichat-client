@@ -951,5 +951,32 @@ const PlexiAPI = {
         
         const completeResult = await this.completeUploadSession(session.session_id);
         return { chunked: true, ...completeResult };
+    },
+
+    // SECURITY: Fetch media with Authorization header (not query param)
+    // Returns a blob URL that can be used in img/video/audio src
+    async fetchMediaSecure(url) {
+        const headers = {};
+        if (this.token) {
+            headers['Authorization'] = `Bearer ${this.token}`;
+        }
+        
+        try {
+            const response = await fetch(url, { headers });
+            if (!response.ok) {
+                return { error: { code: response.status, message: 'Failed to fetch media' } };
+            }
+            const blob = await response.blob();
+            return { url: URL.createObjectURL(blob), blob };
+        } catch (error) {
+            return { error: { code: 0, message: error.message } };
+        }
+    },
+
+    // Revoke a blob URL when no longer needed (prevents memory leaks)
+    revokeMediaUrl(blobUrl) {
+        if (blobUrl && blobUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(blobUrl);
+        }
     }
 };

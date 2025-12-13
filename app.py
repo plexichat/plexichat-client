@@ -1,23 +1,33 @@
 """PlexiChat Web Client - Flask Application serving static frontend."""
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
 from functools import wraps
 import config
+from utils.security import get_csp_nonce, create_security_middleware
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 
 # Session configuration for proper cookie handling
-app.config['SESSION_COOKIE_SECURE'] = False  # Set dynamically based on request
-app.config['SESSION_COOKIE_HTTPONLY'] = True
-app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-app.config['PERMANENT_SESSION_LIFETIME'] = 86400 * 7  # 7 days
+cookie_config = getattr(config, 'COOKIE_CONFIG', {})
+app.config['SESSION_COOKIE_SECURE'] = cookie_config.get('secure', True)
+app.config['SESSION_COOKIE_HTTPONLY'] = cookie_config.get('httponly', True)
+app.config['SESSION_COOKIE_SAMESITE'] = cookie_config.get('samesite', 'Lax')
+app.config['PERMANENT_SESSION_LIFETIME'] = cookie_config.get('session_lifetime', 604800)
+
+# Security configuration
+security_config = {'security': getattr(config, 'SECURITY_CONFIG', {})}
+
+# Register security middleware (CSP, HSTS, etc.)
+create_security_middleware(app, security_config)
 
 
 @app.before_request
 def before_request():
-    """Set secure cookie flag based on request scheme."""
+    """Set secure cookie flag based on request scheme and generate CSP nonce."""
     is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
     app.config['SESSION_COOKIE_SECURE'] = is_secure
+    # Generate CSP nonce for this request
+    g.csp_nonce = get_csp_nonce()
 
 
 def login_required(f):

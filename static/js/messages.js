@@ -483,16 +483,8 @@ function renderMessageContent(content) {
           : "";
         resolvedUrl = apiBase + url;
       }
-      // Add auth token for media endpoints (check both /media/ and /api/v1/media/)
-      if (
-        PlexiAPI.token &&
-        (url.includes("/media/") || resolvedUrl.includes("/media/"))
-      ) {
-        resolvedUrl +=
-          (resolvedUrl.includes("?") ? "&" : "?") +
-          "token=" +
-          encodeURIComponent(PlexiAPI.token);
-      }
+      // SECURITY: Token is NOT added to URL - use fetch with Authorization header instead
+      // Query param tokens are logged in server logs, browser history, and referrer headers
 
       const ext = filename.split(".").pop().toLowerCase();
       const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
