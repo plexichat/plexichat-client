@@ -357,6 +357,100 @@ function renderEmoji(emojiStr) {
   return emojiStr;
 }
 
+/**
+ * Render message embeds (rich content like server invites)
+ */
+function renderEmbeds(embeds) {
+  if (!embeds || !Array.isArray(embeds) || embeds.length === 0) return '';
+  
+  return embeds.map(embed => {
+    // Handle server invite embeds specially
+    if (embed.type === 'server_invite' && embed.invite_code) {
+      return renderServerInviteEmbed(embed);
+    }
+    
+    // Generic embed rendering
+    return renderGenericEmbed(embed);
+  }).join('');
+}
+
+/**
+ * Render a server invite embed with join button
+ */
+function renderServerInviteEmbed(embed) {
+  const serverName = escapeHtml(embed.server_name || embed.title || 'Server');
+  const description = escapeHtml(embed.description || '');
+  const inviteCode = escapeHtml(embed.invite_code);
+  const memberCount = embed.fields?.find(f => f.name === 'Members')?.value || '?';
+  const thumbnailUrl = embed.thumbnail?.url || '';
+  const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
+  
+  return `
+    <div class="message-embed server-invite-embed" style="border-left-color: ${color}">
+      <div class="embed-content">
+        ${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="Server icon" onerror="this.style.display='none'"></div>` : ''}
+        <div class="embed-body">
+          <div class="embed-header">
+            <span class="embed-title">${serverName}</span>
+          </div>
+          ${description ? `<div class="embed-description">${description}</div>` : ''}
+          <div class="embed-fields">
+            <div class="embed-field inline">
+              <span class="field-name">👥 Members</span>
+              <span class="field-value">${memberCount}</span>
+            </div>
+          </div>
+          <div class="embed-actions">
+            <button class="btn btn-primary btn-sm join-server-btn" data-invite-code="${inviteCode}" title="Join this server">
+              Join Server
+            </button>
+            <button class="btn btn-secondary btn-sm copy-invite-btn" data-invite-code="${inviteCode}" title="Copy invite code">
+              Copy Code
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Render a generic embed
+ */
+function renderGenericEmbed(embed) {
+  const title = embed.title ? escapeHtml(embed.title) : '';
+  const description = embed.description ? escapeHtml(embed.description) : '';
+  const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
+  const thumbnailUrl = embed.thumbnail?.url || '';
+  const imageUrl = embed.image?.url || '';
+  const footerText = embed.footer?.text ? escapeHtml(embed.footer.text) : '';
+  
+  let fieldsHtml = '';
+  if (embed.fields && Array.isArray(embed.fields)) {
+    fieldsHtml = `<div class="embed-fields">${embed.fields.map(field => `
+      <div class="embed-field ${field.inline ? 'inline' : ''}">
+        <span class="field-name">${escapeHtml(field.name || '')}</span>
+        <span class="field-value">${escapeHtml(field.value || '')}</span>
+      </div>
+    `).join('')}</div>`;
+  }
+  
+  return `
+    <div class="message-embed" style="border-left-color: ${color}">
+      <div class="embed-content">
+        ${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="" onerror="this.style.display='none'"></div>` : ''}
+        <div class="embed-body">
+          ${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}
+          ${description ? `<div class="embed-description">${description}</div>` : ''}
+          ${fieldsHtml}
+          ${imageUrl ? `<div class="embed-image"><img src="${imageUrl}" alt="" loading="lazy"></div>` : ''}
+          ${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 function renderMessageContent(content) {
   if (!content) return "";
 
@@ -656,6 +750,7 @@ function createMessageHTML(message) {
                 <div class="message-text">${renderMessageContent(
                   message.content
                 )}${edited}</div>
+                ${renderEmbeds(message.embeds)}
                 ${reactions}
             </div>
             <div class="message-actions">
@@ -701,6 +796,37 @@ function setupMessageEventHandlers(element, message) {
     el.addEventListener("click", () =>
       toggleReaction(message.id, el.dataset.emoji)
     );
+  });
+
+  // Handle server invite embed buttons
+  element.querySelectorAll(".join-server-btn").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const inviteCode = btn.dataset.inviteCode;
+      if (inviteCode && typeof joinServer === 'function') {
+        btn.disabled = true;
+        btn.textContent = 'Joining...';
+        const result = await joinServer(inviteCode);
+        if (result) {
+          btn.textContent = 'Joined!';
+          btn.classList.add('success');
+        } else {
+          btn.textContent = 'Join Server';
+          btn.disabled = false;
+        }
+      }
+    });
+  });
+  
+  element.querySelectorAll(".copy-invite-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const inviteCode = btn.dataset.inviteCode;
+      if (inviteCode) {
+        navigator.clipboard.writeText(inviteCode);
+        showToast('Invite code copied!', 'success');
+      }
+    });
   });
 
   const replyRef = element.querySelector(".message-reply-ref");

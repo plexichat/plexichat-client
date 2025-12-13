@@ -290,6 +290,17 @@ function getAvatarUrl(userId) {
 }
 
 /**
+ * Get server icon URL by server ID
+ * Server icons are stored in DB and served at /api/v1/avatars/servers/{server_id}
+ */
+function getServerIconUrl(serverId) {
+    if (!serverId) return null;
+    const cacheBust = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
+    const baseUrl = PlexiAPI?.baseUrl || '';
+    return `${baseUrl}/avatars/servers/${serverId}?v=${cacheBust}`;
+}
+
+/**
  * Force refresh all avatar URLs by updating the cache bust value
  * Call this after uploading a new avatar
  */

@@ -457,11 +457,12 @@ const PlexiAPI = {
         return this.request('GET', url);
     },
 
-    async sendMessage(channelId, content, replyToId = null, attachments = null) {
+    async sendMessage(channelId, content, replyToId = null, attachments = null, embeds = null) {
         const data = {};
         if (content) data.content = content;
         if (replyToId) data.reply_to_id = replyToId;
         if (attachments) data.attachments = attachments;
+        if (embeds) data.embeds = embeds;
         return this.request('POST', `/channels/${channelId}/messages`, data);
     },
 

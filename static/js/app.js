@@ -709,6 +709,13 @@ function setupEventListeners() {
         if (typeof showPinnedMessages === 'function') showPinnedMessages();
     });
     
+    // Server settings button in header
+    document.getElementById('server-settings-btn')?.addEventListener('click', () => {
+        if (AppState.currentServer && typeof openServerSettings === 'function') {
+            openServerSettings(AppState.currentServer);
+        }
+    });
+    
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
         // Ctrl/Cmd + K for search

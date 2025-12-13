@@ -273,10 +273,23 @@ function renderServerList() {
         item.dataset.serverId = server.id;
         item.title = server.name;
         
-        if (server.icon_url) {
-            item.style.backgroundImage = `url(${getAuthenticatedMediaUrl(server.icon_url)})`;
-            item.style.backgroundSize = 'cover';
-            item.style.backgroundPosition = 'center';
+        // Use getServerIconUrl to construct proper URL from server ID
+        const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
+        if (serverIconUrl) {
+            // Try to load the icon, fall back to initial on error
+            const img = new Image();
+            img.onload = () => {
+                item.style.backgroundImage = `url(${serverIconUrl})`;
+                item.style.backgroundSize = 'cover';
+                item.style.backgroundPosition = 'center';
+                item.textContent = '';
+            };
+            img.onerror = () => {
+                item.textContent = server.name.charAt(0).toUpperCase();
+            };
+            img.src = serverIconUrl;
+            // Show initial while loading
+            item.textContent = server.name.charAt(0).toUpperCase();
         } else {
             item.textContent = server.name.charAt(0).toUpperCase();
         }
@@ -301,12 +314,17 @@ function renderServerList() {
 async function selectServer(serverId) {
     document.querySelectorAll('.server-item').forEach(el => el.classList.remove('active'));
     
+    // Hide server settings button by default
+    const serverSettingsBtn = document.getElementById('server-settings-btn');
+    
     if (serverId === 'home') {
         AppState.currentServer = null;
         AppState.currentChannel = null;
         document.querySelector('.server-item.home')?.classList.add('active');
         document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
         document.getElementById('members-sidebar')?.classList.add('hidden');
+        // Hide server settings button when at home
+        serverSettingsBtn?.classList.add('hidden');
         // Clear the chat area when going home
         document.getElementById('content-title').textContent = 'Welcome';
         document.getElementById('welcome-screen')?.classList.remove('hidden');
@@ -330,6 +348,9 @@ async function selectServer(serverId) {
     header.querySelector('h2').textContent = server.name;
     
     document.getElementById('members-sidebar')?.classList.remove('hidden');
+    
+    // Show server settings button when viewing a server
+    serverSettingsBtn?.classList.remove('hidden');
     
     // Update URL
     history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
@@ -772,7 +793,7 @@ async function loadFriendsForInvite(serverId) {
 }
 
 async function sendInviteToFriend(userId, username, serverId) {
-    // Send a DM with the invite code
+    // Send a DM with the invite code as an embed
     const inviteCode = AppState.currentInviteCode;
     if (!inviteCode) {
         showToast('No invite code available', 'error');
@@ -792,17 +813,40 @@ async function sendInviteToFriend(userId, username, serverId) {
     const memberCount = server?.member_count || 0;
     const description = server?.description || '';
     
-    // Build a rich invite message with server preview info
-    let message = `🎉 **Server Invite**\n\n`;
-    message += `**${serverName}**\n`;
-    if (description) {
-        message += `${description.substring(0, 100)}${description.length > 100 ? '...' : ''}\n`;
-    }
-    message += `👥 ${memberCount} member${memberCount !== 1 ? 's' : ''}\n\n`;
-    message += `📨 Join with code: \`${inviteCode}\`\n`;
-    message += `_Click the code to copy, then use "Join Server" in the server list._`;
+    // Build server icon URL for embed thumbnail
+    const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(serverId) : null;
     
-    const msgResult = await PlexiAPI.sendMessage(dmResult.id, message);
+    // Create a rich embed for the invite
+    const inviteEmbed = {
+        type: 'server_invite',
+        title: `You've been invited to join ${serverName}`,
+        description: description ? description.substring(0, 200) : 'Click the button below to join this server!',
+        color: 0x5865f2, // Discord-like blurple
+        fields: [
+            { name: 'Members', value: `${memberCount}`, inline: true },
+            { name: 'Invite Code', value: inviteCode, inline: true }
+        ],
+        footer: { text: 'Server Invite' },
+        timestamp: new Date().toISOString(),
+        // Custom fields for invite handling
+        invite_code: inviteCode,
+        server_id: serverId,
+        server_name: serverName
+    };
+    
+    // Add thumbnail if server has an icon
+    if (serverIconUrl) {
+        inviteEmbed.thumbnail = { url: serverIconUrl };
+    }
+    
+    // Send message with embed (minimal text content for fallback)
+    const msgResult = await PlexiAPI.sendMessage(
+        dmResult.id, 
+        `📨 Server invite to **${serverName}** - Code: \`${inviteCode}\``,
+        null, // no reply
+        null, // no attachments
+        [inviteEmbed]
+    );
     
     if (msgResult.error) {
         showToast('Failed to send invite message: ' + msgResult.error.message, 'error');

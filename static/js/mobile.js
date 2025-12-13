@@ -493,20 +493,37 @@ const MobileManager = {
         }
         
         grid.innerHTML = AppState.servers.map(server => {
-            const iconStyle = server.icon_url 
-                ? `background-image: url(${typeof getAuthenticatedMediaUrl === 'function' ? getAuthenticatedMediaUrl(server.icon_url) : server.icon_url}); background-size: cover;`
-                : `background: ${typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : '#5865f2'};`;
+            // Use getServerIconUrl to construct proper URL from server ID
+            const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
             const initial = server.name ? server.name.charAt(0).toUpperCase() : '?';
+            const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : '#5865f2';
             
             return `
                 <button class="mobile-server-item" data-server-id="${server.id}" title="${server.name}">
-                    <div class="mobile-server-icon" style="${iconStyle}">
-                        ${server.icon_url ? '' : initial}
+                    <div class="mobile-server-icon" data-server-id="${server.id}" style="background: ${bgColor};">
+                        <span class="server-initial">${initial}</span>
                     </div>
                     <span class="mobile-server-name">${server.name}</span>
                 </button>
             `;
         }).join('');
+        
+        // Load server icons asynchronously
+        grid.querySelectorAll('.mobile-server-icon[data-server-id]').forEach(iconEl => {
+            const serverId = iconEl.dataset.serverId;
+            const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(serverId) : null;
+            if (serverIconUrl) {
+                const img = new Image();
+                img.onload = () => {
+                    iconEl.style.backgroundImage = `url(${serverIconUrl})`;
+                    iconEl.style.backgroundSize = 'cover';
+                    iconEl.style.backgroundPosition = 'center';
+                    const initialEl = iconEl.querySelector('.server-initial');
+                    if (initialEl) initialEl.style.display = 'none';
+                };
+                img.src = serverIconUrl;
+            }
+        });
         
         // Add click handlers
         grid.querySelectorAll('.mobile-server-item').forEach(item => {
