@@ -33,7 +33,7 @@ try:
         config_path = str(config_paths[0])
     
     # Version defined once - single source of truth
-    _VERSION = "a.1.0-26"
+    _VERSION = "a.1.0-27"
     
     # Default configuration
     default_config = {

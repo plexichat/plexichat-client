@@ -65,20 +65,52 @@ async function cacheMessages(channelId, messages) {
     if (!AppState.db) return;
     const tx = AppState.db.transaction('messages', 'readwrite');
     const store = tx.objectStore('messages');
+    
     for (const msg of messages) {
-        store.put({ ...msg, channel_id: channelId });
+        // Encrypt message content before storing
+        let encryptedMsg = { ...msg, channel_id: channelId };
+        if (window.PlexiCrypto && PlexiCrypto.isReady()) {
+            try {
+                // Encrypt sensitive fields
+                encryptedMsg._encrypted_content = await PlexiCrypto.encrypt(msg.content);
+                encryptedMsg.content = '[encrypted]';
+            } catch (e) {
+                console.warn('Failed to encrypt message for cache:', e);
+            }
+        }
+        store.put(encryptedMsg);
     }
 }
 
 async function getCachedMessages(channelId, limit = 50) {
     if (!AppState.db) return [];
-    return new Promise((resolve) => {
+    return new Promise(async (resolve) => {
         const tx = AppState.db.transaction('messages', 'readonly');
         const store = tx.objectStore('messages');
         const index = store.index('channel_id');
         const request = index.getAll(channelId);
-        request.onsuccess = () => {
-            const messages = request.result || [];
+        request.onsuccess = async () => {
+            let messages = request.result || [];
+            
+            // Decrypt messages if encrypted
+            if (window.PlexiCrypto && PlexiCrypto.isReady()) {
+                const decrypted = [];
+                for (const msg of messages) {
+                    if (msg._encrypted_content) {
+                        try {
+                            const content = await PlexiCrypto.decrypt(msg._encrypted_content);
+                            decrypted.push({ ...msg, content: content || msg.content });
+                        } catch (e) {
+                            // Keep encrypted placeholder if decryption fails
+                            decrypted.push(msg);
+                        }
+                    } else {
+                        decrypted.push(msg);
+                    }
+                }
+                messages = decrypted;
+            }
+            
             messages.sort((a, b) => a.created_at - b.created_at);
             // Return more messages for search, but limit for display
             resolve(messages.slice(-limit));
