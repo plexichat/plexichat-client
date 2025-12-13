@@ -204,5 +204,11 @@ def session_get_server():
     })
 
 
+@app.route("/favicon.ico")
+def favicon():
+    """Serve favicon from static folder."""
+    return redirect(url_for("static", filename="favicon.svg"))
+
+
 if __name__ == "__main__":
     app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)

@@ -518,39 +518,55 @@ const VoiceManager = {
 
     /**
      * Setup speaking detection using audio analysis
+     * AudioContext is created here after user gesture (joining voice channel)
+     * to avoid autoplay policy violations
      */
     _setupSpeakingDetection() {
         if (!this.localStream) return;
 
-        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        this.analyser = this.audioContext.createAnalyser();
-        this.analyser.fftSize = 256;
+        try {
+            // Create AudioContext only after user interaction (joining voice)
+            // This avoids "AudioContext was prevented from starting automatically" warning
+            this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            
+            // Resume AudioContext if it's in suspended state (required by some browsers)
+            if (this.audioContext.state === 'suspended') {
+                this.audioContext.resume().catch(err => {
+                    console.warn('Failed to resume AudioContext:', err);
+                });
+            }
+            
+            this.analyser = this.audioContext.createAnalyser();
+            this.analyser.fftSize = 256;
 
-        const source = this.audioContext.createMediaStreamSource(this.localStream);
-        source.connect(this.analyser);
+            const source = this.audioContext.createMediaStreamSource(this.localStream);
+            source.connect(this.analyser);
 
-        const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+            const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
 
-        this.speakingCheckInterval = setInterval(() => {
-            if (this.isMuted) {
-                if (this.isSpeaking) {
-                    this.isSpeaking = false;
-                    this._sendSpeakingState(false);
+            this.speakingCheckInterval = setInterval(() => {
+                if (this.isMuted) {
+                    if (this.isSpeaking) {
+                        this.isSpeaking = false;
+                        this._sendSpeakingState(false);
+                    }
+                    return;
                 }
-                return;
-            }
 
-            this.analyser.getByteFrequencyData(dataArray);
-            const average = dataArray.reduce((a, b) => a + b) / dataArray.length / 255;
+                this.analyser.getByteFrequencyData(dataArray);
+                const average = dataArray.reduce((a, b) => a + b) / dataArray.length / 255;
 
-            const wasSpeaking = this.isSpeaking;
-            this.isSpeaking = average > this.speakingThreshold;
+                const wasSpeaking = this.isSpeaking;
+                this.isSpeaking = average > this.speakingThreshold;
 
-            if (wasSpeaking !== this.isSpeaking) {
-                this._sendSpeakingState(this.isSpeaking);
-                this._updateLocalSpeakingUI();
-            }
-        }, 100);
+                if (wasSpeaking !== this.isSpeaking) {
+                    this._sendSpeakingState(this.isSpeaking);
+                    this._updateLocalSpeakingUI();
+                }
+            }, 100);
+        } catch (err) {
+            console.warn('Failed to setup speaking detection:', err);
+        }
     },
 
     /**
