@@ -278,6 +278,8 @@ function renderServerList() {
         if (serverIconUrl) {
             // Try to load the icon, fall back to initial on error
             const img = new Image();
+            // Enable CORS to prevent OpaqueResponseBlocking
+            img.crossOrigin = 'anonymous';
             img.onload = () => {
                 item.style.backgroundImage = `url(${serverIconUrl})`;
                 item.style.backgroundSize = 'cover';

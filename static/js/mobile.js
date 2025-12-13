@@ -514,6 +514,8 @@ const MobileManager = {
             const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(serverId) : null;
             if (serverIconUrl) {
                 const img = new Image();
+                // Enable CORS to prevent OpaqueResponseBlocking
+                img.crossOrigin = 'anonymous';
                 img.onload = () => {
                     iconEl.style.backgroundImage = `url(${serverIconUrl})`;
                     iconEl.style.backgroundSize = 'cover';
