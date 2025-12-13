@@ -7,10 +7,10 @@ import sys
 client_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, client_dir)
 
-# Add common-utils to path
+# Add common-utils to path (append, not insert, to avoid shadowing local utils)
 common_utils_path = os.path.join(client_dir, "utils", "common-utils")
 if os.path.exists(common_utils_path) and common_utils_path not in sys.path:
-    sys.path.insert(0, common_utils_path)
+    sys.path.append(common_utils_path)
 
 # Check for required dependencies before importing
 def check_dependencies():

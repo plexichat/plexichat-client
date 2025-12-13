@@ -2,9 +2,11 @@
 import sys
 import os
 
-_common_utils_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "common-utils")
-if _common_utils_path not in sys.path:
-    sys.path.insert(0, _common_utils_path)
+# Add common-utils/utils to path so we can import from there
+_common_utils_utils_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "common-utils", "utils")
+if _common_utils_utils_path not in sys.path:
+    sys.path.insert(0, _common_utils_utils_path)
 
-from utils.validator import *
-from utils.validator import setup, validate
+# Now import from the validator package in common-utils/utils/validator
+from validator import setup, validate
+from validator import *
