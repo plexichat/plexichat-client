@@ -1240,17 +1240,24 @@ function handlePresenceUpdate(data) {
                 const oldStatus = member.presence?.status;
                 member.presence = presenceData;
                 
-                // Only re-render if status changed between online/offline categories
-                // to avoid unnecessary DOM updates
+                // Check if status category changed
                 const wasOnline = oldStatus === 'online' || oldStatus === 'idle' || oldStatus === 'dnd';
                 const isOnline = data.status === 'online' || data.status === 'idle' || data.status === 'dnd';
                 
-                if (AppState.currentServer?.id === serverId && wasOnline !== isOnline) {
-                    // Status category changed, need to re-render to move between sections
-                    renderMembersList(serverId);
-                } else if (AppState.currentServer?.id === serverId) {
-                    // Just update the presence dot in place
-                    updateMemberPresenceInPlace(userId, data.status);
+                if (AppState.currentServer?.id === serverId) {
+                    if (wasOnline !== isOnline) {
+                        // Status category changed, need to re-render to move between sections
+                        renderMembersList(serverId);
+                    } else {
+                        // Just update the presence dot in place
+                        updateMemberPresenceInPlace(userId, data.status);
+                    }
+                }
+            } else if (String(serverId) === String(AppState.currentServer?.id)) {
+                // Member not in cache but we're viewing this server - reload members
+                // This can happen if presence update arrives before members are loaded
+                if (typeof loadMembers === 'function') {
+                    loadMembers(serverId);
                 }
             }
         }

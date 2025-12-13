@@ -35,7 +35,14 @@
     height: 10px;
     border-radius: 50%;
     border: 2px solid var(--bg-secondary);
+    background: var(--text-muted);
 }
+
+.member-avatar .presence-dot.online { background: var(--success); }
+.member-avatar .presence-dot.idle { background: var(--warning); }
+.member-avatar .presence-dot.dnd { background: var(--error); }
+.member-avatar .presence-dot.offline { background: var(--text-muted); }
+.member-avatar .presence-dot.invisible { background: var(--text-muted); }
 
 /* ==================== Member Status Indicator ==================== */
 .member-status {

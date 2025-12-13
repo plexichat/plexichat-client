@@ -175,10 +175,13 @@ const WebSocketManager = {
                 
                 // Refresh members list to get updated presence data
                 // This ensures presence dots are accurate after WebSocket connects
+                // Small delay to ensure presence update has propagated
                 if (AppState.currentServer?.id && typeof loadMembers === 'function') {
-                    loadMembers(AppState.currentServer.id).catch((err) => {
-                        console.warn('Failed to refresh members on connect:', err);
-                    });
+                    setTimeout(() => {
+                        loadMembers(AppState.currentServer.id).catch((err) => {
+                            console.warn('Failed to refresh members on connect:', err);
+                        });
+                    }, 500);
                 }
                 break;
                 
