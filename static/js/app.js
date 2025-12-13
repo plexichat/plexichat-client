@@ -355,6 +355,15 @@ async function loadCurrentUser() {
     AppState.currentUser = result;
     updateUserPanel();
 
+    // Initialize client-side encryption with user ID (not token)
+    if (window.PlexiCrypto && result.id) {
+        PlexiCrypto.init(result.id).then(ready => {
+            if (ready) {
+                console.log('Client-side cache encryption enabled');
+            }
+        });
+    }
+
     // Update cache
     try {
         await cacheUser({ ...result, id: 'current' });

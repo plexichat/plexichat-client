@@ -719,6 +719,24 @@ function setupLogout() {
         if (!confirm('Are you sure you want to log out?')) return;
 
         try {
+            // Clear client-side encryption keys
+            if (window.PlexiCrypto) {
+                try {
+                    await PlexiCrypto.clear();
+                } catch (err) {
+                    console.warn('Crypto clear failed:', err);
+                }
+            }
+            
+            // Clear IndexedDB cache
+            if (typeof clearCache === 'function') {
+                try {
+                    await clearCache();
+                } catch (err) {
+                    console.warn('Cache clear failed:', err);
+                }
+            }
+            
             // Attempt to logout from API server
             try {
                 await PlexiAPI.logout();

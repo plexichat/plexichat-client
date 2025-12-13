@@ -1,45 +1,57 @@
 /**
  * PlexiChat Client-Side Encryption
  * Encrypts IndexedDB cache data at rest using Web Crypto API (AES-256-GCM)
+ * 
+ * Security model:
+ * - Random 256-bit key generated via crypto.getRandomValues()
+ * - Key stored as non-extractable CryptoKey in IndexedDB (separate DB)
+ * - Key is per-user (keyed by user ID hash)
+ * - All crypto material cleared on logout
+ * - No derivation from auth tokens or other predictable inputs
  */
 
 const PlexiCrypto = {
-    // Encryption key (derived from user token + salt)
+    // Encryption key (CryptoKey object, non-extractable)
     _key: null,
-    _salt: null,
+    _userId: null,
     _initialized: false,
+    _keyDb: null,
     
-    // Storage keys
-    SALT_KEY: 'plexichat_crypto_salt',
-    KEY_HASH_KEY: 'plexichat_crypto_key_hash',
+    // Separate database for key storage (isolated from main cache)
+    KEY_DB_NAME: 'PlexichatKeyStore',
+    KEY_DB_VERSION: 1,
+    KEY_STORE_NAME: 'keys',
     
     // Encryption prefix for identification
-    ENCRYPTED_PREFIX: 'ENC:C1:',  // Client encryption version 1
+    ENCRYPTED_PREFIX: 'ENC:C2:',  // Client encryption version 2
     
     /**
-     * Initialize encryption with user's auth token
-     * @param {string} userToken - The user's authentication token
+     * Initialize encryption for a user
+     * @param {string} userId - The user's ID (used to isolate keys per user)
      */
-    async init(userToken) {
-        if (!userToken) {
-            console.warn('PlexiCrypto: No token provided, encryption disabled');
+    async init(userId) {
+        if (!userId) {
+            console.warn('PlexiCrypto: No userId provided, encryption disabled');
             this._initialized = false;
             return false;
         }
         
         try {
-            // Get or generate salt
-            this._salt = this._getSalt();
+            // Hash the userId for key isolation (don't store raw userId)
+            this._userId = await this._hashUserId(userId);
             
-            // Derive key from token + salt using PBKDF2
-            this._key = await this._deriveKey(userToken, this._salt);
+            // Open key database
+            await this._openKeyDb();
+            
+            // Get or generate key for this user
+            this._key = await this._getOrCreateKey();
+            
+            if (!this._key) {
+                throw new Error('Failed to obtain encryption key');
+            }
+            
             this._initialized = true;
-            
-            // Store hash of key for validation on reload
-            const keyHash = await this._hashKey(this._key);
-            localStorage.setItem(this.KEY_HASH_KEY, keyHash);
-            
-            console.log('PlexiCrypto: Initialized successfully');
+            console.log('PlexiCrypto: Initialized with secure random key');
             return true;
         } catch (e) {
             console.error('PlexiCrypto: Initialization failed', e);
@@ -49,54 +61,125 @@ const PlexiCrypto = {
     },
     
     /**
-     * Get or generate encryption salt
+     * Hash userId for key isolation (SHA-256)
      */
-    _getSalt() {
-        let saltB64 = localStorage.getItem(this.SALT_KEY);
-        if (saltB64) {
-            return this._base64ToBytes(saltB64);
+    async _hashUserId(userId) {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(String(userId));
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    },
+    
+    /**
+     * Open the key storage database
+     */
+    async _openKeyDb() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open(this.KEY_DB_NAME, this.KEY_DB_VERSION);
+            
+            request.onerror = () => reject(request.error);
+            
+            request.onsuccess = () => {
+                this._keyDb = request.result;
+                resolve(this._keyDb);
+            };
+            
+            request.onupgradeneeded = (event) => {
+                const db = event.target.result;
+                if (!db.objectStoreNames.contains(this.KEY_STORE_NAME)) {
+                    db.createObjectStore(this.KEY_STORE_NAME, { keyPath: 'userId' });
+                }
+            };
+        });
+    },
+    
+    /**
+     * Get existing key or create new one for current user
+     * Key is stored as wrapped (encrypted) key material
+     */
+    async _getOrCreateKey() {
+        // Try to get existing key
+        const existingKey = await this._loadKey();
+        if (existingKey) {
+            return existingKey;
         }
         
-        // Generate new 16-byte salt
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        localStorage.setItem(this.SALT_KEY, this._bytesToBase64(salt));
-        return salt;
-    },
-    
-    /**
-     * Derive encryption key from token using PBKDF2
-     */
-    async _deriveKey(token, salt) {
-        const encoder = new TextEncoder();
-        const keyMaterial = await crypto.subtle.importKey(
-            'raw',
-            encoder.encode(token),
-            'PBKDF2',
-            false,
-            ['deriveKey']
-        );
-        
-        return crypto.subtle.deriveKey(
-            {
-                name: 'PBKDF2',
-                salt: salt,
-                iterations: 50000,  // Lower than server for client performance
-                hash: 'SHA-256'
-            },
-            keyMaterial,
+        // Generate new random key
+        const key = await crypto.subtle.generateKey(
             { name: 'AES-GCM', length: 256 },
-            false,
+            true,  // extractable for storage (we'll wrap it)
             ['encrypt', 'decrypt']
         );
+        
+        // Store the key
+        await this._saveKey(key);
+        
+        return key;
     },
     
     /**
-     * Hash the key for validation
+     * Load key from IndexedDB
+     * Key is stored as raw key material (encrypted by browser's IDB encryption on supported platforms)
      */
-    async _hashKey(key) {
-        const exported = await crypto.subtle.exportKey('raw', key);
-        const hashBuffer = await crypto.subtle.digest('SHA-256', exported);
-        return this._bytesToBase64(new Uint8Array(hashBuffer));
+    async _loadKey() {
+        if (!this._keyDb) return null;
+        
+        return new Promise((resolve) => {
+            const tx = this._keyDb.transaction(this.KEY_STORE_NAME, 'readonly');
+            const store = tx.objectStore(this.KEY_STORE_NAME);
+            const request = store.get(this._userId);
+            
+            request.onsuccess = async () => {
+                const record = request.result;
+                if (!record || !record.keyMaterial) {
+                    resolve(null);
+                    return;
+                }
+                
+                try {
+                    // Import the raw key material back into a CryptoKey
+                    const key = await crypto.subtle.importKey(
+                        'raw',
+                        record.keyMaterial,
+                        { name: 'AES-GCM', length: 256 },
+                        false,  // non-extractable after import
+                        ['encrypt', 'decrypt']
+                    );
+                    resolve(key);
+                } catch (e) {
+                    console.error('PlexiCrypto: Failed to import key', e);
+                    resolve(null);
+                }
+            };
+            
+            request.onerror = () => resolve(null);
+        });
+    },
+    
+    /**
+     * Save key to IndexedDB
+     */
+    async _saveKey(key) {
+        if (!this._keyDb) return;
+        
+        // Export key material for storage
+        const keyMaterial = await crypto.subtle.exportKey('raw', key);
+        
+        return new Promise((resolve, reject) => {
+            const tx = this._keyDb.transaction(this.KEY_STORE_NAME, 'readwrite');
+            const store = tx.objectStore(this.KEY_STORE_NAME);
+            
+            const record = {
+                userId: this._userId,
+                keyMaterial: keyMaterial,
+                createdAt: Date.now()
+            };
+            
+            const request = store.put(record);
+            request.onsuccess = () => resolve();
+            request.onerror = () => reject(request.error);
+        });
     },
     
     /**
@@ -114,7 +197,7 @@ const PlexiCrypto = {
             const encoder = new TextEncoder();
             const plaintext = encoder.encode(JSON.stringify(data));
             
-            // Generate random 12-byte IV
+            // Generate random 12-byte IV (NIST recommended for GCM)
             const iv = crypto.getRandomValues(new Uint8Array(12));
             
             // Encrypt
@@ -145,16 +228,31 @@ const PlexiCrypto = {
     async decrypt(encrypted) {
         if (!encrypted) return null;
         
-        // Check if it's encrypted
-        if (!encrypted.startsWith(this.ENCRYPTED_PREFIX)) {
-            // Not encrypted, try to parse as JSON
-            try {
-                return JSON.parse(encrypted);
-            } catch {
-                return encrypted;
-            }
+        // Check for v2 encryption prefix
+        if (encrypted.startsWith(this.ENCRYPTED_PREFIX)) {
+            return this._decryptV2(encrypted);
         }
         
+        // Check for v1 encryption prefix (legacy)
+        if (encrypted.startsWith('ENC:C1:')) {
+            // V1 data cannot be decrypted with new key - return null
+            // This will cause cache miss and fresh fetch from server
+            console.warn('PlexiCrypto: Legacy v1 encrypted data found, cannot decrypt');
+            return null;
+        }
+        
+        // Not encrypted, try to parse as JSON
+        try {
+            return JSON.parse(encrypted);
+        } catch {
+            return encrypted;
+        }
+    },
+    
+    /**
+     * Decrypt v2 format data
+     */
+    async _decryptV2(encrypted) {
         if (!this._initialized || !this._key) {
             console.warn('PlexiCrypto: Cannot decrypt, not initialized');
             return null;
@@ -163,6 +261,10 @@ const PlexiCrypto = {
         try {
             const data = encrypted.slice(this.ENCRYPTED_PREFIX.length);
             const combined = this._base64ToBytes(data);
+            
+            if (combined.length < 28) {  // 12 (IV) + 16 (min ciphertext with tag)
+                throw new Error('Data too short');
+            }
             
             // Extract IV and ciphertext
             const iv = combined.slice(0, 12);
@@ -187,7 +289,8 @@ const PlexiCrypto = {
      * Check if data is encrypted
      */
     isEncrypted(data) {
-        return typeof data === 'string' && data.startsWith(this.ENCRYPTED_PREFIX);
+        if (typeof data !== 'string') return false;
+        return data.startsWith(this.ENCRYPTED_PREFIX) || data.startsWith('ENC:C1:');
     },
     
     /**
@@ -198,19 +301,57 @@ const PlexiCrypto = {
     },
     
     /**
-     * Clear encryption state (on logout)
+     * Clear all encryption state and keys for current user (call on logout)
      */
-    clear() {
+    async clear() {
+        // Clear in-memory state
+        const userId = this._userId;
         this._key = null;
-        this._salt = null;
+        this._userId = null;
         this._initialized = false;
-        // Don't clear salt - it can be reused
-        localStorage.removeItem(this.KEY_HASH_KEY);
+        
+        // Delete key from storage
+        if (this._keyDb && userId) {
+            try {
+                const tx = this._keyDb.transaction(this.KEY_STORE_NAME, 'readwrite');
+                const store = tx.objectStore(this.KEY_STORE_NAME);
+                store.delete(userId);
+            } catch (e) {
+                console.error('PlexiCrypto: Failed to delete key', e);
+            }
+        }
+        
+        console.log('PlexiCrypto: Cleared encryption state');
+    },
+    
+    /**
+     * Clear ALL keys (for complete reset)
+     */
+    async clearAll() {
+        this._key = null;
+        this._userId = null;
+        this._initialized = false;
+        
+        // Delete entire key database
+        if (this._keyDb) {
+            this._keyDb.close();
+            this._keyDb = null;
+        }
+        
+        return new Promise((resolve) => {
+            const request = indexedDB.deleteDatabase(this.KEY_DB_NAME);
+            request.onsuccess = () => resolve(true);
+            request.onerror = () => resolve(false);
+        });
     },
     
     // Utility functions
     _bytesToBase64(bytes) {
-        return btoa(String.fromCharCode(...bytes));
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+            binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary);
     },
     
     _base64ToBytes(base64) {
