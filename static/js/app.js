@@ -328,8 +328,9 @@ async function loadCurrentUser() {
     let cachedUser = null;
     try {
         cachedUser = await getCachedUser('current');
-        if (cachedUser && cachedUser.username) {
-            AppState.currentUser = cachedUser;
+        if (cachedUser && cachedUser.username && cachedUser._actualId) {
+            // Restore the actual user ID from cache
+            AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
             updateUserPanel();
         }
     } catch (e) {}
@@ -364,9 +365,9 @@ async function loadCurrentUser() {
         });
     }
 
-    // Update cache
+    // Update cache - store actual ID in _actualId field, use 'current' as cache key
     try {
-        await cacheUser({ ...result, id: 'current' });
+        await cacheUser({ ...result, _actualId: result.id, id: 'current' });
     } catch (e) {}
 
     return result;
@@ -389,8 +390,12 @@ async function updateUserPanel() {
     if (avatar) renderAvatar(avatar, AppState.currentUser);
     if (username) username.textContent = AppState.currentUser.username;
     
-    // Fetch and display actual presence - only if we have a valid user ID
-    if (status && AppState.currentUser.id) {
+    // Validate user ID is numeric before making API calls
+    const userId = AppState.currentUser.id;
+    const isValidUserId = typeof userId === 'number' || (typeof userId === 'string' && /^\d+$/.test(userId));
+    
+    // Fetch and display actual presence - only if we have a valid numeric user ID
+    if (status && isValidUserId) {
         try {
             const presence = await PlexiAPI.getPresence(AppState.currentUser.id);
             if (presence && !presence.error && presence.status) {
