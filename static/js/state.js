@@ -64,12 +64,6 @@ async function initDB() {
 async function cacheMessages(channelId, messages) {
     if (!AppState.db) return;
     
-    // Debug: Log messages with embeds being cached
-    const withEmbeds = messages.filter(m => m.embeds && m.embeds.length > 0);
-    if (withEmbeds.length > 0) {
-        console.log('[cacheMessages] Caching messages with embeds:', withEmbeds.map(m => ({ id: m.id, embeds: m.embeds })));
-    }
-    
     // Encrypt all messages BEFORE starting the transaction
     // (IndexedDB transactions auto-commit when awaiting async operations)
     const preparedMessages = [];
@@ -121,12 +115,6 @@ async function getCachedMessages(channelId, limit = 50) {
                     }
                 }
                 messages = decrypted;
-            }
-            
-            // Debug: Log messages with embeds from cache
-            const withEmbeds = messages.filter(m => m.embeds && m.embeds.length > 0);
-            if (withEmbeds.length > 0) {
-                console.log('[getCachedMessages] Retrieved messages with embeds:', withEmbeds.map(m => ({ id: m.id, embeds: m.embeds })));
             }
             
             messages.sort((a, b) => a.created_at - b.created_at);
@@ -215,12 +203,59 @@ async function clearCachedUser(userId) {
 }
 
 async function clearCache() {
-    if (!AppState.db) return;
-    const stores = ['messages', 'servers', 'channels', 'users'];
-    for (const storeName of stores) {
-        const tx = AppState.db.transaction(storeName, 'readwrite');
-        tx.objectStore(storeName).clear();
+    // Clear all IndexedDB stores
+    if (AppState.db) {
+        const stores = ['messages', 'servers', 'channels', 'users'];
+        for (const storeName of stores) {
+            try {
+                const tx = AppState.db.transaction(storeName, 'readwrite');
+                tx.objectStore(storeName).clear();
+            } catch (e) {
+                console.warn(`Failed to clear ${storeName}:`, e);
+            }
+        }
+        // Close the database connection
+        AppState.db.close();
+        AppState.db = null;
     }
+    
+    // Delete the entire IndexedDB database
+    try {
+        await new Promise((resolve, reject) => {
+            const req = indexedDB.deleteDatabase(DB_NAME);
+            req.onsuccess = () => resolve();
+            req.onerror = () => reject(req.error);
+            req.onblocked = () => {
+                console.warn('IndexedDB delete blocked - closing connections');
+                resolve();
+            };
+        });
+    } catch (e) {
+        console.warn('Failed to delete IndexedDB:', e);
+    }
+    
+    // Clear URL preview cache from localStorage
+    try {
+        localStorage.removeItem(URL_PREVIEW_CACHE_KEY);
+    } catch (e) {
+        console.warn('Failed to clear URL preview cache:', e);
+    }
+    
+    // Clear any other plexichat localStorage items
+    try {
+        const keysToRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('plexichat')) {
+                keysToRemove.push(key);
+            }
+        }
+        keysToRemove.forEach(key => localStorage.removeItem(key));
+    } catch (e) {
+        console.warn('Failed to clear localStorage:', e);
+    }
+    
+    console.log('[clearCache] All caches cleared');
 }
 
 

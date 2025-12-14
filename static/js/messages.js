@@ -79,13 +79,6 @@ async function loadMessages(channelId) {
   }
 
   const messages = Array.isArray(result) ? result : [];
-  
-  // Debug: Log messages with embeds
-  const messagesWithEmbeds = messages.filter(m => m.embeds && m.embeds.length > 0);
-  if (messagesWithEmbeds.length > 0) {
-    console.log('[loadMessages] Messages with embeds:', messagesWithEmbeds.map(m => ({ id: m.id, embeds: m.embeds })));
-  }
-  
   messages.sort((a, b) => a.created_at - b.created_at);
 
   AppState.messages[channelId] = messages;
@@ -368,17 +361,11 @@ function renderEmoji(emojiStr) {
  * Render message embeds (rich content like server invites)
  */
 function renderEmbeds(embeds) {
-  // Debug: Log embeds received
-  if (embeds && embeds.length > 0) {
-    console.log('[renderEmbeds] Received embeds:', embeds);
-  }
-  
   if (!embeds || !Array.isArray(embeds) || embeds.length === 0) return '';
   
   return embeds.map(embed => {
     // Handle server invite embeds specially
     if (embed.type === 'server_invite' && embed.invite_code) {
-      console.log('[renderEmbeds] Rendering server invite embed:', embed);
       return renderServerInviteEmbed(embed);
     }
     
@@ -551,7 +538,7 @@ function renderMessageContent(content) {
                 <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
                     <img src="${resolvedUrl}" alt="${escapeHtml(
           filename
-        )}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+        )}" loading="lazy" class="attachment-preview" crossorigin="anonymous" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
                 <div class="attachment-actions-overlay">
                     <button class="attachment-report-btn" title="Report Image" data-url="${resolvedUrl}">
@@ -667,7 +654,7 @@ function renderMessageContent(content) {
     (match, url) => {
       return `<div class="attachment attachment-image inline-image">
             <a href="${url}" target="_blank" rel="noopener">
-                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview">
+                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="anonymous">
             </a>
         </div>`;
     }
@@ -767,13 +754,7 @@ function createMessageHTML(message) {
                 <div class="message-text">${renderMessageContent(
                   message.content
                 )}${edited}</div>
-                ${(() => {
-                  // Debug: Log what embeds are being passed to renderEmbeds
-                  if (message.embeds) {
-                    console.log('[createMessageHTML] Message', message.id, 'embeds:', message.embeds);
-                  }
-                  return renderEmbeds(message.embeds);
-                })()}
+                ${renderEmbeds(message.embeds)}
                 ${reactions}
             </div>
             <div class="message-actions">
@@ -1503,11 +1484,6 @@ function scrollToMessage(messageId) {
 }
 
 function handleNewMessage(data) {
-  // Debug: Log message data including embeds
-  if (data.embeds && data.embeds.length > 0) {
-    console.log('[handleNewMessage] Message with embeds:', data.id, data.embeds);
-  }
-  
   const channelId = data.channel_id;
   if (!AppState.messages[channelId]) {
     AppState.messages[channelId] = [];
