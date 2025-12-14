@@ -70,21 +70,26 @@ async function cacheMessages(channelId, messages) {
         console.log('[cacheMessages] Caching messages with embeds:', withEmbeds.map(m => ({ id: m.id, embeds: m.embeds })));
     }
     
-    const tx = AppState.db.transaction('messages', 'readwrite');
-    const store = tx.objectStore('messages');
-    
+    // Encrypt all messages BEFORE starting the transaction
+    // (IndexedDB transactions auto-commit when awaiting async operations)
+    const preparedMessages = [];
     for (const msg of messages) {
-        // Encrypt message content before storing
         let encryptedMsg = { ...msg, channel_id: channelId };
         if (window.PlexiCrypto && PlexiCrypto.isReady()) {
             try {
-                // Encrypt sensitive fields
                 encryptedMsg._encrypted_content = await PlexiCrypto.encrypt(msg.content);
                 encryptedMsg.content = '[encrypted]';
             } catch (e) {
                 console.warn('Failed to encrypt message for cache:', e);
             }
         }
+        preparedMessages.push(encryptedMsg);
+    }
+    
+    // Now store all prepared messages in a single transaction
+    const tx = AppState.db.transaction('messages', 'readwrite');
+    const store = tx.objectStore('messages');
+    for (const encryptedMsg of preparedMessages) {
         store.put(encryptedMsg);
     }
 }
