@@ -534,11 +534,10 @@ function renderMessageContent(content) {
         resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
 
       if (imageExts.includes(ext)) {
-        return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${escapeHtml(filename)}">
+        const safeFilename = escapeHtml(filename);
+        return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${safeFilename}">
                 <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
-                    <img src="${resolvedUrl}" alt="${escapeHtml(
-          filename
-        )}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+                    <img src="${resolvedUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
                 <div class="attachment-actions-overlay">
                     <button class="attachment-report-btn" title="Report Image" data-url="${resolvedUrl}">
@@ -546,102 +545,84 @@ function renderMessageContent(content) {
                     </button>
                 </div>
                 <div class="attachment-footer">
-                    <span class="attachment-name">${escapeHtml(filename)}</span>
-                    <a href="${downloadUrl}" download="${escapeHtml(
-          filename
-        )}" class="attachment-download-btn" title="Download">
+                    <span class="attachment-name">${safeFilename}</span>
+                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
             </div>`;
       } else if (videoExts.includes(ext)) {
+        const safeFilename = escapeHtml(filename);
+        const videoType = ext === "mov" ? "quicktime" : ext;
         return `<div class="attachment attachment-video">
                 <video controls preload="metadata" class="attachment-preview">
-                    <source src="${resolvedUrl}" type="video/${
-          ext === "mov" ? "quicktime" : ext
-        }">
+                    <source src="${resolvedUrl}" type="video/${videoType}">
                     Your browser does not support video playback.
                 </video>
                 <div class="attachment-footer">
-                    <span class="attachment-name">${escapeHtml(filename)}</span>
-                    <a href="${downloadUrl}" download="${escapeHtml(
-          filename
-        )}" class="attachment-download-btn" title="Download">
+                    <span class="attachment-name">${safeFilename}</span>
+                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
             </div>`;
       } else if (audioExts.includes(ext)) {
+        const safeFilename = escapeHtml(filename);
+        const audioType = ext === "m4a" ? "mp4" : ext;
         return `<div class="attachment attachment-audio">
                 <div class="audio-preview-container">
                     <div class="audio-icon">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
                     </div>
                     <div class="audio-info">
-                        <span class="attachment-name">${escapeHtml(
-                          filename
-                        )}</span>
+                        <span class="attachment-name">${safeFilename}</span>
                         <audio controls preload="metadata">
-                            <source src="${resolvedUrl}" type="audio/${
-          ext === "m4a" ? "mp4" : ext
-        }">
+                            <source src="${resolvedUrl}" type="audio/${audioType}">
                             Your browser does not support audio playback.
                         </audio>
                     </div>
-                    <a href="${downloadUrl}" download="${escapeHtml(
-          filename
-        )}" class="attachment-download-btn" title="Download">
+                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
             </div>`;
       } else if (textExts.includes(ext)) {
-        const uniqueId =
-          "text-preview-" + Math.random().toString(36).substr(2, 9);
+        const safeFilename = escapeHtml(filename);
+        const uniqueId = "text-preview-" + Math.random().toString(36).substr(2, 9);
         // Queue text file fetch for preview
         setTimeout(() => fetchTextPreview(uniqueId, resolvedUrl), 0);
         return `<div class="attachment attachment-text">
                 <div class="text-preview-header">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
-                    <span class="attachment-name">${escapeHtml(filename)}</span>
-                    <a href="${downloadUrl}" download="${escapeHtml(
-          filename
-        )}" class="text-download-btn" title="Download">
+                    <span class="attachment-name">${safeFilename}</span>
+                    <a href="${downloadUrl}" download="${safeFilename}" class="text-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
                 <pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre>
             </div>`;
       } else if (pdfExts.includes(ext)) {
+        const safeFilename = escapeHtml(filename);
         return `<div class="attachment attachment-pdf">
-                <div class="pdf-preview-card" onclick="openPdfPreview('${resolvedUrl}', '${escapeHtml(
-          filename
-        )}')">
+                <div class="pdf-preview-card" onclick="openPdfPreview('${resolvedUrl}', '${safeFilename}')">
                     <div class="pdf-icon">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="40" height="40"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
                     </div>
                     <div class="pdf-info">
-                        <span class="attachment-name">${escapeHtml(
-                          filename
-                        )}</span>
+                        <span class="attachment-name">${safeFilename}</span>
                         <span class="pdf-hint">Click to preview</span>
                     </div>
                 </div>
-                <a href="${downloadUrl}" download="${escapeHtml(
-          filename
-        )}" class="attachment-download-btn pdf-download" title="Download">
+                <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn pdf-download" title="Download">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                 </a>
             </div>`;
       } else {
+        const safeFilename = escapeHtml(filename);
         return `<div class="attachment attachment-file">
-                <a href="${downloadUrl}" download="${escapeHtml(
-          filename
-        )}" class="attachment-download" title="Download ${escapeHtml(
-          filename
-        )}">
+                <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download" title="Download ${safeFilename}">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
-                    <span>${escapeHtml(filename)}</span>
+                    <span>${safeFilename}</span>
                 </a>
             </div>`;
       }
