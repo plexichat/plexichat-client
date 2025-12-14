@@ -174,14 +174,31 @@ def session_login():
     session["user"] = data.get("user")
     session["server_address"] = data.get("server_address", config.DEFAULT_SERVER_ADDRESS)
     session.modified = True
-    return jsonify({"success": True})
+    
+    # Create response and set cookie for API server media access
+    response = jsonify({"success": True})
+    # Set cookie that will be sent to API server for media requests
+    # SameSite=None allows cross-origin requests, Secure required for SameSite=None
+    is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+    response.set_cookie(
+        'plexichat_token',
+        data.get("token"),
+        httponly=True,
+        secure=is_secure,
+        samesite='None' if is_secure else 'Lax',
+        max_age=604800  # 7 days
+    )
+    return response
 
 
 @app.route("/session/logout", methods=["POST"])
 def session_logout():
     """Clear session data."""
     session.clear()
-    return jsonify({"success": True})
+    response = jsonify({"success": True})
+    # Clear the API token cookie
+    response.delete_cookie('plexichat_token')
+    return response
 
 
 @app.route("/session/server", methods=["POST"])

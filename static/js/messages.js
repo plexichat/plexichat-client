@@ -538,7 +538,7 @@ function renderMessageContent(content) {
                 <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
                     <img src="${resolvedUrl}" alt="${escapeHtml(
           filename
-        )}" loading="lazy" class="attachment-preview" crossorigin="anonymous" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+        )}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
                 <div class="attachment-actions-overlay">
                     <button class="attachment-report-btn" title="Report Image" data-url="${resolvedUrl}">
@@ -654,7 +654,7 @@ function renderMessageContent(content) {
     (match, url) => {
       return `<div class="attachment attachment-image inline-image">
             <a href="${url}" target="_blank" rel="noopener">
-                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="anonymous">
+                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview">
             </a>
         </div>`;
     }
