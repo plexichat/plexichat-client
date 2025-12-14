@@ -898,6 +898,8 @@ async function sendInviteToFriend(userId, username, serverId) {
     }
     
     // Send message with embed (minimal text content for fallback)
+    console.log('[sendInviteToFriend] Sending invite embed:', inviteEmbed);
+    
     const msgResult = await PlexiAPI.sendMessage(
         dmResult.id, 
         `Server invite to ${serverName}`,
@@ -906,9 +908,16 @@ async function sendInviteToFriend(userId, username, serverId) {
         [inviteEmbed]
     );
     
+    console.log('[sendInviteToFriend] Server response:', msgResult);
+    
     if (msgResult.error) {
         showToast('Failed to send invite message: ' + msgResult.error.message, 'error');
         return;
+    }
+    
+    // Check if embeds were returned in response
+    if (!msgResult.embeds || msgResult.embeds.length === 0) {
+        console.warn('[sendInviteToFriend] WARNING: Server response missing embeds!');
     }
     
     showToast(`Invite sent to ${username}!`, 'success');

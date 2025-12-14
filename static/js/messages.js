@@ -79,6 +79,13 @@ async function loadMessages(channelId) {
   }
 
   const messages = Array.isArray(result) ? result : [];
+  
+  // Debug: Log messages with embeds
+  const messagesWithEmbeds = messages.filter(m => m.embeds && m.embeds.length > 0);
+  if (messagesWithEmbeds.length > 0) {
+    console.log('[loadMessages] Messages with embeds:', messagesWithEmbeds.map(m => ({ id: m.id, embeds: m.embeds })));
+  }
+  
   messages.sort((a, b) => a.created_at - b.created_at);
 
   AppState.messages[channelId] = messages;
