@@ -767,7 +767,13 @@ function createMessageHTML(message) {
                 <div class="message-text">${renderMessageContent(
                   message.content
                 )}${edited}</div>
-                ${renderEmbeds(message.embeds)}
+                ${(() => {
+                  // Debug: Log what embeds are being passed to renderEmbeds
+                  if (message.embeds) {
+                    console.log('[createMessageHTML] Message', message.id, 'embeds:', message.embeds);
+                  }
+                  return renderEmbeds(message.embeds);
+                })()}
                 ${reactions}
             </div>
             <div class="message-actions">
