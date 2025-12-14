@@ -63,6 +63,13 @@ async function initDB() {
 
 async function cacheMessages(channelId, messages) {
     if (!AppState.db) return;
+    
+    // Debug: Log messages with embeds being cached
+    const withEmbeds = messages.filter(m => m.embeds && m.embeds.length > 0);
+    if (withEmbeds.length > 0) {
+        console.log('[cacheMessages] Caching messages with embeds:', withEmbeds.map(m => ({ id: m.id, embeds: m.embeds })));
+    }
+    
     const tx = AppState.db.transaction('messages', 'readwrite');
     const store = tx.objectStore('messages');
     
@@ -109,6 +116,12 @@ async function getCachedMessages(channelId, limit = 50) {
                     }
                 }
                 messages = decrypted;
+            }
+            
+            // Debug: Log messages with embeds from cache
+            const withEmbeds = messages.filter(m => m.embeds && m.embeds.length > 0);
+            if (withEmbeds.length > 0) {
+                console.log('[getCachedMessages] Retrieved messages with embeds:', withEmbeds.map(m => ({ id: m.id, embeds: m.embeds })));
             }
             
             messages.sort((a, b) => a.created_at - b.created_at);
