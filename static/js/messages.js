@@ -938,15 +938,25 @@ function showMessageContextMenu(e, message) {
     },
   ];
 
-  // Add report option for messages with attachments (not own messages)
-  if (!isOwn && message.attachments && message.attachments.length > 0) {
+  // Add report options for messages (not own messages)
+  if (!isOwn) {
     items.push({ separator: true });
+    // Report message (text content)
     items.push({
-      label: "Report Content",
-      action: "report",
+      label: "Report Message",
+      action: "report-message",
       danger: true,
-      handler: () => showReportContentModal(message),
+      handler: () => showReportMessageModal(message),
     });
+    // Report attachment (if has attachments)
+    if (message.attachments && message.attachments.length > 0) {
+      items.push({
+        label: "Report Attachment",
+        action: "report-attachment",
+        danger: true,
+        handler: () => showReportContentModal(message),
+      });
+    }
   }
 
   if (isOwn) {
@@ -1831,6 +1841,135 @@ function openPdfPreview(url, filename) {
 }
 
 // ==================== Content Reporting ====================
+
+/**
+ * Show the report message modal for reporting message text content
+ */
+function showReportMessageModal(message) {
+  let modal = document.getElementById("report-message-modal");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "report-message-modal";
+    modal.className = "modal";
+    modal.innerHTML = `
+      <div class="modal-overlay"></div>
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2>Report Message</h2>
+          <button class="close-btn" data-close>&times;</button>
+        </div>
+        <div class="modal-body">
+          <p style="color: var(--text-muted); margin-bottom: 16px;">
+            Report this message for violating community guidelines.
+            Reports are reviewed by moderators.
+          </p>
+          <div class="report-message-preview" style="margin-bottom: 16px; padding: 12px; background: var(--bg-tertiary); border-radius: 8px; border-left: 3px solid var(--accent);">
+            <div class="report-preview-author" style="font-weight: 600; margin-bottom: 4px;"></div>
+            <div class="report-preview-content" style="color: var(--text-secondary); font-size: 14px; word-break: break-word;"></div>
+          </div>
+          <div class="form-group">
+            <label for="report-msg-category">Category</label>
+            <select id="report-msg-category" class="form-input">
+              <option value="harassment">Harassment</option>
+              <option value="hate_speech">Hate Speech</option>
+              <option value="threats">Threats</option>
+              <option value="spam">Spam</option>
+              <option value="inappropriate">Inappropriate Content</option>
+              <option value="illegal">Illegal Content</option>
+              <option value="impersonation">Impersonation</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="report-msg-reason">Reason</label>
+            <input type="text" id="report-msg-reason" class="form-input" placeholder="Brief reason for report" maxlength="500">
+          </div>
+          <div class="form-group">
+            <label for="report-msg-details">Additional Details (optional)</label>
+            <textarea id="report-msg-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" data-close>Cancel</button>
+          <button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+    modal.querySelectorAll("[data-close]").forEach((btn) => {
+      btn.addEventListener("click", () => modal.classList.add("hidden"));
+    });
+  }
+
+  // Populate message preview
+  const authorEl = modal.querySelector(".report-preview-author");
+  const contentEl = modal.querySelector(".report-preview-content");
+  authorEl.textContent = message.author?.username || `User ${String(message.author_id).slice(-4)}`;
+  contentEl.textContent = message.content ? (message.content.length > 200 ? message.content.slice(0, 200) + "..." : message.content) : "(No text content)";
+
+  // Store message data
+  modal.dataset.messageId = message.id;
+  modal.dataset.channelId = AppState.currentChannel?.id || "";
+  modal.dataset.serverId = AppState.currentServer?.id || "";
+  modal.dataset.authorId = message.author_id;
+
+  // Reset form
+  document.getElementById("report-msg-category").value = "harassment";
+  document.getElementById("report-msg-reason").value = "";
+  document.getElementById("report-msg-details").value = "";
+
+  // Setup submit handler
+  const submitBtn = document.getElementById("submit-msg-report-btn");
+  submitBtn.onclick = () => submitMessageReport(modal);
+
+  modal.classList.remove("hidden");
+}
+
+/**
+ * Submit a message report
+ */
+async function submitMessageReport(modal) {
+  const messageId = modal.dataset.messageId;
+  const channelId = modal.dataset.channelId;
+  const serverId = modal.dataset.serverId || null;
+  const category = document.getElementById("report-msg-category").value;
+  const reason = document.getElementById("report-msg-reason").value.trim();
+  const details = document.getElementById("report-msg-details").value.trim();
+
+  if (!reason) {
+    showToast("Please provide a reason for the report", "error");
+    return;
+  }
+
+  const submitBtn = document.getElementById("submit-msg-report-btn");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Submitting...";
+
+  try {
+    const result = await PlexiAPI.reportMessage(
+      messageId,
+      channelId,
+      reason,
+      category,
+      details || null,
+      serverId
+    );
+
+    if (result.error) {
+      showToast("Failed to submit report: " + result.error.message, "error");
+    } else {
+      showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
+      modal.classList.add("hidden");
+    }
+  } catch (error) {
+    showToast("Failed to submit report", "error");
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Submit Report";
+  }
+}
 
 /**
  * Show the report content modal for a message with attachments

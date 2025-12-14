@@ -872,10 +872,139 @@ function showFriendContextMenu(e, rel) {
         { label: 'View Profile', action: 'profile', handler: () => showUserProfile(rel.user_id) },
         { separator: true },
         { label: 'Remove Friend', action: 'remove', danger: true, handler: () => removeFriend(rel.user_id) },
-        { label: 'Block', action: 'block', danger: true, handler: () => blockUser(rel.user_id) }
+        { label: 'Block', action: 'block', danger: true, handler: () => blockUser(rel.user_id) },
+        { separator: true },
+        { label: 'Report User', action: 'report', danger: true, handler: () => showReportUserModal(rel.user_id, rel.username) }
     ];
     
     ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+/**
+ * Show the report user modal
+ */
+function showReportUserModal(userId, username = null) {
+    let modal = document.getElementById("report-user-modal");
+    if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "report-user-modal";
+        modal.className = "modal";
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Report User</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p style="color: var(--text-muted); margin-bottom: 16px;">
+                        Report this user for behavior that violates community guidelines.
+                        Reports are reviewed by moderators.
+                    </p>
+                    <div class="report-user-info" style="margin-bottom: 16px; padding: 12px; background: var(--bg-tertiary); border-radius: 8px; display: flex; align-items: center; gap: 12px;">
+                        <div class="report-user-avatar" style="width: 48px; height: 48px; border-radius: 50%; background: var(--accent);"></div>
+                        <div class="report-user-name" style="font-weight: 600;"></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="report-user-category">Category</label>
+                        <select id="report-user-category" class="form-input">
+                            <option value="harassment">Harassment</option>
+                            <option value="hate_speech">Hate Speech</option>
+                            <option value="threats">Threats</option>
+                            <option value="spam">Spam</option>
+                            <option value="impersonation">Impersonation</option>
+                            <option value="inappropriate">Inappropriate Behavior</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="report-user-reason">Reason</label>
+                        <input type="text" id="report-user-reason" class="form-input" placeholder="Brief reason for report" maxlength="500">
+                    </div>
+                    <div class="form-group">
+                        <label for="report-user-details">Additional Details (optional)</label>
+                        <textarea id="report-user-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-close>Cancel</button>
+                    <button class="btn btn-danger" id="submit-user-report-btn">Submit Report</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+        modal.querySelectorAll("[data-close]").forEach((btn) => {
+            btn.addEventListener("click", () => modal.classList.add("hidden"));
+        });
+    }
+
+    // Populate user info
+    const nameEl = modal.querySelector(".report-user-name");
+    const avatarEl = modal.querySelector(".report-user-avatar");
+    nameEl.textContent = username || `User ${String(userId).slice(-4)}`;
+    avatarEl.style.background = getAvatarColor(userId);
+    
+    // Try to load avatar
+    if (typeof loadAvatarByUserId === 'function') {
+        loadAvatarByUserId(avatarEl, userId);
+    }
+
+    // Store user data
+    modal.dataset.userId = userId;
+
+    // Reset form
+    document.getElementById("report-user-category").value = "harassment";
+    document.getElementById("report-user-reason").value = "";
+    document.getElementById("report-user-details").value = "";
+
+    // Setup submit handler
+    const submitBtn = document.getElementById("submit-user-report-btn");
+    submitBtn.onclick = () => submitUserReport(modal);
+
+    modal.classList.remove("hidden");
+}
+
+/**
+ * Submit a user report
+ */
+async function submitUserReport(modal) {
+    const userId = modal.dataset.userId;
+    const category = document.getElementById("report-user-category").value;
+    const reason = document.getElementById("report-user-reason").value.trim();
+    const details = document.getElementById("report-user-details").value.trim();
+
+    if (!reason) {
+        showToast("Please provide a reason for the report", "error");
+        return;
+    }
+
+    const submitBtn = document.getElementById("submit-user-report-btn");
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Submitting...";
+
+    try {
+        const result = await PlexiAPI.reportUser(
+            userId,
+            reason,
+            category,
+            details || null,
+            null // evidence_message_ids
+        );
+
+        if (result.error) {
+            showToast("Failed to submit report: " + result.error.message, "error");
+        } else {
+            showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
+            modal.classList.add("hidden");
+        }
+    } catch (error) {
+        showToast("Failed to submit report", "error");
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Submit Report";
+    }
 }
 
 async function sendFriendRequest(identifier, message = null) {
@@ -1093,6 +1222,7 @@ async function showUserProfile(userId) {
                 actionsEl.innerHTML = `
                     <button class="btn btn-primary" id="profile-dm-btn">Send Message</button>
                     <button class="btn btn-danger" id="profile-remove-btn">Remove Friend</button>
+                    <button class="btn btn-secondary btn-sm" id="profile-report-btn" style="margin-top: 8px;">Report User</button>
                 `;
                 document.getElementById('profile-dm-btn')?.addEventListener('click', () => {
                     closeModal('user-profile-modal');
@@ -1101,6 +1231,10 @@ async function showUserProfile(userId) {
                 document.getElementById('profile-remove-btn')?.addEventListener('click', () => {
                     closeModal('user-profile-modal');
                     removeFriend(userId);
+                });
+                document.getElementById('profile-report-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    showReportUserModal(userId, user.username);
                 });
             } else if (relationship?.status === 'pending_incoming') {
                 actionsEl.innerHTML = `
@@ -1135,6 +1269,7 @@ async function showUserProfile(userId) {
                 actionsEl.innerHTML = `
                     <button class="btn btn-primary" id="profile-add-btn">Add Friend</button>
                     <button class="btn btn-danger" id="profile-block-btn">Block</button>
+                    <button class="btn btn-secondary btn-sm" id="profile-report-btn" style="margin-top: 8px;">Report User</button>
                 `;
                 document.getElementById('profile-add-btn')?.addEventListener('click', () => {
                     closeModal('user-profile-modal');
@@ -1143,6 +1278,10 @@ async function showUserProfile(userId) {
                 document.getElementById('profile-block-btn')?.addEventListener('click', () => {
                     closeModal('user-profile-modal');
                     blockUser(userId);
+                });
+                document.getElementById('profile-report-btn')?.addEventListener('click', () => {
+                    closeModal('user-profile-modal');
+                    showReportUserModal(userId, user.username);
                 });
             }
         }

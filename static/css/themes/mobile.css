@@ -1545,3 +1545,46 @@ body.mobile-layout .no-messages {
         height: -webkit-fill-available;
     }
 }
+
+
+/* ==================== Report Modals Mobile ==================== */
+body.mobile-layout #report-message-modal .modal-content,
+body.mobile-layout #report-user-modal .modal-content,
+body.mobile-layout #report-content-modal .modal-content {
+    width: calc(100vw - 32px);
+    max-width: 400px;
+    max-height: 85vh;
+    border-radius: var(--radius-xl);
+}
+
+body.mobile-layout .report-message-preview,
+body.mobile-layout .report-user-info {
+    padding: 12px;
+}
+
+body.mobile-layout .report-user-avatar {
+    width: 44px;
+    height: 44px;
+}
+
+body.mobile-layout #report-message-modal .form-input,
+body.mobile-layout #report-user-modal .form-input,
+body.mobile-layout #report-content-modal .form-input {
+    font-size: 16px; /* Prevent iOS zoom */
+    padding: 12px;
+}
+
+body.mobile-layout #report-message-modal .modal-actions,
+body.mobile-layout #report-user-modal .modal-actions,
+body.mobile-layout #report-content-modal .modal-actions {
+    flex-direction: column;
+    gap: 10px;
+}
+
+body.mobile-layout #report-message-modal .modal-actions .btn,
+body.mobile-layout #report-user-modal .modal-actions .btn,
+body.mobile-layout #report-content-modal .modal-actions .btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 48px;
+}

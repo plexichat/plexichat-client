@@ -434,3 +434,28 @@ body.theme-next .voice-indicator-topbar.hidden {
 /* Settings pages should work exactly like Classic - no overrides needed */
 
 /* Mobile styles removed - mobile will be a separate theme */
+
+
+/* ==================== Report Modals ==================== */
+body.theme-next #report-message-modal .modal-content,
+body.theme-next #report-user-modal .modal-content,
+body.theme-next #report-content-modal .modal-content {
+    max-width: 500px;
+    border-radius: 12px;
+}
+
+body.theme-next .report-message-preview,
+body.theme-next .report-user-info {
+    border-radius: var(--next-radius);
+    border-left-width: 4px;
+}
+
+body.theme-next .report-user-avatar {
+    border-radius: 8px;
+}
+
+body.theme-next #report-message-modal .form-input,
+body.theme-next #report-user-modal .form-input,
+body.theme-next #report-content-modal .form-input {
+    border-radius: 6px;
+}

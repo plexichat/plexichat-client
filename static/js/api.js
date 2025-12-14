@@ -842,6 +842,31 @@ const PlexiAPI = {
         return this.request('POST', '/media/report', data);
     },
 
+    // Report a message for content moderation
+    async reportMessage(messageId, channelId, reason, category = 'other', details = null, serverId = null) {
+        const data = {
+            message_id: String(messageId),
+            channel_id: String(channelId),
+            reason,
+            category,
+            details,
+            server_id: serverId ? String(serverId) : null
+        };
+        return this.request('POST', '/reports/messages', data);
+    },
+
+    // Report a user for behavior issues
+    async reportUser(userId, reason, category = 'other', details = null, evidenceMessageIds = null) {
+        const data = {
+            user_id: String(userId),
+            reason,
+            category,
+            details,
+            evidence_message_ids: evidenceMessageIds ? evidenceMessageIds.map(String) : null
+        };
+        return this.request('POST', '/reports/users', data);
+    },
+
     // Compute perceptual hash for an image (client-side approximation)
     async computeImageHash(imageUrl) {
         // This is a simplified client-side hash - server will compute proper pHash

@@ -80,3 +80,21 @@ body.theme-classic .content-header {
 body.theme-classic .user-panel {
     padding: 10px 12px;
 }
+
+
+/* ==================== Report Modals ==================== */
+body.theme-classic #report-message-modal .modal-content,
+body.theme-classic #report-user-modal .modal-content,
+body.theme-classic #report-content-modal .modal-content {
+    max-width: 440px;
+}
+
+body.theme-classic .report-message-preview,
+body.theme-classic .report-user-info {
+    padding: 10px;
+}
+
+body.theme-classic .report-user-avatar {
+    width: 40px;
+    height: 40px;
+}

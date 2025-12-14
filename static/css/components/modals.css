@@ -278,3 +278,128 @@
     border-radius: var(--radius);
     background: white;
 }
+
+
+/* ==================== Report Modals ==================== */
+#report-message-modal .modal-content,
+#report-user-modal .modal-content,
+#report-content-modal .modal-content {
+    max-width: 480px;
+}
+
+.report-message-preview,
+.report-user-info {
+    margin-bottom: var(--space-md);
+    padding: 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    border-left: 3px solid var(--accent);
+}
+
+.report-preview-author,
+.report-user-name {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.report-preview-content {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    word-break: break-word;
+    max-height: 100px;
+    overflow-y: auto;
+}
+
+.report-user-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-left-color: var(--danger);
+}
+
+.report-user-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--accent);
+    background-size: cover;
+    background-position: center;
+    flex-shrink: 0;
+}
+
+#report-image-preview {
+    margin-bottom: var(--space-md);
+}
+
+#report-preview-img {
+    max-width: 200px;
+    max-height: 150px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+}
+
+/* Report form styling */
+#report-message-modal .form-group,
+#report-user-modal .form-group,
+#report-content-modal .form-group {
+    margin-bottom: var(--space-md);
+}
+
+#report-message-modal label,
+#report-user-modal label,
+#report-content-modal label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+#report-message-modal .form-input,
+#report-user-modal .form-input,
+#report-content-modal .form-input {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+#report-message-modal .form-input:focus,
+#report-user-modal .form-input:focus,
+#report-content-modal .form-input:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+#report-message-modal textarea.form-input,
+#report-user-modal textarea.form-input,
+#report-content-modal textarea.form-input {
+    resize: vertical;
+    min-height: 80px;
+}
+
+/* Block uploader checkbox styling */
+#report-content-modal .form-group:has(#report-block-uploader) {
+    margin-top: var(--space-md);
+    padding: 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+}
+
+#report-content-modal .form-group:has(#report-block-uploader) label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    margin-bottom: 0;
+}
+
+#report-content-modal #report-block-uploader {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--danger);
+}
