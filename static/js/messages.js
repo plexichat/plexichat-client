@@ -361,11 +361,17 @@ function renderEmoji(emojiStr) {
  * Render message embeds (rich content like server invites)
  */
 function renderEmbeds(embeds) {
+  // Debug: Log embeds received
+  if (embeds && embeds.length > 0) {
+    console.log('[renderEmbeds] Received embeds:', embeds);
+  }
+  
   if (!embeds || !Array.isArray(embeds) || embeds.length === 0) return '';
   
   return embeds.map(embed => {
     // Handle server invite embeds specially
     if (embed.type === 'server_invite' && embed.invite_code) {
+      console.log('[renderEmbeds] Rendering server invite embed:', embed);
       return renderServerInviteEmbed(embed);
     }
     
@@ -1484,6 +1490,11 @@ function scrollToMessage(messageId) {
 }
 
 function handleNewMessage(data) {
+  // Debug: Log message data including embeds
+  if (data.embeds && data.embeds.length > 0) {
+    console.log('[handleNewMessage] Message with embeds:', data.id, data.embeds);
+  }
+  
   const channelId = data.channel_id;
   if (!AppState.messages[channelId]) {
     AppState.messages[channelId] = [];
