@@ -264,6 +264,23 @@ const PlexiAPI = {
                 // Store rate limit headers for tracking
                 this._updateRateLimitInfo(endpoint, response);
                 
+                // Handle auth errors globally - redirect to login
+                // Skip for auth endpoints to allow login/register to work
+                if ((response.status === 401 || response.status === 403) && 
+                    !endpoint.startsWith('/auth/')) {
+                    console.warn(`Auth error on ${endpoint}: ${response.status}`);
+                    // Don't redirect immediately - let the caller handle it
+                    // But mark the error clearly
+                    const errorResult = await response.json().catch(() => ({}));
+                    return { 
+                        error: { 
+                            code: response.status, 
+                            message: errorResult.error?.message || 'Authentication failed',
+                            auth_failed: true
+                        } 
+                    };
+                }
+                
                 if (response.status === 204) {
                     return { success: true };
                 }

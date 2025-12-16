@@ -53,6 +53,12 @@ def index():
 @app.route("/login")
 def login_page():
     """Login page."""
+    # Check for force_logout parameter - clears session and shows login
+    if request.args.get("force_logout") == "1":
+        session.clear()
+        # Redirect to clean login URL without the parameter
+        return redirect(url_for("login_page"))
+    
     if "token" in session:
         return redirect(url_for("app_page"))
     return render_template("login.html", default_server=config.DEFAULT_SERVER_ADDRESS, client_version=config.CLIENT_VERSION)
@@ -69,6 +75,11 @@ def register_page():
 @app.route("/org/<org_name>/login")
 def org_login_page(org_name):
     """Organization-specific login page."""
+    # Check for force_logout parameter - clears session and shows login
+    if request.args.get("force_logout") == "1":
+        session.clear()
+        return redirect(url_for("org_login_page", org_name=org_name))
+    
     if "token" in session:
         return redirect(url_for("app_page"))
     return render_template("login.html", 

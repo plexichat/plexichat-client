@@ -406,9 +406,19 @@ const WebSocketManager = {
             if (event.code === 4015) {
                 showToast('Client version outdated. Please refresh the page.', 'error');
             } else if (event.code === 4004) {
-                showToast('Authentication failed. Please log in again.', 'error');
+                showToast('Authentication failed. Redirecting to login...', 'error');
+                // Clear session and redirect after a short delay
+                this.sessionId = null;
+                setTimeout(() => {
+                    if (typeof handleAuthFailure === 'function') {
+                        handleAuthFailure('WebSocket auth failed (code 4004)');
+                    } else {
+                        window.location.href = '/login?force_logout=1';
+                    }
+                }, 1000);
+                return; // Don't try to reconnect
             }
-            // Clear session on auth failure
+            // Clear session on other auth failures
             if (event.code === 4004) {
                 this.sessionId = null;
             }

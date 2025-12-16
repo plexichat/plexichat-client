@@ -56,7 +56,7 @@ async function init() {
 
     const user = await loadCurrentUser();
     if (!user) {
-        window.location.href = '/login';
+        // loadCurrentUser already redirects on auth failure, but just in case
         return;
     }
 
@@ -339,21 +339,8 @@ async function loadCurrentUser() {
     const result = await PlexiAPI.getMe();
 
     if (result.error) {
-        // Auth failed - clear any cached data and redirect to login
-        console.warn('Auth check failed:', result.error.message);
-        try {
-            await clearCachedUser('current');
-        } catch (e) {}
-
-        // Clear Flask session too - MUST complete before redirect
-        try {
-            await fetch('/session/logout', { method: 'POST' });
-            // Small delay to ensure session is cleared before redirect
-            await new Promise(resolve => setTimeout(resolve, 100));
-        } catch (e) {
-            console.warn('Failed to clear session:', e);
-        }
-
+        // Auth failed - use global handler to clear all auth data and redirect
+        handleAuthFailure('Auth check failed: ' + result.error.message);
         return null;
     }
 

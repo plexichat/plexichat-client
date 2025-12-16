@@ -254,8 +254,7 @@ async function loadUser() {
         if (result.error) {
             // Only redirect on auth errors (401, 403)
             if (result.error.code === 401 || result.error.code === 403) {
-                console.warn('Auth failed, redirecting to login');
-                window.location.href = '/login';
+                handleAuthFailure('Settings auth failed: ' + result.error.message);
                 return;
             }
             // For other errors, show toast but don't redirect
@@ -751,16 +750,9 @@ function setupLogout() {
             } catch (err) {
                 console.warn('API logout failed:', err);
             }
-            
-            // Attempt to clear Flask session
-            try {
-                await fetch('/session/logout', { method: 'POST' });
-            } catch (err) {
-                console.warn('Session logout failed:', err);
-            }
         } finally {
-            // Always redirect to login page
-            window.location.href = '/login';
+            // Use global handler to clear all auth data and redirect
+            handleAuthFailure('User logged out');
         }
     };
 

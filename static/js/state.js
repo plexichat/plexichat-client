@@ -320,3 +320,23 @@ function clearUrlPreviewCache() {
         localStorage.removeItem(URL_PREVIEW_CACHE_KEY);
     } catch (e) {}
 }
+
+/**
+ * Handle authentication failure - clears all auth data and redirects to login
+ * This should be called whenever a 401/403 error is received from the API
+ * @param {string} reason - Optional reason for the logout (for logging)
+ */
+function handleAuthFailure(reason = 'Authentication failed') {
+    console.warn('Auth failure:', reason);
+    
+    // Clear localStorage auth data
+    localStorage.removeItem('plexichat_token');
+    localStorage.removeItem('plexichat_user');
+    
+    // Clear IndexedDB user cache
+    clearCachedUser('current').catch(() => {});
+    
+    // Redirect with force_logout to ensure Flask session is cleared
+    // This prevents the redirect loop where /login sees the old session token
+    window.location.href = '/login?force_logout=1';
+}
