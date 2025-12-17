@@ -44,11 +44,8 @@ Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
 ## Installation
 
 ```bash
-# Clone with submodules (required)
-git clone --recurse-submodules https://gitlab.com/plexichat/plexichat-client.git
-
-# Or if already cloned without submodules:
-git submodule update --init --recursive
+# Clone the repository
+git clone https://gitlab.com/plexichat/plexichat-client.git
 
 # Install dependencies
 pip install -r requirements.txt
@@ -66,13 +63,13 @@ DEBUG=true
 DEFAULT_SERVER_ADDRESS=http://localhost:8000
 ```
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `SECRET_KEY` | `dev-secret-key...` | Flask session encryption key |
-| `CLIENT_HOST` | `127.0.0.1` | Client bind address |
-| `CLIENT_PORT` | `5000` | Client port |
-| `DEBUG` | `true` | Flask debug mode |
-| `DEFAULT_SERVER_ADDRESS` | `http://localhost:8000` | Pre-filled server address on login page |
+| Variable                 | Default                 | Description                                               |
+| ------------------------ | ----------------------- | --------------------------------------------------------- |
+| `SECRET_KEY`             | `dev-secret-key...`     | Flask session encryption key. **Set this in production!** |
+| `CLIENT_HOST`            | `127.0.0.1`             | Client bind address                                       |
+| `CLIENT_PORT`            | `5000`                  | Client port                                               |
+| `DEBUG`                  | `true`                  | Flask debug mode                                          |
+| `DEFAULT_SERVER_ADDRESS` | `http://localhost:8000` | Pre-filled server address on login page                   |
 
 The server address can be changed by the user on the login page and is stored in the browser.
 
@@ -129,4 +126,4 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Current version: `a.1.0-27`
+Current version: `a.1.0-28`

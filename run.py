@@ -7,10 +7,6 @@ import sys
 client_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, client_dir)
 
-# Add common-utils to path (append, not insert, to avoid shadowing local utils)
-common_utils_path = os.path.join(client_dir, "utils", "common-utils")
-if os.path.exists(common_utils_path) and common_utils_path not in sys.path:
-    sys.path.append(common_utils_path)
 
 # Check for required dependencies before importing
 def check_dependencies():
@@ -36,16 +32,13 @@ check_dependencies()
 from app import app
 import config
 
-# Import and setup version utility (like main.py does)
-import utils.version as version
-version.setup(current_version=config.CLIENT_VERSION)
 
-# Global Version Definition (matches main.py pattern)
+# Global Version Definition
 VERSION = config.CLIENT_VERSION
 
 if __name__ == "__main__":
-    # Get version string from version utility
-    ver = version.current_string()
+    # Get version string
+    ver = config.CLIENT_VERSION
     client_line = f"Client: http://{config.HOST}:{config.PORT}"
     
     print(f"""
