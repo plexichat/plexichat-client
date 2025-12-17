@@ -214,6 +214,23 @@ async function loadCloudSettingsForSettingsPage() {
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
     }
+
+    // Load messaging settings specifically
+    try {
+        const msgResult = await PlexiAPI.getMessagingSettings();
+        if (!msgResult.error) {
+            if (msgResult.read_receipts_enabled !== undefined) {
+                const rrInput = document.getElementById('read-receipts');
+                if (rrInput) rrInput.checked = msgResult.read_receipts_enabled;
+            }
+            if (msgResult.typing_indicators_enabled !== undefined) {
+                const tiInput = document.getElementById('typing-indicators');
+                if (tiInput) tiInput.checked = msgResult.typing_indicators_enabled;
+            }
+        }
+    } catch (err) {
+        console.warn('Failed to load messaging settings:', err);
+    }
 }
 
 function loadSavedTheme() {

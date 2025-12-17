@@ -19,7 +19,12 @@ const AppState = {
     typingUsers: {},
     db: null,
     currentInviteCode: null,
-    currentInviteServerId: null
+    currentInviteServerId: null,
+    unreadCounts: {},
+    messagingSettings: {
+        read_receipts_enabled: true,
+        typing_indicators_enabled: true
+    }
 };
 
 const DB_NAME = 'PlexichatCache';

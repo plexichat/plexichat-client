@@ -715,6 +715,28 @@ const PlexiAPI = {
         return this.request('POST', `/channels/${channelId}/typing`);
     },
 
+    async acknowledgeMessages(channelId, messageId = null) {
+        let url = `/channels/${channelId}/messages/ack`;
+        if (messageId) url += `?message_id=${messageId}`;
+        return this.request('POST', url);
+    },
+
+    async getChannelUnreadCount(channelId) {
+        return this.request('GET', `/channels/${channelId}/messages/unread`);
+    },
+
+    async getAllUnreadCounts() {
+        return this.request('GET', '/users/@me/unread');
+    },
+
+    async getMessagingSettings() {
+        return this.request('GET', '/users/@me/messaging-settings');
+    },
+
+    async updateMessagingSettings(data) {
+        return this.request('PATCH', '/users/@me/messaging-settings', data);
+    },
+
     // DMs
     async getDMChannels() {
         return this.request('GET', '/users/@me/channels');

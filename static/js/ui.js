@@ -557,6 +557,20 @@ async function loadCloudSettings() {
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
     }
+    
+    // Load messaging settings
+    try {
+        const msgResult = await PlexiAPI.getMessagingSettings();
+        if (!msgResult.error) {
+            AppState.messagingSettings = {
+                read_receipts_enabled: msgResult.read_receipts_enabled ?? true,
+                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true
+            };
+            console.log('Messaging settings loaded');
+        }
+    } catch (err) {
+        console.warn('Failed to load messaging settings:', err);
+    }
 }
 
 // Debounced setting sync to avoid too many API calls
@@ -567,9 +581,19 @@ function syncSettingToCloud(key, value, delay = 1000) {
     }
     _settingSyncTimers[key] = setTimeout(() => {
         if (typeof PlexiAPI !== 'undefined') {
-            PlexiAPI.setSetting(key, value).catch(err => {
-                console.warn(`Failed to sync ${key} to cloud:`, err);
-            });
+            // Special handling for messaging settings that have their own structured API
+            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled') {
+                const data = {};
+                data[key] = value === 'true';
+                PlexiAPI.updateMessagingSettings(data).catch(err => {
+                    console.warn(`Failed to sync messaging setting ${key}:`, err);
+                });
+            } else {
+                // Default to generic key-value store
+                PlexiAPI.setSetting(key, value).catch(err => {
+                    console.warn(`Failed to sync ${key} to cloud:`, err);
+                });
+            }
         }
     }, delay);
 }

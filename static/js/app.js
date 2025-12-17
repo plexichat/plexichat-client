@@ -68,7 +68,8 @@ async function init() {
     // Load servers and relationships in parallel
     await Promise.all([
         loadServers(),
-        loadRelationships()
+        loadRelationships(),
+        typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
     ]);
 
     // Handle deep linking from URL

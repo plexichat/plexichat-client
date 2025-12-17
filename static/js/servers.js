@@ -273,25 +273,32 @@ function renderServerList() {
         item.dataset.serverId = server.id;
         item.title = server.name;
         
-        // Use getServerIconUrl to construct proper URL from server ID
-        const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
-        if (serverIconUrl) {
-            // Try to load the icon, fall back to initial on error
-            const img = new Image();
-            // Enable CORS to prevent OpaqueResponseBlocking
-            img.crossOrigin = 'anonymous';
-            img.onload = () => {
-                item.style.backgroundImage = `url(${serverIconUrl})`;
-                item.style.backgroundSize = 'cover';
-                item.style.backgroundPosition = 'center';
-                item.textContent = '';
-            };
-            img.onerror = () => {
+        // Check if server has an icon_url set before trying to load it
+        if (server.icon_url) {
+            // Use getServerIconUrl to construct proper URL from server ID
+            // We use server.id here because the icon URL from API might be relative or just existence flag
+            // But getServerIconUrl constructs the standardized path which matches what the server serves
+            const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
+            
+            if (serverIconUrl) {
+                const img = new Image();
+                // Enable CORS to prevent OpaqueResponseBlocking
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    item.style.backgroundImage = `url(${serverIconUrl})`;
+                    item.style.backgroundSize = 'cover';
+                    item.style.backgroundPosition = 'center';
+                    item.textContent = '';
+                };
+                img.onerror = () => {
+                    item.textContent = server.name.charAt(0).toUpperCase();
+                };
+                img.src = serverIconUrl;
+                // Show initial while loading
                 item.textContent = server.name.charAt(0).toUpperCase();
-            };
-            img.src = serverIconUrl;
-            // Show initial while loading
-            item.textContent = server.name.charAt(0).toUpperCase();
+            } else {
+                 item.textContent = server.name.charAt(0).toUpperCase();
+            }
         } else {
             item.textContent = server.name.charAt(0).toUpperCase();
         }
@@ -464,7 +471,12 @@ function createChannelItem(channel) {
         ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>'
         : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.41 21L6.12 17H2.12L2.47 15H6.47L7.53 9H3.53L3.88 7H7.88L8.59 3H10.59L9.88 7H15.88L16.59 3H18.59L17.88 7H21.88L21.53 9H17.53L16.47 15H20.47L20.12 17H16.12L15.41 21H13.41L14.12 17H8.12L7.41 21H5.41ZM9.47 9L8.47 15H14.47L15.47 9H9.47Z"/></svg>';
     
-    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>`;
+    const unreadCount = AppState.unreadCounts[channel.id] || 0;
+    const badgeHtml = unreadCount > 0 
+        ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>` 
+        : '';
+    
+    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
     
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
@@ -531,6 +543,11 @@ async function selectChannel(channelId) {
     }
     
     await loadMessages(channelId);
+    
+    // Mark messages as read when channel is selected
+    PlexiAPI.acknowledgeMessages(channelId).catch(err => {
+        console.warn('Failed to acknowledge messages:', err);
+    });
 }
 
 function showServerContextMenu(e, server) {
@@ -1699,3 +1716,48 @@ function formatAuditAction(action) {
     };
     return actions[action] || action?.toLowerCase().replace(/_/g, ' ') || 'performed action';
 }
+
+// ==================== Unread Counts ====================
+
+async function refreshUnreadCounts() {
+    const result = await PlexiAPI.getAllUnreadCounts();
+    if (!result.error && result.unread_counts) {
+        AppState.unreadCounts = result.unread_counts;
+        updateUnreadUI();
+    }
+}
+
+function updateUnreadUI() {
+    Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
+        const item = document.querySelector(`.channel-item[data-channel-id="${channelId}"]`);
+        if (item) {
+            let badge = item.querySelector('.unread-count-badge');
+            if (count > 0) {
+                if (!badge) {
+                    badge = document.createElement('span');
+                    badge.className = 'unread-count-badge';
+                    item.appendChild(badge);
+                }
+                badge.textContent = count > 99 ? '99+' : count;
+            } else if (badge) {
+                badge.remove();
+            }
+        }
+    });
+
+    // Also update global unread indicator
+    updateTotalUnreadBadge();
+}
+
+function updateTotalUnreadBadge() {
+    const total = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
+    if (total > 0) {
+        document.title = `(${total}) PlexiChat`;
+    } else {
+        document.title = 'PlexiChat';
+    }
+}
+
+// Export functions to window for access from app.js
+window.refreshUnreadCounts = refreshUnreadCounts;
+window.updateUnreadUI = updateUnreadUI;

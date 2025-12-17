@@ -731,6 +731,15 @@ function createMessageHTML(message) {
                     <span class="message-timestamp">${formatTimestamp(
                       message.created_at
                     )}</span>
+                    ${(() => {
+                        if (!isOwn) return "";
+                        // Respect user preference for read receipts
+                        if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return "";
+                        
+                        if (message.read_count > 0) return '<span class="status-icon read" title="Read by others">✓✓</span>';
+                        if (message.delivery_count > 0) return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
+                        return '<span class="status-icon sent" title="Sent">✓</span>';
+                    })()}
                 </div>
                 <div class="message-text">${renderMessageContent(
                   message.content
@@ -1501,10 +1510,24 @@ function handleNewMessage(data) {
           data._isOwnMessage;
         if (wasAtBottom || isOwnMessage) {
           scrollToBottom(true);
+          // Mark as read if user is at the bottom (viewing new messages)
+          if (!isOwnMessage) {
+            PlexiAPI.acknowledgeMessages(channelId, data.id).catch(() => {});
+          }
         } else {
           // User is scrolled up, show indicator
           incrementUnreadBelow();
         }
+      }
+    } else {
+      // Increment unread count if not our own message and not looking at the channel
+      const isOwn =
+        String(data.author_id) === String(AppState.currentUser?.id) ||
+        data._isOwnMessage;
+      if (!isOwn) {
+        AppState.unreadCounts[channelId] =
+          (AppState.unreadCounts[channelId] || 0) + 1;
+        if (typeof updateUnreadUI === "function") updateUnreadUI();
       }
     }
 
@@ -1564,6 +1587,37 @@ function handleMessageDelete(data) {
   if (currentChannelId && String(currentChannelId) === String(channelId)) {
     document.querySelector(`[data-message-id="${data.id}"]`)?.remove();
   }
+}
+
+function handleMessageAck(data) {
+  const { channel_id, user_id, message_id } = data;
+  if (!AppState.messages[channel_id]) return;
+
+  // Don't process our own ACKs for icon updates
+  if (String(user_id) === String(AppState.currentUser?.id)) return;
+
+  // Respect user preference for read receipts
+  if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return;
+
+  AppState.messages[channel_id].forEach((m) => {
+    // If message is older or equal to acknowledged message_id and we are the author
+    if (
+      BigInt(m.id) <= BigInt(message_id) &&
+      String(m.author_id) === String(AppState.currentUser?.id)
+    ) {
+      if (!m.read_count || m.read_count === 0) {
+        m.read_count = 1;
+        const el = document.querySelector(
+          `[data-message-id="${m.id}"] .status-icon`
+        );
+        if (el) {
+          el.className = "status-icon read";
+          el.textContent = "✓✓";
+          el.title = "Read by others";
+        }
+      }
+    }
+  });
 }
 
 function handleReactionAdd(data) {

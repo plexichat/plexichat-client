@@ -201,6 +201,12 @@ const WebSocketManager = {
                 handleMessageDelete(data);
                 break;
                 
+            case 'MESSAGE_ACK':
+                if (typeof handleMessageAck === 'function') {
+                    handleMessageAck(data);
+                }
+                break;
+                
             case 'MESSAGE_REACTION_ADD':
                 handleReactionAdd(data);
                 break;
