@@ -916,7 +916,7 @@ function setupTheme() {
     });
     
     // Load layout mode setting
-    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'classic';
+    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
     const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${layoutMode}"]`);
     if (layoutModeInput) layoutModeInput.checked = true;
     applyLayoutMode(layoutMode);

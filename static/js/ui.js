@@ -439,7 +439,7 @@ function loadSavedTheme() {
     // Default to ocean theme with green accent
     const theme = localStorage.getItem('plexichat-theme') || 'ocean';
     const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
-    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'classic';
+    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
     
     applyTheme(theme);
     applyAccentColor(accent);
