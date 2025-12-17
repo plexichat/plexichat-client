@@ -1588,3 +1588,50 @@ body.mobile-layout #report-content-modal .modal-actions .btn {
     justify-content: center;
     min-height: 48px;
 }
+
+/* ==================== Theme Compatibility Fixes ==================== */
+
+/* Reset Next Theme overrides when in mobile layout */
+body.mobile-layout.theme-next .app-container {
+    padding-top: 0;
+}
+
+body.mobile-layout.theme-next .server-sidebar {
+    height: auto;
+    width: 64px;
+    right: auto;
+    bottom: var(--mobile-nav-height);
+    flex-direction: column;
+    border-bottom: none;
+    background: var(--bg-primary);
+    padding: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+body.mobile-layout.theme-next .server-list {
+    flex-direction: column;
+    padding-top: 12px;
+}
+
+body.mobile-layout.theme-next .server-item {
+    margin-bottom: 8px;
+    width: 44px; /* Match mobile theme */
+    height: 44px;
+    border-radius: 50%; /* Match mobile theme */
+}
+
+body.mobile-layout.theme-next .server-item:hover,
+body.mobile-layout.theme-next .server-item.active {
+    border-radius: 12px; /* Match mobile theme hover */
+}
+
+/* Fix input z-index and positioning safety */
+body.mobile-layout .message-input-container {
+    z-index: 90; /* Higher than content, lower than sidebars */
+}
+
+/* Ensure mobile nav stays on top */
+body.mobile-layout .mobile-nav {
+    z-index: 200;
+}
