@@ -201,14 +201,14 @@ async function handleInitialRoute() {
         const channelId = route.channel_id;
         
         // Check if server exists in loaded servers
-        const server = AppState.servers.find(s => s.id === serverId || s.id === parseInt(serverId));
+        const server = AppState.servers.find(s => String(s.id) === String(serverId));
         if (server) {
             await selectServer(server.id);
             if (channelId) {
                 // Wait a bit for channels to load, then select the channel
                 setTimeout(async () => {
                     const channels = AppState.channels[server.id] || [];
-                    const channel = channels.find(c => c.id === channelId || c.id === parseInt(channelId));
+                    const channel = channels.find(c => String(c.id) === String(channelId));
                     if (channel) {
                         await selectChannel(channel.id);
                     }

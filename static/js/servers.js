@@ -1191,7 +1191,7 @@ function openServerSettings(server) {
             const systemChannelId = document.getElementById('system-channel-select')?.value || null;
             
             const result = await updateServer(serverId, { 
-                default_channel_id: defaultChannelId ? parseInt(defaultChannelId) : null
+                default_channel_id: defaultChannelId ? String(defaultChannelId) : null
             });
             if (result) {
                 showToast('Channel settings saved', 'success');
