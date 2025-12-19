@@ -21,7 +21,7 @@ The `common-utils/` directory is a git submodule containing shared utilities use
 - **Logger** - Configurable logging with rotation and zipping
 - **Config** - YAML/JSON configuration loader
 - **Validator** - Input validation (SQL injection, XSS protection)
-- **Version** - Stage-based version parsing (`a.1.0-1`)
+- **Version** - Stage-based version parsing (`a.1.0-28`)
 
 ## Usage
 
@@ -36,7 +36,7 @@ import utils.version as version
 logger.setup(log_dir="logs", level="DEBUG")
 config.setup(config_path="config.yaml")
 validator.setup()
-version.setup(current_version="a.1.0-1")
+version.setup(current_version="a.1.0-28")
 
 # Use anywhere
 logger.info("Starting client...")

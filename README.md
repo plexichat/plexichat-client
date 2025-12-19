@@ -96,7 +96,7 @@ plexichat-client/
 │   ├── app.html
 │   └── settings.html
 └── static/
-    ├── css/style.css   # Styles with theme support
+    ├── css/main.css    # Modular styles entry point
     └── js/
         ├── api.js      # Direct API client
         ├── websocket.js # WebSocket handler

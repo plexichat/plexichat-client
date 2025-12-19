@@ -124,7 +124,7 @@ Tabbed settings interface:
 
 ## Styling
 
-Templates use classes from `static/css/style.css`. Key patterns:
+Templates use classes from `static/css/main.css`. Key patterns:
 
 ```html
 <!-- Form groups -->

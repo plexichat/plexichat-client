@@ -29,7 +29,7 @@ body.mobile-layout .server-sidebar {
     position: fixed;
     left: -64px;
     top: 0;
-    bottom: var(--mobile-nav-height);
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
     z-index: calc(var(--z-sidebar) + 2); /* Above channel sidebar */
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     width: 64px;
@@ -47,7 +47,7 @@ body.mobile-layout .channel-sidebar {
     position: fixed;
     left: 0;
     top: 0;
-    bottom: var(--mobile-nav-height);
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
     width: calc(100vw - 64px);
     max-width: none;
     z-index: calc(var(--z-sidebar) + 1); /* Below server sidebar but above content */
@@ -65,7 +65,7 @@ body.mobile-layout .members-sidebar {
     position: fixed;
     right: 0;
     top: 0;
-    bottom: var(--mobile-nav-height);
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
     width: calc(100vw - 48px);
     max-width: 280px;
     z-index: calc(var(--z-sidebar) + 1);
@@ -85,29 +85,32 @@ body.mobile-layout .main-content {
     top: 0;
     left: 0;
     right: 0;
-    bottom: var(--mobile-nav-height);
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
     z-index: 1;
     background: var(--bg-primary);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
 }
 
 body.mobile-layout .messages-container {
-    flex: 1;
-    overflow-y: auto;
-    padding-bottom: 8px;
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px !important;
+    padding-bottom: 8px !important;
 }
 
 body.mobile-layout .content-header {
+    flex: 0 0 auto !important;
     padding: 8px 12px;
     min-height: 56px;
     gap: 8px;
-}
-
-body.mobile-layout .messages-container {
-    padding: 12px;
-    padding-bottom: 8px;
+    z-index: 55;
 }
 
 /* ==================== Mobile Overlay ==================== */
@@ -117,7 +120,7 @@ body.mobile-layout .mobile-overlay {
     top: 0;
     left: 0;
     right: 0;
-    bottom: var(--mobile-nav-height);
+    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
     background: rgba(0, 0, 0, 0.6);
     z-index: var(--z-overlay);
     opacity: 0;
@@ -306,6 +309,7 @@ body.mobile-layout .message.pressing {
 
 /* ==================== Mobile Message Input ==================== */
 body.mobile-layout .message-input-container {
+    flex: 0 0 auto;
     padding: 8px 12px;
     padding-bottom: 8px;
     margin-bottom: 0;
@@ -313,6 +317,10 @@ body.mobile-layout .message-input-container {
     border-top: 1px solid var(--border);
     position: relative;
     z-index: var(--z-sticky);
+}
+
+body.mobile-layout .message-input-container:not(.hidden) {
+    display: block !important;
 }
 
 body.mobile-layout .input-wrapper {
@@ -893,13 +901,6 @@ body.mobile-layout .server-list {
         height: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
     }
     
-    body.mobile-layout .main-content,
-    body.mobile-layout .server-sidebar,
-    body.mobile-layout .channel-sidebar,
-    body.mobile-layout .members-sidebar {
-        bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
-    }
-    
     body.mobile-layout .content-header {
         padding-top: max(8px, env(safe-area-inset-top));
     }
@@ -1023,11 +1024,6 @@ body.mobile-layout .channel-list {
 }
 
 /* Mobile message input improvements */
-body.mobile-layout .message-input-container {
-    position: sticky;
-    bottom: 0;
-    z-index: 60;
-}
 
 /* Mobile typing indicator */
 body.mobile-layout .typing-indicator {
@@ -1392,26 +1388,6 @@ body.mobile-layout .toast {
 
 /* ==================== Critical Mobile Fixes ==================== */
 
-/* Ensure main content fills available space and is a proper flex container */
-body.mobile-layout .main-content {
-    display: flex !important;
-    flex-direction: column !important;
-    overflow: hidden !important;
-}
-
-/* Fix messages container - this is the scrollable area */
-body.mobile-layout .messages-container {
-    flex: 1 1 auto !important;
-    display: flex !important;
-    flex-direction: column !important;
-    min-height: 0 !important; /* Critical for nested flex scroll */
-    overflow-y: auto !important;
-    overflow-x: hidden !important;
-    -webkit-overflow-scrolling: touch;
-    padding: 12px !important;
-    padding-bottom: 8px !important;
-}
-
 /* Ensure messages list displays properly */
 body.mobile-layout .messages-list {
     display: flex !important;
@@ -1426,20 +1402,6 @@ body.mobile-layout .messages-list:not(.hidden) {
 
 body.mobile-layout .messages-list.hidden {
     display: none !important;
-}
-
-/* Fix message input positioning on mobile - must not be inside scroll area */
-body.mobile-layout .message-input-container {
-    flex: 0 0 auto !important;
-    position: relative !important;
-    z-index: 60;
-    background: var(--bg-tertiary);
-    padding: 8px 12px !important;
-    border-top: 1px solid var(--border);
-}
-
-body.mobile-layout .message-input-container:not(.hidden) {
-    display: block !important;
 }
 
 /* Ensure new messages are visible */
@@ -1486,12 +1448,6 @@ body.mobile-layout .message-avatar .presence-dot {
     width: 10px;
     height: 10px;
     border-width: 2px;
-}
-
-/* Ensure content header is visible */
-body.mobile-layout .content-header {
-    flex: 0 0 auto !important;
-    z-index: 55;
 }
 
 /* Fix scroll-to-bottom button position on mobile */
@@ -1611,9 +1567,6 @@ body.mobile-layout.theme-classic .server-sidebar {
 }
 
 /* Fix input z-index and positioning safety */
-body.mobile-layout .message-input-container {
-    z-index: var(--z-sticky); /* Higher than content, lower than sidebars */
-}
 
 /* Ensure mobile nav stays on top */
 body.mobile-layout .mobile-nav {
