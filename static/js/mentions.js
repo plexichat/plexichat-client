@@ -28,7 +28,7 @@ const MentionAutocomplete = {
         }
         
         // If in a DM, add the other participant
-        if (AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.type === 1) {
+        if (AppState.currentChannel?.channel_type === 'dm') {
             const conv = AppState.conversations?.find(c => c.id === AppState.currentChannel.id);
             if (conv?.participants) {
                 for (const p of conv.participants) {
@@ -46,7 +46,7 @@ const MentionAutocomplete = {
         // Add friends as fallback
         if (users.length === 0 && AppState.relationships) {
             for (const rel of AppState.relationships) {
-                if (rel.type === 1) { // Friend
+                if (rel.status === 'friend') { // Friend
                     users.push({
                         id: rel.user_id,
                         username: rel.username,

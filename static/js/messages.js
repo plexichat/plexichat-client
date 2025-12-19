@@ -1602,6 +1602,7 @@ function handleMessageAck(data) {
   AppState.messages[channel_id].forEach((m) => {
     // If message is older or equal to acknowledged message_id and we are the author
     if (
+      m.id && message_id &&
       BigInt(m.id) <= BigInt(message_id) &&
       String(m.author_id) === String(AppState.currentUser?.id)
     ) {

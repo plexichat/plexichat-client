@@ -18,7 +18,7 @@ function showChannelContextMenu(e, channel) {
 async function createChannel(serverId, name, type, topic) {
     const result = await PlexiAPI.createChannel(serverId, {
         name: name.toLowerCase().replace(/\s+/g, '-'),
-        type: type || 'text',
+        channel_type: type || 'text',
         topic: topic || null
     });
     

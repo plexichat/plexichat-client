@@ -237,8 +237,9 @@ function getAvatarColor(id) {
 
 function formatTimestamp(timestamp) {
     if (!timestamp) return '';
-    // Timestamps from API are in milliseconds
-    const date = new Date(timestamp);
+    // Standardize to milliseconds if it's in seconds (heuristic: less than 10 trillion)
+    const normalizedTimestamp = timestamp < 10000000000 ? timestamp * 1000 : timestamp;
+    const date = new Date(normalizedTimestamp);
     const now = new Date();
     const diff = now - date;
     

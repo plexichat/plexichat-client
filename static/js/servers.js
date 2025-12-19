@@ -524,7 +524,7 @@ async function selectChannel(channelId) {
     }
     
     // Track last DM for auto-open feature
-    const channelType = AppState.currentChannel.channel_type || AppState.currentChannel.type;
+    const channelType = AppState.currentChannel.channel_type;
     const isDM = channelType === 'dm' || channelType === 'group_dm' || !serverId;
     if (isDM) {
         localStorage.setItem('plexichat-last-dm', String(channelId));
@@ -614,48 +614,48 @@ const SERVER_TEMPLATES = {
     },
     gaming: {
         channels: [
-            { name: 'general', type: 'text', topic: 'General chat' },
-            { name: 'looking-for-group', type: 'text', topic: 'Find teammates' },
-            { name: 'clips', type: 'text', topic: 'Share your best moments' },
-            { name: 'voice-chat', type: 'voice' },
-            { name: 'game-night', type: 'voice' }
+            { name: 'general', channel_type: 'text', topic: 'General chat' },
+            { name: 'looking-for-group', channel_type: 'text', topic: 'Find teammates' },
+            { name: 'clips', channel_type: 'text', topic: 'Share your best moments' },
+            { name: 'voice-chat', channel_type: 'voice' },
+            { name: 'game-night', channel_type: 'voice' }
         ]
     },
     study: {
         channels: [
-            { name: 'general', type: 'text', topic: 'General discussion' },
-            { name: 'resources', type: 'text', topic: 'Share study materials' },
-            { name: 'questions', type: 'text', topic: 'Ask for help' },
-            { name: 'study-room', type: 'voice' },
-            { name: 'quiet-focus', type: 'voice' }
+            { name: 'general', channel_type: 'text', topic: 'General discussion' },
+            { name: 'resources', channel_type: 'text', topic: 'Share study materials' },
+            { name: 'questions', channel_type: 'text', topic: 'Ask for help' },
+            { name: 'study-room', channel_type: 'voice' },
+            { name: 'quiet-focus', channel_type: 'voice' }
         ]
     },
     team: {
         channels: [
-            { name: 'announcements', type: 'text', topic: 'Important updates' },
-            { name: 'general', type: 'text', topic: 'Team chat' },
-            { name: 'projects', type: 'text', topic: 'Project discussions' },
-            { name: 'random', type: 'text', topic: 'Off-topic chat' },
-            { name: 'meeting-room', type: 'voice' },
-            { name: 'standup', type: 'voice' }
+            { name: 'announcements', channel_type: 'text', topic: 'Important updates' },
+            { name: 'general', channel_type: 'text', topic: 'Team chat' },
+            { name: 'projects', channel_type: 'text', topic: 'Project discussions' },
+            { name: 'random', channel_type: 'text', topic: 'Off-topic chat' },
+            { name: 'meeting-room', channel_type: 'voice' },
+            { name: 'standup', channel_type: 'voice' }
         ]
     },
     community: {
         channels: [
-            { name: 'welcome', type: 'text', topic: 'Say hello!' },
-            { name: 'rules', type: 'text', topic: 'Community guidelines' },
-            { name: 'general', type: 'text', topic: 'Main chat' },
-            { name: 'introductions', type: 'text', topic: 'Introduce yourself' },
-            { name: 'off-topic', type: 'text', topic: 'Random discussions' },
-            { name: 'lounge', type: 'voice' }
+            { name: 'welcome', channel_type: 'text', topic: 'Say hello!' },
+            { name: 'rules', channel_type: 'text', topic: 'Community guidelines' },
+            { name: 'general', channel_type: 'text', topic: 'Main chat' },
+            { name: 'introductions', channel_type: 'text', topic: 'Introduce yourself' },
+            { name: 'off-topic', channel_type: 'text', topic: 'Random discussions' },
+            { name: 'lounge', channel_type: 'voice' }
         ]
     },
     friends: {
         channels: [
-            { name: 'general', type: 'text', topic: 'Hang out' },
-            { name: 'memes', type: 'text', topic: 'Share funny stuff' },
-            { name: 'plans', type: 'text', topic: 'Make plans' },
-            { name: 'hangout', type: 'voice' }
+            { name: 'general', channel_type: 'text', topic: 'Hang out' },
+            { name: 'memes', channel_type: 'text', topic: 'Share funny stuff' },
+            { name: 'plans', channel_type: 'text', topic: 'Make plans' },
+            { name: 'hangout', channel_type: 'voice' }
         ]
     }
 };
@@ -672,7 +672,11 @@ async function createServer(name, description, template = 'blank') {
     if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
         showToast('Creating channels from template...', 'info');
         for (const ch of templateDef.channels) {
-            await PlexiAPI.createChannel(result.id, ch.name, ch.type, ch.topic || null);
+            await PlexiAPI.createChannel(result.id, {
+                name: ch.name,
+                channel_type: ch.channel_type,
+                topic: ch.topic || null
+            });
         }
     }
     
@@ -1486,7 +1490,7 @@ async function loadChannelSettings(serverId) {
     
     // Get channels for this server
     const channels = AppState.channels[serverId] || [];
-    const textChannels = channels.filter(c => c.channel_type === 'text' || c.type === 'text');
+    const textChannels = channels.filter(c => c.channel_type === 'text');
     
     // Get current server settings
     const server = AppState.servers.find(s => String(s.id) === String(serverId));
