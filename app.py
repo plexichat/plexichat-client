@@ -72,35 +72,6 @@ def register_page():
     return render_template("register.html", default_server=config.DEFAULT_SERVER_ADDRESS, client_version=config.CLIENT_VERSION)
 
 
-@app.route("/org/<org_name>/login")
-def org_login_page(org_name):
-    """Organization-specific login page."""
-    # Check for force_logout parameter - clears session and shows login
-    if request.args.get("force_logout") == "1":
-        session.clear()
-        return redirect(url_for("org_login_page", org_name=org_name))
-    
-    if "token" in session:
-        return redirect(url_for("app_page"))
-    return render_template("login.html", 
-                          default_server=config.DEFAULT_SERVER_ADDRESS,
-                          org_name=org_name,
-                          is_org_login=True,
-                          client_version=config.CLIENT_VERSION)
-
-
-@app.route("/org/<org_name>/register")
-def org_register_page(org_name):
-    """Organization-specific registration page."""
-    if "token" in session:
-        return redirect(url_for("app_page"))
-    return render_template("register.html", 
-                          default_server=config.DEFAULT_SERVER_ADDRESS,
-                          org_name=org_name,
-                          is_org_register=True,
-                          client_version=config.CLIENT_VERSION)
-
-
 @app.route("/invite/<invite_code>")
 def invite_page(invite_code):
     """Invite code landing page."""

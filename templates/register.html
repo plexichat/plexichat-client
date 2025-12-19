@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if is_org_register %}{{ org_name }} - {% elif is_invite_register %}Join - {% endif %}Register - Plexichat{% endblock %}
+{% block title %}{% if is_invite_register %}Join - {% endif %}Register - Plexichat{% endblock %}
 {% block body_class %}auth-page{% endblock %}
 
 {% block head %}
@@ -26,12 +26,9 @@
 <div class="auth-container">
     <div class="auth-card">
         <div class="auth-header">
-            {% if is_org_register %}
-            <h1>{{ org_name }}</h1>
-            <p>Create your organization account</p>
-            {% elif is_invite_register %}
+            {% if is_invite_register %}
             <h1>You're Invited!</h1>
-            <p>Create an account to join the organization</p>
+            <p>Create an account to get started</p>
             {% else %}
             <h1>Plexichat</h1>
             <p>Create your account to get started.</p>
@@ -110,30 +107,7 @@
         
         <div class="auth-footer">
             <p>Already have an account? <a href="{{ url_for('login_page') }}">Sign in</a></p>
-            <p style="margin-top: 8px;"><a href="#" id="org-login-link">Sign in with Organization ID</a></p>
         </div>
-    </div>
-</div>
-
-<!-- Org ID Login Modal -->
-<div id="org-login-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Organization Login</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <form id="org-login-form">
-            <div class="form-group">
-                <label for="org-id">Organization ID</label>
-                <input type="text" id="org-id" name="org_id" required placeholder="Enter your organization ID">
-                <small class="hint">Your organization administrator should have provided this</small>
-            </div>
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                <button type="submit" class="btn btn-primary">Continue</button>
-            </div>
-        </form>
     </div>
 </div>
 
@@ -403,28 +377,6 @@
                 eyeOffIcon.classList.add('hidden');
             }
         });
-    });
-
-    // Org login modal
-    document.getElementById('org-login-link')?.addEventListener('click', (e) => {
-        e.preventDefault();
-        document.getElementById('org-login-modal').classList.remove('hidden');
-    });
-    
-    document.getElementById('org-login-modal')?.querySelector('.modal-overlay')?.addEventListener('click', () => {
-        document.getElementById('org-login-modal').classList.add('hidden');
-    });
-    
-    document.getElementById('org-login-modal')?.querySelectorAll('[data-close]').forEach(btn => {
-        btn.addEventListener('click', () => document.getElementById('org-login-modal').classList.add('hidden'));
-    });
-    
-    document.getElementById('org-login-form')?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const orgId = document.getElementById('org-id').value.trim();
-        if (orgId) {
-            window.location.href = '/org/' + encodeURIComponent(orgId) + '/login';
-        }
     });
 </script>
 {% endblock %}

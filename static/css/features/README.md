@@ -71,6 +71,5 @@ Settings page styles:
 
 Feature styles are imported after components in `main.css`. They build upon component styles and use layout containers.
 
-## Organization
-
-Each feature file is self-contained and includes all styles needed for that feature area. This makes it easy to find and modify styles for specific functionality.
+## Presence
+Styles for user presence indicators.
