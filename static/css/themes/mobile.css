@@ -30,7 +30,7 @@ body.mobile-layout .server-sidebar {
     left: -64px;
     top: 0;
     bottom: var(--mobile-nav-height);
-    z-index: 102; /* Above channel sidebar */
+    z-index: calc(var(--z-sidebar) + 2); /* Above channel sidebar */
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     width: 64px;
     transform: translateX(0);
@@ -50,7 +50,7 @@ body.mobile-layout .channel-sidebar {
     bottom: var(--mobile-nav-height);
     width: calc(100vw - 64px);
     max-width: none;
-    z-index: 101; /* Below server sidebar but above content */
+    z-index: calc(var(--z-sidebar) + 1); /* Below server sidebar but above content */
     transform: translateX(-100%);
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: 4px 0 16px rgba(0, 0, 0, 0.4);
@@ -68,7 +68,7 @@ body.mobile-layout .members-sidebar {
     bottom: var(--mobile-nav-height);
     width: calc(100vw - 48px);
     max-width: 280px;
-    z-index: 101;
+    z-index: calc(var(--z-sidebar) + 1);
     transform: translateX(100%);
     transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     box-shadow: -4px 0 16px rgba(0, 0, 0, 0.4);
@@ -86,7 +86,7 @@ body.mobile-layout .main-content {
     left: 0;
     right: 0;
     bottom: var(--mobile-nav-height);
-    z-index: 50;
+    z-index: 1;
     background: var(--bg-primary);
     display: flex;
     flex-direction: column;
@@ -119,7 +119,7 @@ body.mobile-layout .mobile-overlay {
     right: 0;
     bottom: var(--mobile-nav-height);
     background: rgba(0, 0, 0, 0.6);
-    z-index: 99;
+    z-index: var(--z-overlay);
     opacity: 0;
     transition: opacity 0.3s ease;
     -webkit-backdrop-filter: blur(2px);
@@ -141,7 +141,7 @@ body.mobile-layout .mobile-nav {
     height: var(--mobile-nav-height);
     background: var(--bg-secondary);
     border-top: 1px solid var(--border);
-    z-index: 200;
+    z-index: var(--z-nav);
     padding: 4px 4px;
     padding-bottom: max(4px, env(safe-area-inset-bottom));
 }
@@ -312,7 +312,7 @@ body.mobile-layout .message-input-container {
     background: var(--bg-tertiary);
     border-top: 1px solid var(--border);
     position: relative;
-    z-index: 60;
+    z-index: var(--z-sticky);
 }
 
 body.mobile-layout .input-wrapper {
@@ -342,6 +342,7 @@ body.mobile-layout .content-header {
     padding: 8px 12px;
     min-height: 56px;
     background: var(--bg-tertiary);
+    z-index: var(--z-sticky);
 }
 
 body.mobile-layout .content-header h3 {
@@ -1395,10 +1396,7 @@ body.mobile-layout .toast {
 body.mobile-layout .main-content {
     display: flex !important;
     flex-direction: column !important;
-    height: calc(100vh - var(--mobile-nav-height));
-    height: calc(100dvh - var(--mobile-nav-height)); /* Dynamic viewport height for mobile */
     overflow: hidden !important;
-    position: relative;
 }
 
 /* Fix messages container - this is the scrollable area */
@@ -1515,19 +1513,6 @@ body.mobile-layout .members-list {
     overscroll-behavior-y: contain;
 }
 
-/* Fix keyboard pushing content */
-@supports (height: 100dvh) {
-    body.mobile-layout .main-content {
-        height: calc(100dvh - var(--mobile-nav-height));
-    }
-    
-    body.mobile-layout .server-sidebar,
-    body.mobile-layout .channel-sidebar,
-    body.mobile-layout .members-sidebar {
-        height: calc(100dvh - var(--mobile-nav-height));
-    }
-}
-
 /* Ensure no-messages placeholder is visible */
 body.mobile-layout .no-messages {
     padding: 40px 20px;
@@ -1538,14 +1523,6 @@ body.mobile-layout .no-messages {
     align-items: center;
     justify-content: center;
 }
-
-/* Fix for iOS Safari viewport issues */
-@supports (-webkit-touch-callout: none) {
-    body.mobile-layout .main-content {
-        height: -webkit-fill-available;
-    }
-}
-
 
 /* ==================== Report Modals Mobile ==================== */
 body.mobile-layout #report-message-modal .modal-content,
@@ -1626,12 +1603,19 @@ body.mobile-layout.theme-next .server-item.active {
     border-radius: 12px; /* Match mobile theme hover */
 }
 
+/* Reset Classic Theme overrides when in mobile layout */
+body.mobile-layout.theme-classic .server-sidebar {
+    position: fixed;
+    height: auto;
+    width: 64px;
+}
+
 /* Fix input z-index and positioning safety */
 body.mobile-layout .message-input-container {
-    z-index: 90; /* Higher than content, lower than sidebars */
+    z-index: var(--z-sticky); /* Higher than content, lower than sidebars */
 }
 
 /* Ensure mobile nav stays on top */
 body.mobile-layout .mobile-nav {
-    z-index: 200;
+    z-index: var(--z-nav);
 }

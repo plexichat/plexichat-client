@@ -42,11 +42,14 @@
     /* ==================== Z-Index Scale ==================== */
     --z-dropdown: 100;
     --z-sticky: 200;
+    --z-sidebar: 300;
+    --z-nav: 400;
+    --z-overlay: 500;
     --z-modal-backdrop: 900;
     --z-modal: 1000;
-    --z-context-menu: 1001;
-    --z-tooltip: 1100;
-    --z-toast: 1200;
+    --z-context-menu: 1100;
+    --z-tooltip: 1200;
+    --z-toast: 1300;
 
     /* ==================== Transitions ==================== */
     --transition: 0.2s ease;

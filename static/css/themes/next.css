@@ -35,7 +35,7 @@ body.theme-next .server-sidebar {
     gap: 12px;
     overflow-x: auto;
     overflow-y: hidden;
-    z-index: 100;
+    z-index: var(--z-sticky);
     background: var(--bg-primary);
     border-bottom: 1px solid var(--border);
     border-right: none;
