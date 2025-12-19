@@ -695,7 +695,7 @@ body.compact-mode .messages-list {
   margin-top: var(--space-sm);
   background: var(--bg-secondary);
   border-radius: var(--radius);
-  border-left: 4px solid #5865f2;
+  border-left: 4px solid var(--accent);
   max-width: 400px;
   overflow: hidden;
 }
@@ -813,19 +813,19 @@ body.compact-mode .messages-list {
 
 /* Server Invite Embed Specific */
 .server-invite-embed {
-  border-left-color: #5865f2;
+  border-left-color: var(--accent);
 }
 
 .server-invite-embed .join-server-btn {
-  background: #5865f2;
+  background: var(--accent);
 }
 
 .server-invite-embed .join-server-btn:hover {
-  background: #4752c4;
+  background: var(--accent-hover);
 }
 
 .server-invite-embed .join-server-btn.success {
-  background: #3ba55c;
+  background: var(--success);
 }
 
 .server-invite-embed .copy-invite-btn {

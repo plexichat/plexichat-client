@@ -79,7 +79,7 @@
 }
 
 .friend-actions .btn-accept:hover {
-    background: #3ba55d;
+    filter: brightness(1.1);
 }
 
 .friend-actions .btn-decline {
@@ -88,7 +88,7 @@
 }
 
 .friend-actions .btn-decline:hover {
-    background: #c73e4a;
+    filter: brightness(1.1);
 }
 
 /* ==================== Personal Notes Button ==================== */

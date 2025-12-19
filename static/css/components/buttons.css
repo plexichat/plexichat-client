@@ -271,7 +271,7 @@
 }
 
 .voice-btn.danger:hover {
-    background: #dc2626;
+    filter: brightness(1.1);
 }
 
 .voice-btn svg {
