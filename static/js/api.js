@@ -861,7 +861,7 @@ const PlexiAPI = {
 
     // Password requirements (public endpoint)
     async getPasswordRequirements() {
-        return this.request('GET', '/auth/password-requirements', null, false);
+        return this.request('GET', '/auth/password-requirements', null, true);
     },
 
     // ==================== Media Upload System ====================
