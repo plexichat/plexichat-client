@@ -96,9 +96,43 @@ npm_audit:
     expire_in: 30 days
   allow_failure: true
 
+sast:
+  stage: security
+  timeout: 15m
+  script:
+    - pip install bandit
+    - bandit -r *.py utils/ -f json -o bandit-report.json || true
+    - bandit -r *.py utils/ || echo "Security issues found (see report)"
+  artifacts:
+    paths:
+      - bandit-report.json
+    expire_in: 30 days
+  allow_failure: true
+
 # =============================================================================
 # TEST STAGE
 # =============================================================================
+
+test:unit:
+  stage: test
+  timeout: 15m
+  script:
+    - pip install pytest pytest-cov pytest-html
+    - pytest tests/unit/ --junitxml=test-results/unit-results.xml --cov=. --cov-report=xml:coverage.xml --cov-report=html:htmlcov --cov-report=term -v
+  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
+  artifacts:
+    when: always
+    reports:
+      junit: test-results/unit-results.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths:
+      - test-results/
+      - coverage.xml
+      - htmlcov/
+    expire_in: 30 days
+  allow_failure: true
 
 test:e2e:
   stage: test
@@ -118,5 +152,6 @@ test:e2e:
       junit: test-results/results.xml
     paths:
       - test-results/
+      - playwright-report/
     expire_in: 30 days
   allow_failure: true
