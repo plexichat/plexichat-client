@@ -2,12 +2,13 @@
 import os
 import secrets
 from pathlib import Path
+from typing import Dict, Any
 from dotenv import load_dotenv
 
 load_dotenv()
 
 # Client Configuration - single source of truth
-CLIENT_VERSION = "a.1.0-28"
+CLIENT_VERSION: str = "a.1.0-28"
 
 def _get_or_generate_secret_key() -> str:
     """
@@ -16,7 +17,7 @@ def _get_or_generate_secret_key() -> str:
     WARNING: Generated keys are not persistent across restarts!
     """
     # Try environment variable
-    env_key = os.getenv("SECRET_KEY")
+    env_key: str | None = os.getenv("SECRET_KEY")
     if env_key and env_key != "dev-secret-key-change-in-production":
         return env_key
     
@@ -32,14 +33,14 @@ def _get_or_generate_secret_key() -> str:
 
 
 # Flask Configuration
-SECRET_KEY = _get_or_generate_secret_key()
-HOST = os.getenv("CLIENT_HOST", "127.0.0.1")
-PORT = int(os.getenv("CLIENT_PORT", "5000"))
-DEBUG = os.getenv("DEBUG", "false").lower() == "true"
-DEFAULT_SERVER_ADDRESS = os.getenv("DEFAULT_SERVER_ADDRESS", "http://localhost:8000")
+SECRET_KEY: str = _get_or_generate_secret_key()
+HOST: str = os.getenv("CLIENT_HOST", "127.0.0.1")
+PORT: int = int(os.getenv("CLIENT_PORT", "5000"))
+DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
+DEFAULT_SERVER_ADDRESS: str = os.getenv("DEFAULT_SERVER_ADDRESS", "http://localhost:8000")
 
 # Security configuration
-SECURITY_CONFIG = {
+SECURITY_CONFIG: Dict[str, Any] = {
     "content_security_policy": {
         "enabled": True,
         "default_src": ["'self'"],
@@ -80,7 +81,7 @@ SECURITY_CONFIG = {
     }
 }
 
-COOKIE_CONFIG = {
+COOKIE_CONFIG: Dict[str, Any] = {
     "secure": True,
     "httponly": True,
     "samesite": "Lax",

@@ -10,7 +10,8 @@ Provides:
 import secrets
 import base64
 from functools import wraps
-from flask import g, request, make_response
+from typing import Dict, Any, Callable
+from flask import Flask, g, request, make_response, Response
 
 
 def generate_csp_nonce() -> str:
@@ -36,7 +37,7 @@ def get_csp_nonce() -> str:
     return g.csp_nonce
 
 
-def build_csp_header(config: dict, nonce: str) -> str:
+def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
     """
     Build Content-Security-Policy header value.
     
@@ -47,21 +48,21 @@ def build_csp_header(config: dict, nonce: str) -> str:
     Returns:
         CSP header value string
     """
-    csp_config = config.get('content_security_policy', {})
+    csp_config: Dict[str, Any] = config.get('content_security_policy', {})
     
     if not csp_config.get('enabled', True):
         return ''
     
     # Base directives
-    directives = []
+    directives: list[str] = []
     
     # default-src
-    default_src = csp_config.get('default_src', ["'self'"])
+    default_src: list[str] = csp_config.get('default_src', ["'self'"])
     directives.append(f"default-src {' '.join(default_src)}")
     
     # script-src - use nonce, no unsafe-inline, no unsafe-eval
-    script_src = csp_config.get('script_src', ["'self'"])
-    script_sources = list(script_src)
+    script_src: list[str] = csp_config.get('script_src', ["'self'"])
+    script_sources: list[str] = list(script_src)
     script_sources.append(f"'nonce-{nonce}'")
     # Add strict-dynamic for nonce-based scripts to load other scripts
     if csp_config.get('strict_dynamic', True):
@@ -69,47 +70,47 @@ def build_csp_header(config: dict, nonce: str) -> str:
     directives.append(f"script-src {' '.join(script_sources)}")
     
     # style-src
-    style_src = csp_config.get('style_src', ["'self'"])
-    style_sources = list(style_src)
+    style_src: list[str] = csp_config.get('style_src', ["'self'"])
+    style_sources: list[str] = list(style_src)
     # Allow nonce for inline styles if needed
     if csp_config.get('style_nonce', False):
         style_sources.append(f"'nonce-{nonce}'")
     directives.append(f"style-src {' '.join(style_sources)}")
     
     # img-src
-    img_src = csp_config.get('img_src', ["'self'", "data:", "blob:"])
+    img_src: list[str] = csp_config.get('img_src', ["'self'", "data:", "blob:"])
     directives.append(f"img-src {' '.join(img_src)}")
     
     # font-src
-    font_src = csp_config.get('font_src', ["'self'"])
+    font_src: list[str] = csp_config.get('font_src', ["'self'"])
     directives.append(f"font-src {' '.join(font_src)}")
     
     # connect-src - API and WebSocket connections
-    connect_src = csp_config.get('connect_src', ["'self'"])
+    connect_src: list[str] = csp_config.get('connect_src', ["'self'"])
     directives.append(f"connect-src {' '.join(connect_src)}")
     
     # media-src
-    media_src = csp_config.get('media_src', ["'self'", "blob:"])
+    media_src: list[str] = csp_config.get('media_src', ["'self'", "blob:"])
     directives.append(f"media-src {' '.join(media_src)}")
     
     # object-src - disable plugins
-    object_src = csp_config.get('object_src', ["'none'"])
+    object_src: list[str] = csp_config.get('object_src', ["'none'"])
     directives.append(f"object-src {' '.join(object_src)}")
     
     # frame-src
-    frame_src = csp_config.get('frame_src', ["'none'"])
+    frame_src: list[str] = csp_config.get('frame_src', ["'none'"])
     directives.append(f"frame-src {' '.join(frame_src)}")
     
     # frame-ancestors - clickjacking protection
-    frame_ancestors = csp_config.get('frame_ancestors', ["'none'"])
+    frame_ancestors: list[str] = csp_config.get('frame_ancestors', ["'none'"])
     directives.append(f"frame-ancestors {' '.join(frame_ancestors)}")
     
     # base-uri
-    base_uri = csp_config.get('base_uri', ["'self'"])
+    base_uri: list[str] = csp_config.get('base_uri', ["'self'"])
     directives.append(f"base-uri {' '.join(base_uri)}")
     
     # form-action
-    form_action = csp_config.get('form_action', ["'self'"])
+    form_action: list[str] = csp_config.get('form_action', ["'self'"])
     directives.append(f"form-action {' '.join(form_action)}")
     
     # upgrade-insecure-requests
@@ -123,7 +124,7 @@ def build_csp_header(config: dict, nonce: str) -> str:
     return '; '.join(directives)
 
 
-def build_permissions_policy(config: dict) -> str:
+def build_permissions_policy(config: Dict[str, Any]) -> str:
     """
     Build Permissions-Policy header value.
     
@@ -133,15 +134,15 @@ def build_permissions_policy(config: dict) -> str:
     Returns:
         Permissions-Policy header value string
     """
-    pp_config = config.get('permissions_policy', {})
+    pp_config: Dict[str, Any] = config.get('permissions_policy', {})
     
     if not pp_config.get('enabled', True):
         return ''
     
-    policies = []
+    policies: list[str] = []
     
     # Default restrictive policies (only standardized features)
-    default_policies = {
+    default_policies: Dict[str, str] = {
         'accelerometer': '()',
         'autoplay': '(self)',
         'camera': '(self)',  # Allow for QR scanning
@@ -162,7 +163,7 @@ def build_permissions_policy(config: dict) -> str:
     }
     
     # Merge with config overrides
-    final_policies = {**default_policies, **pp_config.get('policies', {})}
+    final_policies: Dict[str, str] = {**default_policies, **pp_config.get('policies', {})}
     
     for feature, value in final_policies.items():
         policies.append(f"{feature}={value}")
@@ -170,7 +171,7 @@ def build_permissions_policy(config: dict) -> str:
     return ', '.join(policies)
 
 
-def apply_security_headers(response, config: dict, nonce: str):
+def apply_security_headers(response: Response, config: Dict[str, Any], nonce: str) -> Response:
     """
     Apply security headers to a response.
     
@@ -182,10 +183,10 @@ def apply_security_headers(response, config: dict, nonce: str):
     Returns:
         Modified response with security headers
     """
-    security_config = config.get('security', {})
+    security_config: Dict[str, Any] = config.get('security', {})
     
     # Content-Security-Policy
-    csp = build_csp_header(security_config, nonce)
+    csp: str = build_csp_header(security_config, nonce)
     if csp:
         # Use Content-Security-Policy-Report-Only for testing
         if security_config.get('csp_report_only', False):
@@ -194,10 +195,10 @@ def apply_security_headers(response, config: dict, nonce: str):
             response.headers['Content-Security-Policy'] = csp
     
     # Strict-Transport-Security (HSTS)
-    hsts_config = security_config.get('hsts', {})
+    hsts_config: Dict[str, Any] = security_config.get('hsts', {})
     if hsts_config.get('enabled', True):
-        max_age = hsts_config.get('max_age', 31536000)  # 1 year default
-        hsts_value = f"max-age={max_age}"
+        max_age: int = hsts_config.get('max_age', 31536000)  # 1 year default
+        hsts_value: str = f"max-age={max_age}"
         if hsts_config.get('include_subdomains', True):
             hsts_value += "; includeSubDomains"
         if hsts_config.get('preload', False):
@@ -209,7 +210,7 @@ def apply_security_headers(response, config: dict, nonce: str):
         response.headers['X-Content-Type-Options'] = 'nosniff'
     
     # X-Frame-Options (backup for CSP frame-ancestors)
-    x_frame = security_config.get('x_frame_options', 'DENY')
+    x_frame: str = security_config.get('x_frame_options', 'DENY')
     if x_frame:
         response.headers['X-Frame-Options'] = x_frame
     
@@ -218,27 +219,27 @@ def apply_security_headers(response, config: dict, nonce: str):
         response.headers['X-XSS-Protection'] = '1; mode=block'
     
     # Referrer-Policy
-    referrer_policy = security_config.get('referrer_policy', 'strict-origin-when-cross-origin')
+    referrer_policy: str = security_config.get('referrer_policy', 'strict-origin-when-cross-origin')
     if referrer_policy:
         response.headers['Referrer-Policy'] = referrer_policy
     
     # Permissions-Policy
-    pp = build_permissions_policy(security_config)
+    pp: str = build_permissions_policy(security_config)
     if pp:
         response.headers['Permissions-Policy'] = pp
     
     # Cross-Origin-Opener-Policy
-    coop = security_config.get('cross_origin_opener_policy', 'same-origin')
+    coop: str = security_config.get('cross_origin_opener_policy', 'same-origin')
     if coop:
         response.headers['Cross-Origin-Opener-Policy'] = coop
     
     # Cross-Origin-Embedder-Policy
-    coep = security_config.get('cross_origin_embedder_policy', '')
+    coep: str = security_config.get('cross_origin_embedder_policy', '')
     if coep:
         response.headers['Cross-Origin-Embedder-Policy'] = coep
     
     # Cross-Origin-Resource-Policy
-    corp = security_config.get('cross_origin_resource_policy', 'same-origin')
+    corp: str = security_config.get('cross_origin_resource_policy', 'same-origin')
     if corp:
         response.headers['Cross-Origin-Resource-Policy'] = corp
     
@@ -253,7 +254,7 @@ def apply_security_headers(response, config: dict, nonce: str):
     return response
 
 
-def create_security_middleware(app, config: dict):
+def create_security_middleware(app: Flask, config: Dict[str, Any]) -> None:
     """
     Create and register security middleware for Flask app.
     
@@ -262,17 +263,17 @@ def create_security_middleware(app, config: dict):
         config: Security configuration dictionary
     """
     @app.after_request
-    def add_security_headers(response):
-        nonce = getattr(g, 'csp_nonce', generate_csp_nonce())
+    def add_security_headers(response: Response) -> Response:
+        nonce: str = getattr(g, 'csp_nonce', generate_csp_nonce())
         return apply_security_headers(response, config, nonce)
     
     @app.context_processor
-    def inject_csp_nonce():
+    def inject_csp_nonce() -> Dict[str, str]:
         """Make CSP nonce available in all templates."""
         return {'csp_nonce': get_csp_nonce()}
 
 
-def get_default_security_config() -> dict:
+def get_default_security_config() -> Dict[str, Any]:
     """
     Get default security configuration.
     

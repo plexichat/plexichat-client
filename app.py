@@ -1,6 +1,7 @@
 """PlexiChat Web Client - Flask Application serving static frontend."""
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
 from functools import wraps
+from typing import Callable, Any, Optional, Dict, Union
 import config
 from utils.security import get_csp_nonce, create_security_middleware
 
@@ -8,32 +9,32 @@ app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 
 # Session configuration for proper cookie handling
-cookie_config = getattr(config, 'COOKIE_CONFIG', {})
+cookie_config: Dict[str, Any] = getattr(config, 'COOKIE_CONFIG', {})
 app.config['SESSION_COOKIE_SECURE'] = cookie_config.get('secure', True)
 app.config['SESSION_COOKIE_HTTPONLY'] = cookie_config.get('httponly', True)
 app.config['SESSION_COOKIE_SAMESITE'] = cookie_config.get('samesite', 'Lax')
 app.config['PERMANENT_SESSION_LIFETIME'] = cookie_config.get('session_lifetime', 604800)
 
 # Security configuration
-security_config = {'security': getattr(config, 'SECURITY_CONFIG', {})}
+security_config: Dict[str, Any] = {'security': getattr(config, 'SECURITY_CONFIG', {})}
 
 # Register security middleware (CSP, HSTS, etc.)
 create_security_middleware(app, security_config)
 
 
 @app.before_request
-def before_request():
+def before_request() -> None:
     """Set secure cookie flag based on request scheme and generate CSP nonce."""
-    is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+    is_secure: bool = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
     app.config['SESSION_COOKIE_SECURE'] = is_secure
     # Generate CSP nonce for this request
     g.csp_nonce = get_csp_nonce()
 
 
-def login_required(f):
+def login_required(f: Callable[..., Any]) -> Callable[..., Any]:
     """Decorator to require authentication."""
     @wraps(f)
-    def decorated(*args, **kwargs):
+    def decorated(*args: Any, **kwargs: Any) -> Union[Response, str]:
         if "token" not in session:
             return redirect(url_for("login_page"))
         return f(*args, **kwargs)
@@ -43,7 +44,7 @@ def login_required(f):
 # ==================== Page Routes ====================
 
 @app.route("/")
-def index():
+def index() -> Response:
     """Home page - redirect to app or login."""
     if "token" in session:
         return redirect(url_for("app_page"))
@@ -51,7 +52,7 @@ def index():
 
 
 @app.route("/login")
-def login_page():
+def login_page() -> Union[Response, str]:
     """Login page."""
     # Check for force_logout parameter - clears session and shows login
     if request.args.get("force_logout") == "1":
@@ -65,7 +66,7 @@ def login_page():
 
 
 @app.route("/register")
-def register_page():
+def register_page() -> Union[Response, str]:
     """Registration page."""
     if "token" in session:
         return redirect(url_for("app_page"))
@@ -73,7 +74,7 @@ def register_page():
 
 
 @app.route("/invite/<invite_code>")
-def invite_page(invite_code):
+def invite_page(invite_code: str) -> Union[Response, str]:
     """Invite code landing page."""
     if "token" in session:
         return redirect(url_for("app_page") + f"?invite={invite_code}")
@@ -85,7 +86,7 @@ def invite_page(invite_code):
 
 
 @app.route("/add-friend/<user_id>")
-def add_friend_page(user_id):
+def add_friend_page(user_id: str) -> Response:
     """Add friend via QR code - redirects to app with friend request."""
     if "token" in session:
         return redirect(url_for("app_page") + f"?add_friend={user_id}")
@@ -100,21 +101,21 @@ def add_friend_page(user_id):
 @app.route("/app/dms/<channel_id>")
 @app.route("/app/friends")
 @login_required
-def app_page(server_id=None, channel_id=None):
+def app_page(server_id: Optional[str] = None, channel_id: Optional[str] = None) -> str:
     """Main application page."""
     # Get the API server address from session (set during login)
     # Browser makes direct requests to the API server
-    api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_server: str = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
     
     # Ensure it has the /api/v1 suffix
-    api_url = api_server.rstrip("/")
+    api_url: str = api_server.rstrip("/")
     if not api_url.endswith("/api/v1"):
         api_url = api_url + "/api/v1"
     
     # WebSocket URL - same host as API but ws:// or wss://
-    ws_url = api_server.rstrip("/").replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
+    ws_url: str = api_server.rstrip("/").replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
     
-    initial_route = {
+    initial_route: Dict[str, Optional[str]] = {
         "server_id": server_id,
         "channel_id": channel_id,
         "path": request.path
@@ -130,10 +131,10 @@ def app_page(server_id=None, channel_id=None):
 
 @app.route("/settings")
 @login_required
-def settings_page():
+def settings_page() -> str:
     """User settings page."""
-    api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
-    api_url = api_server.rstrip("/")
+    api_server: str = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_url: str = api_server.rstrip("/")
     if not api_url.endswith("/api/v1"):
         api_url = api_url + "/api/v1"
     
@@ -145,9 +146,9 @@ def settings_page():
 # ==================== Session Management Routes ====================
 
 @app.route("/session/login", methods=["POST"])
-def session_login():
+def session_login() -> tuple[Response, int] | Response:
     """Store login session data."""
-    data = request.json
+    data: Optional[Dict[str, Any]] = request.json
     if not data or not data.get("token"):
         return jsonify({"success": False, "error": "Missing token"}), 400
     
@@ -158,10 +159,10 @@ def session_login():
     session.modified = True
     
     # Create response and set cookie for API server media access
-    response = jsonify({"success": True})
+    response: Response = jsonify({"success": True})
     # Set cookie that will be sent to API server for media requests
     # SameSite=None allows cross-origin requests, Secure required for SameSite=None
-    is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+    is_secure: bool = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
     response.set_cookie(
         'plexichat_token',
         data.get("token"),
@@ -174,20 +175,20 @@ def session_login():
 
 
 @app.route("/session/logout", methods=["POST"])
-def session_logout():
+def session_logout() -> Response:
     """Clear session data."""
     session.clear()
-    response = jsonify({"success": True})
+    response: Response = jsonify({"success": True})
     # Clear the API token cookie
     response.delete_cookie('plexichat_token')
     return response
 
 
 @app.route("/session/server", methods=["POST"])
-def session_set_server():
+def session_set_server() -> tuple[Response, int] | Response:
     """Set the server address in session."""
-    data = request.json
-    server_address = data.get("server_address", "").rstrip("/")
+    data: Optional[Dict[str, Any]] = request.json
+    server_address: str = data.get("server_address", "").rstrip("/") if data else ""
     if server_address:
         session["server_address"] = server_address
         return jsonify({"success": True, "server_address": server_address})
@@ -195,7 +196,7 @@ def session_set_server():
 
 
 @app.route("/session/server", methods=["GET"])
-def session_get_server():
+def session_get_server() -> Response:
     """Get the current server address."""
     return jsonify({
         "server_address": session.get("server_address", config.DEFAULT_SERVER_ADDRESS),
@@ -204,7 +205,7 @@ def session_get_server():
 
 
 @app.route("/favicon.ico")
-def favicon():
+def favicon() -> Response:
     """Serve favicon from static folder."""
     return redirect(url_for("static", filename="favicon.svg"))
 
