@@ -10,7 +10,7 @@ Provides:
 import secrets
 import base64
 from functools import wraps
-from typing import Dict, Any, Callable
+from typing import Dict, Any, Callable, List
 from flask import Flask, g, request, make_response, Response
 
 
@@ -54,15 +54,15 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
         return ''
     
     # Base directives
-    directives: list[str] = []
+    directives: List[str] = []
     
     # default-src
-    default_src: list[str] = csp_config.get('default_src', ["'self'"])
+    default_src: List[str] = csp_config.get('default_src', ["'self'"])
     directives.append(f"default-src {' '.join(default_src)}")
     
     # script-src - use nonce, no unsafe-inline, no unsafe-eval
-    script_src: list[str] = csp_config.get('script_src', ["'self'"])
-    script_sources: list[str] = list(script_src)
+    script_src: List[str] = csp_config.get('script_src', ["'self'"])
+    script_sources: List[str] = list(script_src)
     script_sources.append(f"'nonce-{nonce}'")
     # Add strict-dynamic for nonce-based scripts to load other scripts
     if csp_config.get('strict_dynamic', True):
@@ -70,47 +70,47 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
     directives.append(f"script-src {' '.join(script_sources)}")
     
     # style-src
-    style_src: list[str] = csp_config.get('style_src', ["'self'"])
-    style_sources: list[str] = list(style_src)
+    style_src: List[str] = csp_config.get('style_src', ["'self'"])
+    style_sources: List[str] = list(style_src)
     # Allow nonce for inline styles if needed
     if csp_config.get('style_nonce', False):
         style_sources.append(f"'nonce-{nonce}'")
     directives.append(f"style-src {' '.join(style_sources)}")
     
     # img-src
-    img_src: list[str] = csp_config.get('img_src', ["'self'", "data:", "blob:"])
+    img_src: List[str] = csp_config.get('img_src', ["'self'", "data:", "blob:"])
     directives.append(f"img-src {' '.join(img_src)}")
     
     # font-src
-    font_src: list[str] = csp_config.get('font_src', ["'self'"])
+    font_src: List[str] = csp_config.get('font_src', ["'self'"])
     directives.append(f"font-src {' '.join(font_src)}")
     
     # connect-src - API and WebSocket connections
-    connect_src: list[str] = csp_config.get('connect_src', ["'self'"])
+    connect_src: List[str] = csp_config.get('connect_src', ["'self'"])
     directives.append(f"connect-src {' '.join(connect_src)}")
     
     # media-src
-    media_src: list[str] = csp_config.get('media_src', ["'self'", "blob:"])
+    media_src: List[str] = csp_config.get('media_src', ["'self'", "blob:"])
     directives.append(f"media-src {' '.join(media_src)}")
     
     # object-src - disable plugins
-    object_src: list[str] = csp_config.get('object_src', ["'none'"])
+    object_src: List[str] = csp_config.get('object_src', ["'none'"])
     directives.append(f"object-src {' '.join(object_src)}")
     
     # frame-src
-    frame_src: list[str] = csp_config.get('frame_src', ["'none'"])
+    frame_src: List[str] = csp_config.get('frame_src', ["'none'"])
     directives.append(f"frame-src {' '.join(frame_src)}")
     
     # frame-ancestors - clickjacking protection
-    frame_ancestors: list[str] = csp_config.get('frame_ancestors', ["'none'"])
+    frame_ancestors: List[str] = csp_config.get('frame_ancestors', ["'none'"])
     directives.append(f"frame-ancestors {' '.join(frame_ancestors)}")
     
     # base-uri
-    base_uri: list[str] = csp_config.get('base_uri', ["'self'"])
+    base_uri: List[str] = csp_config.get('base_uri', ["'self'"])
     directives.append(f"base-uri {' '.join(base_uri)}")
     
     # form-action
-    form_action: list[str] = csp_config.get('form_action', ["'self'"])
+    form_action: List[str] = csp_config.get('form_action', ["'self'"])
     directives.append(f"form-action {' '.join(form_action)}")
     
     # upgrade-insecure-requests
@@ -139,7 +139,7 @@ def build_permissions_policy(config: Dict[str, Any]) -> str:
     if not pp_config.get('enabled', True):
         return ''
     
-    policies: list[str] = []
+    policies: List[str] = []
     
     # Default restrictive policies (only standardized features)
     default_policies: Dict[str, str] = {

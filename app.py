@@ -1,7 +1,7 @@
 """PlexiChat Web Client - Flask Application serving static frontend."""
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
 from functools import wraps
-from typing import Callable, Any, Optional, Dict, Union
+from typing import Callable, Any, Optional, Dict, Union, Tuple
 import config
 from utils.security import get_csp_nonce, create_security_middleware
 
@@ -146,7 +146,7 @@ def settings_page() -> str:
 # ==================== Session Management Routes ====================
 
 @app.route("/session/login", methods=["POST"])
-def session_login() -> tuple[Response, int] | Response:
+def session_login() -> Union[Tuple[Response, int], Response]:
     """Store login session data."""
     data: Optional[Dict[str, Any]] = request.json
     if not data or not data.get("token"):
@@ -185,7 +185,7 @@ def session_logout() -> Response:
 
 
 @app.route("/session/server", methods=["POST"])
-def session_set_server() -> tuple[Response, int] | Response:
+def session_set_server() -> Union[Tuple[Response, int], Response]:
     """Set the server address in session."""
     data: Optional[Dict[str, Any]] = request.json
     server_address: str = data.get("server_address", "").rstrip("/") if data else ""

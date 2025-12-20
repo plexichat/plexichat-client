@@ -2,7 +2,7 @@
 import os
 import secrets
 from pathlib import Path
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -17,7 +17,7 @@ def _get_or_generate_secret_key() -> str:
     WARNING: Generated keys are not persistent across restarts!
     """
     # Try environment variable
-    env_key: str | None = os.getenv("SECRET_KEY")
+    env_key: Optional[str] = os.getenv("SECRET_KEY")
     if env_key and env_key != "dev-secret-key-change-in-production":
         return env_key
     
