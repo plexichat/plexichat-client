@@ -44,6 +44,11 @@ env/
 # Logs
 logs/
 *.log
+client_out.log
+client_err.log
+gemini.md
+GEMINI.md
+*.gemini.md
 
 # OS
 .DS_Store
