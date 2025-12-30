@@ -17,8 +17,9 @@ Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
 ## Features
 
 - User registration, login, and 2FA with QR code support
-- Server and channel management
-- Real-time messaging via WebSocket
+- **Thread Support**: View and participate in threaded conversations within channels
+- **Mention Parsing**: Highlighting and notifications for @user, @role, @everyone, and @here
+- **Real-time Gateway**: WebSocket-based instant updates for messages, presence, and events
 - Friend requests and relationships with proper user display
 - File attachments and media uploads (avatars, attachments)
 - Cloud-synced settings (theme, accent color, font size, compact mode)
