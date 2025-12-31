@@ -377,7 +377,7 @@ async function doEnable2FA(password) {
         const qrContainer = qrImg.parentElement;
         if (qrContainer) {
             // Use a QR code generation API to create the image
-            const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
+            const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
             qrContainer.innerHTML = `
                 <img src="${qrApiUrl}" alt="2FA QR Code" style="width: 200px; height: 200px; background: white; padding: 10px; border-radius: 8px;">
             `;

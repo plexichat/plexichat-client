@@ -15,7 +15,7 @@ function generateInviteQRCode(inviteCode) {
     const inviteUrl = `${baseUrl}/invite/${inviteCode}`;
     
     // Use QR Server API to generate QR code
-    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(inviteUrl)}`;
+    const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=150x150&data=${encodeURIComponent(inviteUrl)}`;
     
     qrContainer.innerHTML = `
         <img src="${qrApiUrl}" alt="Invite QR Code" class="qr-code-image" loading="lazy">

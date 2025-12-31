@@ -233,7 +233,7 @@ function generateFriendQRCode() {
     const friendUrl = `${baseUrl}/add-friend/${AppState.currentUser.id}`;
     
     // Use QR Server API to generate QR code
-    const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(friendUrl)}`;
+    const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=180x180&data=${encodeURIComponent(friendUrl)}`;
     
     qrContainer.innerHTML = `
         <img src="${qrApiUrl}" alt="Friend QR Code" class="qr-code-image" loading="lazy">

@@ -47,7 +47,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "script_src": ["'self'", "https://cdn.jsdelivr.net"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
         "font_src": ["'self'", "https://fonts.gstatic.com"],
-        "img_src": ["'self'", "data:", "blob:", "https:", "http:", "https://api.qrserver.com", "https://cdn.jsdelivr.net"],
+        "img_src": ["'self'", "data:", "blob:", "https:", "http:", "https://cdn.jsdelivr.net"],
         "connect_src": ["'self'", "wss:", "ws:", "https:", "http:"],
         "media_src": ["'self'", "blob:", "data:"],
         "object_src": ["'none'"],
