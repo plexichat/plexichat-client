@@ -537,7 +537,7 @@ function renderMessageContent(content) {
         const safeFilename = escapeHtml(filename);
         return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${safeFilename}">
                 <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
-                    <img src="${resolvedUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+                    <img src="${resolvedUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="anonymous" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
                 <div class="attachment-actions-overlay">
                     <button class="attachment-report-btn" title="Report Image" data-url="${resolvedUrl}">
@@ -555,7 +555,7 @@ function renderMessageContent(content) {
         const safeFilename = escapeHtml(filename);
         const videoType = ext === "mov" ? "quicktime" : ext;
         return `<div class="attachment attachment-video">
-                <video controls preload="metadata" class="attachment-preview">
+                <video controls preload="metadata" class="attachment-preview" crossorigin="anonymous">
                     <source src="${resolvedUrl}" type="video/${videoType}">
                     Your browser does not support video playback.
                 </video>
@@ -576,7 +576,7 @@ function renderMessageContent(content) {
                     </div>
                     <div class="audio-info">
                         <span class="attachment-name">${safeFilename}</span>
-                        <audio controls preload="metadata">
+                        <audio controls preload="metadata" crossorigin="anonymous">
                             <source src="${resolvedUrl}" type="audio/${audioType}">
                             Your browser does not support audio playback.
                         </audio>
@@ -635,7 +635,7 @@ function renderMessageContent(content) {
     (match, url) => {
       return `<div class="attachment attachment-image inline-image">
             <a href="${url}" target="_blank" rel="noopener">
-                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview">
+                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="anonymous">
             </a>
         </div>`;
     }
