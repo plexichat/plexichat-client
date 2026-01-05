@@ -1361,6 +1361,116 @@ body.mobile-layout .toast {
     display: flex;
     align-items: center;
     justify-content: center;
+    background: var(--bg-secondary);
+}
+
+.mobile-server-action-icon.create {
+    background: var(--accent);
+    color: white;
+}
+
+.mobile-server-action-icon.join {
+    background: var(--success);
+    color: white;
+}
+
+.mobile-server-action-icon svg {
+    width: 24px;
+    height: 24px;
+}
+
+.mobile-server-action span {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+/* ==================== Hide Header Actions on Mobile ==================== */
+/* Hide less important header actions on mobile to reduce clutter */
+body.mobile-layout .content-header-actions {
+    display: none;
+}
+
+/* Show only essential header buttons */
+body.mobile-layout .content-header .mobile-menu-btn,
+body.mobile-layout .content-header .mobile-members-btn {
+    display: flex !important;
+}
+
+/* ==================== Remove Blur from Friends Overlay ==================== */
+/* Reduce blur effect on mobile for better performance */
+body.mobile-layout .mobile-overlay {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(0, 0, 0, 0.5);
+}
+
+body.mobile-layout .mobile-sheet-overlay {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+/* ==================== Fix Input Being Blocked by Browser Chrome ==================== */
+/* Ensure message input is always visible above mobile browser UI */
+body.mobile-layout .main-content {
+    /* Use dvh (dynamic viewport height) for better mobile browser support */
+    height: 100dvh;
+    height: calc(100vh - var(--mobile-nav-height) - env(safe-area-inset-bottom));
+    max-height: -webkit-fill-available;
+}
+
+/* Ensure input container stays above keyboard and browser chrome */
+body.mobile-layout .message-input-container {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+    background: var(--bg-tertiary);
+}
+
+/* When keyboard is open, adjust layout */
+@supports (height: 100dvh) {
+    body.mobile-layout .main-content {
+        height: calc(100dvh - var(--mobile-nav-height));
+    }
+}
+
+/* ==================== Simplify Mobile Header ==================== */
+/* Keep header clean with just menu, title, and members button */
+body.mobile-layout .content-header {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    gap: 8px;
+}
+
+body.mobile-layout .content-header > .mobile-menu-btn {
+    order: 1;
+}
+
+body.mobile-layout .content-header > h3 {
+    order: 2;
+    flex: 1;
+}
+
+body.mobile-layout .content-header > .mobile-members-btn {
+    order: 3;
+}
+
+/* Hide other header elements on mobile */
+body.mobile-layout .content-header > .content-header-actions {
+    display: none !important;
+}
+    background: var(--bg-hover);
+    transform: scale(0.98);
+}
+
+.mobile-server-action-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     transition: var(--transition);
 }
 
