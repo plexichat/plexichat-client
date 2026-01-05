@@ -69,6 +69,11 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
         script_sources.append("'strict-dynamic'")
     directives.append(f"script-src {' '.join(script_sources)}")
     
+    # script-src-attr - for inline event handlers like onclick
+    script_src_attr: List[str] = csp_config.get('script_src_attr', [])
+    if script_src_attr:
+        directives.append(f"script-src-attr {' '.join(script_src_attr)}")
+    
     # style-src
     style_src: List[str] = csp_config.get('style_src', ["'self'"])
     style_sources: List[str] = list(style_src)
