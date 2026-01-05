@@ -210,7 +210,7 @@
 
 /* Provider-specific colors */
 .oauth-btn.google-btn svg {
-    color: #ea4335;
+    /* Google logo uses its own brand colors */
 }
 
 .oauth-btn.github-btn svg {
