@@ -4,6 +4,7 @@ import urllib.request
 import urllib.parse
 import logging
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
+from werkzeug.middleware.proxy_fix import ProxyFix
 from functools import wraps
 from typing import Callable, Any, Optional, Dict, Union, Tuple
 import config
@@ -12,6 +13,10 @@ from utils.security import get_csp_nonce, create_security_middleware
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 logger = logging.getLogger(__name__)
+
+# Trust proxy headers (X-Forwarded-Proto, X-Forwarded-Host, etc.)
+# This ensures url_for generates https:// URLs when behind a reverse proxy
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 # Session configuration for proper cookie handling
 cookie_config: Dict[str, Any] = getattr(config, 'COOKIE_CONFIG', {})
