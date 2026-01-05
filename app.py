@@ -1,4 +1,8 @@
 """PlexiChat Web Client - Flask Application serving static frontend."""
+import json
+import urllib.request
+import urllib.parse
+import logging
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
 from functools import wraps
 from typing import Callable, Any, Optional, Dict, Union, Tuple
@@ -7,6 +11,7 @@ from utils.security import get_csp_nonce, create_security_middleware
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+logger = logging.getLogger(__name__)
 
 # Session configuration for proper cookie handling
 cookie_config: Dict[str, Any] = getattr(config, 'COOKIE_CONFIG', {})
@@ -144,6 +149,93 @@ def settings_page() -> str:
 
 
 # ==================== Session Management Routes ====================
+
+@app.route("/oauth/login/<provider>")
+def oauth_login(provider: str) -> Response:
+    """Redirect to OAuth provider."""
+    api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_url = f"{api_server.rstrip('/')}/api/v1"
+    
+    # Callback URL for the provider to return to (this Flask app)
+    callback_url = url_for("oauth_callback", provider=provider, _external=True)
+    
+    # Get authorization URL from backend
+    try:
+        query = urllib.parse.urlencode({"redirect_uri": callback_url})
+        backend_url = f"{api_url}/auth/oauth/{provider}/login?{query}"
+        
+        with urllib.request.urlopen(backend_url) as response:
+            data = json.loads(response.read().decode())
+            auth_url = data.get("url")
+            # Store state for verification in callback
+            session[f"oauth_state_{provider}"] = data.get("state")
+            return redirect(auth_url)
+    except Exception as e:
+        return redirect(url_for("login_page", error=f"OAuth initiation failed: {str(e)}"))
+
+
+@app.route("/oauth/callback/<provider>")
+def oauth_callback(provider: str) -> Response:
+    """Handle OAuth callback."""
+    code = request.args.get("code")
+    state = request.args.get("state")
+    
+    if not code:
+        return redirect(url_for("login_page", error="OAuth failed: No code provided"))
+    
+    # Verify state
+    saved_state = session.pop(f"oauth_state_{provider}", None)
+    if not state or state != saved_state:
+        logger.warning(f"OAuth state mismatch for {provider}. Expected {saved_state}, got {state}")
+        return redirect(url_for("login_page", error="Security verification failed: State mismatch"))
+
+    api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_url = f"{api_server.rstrip('/')}/api/v1"
+    callback_url = url_for("oauth_callback", provider=provider, _external=True)
+
+    # Exchange code for token via backend
+    try:
+        query = urllib.parse.urlencode({
+            "code": code,
+            "state": state or "",
+            "redirect_uri": callback_url
+        })
+        backend_url = f"{api_url}/auth/oauth/{provider}/callback?{query}"
+        
+        with urllib.request.urlopen(backend_url) as response:
+            data = json.loads(response.read().decode())
+            
+            if data.get("status") == "success":
+                # Store session data
+                session.permanent = True
+                session["token"] = data.get("token")
+                session["user"] = data.get("user")
+                session["server_address"] = api_server
+                session.modified = True
+                
+                # Redirect to app
+                resp = redirect(url_for("app_page"))
+                
+                # Set cookie for media access
+                is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+                resp.set_cookie(
+                    'plexichat_token',
+                    data.get("token"),
+                    httponly=True,
+                    secure=is_secure,
+                    samesite='None' if is_secure else 'Lax',
+                    max_age=604800
+                )
+                return resp
+            elif data.get("status") == "two_factor_required":
+                # Handle 2FA case (future enhancement: redirect to a 2FA page)
+                return redirect(url_for("login_page", error="2FA required. Please log in normally."))
+            else:
+                return redirect(url_for("login_page", error="OAuth login failed"))
+                
+    except Exception as e:
+        return redirect(url_for("login_page", error=f"OAuth callback failed: {str(e)}"))
+
 
 @app.route("/session/login", methods=["POST"])
 def session_login() -> Union[Tuple[Response, int], Response]:
