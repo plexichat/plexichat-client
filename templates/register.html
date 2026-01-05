@@ -40,6 +40,7 @@
         {% endif %}
         
         <form id="register-form" class="auth-form">
+            {% if not hide_server_field %}
             <div class="form-group">
                 <label for="server-address">Server Address</label>
                 <input type="text" id="server-address" name="server_address" 
@@ -47,6 +48,9 @@
                        placeholder="{{ default_server }}">
                 <small class="hint">API server URL</small>
             </div>
+            {% else %}
+            <input type="hidden" id="server-address" name="server_address" value="{{ default_server }}">
+            {% endif %}
             
             <div class="form-group">
                 <label for="username">Username</label>

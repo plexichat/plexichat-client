@@ -70,6 +70,7 @@ def login_page() -> Union[Response, str]:
     return render_template("login.html", 
                           default_server=config.DEFAULT_SERVER_ADDRESS, 
                           client_version=config.CLIENT_VERSION,
+                          hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD,
                           oauth_google_enabled=config.OAUTH_GOOGLE_ENABLED,
                           oauth_github_enabled=config.OAUTH_GITHUB_ENABLED,
                           oauth_microsoft_enabled=config.OAUTH_MICROSOFT_ENABLED)
@@ -80,7 +81,10 @@ def register_page() -> Union[Response, str]:
     """Registration page."""
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("register.html", default_server=config.DEFAULT_SERVER_ADDRESS, client_version=config.CLIENT_VERSION)
+    return render_template("register.html", 
+                          default_server=config.DEFAULT_SERVER_ADDRESS, 
+                          client_version=config.CLIENT_VERSION,
+                          hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD)
 
 
 @app.route("/invite/<invite_code>")
@@ -92,7 +96,8 @@ def invite_page(invite_code: str) -> Union[Response, str]:
                           default_server=config.DEFAULT_SERVER_ADDRESS,
                           invite_code=invite_code,
                           is_invite_register=True,
-                          client_version=config.CLIENT_VERSION)
+                          client_version=config.CLIENT_VERSION,
+                          hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD)
 
 
 @app.route("/add-friend/<user_id>")
