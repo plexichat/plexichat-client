@@ -67,7 +67,12 @@ def login_page() -> Union[Response, str]:
     
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("login.html", default_server=config.DEFAULT_SERVER_ADDRESS, client_version=config.CLIENT_VERSION)
+    return render_template("login.html", 
+                          default_server=config.DEFAULT_SERVER_ADDRESS, 
+                          client_version=config.CLIENT_VERSION,
+                          oauth_google_enabled=config.OAUTH_GOOGLE_ENABLED,
+                          oauth_github_enabled=config.OAUTH_GITHUB_ENABLED,
+                          oauth_microsoft_enabled=config.OAUTH_MICROSOFT_ENABLED)
 
 
 @app.route("/register")

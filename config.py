@@ -39,6 +39,11 @@ PORT: int = int(os.getenv("CLIENT_PORT", "5000"))
 DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
 DEFAULT_SERVER_ADDRESS: str = os.getenv("DEFAULT_SERVER_ADDRESS", "http://localhost:8000")
 
+# OAuth Configuration - set to "true" to enable each provider
+OAUTH_GOOGLE_ENABLED: bool = os.getenv("OAUTH_GOOGLE_ENABLED", "false").lower() == "true"
+OAUTH_GITHUB_ENABLED: bool = os.getenv("OAUTH_GITHUB_ENABLED", "false").lower() == "true"
+OAUTH_MICROSOFT_ENABLED: bool = os.getenv("OAUTH_MICROSOFT_ENABLED", "false").lower() == "true"
+
 # Security configuration
 SECURITY_CONFIG: Dict[str, Any] = {
     "content_security_policy": {
