@@ -1460,40 +1460,6 @@ body.mobile-layout .content-header > .mobile-members-btn {
 body.mobile-layout .content-header > .content-header-actions {
     display: none !important;
 }
-    background: var(--bg-hover);
-    transform: scale(0.98);
-}
-
-.mobile-server-action-icon {
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: var(--transition);
-}
-
-.mobile-server-action-icon.create {
-    background: var(--accent);
-    color: white;
-}
-
-.mobile-server-action-icon.join {
-    background: var(--success);
-    color: white;
-}
-
-.mobile-server-action-icon svg {
-    width: 24px;
-    height: 24px;
-}
-
-.mobile-server-action span {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-primary);
-}
 
 
 /* ==================== Critical Mobile Fixes ==================== */

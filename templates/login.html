@@ -20,60 +20,6 @@
         document.documentElement.style.setProperty('--accent-hover', hover);
     })();
 </script>
-<style nonce="{{ csp_nonce }}">
-    .auth-separator {
-        display: flex;
-        align-items: center;
-        text-align: center;
-        margin: 1.5rem 0;
-        color: var(--text-muted, #94a3b8);
-        font-size: 0.875rem;
-    }
-    .auth-separator::before, .auth-separator::after {
-        content: '';
-        flex: 1;
-        border-bottom: 1px solid var(--border-color, #e2e8f0);
-    }
-    .auth-separator span {
-        margin: 0 1rem;
-    }
-    .oauth-container {
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-    .oauth-btn {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 0.75rem;
-        padding: 0.75rem;
-        border-radius: 0.5rem;
-        font-weight: 500;
-        text-decoration: none;
-        transition: all 0.2s;
-        border: 1px solid var(--border-color, #e2e8f0);
-        color: var(--text-main, #1e293b);
-        background: var(--bg-card, #ffffff);
-    }
-    .oauth-btn:hover {
-        background: var(--bg-hover, #f1f5f9);
-        transform: translateY(-1px);
-        box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-    }
-    .google-btn svg { color: #ea4335; }
-    .github-btn svg { color: #333; }
-    .microsoft-btn svg { color: #00a4ef; }
-    [data-theme="dark"] .oauth-btn {
-        background: #1e293b;
-        color: #f1f5f9;
-        border-color: #334155;
-    }
-    [data-theme="dark"] .oauth-btn:hover {
-        background: #334155;
-    }
-    [data-theme="dark"] .github-btn svg { color: #f1f5f9; }
-</style>
 {% endblock %}
 
 {% block content %}
@@ -144,7 +90,7 @@
                 GitHub
             </a>
             <a href="{{ url_for('oauth_login', provider='microsoft') }}" class="oauth-btn microsoft-btn" id="oauth-microsoft">
-                <svg viewBox="0 0 23 23" width="20" height="20"><path fill="#f3f3f3" d="M0 0h11v11H0z"/><path fill="#f3f3f3" d="M12 0h11v11H12z"/><path fill="#f3f3f3" d="M0 12h11v11H0z"/><path fill="#f3f3f3" d="M12 12h11v11H12z"/></svg>
+                <svg viewBox="0 0 23 23" width="20" height="20"><path fill="#f25022" d="M0 0h11v11H0z"/><path fill="#7fba00" d="M12 0h11v11H12z"/><path fill="#00a4ef" d="M0 12h11v11H0z"/><path fill="#ffb900" d="M12 12h11v11H12z"/></svg>
                 Microsoft
             </a>
         </div>

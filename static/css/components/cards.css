@@ -168,6 +168,90 @@
     padding: 0 var(--space-md);
 }
 
+/* ==================== OAuth Buttons ==================== */
+.oauth-container {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.oauth-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    font-weight: 500;
+    font-size: var(--text-sm);
+    text-decoration: none;
+    transition: all 0.2s ease;
+    border: 1px solid var(--border);
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    cursor: pointer;
+}
+
+.oauth-btn:hover {
+    background: var(--bg-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.oauth-btn:active {
+    transform: translateY(0);
+}
+
+.oauth-btn svg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+/* Provider-specific colors */
+.oauth-btn.google-btn svg {
+    color: #ea4335;
+}
+
+.oauth-btn.github-btn svg {
+    color: var(--text-primary);
+}
+
+.oauth-btn.microsoft-btn svg {
+    color: #00a4ef;
+}
+
+/* Light theme adjustments */
+[data-theme="light"] .oauth-btn {
+    background: var(--bg-secondary);
+    border-color: var(--border);
+}
+
+[data-theme="light"] .oauth-btn:hover {
+    background: var(--bg-tertiary);
+}
+
+/* Auth separator (alternative to divider) */
+.auth-separator {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: 24px 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.auth-separator::before,
+.auth-separator::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px solid var(--border);
+}
+
+.auth-separator span {
+    margin: 0 16px;
+}
+
 /* ==================== Version Badge ==================== */
 .version-badge {
     position: fixed;
