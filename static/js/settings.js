@@ -1383,17 +1383,31 @@ function parseUserAgent(ua) {
     let browser = 'Unknown Browser';
     let os = 'Unknown OS';
     
+    // Browser detection (order matters - check more specific first)
     if (ua.includes('Firefox')) browser = 'Firefox';
-    else if (ua.includes('Edg/')) browser = 'Edge';
-    else if (ua.includes('Chrome')) browser = 'Chrome';
+    else if (ua.includes('Edg/') || ua.includes('Edge/')) browser = 'Edge';
+    else if (ua.includes('OPR/') || ua.includes('Opera')) browser = 'Opera';
+    else if (ua.includes('Chrome') || ua.includes('CriOS')) browser = 'Chrome';
     else if (ua.includes('Safari')) browser = 'Safari';
-    else if (ua.includes('Opera') || ua.includes('OPR')) browser = 'Opera';
+    else if (ua.includes('MSIE') || ua.includes('Trident/')) browser = 'Internet Explorer';
+    else if (ua.includes('curl')) browser = 'curl';
+    else if (ua.includes('python-requests') || ua.includes('Python')) browser = 'Python';
+    else if (ua.includes('PostmanRuntime')) browser = 'Postman';
     
-    if (ua.includes('Windows')) os = 'Windows';
-    else if (ua.includes('Mac OS')) os = 'macOS';
-    else if (ua.includes('Linux')) os = 'Linux';
+    // OS detection
+    if (ua.includes('Windows NT 10') || ua.includes('Windows NT 11')) os = 'Windows';
+    else if (ua.includes('Windows')) os = 'Windows';
+    else if (ua.includes('Mac OS X') || ua.includes('Macintosh')) os = 'macOS';
     else if (ua.includes('Android')) os = 'Android';
-    else if (ua.includes('iPhone') || ua.includes('iPad')) os = 'iOS';
+    else if (ua.includes('iPhone') || ua.includes('iPad') || ua.includes('iOS')) os = 'iOS';
+    else if (ua.includes('Linux')) os = 'Linux';
+    else if (ua.includes('CrOS')) os = 'Chrome OS';
+    
+    // If both are unknown, return a truncated version of the UA
+    if (browser === 'Unknown Browser' && os === 'Unknown OS') {
+        // Return first 30 chars of UA as fallback
+        return ua.length > 30 ? ua.substring(0, 30) + '...' : ua;
+    }
     
     return `${browser} on ${os}`;
 }
