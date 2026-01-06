@@ -35,9 +35,16 @@ const WebSocketManager = {
     reconnectTimeout: null,
     lastSequence: null,
     sessionId: null,
+    isTabHidden: false,
+    wasConnectedBeforeHide: false,
     
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
+        
+        // Don't try to connect if tab is hidden
+        if (this.isTabHidden) {
+            return;
+        }
         
         // Use the URL from server config, or fallback to default
         this.url = window.PLEXICHAT_WS_URL || 
@@ -54,6 +61,31 @@ const WebSocketManager = {
             console.error('WebSocket connection failed:', err);
             this.scheduleReconnect();
         }
+    },
+    
+    /**
+     * Setup visibility change handler to gracefully handle tab hide/show
+     */
+    setupVisibilityHandler() {
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                this.isTabHidden = true;
+                this.wasConnectedBeforeHide = this.isConnected();
+                // Clear any pending reconnect attempts
+                if (this.reconnectTimeout) {
+                    clearTimeout(this.reconnectTimeout);
+                    this.reconnectTimeout = null;
+                }
+            } else {
+                this.isTabHidden = false;
+                // Tab became visible again - reconnect if we were connected before
+                if (this.wasConnectedBeforeHide && !this.isConnected()) {
+                    console.log('Tab visible again, reconnecting WebSocket...');
+                    AppState.wsReconnectAttempts = 0; // Reset attempts for fresh reconnect
+                    this.connect();
+                }
+            }
+        });
     },
     
     onOpen() {
@@ -395,12 +427,20 @@ const WebSocketManager = {
     },
     
     onClose(event) {
-        console.log('WebSocket closed:', event.code, event.reason);
+        // Don't log or show errors if tab is hidden - this is expected behavior
+        if (!this.isTabHidden) {
+            console.log('WebSocket closed:', event.code, event.reason);
+        }
         this.stopHeartbeat();
         
         // Notify app that WS is disconnected (resumes polling)
         if (typeof onWebSocketStateChange === 'function') {
             onWebSocketStateChange(false);
+        }
+        
+        // Don't try to reconnect if tab is hidden
+        if (this.isTabHidden) {
+            return;
         }
         
         // Non-reconnectable codes that require user action
@@ -438,6 +478,11 @@ const WebSocketManager = {
     },
     
     onError(error) {
+        // Don't log errors if tab is hidden - this is expected when tab is unloaded
+        if (this.isTabHidden) {
+            return;
+        }
+        
         console.error('WebSocket error:', error);
         
         // Check if this might be a certificate issue with HTTPS/WSS

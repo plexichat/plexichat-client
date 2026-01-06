@@ -75,6 +75,8 @@ async function init() {
     // Handle deep linking from URL
     await handleInitialRoute();
 
+    // Setup visibility handler before connecting
+    WebSocketManager.setupVisibilityHandler();
     WebSocketManager.connect();
 
     // Start status polling

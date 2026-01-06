@@ -268,7 +268,8 @@
     transition: opacity 0.3s ease;
 }
 
-.mobile-overlay.visible {
+.mobile-overlay.visible,
+.mobile-overlay.active {
     display: block;
     opacity: 1;
 }
