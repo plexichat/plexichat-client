@@ -1764,8 +1764,8 @@ function sendTypingIndicator() {
   if (!AppState.currentChannel) return;
   // Don't send typing for personal notes (local only)
   if (AppState.currentChannel.channel_type === "notes") return;
-  // Don't send typing for voice channels
-  if (AppState.currentChannel.channel_type === "voice") return;
+  // Don't send typing for voice/stage channels
+  if (AppState.currentChannel.channel_type === "voice" || AppState.currentChannel.channel_type === "stage") return;
   // Don't send typing for DMs if recipient is offline (optional optimization)
 
   const now = Date.now();

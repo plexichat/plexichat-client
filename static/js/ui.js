@@ -379,6 +379,7 @@ function loadAvatarByUserId(element, userId) {
     if (!avatarUrl) return;
     
     const img = new Image();
+    img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
     img.onload = () => {
         element.style.backgroundImage = `url(${avatarUrl})`;
         element.style.backgroundSize = 'cover';

@@ -393,11 +393,24 @@ const MobileManager = {
         document.addEventListener('click', (e) => {
             if (!this.isMobile) return;
             
-            // Close sidebars when clicking on channel items, friend items, or DM items
-            const clickedItem = e.target.closest('.channel-item, .friend-item, .dm-item, .server-item[data-server]');
+            // Close sidebars when clicking on channel items, friend items, DM items, or server items
+            const clickedItem = e.target.closest('.channel-item, .friend-item, .dm-item, .server-item[data-server-id]');
             if (clickedItem) {
-                // Small delay to allow the click handler to process first
-                setTimeout(() => this.closeAllSidebars(), 100);
+                // Don't close for voice channels - they don't navigate away
+                const isVoiceChannel = clickedItem.classList.contains('voice-channel');
+                if (!isVoiceChannel) {
+                    // Small delay to allow the click handler to process first
+                    setTimeout(() => this.closeAllSidebars(), 150);
+                }
+            }
+        });
+        
+        // Also close when navigating via bottom nav (except servers which opens sheet)
+        document.addEventListener('click', (e) => {
+            if (!this.isMobile) return;
+            const navItem = e.target.closest('.mobile-nav-item');
+            if (navItem && navItem.id !== 'nav-servers' && navItem.id !== 'nav-friends') {
+                this.closeAllSidebars();
             }
         });
     },

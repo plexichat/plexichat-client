@@ -544,10 +544,13 @@ async function selectChannel(channelId) {
     
     await loadMessages(channelId);
     
-    // Mark messages as read when channel is selected
-    PlexiAPI.acknowledgeMessages(channelId).catch(err => {
-        console.warn('Failed to acknowledge messages:', err);
-    });
+    // Mark messages as read when channel is selected (only for text channels, not voice)
+    const channelTypeForAck = AppState.currentChannel?.channel_type;
+    if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage') {
+        PlexiAPI.acknowledgeMessages(channelId).catch(err => {
+            console.warn('Failed to acknowledge messages:', err);
+        });
+    }
 }
 
 function showServerContextMenu(e, server) {
