@@ -26,7 +26,10 @@ const WS_OPCODES = {
     VOICE_QUALITY: 26,
     // Application interaction opcodes
     INTERACTION_CREATE: 30,
-    INTERACTION_RESPONSE: 31
+    INTERACTION_RESPONSE: 31,
+    // Typing indicator opcodes
+    TYPING_START: 40,
+    TYPING_STOP: 41
 };
 
 const WebSocketManager = {
@@ -308,6 +311,10 @@ const WebSocketManager = {
                 handleTypingStart(data);
                 break;
                 
+            case 'TYPING_STOP':
+                handleTypingStop(data);
+                break;
+                
             case 'RELATIONSHIP_ADD':
                 handleRelationshipAdd(data);
                 // Trigger notification for friend requests
@@ -423,6 +430,28 @@ const WebSocketManager = {
         this.send({
             op: WS_OPCODES.PRESENCE_UPDATE,
             d: { status, custom_status: customStatus, custom_emoji: customEmoji }
+        });
+    },
+    
+    /**
+     * Send typing start indicator via WebSocket
+     * @param {string|number} channelId - Channel ID where user is typing
+     */
+    sendTypingStart(channelId) {
+        this.send({
+            op: WS_OPCODES.TYPING_START,
+            d: { channel_id: String(channelId) }
+        });
+    },
+    
+    /**
+     * Send typing stop indicator via WebSocket
+     * @param {string|number} channelId - Channel ID where user stopped typing
+     */
+    sendTypingStop(channelId) {
+        this.send({
+            op: WS_OPCODES.TYPING_STOP,
+            d: { channel_id: String(channelId) }
         });
     },
     

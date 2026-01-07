@@ -1,33 +1,35 @@
 """Client configuration."""
+
 import os
 import secrets
-from pathlib import Path
 from typing import Dict, Any, Optional
 from dotenv import load_dotenv
 
 load_dotenv()
 
 # Client Configuration - single source of truth
-CLIENT_VERSION: str = "a.1.0-30"
+CLIENT_VERSION: str = "a.1.0-31"
+
 
 def _get_or_generate_secret_key() -> str:
     """
     Get secret key from env or generate a secure one.
-    
+
     WARNING: Generated keys are not persistent across restarts!
     """
     # Try environment variable
     env_key: Optional[str] = os.getenv("SECRET_KEY")
     if env_key and env_key != "dev-secret-key-change-in-production":
         return env_key
-    
+
     # Generate a secure random key (WARNING: not persistent!)
     import warnings
+
     warnings.warn(
         "No SECRET_KEY configured! Using randomly generated key. "
         "Sessions will be invalidated on restart. "
         "Set SECRET_KEY environment variable for production.",
-        RuntimeWarning
+        RuntimeWarning,
     )
     return secrets.token_hex(32)
 
@@ -37,16 +39,26 @@ SECRET_KEY: str = _get_or_generate_secret_key()
 HOST: str = os.getenv("CLIENT_HOST", "127.0.0.1")
 PORT: int = int(os.getenv("CLIENT_PORT", "5000"))
 DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
-DEFAULT_SERVER_ADDRESS: str = os.getenv("DEFAULT_SERVER_ADDRESS", "http://localhost:8000")
+DEFAULT_SERVER_ADDRESS: str = os.getenv(
+    "DEFAULT_SERVER_ADDRESS", "http://localhost:8000"
+)
 
 # Hide server address field - useful for single-server deployments
-HIDE_SERVER_ADDRESS_FIELD: bool = os.getenv("HIDE_SERVER_ADDRESS_FIELD", "false").lower() == "true"
+HIDE_SERVER_ADDRESS_FIELD: bool = (
+    os.getenv("HIDE_SERVER_ADDRESS_FIELD", "false").lower() == "true"
+)
 
 # OAuth Configuration - set to "true" to enable each provider
 # Each provider requires corresponding credentials configured on the server
-OAUTH_GOOGLE_ENABLED: bool = os.getenv("OAUTH_GOOGLE_ENABLED", "false").lower() == "true"
-OAUTH_GITHUB_ENABLED: bool = os.getenv("OAUTH_GITHUB_ENABLED", "false").lower() == "true"
-OAUTH_MICROSOFT_ENABLED: bool = os.getenv("OAUTH_MICROSOFT_ENABLED", "false").lower() == "true"
+OAUTH_GOOGLE_ENABLED: bool = (
+    os.getenv("OAUTH_GOOGLE_ENABLED", "false").lower() == "true"
+)
+OAUTH_GITHUB_ENABLED: bool = (
+    os.getenv("OAUTH_GITHUB_ENABLED", "false").lower() == "true"
+)
+OAUTH_MICROSOFT_ENABLED: bool = (
+    os.getenv("OAUTH_MICROSOFT_ENABLED", "false").lower() == "true"
+)
 
 # Security configuration
 SECURITY_CONFIG: Dict[str, Any] = {
@@ -57,7 +69,14 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "script_src_attr": ["'unsafe-hashes'", "'unsafe-inline'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
         "font_src": ["'self'", "https://fonts.gstatic.com"],
-        "img_src": ["'self'", "data:", "blob:", "https:", "http:", "https://cdn.jsdelivr.net"],
+        "img_src": [
+            "'self'",
+            "data:",
+            "blob:",
+            "https:",
+            "http:",
+            "https://cdn.jsdelivr.net",
+        ],
         "connect_src": ["'self'", "wss:", "ws:", "https:", "http:"],
         "media_src": ["'self'", "blob:", "data:", "https:", "http:"],
         "object_src": ["'none'"],
@@ -68,13 +87,13 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "upgrade_insecure_requests": True,
         "block_mixed_content": False,
         "strict_dynamic": False,
-        "style_nonce": False
+        "style_nonce": False,
     },
     "hsts": {
         "enabled": True,
         "max_age": 31536000,
         "include_subdomains": True,
-        "preload": False
+        "preload": False,
     },
     "x_content_type_options": True,
     "x_frame_options": "DENY",
@@ -85,15 +104,12 @@ SECURITY_CONFIG: Dict[str, Any] = {
     "cross_origin_resource_policy": "same-origin",
     "no_cache_sensitive": True,
     "csp_report_only": False,
-    "permissions_policy": {
-        "enabled": False,
-        "policies": {}
-    }
+    "permissions_policy": {"enabled": False, "policies": {}},
 }
 
 COOKIE_CONFIG: Dict[str, Any] = {
     "secure": True,
     "httponly": True,
     "samesite": "Lax",
-    "session_lifetime": 604800
+    "session_lifetime": 604800,
 }

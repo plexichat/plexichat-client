@@ -610,7 +610,14 @@ function setupEventListeners() {
     });
     
     messageInput?.addEventListener('input', (e) => {
-        sendTypingIndicator();
+        // If input is empty, stop typing indicator
+        if (!e.target.value.trim()) {
+            if (typeof stopTypingIndicator === 'function') {
+                stopTypingIndicator();
+            }
+        } else {
+            sendTypingIndicator();
+        }
         // Check for @ mentions
         handleMentionInput(e.target);
     });

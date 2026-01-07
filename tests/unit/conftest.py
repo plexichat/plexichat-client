@@ -1,4 +1,5 @@
 """Pytest configuration for unit tests."""
+
 import pytest
 import sys
 import os
@@ -13,10 +14,10 @@ if project_root not in sys.path:
 def reset_flask_config():
     """Reset Flask app configuration between tests."""
     import app as flask_app
-    
+
     original_config = flask_app.app.config.copy()
     yield
-    
+
     flask_app.app.config.update(original_config)
 
 
@@ -24,6 +25,7 @@ def reset_flask_config():
 def clean_env():
     """Clean environment variables between tests."""
     import os
+
     original_env = os.environ.copy()
     yield
     os.environ.clear()

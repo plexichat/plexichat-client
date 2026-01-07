@@ -13,4 +13,3 @@ Usage:
     import utils.config as config
     import utils.validator as validator
 """
-

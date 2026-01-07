@@ -1258,6 +1258,11 @@ function renderSearchResults(messages) {
 async function sendMessage(content, replyToId = null) {
   if (!AppState.currentChannel) return;
 
+  // Stop typing indicator when sending message
+  if (typeof stopTypingIndicator === 'function') {
+    stopTypingIndicator();
+  }
+
   const result = await PlexiAPI.sendMessage(
     AppState.currentChannel.id,
     content,
@@ -1704,13 +1709,14 @@ function handleTypingStart(data) {
     clearTimeout(existingEntry.timeoutId);
   }
 
-  // Set timeout to clear typing indicator after 5 seconds
+  // Set timeout to clear typing indicator after 7 seconds
+  // Timeout hierarchy: Client throttle (3s) < Server expiry (6s) < UI timeout (7s)
   const timeoutId = setTimeout(() => {
     if (AppState.typingUsers[data.channel_id]?.[data.user_id]) {
       delete AppState.typingUsers[data.channel_id][data.user_id];
       updateTypingIndicator();
     }
-  }, 5000);
+  }, 7000);
 
   AppState.typingUsers[data.channel_id][data.user_id] = {
     username: data.username || "Someone",
@@ -1719,6 +1725,27 @@ function handleTypingStart(data) {
   };
 
   updateTypingIndicator();
+}
+
+/**
+ * Handle typing stop event - user stopped typing
+ */
+function handleTypingStop(data) {
+  const channelId = data.channel_id;
+  const userId = data.user_id;
+  
+  if (AppState.typingUsers[channelId]?.[userId]) {
+    // Clear the timeout
+    if (AppState.typingUsers[channelId][userId].timeoutId) {
+      clearTimeout(AppState.typingUsers[channelId][userId].timeoutId);
+    }
+    delete AppState.typingUsers[channelId][userId];
+    
+    // Only update UI if this is the current channel
+    if (String(channelId) === String(AppState.currentChannel?.id)) {
+      updateTypingIndicator();
+    }
+  }
 }
 
 function updateTypingIndicator() {
@@ -1758,24 +1785,46 @@ function updateTypingIndicator() {
 
 let typingTimeout = null;
 let lastTypingSent = 0;
-const TYPING_THROTTLE_MS = 10000; // Only send typing every 10 seconds (strict throttle)
+let lastTypingChannelId = null;
+const TYPING_THROTTLE_MS = 3000; // Send typing every 3 seconds (Timeout hierarchy: Client throttle (3s) < Server expiry (6s) < UI timeout (7s))
 
+/**
+ * Send typing indicator via WebSocket
+ * Uses throttling to prevent spam while ensuring continuous typing is visible
+ */
 function sendTypingIndicator() {
   if (!AppState.currentChannel) return;
   // Don't send typing for personal notes (local only)
   if (AppState.currentChannel.channel_type === "notes") return;
   // Don't send typing for voice/stage channels
   if (AppState.currentChannel.channel_type === "voice" || AppState.currentChannel.channel_type === "stage") return;
-  // Don't send typing for DMs if recipient is offline (optional optimization)
 
   const now = Date.now();
+  const channelId = AppState.currentChannel.id;
+  
+  // If we switched channels, send stop for old channel and reset throttle
+  if (lastTypingChannelId && lastTypingChannelId !== channelId) {
+    if (WebSocketManager.isConnected()) {
+      WebSocketManager.sendTypingStop(lastTypingChannelId);
+    }
+    lastTypingSent = 0; // Reset throttle for new channel
+  }
+  
+  lastTypingChannelId = channelId;
+  
   // Strict throttle: only send if enough time has passed since last send
   if (now - lastTypingSent < TYPING_THROTTLE_MS) return;
 
   lastTypingSent = now;
-  PlexiAPI.triggerTyping(AppState.currentChannel.id).catch(() => {
-    // Silently ignore typing indicator failures
-  });
+  
+  // Send via WebSocket (preferred) or fall back to REST
+  if (WebSocketManager.isConnected()) {
+    WebSocketManager.sendTypingStart(channelId);
+  } else {
+    PlexiAPI.triggerTyping(channelId).catch(() => {
+      // Silently ignore typing indicator failures
+    });
+  }
 
   // Clear any existing timeout
   if (typingTimeout) clearTimeout(typingTimeout);
@@ -1784,6 +1833,55 @@ function sendTypingIndicator() {
   typingTimeout = setTimeout(() => {
     typingTimeout = null;
   }, TYPING_THROTTLE_MS);
+}
+
+/**
+ * Stop typing indicator - called when user clears input or sends message
+ */
+function stopTypingIndicator() {
+  if (!lastTypingChannelId) return;
+  
+  if (WebSocketManager.isConnected()) {
+    WebSocketManager.sendTypingStop(lastTypingChannelId);
+  }
+  
+  // Reset state
+  lastTypingSent = 0;
+  lastTypingChannelId = null;
+  if (typingTimeout) {
+    clearTimeout(typingTimeout);
+    typingTimeout = null;
+  }
+}
+
+/**
+ * Clear typing state for a channel (called on channel switch)
+ * @param {string|number} channelId - Channel ID to clear typing for
+ */
+function clearTypingStateForChannel(channelId) {
+  if (!channelId) return;
+  
+  const channelTyping = AppState.typingUsers[channelId];
+  if (channelTyping) {
+    // Clear all timeouts for this channel
+    Object.values(channelTyping).forEach(entry => {
+      if (entry.timeoutId) clearTimeout(entry.timeoutId);
+    });
+    delete AppState.typingUsers[channelId];
+  }
+}
+
+/**
+ * Clear all typing state (called on server switch or disconnect)
+ */
+function clearAllTypingState() {
+  Object.keys(AppState.typingUsers).forEach(channelId => {
+    clearTypingStateForChannel(channelId);
+  });
+  AppState.typingUsers = {};
+  
+  // Also stop our own typing
+  stopTypingIndicator();
 }
 
 // ==================== File Preview Functions ====================

@@ -1,9 +1,20 @@
 """PlexiChat Web Client - Flask Application serving static frontend."""
+
 import json
 import urllib.request
 import urllib.parse
 import logging
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for, g, Response
+from flask import (
+    Flask,
+    render_template,
+    request,
+    jsonify,
+    session,
+    redirect,
+    url_for,
+    g,
+    Response,
+)
 from werkzeug.middleware.proxy_fix import ProxyFix
 from functools import wraps
 from typing import Callable, Any, Optional, Dict, Union, Tuple
@@ -19,14 +30,14 @@ logger = logging.getLogger(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
 # Session configuration for proper cookie handling
-cookie_config: Dict[str, Any] = getattr(config, 'COOKIE_CONFIG', {})
-app.config['SESSION_COOKIE_SECURE'] = cookie_config.get('secure', True)
-app.config['SESSION_COOKIE_HTTPONLY'] = cookie_config.get('httponly', True)
-app.config['SESSION_COOKIE_SAMESITE'] = cookie_config.get('samesite', 'Lax')
-app.config['PERMANENT_SESSION_LIFETIME'] = cookie_config.get('session_lifetime', 604800)
+cookie_config: Dict[str, Any] = getattr(config, "COOKIE_CONFIG", {})
+app.config["SESSION_COOKIE_SECURE"] = cookie_config.get("secure", True)
+app.config["SESSION_COOKIE_HTTPONLY"] = cookie_config.get("httponly", True)
+app.config["SESSION_COOKIE_SAMESITE"] = cookie_config.get("samesite", "Lax")
+app.config["PERMANENT_SESSION_LIFETIME"] = cookie_config.get("session_lifetime", 604800)
 
 # Security configuration
-security_config: Dict[str, Any] = {'security': getattr(config, 'SECURITY_CONFIG', {})}
+security_config: Dict[str, Any] = {"security": getattr(config, "SECURITY_CONFIG", {})}
 
 # Register security middleware (CSP, HSTS, etc.)
 create_security_middleware(app, security_config)
@@ -35,23 +46,28 @@ create_security_middleware(app, security_config)
 @app.before_request
 def before_request() -> None:
     """Set secure cookie flag based on request scheme and generate CSP nonce."""
-    is_secure: bool = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
-    app.config['SESSION_COOKIE_SECURE'] = is_secure
+    is_secure: bool = (
+        request.is_secure or request.headers.get("X-Forwarded-Proto", "http") == "https"
+    )
+    app.config["SESSION_COOKIE_SECURE"] = is_secure
     # Generate CSP nonce for this request
     g.csp_nonce = get_csp_nonce()
 
 
 def login_required(f: Callable[..., Any]) -> Callable[..., Any]:
     """Decorator to require authentication."""
+
     @wraps(f)
     def decorated(*args: Any, **kwargs: Any) -> Union[Response, str]:
         if "token" not in session:
             return redirect(url_for("login_page"))
         return f(*args, **kwargs)
+
     return decorated
 
 
 # ==================== Page Routes ====================
+
 
 @app.route("/")
 def index() -> Response:
@@ -69,16 +85,18 @@ def login_page() -> Union[Response, str]:
         session.clear()
         # Redirect to clean login URL without the parameter
         return redirect(url_for("login_page"))
-    
+
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("login.html", 
-                          default_server=config.DEFAULT_SERVER_ADDRESS, 
-                          client_version=config.CLIENT_VERSION,
-                          hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD,
-                          oauth_google_enabled=config.OAUTH_GOOGLE_ENABLED,
-                          oauth_github_enabled=config.OAUTH_GITHUB_ENABLED,
-                          oauth_microsoft_enabled=config.OAUTH_MICROSOFT_ENABLED)
+    return render_template(
+        "login.html",
+        default_server=config.DEFAULT_SERVER_ADDRESS,
+        client_version=config.CLIENT_VERSION,
+        hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD,
+        oauth_google_enabled=config.OAUTH_GOOGLE_ENABLED,
+        oauth_github_enabled=config.OAUTH_GITHUB_ENABLED,
+        oauth_microsoft_enabled=config.OAUTH_MICROSOFT_ENABLED,
+    )
 
 
 @app.route("/register")
@@ -86,10 +104,12 @@ def register_page() -> Union[Response, str]:
     """Registration page."""
     if "token" in session:
         return redirect(url_for("app_page"))
-    return render_template("register.html", 
-                          default_server=config.DEFAULT_SERVER_ADDRESS, 
-                          client_version=config.CLIENT_VERSION,
-                          hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD)
+    return render_template(
+        "register.html",
+        default_server=config.DEFAULT_SERVER_ADDRESS,
+        client_version=config.CLIENT_VERSION,
+        hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD,
+    )
 
 
 @app.route("/invite/<invite_code>")
@@ -97,12 +117,14 @@ def invite_page(invite_code: str) -> Union[Response, str]:
     """Invite code landing page."""
     if "token" in session:
         return redirect(url_for("app_page") + f"?invite={invite_code}")
-    return render_template("register.html", 
-                          default_server=config.DEFAULT_SERVER_ADDRESS,
-                          invite_code=invite_code,
-                          is_invite_register=True,
-                          client_version=config.CLIENT_VERSION,
-                          hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD)
+    return render_template(
+        "register.html",
+        default_server=config.DEFAULT_SERVER_ADDRESS,
+        invite_code=invite_code,
+        is_invite_register=True,
+        client_version=config.CLIENT_VERSION,
+        hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD,
+    )
 
 
 @app.route("/add-friend/<user_id>")
@@ -126,27 +148,32 @@ def app_page(server_id: Optional[str] = None, channel_id: Optional[str] = None) 
     # Get the API server address from session (set during login)
     # Browser makes direct requests to the API server
     api_server: str = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
-    
+
     # Ensure it has the /api/v1 suffix
     api_url: str = api_server.rstrip("/")
     if not api_url.endswith("/api/v1"):
         api_url = api_url + "/api/v1"
-    
+
     # WebSocket URL - same host as API but ws:// or wss://
-    ws_url: str = api_server.rstrip("/").replace("http://", "ws://").replace("https://", "wss://") + "/gateway"
-    
+    ws_url: str = (
+        api_server.rstrip("/").replace("http://", "ws://").replace("https://", "wss://")
+        + "/gateway"
+    )
+
     initial_route: Dict[str, Optional[str]] = {
         "server_id": server_id,
         "channel_id": channel_id,
-        "path": request.path
+        "path": request.path,
     }
-    
-    return render_template("app.html", 
-                          api_url=api_url,
-                          ws_url=ws_url,
-                          token=session.get("token", ""),
-                          client_version=config.CLIENT_VERSION,
-                          initial_route=initial_route)
+
+    return render_template(
+        "app.html",
+        api_url=api_url,
+        ws_url=ws_url,
+        token=session.get("token", ""),
+        client_version=config.CLIENT_VERSION,
+        initial_route=initial_route,
+    )
 
 
 @app.route("/settings")
@@ -157,28 +184,29 @@ def settings_page() -> str:
     api_url: str = api_server.rstrip("/")
     if not api_url.endswith("/api/v1"):
         api_url = api_url + "/api/v1"
-    
-    return render_template("settings.html",
-                          api_url=api_url,
-                          token=session.get("token", ""))
+
+    return render_template(
+        "settings.html", api_url=api_url, token=session.get("token", "")
+    )
 
 
 # ==================== Session Management Routes ====================
+
 
 @app.route("/oauth/login/<provider>")
 def oauth_login(provider: str) -> Response:
     """Redirect to OAuth provider."""
     api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
     api_url = f"{api_server.rstrip('/')}/api/v1"
-    
+
     # Callback URL for the provider to return to (this Flask app)
     callback_url = url_for("oauth_callback", provider=provider, _external=True)
-    
+
     # Get authorization URL from backend
     try:
         query = urllib.parse.urlencode({"redirect_uri": callback_url})
         backend_url = f"{api_url}/auth/oauth/{provider}/login?{query}"
-        
+
         with urllib.request.urlopen(backend_url) as response:
             data = json.loads(response.read().decode())
             auth_url = data.get("url")
@@ -186,7 +214,9 @@ def oauth_login(provider: str) -> Response:
             session[f"oauth_state_{provider}"] = data.get("state")
             return redirect(auth_url)
     except Exception as e:
-        return redirect(url_for("login_page", error=f"OAuth initiation failed: {str(e)}"))
+        return redirect(
+            url_for("login_page", error=f"OAuth initiation failed: {str(e)}")
+        )
 
 
 @app.route("/oauth/callback/<provider>")
@@ -194,15 +224,19 @@ def oauth_callback(provider: str) -> Response:
     """Handle OAuth callback."""
     code = request.args.get("code")
     state = request.args.get("state")
-    
+
     if not code:
         return redirect(url_for("login_page", error="OAuth failed: No code provided"))
-    
+
     # Verify state
     saved_state = session.pop(f"oauth_state_{provider}", None)
     if not state or state != saved_state:
-        logger.warning(f"OAuth state mismatch for {provider}. Expected {saved_state}, got {state}")
-        return redirect(url_for("login_page", error="Security verification failed: State mismatch"))
+        logger.warning(
+            f"OAuth state mismatch for {provider}. Expected {saved_state}, got {state}"
+        )
+        return redirect(
+            url_for("login_page", error="Security verification failed: State mismatch")
+        )
 
     api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
     api_url = f"{api_server.rstrip('/')}/api/v1"
@@ -210,16 +244,14 @@ def oauth_callback(provider: str) -> Response:
 
     # Exchange code for token via backend
     try:
-        query = urllib.parse.urlencode({
-            "code": code,
-            "state": state or "",
-            "redirect_uri": callback_url
-        })
+        query = urllib.parse.urlencode(
+            {"code": code, "state": state or "", "redirect_uri": callback_url}
+        )
         backend_url = f"{api_url}/auth/oauth/{provider}/callback?{query}"
-        
+
         with urllib.request.urlopen(backend_url) as response:
             data = json.loads(response.read().decode())
-            
+
             if data.get("status") == "success":
                 # Store session data
                 session.permanent = True
@@ -227,27 +259,32 @@ def oauth_callback(provider: str) -> Response:
                 session["user"] = data.get("user")
                 session["server_address"] = api_server
                 session.modified = True
-                
+
                 # Redirect to app
                 resp = redirect(url_for("app_page"))
-                
+
                 # Set cookie for media access
-                is_secure = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+                is_secure = (
+                    request.is_secure
+                    or request.headers.get("X-Forwarded-Proto", "http") == "https"
+                )
                 resp.set_cookie(
-                    'plexichat_token',
+                    "plexichat_token",
                     data.get("token"),
                     httponly=True,
                     secure=is_secure,
-                    samesite='None' if is_secure else 'Lax',
-                    max_age=604800
+                    samesite="None" if is_secure else "Lax",
+                    max_age=604800,
                 )
                 return resp
             elif data.get("status") == "two_factor_required":
                 # Handle 2FA case (future enhancement: redirect to a 2FA page)
-                return redirect(url_for("login_page", error="2FA required. Please log in normally."))
+                return redirect(
+                    url_for("login_page", error="2FA required. Please log in normally.")
+                )
             else:
                 return redirect(url_for("login_page", error="OAuth login failed"))
-                
+
     except Exception as e:
         return redirect(url_for("login_page", error=f"OAuth callback failed: {str(e)}"))
 
@@ -258,25 +295,29 @@ def session_login() -> Union[Tuple[Response, int], Response]:
     data: Optional[Dict[str, Any]] = request.json
     if not data or not data.get("token"):
         return jsonify({"success": False, "error": "Missing token"}), 400
-    
+
     session.permanent = True
     session["token"] = data.get("token")
     session["user"] = data.get("user")
-    session["server_address"] = data.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    session["server_address"] = data.get(
+        "server_address", config.DEFAULT_SERVER_ADDRESS
+    )
     session.modified = True
-    
+
     # Create response and set cookie for API server media access
     response: Response = jsonify({"success": True})
     # Set cookie that will be sent to API server for media requests
     # SameSite=None allows cross-origin requests, Secure required for SameSite=None
-    is_secure: bool = request.is_secure or request.headers.get('X-Forwarded-Proto', 'http') == 'https'
+    is_secure: bool = (
+        request.is_secure or request.headers.get("X-Forwarded-Proto", "http") == "https"
+    )
     response.set_cookie(
-        'plexichat_token',
+        "plexichat_token",
         data.get("token"),
         httponly=True,
         secure=is_secure,
-        samesite='None' if is_secure else 'Lax',
-        max_age=604800  # 7 days
+        samesite="None" if is_secure else "Lax",
+        max_age=604800,  # 7 days
     )
     return response
 
@@ -287,7 +328,7 @@ def session_logout() -> Response:
     session.clear()
     response: Response = jsonify({"success": True})
     # Clear the API token cookie
-    response.delete_cookie('plexichat_token')
+    response.delete_cookie("plexichat_token")
     return response
 
 
@@ -305,10 +346,14 @@ def session_set_server() -> Union[Tuple[Response, int], Response]:
 @app.route("/session/server", methods=["GET"])
 def session_get_server() -> Response:
     """Get the current server address."""
-    return jsonify({
-        "server_address": session.get("server_address", config.DEFAULT_SERVER_ADDRESS),
-        "token": session.get("token")
-    })
+    return jsonify(
+        {
+            "server_address": session.get(
+                "server_address", config.DEFAULT_SERVER_ADDRESS
+            ),
+            "token": session.get("token"),
+        }
+    )
 
 
 @app.route("/favicon.ico")

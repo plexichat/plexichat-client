@@ -330,6 +330,11 @@ async function selectServer(serverId) {
     const addDmBtn = document.getElementById('add-dm-btn');
     const channelMenuBtn = document.getElementById('channel-header-menu-btn');
     
+    // Clear all typing state when switching servers
+    if (typeof clearAllTypingState === 'function') {
+        clearAllTypingState();
+    }
+    
     if (serverId === 'home') {
         AppState.currentServer = null;
         AppState.currentChannel = null;
@@ -511,6 +516,17 @@ async function selectChannel(channelId) {
     
     const serverId = AppState.currentServer?.id;
     const channel = serverId ? AppState.channels[serverId]?.find(c => c.id === channelId) : null;
+    
+    // Clear typing state for previous channel and stop our own typing
+    const prevChannelId = AppState.currentChannel?.id;
+    if (prevChannelId && prevChannelId !== channelId) {
+        if (typeof clearTypingStateForChannel === 'function') {
+            clearTypingStateForChannel(prevChannelId);
+        }
+        if (typeof stopTypingIndicator === 'function') {
+            stopTypingIndicator();
+        }
+    }
     
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);

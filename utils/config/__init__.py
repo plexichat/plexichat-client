@@ -8,5 +8,13 @@ if _common_utils_utils_path not in sys.path:
     sys.path.insert(0, _common_utils_utils_path)
 
 # Now import from the config package in common-utils/utils/config
-from config import setup, get, set, reload
-from config import *
+from config import (  # noqa: E402
+    ConfigLoader,
+    MalformedConfigAction,
+    setup,
+    get,
+    set,
+    get_all,
+)
+
+__all__ = ["ConfigLoader", "MalformedConfigAction", "setup", "get", "set", "get_all"]
