@@ -208,19 +208,15 @@ async function clearCachedUser(userId) {
 }
 
 async function clearCache() {
-    // Clear all IndexedDB stores
+    console.log('[clearCache] Starting comprehensive cache clear...');
+    
+    // Close the database connection if open
     if (AppState.db) {
-        const stores = ['messages', 'servers', 'channels', 'users'];
-        for (const storeName of stores) {
-            try {
-                const tx = AppState.db.transaction(storeName, 'readwrite');
-                tx.objectStore(storeName).clear();
-            } catch (e) {
-                console.warn(`Failed to clear ${storeName}:`, e);
-            }
+        try {
+            AppState.db.close();
+        } catch (e) {
+            console.warn('Error closing database:', e);
         }
-        // Close the database connection
-        AppState.db.close();
         AppState.db = null;
     }
     
@@ -228,10 +224,16 @@ async function clearCache() {
     try {
         await new Promise((resolve, reject) => {
             const req = indexedDB.deleteDatabase(DB_NAME);
-            req.onsuccess = () => resolve();
-            req.onerror = () => reject(req.error);
+            req.onsuccess = () => {
+                console.log('IndexedDB deleted successfully');
+                resolve();
+            };
+            req.onerror = () => {
+                console.warn('Failed to delete IndexedDB:', req.error);
+                resolve(); // Continue anyway
+            };
             req.onblocked = () => {
-                console.warn('IndexedDB delete blocked - closing connections');
+                console.warn('IndexedDB delete blocked');
                 resolve();
             };
         });
