@@ -338,8 +338,13 @@ function handleAuthFailure(reason = 'Authentication failed') {
     localStorage.removeItem('plexichat_token');
     localStorage.removeItem('plexichat_user');
     
-    // Clear IndexedDB user cache
-    clearCachedUser('current').catch(() => {});
+    // Comprehensive cache clear (IndexedDB and localStorage)
+    if (typeof clearCache === 'function') {
+        clearCache().catch(err => console.warn('Failed to clear cache during auth failure:', err));
+    } else {
+        // Fallback if clearCache isn't available
+        clearCachedUser('current').catch(() => {});
+    }
     
     // Redirect with force_logout to ensure Flask session is cleared
     // This prevents the redirect loop where /login sees the old session token
