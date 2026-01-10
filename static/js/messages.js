@@ -53,6 +53,9 @@ async function loadMessages(channelId) {
   const list = document.getElementById("messages-list");
   if (!list) return;
 
+  // Clear messages list immediately to prevent showing old channel messages
+  list.innerHTML = '<div class="loading-messages">Loading messages...</div>';
+
   const cached = await getCachedMessages(channelId);
   const now = Date.now();
   const lastFetch = messagesFetchedAt[channelId] || 0;
