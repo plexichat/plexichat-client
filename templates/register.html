@@ -104,6 +104,18 @@
                 </div>
             </div>
             
+            <div class="form-group" id="age-gate-container" style="display: none;">
+                <label for="age">How old are you?</label>
+                <input type="number" id="age" name="age" min="1" max="120">
+                <span class="hint" id="age-hint">You must be at least 13 years old.</span>
+            </div>
+
+            <div class="form-group" id="dob-gate-container" style="display: none;">
+                <label for="dob">Date of Birth</label>
+                <input type="date" id="dob" name="dob">
+                <span class="hint" id="dob-hint">You must be at least 13 years old.</span>
+            </div>
+            
             <div class="error-message" id="error-message"></div>
             
             <button type="submit" class="btn btn-primary btn-full">Create Account</button>
@@ -173,7 +185,10 @@
         require_uppercase: true,
         require_lowercase: true,
         require_digit: true,
-        require_special: true
+        require_special: true,
+        age_gate_enabled: false,
+        age_verification_type: 'boolean',
+        minimum_age: 13
     };
 
     async function apiRequest(serverAddress, endpoint, data, method = 'POST') {
@@ -256,6 +271,37 @@
                     break;
             }
         });
+        
+        // Handle age gate
+        const ageContainer = document.getElementById('age-gate-container');
+        const dobContainer = document.getElementById('dob-gate-container');
+        const ageInput = document.getElementById('age');
+        const dobInput = document.getElementById('dob');
+        const ageHint = document.getElementById('age-hint');
+        const dobHint = document.getElementById('dob-hint');
+        
+        if (passwordRequirements.age_gate_enabled) {
+            if (passwordRequirements.age_verification_type === 'dob') {
+                ageContainer.style.display = 'none';
+                dobContainer.style.display = 'block';
+                ageInput.required = false;
+                dobInput.required = true;
+                dobHint.textContent = `You must be at least ${passwordRequirements.minimum_age} years old.`;
+            } else {
+                ageContainer.style.display = 'block';
+                dobContainer.style.display = 'none';
+                ageInput.required = true;
+                dobInput.required = false;
+                ageInput.min = passwordRequirements.minimum_age;
+                ageHint.textContent = `You must be at least ${passwordRequirements.minimum_age} years old.`;
+            }
+        } else {
+            ageContainer.style.display = 'none';
+            dobContainer.style.display = 'none';
+            ageInput.required = false;
+            dobInput.required = false;
+        }
+
         validatePassword();
     }
 
@@ -330,6 +376,8 @@
         const email = document.getElementById('email').value;
         const password = document.getElementById('password').value;
         const confirmPassword = document.getElementById('confirm-password').value;
+        const ageInput = document.getElementById('age');
+        const dobInput = document.getElementById('dob');
 
         if (!allRequirementsMet()) {
             errorMessage.textContent = 'Password does not meet all requirements.';
@@ -340,11 +388,48 @@
             errorMessage.textContent = 'Passwords do not match.';
             return;
         }
+
+        // Validate age/dob if enabled
+        if (passwordRequirements.age_gate_enabled) {
+            if (passwordRequirements.age_verification_type === 'dob') {
+                const dob = dobInput.value;
+                if (!dob) {
+                    errorMessage.textContent = 'Date of birth is required.';
+                    return;
+                }
+                const birthDate = new Date(dob);
+                const today = new Date();
+                let age = today.getFullYear() - birthDate.getFullYear();
+                const m = today.getMonth() - birthDate.getMonth();
+                if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+                    age--;
+                }
+                if (age < passwordRequirements.minimum_age) {
+                    errorMessage.textContent = `You must be at least ${passwordRequirements.minimum_age} years old.`;
+                    return;
+                }
+            } else {
+                const age = parseInt(ageInput.value);
+                if (isNaN(age) || age < passwordRequirements.minimum_age) {
+                    errorMessage.textContent = `You must be at least ${passwordRequirements.minimum_age} years old.`;
+                    return;
+                }
+            }
+        }
         
         // Save server address
         localStorage.setItem('plexichat_server_address', serverAddress);
         
-        const result = await apiRequest(serverAddress, '/auth/register', { username, email, password });
+        const payload = { username, email, password };
+        if (passwordRequirements.age_gate_enabled) {
+            if (passwordRequirements.age_verification_type === 'dob') {
+                payload.dob = dobInput.value;
+            } else {
+                payload.age = parseInt(ageInput.value);
+            }
+        }
+        
+        const result = await apiRequest(serverAddress, '/auth/register', payload);
         
         if (result.error) {
             errorMessage.textContent = result.error.message;
