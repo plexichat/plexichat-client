@@ -190,10 +190,12 @@
     var requirementsContainer = document.getElementById('password-requirements');
 
     // Load saved server address
+    {% if not hide_server_field %}
     var savedServerAddress = localStorage.getItem('plexichat_server_address');
     if (savedServerAddress) {
         serverAddressInput.value = savedServerAddress;
     }
+    {% endif %}
 
     // Default password requirements (will be updated from server)
     var passwordRequirements = {
@@ -367,6 +369,7 @@
     passwordInput.addEventListener('input', validatePassword);
 
     // Fetch requirements when server address changes
+    {% if not hide_server_field %}
     serverAddressInput.addEventListener('change', () => {
         localStorage.setItem('plexichat_server_address', serverAddressInput.value.trim().replace(/\/$/, ''));
         fetchPasswordRequirements();
@@ -379,6 +382,7 @@
         clearTimeout(window._fetchReqTimeout);
         window._fetchReqTimeout = setTimeout(fetchPasswordRequirements, 500);
     });
+    {% endif %}
 
     // Initial fetch of requirements
     fetchPasswordRequirements();

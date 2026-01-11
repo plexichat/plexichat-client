@@ -151,10 +151,12 @@
     var currentServerAddress = null;
 
     // Load saved server address
+    {% if not hide_server_field %}
     var savedServerAddress = localStorage.getItem('plexichat_server_address');
     if (savedServerAddress) {
         serverAddressInput.value = savedServerAddress;
     }
+    {% endif %}
 
     async function apiRequest(serverAddress, endpoint, data) {
         var url = serverAddress.replace(/\/$/, '') + '/api/v1' + endpoint;
@@ -283,6 +285,7 @@
     });
 
     // Re-initialize API when server address changes
+    {% if not hide_server_field %}
     serverAddressInput.addEventListener('change', function() {
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         localStorage.setItem('plexichat_server_address', currentServerAddress);
@@ -292,6 +295,7 @@
     serverAddressInput.addEventListener('input', function() {
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
     });
+    {% endif %}
 
     // Test server connection
     var testServerBtn = document.getElementById('test-server-btn');

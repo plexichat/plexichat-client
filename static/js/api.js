@@ -269,6 +269,21 @@ const PlexiAPI = {
                 if ((response.status === 401 || response.status === 403) && 
                     !endpoint.startsWith('/auth/')) {
                     console.warn(`Auth error on ${endpoint}: ${response.status}`);
+                    
+                    // Automatically sign out on 401 Unauthorized
+                    if (response.status === 401) {
+                        console.log('Session expired or invalid token, signing out...');
+                        localStorage.removeItem('plexichat_token');
+                        localStorage.removeItem('plexichat_user');
+                        this.token = null;
+                        
+                        // Also clear the Flask session
+                        fetch('/session/logout', { method: 'POST' }).finally(() => {
+                            // Reload page to trigger login redirect
+                            window.location.reload();
+                        });
+                    }
+
                     // Don't redirect immediately - let the caller handle it
                     // But mark the error clearly
                     const errorResult = await response.json().catch(() => ({}));
