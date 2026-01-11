@@ -1611,7 +1611,6 @@ function setupSessionSettings() {
     const sessionDuration = document.getElementById('session-duration');
     const extendOnActivity = document.getElementById('extend-session-on-activity');
     const rememberDevice = document.getElementById('remember-device');
-    const requestDataBtn = document.getElementById('request-data-btn');
     const filterMessageRequests = document.getElementById('filter-message-requests');
     const serverInvitePrivacy = document.getElementById('server-invite-privacy');
     
@@ -1669,28 +1668,6 @@ function setupSessionSettings() {
             localStorage.setItem('plexichat-server-invite-privacy', e.target.value);
             syncSettingToCloud('server_invite_privacy', e.target.value);
             showToast('Server invite privacy updated', 'success');
-        });
-    }
-    
-    // Request data button
-    if (requestDataBtn) {
-        requestDataBtn.addEventListener('click', async () => {
-            requestDataBtn.disabled = true;
-            requestDataBtn.textContent = 'Requesting...';
-            
-            try {
-                const result = await PlexiAPI.request('POST', '/users/@me/data-request');
-                if (result.error) {
-                    showToast('Failed to request data: ' + result.error.message, 'error');
-                } else {
-                    showToast('Data request submitted. You will receive an email when ready.', 'success');
-                }
-            } catch (err) {
-                showToast('Failed to request data. Please try again.', 'error');
-            } finally {
-                requestDataBtn.disabled = false;
-                requestDataBtn.textContent = 'Request My Data';
-            }
         });
     }
 }

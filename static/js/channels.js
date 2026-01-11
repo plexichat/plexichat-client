@@ -16,8 +16,20 @@ function showChannelContextMenu(e, channel) {
 }
 
 async function createChannel(serverId, name, type, topic) {
+    let channelName = name.trim();
+    
+    if (type === 'voice' || type === 'stage') {
+        // Voice/Stage: Collapse spaces and remove non-printable/dangerous ASCII
+        channelName = channelName.replace(/\s+/g, ' ').replace(/[^\x20-\x7E]/g, '');
+    } else {
+        // Text/Announcement: Strictly alphanumeric and hyphens (no unicode)
+        channelName = channelName.toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+    
     const result = await PlexiAPI.createChannel(serverId, {
-        name: name.toLowerCase().replace(/\s+/g, '-'),
+        name: channelName,
         channel_type: type || 'text',
         topic: topic || null
     });
@@ -29,7 +41,12 @@ async function createChannel(serverId, name, type, topic) {
     
     showToast('Channel created!', 'success');
     await loadChannels(serverId);
-    selectChannel(result.id);
+    
+    // Only auto-select if it's a text channel
+    if (type !== 'voice') {
+        selectChannel(result.id);
+    }
+    
     return result;
 }
 
