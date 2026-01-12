@@ -739,7 +739,11 @@ function createMessageHTML(message) {
                         // Respect user preference for read receipts
                         if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return "";
                         
-                        if (message.read_count > 0) return '<span class="status-icon read" title="Read by others">✓✓</span>';
+                        if (message.read_count > 0) {
+                            const readers = (message.read_by || []).join(', ');
+                            const title = readers ? `Read by: ${readers}` : 'Read by others';
+                            return `<span class="status-icon read" title="${escapeHtml(title)}">✓✓</span>`;
+                        }
                         if (message.delivery_count > 0) return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
                         return '<span class="status-icon sent" title="Sent">✓</span>';
                     })()}
@@ -1614,16 +1618,22 @@ function handleMessageAck(data) {
       BigInt(m.id) <= BigInt(message_id) &&
       String(m.author_id) === String(AppState.currentUser?.id)
     ) {
-      if (!m.read_count || m.read_count === 0) {
-        m.read_count = 1;
-        const el = document.querySelector(
-          `[data-message-id="${m.id}"] .status-icon`
-        );
-        if (el) {
-          el.className = "status-icon read";
-          el.textContent = "✓✓";
-          el.title = "Read by others";
-        }
+      if (!m.read_by) m.read_by = [];
+      
+      const username = data.username || "Someone";
+      if (!m.read_by.includes(username)) {
+        m.read_by.push(username);
+        m.read_count = m.read_by.length;
+      }
+
+      const el = document.querySelector(
+        `[data-message-id="${m.id}"] .status-icon`
+      );
+      if (el) {
+        el.className = "status-icon read";
+        el.textContent = "✓✓";
+        const readers = m.read_by.join(', ');
+        el.title = readers ? `Read by: ${readers}` : 'Read by others';
       }
     }
   });
