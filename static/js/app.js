@@ -65,15 +65,23 @@ async function init() {
         loadCloudSettings();
     }
 
-    // Load servers and relationships in parallel
-    await Promise.all([
+    // Start loading servers and relationships in parallel
+    // We don't await them if we already have cached data, to speed up routing
+    const dataLoadPromise = Promise.all([
         loadServers(),
         loadRelationships(),
         typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
     ]);
 
-    // Handle deep linking from URL
-    await handleInitialRoute();
+    // Handle deep linking from URL - if we have cached servers, we can proceed
+    // If not, we wait for the first data load
+    if (AppState.servers.length > 0) {
+        handleInitialRoute();
+        // Continue loading in background
+    } else {
+        await dataLoadPromise;
+        await handleInitialRoute();
+    }
 
     // Setup visibility handler before connecting
     WebSocketManager.setupVisibilityHandler();

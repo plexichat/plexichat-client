@@ -104,22 +104,19 @@ async function getCachedMessages(channelId, limit = 50) {
             let messages = request.result || [];
             
             // Decrypt messages if encrypted
-            if (window.PlexiCrypto && PlexiCrypto.isReady()) {
-                const decrypted = [];
-                for (const msg of messages) {
+            if (window.PlexiCrypto && PlexiCrypto.isReady() && messages.length > 0) {
+                const decryptionPromises = messages.map(async (msg) => {
                     if (msg._encrypted_content) {
                         try {
                             const content = await PlexiCrypto.decrypt(msg._encrypted_content);
-                            decrypted.push({ ...msg, content: content || msg.content });
+                            return { ...msg, content: content || msg.content };
                         } catch (e) {
-                            // Keep encrypted placeholder if decryption fails
-                            decrypted.push(msg);
+                            return msg;
                         }
-                    } else {
-                        decrypted.push(msg);
                     }
-                }
-                messages = decrypted;
+                    return msg;
+                });
+                messages = await Promise.all(decryptionPromises);
             }
             
             messages.sort((a, b) => a.created_at - b.created_at);
@@ -194,6 +191,28 @@ async function getCachedUser(userId) {
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => resolve(null);
     });
+}
+
+async function cacheRelationships(relationships) {
+    if (!AppState.db) return;
+    const tx = AppState.db.transaction('users', 'readwrite');
+    const store = tx.objectStore('users');
+    for (const rel of relationships) {
+        // Store relationships as users with a special flag if needed, 
+        // but for now just caching the user data part is useful
+        store.put({ ...rel, id: rel.user_id, _is_relationship: true });
+    }
+    // Also store the full list in a special key
+    localStorage.setItem('plexichat_relationships', JSON.stringify(relationships));
+}
+
+async function getCachedRelationships() {
+    try {
+        const stored = localStorage.getItem('plexichat_relationships');
+        return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+        return [];
+    }
 }
 
 async function clearCachedUser(userId) {

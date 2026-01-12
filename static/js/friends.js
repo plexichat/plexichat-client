@@ -251,13 +251,31 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function loadRelationships() {
+    // Load from cache first
+    const cached = await getCachedRelationships();
+    if (cached.length > 0 && AppState.relationships.length === 0) {
+        AppState.relationships = cached;
+        // If we are currently on the home screen, render them immediately
+        if (!AppState.currentServer) {
+            renderFriendsList();
+        }
+    }
+
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
-        showToast('Failed to load relationships', 'error');
+        if (AppState.relationships.length === 0) {
+            showToast('Failed to load relationships', 'error');
+        }
         return;
     }
     
     AppState.relationships = Array.isArray(result) ? result : [];
+    await cacheRelationships(AppState.relationships);
+    
+    // Only re-render if we are on the home screen
+    if (!AppState.currentServer) {
+        renderFriendsList();
+    }
 }
 
 async function loadFriendsList() {
