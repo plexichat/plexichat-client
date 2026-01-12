@@ -25,9 +25,10 @@ async function init() {
     await Promise.all([dbPromise, apiInitPromise]);
 
     // Load cached data for instant UI
-    const [cachedServers, cachedUser] = await Promise.all([
+    const [cachedServers, cachedUser, cachedRelationships] = await Promise.all([
         getCachedServers(),
-        getCachedUser('current')
+        getCachedUser('current'),
+        getCachedRelationships()
     ]);
 
     if (cachedServers.length > 0) {
@@ -41,35 +42,39 @@ async function init() {
         // Init crypto if user was cached
         if (window.PlexiCrypto) PlexiCrypto.init(AppState.currentUser.id);
     }
+    
+    if (cachedRelationships && cachedRelationships.length > 0) {
+        AppState.relationships = cachedRelationships;
+        if (typeof renderFriendList === 'function') renderFriendList();
+    }
 
-    // Now start the network tasks in parallel - DO NOT await individually
-    const networkTasks = [
-        PlexiAPI.negotiateVersion(),
+    // Connect WebSocket early in background - it handles its own auth
+    WebSocketManager.setupVisibilityHandler();
+    WebSocketManager.connect();
+
+    // Now start the essential network tasks in parallel
+    const essentialTasks = [
         loadCurrentUser(), // This updates AppState.currentUser and crypto
         loadServers(),
-        loadRelationships(),
-        typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve(),
-        typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
+        loadRelationships()
     ];
 
     // Handle initial route as soon as we have enough data (servers)
-    if (AppState.servers.length > 0) {
-        handleInitialRoute();
-    } else {
-        // If no cache, we must wait for at least servers to show something
-        await Promise.all([networkTasks[0], networkTasks[1], networkTasks[2]]);
-        handleInitialRoute();
-    }
-
-    // Connect WebSocket in background
-    WebSocketManager.setupVisibilityHandler();
-    WebSocketManager.connect();
+    // We prioritize showing content from cache if possible
+    handleInitialRoute();
 
     // Start status polling
     startStatusPolling();
     
-    // Wait for everything else to finish settling
-    await Promise.allSettled(networkTasks);
+    // non-essential tasks can happen after UI is ready
+    const backgroundTasks = [
+        PlexiAPI.negotiateVersion(),
+        typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve(),
+        typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
+    ];
+
+    // Wait for everything to finish settling
+    await Promise.allSettled([...essentialTasks, ...backgroundTasks]);
 }
 
 function showVersionUpdateModal(versionResult) {

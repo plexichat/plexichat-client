@@ -25,14 +25,6 @@ const NotificationManager = {
         // Load muted channels
         this.loadMutedChannels();
         
-        // Request browser notification permission
-        if (this.browserEnabled && 'Notification' in window) {
-            this.permission = Notification.permission;
-            if (this.permission === 'default') {
-                this.permission = await Notification.requestPermission();
-            }
-        }
-        
         // Setup UI handlers
         this.setupUI();
         
@@ -56,9 +48,14 @@ const NotificationManager = {
         const dropdown = document.getElementById('notification-dropdown');
         const markAllBtn = document.getElementById('mark-all-read-btn');
         
-        btn?.addEventListener('click', (e) => {
+        btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
             dropdown?.classList.toggle('hidden');
+            
+            // Request permission on first interaction if not yet decided
+            if (this.browserEnabled && 'Notification' in window && Notification.permission === 'default') {
+                this.permission = await Notification.requestPermission();
+            }
         });
 
         // Close dropdown when clicking outside

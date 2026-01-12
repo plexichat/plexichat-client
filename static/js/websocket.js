@@ -376,8 +376,8 @@ const WebSocketManager = {
     },
     
     identify() {
-        // Get token from window variable set by server template
-        const token = window.PLEXICHAT_TOKEN || '';
+        // Get token from PlexiAPI (set during init) or fallback to window variable
+        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
         if (!token) {
             console.warn('No auth token available for WebSocket connection');
             return;
@@ -399,7 +399,7 @@ const WebSocketManager = {
     },
     
     resume() {
-        const token = window.PLEXICHAT_TOKEN || '';
+        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
         if (!token || !this.sessionId) {
             console.warn('Cannot resume: missing token or session ID');
             this.identify();
