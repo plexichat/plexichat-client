@@ -261,7 +261,8 @@ const PlexiAPI = {
         if (method === 'GET') {
             const pending = this._pendingRequests.get(cacheKey);
             if (pending) {
-                return pending;
+                // IMPORTANT: Must await the existing promise to properly deduplicate
+                return await pending;
             }
         }
 
