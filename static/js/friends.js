@@ -565,9 +565,8 @@ function createSelfItem() {
 async function openPersonalNotes() {
     AppState.currentServer = null;
     
-    // Cloud sync for notes is currently disabled on the backend.
-    // We'll jump straight to local fallback to avoid unnecessary 404 requests.
-    const cloudSyncEnabled = false; 
+    // Cloud sync for notes is enabled on the backend.
+    const cloudSyncEnabled = true; 
     
     if (cloudSyncEnabled) {
         // Try to get notes channel from server
