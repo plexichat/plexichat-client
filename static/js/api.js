@@ -50,8 +50,45 @@ const PlexiAPI = {
         this.token = token;
         this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
         
-        // Clear cache when API is re-initialized
+        // Clear in-memory cache when API is re-initialized
         this._cache.clear();
+        // Load persistent cache from localStorage
+        this._loadPersistentCache();
+    },
+
+    _loadPersistentCache() {
+        try {
+            const stored = localStorage.getItem('plexichat_api_cache');
+            if (stored) {
+                const data = JSON.parse(stored);
+                const now = Date.now();
+                Object.entries(data).forEach(([key, value]) => {
+                    if (value.expires > now) {
+                        this._cache.set(key, value);
+                    }
+                });
+            }
+        } catch (e) {
+            console.warn('Failed to load persistent API cache:', e);
+        }
+    },
+
+    _savePersistentCache() {
+        try {
+            const persistentData = {};
+            const now = Date.now();
+            for (const [key, value] of this._cache.entries()) {
+                // Only persist certain endpoints that are stable
+                if (value.expires > now && (
+                    key.includes('/features') || 
+                    key.includes('/settings') || 
+                    key.includes('/version')
+                )) {
+                    persistentData[key] = value;
+                }
+            }
+            localStorage.setItem('plexichat_api_cache', JSON.stringify(persistentData));
+        } catch (e) {}
     },
     
     /**
@@ -65,6 +102,7 @@ const PlexiAPI = {
         this.baseUrl = base;
         this._cache.clear();
         this._rateLimits.clear();
+        localStorage.removeItem('plexichat_api_cache');
     },
     
     /**
@@ -138,6 +176,7 @@ const PlexiAPI = {
 
     _setCache(key, data, ttl) {
         this._cache.set(key, { data, expires: Date.now() + ttl });
+        this._savePersistentCache();
     },
 
     invalidateCache(pattern = null) {
@@ -150,6 +189,7 @@ const PlexiAPI = {
         } else {
             this._cache.clear();
         }
+        this._savePersistentCache();
     },
     
     /**

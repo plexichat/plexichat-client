@@ -11,84 +11,65 @@ async function init() {
     // Check for HTTP connection and show warning
     checkHttpConnection();
 
-    // Initialize DB early - don't wait, continue in parallel
-    const dbPromise = initDB().catch(err => {
-        console.warn('IndexedDB not available, caching disabled:', err);
-    });
+    // Initialize DB and API concurrently
+    const dbPromise = initDB().catch(err => console.warn('IndexedDB not available:', err));
+    const apiInitPromise = window.PLEXICHAT_API_READY || Promise.resolve();
 
-    // Wait for PlexiAPI to be initialized
-    if (window.PLEXICHAT_API_READY) {
-        try {
-            await window.PLEXICHAT_API_READY;
-        } catch (e) {
-            console.error('API init failed:', e);
-            showToast('Failed to initialize API. Please refresh.', 'error');
-            return;
-        }
-    }
-
-    // Setup UI components early - these don't need API
+    // Setup UI components immediately
     setupModalCloseHandlers();
     ContextMenu.init();
     EmojiPicker.init();
-    // Mobile menu handled by mobile.js
     setupEventListeners();
 
-    // Wait for DB to be ready before loading cached data
-    await dbPromise;
+    // Wait for core infrastructure
+    await Promise.all([dbPromise, apiInitPromise]);
 
-    // Load cached servers immediately for instant UI
-    const cachedServers = await getCachedServers();
+    // Load cached data for instant UI
+    const [cachedServers, cachedUser] = await Promise.all([
+        getCachedServers(),
+        getCachedUser('current')
+    ]);
+
     if (cachedServers.length > 0) {
         AppState.servers = cachedServers;
         renderServerList();
     }
 
-    // Negotiate version with server before proceeding
-    const versionResult = await PlexiAPI.negotiateVersion();
-    if (versionResult.updateRequired) {
-        showVersionUpdateModal(versionResult);
-        return;
-    }
-    if (versionResult.updateRecommended) {
-        showToast('A newer version is available. Consider updating.', 'info');
+    if (cachedUser && cachedUser.username && cachedUser._actualId) {
+        AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
+        updateUserPanel();
+        // Init crypto if user was cached
+        if (window.PlexiCrypto) PlexiCrypto.init(AppState.currentUser.id);
     }
 
-    const user = await loadCurrentUser();
-    if (!user) {
-        // loadCurrentUser already redirects on auth failure, but just in case
-        return;
-    }
-
-    // Load cloud settings after user is authenticated (don't await)
-    if (typeof loadCloudSettings === 'function') {
-        loadCloudSettings();
-    }
-
-    // Start loading servers and relationships in parallel
-    // We don't await them if we already have cached data, to speed up routing
-    const dataLoadPromise = Promise.all([
+    // Now start the network tasks in parallel - DO NOT await individually
+    const networkTasks = [
+        PlexiAPI.negotiateVersion(),
+        loadCurrentUser(), // This updates AppState.currentUser and crypto
         loadServers(),
         loadRelationships(),
+        typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve(),
         typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
-    ]);
+    ];
 
-    // Handle deep linking from URL - if we have cached servers, we can proceed
-    // If not, we wait for the first data load
+    // Handle initial route as soon as we have enough data (servers)
     if (AppState.servers.length > 0) {
         handleInitialRoute();
-        // Continue loading in background
     } else {
-        await dataLoadPromise;
-        await handleInitialRoute();
+        // If no cache, we must wait for at least servers to show something
+        await Promise.all([networkTasks[0], networkTasks[1], networkTasks[2]]);
+        handleInitialRoute();
     }
 
-    // Setup visibility handler before connecting
+    // Connect WebSocket in background
     WebSocketManager.setupVisibilityHandler();
     WebSocketManager.connect();
 
     // Start status polling
     startStatusPolling();
+    
+    // Wait for everything else to finish settling
+    await Promise.allSettled(networkTasks);
 }
 
 function showVersionUpdateModal(versionResult) {
