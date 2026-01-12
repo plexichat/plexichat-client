@@ -548,7 +548,8 @@
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so app.js can wait for it
-    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
+    // SECURITY: window.PLEXICHAT_TOKEN is removed to prevent XSS exposure
+    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, null);
 </script>
 <script src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
 <script src="{{ url_for('static', filename='js/crypto.js') }}"></script>

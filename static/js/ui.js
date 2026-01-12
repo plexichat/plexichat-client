@@ -269,12 +269,9 @@ function getAuthenticatedMediaUrl(url) {
         url = PlexiAPI.baseUrl + endpoint;
     }
     
-    // Add token to media endpoints that require authentication
-    const needsAuth = url.includes('/api/v1/media/');
-    if (needsAuth && PlexiAPI && PlexiAPI.token) {
-        const separator = url.includes('?') ? '&' : '?';
-        url = url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
-    }
+    // SECURITY: Do NOT add token to URL query parameters
+    // Tokens in URLs are leaked via Referer headers, browser history, and server logs.
+    // Use Authorization header with fetch/Blob URLs instead.
     
     return url;
 }
