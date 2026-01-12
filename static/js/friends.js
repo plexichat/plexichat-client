@@ -565,29 +565,35 @@ function createSelfItem() {
 async function openPersonalNotes() {
     AppState.currentServer = null;
     
-    // Try to get notes channel from server
-    try {
-        const result = await PlexiAPI.request('GET', '/users/@me/notes');
-        if (result && result.id && !result.error) {
-            // Use server-side notes channel
-            AppState.currentChannel = {
-                id: result.id,
-                channel_type: 'notes',
-                name: 'Personal Notes'
-            };
-            
-            document.getElementById('content-title').textContent = '📝 Personal Notes';
-            document.getElementById('welcome-screen')?.classList.add('hidden');
-            document.getElementById('messages-list')?.classList.remove('hidden');
-            document.getElementById('message-input-container')?.classList.remove('hidden');
-            document.getElementById('members-sidebar')?.classList.add('hidden');
-            
-            // Load messages from server
-            await loadMessages(result.id);
-            return;
+    // Cloud sync for notes is currently disabled on the backend.
+    // We'll jump straight to local fallback to avoid unnecessary 404 requests.
+    const cloudSyncEnabled = false; 
+    
+    if (cloudSyncEnabled) {
+        // Try to get notes channel from server
+        try {
+            const result = await PlexiAPI.request('GET', '/users/@me/notes');
+            if (result && result.id && !result.error) {
+                // Use server-side notes channel
+                AppState.currentChannel = {
+                    id: result.id,
+                    channel_type: 'notes',
+                    name: 'Personal Notes'
+                };
+                
+                document.getElementById('content-title').textContent = '📝 Personal Notes';
+                document.getElementById('welcome-screen')?.classList.add('hidden');
+                document.getElementById('messages-list')?.classList.remove('hidden');
+                document.getElementById('message-input-container')?.classList.remove('hidden');
+                document.getElementById('members-sidebar')?.classList.add('hidden');
+                
+                // Load messages from server
+                await loadMessages(result.id);
+                return;
+            }
+        } catch (e) {
+            console.warn('Failed to get notes channel from server, falling back to local:', e);
         }
-    } catch (e) {
-        console.warn('Failed to get notes channel from server, falling back to local:', e);
     }
     
     // Fallback to local storage if server doesn't support notes
