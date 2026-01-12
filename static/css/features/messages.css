@@ -89,25 +89,62 @@
 
 /* ==================== Message Status ==================== */
 .status-icon {
-  font-size: 10px;
+  font-size: 14px;
   margin-left: 4px;
   opacity: 0.8;
-  cursor: default;
+  cursor: pointer;
   user-select: none;
   display: inline-flex;
   align-items: center;
+  padding: 2px 4px;
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+.status-icon:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .status-icon.sent {
-  color: var(--text-muted);
+  color: #888;
 }
 
 .status-icon.delivered {
-  color: var(--text-muted);
+  color: #888;
 }
 
 .status-icon.read {
-  color: var(--success);
+  color: #4ade80; /* Consistent with green accent */
+}
+
+/* Readers List Modal/Box */
+.readers-modal .modal-content {
+  max-width: 300px;
+}
+
+.readers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.reader-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.reader-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.reader-name {
+  font-size: var(--text-sm);
+  color: var(--text-primary);
 }
 
 /* Hide timestamps setting */

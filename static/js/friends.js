@@ -306,6 +306,9 @@ function renderFriendsList() {
         list.appendChild(selfItem);
     }
     
+    // Filter out current user from all lists (we show them separately as 'You')
+    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id));
+    
     // Deduplicate relationships by user_id to prevent duplicate entries in UI
     const seenUserIds = new Set();
     const deduplicateRelationships = (relationships) => {
@@ -319,7 +322,7 @@ function renderFriendsList() {
         });
     };
     
-    const pending = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'pending_incoming'));
+    const pending = deduplicateRelationships(otherRelationships.filter(r => r.status === 'pending_incoming'));
     if (pending.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -331,7 +334,7 @@ function renderFriendsList() {
         });
     }
     
-    const outgoing = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'pending_outgoing'));
+    const outgoing = deduplicateRelationships(otherRelationships.filter(r => r.status === 'pending_outgoing'));
     if (outgoing.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -343,7 +346,7 @@ function renderFriendsList() {
         });
     }
     
-    const friends = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'friend'));
+    const friends = deduplicateRelationships(otherRelationships.filter(r => r.status === 'friend'));
     if (friends.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -355,7 +358,7 @@ function renderFriendsList() {
         });
     }
     
-    const blocked = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'blocked'));
+    const blocked = deduplicateRelationships(otherRelationships.filter(r => r.status === 'blocked'));
     if (blocked.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -367,7 +370,7 @@ function renderFriendsList() {
         });
     }
     
-    if (AppState.relationships.length === 0) {
+    if (otherRelationships.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         empty.innerHTML = '<p>No friends yet. Add some!</p>';

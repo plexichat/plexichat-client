@@ -740,11 +740,11 @@ function createMessageHTML(message) {
                         if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return "";
                         
                         if (message.read_count > 0) {
-                            const readers = (message.read_by || []).join(', ');
-                            const title = readers ? `Read by: ${readers}` : 'Read by others';
-                            return `<span class="status-icon read" title="${escapeHtml(title)}">✓✓</span>`;
+                            return `<span class="status-icon read" title="Read by others">✓✓</span>`;
                         }
-                        if (message.delivery_count > 0) return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
+                        if (message.delivery_count > 0) {
+                            return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
+                        }
                         return '<span class="status-icon sent" title="Sent">✓</span>';
                     })()}
                 </div>
@@ -790,8 +790,15 @@ function setupMessageEventHandlers(element, message) {
   });
 
   replyBtn?.addEventListener("click", () => setReplyTo(message));
-  editBtn?.addEventListener("click", () => startEditMessage(message));
-  deleteBtn?.addEventListener("click", () => deleteMessage(message.id));
+  editBtn?.addEventListener('click', () => startEditMessage(message));
+  deleteBtn?.addEventListener('click', () => deleteMessage(message.id));
+
+  // Handle read status clicks to show readers list
+  const statusIcon = element.querySelector(".status-icon.read");
+  statusIcon?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    showReadersList(message);
+  });
 
   element.querySelectorAll(".reaction").forEach((el) => {
     el.addEventListener("click", () =>
@@ -2324,3 +2331,44 @@ async function submitContentReport(modal, message) {
     submitBtn.textContent = "Submit Report";
   }
 }
+
+/**
+ * Show a list of users who have read a specific message
+ */
+function showReadersList(message) {
+    if (!message || !message.read_by || message.read_by.length === 0) return;
+    
+    let modal = document.getElementById('readers-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'readers-modal';
+        modal.className = 'modal readers-modal';
+        modal.innerHTML = \
+            <div class='modal-overlay'></div>
+            <div class='modal-content'>
+                <div class='modal-header'>
+                    <h2>Message Read By</h2>
+                    <button class='close-btn' data-close>&times;</button>
+                </div>
+                <div class='readers-list' id='readers-list-content'></div>
+            </div>
+        \;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+    }
+    
+    const content = modal.querySelector('#readers-list-content');
+    content.innerHTML = message.read_by.map(username => \
+        <div class='reader-item'>
+            <div class='reader-avatar' style='background: \'>
+                <span class='avatar-initials'>\</span>
+            </div>
+            <span class='reader-name'>\</span>
+        </div>
+    \).join('');
+    
+    modal.classList.remove('hidden');
+}
+
