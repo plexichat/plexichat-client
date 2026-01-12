@@ -121,8 +121,12 @@ const NotificationManager = {
         if (this.unreadCount > 0) {
             badge.textContent = this.unreadCount > 99 ? '99+' : this.unreadCount;
             badge.classList.remove('hidden');
+            // Update tab title
+            document.title = `(${this.unreadCount}) Plexichat`;
         } else {
             badge.classList.add('hidden');
+            // Restore tab title
+            document.title = 'Plexichat';
         }
     },
     

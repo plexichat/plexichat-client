@@ -937,10 +937,14 @@ async function sendInviteToFriend(userId, username, serverId) {
         inviteEmbed.thumbnail = { url: serverIconUrl };
     }
     
-    // Send message with embed (minimal text content for fallback)
+    // Build invite link
+    const baseUrl = window.location.origin;
+    const inviteLink = `${baseUrl}/invite/${inviteCode}`;
+    
+    // Send message with embed and a clickable link for fallback
     const msgResult = await PlexiAPI.sendMessage(
         dmResult.id, 
-        `Server invite to ${serverName}`,
+        `You've been invited to join **${serverName}**!\nClick here to join: ${inviteLink}`,
         null, // no reply
         null, // no attachments
         [inviteEmbed]
