@@ -536,7 +536,6 @@
 <script nonce="{{ csp_nonce }}">
     // Configuration from server
     window.PLEXICHAT_API_URL = "{{ api_url }}";
-    window.PLEXICHAT_TOKEN = "{{ token }}";
     window.PLEXICHAT_WS_URL = "{{ ws_url }}";
     window.PLEXICHAT_VERSION = "{{ client_version }}";
     // Initial route for deep linking
@@ -548,8 +547,7 @@
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so app.js can wait for it
-    // SECURITY: window.PLEXICHAT_TOKEN is removed to prevent XSS exposure
-    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, null);
+    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
 </script>
 <script src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
 <script src="{{ url_for('static', filename='js/crypto.js') }}"></script>

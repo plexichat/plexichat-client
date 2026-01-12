@@ -654,13 +654,12 @@
 <script nonce="{{ csp_nonce }}">
     // Configuration from server
     window.PLEXICHAT_API_URL = "{{ api_url }}";
-    window.PLEXICHAT_TOKEN = "{{ token }}";
 </script>
 <script src="{{ url_for('static', filename='js/api.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so settings.js can wait for it
-    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
+    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
 </script>
 <script src="{{ url_for('static', filename='js/ui.js') }}"></script>
 <script src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
