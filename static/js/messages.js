@@ -2343,16 +2343,16 @@ function showReadersList(message) {
         modal = document.createElement('div');
         modal.id = 'readers-modal';
         modal.className = 'modal readers-modal';
-        modal.innerHTML = \
-            <div class='modal-overlay'></div>
-            <div class='modal-content'>
-                <div class='modal-header'>
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
                     <h2>Message Read By</h2>
-                    <button class='close-btn' data-close>&times;</button>
+                    <button class="close-btn" data-close>&times;</button>
                 </div>
-                <div class='readers-list' id='readers-list-content'></div>
+                <div class="readers-list" id="readers-list-content"></div>
             </div>
-        \;
+        `;
         document.body.appendChild(modal);
         
         modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
@@ -2360,14 +2360,14 @@ function showReadersList(message) {
     }
     
     const content = modal.querySelector('#readers-list-content');
-    content.innerHTML = message.read_by.map(username => \
-        <div class='reader-item'>
-            <div class='reader-avatar' style='background: \'>
-                <span class='avatar-initials'>\</span>
+    content.innerHTML = message.read_by.map(username => `
+        <div class="reader-item">
+            <div class="reader-avatar">
+                <span class="avatar-initials">${escapeHtml(username.charAt(0).toUpperCase())}</span>
             </div>
-            <span class='reader-name'>\</span>
+            <span class="reader-name">${escapeHtml(username)}</span>
         </div>
-    \).join('');
+    `).join('');
     
     modal.classList.remove('hidden');
 }
