@@ -707,10 +707,13 @@ function createMessageHTML(message) {
   // Build avatar - always use user ID to construct URL
   const authorName = message.author_username || "Unknown User";
   const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
-  const avatarColor = getAvatarColor(message.author_id);
+  
+  // Use current user ID for own messages to ensure consistency in real-time
+  const displayAuthorId = isOwn ? (AppState.currentUser?.id || message.author_id) : message.author_id;
+  const avatarColor = getAvatarColor(displayAuthorId);
 
   // Get author presence status
-  const authorPresence = getAuthorPresence(message.author_id);
+  const authorPresence = getAuthorPresence(displayAuthorId);
   const presenceClass = authorPresence || "offline";
 
   return `
