@@ -872,3 +872,42 @@ body.compact-mode .messages-list {
 .server-invite-embed .copy-invite-btn:hover {
   background: var(--bg-hover);
 }
+
+/* Attachment Footer & Downloads */
+.attachment-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.1);
+  border-radius: var(--radius-sm);
+}
+
+.attachment-name {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: 8px;
+}
+
+.attachment-download-btn, .text-download-btn {
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s, transform 0.1s;
+  padding: 4px;
+}
+
+.attachment-download-btn:hover, .text-download-btn:hover {
+  color: var(--accent);
+  transform: scale(1.1);
+}
+
+.attachment-download-btn svg, .text-download-btn svg {
+  width: 18px;
+  height: 18px;
+}

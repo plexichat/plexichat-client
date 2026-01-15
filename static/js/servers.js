@@ -1335,6 +1335,21 @@ function renderRolesList(serverId, roles) {
     });
 }
 
+const AVAILABLE_PERMISSIONS = {
+    'administrator': 'Administrator (Full Access)',
+    'server.manage': 'Manage Server',
+    'channels.manage': 'Manage Channels',
+    'roles.manage': 'Manage Roles',
+    'members.kick': 'Kick Members',
+    'members.ban': 'Ban Members',
+    'messages.send': 'Send Messages',
+    'messages.read': 'Read Messages',
+    'messages.attach_files': 'Attach Files',
+    'messages.manage': 'Manage Messages',
+    'voice.connect': 'Connect to Voice',
+    'voice.speak': 'Speak in Voice'
+};
+
 function openCreateRoleModal(serverId) {
     let modal = document.getElementById('role-modal');
     if (!modal) {
@@ -1350,8 +1365,11 @@ function openCreateRoleModal(serverId) {
     document.getElementById('role-color').value = '#99aab5';
     document.getElementById('role-hoist').checked = false;
     document.getElementById('role-mentionable').checked = false;
-    document.getElementById('role-error').textContent = '';
     
+    // Clear permissions
+    modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
+    
+    document.getElementById('role-error').textContent = '';
     modal.classList.remove('hidden');
 }
 
@@ -1370,8 +1388,14 @@ function openEditRoleModal(serverId, role) {
     document.getElementById('role-color').value = role.color || '#99aab5';
     document.getElementById('role-hoist').checked = role.hoist || false;
     document.getElementById('role-mentionable').checked = role.mentionable || false;
-    document.getElementById('role-error').textContent = '';
     
+    // Populate permissions
+    const perms = role.permissions || {};
+    modal.querySelectorAll('.perm-checkbox').forEach(cb => {
+        cb.checked = !!perms[cb.dataset.perm];
+    });
+    
+    document.getElementById('role-error').textContent = '';
     modal.classList.remove('hidden');
 }
 
@@ -1379,6 +1403,19 @@ function createRoleModal() {
     const modal = document.createElement('div');
     modal.id = 'role-modal';
     modal.className = 'modal hidden';
+    
+    let permsHtml = '';
+    for (const [key, label] of Object.entries(AVAILABLE_PERMISSIONS)) {
+        permsHtml += `
+            <div class="perm-item">
+                <label class="checkbox-label">
+                    <input type="checkbox" class="perm-checkbox" data-perm="${key}">
+                    <span>${label}</span>
+                </label>
+            </div>
+        `;
+    }
+
     modal.innerHTML = `
         <div class="modal-overlay"></div>
         <div class="modal-content">
@@ -1407,6 +1444,14 @@ function createRoleModal() {
                         Allow anyone to mention this role
                     </label>
                 </div>
+                
+                <div class="permissions-section">
+                    <h3>Permissions</h3>
+                    <div class="permissions-list">
+                        ${permsHtml}
+                    </div>
+                </div>
+
                 <div class="error-message" id="role-error"></div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" data-close>Cancel</button>
@@ -1428,11 +1473,17 @@ function createRoleModal() {
         const roleId = modal.dataset.roleId;
         const error = document.getElementById('role-error');
         
+        const perms = {};
+        modal.querySelectorAll('.perm-checkbox').forEach(cb => {
+            if (cb.checked) perms[cb.dataset.perm] = true;
+        });
+
         const data = {
             name: document.getElementById('role-name').value.trim(),
             color: document.getElementById('role-color').value,
             hoist: document.getElementById('role-hoist').checked,
-            mentionable: document.getElementById('role-mentionable').checked
+            mentionable: document.getElementById('role-mentionable').checked,
+            permissions: perms
         };
         
         if (!data.name) {

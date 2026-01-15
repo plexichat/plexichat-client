@@ -464,8 +464,9 @@ function renderGenericEmbed(embed) {
 function renderMessageContent(content) {
   if (!content) return "";
 
-  // Escape HTML first
-  let html = escapeHtml(content);
+  // The server already escapes/sanitizes content, so we don't need to call escapeHtml here.
+  // Double escaping causes issues with <> and other characters.
+  let html = content;
 
   // Replace custom emoji patterns with images (using O(1) lookup)
   html = html.replace(

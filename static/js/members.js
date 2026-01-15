@@ -213,7 +213,7 @@ function showMemberContextMenu(e, member) {
     ];
     
     if (!isSelf) {
-        const isFriend = AppState.relationships.some(r => r.user_id === (member.user_id || member.id) && r.status === 'friend');
+        const isFriend = AppState.relationships.some(r => String(r.user_id) === String(member.user_id || member.id) && r.status === 'friend');
         
         if (!isFriend) {
             items.push({ label: 'Add Friend', action: 'friend', handler: () => sendFriendRequest(member.user_id || member.id) });
@@ -222,11 +222,114 @@ function showMemberContextMenu(e, member) {
     
     if (isOwner && !isSelf) {
         items.push({ separator: true });
+        items.push({ label: 'Manage Roles', action: 'roles', handler: () => openMemberRolesModal(member) });
         items.push({ label: 'Kick', action: 'kick', danger: true, handler: () => kickMember(member.user_id || member.id) });
         items.push({ label: 'Ban', action: 'ban', danger: true, handler: () => banMember(member.user_id || member.id) });
     }
     
     ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+/**
+ * Open modal to manage a member's roles
+ */
+async function openMemberRolesModal(member) {
+    const serverId = AppState.currentServer?.id;
+    if (!serverId) return;
+
+    const userId = member.user_id || member.id;
+    
+    // Load latest roles for the server
+    await loadRolesForMembers(serverId);
+    const serverRoles = AppState.roles[serverId] || [];
+    
+    // Filter out default role (@everyone) as it can't be removed
+    const assignableRoles = serverRoles.filter(r => !r.is_default);
+    
+    let modal = document.getElementById('member-roles-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'member-roles-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Manage Roles</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="member-info-brief">
+                    <span id="role-modal-username"></span>
+                </div>
+                <div class="roles-selection-list" id="member-roles-list">
+                    <div class="loading">Loading roles...</div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" data-close>Done</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+    }
+
+    document.getElementById('role-modal-username').textContent = member.nickname || member.username;
+    const list = document.getElementById('member-roles-list');
+    
+    if (assignableRoles.length === 0) {
+        list.innerHTML = '<div class="empty-state">No roles created in this server yet.</div>';
+    } else {
+        list.innerHTML = assignableRoles.map(role => {
+            const hasRole = member.roles?.includes(role.id) || member.roles?.includes(String(role.id));
+            const colorStyle = role.color ? `border-left: 4px solid ${role.color}` : '';
+            return `
+                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${role.id}" style="${colorStyle}">
+                    <span>${escapeHtml(role.name)}</span>
+                    <input type="checkbox" ${hasRole ? 'checked' : ''}>
+                </div>
+            `;
+        }).join('');
+
+        list.querySelectorAll('.role-selection-item').forEach(item => {
+            item.addEventListener('click', async (e) => {
+                e.preventDefault();
+                const roleId = item.dataset.roleId;
+                const checkbox = item.querySelector('input');
+                const isAdding = !checkbox.checked;
+                
+                item.style.opacity = '0.5';
+                item.style.pointerEvents = 'none';
+
+                let result;
+                if (isAdding) {
+                    result = await PlexiAPI.assignRole(serverId, userId, roleId);
+                } else {
+                    result = await PlexiAPI.removeRole(serverId, userId, roleId);
+                }
+
+                item.style.opacity = '1';
+                item.style.pointerEvents = 'auto';
+
+                if (!result.error) {
+                    checkbox.checked = isAdding;
+                    item.classList.toggle('active', isAdding);
+                    // Update local member state
+                    if (isAdding) {
+                        if (!member.roles) member.roles = [];
+                        member.roles.push(roleId);
+                    } else {
+                        member.roles = member.roles.filter(r => String(r) !== String(roleId));
+                    }
+                    renderMembersList(serverId);
+                } else {
+                    showToast('Failed to update role: ' + result.error.message, 'error');
+                }
+            });
+        });
+    }
+
+    modal.classList.remove('hidden');
 }
 
 async function showMemberProfile(member) {
