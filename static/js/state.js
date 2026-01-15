@@ -272,7 +272,7 @@ async function clearCache() {
         const keysToRemove = [];
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key && key.startsWith('plexichat')) {
+            if (key && key.startsWith('plexichat') && key !== 'plexichat_server_address') {
                 keysToRemove.push(key);
             }
         }

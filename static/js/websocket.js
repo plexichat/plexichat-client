@@ -339,7 +339,60 @@ const WebSocketManager = {
                     VoiceManager.handleVoiceServerUpdate(data);
                 }
                 break;
+                
+            case 'SECURITY_LOGOUT':
+                this.handleSecurityLogout(data);
+                break;
         }
+    },
+    
+    handleSecurityLogout(data) {
+        console.warn('Security logout received:', data.message);
+        
+        // Disable automatic reconnect for this connection
+        this.sessionId = null;
+        this.disconnect();
+        
+        // Show security precaution modal
+        const modal = document.createElement('div');
+        modal.id = 'security-logout-modal';
+        modal.className = 'modal';
+        
+        // Determine help link if features are available
+        let helpLinkHtml = '';
+        if (typeof PlexiAPI !== 'undefined') {
+            const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
+            helpLinkHtml = `
+                <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
+                    <a href="${apiBase}/help/security-logout" target="_blank" style="color: var(--accent); text-decoration: none;">
+                        Learn more about why you were logged out &rarr;
+                    </a>
+                </div>
+            `;
+        }
+
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-warning">
+                <div class="modal-header">
+                    <h2>🔒 Security Precaution</h2>
+                </div>
+                <div class="modal-body">
+                    <p>${data.message || 'As a security precaution, you have been logged out of all devices.'}</p>
+                    <p style="margin-top: 1rem;">Your session has been invalidated. You may log in again to resume access.</p>
+                    ${helpLinkHtml}
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" onclick="window.location.href='/login?force_logout=1'">Go to Login</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        // Also clear local data
+        localStorage.removeItem('plexichat_token');
+        localStorage.removeItem('plexichat_user');
+        if (typeof clearCache === 'function') clearCache();
     },
     
     handleServerStatus(data) {

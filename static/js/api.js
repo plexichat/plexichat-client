@@ -920,6 +920,39 @@ const PlexiAPI = {
         return this.request('GET', '/auth/password-requirements', null, true);
     },
 
+    // Server features (public discovery)
+    async getServerFeatures() {
+        return this.request('GET', '/features', null, true);
+    },
+
+    // ==================== Security Management (Admin) ====================
+
+    async adminGetBlockedIPs() {
+        return this.request('GET', '/admin/security/blocked-ips', null, false);
+    },
+
+    async adminBlockIP(ipAddress, reason = null, durationHours = null) {
+        return this.request('POST', '/admin/security/block-ip', {
+            ip_address: ipAddress,
+            reason,
+            duration_hours: durationHours
+        });
+    },
+
+    async adminUnblockIP(ipAddress) {
+        return this.request('DELETE', `/admin/security/unblock-ip/${encodeURIComponent(ipAddress)}`);
+    },
+
+    async adminForceLogout(userId) {
+        return this.request('POST', '/admin/security/force-logout', {
+            user_id: parseInt(userId)
+        });
+    },
+
+    async adminLogoutAllUsers() {
+        return this.request('POST', '/admin/security/logout-all');
+    },
+
     // ==================== Media Upload System ====================
     
     // Report content hash for moderation (supports pHash and user blocking)

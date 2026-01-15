@@ -299,6 +299,8 @@
         const ageLabel = document.getElementById('age-label');
         const dobHint = document.getElementById('dob-hint');
         
+        console.log('Updating requirements display:', passwordRequirements);
+
         if (passwordRequirements.age_gate_enabled) {
             if (passwordRequirements.age_verification_type === 'dob') {
                 ageContainer.style.display = 'none';
