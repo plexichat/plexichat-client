@@ -6,9 +6,21 @@ async function loadMembers(serverId) {
     // Load roles first for proper member display
     await loadRolesForMembers(serverId);
     
+    // Try to load via WebSocket if connected (faster, handles presence better)
+    if (WebSocketManager.isConnected()) {
+        WebSocketManager.send({
+            op: WS_OPCODES.REQUEST_GUILD_MEMBERS,
+            d: { guild_id: String(serverId) }
+        });
+        // We don't return here - we'll still trigger REST fallback if WS fails or is slow
+    }
+    
     const result = await PlexiAPI.getServerMembers(serverId);
     if (result.error) {
-        showToast('Failed to load members', 'error');
+        // If we already have members from WS, don't show error
+        if (!AppState.members[serverId]) {
+            showToast('Failed to load members', 'error');
+        }
         return;
     }
     
@@ -37,6 +49,36 @@ async function loadMembers(serverId) {
     
     AppState.members[serverId] = members;
     renderMembersList(serverId);
+}
+
+/**
+ * Handle batch of members received via WebSocket
+ */
+function handleMembersChunk(data) {
+    const serverId = data.guild_id;
+    const members = data.members || [];
+    
+    if (!serverId) return;
+    
+    // If it's the first chunk (index 0), reset the list
+    if (data.chunk_index === 0) {
+        AppState.members[serverId] = members;
+    } else {
+        // Otherwise append and deduplicate
+        const existing = AppState.members[serverId] || [];
+        members.forEach(m => {
+            const mId = String(m.user_id || m.id);
+            if (!existing.find(ex => String(ex.user_id || ex.id) === mId)) {
+                existing.push(m);
+            }
+        });
+        AppState.members[serverId] = existing;
+    }
+    
+    // Render if we're looking at this server
+    if (String(AppState.currentServer?.id) === String(serverId)) {
+        renderMembersList(serverId);
+    }
 }
 
 async function loadRolesForMembers(serverId) {

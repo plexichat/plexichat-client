@@ -286,6 +286,12 @@ const WebSocketManager = {
                 handleMemberRemove(data);
                 break;
                 
+            case 'GUILD_MEMBERS_CHUNK':
+                if (typeof handleMembersChunk === 'function') {
+                    handleMembersChunk(data);
+                }
+                break;
+                
             case 'PRESENCE_UPDATE':
                 handlePresenceUpdate(data);
                 // Update own status display if it's our presence (compare as strings)
