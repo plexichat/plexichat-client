@@ -1526,6 +1526,12 @@ function handleNewMessage(data) {
         setupMessageEventHandlers(messageDiv, data);
         list.appendChild(messageDiv);
 
+        // Load avatar for the new message
+        const avatarEl = messageDiv.querySelector('.message-avatar');
+        if (avatarEl && typeof loadAvatarByUserId === 'function') {
+          loadAvatarByUserId(avatarEl, data.author_id);
+        }
+
         // Always scroll to bottom if user sent the message, or if they were near bottom
         // Check both author_id match AND the _isOwnMessage flag for immediate sends
         const isOwnMessage =
