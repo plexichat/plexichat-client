@@ -259,45 +259,65 @@ function renderServerList() {
     
     console.log('[renderServerList] Rendering', AppState.servers.length, 'servers');
     
+    // Find stable elements
+    const homeItem = list.querySelector('.server-item.home');
     const divider = list.querySelector('.server-divider');
+    const addServerBtn = document.getElementById('add-server-btn');
     
-    // Remove existing server items (except home and add-server)
-    list.querySelectorAll('.server-item:not(.home):not(.add-server)').forEach(el => el.remove());
-    list.querySelectorAll('.server-divider:not(:first-of-type)').forEach(el => el.remove());
+    // Clear list but keep basic structure if possible, otherwise rebuild
+    list.innerHTML = '';
     
-    // Insert servers after the divider
-    let insertAfter = divider;
+    // 1. Re-add Home
+    if (homeItem) {
+        list.appendChild(homeItem);
+    } else {
+        const home = document.createElement('div');
+        home.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
+        home.dataset.server = 'home';
+        home.title = 'Home - Direct Messages & Friends';
+        home.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
+        home.onclick = () => selectServer('home');
+        list.appendChild(home);
+    }
+    
+    // 2. Re-add Divider
+    const div = divider || document.createElement('div');
+    div.className = 'server-divider';
+    list.appendChild(div);
+    
+    // 3. Add Servers
     AppState.servers.forEach(server => {
         const item = document.createElement('div');
         item.className = 'server-item';
         item.dataset.serverId = server.id;
         item.title = server.name;
         
-        // Check if server has an icon_url set before trying to load it
+        if (AppState.currentServer && String(AppState.currentServer.id) === String(server.id)) {
+            item.classList.add('active');
+        }
+        
+        // Handle icon
         if (server.icon_url) {
-            // Use getServerIconUrl to construct proper URL from server ID
-            // We use server.id here because the icon URL from API might be relative or just existence flag
-            // But getServerIconUrl constructs the standardized path which matches what the server serves
             const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
-            
             if (serverIconUrl) {
                 const img = new Image();
-                // Enable CORS to prevent OpaqueResponseBlocking
                 img.crossOrigin = 'anonymous';
                 img.onload = () => {
                     item.style.backgroundImage = `url(${serverIconUrl})`;
                     item.style.backgroundSize = 'cover';
                     item.style.backgroundPosition = 'center';
                     item.textContent = '';
+                    item.classList.add('has-icon');
                 };
                 img.onerror = () => {
                     item.textContent = server.name.charAt(0).toUpperCase();
+                    item.classList.remove('has-icon');
                 };
                 img.src = serverIconUrl;
                 // Show initial while loading
                 item.textContent = server.name.charAt(0).toUpperCase();
             } else {
-                 item.textContent = server.name.charAt(0).toUpperCase();
+                item.textContent = server.name.charAt(0).toUpperCase();
             }
         } else {
             item.textContent = server.name.charAt(0).toUpperCase();
@@ -305,18 +325,16 @@ function renderServerList() {
         
         item.addEventListener('click', () => selectServer(server.id));
         item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
-        
-        if (insertAfter) {
-            insertAfter.after(item);
-            insertAfter = item; // Next server goes after this one
-        } else {
-            list.appendChild(item);
-        }
+        list.appendChild(item);
     });
     
-    if (AppState.currentServer) {
-        const active = list.querySelector(`[data-server-id="${AppState.currentServer.id}"]`);
-        if (active) active.classList.add('active');
+    // 4. Ensure Add Server is at the end or outside if desired
+    // In our HTML, add-server-btn is OUTSIDE the server-list div sometimes, 
+    // but often people want it at the end of the scrollable list.
+    // Based on app.html, it is OUTSIDE. Let's keep it that way but make sure it works.
+    if (addServerBtn && addServerBtn.parentElement !== list.parentElement) {
+        // If it was supposed to be in the list, move it back
+        // list.appendChild(addServerBtn);
     }
 }
 
