@@ -277,25 +277,25 @@ function getAuthenticatedMediaUrl(url) {
 }
 
 /**
- * Get avatar URL for a user by their ID
+ * Get avatar URL by user ID
  * Avatars are stored in DB and served at /api/v1/avatars/users/{user_id}
  */
-function getAvatarUrl(userId) {
+function getAvatarUrl(userId, cacheBust = null) {
     if (!userId) return null;
-    const cacheBust = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
+    const v = cacheBust || window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
     const baseUrl = PlexiAPI?.baseUrl || '';
-    return `${baseUrl}/avatars/users/${userId}?v=${cacheBust}`;
+    return `${baseUrl}/avatars/users/${userId}?v=${v}`;
 }
 
 /**
  * Get server icon URL by server ID
  * Server icons are stored in DB and served at /api/v1/avatars/servers/{server_id}
  */
-function getServerIconUrl(serverId) {
+function getServerIconUrl(serverId, cacheBust = null) {
     if (!serverId) return null;
-    const cacheBust = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
+    const v = cacheBust || window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
     const baseUrl = PlexiAPI?.baseUrl || '';
-    return `${baseUrl}/avatars/servers/${serverId}?v=${cacheBust}`;
+    return `${baseUrl}/avatars/servers/${serverId}?v=${v}`;
 }
 
 /**
@@ -368,19 +368,26 @@ function renderProfileAvatar(element, user) {
 /**
  * Load avatar by user ID into an element
  * Shows initials as fallback if avatar doesn't exist
+ * Supports both background-image (div) and src (img)
  */
-function loadAvatarByUserId(element, userId) {
+function loadAvatarByUserId(element, userId, cacheBust = null) {
     if (!element || !userId) return;
     
-    const avatarUrl = getAvatarUrl(userId);
+    const avatarUrl = getAvatarUrl(userId, cacheBust);
     if (!avatarUrl) return;
+    
+    const isImg = element.tagName.toLowerCase() === 'img';
     
     const img = new Image();
     img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
     img.onload = () => {
-        element.style.backgroundImage = `url(${avatarUrl})`;
-        element.style.backgroundSize = 'cover';
-        element.style.backgroundPosition = 'center';
+        if (isImg) {
+            element.src = avatarUrl;
+        } else {
+            element.style.backgroundImage = `url(${avatarUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+        }
         // Hide initials when image loads
         const initEl = element.querySelector('.avatar-initials');
         if (initEl) initEl.style.display = 'none';
@@ -595,4 +602,31 @@ function syncSettingToCloud(key, value, delay = 1000) {
             }
         }
     }, delay);
+}
+
+/**
+ * Load server icon by server ID into an element
+ * Supports both background-image (div) and src (img)
+ */
+function loadServerIconByServerId(element, serverId, cacheBust = null) {
+    if (!element || !serverId) return;
+    
+    const iconUrl = getServerIconUrl(serverId, cacheBust);
+    if (!iconUrl) return;
+    
+    const isImg = element.tagName.toLowerCase() === 'img';
+    
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
+    img.onload = () => {
+        if (isImg) {
+            element.src = iconUrl;
+        } else {
+            element.style.backgroundImage = `url(${iconUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+            element.textContent = '';
+        }
+    };
+    img.src = iconUrl;
 }

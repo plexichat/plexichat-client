@@ -1035,6 +1035,25 @@ function openServerSettings(server) {
                                         <label for="edit-server-description">Description</label>
                                         <textarea id="edit-server-description" maxlength="1000" placeholder="What's your server about?" title="A brief description of your server"></textarea>
                                     </div>
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="edit-server-verification">Verification Level</label>
+                                            <select id="edit-server-verification" class="form-select">
+                                                <option value="0">None</option>
+                                                <option value="1">Low (Verified Email)</option>
+                                                <option value="2">Medium (Registered > 5m)</option>
+                                                <option value="3">High (Member > 10m)</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="edit-server-notifications">Default Notifications</label>
+                                            <select id="edit-server-notifications" class="form-select">
+                                                <option value="0">All Messages</option>
+                                                <option value="1">Mentions Only</option>
+                                                <option value="2">Nothing</option>
+                                            </select>
+                                        </div>
+                                    </div>
                                 </div>
                                 <div class="settings-card">
                                     <h3>Server Icon</h3>
@@ -1178,6 +1197,8 @@ function openServerSettings(server) {
             const serverId = modal.dataset.serverId;
             const name = document.getElementById('edit-server-name').value.trim();
             const description = document.getElementById('edit-server-description').value.trim();
+            const verificationLevel = parseInt(document.getElementById('edit-server-verification').value);
+            const defaultNotifications = parseInt(document.getElementById('edit-server-notifications').value);
             const error = document.getElementById('server-settings-error');
             
             if (!name) {
@@ -1185,7 +1206,12 @@ function openServerSettings(server) {
                 return;
             }
             
-            const result = await updateServer(serverId, { name, description: description || null });
+            const result = await updateServer(serverId, { 
+                name, 
+                description: description || null,
+                verification_level: verificationLevel,
+                default_message_notifications: defaultNotifications
+            });
             if (result) {
                 showToast('Server settings saved', 'success');
             }
@@ -1218,13 +1244,19 @@ function openServerSettings(server) {
                 showToast('Failed to upload icon: ' + result.error.message, 'error');
             } else {
                 showToast('Server icon updated!', 'success');
-                await loadServers();
-                // Update preview
-                const preview = document.getElementById('server-icon-preview');
-                if (preview && result.icon_url) {
-                    preview.style.backgroundImage = `url(${result.icon_url})`;
-                    preview.style.backgroundSize = 'cover';
+                const cacheBust = Date.now();
+                // Update sidebar icon
+                const sidebarItem = document.querySelector(`.server-item[data-server-id="${serverId}"]`);
+                if (sidebarItem) {
+                    loadServerIconByServerId(sidebarItem, serverId, cacheBust);
                 }
+                // Update preview in modal
+                const preview = document.getElementById('server-icon-preview');
+                if (preview) {
+                    loadServerIconByServerId(preview, serverId, cacheBust);
+                }
+                // Update global state after a short delay to ensure DB sync
+                setTimeout(() => loadServers(), 500);
             }
             iconInput.value = '';
         });
@@ -1276,7 +1308,21 @@ function openServerSettings(server) {
     modal.dataset.serverId = server.id;
     document.getElementById('edit-server-name').value = server.name;
     document.getElementById('edit-server-description').value = server.description || '';
+    document.getElementById('edit-server-verification').value = server.verification_level || 0;
+    document.getElementById('edit-server-notifications').value = server.default_message_notifications || 0;
     document.getElementById('server-settings-error').textContent = '';
+    
+    // Load current icon preview
+    const preview = document.getElementById('server-icon-preview');
+    if (preview) {
+        preview.textContent = '';
+        preview.style.backgroundImage = 'none';
+        if (server.icon_url) {
+            loadServerIconByServerId(preview, server.id);
+        } else {
+            preview.textContent = server.name.charAt(0).toUpperCase();
+        }
+    }
     
     // Reset to overview tab
     modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
