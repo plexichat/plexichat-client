@@ -873,6 +873,17 @@ body.compact-mode .messages-list {
   background: var(--bg-hover);
 }
 
+.server-invite-embed.greyed-out {
+  opacity: 0.7;
+  filter: grayscale(0.3);
+}
+
+.server-invite-embed.greyed-out:hover {
+  opacity: 0.9;
+  filter: grayscale(0);
+  transition: opacity 0.2s, filter 0.2s;
+}
+
 /* Attachment Footer & Downloads */
 .attachment-footer {
   display: flex;

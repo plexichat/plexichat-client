@@ -397,7 +397,9 @@ const PlexiAPI = {
     },
 
     _invalidateRelatedCaches(endpoint) {
-        if (endpoint.includes('/servers')) this.invalidateCache('/servers');
+        if (endpoint.includes('/servers') || endpoint.includes('/invites')) {
+            this.invalidateCache('/servers');
+        }
         if (endpoint.includes('/channels')) this.invalidateCache('/channels');
         if (endpoint.includes('/relationships')) this.invalidateCache('/relationships');
         if (endpoint.includes('/users/@me')) this.invalidateCache('/users/@me');

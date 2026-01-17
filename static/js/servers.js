@@ -1004,13 +1004,25 @@ async function handleInviteCode(code) {
     try {
         // Fetch invite info first to show preview
         const invite = await PlexiAPI.getInvite(inviteCode);
+        
         if (invite.error) {
-            showToast('Invalid or expired invite code', 'error');
+            let msg = 'Invalid or expired invite code';
+            if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
+            if (invite.error.message && invite.error.message.includes('maximum uses')) msg = 'This invite has reached maximum uses';
+            
+            showToast(msg, 'error');
             return;
         }
         
-        // Show join server modal with preview (or just join directly if preferred)
-        // For now, let's show a confirmation toast and join
+        // Check if already in server
+        const isJoined = invite.server_id && AppState.servers.some(s => String(s.id) === String(invite.server_id));
+        if (isJoined) {
+            showToast(`You are already a member of ${invite.server_name || 'this server'}!`, 'info');
+            if (invite.server_id) selectServer(invite.server_id);
+            return;
+        }
+        
+        // Show join confirmation
         const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
         if (confirmJoin) {
             await joinServer(inviteCode);

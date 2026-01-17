@@ -294,12 +294,26 @@ function setupScrollListener(list) {
   AppState.unreadBelowCount = 0;
 
   // Listen for scroll events on the container (which has overflow-y: auto)
+  let lastAckTime = 0;
   container.addEventListener("scroll", () => {
-    const nearBottom = isNearBottom();
+    const nearBottom = isNearBottom(50);
     if (nearBottom) {
       scrollBtn.classList.add("hidden");
       AppState.unreadBelowCount = 0;
       scrollBtn.querySelector(".new-messages-count").textContent = "";
+      
+      // Auto-acknowledge if we just hit bottom and there are messages
+      const channelId = AppState.currentChannel?.id;
+      const messages = AppState.messages[channelId] || [];
+      if (channelId && messages.length > 0) {
+        const lastMsg = messages[messages.length - 1];
+        const now = Date.now();
+        // Throttle acks to once every 2 seconds per channel
+        if (now - lastAckTime > 2000) {
+          PlexiAPI.acknowledgeMessages(channelId, lastMsg.id).catch(() => {});
+          lastAckTime = now;
+        }
+      }
     } else {
       scrollBtn.classList.remove("hidden");
     }
@@ -363,13 +377,13 @@ function renderEmoji(emojiStr) {
 /**
  * Render message embeds (rich content like server invites)
  */
-function renderEmbeds(embeds) {
+function renderEmbeds(embeds, isOwn = false) {
   if (!embeds || !Array.isArray(embeds) || embeds.length === 0) return '';
   
   return embeds.map(embed => {
     // Handle server invite embeds specially
     if (embed.type === 'server_invite' && embed.invite_code) {
-      return renderServerInviteEmbed(embed);
+      return renderServerInviteEmbed(embed, isOwn);
     }
     
     // Generic embed rendering
@@ -380,7 +394,7 @@ function renderEmbeds(embeds) {
 /**
  * Render a server invite embed with join button
  */
-function renderServerInviteEmbed(embed) {
+function renderServerInviteEmbed(embed, isOwn = false) {
   const serverName = escapeHtml(embed.server_name || embed.title || 'Server');
   const description = escapeHtml(embed.description || '');
   const inviteCode = escapeHtml(embed.invite_code);
@@ -393,13 +407,31 @@ function renderServerInviteEmbed(embed) {
   const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
   const fallbackColor = typeof getAvatarColor === 'function' ? getAvatarColor(serverId) : '#5865f2';
   
+  // Check if we are already in this server
+  const isJoined = serverId && AppState.servers.some(s => String(s.id) === String(serverId));
+  
   // Use thumbnail if available, otherwise show fallback initials
   const thumbnailHtml = thumbnailUrl 
     ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="Server icon" class="server-invite-icon" data-fallback-initials="${serverInitials}" data-fallback-color="${fallbackColor}"></div>`
     : `<div class="embed-thumbnail embed-thumbnail-fallback" style="background: ${fallbackColor}"><span>${serverInitials}</span></div>`;
   
+  let actionButton = '';
+  if (isOwn) {
+    actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
+  } else if (isJoined) {
+    actionButton = `<button class="btn btn-success btn-sm" onclick="selectServer('${serverId}')">Already Joined</button>`;
+  } else {
+    actionButton = `
+      <button class="btn btn-primary btn-sm join-server-btn" data-invite-code="${inviteCode}" title="Join this server">
+        Join Server
+      </button>
+    `;
+  }
+
+  const greyedClass = isOwn ? ' greyed-out' : '';
+
   return `
-    <div class="message-embed server-invite-embed" style="border-left-color: ${color}">
+    <div class="message-embed server-invite-embed${greyedClass}" style="border-left-color: ${color}">
       <div class="embed-content">
         ${thumbnailHtml}
         <div class="embed-body">
@@ -414,9 +446,7 @@ function renderServerInviteEmbed(embed) {
             </div>
           </div>
           <div class="embed-actions">
-            <button class="btn btn-primary btn-sm join-server-btn" data-invite-code="${inviteCode}" title="Join this server">
-              Join Server
-            </button>
+            ${actionButton}
           </div>
         </div>
       </div>
@@ -764,7 +794,7 @@ function createMessageHTML(message) {
                 <div class="message-text">${renderMessageContent(
                   message.content
                 )}${edited}</div>
-                ${renderEmbeds(message.embeds)}
+                ${renderEmbeds(message.embeds, isOwn)}
                 ${reactions}
             </div>
             <div class="message-actions">
@@ -1543,14 +1573,19 @@ function handleNewMessage(data) {
 
         // Always scroll to bottom if user sent the message, or if they were near bottom
         // Check both author_id match AND the _isOwnMessage flag for immediate sends
+        const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
         const isOwnMessage =
-          String(data.author_id) === String(AppState.currentUser?.id) ||
+          String(data.author_id) === myId ||
           data._isOwnMessage;
+        
         if (wasAtBottom || isOwnMessage) {
           scrollToBottom(true);
           // Mark as read if user is at the bottom (viewing new messages)
           if (!isOwnMessage) {
-            PlexiAPI.acknowledgeMessages(channelId, data.id).catch(() => {});
+            // Small delay to ensure message is actually seen by the user in the viewport
+            setTimeout(() => {
+              PlexiAPI.acknowledgeMessages(channelId, data.id).catch(() => {});
+            }, 100);
           }
         } else {
           // User is scrolled up, show indicator
