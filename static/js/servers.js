@@ -991,6 +991,36 @@ async function joinServer(inviteCode) {
     return result;
 }
 
+/**
+ * Handle an invite code from a URL or other source
+ * @param {string} code - The invite code to handle
+ */
+async function handleInviteCode(code) {
+    if (!code) return;
+    
+    // Clean code if it's a full URL
+    const inviteCode = code.replace(/.*\/invite\//, '').trim();
+    
+    try {
+        // Fetch invite info first to show preview
+        const invite = await PlexiAPI.getInvite(inviteCode);
+        if (invite.error) {
+            showToast('Invalid or expired invite code', 'error');
+            return;
+        }
+        
+        // Show join server modal with preview (or just join directly if preferred)
+        // For now, let's show a confirmation toast and join
+        const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
+        if (confirmJoin) {
+            await joinServer(inviteCode);
+        }
+    } catch (err) {
+        console.error('Error handling invite:', err);
+        showToast('Failed to process invite', 'error');
+    }
+}
+
 function openServerSettings(server) {
     // Create server settings modal if it doesn't exist
     let modal = document.getElementById('server-settings-modal');

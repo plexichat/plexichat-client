@@ -645,6 +645,15 @@ function renderMessageContent(content) {
     }
   );
 
+  // Auto-link remaining plain URLs
+  html = html.replace(
+    /(?<!href="|src="|">)(https?:\/\/[^\s<]+)/gi,
+    (match, url) => {
+      // Avoid linking URLs that are already part of an HTML tag (though basic check)
+      return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
+    }
+  );
+
   // Render @mentions
   if (typeof renderMentions === "function") {
     html = renderMentions(html);
