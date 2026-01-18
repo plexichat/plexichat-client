@@ -922,43 +922,9 @@ function setupTheme() {
     applyLayoutMode(layoutMode);
 }
 
-function applyTheme(theme, syncToCloud = false) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('plexichat-theme', theme);
-    
-    if (syncToCloud) {
-        syncSettingToCloud('theme', theme);
-    }
-}
-
-function applyAccentColor(color, syncToCloud = false) {
-    document.documentElement.style.setProperty('--accent', color);
-    const r = parseInt(color.slice(1, 3), 16);
-    const g = parseInt(color.slice(3, 5), 16);
-    const b = parseInt(color.slice(5, 7), 16);
-    const hover = `#${Math.min(255, r + 30).toString(16).padStart(2, '0')}${Math.min(255, g + 30).toString(16).padStart(2, '0')}${Math.min(255, b + 30).toString(16).padStart(2, '0')}`;
-    document.documentElement.style.setProperty('--accent-hover', hover);
-    localStorage.setItem('plexichat-accent', color);
-    
-    if (syncToCloud) {
-        syncSettingToCloud('accent_color', color);
-    }
-}
-
-function applyLayoutMode(mode, syncToCloud = false) {
-    // Remove existing layout mode classes
-    document.body.classList.remove('theme-classic', 'theme-next');
-    // Add new layout mode class
-    document.body.classList.add('theme-' + mode);
-    localStorage.setItem('plexichat-layout-mode', mode);
-    
-    // Sync to cloud if requested
-    if (syncToCloud) {
-        syncSettingToCloud('layout_mode', mode);
-    }
-}
-
-// syncSettingToCloud is defined in ui.js - use that version
+// NOTE: applyTheme, applyAccentColor, and applyLayoutMode are defined in ui.js
+// They are imported via script tag before this file loads
+// Do not redefine them here to avoid duplication and inconsistencies
 
 function setupAvatar() {
     const avatarBtn = document.getElementById('change-avatar-btn');
