@@ -404,9 +404,12 @@ const WebSocketManager = {
         document.body.appendChild(modal);
         
         // Also clear local data
+        localStorage.removeItem('plexichat-token');
         localStorage.removeItem('plexichat_token');
         localStorage.removeItem('plexichat_user');
-        if (typeof PlexiAPI !== 'undefined') PlexiAPI.token = null;
+        if (typeof PlexiAPI !== 'undefined') {
+            PlexiAPI.token = null;
+        }
         if (typeof clearCache === 'function') clearCache();
     },
     

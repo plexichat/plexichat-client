@@ -356,6 +356,7 @@ function handleAuthFailure(reason = 'Authentication failed') {
     console.warn('Auth failure:', reason);
     
     // Clear localStorage auth data
+    localStorage.removeItem('plexichat-token');
     localStorage.removeItem('plexichat_token');
     localStorage.removeItem('plexichat_user');
     
