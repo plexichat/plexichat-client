@@ -378,7 +378,7 @@ const WebSocketManager = {
             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
             helpLinkHtml = `
                 <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
-                    <a href="${apiBase}/help/security-logout" target="_blank" style="color: var(--accent); text-decoration: none;">
+                    <a href="${apiBase}/docs/api/security-logout" target="_blank" style="color: var(--accent); text-decoration: none;">
                         Learn more about why you were logged out &rarr;
                     </a>
                 </div>
