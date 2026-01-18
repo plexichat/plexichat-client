@@ -1563,8 +1563,9 @@ function setupTelemetrySettings() {
     const telemetryToggle = document.getElementById('send-telemetry');
     if (!telemetryToggle) return;
     
-    // Load current setting
-    const isEnabled = localStorage.getItem('plexichat-telemetry-enabled') === 'true';
+    // Check if telemetry is enabled in settings (default to true)
+    const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
+    const isEnabled = storedSetting === null ? true : storedSetting === 'true';
     telemetryToggle.checked = isEnabled;
     
     // Handle toggle change

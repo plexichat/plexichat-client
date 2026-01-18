@@ -250,6 +250,34 @@ async function loadServers() {
     renderServerList();
 }
 
+// Track servers with new activity (unread messages)
+const serverActivity = new Set();
+
+function markServerActivity(serverId, hasActivity = true) {
+    if (hasActivity) {
+        serverActivity.add(String(serverId));
+    } else {
+        serverActivity.delete(String(serverId));
+    }
+    
+    // Find the element and update it directly for performance if already rendered
+    const item = document.querySelector(`.server-item[data-server-id="${serverId}"]`);
+    if (item) {
+        if (hasActivity) {
+            item.classList.add('has-activity');
+            if (!item.querySelector('.activity-dot')) {
+                const dot = document.createElement('div');
+                dot.className = 'activity-dot';
+                item.appendChild(dot);
+            }
+        } else {
+            item.classList.remove('has-activity');
+            const dot = item.querySelector('.activity-dot');
+            if (dot) dot.remove();
+        }
+    }
+}
+
 function renderServerList() {
     const list = document.getElementById('server-list');
     if (!list) {
@@ -294,6 +322,12 @@ function renderServerList() {
         
         if (AppState.currentServer && String(AppState.currentServer.id) === String(server.id)) {
             item.classList.add('active');
+            serverActivity.delete(String(server.id)); // Clear when selected
+        } else if (serverActivity.has(String(server.id))) {
+            item.classList.add('has-activity');
+            const dot = document.createElement('div');
+            dot.className = 'activity-dot';
+            item.appendChild(dot);
         }
         
         // Handle icon

@@ -222,6 +222,14 @@ const WebSocketManager = {
                 
             case 'MESSAGE_CREATE':
                 handleNewMessage(data);
+                // Mark server activity indicator
+                if (data.guild_id && typeof markServerActivity === 'function') {
+                    // Only mark if not the current channel/server
+                    const isCurrentChannel = AppState.currentChannel && String(AppState.currentChannel.id) === String(data.channel_id);
+                    if (!isCurrentChannel) {
+                        markServerActivity(data.guild_id, true);
+                    }
+                }
                 // Trigger notification
                 if (typeof NotificationManager !== 'undefined') {
                     NotificationManager.onNewMessage(data);
@@ -398,6 +406,7 @@ const WebSocketManager = {
         // Also clear local data
         localStorage.removeItem('plexichat_token');
         localStorage.removeItem('plexichat_user');
+        if (typeof PlexiAPI !== 'undefined') PlexiAPI.token = null;
         if (typeof clearCache === 'function') clearCache();
     },
     

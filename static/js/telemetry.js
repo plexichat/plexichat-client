@@ -15,8 +15,13 @@ const PlexiTelemetry = {
      * Initialize telemetry collection
      */
     init() {
-        // Check if telemetry is enabled in settings
-        this.enabled = localStorage.getItem('plexichat-telemetry-enabled') === 'true';
+        // Check if telemetry is enabled in settings (default to true if not set)
+        const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
+        this.enabled = storedSetting === null ? true : storedSetting === 'true';
+        
+        if (storedSetting === null) {
+            localStorage.setItem('plexichat-telemetry-enabled', 'true');
+        }
         
         if (this.enabled) {
             this.startFlushTimer();
