@@ -524,10 +524,27 @@ const VoiceManager = {
     _setupSpeakingDetection() {
         if (!this.localStream) return;
 
+        // Cleanup existing detection if any
+        if (this.speakingCheckInterval) {
+            clearInterval(this.speakingCheckInterval);
+            this.speakingCheckInterval = null;
+        }
+        if (this.audioContext) {
+            try {
+                this.audioContext.close().catch(e => console.warn('Error closing AudioContext:', e));
+            } catch (e) {}
+            this.audioContext = null;
+        }
+
         try {
             // Create AudioContext only after user interaction (joining voice)
             // This avoids "AudioContext was prevented from starting automatically" warning
-            this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) {
+                console.warn('AudioContext not supported in this browser');
+                return;
+            }
+            this.audioContext = new AudioContextClass();
             
             // Resume AudioContext if it's in suspended state (required by some browsers)
             if (this.audioContext.state === 'suspended') {
@@ -539,12 +556,25 @@ const VoiceManager = {
             this.analyser = this.audioContext.createAnalyser();
             this.analyser.fftSize = 256;
 
+            if (!this.localStream || this.localStream.getAudioTracks().length === 0) {
+                console.warn('No audio tracks available for speaking detection');
+                return;
+            }
+
             const source = this.audioContext.createMediaStreamSource(this.localStream);
             source.connect(this.analyser);
 
             const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
 
             this.speakingCheckInterval = setInterval(() => {
+                if (!this.audioContext || !this.analyser) {
+                    if (this.speakingCheckInterval) {
+                        clearInterval(this.speakingCheckInterval);
+                        this.speakingCheckInterval = null;
+                    }
+                    return;
+                }
+
                 if (this.isMuted) {
                     if (this.isSpeaking) {
                         this.isSpeaking = false;
@@ -566,6 +596,8 @@ const VoiceManager = {
             }, 100);
         } catch (err) {
             console.warn('Failed to setup speaking detection:', err);
+            this.audioContext = null;
+            this.analyser = null;
         }
     },
 

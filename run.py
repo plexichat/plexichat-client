@@ -30,7 +30,10 @@ check_dependencies()
 
 from app import app  # noqa: E402
 import config  # noqa: E402
+import utils.version as version  # noqa: E402
 
+# Setup version utility
+version.setup(current_version=config.CLIENT_VERSION)
 
 # Global Version Definition
 VERSION = config.CLIENT_VERSION

@@ -312,17 +312,22 @@ const PlexiAPI = {
                     console.warn(`Auth error on ${endpoint}: ${response.status}`);
                     
                     // Automatically sign out on 401 Unauthorized
-                    if (response.status === 401) {
+                    // But don't do it if we're currently trying to refresh
+                    if (response.status === 401 && endpoint !== '/auth/refresh') {
                         console.log('Session expired or invalid token, signing out...');
-                        localStorage.removeItem('plexichat_token');
-                        localStorage.removeItem('plexichat_user');
-                        this.token = null;
                         
-                        // Also clear the Flask session
-                        fetch('/session/logout', { method: 'POST' }).finally(() => {
-                            // Reload page to trigger login redirect
-                            window.location.reload();
-                        });
+                        // Only clear if we're not already cleared
+                        if (this.token) {
+                            localStorage.removeItem('plexichat_token');
+                            localStorage.removeItem('plexichat_user');
+                            this.token = null;
+                            
+                            // Also clear the Flask session
+                            fetch('/session/logout', { method: 'POST' }).finally(() => {
+                                // Reload page to trigger login redirect
+                                window.location.reload();
+                            });
+                        }
                     }
 
                     // Don't redirect immediately - let the caller handle it
@@ -420,6 +425,26 @@ const PlexiAPI = {
 
     async logout() {
         return this.request('POST', '/auth/logout');
+    },
+
+    async refreshToken() {
+        if (!this.token) return { error: 'No token to refresh' };
+        
+        try {
+            const result = await this.request('POST', '/auth/refresh', null, false);
+            if (result && result.status === 'success' && result.token) {
+                this.token = result.token;
+                localStorage.setItem('plexichat_token', result.token);
+                if (result.user) {
+                    localStorage.setItem('plexichat_user', JSON.stringify(result.user));
+                }
+                return result;
+            }
+            return result;
+        } catch (e) {
+            console.warn('Token refresh failed:', e);
+            return { error: e.message };
+        }
     },
 
     // Users
