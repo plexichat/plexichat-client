@@ -450,7 +450,19 @@ const WebSocketManager = {
         // Get token from PlexiAPI (set during init) or fallback to window variable
         const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
         if (!token) {
-            console.warn('No auth token available for WebSocket connection');
+            console.warn('No auth token available for WebSocket connection - attempting refresh');
+            if (typeof PlexiAPI !== 'undefined' && typeof PlexiAPI.refreshToken === 'function') {
+                PlexiAPI.refreshToken().then((result) => {
+                    if (result && !result.error && result.token) {
+                        console.log('Token refreshed successfully, identifying...');
+                        this.identify(); // Retry with new token
+                    } else {
+                        console.error('Token refresh failed - cannot connect WebSocket');
+                    }
+                }).catch((e) => {
+                    console.error('Token refresh failed - cannot connect WebSocket:', e);
+                });
+            }
             return;
         }
         

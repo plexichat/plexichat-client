@@ -280,7 +280,21 @@ const PlexiAPI = {
         
         const requestPromise = (async () => {
             try {
-                const response = await fetch(this.baseUrl + endpoint, options);
+                let response;
+                try {
+                    response = await fetch(this.baseUrl + endpoint, options);
+                } catch (fetchError) {
+                    // This is usually a NetworkError (connection refused, timeout, etc.)
+                    console.warn(`Fetch failed for ${endpoint}:`, fetchError);
+                    
+                    // Retry once for network errors if it's a GET request and we haven't retried yet
+                    if (method === 'GET' && retryCount < 2) {
+                        console.log(`Retrying ${endpoint} due to network error (attempt ${retryCount + 1})...`);
+                        await this._sleep(1000 * (retryCount + 1));
+                        return this.request(method, endpoint, data, useCache, retryCount + 1);
+                    }
+                    throw fetchError; // Re-throw if we can't retry
+                }
                 
                 // Handle rate limiting with retry-after
                 if (response.status === 429) {
