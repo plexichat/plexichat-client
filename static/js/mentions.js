@@ -10,44 +10,54 @@ const MentionAutocomplete = {
     mentionStart: -1,
     
     /**
-     * Get all mentionable users (server members or DM participants)
+     * Get all mentionable users (server members, DM participants, and friends)
      */
     getMentionableUsers() {
-        const users = [];
+        const usersMap = new Map();
         
-        // If in a server, get members
+        // Helper to add user to map (prevents duplicates)
+        const addUser = (user) => {
+            const id = String(user.id || user.user_id);
+            if (!id || id === 'undefined' || usersMap.has(id)) return;
+            
+            usersMap.set(id, {
+                id: id,
+                username: user.username || user.display_name || `User ${id}`,
+                avatar_url: user.avatar_url
+            });
+        };
+        
+        // 1. If in a server, get members
         if (AppState.currentServer?.id) {
             const members = AppState.members?.[AppState.currentServer.id] || [];
             for (const member of members) {
-                users.push({
-                    id: member.user_id || member.id,
-                    username: member.username || member.display_name,
-                    avatar_url: member.avatar_url
-                });
+                addUser(member);
             }
         }
         
-        // If in a DM, add the other participant
-        if (AppState.currentChannel?.channel_type === 'dm') {
+        // 2. If in a DM or Group DM, add participants
+        if (AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.channel_type === 'group_dm') {
+            // Check for participants directly in channel object
+            if (AppState.currentChannel.participants) {
+                for (const p of AppState.currentChannel.participants) {
+                    addUser(p);
+                }
+            }
+            
+            // Fallback to conversations if available
             const conv = AppState.conversations?.find(c => c.id === AppState.currentChannel.id);
             if (conv?.participants) {
                 for (const p of conv.participants) {
-                    if (p.id !== AppState.currentUser?.id) {
-                        users.push({
-                            id: p.id,
-                            username: p.username,
-                            avatar_url: p.avatar_url
-                        });
-                    }
+                    addUser(p);
                 }
             }
         }
         
-        // Add friends as fallback
-        if (users.length === 0 && AppState.relationships) {
+        // 3. Always add friends as well (allows mentioning outside current chat context)
+        if (AppState.relationships) {
             for (const rel of AppState.relationships) {
-                if (rel.status === 'friend') { // Friend
-                    users.push({
+                if (rel.status === 'friend') {
+                    addUser({
                         id: rel.user_id,
                         username: rel.username,
                         avatar_url: rel.avatar_url
@@ -56,7 +66,13 @@ const MentionAutocomplete = {
             }
         }
         
-        return users;
+        // 4. Never mention yourself
+        const currentUserId = String(AppState.currentUser?.id);
+        if (currentUserId) {
+            usersMap.delete(currentUserId);
+        }
+        
+        return Array.from(usersMap.values());
     },
     
     /**
