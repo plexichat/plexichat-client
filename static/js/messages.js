@@ -676,8 +676,9 @@ function renderMessageContent(content) {
   );
 
   // Auto-link remaining plain URLs
+  // Use a more robust lookbehind to avoid matching URLs inside ANY attribute (like data-url="...")
   html = html.replace(
-    /(?<!href="|src="|">)(https?:\/\/[^\s<]+)/gi,
+    /(?<!href="|src="|data-url="|data-attachment-url="|">|=")(https?:\/\/[^\s<]+)/gi,
     (match, url) => {
       // Avoid linking URLs that are already part of an HTML tag (though basic check)
       return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
@@ -2028,7 +2029,7 @@ function openPdfPreview(url, filename) {
                     <button class="close-btn" data-close>&times;</button>
                 </div>
                 <div class="pdf-preview-body">
-                    <iframe id="pdf-preview-iframe" src="" frameborder="0"></iframe>
+                    <iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0"></iframe>
                 </div>
                 <div class="modal-actions">
                     <a id="pdf-download-btn" href="" download="" class="btn btn-primary">
@@ -2041,11 +2042,16 @@ function openPdfPreview(url, filename) {
         `;
     document.body.appendChild(modal);
 
+    const closeModal = () => {
+      modal.classList.add("hidden");
+      document.getElementById("pdf-preview-iframe").src = "about:blank";
+    };
+
     modal
       .querySelector(".modal-overlay")
-      .addEventListener("click", () => modal.classList.add("hidden"));
+      .addEventListener("click", closeModal);
     modal.querySelectorAll("[data-close]").forEach((btn) => {
-      btn.addEventListener("click", () => modal.classList.add("hidden"));
+      btn.addEventListener("click", closeModal);
     });
   }
 

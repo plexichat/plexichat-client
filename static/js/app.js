@@ -576,33 +576,56 @@ function setupEventListeners() {
         
         if (editId) {
             await editMessage(editId, content);
+            messageInput.value = '';
             delete messageInput.dataset.editId;
         } else {
-            // Upload attachments first if any
+            // Upload attachments in parallel if any
             if (hasAttachments) {
-                for (const file of AppState.pendingAttachments) {
-                    showToast(`Uploading ${file.name}...`, 'info');
-                    const result = await PlexiAPI.uploadAttachment(AppState.currentChannel.id, file);
-                    if (result.error) {
-                        showToast('Failed to upload: ' + result.error.message, 'error');
-                    } else if (result.url) {
-                        let attachmentUrl = result.url;
+                const uploadPromises = AppState.pendingAttachments.map(async (file) => {
+                    try {
+                        const result = await PlexiAPI.uploadAttachment(AppState.currentChannel.id, file);
+                        if (result.error) {
+                            showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                            return null;
+                        }
+                        return { file, result };
+                    } catch (err) {
+                        showToast(`Upload error for ${file.name}`, 'error');
+                        return null;
+                    }
+                });
+
+                showToast(`Uploading ${AppState.pendingAttachments.length} file(s)...`, 'info');
+                const results = (await Promise.all(uploadPromises)).filter(r => r !== null);
+                
+                if (results.length > 0) {
+                    // Group all successful attachments into the message
+                    let msgContent = content || '';
+                    results.forEach((res, index) => {
+                        let attachmentUrl = res.result.url;
                         if (attachmentUrl.startsWith('/')) {
                             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
                             attachmentUrl = apiBase + attachmentUrl;
                         }
-                        // Send attachment with message content (first attachment gets the message)
-                        const msgContent = content ? `${content}\n[Attachment: ${file.name}](${attachmentUrl})` : `[Attachment: ${file.name}](${attachmentUrl})`;
-                        await sendMessage(msgContent, AppState.replyingTo?.id || null);
-                        // Clear content after first message so subsequent attachments don't repeat it
-                        if (content) messageInput.value = '';
-                    }
+                        const attachmentMarkdown = `[Attachment: ${res.file.name}](${attachmentUrl})`;
+                        if (msgContent) {
+                            msgContent += '\n' + attachmentMarkdown;
+                        } else {
+                            msgContent = attachmentMarkdown;
+                        }
+                    });
+                    
+                    await sendMessage(msgContent, AppState.replyingTo?.id || null);
+                    messageInput.value = '';
                 }
+                
                 AppState.pendingAttachments = [];
                 clearAttachmentPreviews();
             } else if (content) {
                 await sendMessage(content, AppState.replyingTo?.id || null);
+                messageInput.value = '';
             }
+        }
         }
         
         messageInput.value = '';

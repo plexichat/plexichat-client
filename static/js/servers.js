@@ -2001,6 +2001,37 @@ function formatAuditAction(action) {
     return actions[actionKey] || action.toLowerCase().replace(/_/g, ' ');
 }
 
+/**
+ * Mark a server as having unread activity
+ * @param {string} serverId - Server ID
+ * @param {boolean} hasActivity - Whether there is activity
+ */
+function markServerActivity(serverId, hasActivity) {
+    if (!serverId) return;
+    
+    const id = String(serverId);
+    if (hasActivity) {
+        serverActivity.set(id, true);
+    } else {
+        serverActivity.delete(id);
+    }
+    
+    const item = document.querySelector(`.server-item[data-server-id="${id}"]`);
+    if (item) {
+        if (hasActivity && !item.classList.contains('active')) {
+            item.classList.add('has-activity');
+            if (!item.querySelector('.activity-dot')) {
+                const dot = document.createElement('div');
+                dot.className = 'activity-dot';
+                item.appendChild(dot);
+            }
+        } else {
+            item.classList.remove('has-activity');
+            item.querySelector('.activity-dot')?.remove();
+        }
+    }
+}
+
 // ==================== Unread Counts ====================
 
 async function refreshUnreadCounts() {
@@ -2012,6 +2043,7 @@ async function refreshUnreadCounts() {
 }
 
 function updateUnreadUI() {
+    // 1. Update channel items in current sidebar
     Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
         const item = document.querySelector(`.channel-item[data-channel-id="${channelId}"]`);
         if (item) {
@@ -2029,7 +2061,54 @@ function updateUnreadUI() {
         }
     });
 
-    // Also update global unread indicator
+    // 2. Update server icons based on their channels' unread counts
+    const serverUnreads = {};
+    const dmUnreads = [];
+
+    Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
+        if (count <= 0) return;
+
+        // Find which server this channel belongs to
+        let found = false;
+        for (const [sid, channels] of Object.entries(AppState.channels)) {
+            if (channels.some(c => String(c.id) === String(channelId))) {
+                serverUnreads[sid] = (serverUnreads[sid] || 0) + count;
+                found = true;
+                break;
+            }
+        }
+
+        // If not found in server channels, it's likely a DM
+        if (!found) {
+            dmUnreads.push(count);
+        }
+    });
+
+    // Mark servers with activity
+    AppState.servers.forEach(server => {
+        const sid = String(server.id);
+        const hasUnread = (serverUnreads[sid] || 0) > 0;
+        markServerActivity(sid, hasUnread);
+    });
+
+    // Mark Home icon if there are unread DMs
+    const hasDmUnread = dmUnreads.length > 0;
+    const homeItem = document.querySelector('.server-item.home');
+    if (homeItem) {
+        if (hasDmUnread && !homeItem.classList.contains('active')) {
+            homeItem.classList.add('has-activity');
+            if (!homeItem.querySelector('.activity-dot')) {
+                const dot = document.createElement('div');
+                dot.className = 'activity-dot';
+                homeItem.appendChild(dot);
+            }
+        } else {
+            homeItem.classList.remove('has-activity');
+            homeItem.querySelector('.activity-dot')?.remove();
+        }
+    }
+
+    // 3. Update global unread indicator (tab title)
     updateTotalUnreadBadge();
 }
 
