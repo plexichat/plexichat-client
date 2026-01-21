@@ -1527,17 +1527,25 @@ function renderRolesList(serverId, roles) {
 const AVAILABLE_PERMISSIONS = {
     'administrator': 'Administrator (Full Access)',
     'server.manage': 'Manage Server',
+    'server.view_audit_log': 'View Audit Log',
     'channels.manage': 'Manage Channels',
     'roles.manage': 'Manage Roles',
     'members.kick': 'Kick Members',
     'members.ban': 'Ban Members',
+    'members.manage_roles': 'Assign Roles',
     'messages.send': 'Send Messages',
     'messages.read': 'Read Messages',
     'messages.attach_files': 'Attach Files',
     'messages.manage': 'Manage Messages',
+    'messages.mention_everyone': 'Mention Everyone',
+    'messages.add_reactions': 'Add Reactions',
     'messages.bypass_slowmode': 'Bypass Slowmode',
     'voice.connect': 'Connect to Voice',
-    'voice.speak': 'Speak in Voice'
+    'voice.speak': 'Speak in Voice',
+    'voice.mute_members': 'Mute Members',
+    'voice.deafen_members': 'Deafen Members',
+    'events.manage': 'Manage Events',
+    'emojis.manage': 'Manage Emojis'
 };
 
 function openCreateRoleModal(serverId) {

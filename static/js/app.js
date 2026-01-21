@@ -626,7 +626,6 @@ function setupEventListeners() {
                 messageInput.value = '';
             }
         }
-        }
         
         messageInput.value = '';
     });
