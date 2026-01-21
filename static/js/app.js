@@ -1,5 +1,5 @@
 /**
- * PlexiChat Web Client - Main Application
+ * Plexichat Web Client - Main Application
  * Orchestrates all modules and handles initialization
  */
 
@@ -508,6 +508,7 @@ function setupEventListeners() {
         const name = document.getElementById('channel-name').value.trim();
         const type = document.getElementById('channel-type').value;
         const topic = document.getElementById('channel-topic').value.trim();
+        const slowmode = parseInt(document.getElementById('channel-slowmode')?.value || '0');
         const error = document.getElementById('create-channel-error');
         const editId = form.dataset.editId;
         
@@ -523,10 +524,14 @@ function setupEventListeners() {
         
         let result;
         if (editId) {
-            result = await updateChannel(editId, { name, topic: topic || null });
+            result = await updateChannel(editId, { 
+                name, 
+                topic: topic || null,
+                slowmode_seconds: slowmode
+            });
             delete form.dataset.editId;
         } else {
-            result = await createChannel(AppState.currentServer.id, name, type, topic || null);
+            result = await createChannel(AppState.currentServer.id, name, type, topic || null, slowmode);
         }
         
         if (result) {
@@ -943,23 +948,27 @@ function renderAttachmentPreviews() {
             const url = URL.createObjectURL(file);
             return `
                 <div class="attachment-preview-item" data-index="${index}">
-                    <img src="${url}" alt="${escapeHtml(file.name)}">
+                    <div class="preview-image-wrapper">
+                        <img src="${url}" alt="${escapeHtml(file.name)}">
+                    </div>
                     <div class="file-info">
-                        <span class="file-name">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" onclick="removeAttachment(${index})">&times;</button>
+                    <button class="remove-attachment" onclick="removeAttachment(${index})" title="Remove attachment">&times;</button>
                 </div>
             `;
         } else {
             return `
                 <div class="attachment-preview-item" data-index="${index}">
-                    <div class="file-icon">📄</div>
+                    <div class="file-icon">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                    </div>
                     <div class="file-info">
-                        <span class="file-name">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" onclick="removeAttachment(${index})">&times;</button>
+                    <button class="remove-attachment" onclick="removeAttachment(${index})" title="Remove attachment">&times;</button>
                 </div>
             `;
         }

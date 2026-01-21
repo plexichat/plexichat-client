@@ -114,10 +114,10 @@ const EmojiPicker = {
     serverEmojis: [],
     currentServerId: null,
     unicodeEmojis: {
-        'Smileys': ['😀','😂','😍','🥰','😎','🤔','😢','😡','🥳','😴','🤯','🥺','😤','🙄','😏'],
-        'Gestures': ['👍','👎','👏','🙏','💪','🤝','✌️','🤞','👋','🖐️','✋','👊','🤜','🤛'],
-        'Symbols': ['❤️','🔥','⭐','🎉','💯','✅','❌','⚠️','💡','🎯','💎','🏆','🎁','🔔','💬'],
-        'Objects': ['📱','💻','🎮','🎧','📷','🎬','📚','✏️','🔧','💰','🎨','🎵','🎤','🎸']
+        'Smileys': ['😀','🙂','😊','😐','🤔','🤫','🙄','🧐','🤨','😶','🫠','😴','😎','😅','😌','🙌'],
+        'Gestures': ['👍','👎','👋','✋','🤝','🙏','✌️','👌','☝️','✍️','💪','🤳','🦵','🦶','👂','👃'],
+        'Symbols': ['❤️','✨','⭐','✅','❌','⚠️','ℹ️','🔔','💬','💡','📍','🚩','🔗','📁','📅','📊'],
+        'Objects': ['📱','💻','🎮','🎧','📷','🎬','📚','✏️','🔧','💰','🎨','🎵','🎤','🎸','🏠','🏢']
     },
     
     init() {
@@ -480,20 +480,19 @@ function setupSidebarToggle() {
         // Load saved collapsed state
         const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
         if (isCollapsed) {
-            channelSidebar.classList.add('minimized');
+            channelSidebar.classList.add('compact');
             toggleBtn.classList.add('collapsed');
         }
         
-        // Toggle handler - use minimized mode (narrow but still shows text on hover)
+        // Toggle handler - use compact mode
         toggleBtn.onclick = () => {
-            const isMinimized = channelSidebar.classList.toggle('minimized');
-            toggleBtn.classList.toggle('collapsed', isMinimized);
-            localStorage.setItem('plexichat-sidebar-collapsed', isMinimized.toString());
-            syncSettingToCloud('sidebar_collapsed', isMinimized.toString());
+            const isCompact = channelSidebar.classList.toggle('compact');
+            toggleBtn.classList.toggle('collapsed', isCompact);
+            localStorage.setItem('plexichat-sidebar-collapsed', isCompact.toString());
+            syncSettingToCloud('sidebar_collapsed', isCompact.toString());
         };
     } else {
         toggleBtn.classList.add('hidden');
-        channelSidebar.classList.remove('minimized');
         channelSidebar.classList.remove('compact');
     }
 }

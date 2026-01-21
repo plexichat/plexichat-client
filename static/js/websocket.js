@@ -1,5 +1,5 @@
 /**
- * PlexiChat WebSocket Connection Handler
+ * Plexichat WebSocket Connection Handler
  */
 
 const WS_OPCODES = {
@@ -389,7 +389,7 @@ const WebSocketManager = {
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
                 <div class="modal-header">
-                    <h2>🔒 Security Precaution</h2>
+                    <h2>Security Precaution</h2>
                 </div>
                 <div class="modal-body">
                     <p>${data.message || 'As a security precaution, you have been logged out of all devices.'}</p>

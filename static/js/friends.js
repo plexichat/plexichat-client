@@ -488,7 +488,7 @@ function createFriendItem(rel) {
             <span class="friend-status">${escapeHtml(statusText)}</span>
         </div>
         <div class="friend-buttons">
-            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes">📝</button>' : '<button class="icon-btn dm-btn" title="Message">💬</button>'}
+            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>' : '<button class="icon-btn dm-btn" title="Message"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg></button>'}
         </div>
     `;
     
@@ -546,7 +546,7 @@ function createSelfItem() {
             <span class="friend-status">Personal Notes</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn dm-btn" title="Personal Notes">📝</button>
+            <button class="icon-btn dm-btn" title="Personal Notes"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
         </div>
     `;
     
@@ -583,7 +583,7 @@ async function openPersonalNotes() {
                     name: 'Personal Notes'
                 };
                 
-                document.getElementById('content-title').textContent = '📝 Personal Notes';
+                document.getElementById('content-title').textContent = 'Personal Notes';
                 document.getElementById('welcome-screen')?.classList.add('hidden');
                 document.getElementById('messages-list')?.classList.remove('hidden');
                 document.getElementById('message-input-container')?.classList.remove('hidden');
@@ -605,7 +605,7 @@ async function openPersonalNotes() {
         name: 'Personal Notes'
     };
     
-    document.getElementById('content-title').textContent = '📝 Personal Notes';
+    document.getElementById('content-title').textContent = 'Personal Notes';
     document.getElementById('welcome-screen')?.classList.add('hidden');
     document.getElementById('messages-list')?.classList.remove('hidden');
     document.getElementById('message-input-container')?.classList.remove('hidden');
@@ -706,8 +706,8 @@ function createNoteHTML(note) {
                 <div class="message-text">${escapeHtml(note.content || '')}${edited}</div>
             </div>
             <div class="message-actions">
-                <button class="icon-btn edit-btn" title="Edit">✏️</button>
-                <button class="icon-btn delete-btn" title="Delete">🗑️</button>
+                <button class="icon-btn edit-btn" title="Edit"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
+                <button class="icon-btn delete-btn" title="Delete"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
             </div>
         </div>
     `;
@@ -1321,22 +1321,31 @@ async function showUserProfile(userId) {
 function handleRelationshipAdd(data) {
     // Handle both string and number user_id comparisons
     const userId = String(data.user_id);
-    const existing = AppState.relationships.find(r => String(r.user_id) === userId);
+    const existingIndex = AppState.relationships.findIndex(r => String(r.user_id) === userId);
     
-    if (existing) {
-        Object.assign(existing, data);
+    if (existingIndex !== -1) {
+        // Update existing relationship
+        AppState.relationships[existingIndex] = { ...AppState.relationships[existingIndex], ...data };
     } else {
+        // Add new relationship
         AppState.relationships.push(data);
     }
     
+    // Always cache updated relationships
+    cacheRelationships(AppState.relationships);
+    
+    // Re-render if on home screen
     if (!AppState.currentServer) {
         renderFriendsList();
     }
     
+    // Show appropriate toast messages
     if (data.status === 'pending_incoming') {
-        showToast('New friend request received!', 'info');
+        showToast(`New friend request from ${data.username || 'a user'}!`, 'info');
     } else if (data.status === 'friend') {
         showToast(`You are now friends with ${data.username || 'a user'}!`, 'success');
+    } else if (data.status === 'pending_outgoing') {
+        showToast(`Friend request sent to ${data.username || 'a user'}.`, 'success');
     }
 }
 
@@ -1344,6 +1353,9 @@ function handleRelationshipRemove(data) {
     // Handle both string and number user_id comparisons
     const userId = String(data.user_id);
     AppState.relationships = AppState.relationships.filter(r => String(r.user_id) !== userId);
+    
+    // Cache updated relationships
+    cacheRelationships(AppState.relationships);
     
     if (!AppState.currentServer) {
         renderFriendsList();

@@ -1,5 +1,5 @@
 /**
- * PlexiChat API Client - Direct API calls to FastAPI server
+ * Plexichat API Client - Direct API calls to FastAPI server
  */
 const PlexiAPI = {
     baseUrl: null,
@@ -727,6 +727,10 @@ const PlexiAPI = {
         let url = `/servers/${serverId}/members?limit=${limit}`;
         if (after) url += `&after=${after}`;
         return this.request('GET', url);
+    },
+
+    async getMyPermissions(serverId) {
+        return this.request('GET', `/servers/${serverId}/permissions`);
     },
 
     async updateMember(serverId, userId, data) {

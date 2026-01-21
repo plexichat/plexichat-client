@@ -278,11 +278,25 @@ function showMemberContextMenu(e, member) {
         }});
     }
     
-    if (isOwner && !isSelf) {
-        items.push({ separator: true });
-        items.push({ label: 'Manage Roles', action: 'roles', handler: () => openMemberRolesModal(member) });
-        items.push({ label: 'Kick', action: 'kick', danger: true, handler: () => kickMember(member.user_id || member.id) });
-        items.push({ label: 'Ban', action: 'ban', danger: true, handler: () => banMember(member.user_id || member.id) });
+    if (!isSelf) {
+        const canManageRoles = hasPermission(serverId, 'members.manage_roles');
+        const canKick = hasPermission(serverId, 'members.kick');
+        const canBan = hasPermission(serverId, 'members.ban');
+        
+        // Only show management section if user has at least one permission
+        if (isOwner || canManageRoles || canKick || canBan) {
+            items.push({ separator: true });
+            
+            if (isOwner || canManageRoles) {
+                items.push({ label: 'Manage Roles', action: 'roles', handler: () => openMemberRolesModal(member) });
+            }
+            if (isOwner || canKick) {
+                items.push({ label: 'Kick', action: 'kick', danger: true, handler: () => kickMember(member.user_id || member.id) });
+            }
+            if (isOwner || canBan) {
+                items.push({ label: 'Ban', action: 'ban', danger: true, handler: () => banMember(member.user_id || member.id) });
+            }
+        }
     }
     
     ContextMenu.show(e.clientX, e.clientY, items);

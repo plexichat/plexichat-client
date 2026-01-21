@@ -250,35 +250,43 @@ async function loadServers() {
     renderServerList();
 }
 
-// Track servers with new activity (unread messages)
-const serverActivity = new Set();
+// Server activity tracking
+const serverActivity = new Map();
 
-function markServerActivity(serverId, hasActivity = true) {
-    if (hasActivity) {
-        serverActivity.add(String(serverId));
-    } else {
-        serverActivity.delete(String(serverId));
+/**
+ * Check if the current user has a permission in a server
+ * @param {string} serverId - Server ID
+ * @param {string} permission - Permission name (e.g. 'server.manage')
+ * @returns {boolean}
+ */
+function hasPermission(serverId, permission) {
+    if (!serverId) return false;
+    
+    // Server owner always has all permissions
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    if (server && String(server.owner_id) === String(AppState.currentUser?.id)) {
+        return true;
     }
     
-    // Find the element and update it directly for performance if already rendered
-    const item = document.querySelector(`.server-item[data-server-id="${serverId}"]`);
-    if (item) {
-        if (hasActivity) {
-            item.classList.add('has-activity');
-            if (!item.querySelector('.activity-dot')) {
-                const dot = document.createElement('div');
-                dot.className = 'activity-dot';
-                item.appendChild(dot);
-            }
-        } else {
-            item.classList.remove('has-activity');
-            const dot = item.querySelector('.activity-dot');
-            if (dot) dot.remove();
-        }
+    const perms = AppState.permissions?.[serverId];
+    if (!perms) return false;
+    
+    // Administrator bypass
+    if (perms['administrator']) return true;
+    
+    // Direct match
+    if (perms[permission]) return true;
+    
+    // Wildcard match
+    const parts = permission.split('.');
+    if (parts.length > 1) {
+        if (perms[`${parts[0]}.*`]) return true;
     }
+    
+    return !!perms['*'];
 }
 
-function renderServerList() {
+async function renderServerList() {
     const list = document.getElementById('server-list');
     if (!list) {
         console.error('[renderServerList] server-list element not found!');
@@ -422,8 +430,25 @@ async function selectServer(serverId) {
     
     document.getElementById('members-sidebar')?.classList.remove('hidden');
     
-    // Show server settings button when viewing a server
-    serverSettingsBtn?.classList.remove('hidden');
+    // Fetch permissions for this server
+    const perms = await PlexiAPI.getMyPermissions(serverId);
+    if (!perms.error) {
+        AppState.permissions = AppState.permissions || {};
+        AppState.permissions[serverId] = perms;
+    }
+    
+    // Show server settings button only if owner or has manage permission
+    const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
+                      hasPermission(serverId, 'server.manage') ||
+                      hasPermission(serverId, 'administrator');
+    
+    if (serverSettingsBtn) {
+        if (canManage) {
+            serverSettingsBtn.classList.remove('hidden');
+        } else {
+            serverSettingsBtn.classList.add('hidden');
+        }
+    }
     
     // Hide add DM button, show server menu button
     addDmBtn?.classList.add('hidden');
@@ -1388,6 +1413,30 @@ function openServerSettings(server) {
     document.getElementById('edit-server-notifications').value = server.default_message_notifications || 0;
     document.getElementById('server-settings-error').textContent = '';
     
+    // Hide tabs based on permissions
+    const serverId = server.id;
+    const isOwner = String(server.owner_id) === String(AppState.currentUser?.id);
+    
+    const tabs = {
+        'overview': isOwner || hasPermission(serverId, 'server.manage'),
+        'channels': isOwner || hasPermission(serverId, 'channels.manage'),
+        'roles': isOwner || hasPermission(serverId, 'roles.manage'),
+        'emoji': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
+        'invites': isOwner || hasPermission(serverId, 'invites.manage'),
+        'moderation': isOwner || hasPermission(serverId, 'members.kick') || hasPermission(serverId, 'members.ban'),
+        'audit-log': isOwner || hasPermission(serverId, 'server.view_audit_log'),
+        'delete': isOwner
+    };
+    
+    modal.querySelectorAll('.settings-tab').forEach(tab => {
+        const type = tab.dataset.tab;
+        if (tabs[type] === false) {
+            tab.classList.add('hidden');
+        } else {
+            tab.classList.remove('hidden');
+        }
+    });
+    
     // Load current icon preview
     const preview = document.getElementById('server-icon-preview');
     if (preview) {
@@ -1486,6 +1535,7 @@ const AVAILABLE_PERMISSIONS = {
     'messages.read': 'Read Messages',
     'messages.attach_files': 'Attach Files',
     'messages.manage': 'Manage Messages',
+    'messages.bypass_slowmode': 'Bypass Slowmode',
     'voice.connect': 'Connect to Voice',
     'voice.speak': 'Speak in Voice'
 };
@@ -1665,30 +1715,36 @@ async function deleteRole(serverId, roleId, roleName) {
 }
 
 function handleServerCreate(data) {
-    if (!AppState.servers.find(s => s.id === data.id)) {
+    const serverId = String(data.id || data.server_id);
+    if (!AppState.servers.find(s => String(s.id) === serverId)) {
+        // Ensure data object has id field if it came as server_id
+        if (!data.id && data.server_id) data.id = data.server_id;
         AppState.servers.push(data);
         renderServerList();
     }
 }
 
 function handleServerUpdate(data) {
-    const index = AppState.servers.findIndex(s => s.id === data.id);
+    const serverId = String(data.id || data.server_id);
+    const index = AppState.servers.findIndex(s => String(s.id) === serverId);
     if (index !== -1) {
         AppState.servers[index] = { ...AppState.servers[index], ...data };
         renderServerList();
         
-        if (AppState.currentServer?.id === data.id) {
+        if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
             AppState.currentServer = AppState.servers[index];
-            document.getElementById('channel-header').querySelector('h2').textContent = data.name;
+            const headerTitle = document.getElementById('channel-header')?.querySelector('h2');
+            if (headerTitle) headerTitle.textContent = data.name || AppState.currentServer.name;
         }
     }
 }
 
 function handleServerDelete(data) {
-    AppState.servers = AppState.servers.filter(s => s.id !== data.id);
+    const serverId = String(data.id || data.server_id);
+    AppState.servers = AppState.servers.filter(s => String(s.id) !== serverId);
     renderServerList();
     
-    if (AppState.currentServer?.id === data.id) {
+    if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
         AppState.currentServer = null;
         AppState.currentChannel = null;
         selectServer('home');
@@ -1909,7 +1965,7 @@ async function loadServerAuditLog(serverId) {
         <div class="audit-entry">
             <div class="audit-info">
                 <span class="audit-user">${escapeHtml(entry.user?.username || 'Unknown')}</span>
-                <span class="audit-action">${formatAuditAction(entry.action_type)}</span>
+                <span class="audit-action">${formatAuditAction(entry.action)}</span>
                 <span class="audit-target">${escapeHtml(entry.target_name || '')}</span>
             </div>
             <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
@@ -1918,10 +1974,15 @@ async function loadServerAuditLog(serverId) {
 }
 
 function formatAuditAction(action) {
+    if (!action) return 'performed action';
+    
+    const actionKey = String(action).toUpperCase();
     const actions = {
         'CHANNEL_CREATE': 'created channel',
         'CHANNEL_UPDATE': 'updated channel',
         'CHANNEL_DELETE': 'deleted channel',
+        'MEMBER_JOIN': 'joined server',
+        'MEMBER_LEAVE': 'left server',
         'MEMBER_KICK': 'kicked member',
         'MEMBER_BAN': 'banned member',
         'MEMBER_UNBAN': 'unbanned member',
@@ -1930,9 +1991,14 @@ function formatAuditAction(action) {
         'ROLE_DELETE': 'deleted role',
         'INVITE_CREATE': 'created invite',
         'INVITE_DELETE': 'deleted invite',
-        'SERVER_UPDATE': 'updated server'
+        'SERVER_CREATE': 'created server',
+        'SERVER_UPDATE': 'updated server',
+        'SERVER_DELETE': 'deleted server',
+        'OVERRIDE_CREATE': 'created permission override',
+        'OVERRIDE_UPDATE': 'updated permission override',
+        'OVERRIDE_DELETE': 'deleted permission override'
     };
-    return actions[action] || action?.toLowerCase().replace(/_/g, ' ') || 'performed action';
+    return actions[actionKey] || action.toLowerCase().replace(/_/g, ' ');
 }
 
 // ==================== Unread Counts ====================
@@ -1970,9 +2036,9 @@ function updateUnreadUI() {
 function updateTotalUnreadBadge() {
     const total = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
     if (total > 0) {
-        document.title = `(${total}) PlexiChat`;
+        document.title = `(${total}) Plexichat`;
     } else {
-        document.title = 'PlexiChat';
+        document.title = 'Plexichat';
     }
 }
 

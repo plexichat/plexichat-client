@@ -1,5 +1,5 @@
 /**
- * PlexiChat Client Telemetry - Collects anonymized response time data
+ * Plexichat Client Telemetry - Collects anonymized response time data
  * 
  * Only collects data when user has opted in via settings.
  * Batches submissions to avoid excessive API calls.

@@ -372,6 +372,11 @@
                 <label for="channel-topic">Topic (optional)</label>
                 <input type="text" id="channel-topic" maxlength="1024" placeholder="What's this channel about?">
             </div>
+            <div class="form-group">
+                <label for="channel-slowmode">Slowmode (seconds)</label>
+                <input type="number" id="channel-slowmode" min="0" max="21600" value="0" placeholder="0 (disabled)">
+                <span class="hint">Cooldown between messages (max 6 hours)</span>
+            </div>
             <div class="error-message" id="create-channel-error"></div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" data-close>Cancel</button>
@@ -485,7 +490,7 @@
     <div class="modal-overlay"></div>
     <div class="modal-content modal-warning">
         <div class="modal-header">
-            <h2>⚠️ Server Notice</h2>
+            <h2>Server Notice</h2>
         </div>
         <div id="shutdown-content">
             <p id="shutdown-message">The server is shutting down...</p>

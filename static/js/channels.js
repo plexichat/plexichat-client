@@ -15,7 +15,7 @@ function showChannelContextMenu(e, channel) {
     ContextMenu.show(e.clientX, e.clientY, items);
 }
 
-async function createChannel(serverId, name, type, topic) {
+async function createChannel(serverId, name, type, topic, slowmode = 0) {
     let channelName = name.trim();
     
     if (type === 'voice' || type === 'stage') {
@@ -31,7 +31,8 @@ async function createChannel(serverId, name, type, topic) {
     const result = await PlexiAPI.createChannel(serverId, {
         name: channelName,
         channel_type: type || 'text',
-        topic: topic || null
+        topic: topic || null,
+        slowmode_seconds: slowmode
     });
     
     if (result.error) {
@@ -120,6 +121,7 @@ function openEditChannelModal(channel) {
     document.getElementById('channel-name').value = channel.name;
     document.getElementById('channel-type').value = channel.channel_type;
     document.getElementById('channel-topic').value = channel.topic || '';
+    document.getElementById('channel-slowmode').value = channel.slowmode_seconds || 0;
     
     const form = document.getElementById('create-channel-form');
     form.dataset.editId = channel.id;
