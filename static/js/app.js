@@ -212,53 +212,48 @@ async function handleInitialRoute() {
             }
         } else {
             // Server not found, go home
-            selectServer('home');
+            await selectServer('home');
             showToast('Server not found or you are not a member', 'error');
         }
     } else if (path.startsWith('/app/dms')) {
         // Navigate to DMs
-        selectServer('home');
+        await selectServer('home');
         if (route.channel_id) {
             // Select specific DM channel
             setTimeout(async () => {
                 await selectChannel(route.channel_id);
             }, 100);
         } else {
-            // Check default DM behavior setting
-            const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
-            if (dmBehavior === 'last') {
-                const lastDmId = localStorage.getItem('plexichat-last-dm');
-                if (lastDmId) {
-                    setTimeout(async () => {
-                        await selectChannel(lastDmId);
-                    }, 100);
-                }
-            }
-            // If 'none', just show the DM list (default behavior)
+            autoOpenDM();
         }
     } else if (path === '/app/friends') {
-        selectServer('home');
+        await selectServer('home');
         // Show friends list (already shown by default on home)
     } else {
         // Default: go home
-        selectServer('home');
-        
-        // Handle auto-opening last DM if configured
-        const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
-        if (dmBehavior === 'last') {
-            const lastDmId = localStorage.getItem('plexichat-last-dm');
-            if (lastDmId) {
-                setTimeout(async () => {
-                    await selectChannel(lastDmId);
-                }, 150); // Slightly longer delay to ensure home server logic is settled
-            }
-        } else if (dmBehavior === 'fixed') {
-            const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
-            if (fixedDmId) {
-                setTimeout(async () => {
-                    await selectChannel(fixedDmId);
-                }, 150);
-            }
+        await selectServer('home');
+        autoOpenDM();
+    }
+}
+
+/**
+ * Helper to auto-open last or fixed DM based on settings
+ */
+function autoOpenDM() {
+    const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+    if (dmBehavior === 'last') {
+        const lastDmId = localStorage.getItem('plexichat-last-dm');
+        if (lastDmId) {
+            setTimeout(async () => {
+                await selectChannel(lastDmId);
+            }, 100);
+        }
+    } else if (dmBehavior === 'fixed') {
+        const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
+        if (fixedDmId) {
+            setTimeout(async () => {
+                await selectChannel(fixedDmId);
+            }, 100);
         }
     }
 }
@@ -746,6 +741,30 @@ function setupEventListeners() {
     document.getElementById('server-settings-btn')?.addEventListener('click', () => {
         if (AppState.currentServer && typeof openServerSettings === 'function') {
             openServerSettings(AppState.currentServer);
+        }
+    });
+
+    // Set as startup conversation button
+    document.getElementById('set-startup-dm-btn')?.addEventListener('click', (e) => {
+        if (!AppState.currentChannel) return;
+        
+        const channelId = AppState.currentChannel.id;
+        const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+        const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
+        
+        // If already set, unset it (toggle)
+        if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
+            localStorage.setItem('plexichat-default-dm-behavior', 'last');
+            e.currentTarget.classList.remove('active');
+            e.currentTarget.title = 'Set as startup conversation';
+            showToast('Startup behavior reset to "last conversation"', 'info');
+        } else {
+            // Set as startup
+            localStorage.setItem('plexichat-default-dm-behavior', 'fixed');
+            localStorage.setItem('plexichat-fixed-dm-id', String(channelId));
+            e.currentTarget.classList.add('active');
+            e.currentTarget.title = 'Current startup conversation';
+            showToast('Current conversation set as startup default', 'success');
         }
     });
     

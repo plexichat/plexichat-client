@@ -619,6 +619,27 @@ async function selectChannel(channelId) {
     // Track last DM for auto-open feature
     const channelType = AppState.currentChannel.channel_type;
     const isDM = channelType === 'dm' || channelType === 'group_dm' || !serverId;
+    
+    // Manage 'Set as startup' button
+    const startupBtn = document.getElementById('set-startup-dm-btn');
+    if (startupBtn) {
+        if (isDM) {
+            startupBtn.classList.remove('hidden');
+            // Highlight if already set as startup
+            const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
+            const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+            if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
+                startupBtn.classList.add('active');
+                startupBtn.title = 'Current startup conversation';
+            } else {
+                startupBtn.classList.remove('active');
+                startupBtn.title = 'Set as startup conversation';
+            }
+        } else {
+            startupBtn.classList.add('hidden');
+        }
+    }
+
     if (isDM) {
         localStorage.setItem('plexichat-last-dm', String(channelId));
     }
