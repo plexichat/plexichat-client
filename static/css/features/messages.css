@@ -471,8 +471,63 @@ body.hide-timestamps .message:hover .message-timestamp {
   color: var(--accent);
 }
 
-.attachment-download span {
-  word-break: break-all;
+/* PDF Specific */
+.attachment-pdf {
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  max-width: 350px;
+}
+
+.pdf-preview-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.pdf-preview-card:hover {
+  background: var(--bg-hover);
+}
+
+.pdf-icon {
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pdf-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pdf-info .attachment-name {
+  font-weight: 500;
+  margin-right: 0;
+  font-size: 13px;
+}
+
+.pdf-download {
+  opacity: 0.6;
+  transition: opacity 0.2s, color 0.2s;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+}
+
+.pdf-download:hover {
+  opacity: 1;
+  color: var(--accent);
 }
 
 /* ==================== Compact Mode ==================== */
