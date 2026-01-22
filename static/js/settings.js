@@ -1552,15 +1552,37 @@ function setupTelemetrySettings() {
 
 function setupDefaultDMSettings() {
     const dmBehaviorSelect = document.getElementById('default-dm-behavior');
+    const fixedDmContainer = document.getElementById('fixed-dm-container');
+    const fixedDmIdInput = document.getElementById('fixed-dm-id');
+    
     if (!dmBehaviorSelect) return;
     
     // Load current setting
     const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
     dmBehaviorSelect.value = currentBehavior;
     
+    if (fixedDmContainer) {
+        fixedDmContainer.classList.toggle('hidden', currentBehavior !== 'fixed');
+    }
+    
+    if (fixedDmIdInput) {
+        fixedDmIdInput.value = localStorage.getItem('plexichat-fixed-dm-id') || '';
+        
+        fixedDmIdInput.addEventListener('change', (e) => {
+            localStorage.setItem('plexichat-fixed-dm-id', e.target.value.trim());
+            showToast('Startup conversation ID saved', 'success');
+        });
+    }
+    
     // Handle change
     dmBehaviorSelect.addEventListener('change', (e) => {
-        localStorage.setItem('plexichat-default-dm-behavior', e.target.value);
+        const behavior = e.target.value;
+        localStorage.setItem('plexichat-default-dm-behavior', behavior);
+        
+        if (fixedDmContainer) {
+            fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
+        }
+        
         showToast('Default DM behavior updated', 'success');
     });
 }

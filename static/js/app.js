@@ -242,6 +242,24 @@ async function handleInitialRoute() {
     } else {
         // Default: go home
         selectServer('home');
+        
+        // Handle auto-opening last DM if configured
+        const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+        if (dmBehavior === 'last') {
+            const lastDmId = localStorage.getItem('plexichat-last-dm');
+            if (lastDmId) {
+                setTimeout(async () => {
+                    await selectChannel(lastDmId);
+                }, 150); // Slightly longer delay to ensure home server logic is settled
+            }
+        } else if (dmBehavior === 'fixed') {
+            const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
+            if (fixedDmId) {
+                setTimeout(async () => {
+                    await selectChannel(fixedDmId);
+                }, 150);
+            }
+        }
     }
 }
 

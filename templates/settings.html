@@ -563,7 +563,13 @@
                     <select id="default-dm-behavior" title="Select default DM behavior">
                         <option value="last">Open last conversation</option>
                         <option value="none">Show DM list only</option>
+                        <option value="fixed">Always open specific conversation</option>
                     </select>
+                </div>
+                <div id="fixed-dm-container" class="form-group hidden" style="margin-top: 8px;">
+                    <label for="fixed-dm-id">Startup Conversation ID</label>
+                    <input type="text" id="fixed-dm-id" placeholder="Enter conversation or user ID" class="form-input">
+                    <p class="setting-description">Enter the ID of the DM or Group you want to open on startup.</p>
                 </div>
                 <p class="setting-description">Choose what happens when you open Direct Messages.</p>
             </div>
