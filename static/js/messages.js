@@ -2073,7 +2073,11 @@ function openPdfPreview(url, filename) {
     }
   })
   .then(response => {
-    if (!response.ok) throw new Error('Failed to load PDF');
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('Authentication required');
+      if (response.status === 403) throw new Error('Access denied');
+      throw new Error('Failed to load PDF');
+    }
     return response.blob();
   })
   .then(blob => {
@@ -2090,7 +2094,20 @@ function openPdfPreview(url, filename) {
   })
   .catch(err => {
     console.error('PDF Load error:', err);
-    iframe.srcdoc = `<div style="color: white; display: flex; align-items: center; justify-content: center; height: 100%; font-family: sans-serif;">Failed to load PDF preview.</div>`;
+    // Use srcdoc to show a helpful error message with a direct download fallback
+    const downloadUrl = url + (url.includes('?') ? '&' : '?') + 'download=1';
+    iframe.srcdoc = `
+      <div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;">
+        <svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg>
+        <div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div>
+        <div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${err.message || 'The PDF could not be loaded for preview.'}</div>
+        <a href="${downloadUrl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a>
+      </div>
+    `;
+    
+    // Ensure download button still works with direct URL
+    const downloadBtn = document.getElementById("pdf-download-btn");
+    downloadBtn.href = downloadUrl;
   });
 
   modal.classList.remove("hidden");
