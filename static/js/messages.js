@@ -662,24 +662,24 @@ function renderMessageContent(content) {
     }
   );
 
-  // Also handle plain URLs to media files
+  // Also handle plain URLs to media files (inline images)
   html = html.replace(
-    /(?<!href="|src=")(https?:\/\/[^\s<]+\.(jpg|jpeg|png|gif|webp))/gi,
+    /(?<!href="|src="|">)(https?:\/\/[^\s<]+\.(jpg|jpeg|png|gif|webp))/gi,
     (match, url) => {
       return `<div class="attachment attachment-image inline-image">
             <a href="${url}" target="_blank" rel="noopener">
-                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="anonymous">
+                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="use-credentials">
             </a>
         </div>`;
     }
   );
 
   // Auto-link remaining plain URLs
-  // Use a more robust lookbehind to avoid matching URLs inside ANY attribute (like data-url="...")
+  // Use a more robust lookbehind to avoid matching URLs inside ANY attribute
+  // We use a stricter check to ensure the URL is not preceded by =" or other attribute markers
   html = html.replace(
-    /(?<!href="|src="|data-url="|data-attachment-url="|">|=")(https?:\/\/[^\s<]+)/gi,
+    /(?<!href="|src="|data-[^=]*="|">|='|=")(https?:\/\/[^\s<"']+)/gi,
     (match, url) => {
-      // Avoid linking URLs that are already part of an HTML tag (though basic check)
       return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
     }
   );
@@ -2043,7 +2043,12 @@ function openPdfPreview(url, filename) {
 
     const closeModal = () => {
       modal.classList.add("hidden");
-      document.getElementById("pdf-preview-iframe").src = "about:blank";
+      const iframe = document.getElementById("pdf-preview-iframe");
+      if (iframe._oldUrl) {
+        URL.revokeObjectURL(iframe._oldUrl);
+        iframe._oldUrl = null;
+      }
+      iframe.src = "about:blank";
     };
 
     modal
@@ -2057,10 +2062,36 @@ function openPdfPreview(url, filename) {
   // Set the PDF source and download link
   document.getElementById("pdf-preview-title").textContent =
     filename || "PDF Preview";
-  document.getElementById("pdf-preview-iframe").src = url;
-  document.getElementById("pdf-download-btn").href = url;
-  document.getElementById("pdf-download-btn").download =
-    filename || "document.pdf";
+  
+  const iframe = document.getElementById("pdf-preview-iframe");
+  iframe.src = "about:blank"; // Reset while loading
+  
+  // Use fetch with Authorization header to load the PDF
+  fetch(url, {
+    headers: {
+      'Authorization': PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : ''
+    }
+  })
+  .then(response => {
+    if (!response.ok) throw new Error('Failed to load PDF');
+    return response.blob();
+  })
+  .then(blob => {
+    const blobUrl = URL.createObjectURL(blob);
+    iframe.src = blobUrl;
+    
+    const downloadBtn = document.getElementById("pdf-download-btn");
+    downloadBtn.href = blobUrl;
+    downloadBtn.download = filename || "document.pdf";
+    
+    // Store blobUrl on iframe for cleanup
+    if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
+    iframe._oldUrl = blobUrl;
+  })
+  .catch(err => {
+    console.error('PDF Load error:', err);
+    iframe.srcdoc = `<div style="color: white; display: flex; align-items: center; justify-content: center; height: 100%; font-family: sans-serif;">Failed to load PDF preview.</div>`;
+  });
 
   modal.classList.remove("hidden");
 }
