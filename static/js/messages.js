@@ -2066,8 +2066,14 @@ function openPdfPreview(url, filename) {
   const iframe = document.getElementById("pdf-preview-iframe");
   iframe.src = "about:blank"; // Reset while loading
   
+  // Ensure URL is absolute or has correct API prefix
+  let resolvedUrl = url;
+  if (url.startsWith('/media/')) {
+    resolvedUrl = '/api/v1' + url;
+  }
+  
   // Use fetch with Authorization header to load the PDF
-  fetch(url, {
+  fetch(resolvedUrl, {
     headers: {
       'Authorization': PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : ''
     }
