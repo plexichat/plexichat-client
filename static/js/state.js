@@ -365,10 +365,21 @@ function handleAuthFailure(reason = 'Authentication failed') {
         clearCache().catch(err => console.warn('Failed to clear cache during auth failure:', err));
     } else {
         // Fallback if clearCache isn't available
-        clearCachedUser('current').catch(() => {});
+        if (typeof clearCachedUser === 'function') {
+            clearCachedUser('current').catch(() => {});
+        }
     }
     
-    // Redirect with force_logout to ensure Flask session is cleared
-    // This prevents the redirect loop where /login sees the old session token
-    window.location.href = '/login?force_logout=1';
+    // Small delay to ensure cleanups start and UI is responsive
+    setTimeout(() => {
+        // Redirect with force_logout to ensure Flask session is cleared
+        // Use replace() to avoid back-button issues into a broken session
+        console.log('Redirecting to login...');
+        window.location.replace('/login?force_logout=1');
+        
+        // Final fallback after 2 seconds if replace() failed
+        setTimeout(() => {
+            window.location.href = '/login?force_logout=1';
+        }, 2000);
+    }, 300);
 }

@@ -768,8 +768,11 @@ function setupLogout() {
                 console.warn('API logout failed:', err);
             }
         } finally {
-            // Use global handler to clear all auth data and redirect
-            handleAuthFailure('User logged out');
+            // Small delay to ensure cleanups are processed before redirect
+            setTimeout(() => {
+                // Use global handler to clear all auth data and redirect
+                handleAuthFailure('User logged out');
+            }, 500);
         }
     };
 

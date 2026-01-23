@@ -1636,9 +1636,20 @@ function handleMessageUpdate(data) {
     (m) => String(m.id) === String(data.id)
   );
   if (index !== -1) {
+    const existing = AppState.messages[channelId][index];
+    
+    // Ensure read_count and delivery_count only increase
+    const read_count = Math.max(existing.read_count || 0, data.read_count || 0);
+    const delivery_count = Math.max(existing.delivery_count || 0, data.delivery_count || 0);
+    
     AppState.messages[channelId][index] = {
-      ...AppState.messages[channelId][index],
+      ...existing,
       ...data,
+      read_count,
+      delivery_count,
+      // Preserve read_by if existing has more items
+      read_by: (data.read_by && data.read_by.length >= (existing.read_by || []).length) 
+               ? data.read_by : existing.read_by
     };
 
     const currentChannelId = AppState.currentChannel?.id;
@@ -1696,7 +1707,8 @@ function handleMessageAck(data) {
       const username = data.username || "Someone";
       if (!m.read_by.includes(username)) {
         m.read_by.push(username);
-        m.read_count = m.read_by.length;
+        // Ensure read_count only increases
+        m.read_count = Math.max(m.read_count || 0, m.read_by.length);
       }
 
       const el = document.querySelector(

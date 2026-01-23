@@ -1334,10 +1334,9 @@ function handleRelationshipAdd(data) {
     // Always cache updated relationships
     cacheRelationships(AppState.relationships);
     
-    // Re-render if on home screen
-    if (!AppState.currentServer) {
-        renderFriendsList();
-    }
+    // Always re-render the friends list if it's currently being displayed
+    // or to ensure it's ready when the user switches to it
+    renderFriendsList();
     
     // Show appropriate toast messages
     if (data.status === 'pending_incoming') {
@@ -1357,9 +1356,7 @@ function handleRelationshipRemove(data) {
     // Cache updated relationships
     cacheRelationships(AppState.relationships);
     
-    if (!AppState.currentServer) {
-        renderFriendsList();
-    }
+    renderFriendsList();
 }
 
 function handlePresenceUpdate(data) {
