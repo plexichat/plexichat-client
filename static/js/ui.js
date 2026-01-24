@@ -568,6 +568,9 @@ async function loadCloudSettings() {
         if (settings.last_dm_id) {
             localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
         }
+        if (settings.last_channel_id) {
+            localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
+        }
         
         console.log('Cloud settings loaded:', Object.keys(settings).length, 'settings');
     } catch (err) {

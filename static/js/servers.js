@@ -646,6 +646,12 @@ async function selectChannel(channelId) {
             syncSettingToCloud('last_dm_id', String(channelId));
         }
     }
+
+    // Always store last active channel regardless of type
+    localStorage.setItem('plexichat-last-channel-id', String(channelId));
+    if (typeof syncSettingToCloud === 'function') {
+        syncSettingToCloud('last_channel_id', String(channelId));
+    }
     
     document.getElementById('content-title').textContent = '#' + AppState.currentChannel.name;
     document.getElementById('welcome-screen')?.classList.add('hidden');
