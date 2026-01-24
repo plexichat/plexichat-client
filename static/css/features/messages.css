@@ -183,9 +183,9 @@ body.hide-timestamps .message:hover .message-timestamp {
 
 /* ==================== Message Compaction ==================== */
 .message.message-compact {
-  padding-top: 1px;
-  padding-bottom: 1px;
-  margin-top: -2px; /* Seamless flow */
+  padding-top: 0;
+  padding-bottom: 0;
+  margin-top: -6px; /* Ultra-tight flow */
   background: transparent !important; /* No separate box */
   border: none !important;
   min-height: 0;
