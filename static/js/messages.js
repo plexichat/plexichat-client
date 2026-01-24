@@ -566,21 +566,25 @@ function renderMessageContent(content) {
       // Download URL with download=1 param to force download
       const downloadUrl =
         resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
+      
+      // Escape for attribute use
+      const attrUrl = resolvedUrl.replace(/"/g, '&quot;');
+      const attrDownloadUrl = downloadUrl.replace(/"/g, '&quot;');
 
       if (imageExts.includes(ext)) {
         const safeFilename = escapeHtml(filename);
-        return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${safeFilename}">
-                <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
-                    <img src="${resolvedUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="use-credentials" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+        return `<div class="attachment attachment-image" data-attachment-url="${attrUrl}" data-attachment-filename="${safeFilename}">
+                <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
+                    <img src="${attrUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="use-credentials" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
                 <div class="attachment-actions-overlay">
-                    <button class="attachment-report-btn" title="Report Image" data-url="${resolvedUrl}">
+                    <button class="attachment-report-btn" title="Report Image" data-url="${attrUrl}">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg>
                     </button>
                 </div>
                 <div class="attachment-footer">
                     <span class="attachment-name">${safeFilename}</span>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -590,12 +594,12 @@ function renderMessageContent(content) {
         const videoType = ext === "mov" ? "quicktime" : ext;
         return `<div class="attachment attachment-video">
                 <video controls preload="metadata" class="attachment-preview" crossorigin="use-credentials">
-                    <source src="${resolvedUrl}" type="video/${videoType}">
+                    <source src="${attrUrl}" type="video/${videoType}">
                     Your browser does not support video playback.
                 </video>
                 <div class="attachment-footer">
                     <span class="attachment-name">${safeFilename}</span>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -611,11 +615,11 @@ function renderMessageContent(content) {
                     <div class="audio-info">
                         <span class="attachment-name">${safeFilename}</span>
                         <audio controls preload="metadata" crossorigin="use-credentials">
-                            <source src="${resolvedUrl}" type="audio/${audioType}">
+                            <source src="${attrUrl}" type="audio/${audioType}">
                             Your browser does not support audio playback.
                         </audio>
                     </div>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -629,7 +633,7 @@ function renderMessageContent(content) {
                 <div class="text-preview-header">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                     <span class="attachment-name">${safeFilename}</span>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="text-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="text-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -639,12 +643,12 @@ function renderMessageContent(content) {
         const safeFilename = escapeHtml(filename);
         return `<div class="attachment attachment-pdf" title="Click to preview PDF">
                 <div class="pdf-preview-card">
-                    <div class="pdf-icon clickable-pdf" data-url="${resolvedUrl}" data-filename="${safeFilename}">
+                    <div class="pdf-icon clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
                     </div>
                     <div class="pdf-info">
-                        <span class="attachment-name clickable-pdf" data-url="${resolvedUrl}" data-filename="${safeFilename}">${safeFilename}</span>
-                        <a href="${downloadUrl}" download="${safeFilename}" class="pdf-download" title="Download ${safeFilename}">
+                        <span class="attachment-name clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}">${safeFilename}</span>
+                        <a href="${attrDownloadUrl}" download="${safeFilename}" class="pdf-download" title="Download ${safeFilename}">
                             <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                         </a>
                     </div>
@@ -653,7 +657,7 @@ function renderMessageContent(content) {
       } else {
         const safeFilename = escapeHtml(filename);
         return `<div class="attachment attachment-file">
-                <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download" title="Download ${safeFilename}">
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download" title="Download ${safeFilename}">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
                     <span>${safeFilename}</span>
                 </a>
@@ -1690,7 +1694,8 @@ function handleMessageAck(data) {
   if (!AppState.messages[channel_id]) return;
 
   // Don't process our own ACKs for icon updates
-  if (String(user_id) === String(AppState.currentUser?.id)) return;
+  const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
+  if (String(user_id) === myId) return;
 
   // Respect user preference for read receipts
   if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return;
@@ -2081,14 +2086,17 @@ function openPdfPreview(url, filename) {
   // Ensure URL is absolute or has correct API prefix
   let resolvedUrl = url;
   if (url.startsWith('/media/')) {
-    resolvedUrl = '/api/v1' + url;
+    resolvedUrl = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') + '/api/v1' + url;
+  } else if (url.startsWith('/api/v1/media/')) {
+    resolvedUrl = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') + url;
   }
   
-  // Use fetch with Authorization header to load the PDF
+  // Use fetch with Authorization header and credentials to load the PDF
   fetch(resolvedUrl, {
     headers: {
       'Authorization': PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : ''
-    }
+    },
+    credentials: 'include'
   })
   .then(response => {
     if (!response.ok) {
@@ -2113,7 +2121,7 @@ function openPdfPreview(url, filename) {
   .catch(err => {
     console.error('PDF Load error:', err);
     // Use srcdoc to show a helpful error message with a direct download fallback
-    const downloadUrl = url + (url.includes('?') ? '&' : '?') + 'download=1';
+    const downloadUrl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
     iframe.srcdoc = `
       <div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;">
         <svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg>
