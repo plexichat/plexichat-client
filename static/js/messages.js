@@ -115,7 +115,20 @@ function renderMessages(channelId) {
 
   // For small message counts, render all (no virtual scrolling needed)
   if (!VIRTUAL_SCROLL_ENABLED || messages.length <= 100) {
-    list.innerHTML = messages.map((msg) => createMessageHTML(msg)).join("");
+    const compactEnabled = AppState.messagingSettings?.compact_messages_enabled !== false;
+    const COMPACT_THRESHOLD = 5 * 60 * 1000; // 5 minutes
+
+    list.innerHTML = messages.map((msg, i) => {
+      let shouldCompact = false;
+      if (compactEnabled && i > 0) {
+        const prev = messages[i - 1];
+        const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+        if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+          shouldCompact = true;
+        }
+      }
+      return createMessageHTML(msg, shouldCompact);
+    }).join("");
 
     list.querySelectorAll(".message").forEach((el) => {
       const msgId = el.dataset.messageId;
@@ -174,7 +187,21 @@ function renderVirtualMessages(list, messages, channelId) {
     html += `<div class="virtual-spacer-top" style="height: ${topSpacerHeight}px;"></div>`;
   }
 
-  html += visibleMessages.map((msg) => createMessageHTML(msg)).join("");
+  const compactEnabled = AppState.messagingSettings?.compact_messages_enabled !== false;
+  const COMPACT_THRESHOLD = 5 * 60 * 1000;
+
+  html += visibleMessages.map((msg, i) => {
+    let shouldCompact = false;
+    const globalIndex = startIndex + i;
+    if (compactEnabled && globalIndex > 0) {
+      const prev = messages[globalIndex - 1];
+      const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+      if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+        shouldCompact = true;
+      }
+    }
+    return createMessageHTML(msg, shouldCompact);
+  }).join("");
 
   if (bottomSpacerHeight > 0) {
     html += `<div class="virtual-spacer-bottom" style="height: ${bottomSpacerHeight}px;"></div>`;
@@ -704,8 +731,8 @@ function renderMessageContent(content) {
   return html;
 }
 
-function createMessageHTML(message) {
-  const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
+function createMessageHTML(message, shouldCompact = false) {
+  const isOwn = String(message.author_id) === String(AppState.currentUser?.id || AppState.currentUser?.user_id);
   const edited = message.edited_at
     ? '<span class="message-edited">(edited)</span>'
     : "";
@@ -744,10 +771,10 @@ function createMessageHTML(message) {
             ${message.reactions
               .map(
                 (r) => `
-                <div class="reaction ${
-                  r.me ? "me" : ""
-                }" data-emoji="${escapeHtml(r.emoji)}">
-                    <span>${renderEmoji(r.emoji)}</span>
+                <div class="reaction${r.me ? " me" : ""}" data-emoji="${
+                  r.emoji
+                }" title="${r.me ? "You" : "Someone"} reacted with ${r.emoji}">
+                    <span class="reaction-emoji">${r.emoji}</span>
                     <span class="reaction-count">${r.count}</span>
                 </div>
             `
@@ -761,25 +788,31 @@ function createMessageHTML(message) {
   const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
   
   // Use current user ID for own messages to ensure consistency in real-time
-  const displayAuthorId = isOwn ? (AppState.currentUser?.id || message.author_id) : message.author_id;
+  const displayAuthorId = isOwn ? (AppState.currentUser?.id || AppState.currentUser?.user_id || message.author_id) : message.author_id;
   const avatarColor = getAvatarColor(displayAuthorId);
 
   // Get author presence status
   const authorPresence = getAuthorPresence(displayAuthorId);
   const presenceClass = authorPresence || "offline";
 
+  const compactClass = shouldCompact ? " message-compact" : "";
+  const hoverTimestamp = shouldCompact ? `<span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>` : "";
+
   return `
-        <div class="message" data-message-id="${message.id}" data-author-id="${
+        <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${
     message.author_id
   }">
+            ${!shouldCompact ? `
             <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${
     message.author_id
   }" title="View profile">
                 <span class="avatar-initials">${initials}</span>
                 <span class="presence-dot ${presenceClass}"></span>
             </div>
+            ` : hoverTimestamp}
             <div class="message-content">
                 ${replyRef}
+                ${!shouldCompact ? `
                 <div class="message-header">
                     <span class="message-author clickable-author" data-user-id="${
                       message.author_id
@@ -803,6 +836,7 @@ function createMessageHTML(message) {
                         return '<span class="status-icon sent" title="Sent">✓</span>';
                     })()}
                 </div>
+                ` : ""}
                 <div class="message-text">${renderMessageContent(
                   message.content
                 )}${edited}</div>
@@ -1583,8 +1617,22 @@ function handleNewMessage(data) {
         const noMessages = list.querySelector(".no-messages");
         if (noMessages) noMessages.remove();
 
+        // Determine if this message should be compacted
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled !== false;
+        const channelMessages = AppState.messages[channelId] || [];
+        let shouldCompact = false;
+        
+        if (compactEnabled && channelMessages.length > 1) {
+          const prev = channelMessages[channelMessages.length - 2];
+          const timeDiff = Math.abs(new Date(data.created_at) - new Date(prev.created_at));
+          const COMPACT_THRESHOLD = 5 * 60 * 1000;
+          if (String(data.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !data.reply_to_id) {
+            shouldCompact = true;
+          }
+        }
+
         const msgEl = document.createElement("div");
-        msgEl.innerHTML = createMessageHTML(data);
+        msgEl.innerHTML = createMessageHTML(data, shouldCompact);
         const messageDiv = msgEl.firstElementChild;
         setupMessageEventHandlers(messageDiv, data);
         list.appendChild(messageDiv);

@@ -227,6 +227,10 @@ async function loadCloudSettingsForSettingsPage() {
                 const tiInput = document.getElementById('typing-indicators');
                 if (tiInput) tiInput.checked = msgResult.typing_indicators_enabled;
             }
+            if (msgResult.compact_messages_enabled !== undefined) {
+                const cmInput = document.getElementById('compact-messages');
+                if (cmInput) cmInput.checked = msgResult.compact_messages_enabled;
+            }
         }
     } catch (err) {
         console.warn('Failed to load messaging settings:', err);
@@ -872,6 +876,11 @@ function setupTheme() {
     document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
         syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
         showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+
+    document.getElementById('compact-messages')?.addEventListener('change', (e) => {
+        syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
+        showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
     
     document.getElementById('show-online-status')?.addEventListener('change', (e) => {

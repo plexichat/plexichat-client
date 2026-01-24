@@ -181,6 +181,34 @@ body.hide-timestamps .message:hover .message-timestamp {
   font-size: var(--text-sm);
 }
 
+/* ==================== Message Compaction ==================== */
+.message.message-compact {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  margin-top: -4px; /* Pull closer to previous message */
+}
+
+.message.message-compact .message-content {
+  margin-left: 48px; /* Align with header of non-compact message (avatar width + gap) */
+}
+
+.message-hover-timestamp {
+  position: absolute;
+  left: 4px;
+  width: 40px;
+  text-align: right;
+  font-size: 9px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  pointer-events: none;
+  line-height: 20px; /* Align vertically with text */
+}
+
+.message.message-compact:hover .message-hover-timestamp {
+  opacity: 1;
+}
+
 /* ==================== Reply Reference ==================== */
 .message-reply-ref {
   display: flex;

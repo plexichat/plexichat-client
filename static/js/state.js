@@ -23,7 +23,8 @@ const AppState = {
     unreadCounts: {},
     messagingSettings: {
         read_receipts_enabled: true,
-        typing_indicators_enabled: true
+        typing_indicators_enabled: true,
+        compact_messages_enabled: true
     }
 };
 
