@@ -560,19 +560,22 @@ async function loadCloudSettings() {
 
         // Apply cloud DM behavior
         if (settings.default_dm_behavior) {
+            console.log('[loadCloudSettings] Restoring default_dm_behavior:', settings.default_dm_behavior);
             localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
         }
         if (settings.fixed_dm_id) {
+            console.log('[loadCloudSettings] Restoring fixed_dm_id:', settings.fixed_dm_id);
             localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
         }
         if (settings.last_dm_id) {
             localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
         }
         if (settings.last_channel_id) {
+            console.log('[loadCloudSettings] Restoring last_channel_id:', settings.last_channel_id);
             localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
         }
         
-        console.log('Cloud settings loaded:', Object.keys(settings).length, 'settings');
+        console.log('Cloud settings loaded:', settings);
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
     }

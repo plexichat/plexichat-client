@@ -253,33 +253,29 @@ async function autoOpenLastChat() {
     if (lastChannelId) {
         console.log('[autoOpenLastChat] Restoring last active channel:', lastChannelId);
         
-        // Find which server this channel belongs to
-        let targetServerId = 'home';
-        for (const [serverId, channels] of Object.entries(AppState.channels)) {
-            if (channels.find(c => String(c.id) === String(lastChannelId))) {
-                targetServerId = serverId;
-                break;
+        let targetServerId = null;
+        
+        // Check if it's a DM (those don't have server IDs in the same way)
+        const channelResult = await PlexiAPI.getChannel(lastChannelId);
+        if (!channelResult.error) {
+            const sid = String(channelResult.server_id);
+            // In our API, sid '0' or matching current account ID often means DM
+            if (sid === '0' || sid === '' || channelResult.channel_type === 'dm' || channelResult.channel_type === 'group_dm') {
+                targetServerId = 'home';
+            } else {
+                targetServerId = sid;
             }
         }
 
-        // If not in cache, check server channels lists
-        if (targetServerId === 'home') {
-            for (const server of AppState.servers) {
-                const channels = await getCachedChannels(server.id);
-                if (channels.find(c => String(c.id) === String(lastChannelId))) {
-                    targetServerId = server.id;
-                    break;
-                }
-            }
+        if (targetServerId) {
+            await selectServer(targetServerId, false); // Don't auto-select default
+            await selectChannel(lastChannelId);
+            return;
         }
-
-        await selectServer(targetServerId);
-        await selectChannel(lastChannelId);
-        return;
     }
 
     // 2. Fallback to DM-specific startup behaviors if no generic last channel
-    await selectServer('home');
+    await selectServer('home', false);
     await new Promise(resolve => setTimeout(resolve, 200));
 
     if (dmBehavior === 'fixed' && fixedDmId) {
