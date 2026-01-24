@@ -380,7 +380,8 @@ async function renderServerList() {
     }
 }
 
-async function selectServer(serverId) {
+async function selectServer(serverId, autoSelectDefault = true) {
+    console.log('[selectServer] Selecting server:', serverId);
     document.querySelectorAll('.server-item').forEach(el => el.classList.remove('active'));
     
     // Hide server settings button by default
@@ -415,10 +416,11 @@ async function selectServer(serverId) {
         history.pushState({ server: 'home' }, '', '/app');
         await loadFriendsList();
         return;
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    if (!server) {
+        console.warn('[selectServer] Server not found:', serverId);
+        return;
     }
-    
-    const server = AppState.servers.find(s => s.id === serverId);
-    if (!server) return;
     
     AppState.currentServer = server;
     // Clear current channel when switching servers to avoid showing old DM
@@ -460,13 +462,15 @@ async function selectServer(serverId) {
     await loadChannels(serverId);
     await loadMembers(serverId);
     
+    if (!autoSelectDefault) return;
+
     // Auto-select the default channel for this server
     const channels = AppState.channels[serverId] || [];
     if (channels.length > 0) {
         // First try to find the server's configured default channel
         let defaultChannel = null;
         if (server.default_channel_id) {
-            defaultChannel = channels.find(c => c.id === server.default_channel_id && c.channel_type === 'text');
+            defaultChannel = channels.find(c => String(c.id) === String(server.default_channel_id) && c.channel_type === 'text');
         }
         // If no default configured, find a channel named "general"
         if (!defaultChannel) {
@@ -588,15 +592,16 @@ function createChannelItem(channel) {
 }
 
 async function selectChannel(channelId) {
+    console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${channelId}"]`)?.classList.add('active');
     
     const serverId = AppState.currentServer?.id;
-    const channel = serverId ? AppState.channels[serverId]?.find(c => c.id === channelId) : null;
+    const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
     
     // Clear typing state for previous channel and stop our own typing
     const prevChannelId = AppState.currentChannel?.id;
-    if (prevChannelId && prevChannelId !== channelId) {
+    if (prevChannelId && String(prevChannelId) !== String(channelId)) {
         if (typeof clearTypingStateForChannel === 'function') {
             clearTypingStateForChannel(prevChannelId);
         }
