@@ -6,13 +6,14 @@
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 8px 12px;
+  padding: 4px 12px; /* Reduced vertical padding for better flow */
   border-radius: var(--radius);
   position: relative;
+  transition: background 0.1s ease;
 }
 
 .message:hover {
-  background: rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.02);
 }
 
 .message.editing {
@@ -46,17 +47,18 @@
 .message-content {
   flex: 1;
   min-width: 0;
+  padding: 2px 0;
 }
 
 .message-header {
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .message-author {
-  font-weight: 500;
+  font-weight: 600; /* Slightly bolder for better hierarchy */
   color: var(--text-primary);
 }
 
@@ -71,7 +73,7 @@
 }
 
 .message-timestamp {
-  font-size: var(--text-xs);
+  font-size: 10px; /* Consistent tiny size */
   color: var(--text-muted);
 }
 
@@ -79,6 +81,7 @@
   color: var(--text-primary);
   word-wrap: break-word;
   font-size: var(--font-size-base);
+  line-height: 1.375; /* Standard paragraph line height */
 }
 
 .message-edited {
@@ -162,11 +165,11 @@ body.hide-timestamps .message:hover .message-timestamp {
   display: none;
   position: absolute;
   right: 16px;
-  top: 4px;
+  top: 0;
   background: var(--bg-secondary);
   border-radius: var(--radius);
-  padding: 4px;
-  box-shadow: 0 4px 12px var(--shadow);
+  padding: 2px;
+  box-shadow: 0 2px 8px var(--shadow);
   z-index: 10;
   border: 1px solid var(--border);
 }
@@ -177,7 +180,7 @@ body.hide-timestamps .message:hover .message-timestamp {
 }
 
 .message-actions .icon-btn {
-  padding: 6px;
+  padding: 4px;
   font-size: var(--text-sm);
 }
 
@@ -185,29 +188,35 @@ body.hide-timestamps .message:hover .message-timestamp {
 .message.message-compact {
   padding-top: 0;
   padding-bottom: 0;
-  margin-top: -6px; /* Ultra-tight flow */
-  background: transparent !important; /* No separate box */
+  margin-top: -4px; /* Pull ultra-close */
+  background: transparent !important;
   border: none !important;
   min-height: 0;
+  box-shadow: none !important;
+}
+
+.message.message-compact:hover {
+  background: rgba(255, 255, 255, 0.02) !important;
 }
 
 .message.message-compact .message-content {
-  margin-left: 48px; /* Alignment with start of text in previous message */
+  margin-left: 56px; /* avatar(40px) + gap(16px) */
+  padding: 1px 0;
 }
 
-/* Remove avatar/header space entirely for compact messages */
+/* Hide elements in compact mode */
 .message.message-compact .message-avatar,
 .message.message-compact .message-header {
-  display: none;
+  display: none !important;
 }
 
 .message-hover-timestamp {
   position: absolute;
   left: 0;
-  width: 44px; /* Width of avatar column area */
+  width: 52px; /* Covers avatar column */
   text-align: right;
-  padding-right: 8px;
-  font-size: 10px;
+  padding-right: 12px;
+  font-size: 9px;
   color: var(--text-muted);
   opacity: 0;
   transition: opacity 0.1s ease;
@@ -217,18 +226,16 @@ body.hide-timestamps .message:hover .message-timestamp {
   font-family: monospace;
 }
 
-.message.message-compact:hover {
-  background: rgba(255, 255, 255, 0.03) !important;
-}
-
 .message.message-compact:hover .message-hover-timestamp {
   opacity: 0.6;
 }
 
-/* Ensure reply refs don't look weird in compact mode */
+/* Ensure reply refs work in compact mode */
 .message.message-compact .message-reply-ref {
   margin-left: 0;
   margin-bottom: 2px;
+  transform: scale(0.9);
+  transform-origin: left;
 }
 
 /* ==================== Reply Reference ==================== */
