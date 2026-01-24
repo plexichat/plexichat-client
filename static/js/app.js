@@ -232,28 +232,30 @@ async function handleInitialRoute() {
     } else {
         // Default: go home
         await selectServer('home');
-        autoOpenDM();
+        await autoOpenDM();
     }
 }
 
 /**
  * Helper to auto-open last or fixed DM based on settings
  */
-function autoOpenDM() {
+async function autoOpenDM() {
     const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+    
+    // Ensure relationships are loaded first as they are needed for DM UI
+    if (typeof loadRelationships === 'function') {
+        await loadRelationships();
+    }
+
     if (dmBehavior === 'last') {
         const lastDmId = localStorage.getItem('plexichat-last-dm');
         if (lastDmId) {
-            setTimeout(async () => {
-                await selectChannel(lastDmId);
-            }, 100);
+            await selectChannel(lastDmId);
         }
     } else if (dmBehavior === 'fixed') {
         const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
         if (fixedDmId) {
-            setTimeout(async () => {
-                await selectChannel(fixedDmId);
-            }, 100);
+            await selectChannel(fixedDmId);
         }
     }
 }
