@@ -231,6 +231,10 @@ async function loadCloudSettingsForSettingsPage() {
                 const cmInput = document.getElementById('compact-messages');
                 if (cmInput) cmInput.checked = msgResult.compact_messages_enabled;
             }
+        } else {
+            // Fallback to localStorage if API fails or hasn't loaded yet
+            const cmInput = document.getElementById('compact-messages');
+            if (cmInput) cmInput.checked = localStorage.getItem('plexichat-compact-messages-enabled') !== 'false';
         }
     } catch (err) {
         console.warn('Failed to load messaging settings:', err);
@@ -879,6 +883,7 @@ function setupTheme() {
     });
 
     document.getElementById('compact-messages')?.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-compact-messages-enabled', e.target.checked.toString());
         syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
         showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });

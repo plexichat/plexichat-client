@@ -115,7 +115,7 @@ function renderMessages(channelId) {
 
   // For small message counts, render all (no virtual scrolling needed)
   if (!VIRTUAL_SCROLL_ENABLED || messages.length <= 100) {
-    const compactEnabled = AppState.messagingSettings?.compact_messages_enabled !== false;
+    const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
     const COMPACT_THRESHOLD = 5 * 60 * 1000; // 5 minutes
 
     list.innerHTML = messages.map((msg, i) => {
@@ -187,7 +187,7 @@ function renderVirtualMessages(list, messages, channelId) {
     html += `<div class="virtual-spacer-top" style="height: ${topSpacerHeight}px;"></div>`;
   }
 
-  const compactEnabled = AppState.messagingSettings?.compact_messages_enabled !== false;
+  const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
   const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
   html += visibleMessages.map((msg, i) => {
@@ -795,14 +795,18 @@ function createMessageHTML(message, shouldCompact = false) {
   const authorPresence = getAuthorPresence(displayAuthorId);
   const presenceClass = authorPresence || "offline";
 
-  const compactClass = shouldCompact ? " message-compact" : "";
-  const hoverTimestamp = shouldCompact ? `<span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>` : "";
+  // System messages (author_id '0') should NEVER be compacted
+  const isSystem = String(message.author_id) === "0";
+  const actuallyCompact = shouldCompact && !isSystem;
+
+  const compactClass = actuallyCompact ? " message-compact" : "";
+  const hoverTimestamp = actuallyCompact ? `<span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>` : "";
 
   return `
         <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${
     message.author_id
   }">
-            ${!shouldCompact ? `
+            ${!actuallyCompact ? `
             <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${
     message.author_id
   }" title="View profile">
@@ -812,7 +816,7 @@ function createMessageHTML(message, shouldCompact = false) {
             ` : hoverTimestamp}
             <div class="message-content">
                 ${replyRef}
-                ${!shouldCompact ? `
+                ${!actuallyCompact ? `
                 <div class="message-header">
                     <span class="message-author clickable-author" data-user-id="${
                       message.author_id
@@ -823,7 +827,7 @@ function createMessageHTML(message, shouldCompact = false) {
                       message.created_at
                     )}</span>
                     ${(() => {
-                        if (!isOwn) return "";
+                        if (!isOwn || isSystem) return "";
                         // Respect user preference for read receipts
                         if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return "";
                         
@@ -1618,7 +1622,7 @@ function handleNewMessage(data) {
         if (noMessages) noMessages.remove();
 
         // Determine if this message should be compacted
-        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled !== false;
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
         const channelMessages = AppState.messages[channelId] || [];
         let shouldCompact = false;
         

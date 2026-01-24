@@ -587,7 +587,7 @@ function syncSettingToCloud(key, value, delay = 1000) {
     _settingSyncTimers[key] = setTimeout(() => {
         if (typeof PlexiAPI !== 'undefined') {
             // Special handling for messaging settings that have their own structured API
-            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled') {
+            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled' || key === 'compact_messages_enabled') {
                 const data = {};
                 data[key] = value === 'true';
                 PlexiAPI.updateMessagingSettings(data).catch(err => {

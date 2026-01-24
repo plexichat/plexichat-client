@@ -183,30 +183,52 @@ body.hide-timestamps .message:hover .message-timestamp {
 
 /* ==================== Message Compaction ==================== */
 .message.message-compact {
-  padding-top: 2px;
-  padding-bottom: 2px;
-  margin-top: -4px; /* Pull closer to previous message */
+  padding-top: 1px;
+  padding-bottom: 1px;
+  margin-top: -2px; /* Seamless flow */
+  background: transparent !important; /* No separate box */
+  border: none !important;
+  min-height: 0;
 }
 
 .message.message-compact .message-content {
-  margin-left: 48px; /* Align with header of non-compact message (avatar width + gap) */
+  margin-left: 48px; /* Alignment with start of text in previous message */
+}
+
+/* Remove avatar/header space entirely for compact messages */
+.message.message-compact .message-avatar,
+.message.message-compact .message-header {
+  display: none;
 }
 
 .message-hover-timestamp {
   position: absolute;
-  left: 4px;
-  width: 40px;
+  left: 0;
+  width: 44px; /* Width of avatar column area */
   text-align: right;
-  font-size: 9px;
+  padding-right: 8px;
+  font-size: 10px;
   color: var(--text-muted);
   opacity: 0;
   transition: opacity 0.1s ease;
   pointer-events: none;
-  line-height: 20px; /* Align vertically with text */
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: monospace;
+}
+
+.message.message-compact:hover {
+  background: rgba(255, 255, 255, 0.03) !important;
 }
 
 .message.message-compact:hover .message-hover-timestamp {
-  opacity: 1;
+  opacity: 0.6;
+}
+
+/* Ensure reply refs don't look weird in compact mode */
+.message.message-compact .message-reply-ref {
+  margin-left: 0;
+  margin-bottom: 2px;
 }
 
 /* ==================== Reply Reference ==================== */
