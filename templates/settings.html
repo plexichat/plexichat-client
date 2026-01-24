@@ -496,6 +496,21 @@
                 </label>
                 <p class="setting-description">Group consecutive messages from the same person within 5 minutes.</p>
 
+                <div class="form-group" style="margin-top: 16px;">
+                    <label for="default-dm-behavior">Default DM behavior</label>
+                    <select id="default-dm-behavior" title="Select default DM behavior">
+                        <option value="last">Open last conversation</option>
+                        <option value="none">Show DM list only</option>
+                        <option value="fixed">Always open specific conversation</option>
+                    </select>
+                </div>
+                <div id="fixed-dm-container" class="form-group hidden" style="margin-top: 8px;">
+                    <label for="fixed-dm-id">Startup Conversation ID</label>
+                    <input type="text" id="fixed-dm-id" placeholder="Enter conversation or user ID" class="form-input">
+                    <p class="setting-description">Enter the ID of the DM or Group you want to open on startup.</p>
+                </div>
+                <p class="setting-description">Choose what happens when you open Direct Messages.</p>
+
                 <label class="toggle" style="margin-top: 16px;">
                     <input type="checkbox" id="filter-message-requests" checked>
                     <span class="toggle-slider"></span>
@@ -564,21 +579,6 @@
                 </label>
                 <p class="setting-description">Help improve Plexichat by sending anonymized performance data. No
                     personal information is collected.</p>
-
-                <div class="form-group" style="margin-top: 16px;">
-                    <label for="default-dm-behavior">Default DM behavior</label>
-                    <select id="default-dm-behavior" title="Select default DM behavior">
-                        <option value="last">Open last conversation</option>
-                        <option value="none">Show DM list only</option>
-                        <option value="fixed">Always open specific conversation</option>
-                    </select>
-                </div>
-                <div id="fixed-dm-container" class="form-group hidden" style="margin-top: 8px;">
-                    <label for="fixed-dm-id">Startup Conversation ID</label>
-                    <input type="text" id="fixed-dm-id" placeholder="Enter conversation or user ID" class="form-input">
-                    <p class="setting-description">Enter the ID of the DM or Group you want to open on startup.</p>
-                </div>
-                <p class="setting-description">Choose what happens when you open Direct Messages.</p>
             </div>
 
         </section>

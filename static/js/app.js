@@ -56,12 +56,16 @@ async function init() {
     const essentialTasks = [
         loadCurrentUser(), // This updates AppState.currentUser and crypto
         loadServers(),
-        loadRelationships()
+        loadRelationships(),
+        typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve()
     ];
+
+    // Wait for essential tasks before routing
+    await Promise.allSettled(essentialTasks);
 
     // Handle initial route as soon as we have enough data (servers)
     // We prioritize showing content from cache if possible
-    handleInitialRoute();
+    await handleInitialRoute();
 
     // Start status polling
     startStatusPolling();
@@ -69,12 +73,11 @@ async function init() {
     // non-essential tasks can happen after UI is ready
     const backgroundTasks = [
         PlexiAPI.negotiateVersion(),
-        typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve(),
         typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
     ];
 
     // Wait for everything to finish settling
-    await Promise.allSettled([...essentialTasks, ...backgroundTasks]);
+    await Promise.allSettled(backgroundTasks);
 }
 
 function showVersionUpdateModal(versionResult) {
@@ -220,11 +223,9 @@ async function handleInitialRoute() {
         await selectServer('home');
         if (route.channel_id) {
             // Select specific DM channel
-            setTimeout(async () => {
-                await selectChannel(route.channel_id);
-            }, 100);
+            await selectChannel(route.channel_id);
         } else {
-            autoOpenDM();
+            await autoOpenDM();
         }
     } else if (path === '/app/friends') {
         await selectServer('home');
@@ -242,19 +243,28 @@ async function handleInitialRoute() {
 async function autoOpenDM() {
     const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
     
-    // Ensure relationships are loaded first as they are needed for DM UI
+    // Ensure user and relationships are loaded first
+    if (!AppState.currentUser) {
+        await loadCurrentUser();
+    }
+    
     if (typeof loadRelationships === 'function') {
         await loadRelationships();
     }
 
+    // Small delay to let DOM settle after selectServer('home')
+    await new Promise(resolve => setTimeout(resolve, 200));
+
     if (dmBehavior === 'last') {
         const lastDmId = localStorage.getItem('plexichat-last-dm');
         if (lastDmId) {
+            console.log('[autoOpenDM] Attempting to open last DM:', lastDmId);
             await selectChannel(lastDmId);
         }
     } else if (dmBehavior === 'fixed') {
         const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
         if (fixedDmId) {
+            console.log('[autoOpenDM] Attempting to open fixed DM:', fixedDmId);
             await selectChannel(fixedDmId);
         }
     }

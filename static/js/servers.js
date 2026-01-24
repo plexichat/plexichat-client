@@ -642,6 +642,9 @@ async function selectChannel(channelId) {
 
     if (isDM) {
         localStorage.setItem('plexichat-last-dm', String(channelId));
+        if (typeof syncSettingToCloud === 'function') {
+            syncSettingToCloud('last_dm_id', String(channelId));
+        }
     }
     
     document.getElementById('content-title').textContent = '#' + AppState.currentChannel.name;

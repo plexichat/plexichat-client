@@ -557,6 +557,17 @@ async function loadCloudSettings() {
         if (settings.sidebar_collapsed) {
             localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
         }
+
+        // Apply cloud DM behavior
+        if (settings.default_dm_behavior) {
+            localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+        }
+        if (settings.fixed_dm_id) {
+            localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+        }
+        if (settings.last_dm_id) {
+            localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
+        }
         
         console.log('Cloud settings loaded:', Object.keys(settings).length, 'settings');
     } catch (err) {
@@ -569,7 +580,8 @@ async function loadCloudSettings() {
         if (!msgResult.error) {
             AppState.messagingSettings = {
                 read_receipts_enabled: msgResult.read_receipts_enabled ?? true,
-                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true
+                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true,
+                compact_messages_enabled: msgResult.compact_messages_enabled ?? true
             };
             console.log('Messaging settings loaded');
         }

@@ -209,6 +209,24 @@ async function loadCloudSettingsForSettingsPage() {
             const pvSelect = document.getElementById('profile-visibility');
             if (pvSelect) pvSelect.value = settings.profile_visibility;
         }
+
+        // Apply cloud DM behavior
+        if (settings.default_dm_behavior) {
+            localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+            const dmbSelect = document.getElementById('default-dm-behavior');
+            if (dmbSelect) {
+                dmbSelect.value = settings.default_dm_behavior;
+                const fixedDmContainer = document.getElementById('fixed-dm-container');
+                if (fixedDmContainer) {
+                    fixedDmContainer.classList.toggle('hidden', settings.default_dm_behavior !== 'fixed');
+                }
+            }
+        }
+        if (settings.fixed_dm_id) {
+            localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            const fdmiInput = document.getElementById('fixed-dm-id');
+            if (fdmiInput) fdmiInput.value = settings.fixed_dm_id;
+        }
         
         console.log('Cloud settings loaded for settings page');
     } catch (err) {
@@ -1586,7 +1604,9 @@ function setupDefaultDMSettings() {
         fixedDmIdInput.value = localStorage.getItem('plexichat-fixed-dm-id') || '';
         
         fixedDmIdInput.addEventListener('change', (e) => {
-            localStorage.setItem('plexichat-fixed-dm-id', e.target.value.trim());
+            const val = e.target.value.trim();
+            localStorage.setItem('plexichat-fixed-dm-id', val);
+            syncSettingToCloud('fixed_dm_id', val);
             showToast('Startup conversation ID saved', 'success');
         });
     }
@@ -1595,6 +1615,7 @@ function setupDefaultDMSettings() {
     dmBehaviorSelect.addEventListener('change', (e) => {
         const behavior = e.target.value;
         localStorage.setItem('plexichat-default-dm-behavior', behavior);
+        syncSettingToCloud('default_dm_behavior', behavior);
         
         if (fixedDmContainer) {
             fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
