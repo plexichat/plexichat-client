@@ -518,11 +518,19 @@ function renderMessageContent(content) {
     (match, filename, url) => {
       // Resolve relative URLs to API server and add auth token
       let resolvedUrl = url;
-      if (url.startsWith("/api/") || url.startsWith("/")) {
+      
+      // REROUTE: If it's a direct S3/Supabase URL, route it through our proxy instead
+      // This fixes historical messages that stored raw S3 URLs in markdown
+      if (url.includes('supabase.co') && url.includes('/s3/')) {
+        const urlFilename = url.split('/').pop().split('?')[0];
+        resolvedUrl = '/api/v1/media/attachments/' + urlFilename;
+      }
+
+      if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
         const apiBase = PlexiAPI.baseUrl
           ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, "")
           : "";
-        resolvedUrl = apiBase + url;
+        resolvedUrl = apiBase + resolvedUrl;
       }
       // SECURITY: Token is NOT added to URL - use fetch with Authorization header instead
       // Query param tokens are logged in server logs, browser history, and referrer headers
