@@ -416,6 +416,8 @@ async function selectServer(serverId, autoSelectDefault = true) {
         history.pushState({ server: 'home' }, '', '/app');
         await loadFriendsList();
         return;
+    }
+    
     const server = AppState.servers.find(s => String(s.id) === String(serverId));
     if (!server) {
         console.warn('[selectServer] Server not found:', serverId);
