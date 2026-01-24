@@ -258,7 +258,7 @@ async function autoOpenLastChat() {
         // Check if it's a DM (those don't have server IDs in the same way)
         const channelResult = await PlexiAPI.getChannel(lastChannelId);
         if (!channelResult.error) {
-            const sid = String(channelResult.server_id);
+            const sid = channelResult.server_id ? String(channelResult.server_id) : '0';
             // In our API, sid '0' or matching current account ID often means DM
             if (sid === '0' || sid === '' || channelResult.channel_type === 'dm' || channelResult.channel_type === 'group_dm') {
                 targetServerId = 'home';
@@ -269,6 +269,8 @@ async function autoOpenLastChat() {
 
         if (targetServerId) {
             await selectServer(targetServerId, false); // Don't auto-select default
+            // Wait a tiny bit for DOM to render channel items
+            await new Promise(resolve => setTimeout(resolve, 100));
             await selectChannel(lastChannelId);
             return;
         }

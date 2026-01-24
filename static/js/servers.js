@@ -459,7 +459,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     // Update URL
     history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
     
-    await loadChannels(serverId);
+    await loadChannels(serverId, autoSelectDefault);
     await loadMembers(serverId);
     
     if (!autoSelectDefault) return;
@@ -487,7 +487,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     }
 }
 
-async function loadChannels(serverId) {
+async function loadChannels(serverId, autoSelect = true) {
     const cached = await getCachedChannels(serverId);
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
@@ -504,7 +504,7 @@ async function loadChannels(serverId) {
     await cacheChannels(serverId, AppState.channels[serverId]);
     renderChannelList(serverId);
     
-    if (AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
+    if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
         const textChannel = AppState.channels[serverId].find(c => c.channel_type === 'text');
         if (textChannel) selectChannel(textChannel.id);
     }
