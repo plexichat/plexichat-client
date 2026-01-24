@@ -407,11 +407,15 @@ async function selectServer(serverId, autoSelectDefault = true) {
         // Show add DM button, hide server menu button
         addDmBtn?.classList.remove('hidden');
         channelMenuBtn?.classList.add('hidden');
-        // Clear the chat area when going home
-        document.getElementById('content-title').textContent = 'Welcome';
-        document.getElementById('welcome-screen')?.classList.remove('hidden');
-        document.getElementById('messages-list')?.classList.add('hidden');
-        document.getElementById('message-input-container')?.classList.add('hidden');
+        
+        // Only clear chat area if we're not about to auto-select a channel
+        if (autoSelectDefault) {
+            document.getElementById('content-title').textContent = 'Welcome';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+        }
+        
         // Update URL
         history.pushState({ server: 'home' }, '', '/app');
         await loadFriendsList();

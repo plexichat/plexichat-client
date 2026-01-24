@@ -6,202 +6,53 @@
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 4px 12px; /* Reduced vertical padding for better flow */
+  padding: 2px 12px; /* Very tight base padding */
   border-radius: var(--radius);
   position: relative;
   transition: background 0.1s ease;
+  min-height: 0;
 }
 
 .message:hover {
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(255, 255, 255, 0.015);
 }
 
-.message.editing {
-  background: rgba(var(--accent-rgb, 233, 69, 96), 0.1);
-  border-left: 3px solid var(--accent);
-}
-
-.message.pinned::before {
-  content: "📌";
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  font-size: var(--text-xs);
-}
-
-.message.highlight {
-  animation: message-highlight 2s ease;
-}
-
-@keyframes message-highlight {
-  0%,
-  30% {
-    background: rgba(233, 69, 96, 0.2);
-  }
-  100% {
-    background: transparent;
-  }
-}
-
-/* ==================== Message Content ==================== */
+/* Base message content needs to be very lean */
 .message-content {
   flex: 1;
   min-width: 0;
-  padding: 2px 0;
+  padding: 0; /* Let message padding handle it */
 }
 
 .message-header {
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  margin-bottom: 2px;
-}
-
-.message-author {
-  font-weight: 600; /* Slightly bolder for better hierarchy */
-  color: var(--text-primary);
-}
-
-.clickable-author {
-  cursor: pointer;
-  transition: color var(--transition-fast);
-}
-
-.clickable-author:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-.message-timestamp {
-  font-size: 10px; /* Consistent tiny size */
-  color: var(--text-muted);
-}
-
-.message-text {
-  color: var(--text-primary);
-  word-wrap: break-word;
-  font-size: var(--font-size-base);
-  line-height: 1.375; /* Standard paragraph line height */
-}
-
-.message-edited {
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-left: 4px;
-}
-
-/* ==================== Message Status ==================== */
-.status-icon {
-  font-size: 14px;
-  margin-left: 4px;
-  opacity: 0.8;
-  cursor: pointer;
-  user-select: none;
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 4px;
-  border-radius: 4px;
-  transition: background 0.2s ease;
-}
-
-.status-icon:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.status-icon.sent {
-  color: #888;
-}
-
-.status-icon.delivered {
-  color: #888;
-}
-
-.status-icon.read {
-  color: #4ade80; /* Consistent with green accent */
-}
-
-/* Readers List Modal/Box */
-.readers-modal .modal-content {
-  max-width: 300px;
-}
-
-.readers-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.reader-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 0;
-}
-
-.reader-avatar {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-}
-
-.reader-name {
-  font-size: var(--text-sm);
-  color: var(--text-primary);
-}
-
-/* Hide timestamps setting */
-body.hide-timestamps .message-timestamp {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-body.hide-timestamps .message:hover .message-timestamp {
-  opacity: 1;
-}
-
-/* ==================== Message Actions ==================== */
-.message-actions {
-  display: none;
-  position: absolute;
-  right: 16px;
-  top: 0;
-  background: var(--bg-secondary);
-  border-radius: var(--radius);
-  padding: 2px;
-  box-shadow: 0 2px 8px var(--shadow);
-  z-index: 10;
-  border: 1px solid var(--border);
-}
-
-.message:hover .message-actions {
-  display: flex;
-  gap: 4px;
-}
-
-.message-actions .icon-btn {
-  padding: 4px;
-  font-size: var(--text-sm);
+  margin-bottom: 1px;
+  padding-top: 4px; /* Space for the first message header */
 }
 
 /* ==================== Message Compaction ==================== */
 .message.message-compact {
   padding-top: 0;
   padding-bottom: 0;
-  margin-top: -4px; /* Pull ultra-close */
+  margin-top: -1px; /* Stack perfectly */
   background: transparent !important;
   border: none !important;
-  min-height: 0;
   box-shadow: none !important;
 }
 
 .message.message-compact:hover {
-  background: rgba(255, 255, 255, 0.02) !important;
+  background: rgba(255, 255, 255, 0.015) !important;
 }
 
 .message.message-compact .message-content {
-  margin-left: 56px; /* avatar(40px) + gap(16px) */
-  padding: 1px 0;
+  margin-left: 56px; /* align with text: avatar(40px) + gap(16px) */
+  padding: 0;
+}
+
+.message.message-compact .message-text {
+  padding: 1px 0; /* Minimal vertical separation between grouped lines */
 }
 
 /* Hide elements in compact mode */
@@ -213,7 +64,7 @@ body.hide-timestamps .message:hover .message-timestamp {
 .message-hover-timestamp {
   position: absolute;
   left: 0;
-  width: 52px; /* Covers avatar column */
+  width: 52px; 
   text-align: right;
   padding-right: 12px;
   font-size: 9px;
@@ -230,11 +81,11 @@ body.hide-timestamps .message:hover .message-timestamp {
   opacity: 0.6;
 }
 
-/* Ensure reply refs work in compact mode */
+/* Adjust reply refs for tight compaction */
 .message.message-compact .message-reply-ref {
   margin-left: 0;
-  margin-bottom: 2px;
-  transform: scale(0.9);
+  margin-bottom: 1px;
+  transform: scale(0.85);
   transform-origin: left;
 }
 
