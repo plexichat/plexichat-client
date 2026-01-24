@@ -663,8 +663,9 @@ function renderMessageContent(content) {
   );
 
   // Also handle plain URLs to media files (inline images)
+  // Use a strict lookbehind to avoid matching URLs in attributes
   html = html.replace(
-    /(?<!href="|src="|">)(https?:\/\/[^\s<]+\.(jpg|jpeg|png|gif|webp))/gi,
+    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi,
     (match, url) => {
       return `<div class="attachment attachment-image inline-image">
             <a href="${url}" target="_blank" rel="noopener">
@@ -675,10 +676,9 @@ function renderMessageContent(content) {
   );
 
   // Auto-link remaining plain URLs
-  // Use a more robust lookbehind to avoid matching URLs inside ANY attribute
-  // We use a stricter check to ensure the URL is not preceded by =" or other attribute markers
+  // Use a strict lookbehind to avoid matching URLs inside ANY attribute or existing tag
   html = html.replace(
-    /(?<!href="|src="|data-[^=]*="|">|='|=")(https?:\/\/[^\s<"']+)/gi,
+    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi,
     (match, url) => {
       return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
     }
