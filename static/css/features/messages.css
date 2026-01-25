@@ -1053,3 +1053,4 @@ body.compact-mode .messages-list {
 .attachment-preview-item .remove-attachment:hover {
   transform: scale(1.2);
 }
+`n/* ==================== Message Actions ==================== */`n.message-actions {`n  display: none !important;`n  position: absolute;`n  right: 16px;`n  top: -8px;`n  background: var(--bg-secondary);`n  border-radius: var(--radius);`n  padding: 2px;`n  box-shadow: 0 2px 8px var(--shadow);`n  z-index: 10;`n  border: 1px solid var(--border);`n}`n`n.message:hover .message-actions {`n  display: flex !important;`n  gap: 4px;`n}
