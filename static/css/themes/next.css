@@ -181,30 +181,10 @@ body.theme-next .messages-container {
 body.theme-next .messages-list {
     display: flex;
     flex-direction: column;
-    gap: 1px; /* Minimal gap */
+    gap: 0; /* Gap must be 0 for box merging to work */
 }
 
-body.theme-next .message {
-    padding: 1px 14px; /* Ultra tight */
-    border-radius: 0;
-    background: transparent; /* No individual background */
-    border: none; /* No individual border */
-    gap: 12px;
-}
-
-body.theme-next .message:hover {
-    background: rgba(255, 255, 255, 0.015);
-}
-
-body.theme-next .message.message-compact {
-    padding-top: 0;
-    padding-bottom: 0;
-    margin-top: -4px; /* Force overlap */
-}
-
-body.theme-next .message.message-compact .message-content {
-    margin-left: 56px; /* align with text */
-}
+/* Base message styles are inherited from messages.css */
 
 body.theme-next .message-avatar {
     width: 38px;

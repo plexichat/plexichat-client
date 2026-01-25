@@ -39,7 +39,7 @@
 .messages-list {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 0;
 }
 
 /* ==================== Message Input Container ==================== */
