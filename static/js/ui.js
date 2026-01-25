@@ -375,17 +375,35 @@ function renderProfileAvatar(element, user) {
  * Shows initials as fallback if avatar doesn't exist
  * Supports both background-image (div) and src (img)
  */
+const _avatarLoadCache = new Map(); // Cache for loaded avatar URLs to avoid flickering/re-loading
+
 function loadAvatarByUserId(element, userId, cacheBust = null) {
     if (!element || !userId) return;
     
     const avatarUrl = getAvatarUrl(userId, cacheBust);
     if (!avatarUrl) return;
     
+    // Check cache first - if already loaded, apply immediately
+    if (_avatarLoadCache.has(avatarUrl)) {
+        const isImg = element.tagName.toLowerCase() === 'img';
+        if (isImg) {
+            element.src = avatarUrl;
+        } else {
+            element.style.backgroundImage = `url(${avatarUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+        }
+        const initEl = element.querySelector('.avatar-initials');
+        if (initEl) initEl.style.display = 'none';
+        return;
+    }
+    
     const isImg = element.tagName.toLowerCase() === 'img';
     
     const img = new Image();
     img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
     img.onload = () => {
+        _avatarLoadCache.set(avatarUrl, true);
         if (isImg) {
             element.src = avatarUrl;
         } else {
