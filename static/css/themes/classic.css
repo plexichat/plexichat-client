@@ -27,15 +27,26 @@ body.theme-classic .channel-item {
 }
 
 /* ==================== Compact Messages ==================== */
+body.theme-classic .messages-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
 body.theme-classic .message {
-    padding: 8px 12px;
-    gap: 12px;
+    gap: var(--space-md);
+    padding-left: 12px;
+    padding-right: 12px;
+    border-radius: 4px; /* Classic look */
+    margin-bottom: 4px;
 }
 
 body.theme-classic .message-avatar {
     width: 40px;
     height: 40px;
 }
+
+/* Base message merging logic from messages.css will now apply properly */
 
 /* ==================== Dense Members Sidebar ==================== */
 body.theme-classic .members-sidebar {
@@ -54,15 +65,6 @@ body.theme-classic .server-item:hover {
 
 body.theme-classic .channel-item.active {
     background: var(--bg-tertiary);
-}
-
-/* ==================== Traditional Chat Style ==================== */
-body.theme-classic .messages-list {
-    gap: 4px;
-}
-
-body.theme-classic .message:hover {
-    background: rgba(0, 0, 0, 0.1);
 }
 
 /* ==================== Icon-Heavy Navigation ==================== */

@@ -270,11 +270,13 @@ async function autoOpenLastChat() {
                 console.log(`[autoOpenLastChat] Routing to server: ${targetServerId}, channel: ${lastChannelId}`);
                 await selectServer(targetServerId, false);
                 
-                // Wait longer for DOM to render channel items
-                await new Promise(resolve => setTimeout(resolve, 400));
+                // Wait for DOM to render channel items - increased delay
+                await new Promise(resolve => setTimeout(resolve, 500));
                 
                 await selectChannel(lastChannelId);
                 return;
+            } else {
+                console.warn('[autoOpenLastChat] Last channel not accessible or error:', channelResult?.error);
             }
         } catch (err) {
             console.warn('[autoOpenLastChat] Failed to fetch last channel info:', err);

@@ -652,6 +652,7 @@ async function selectChannel(channelId) {
     }
 
     if (isDM) {
+        console.log('[selectChannel] Updating last_dm_id:', channelId);
         localStorage.setItem('plexichat-last-dm', String(channelId));
         if (typeof syncSettingToCloud === 'function') {
             syncSettingToCloud('last_dm_id', String(channelId));
@@ -659,7 +660,8 @@ async function selectChannel(channelId) {
     }
 
     // Always store absolute last active channel regardless of type
-    // This is used for universal restoration
+    // This is used for universal restoration - UPDATE ON EVERY VIEW
+    console.log('[selectChannel] Updating last_channel_id:', channelId);
     localStorage.setItem('plexichat-last-channel-id', String(channelId));
     if (typeof syncSettingToCloud === 'function') {
         syncSettingToCloud('last_channel_id', String(channelId));

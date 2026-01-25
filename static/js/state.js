@@ -21,6 +21,7 @@ const AppState = {
     currentInviteCode: null,
     currentInviteServerId: null,
     unreadCounts: {},
+    currentUserStatus: "online",
     messagingSettings: {
         read_receipts_enabled: true,
         typing_indicators_enabled: true,
