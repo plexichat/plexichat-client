@@ -6,7 +6,7 @@
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 8px 12px;
+  padding: 6px 12px 4px; /* Tighter vertical padding */
   border-radius: var(--radius);
   position: relative;
   transition: background 0.1s ease;
@@ -30,7 +30,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  margin-bottom: 4px;
+  margin-bottom: 2px; /* Reduced gap between header and text */
 }
 
 .message-author {
@@ -63,8 +63,8 @@
 
 /* ==================== Message Compaction ==================== */
 .message.message-compact {
-  padding-top: 2px;
-  padding-bottom: 4px;
+  padding-top: 0;
+  padding-bottom: 0;
   margin-top: -7px; /* Overlap with previous message box border */
   border-top: none;
   border-top-left-radius: 0;
@@ -72,7 +72,8 @@
 }
 
 .message.message-compact .message-content {
-  margin-left: 56px; /* align exactly with text: avatar(40px) + gap(16px) */
+  margin-left: var(--message-gutter); /* align exactly with text via shared variable */
+  padding-bottom: 2px;
 }
 
 /* Hide elements in compact mode */

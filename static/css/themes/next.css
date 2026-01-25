@@ -184,11 +184,17 @@ body.theme-next .messages-list {
     gap: 0; /* Gap must be 0 for box merging to work */
 }
 
+body.theme-next .message {
+    gap: var(--space-md); /* Match base gap for alignment */
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
 /* Base message styles are inherited from messages.css */
 
 body.theme-next .message-avatar {
-    width: 38px;
-    height: 38px;
+    width: 40px; /* Match base for gutter consistency */
+    height: 40px;
     border-radius: 8px;
     display: flex;
     align-items: center;

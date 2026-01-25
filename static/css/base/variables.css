@@ -65,6 +65,8 @@
     --user-panel-height: 52px;
     --mobile-nav-height: 60px;
 
+    --message-gutter: 56px;
+
     /* ==================== Default Colors (Dark Theme Base) ==================== */
     --bg-primary: #1a1a2e;
     --bg-secondary: #16213e;
