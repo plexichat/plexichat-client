@@ -9,7 +9,7 @@
     border-radius: var(--radius);
     padding: var(--space-sm) 0;
     min-width: 180px;
-    box-shadow: 0 8px 24px var(--shadow);
+    box-shadow: var(--shadow-elevated);
     z-index: var(--z-context-menu);
 }
 

@@ -6,18 +6,22 @@
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 4px 12px; /* Professional tight padding */
-  border-radius: var(--radius);
+  padding: 8px 16px;
   position: relative;
   transition: background 0.1s ease;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  margin-bottom: 4px;
+  background: transparent;
+  border-left: 3px solid transparent;
+  margin-bottom: 0;
   min-height: 0;
 }
 
 .message:hover {
-  background: var(--bg-hover);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.message.has-mention {
+  background: rgba(var(--accent-rgb), 0.08);
+  border-left-color: var(--accent);
 }
 
 /* Base message content */
@@ -50,7 +54,7 @@
 }
 
 .message-timestamp {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
 }
 
@@ -58,94 +62,48 @@
   color: var(--text-primary);
   word-wrap: break-word;
   font-size: var(--font-size-base);
-  line-height: 1.3;
+  line-height: 1.4;
 }
 
 /* ==================== Message Compaction ==================== */
 .message.message-compact {
-  padding-top: 0;
-  padding-bottom: 0;
-  margin-top: -5px; /* Perfect overlap with previous message box border */
-  border-top: none !important;
-  border-top-left-radius: 0 !important;
-  border-top-right-radius: 0 !important;
-  box-shadow: none !important;
+  padding-top: 1px;
+  padding-bottom: 1px;
+  margin-top: 0;
 }
 
-.message.message-compact:hover {
-  background: rgba(255, 255, 255, 0.015) !important;
-}
-
-.message.message-compact .message-content {
-  margin-left: var(--message-gutter); /* align exactly with text via shared variable */
-  padding-bottom: 2px;
-}
-
-/* Hide elements in compact mode */
 .message.message-compact .message-avatar,
 .message.message-compact .message-header {
   display: none !important;
 }
 
-.message-hover-timestamp {
+/* Timestamp Gutter for Compact Messages */
+.message.message-compact::before {
+  content: attr(data-timestamp);
   position: absolute;
   left: 0;
-  width: 52px; 
+  width: var(--message-gutter);
   text-align: right;
   padding-right: 12px;
-  font-size: 9px;
+  font-size: 10px;
   color: var(--text-muted);
   opacity: 0;
   transition: opacity 0.1s ease;
   pointer-events: none;
   top: 50%;
   transform: translateY(-50%);
-  font-family: monospace;
+  font-family: var(--font-mono);
 }
 
-.message.message-compact:hover .message-hover-timestamp {
-  opacity: 0.6;
+.message.message-compact:hover::before {
+  opacity: 0.7;
 }
 
 /* Adjust reply refs for tight compaction */
 .message.message-compact .message-reply-ref {
   margin-left: 0;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
   transform: scale(0.9);
-  transform-origin: left;
-}
-
-/* Hide elements in compact mode */
-.message.message-compact .message-avatar,
-.message.message-compact .message-header {
-  display: none !important;
-}
-
-.message-hover-timestamp {
-  position: absolute;
-  left: 0;
-  width: 52px; 
-  text-align: right;
-  padding-right: 12px;
-  font-size: 9px;
-  color: var(--text-muted);
-  opacity: 0;
-  transition: opacity 0.1s ease;
-  pointer-events: none;
-  top: 50%;
-  transform: translateY(-50%);
-  font-family: monospace;
-}
-
-.message.message-compact:hover .message-hover-timestamp {
-  opacity: 0.6;
-}
-
-/* Adjust reply refs for tight compaction */
-.message.message-compact .message-reply-ref {
-  margin-left: 0;
-  margin-bottom: 1px;
-  transform: scale(0.85);
   transform-origin: left;
 }
 
@@ -170,13 +128,11 @@
 
 .message-reply-ref .reply-icon {
   color: var(--text-muted);
-  flex-shrink: 0;
 }
 
 .message-reply-ref .reply-author {
   color: var(--accent);
   font-weight: 600;
-  flex-shrink: 0;
 }
 
 .message-reply-ref .reply-preview {
@@ -184,11 +140,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.message-reply-ref .reply-not-loaded {
-  color: var(--text-muted);
-  font-style: italic;
 }
 
 /* ==================== Reply Indicator ==================== */
@@ -213,7 +164,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--text-muted);
 }
 
 .reply-indicator .cancel-reply {
@@ -223,11 +173,6 @@
   cursor: pointer;
   font-size: 18px;
   padding: 0 4px;
-  line-height: 1;
-}
-
-.reply-indicator .cancel-reply:hover {
-  color: var(--text-primary);
 }
 
 /* ==================== Reactions ==================== */
@@ -263,60 +208,23 @@
   color: var(--text-secondary);
 }
 
-.reaction .custom-emoji {
-  width: 16px;
-  height: 16px;
-}
-
-/* ==================== Typing Indicator ==================== */
-.typing-indicator {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: 4px 16px;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  min-height: 24px;
-}
-
-.typing-indicator.hidden {
+/* ==================== Message Actions ==================== */
+.message-actions {
   display: none;
+  position: absolute;
+  right: 16px;
+  top: -12px;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+  padding: 4px;
+  box-shadow: var(--shadow-base);
+  z-index: 10;
+  border: 1px solid var(--border);
 }
 
-.typing-dots {
+.message:hover .message-actions {
   display: flex;
-  gap: 3px;
-}
-
-.typing-dots span {
-  width: 6px;
-  height: 6px;
-  background: var(--text-muted);
-  border-radius: 50%;
-  animation: typingBounce 1.4s infinite ease-in-out both;
-}
-
-.typing-dots span:nth-child(1) {
-  animation-delay: -0.32s;
-}
-.typing-dots span:nth-child(2) {
-  animation-delay: -0.16s;
-}
-.typing-dots span:nth-child(3) {
-  animation-delay: 0s;
-}
-
-@keyframes typingBounce {
-  0%,
-  80%,
-  100% {
-    transform: scale(0.6);
-    opacity: 0.5;
-  }
-  40% {
-    transform: scale(1);
-    opacity: 1;
-  }
+  gap: 4px;
 }
 
 /* ==================== Attachments ==================== */
@@ -325,11 +233,6 @@
   border-radius: var(--radius);
   overflow: hidden;
   max-width: 400px;
-}
-
-.attachment-image {
-  display: block;
-  position: relative;
 }
 
 .attachment-image .attachment-preview {
@@ -344,356 +247,6 @@
   opacity: 0.9;
 }
 
-.attachment-image .attachment-name {
-  display: block;
-  font-size: 11px;
-  color: var(--text-muted);
-  margin-top: 4px;
-}
-
-/* Report button overlay for images */
-.attachment-actions-overlay {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: flex;
-  gap: 4px;
-  opacity: 0;
-  transition: opacity 0.2s ease;
-  z-index: 10;
-}
-
-.attachment-image:hover .attachment-actions-overlay {
-  opacity: 1;
-}
-
-.attachment-report-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.7);
-  border: none;
-  color: #fff;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.2s ease, transform 0.1s ease;
-}
-
-.attachment-report-btn:hover {
-  background: var(--danger);
-  transform: scale(1.1);
-}
-
-.attachment-report-btn svg {
-  width: 16px;
-  height: 16px;
-}
-
-.attachment-video {
-  background: var(--bg-secondary);
-  padding: var(--space-sm);
-}
-
-.attachment-video video {
-  max-width: 100%;
-  max-height: 300px;
-  border-radius: var(--radius);
-}
-
-.attachment-audio {
-  background: var(--bg-secondary);
-  padding: 12px;
-  border-radius: var(--radius);
-}
-
-.attachment-audio audio {
-  width: 100%;
-  max-width: 300px;
-}
-
-.attachment-file {
-  background: var(--bg-secondary);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.attachment-download {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  color: var(--text-primary);
-  text-decoration: none;
-  transition: var(--transition);
-}
-
-.attachment-download:hover {
-  background: var(--bg-hover);
-  color: var(--accent);
-}
-
-.attachment-download svg {
-  flex-shrink: 0;
-  color: var(--accent);
-}
-
-/* PDF Specific */
-.attachment-pdf {
-  background: var(--bg-secondary);
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  max-width: 350px;
-}
-
-.pdf-preview-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  cursor: pointer;
-  transition: background 0.2s;
-}
-
-.pdf-preview-card:hover {
-  background: var(--bg-hover);
-}
-
-.pdf-icon {
-  color: var(--accent);
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.pdf-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.pdf-info .attachment-name {
-  font-weight: 500;
-  margin-right: 0;
-  font-size: 13px;
-}
-
-.pdf-download {
-  opacity: 0.6;
-  transition: opacity 0.2s, color 0.2s;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-}
-
-.pdf-download:hover {
-  opacity: 1;
-  color: var(--accent);
-}
-
-/* ==================== Compact Mode ==================== */
-body.compact-mode .message {
-  padding: 2px 0;
-  gap: var(--space-sm);
-}
-
-body.compact-mode .message-avatar {
-  width: 24px;
-  height: 24px;
-}
-
-body.compact-mode .message-header {
-  display: inline;
-  margin-bottom: 0;
-}
-
-body.compact-mode .message-author {
-  font-size: 13px;
-}
-
-body.compact-mode .message-timestamp {
-  font-size: 10px;
-}
-
-body.compact-mode .message-text {
-  display: inline;
-  font-size: 13px;
-}
-
-body.compact-mode .messages-list {
-  gap: 0;
-}
-
-/* ==================== Reply Reference ==================== */
-.message-reply-ref {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  margin-bottom: 4px;
-  background: var(--bg-tertiary);
-  border-left: 2px solid var(--accent);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.message-reply-ref:hover {
-  background: var(--bg-hover);
-}
-
-.message-reply-ref .reply-author {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.message-reply-ref .reply-preview {
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ==================== Reply Indicator ==================== */
-.reply-indicator {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: 8px 16px;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius) var(--radius) 0 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.reply-indicator .reply-author {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.reply-indicator .reply-content {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.reply-indicator .cancel-reply {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 18px;
-  padding: 0 4px;
-}
-
-/* ==================== Reactions ==================== */
-.message-reactions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: var(--space-sm);
-}
-
-.reaction {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  background: var(--bg-secondary);
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.reaction:hover {
-  background: var(--bg-hover);
-}
-
-.reaction.me {
-  border: 1px solid var(--accent);
-}
-
-.reaction-count {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
-}
-
-/* ==================== Typing Indicator ==================== */
-.typing-indicator {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: 4px 16px;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-  min-height: 24px;
-}
-
-.typing-indicator.hidden {
-  display: none;
-}
-
-.typing-dots {
-  display: flex;
-  gap: 3px;
-}
-
-.typing-dots span {
-  width: 6px;
-  height: 6px;
-  background: var(--text-muted);
-  border-radius: 50%;
-  animation: typingBounce 1.4s infinite ease-in-out both;
-}
-
-.typing-dots span:nth-child(1) {
-  animation-delay: -0.32s;
-}
-.typing-dots span:nth-child(2) {
-  animation-delay: -0.16s;
-}
-.typing-dots span:nth-child(3) {
-  animation-delay: 0s;
-}
-
-@keyframes typingBounce {
-  0%,
-  80%,
-  100% {
-    transform: scale(0.6);
-    opacity: 0.5;
-  }
-  40% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-/* ==================== Attachments ==================== */
-.attachment {
-  margin-top: var(--space-sm);
-  border-radius: var(--radius);
-  overflow: hidden;
-  max-width: 400px;
-}
-
-.attachment-image .attachment-preview {
-  max-width: 100%;
-  max-height: 300px;
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
 .attachment-video video {
   max-width: 100%;
   max-height: 300px;
@@ -723,31 +276,6 @@ body.compact-mode .messages-list {
 .attachment-download:hover {
   background: var(--bg-hover);
   color: var(--accent);
-}
-
-/* ==================== Compact Mode ==================== */
-body.compact-mode .message {
-  padding: 2px 0;
-  gap: var(--space-sm);
-}
-
-body.compact-mode .message-avatar {
-  width: 24px;
-  height: 24px;
-}
-
-body.compact-mode .message-header {
-  display: inline;
-  margin-bottom: 0;
-}
-
-body.compact-mode .message-text {
-  display: inline;
-  font-size: 13px;
-}
-
-body.compact-mode .messages-list {
-  gap: 0;
 }
 
 /* ==================== Message Embeds ==================== */
@@ -766,293 +294,79 @@ body.compact-mode .messages-list {
   gap: 12px;
 }
 
-.message-embed .embed-thumbnail {
-  flex-shrink: 0;
-  width: 60px;
-  height: 60px;
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.message-embed .embed-thumbnail img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.message-embed .embed-thumbnail-fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--accent);
-}
-
-.message-embed .embed-thumbnail-fallback span {
-  color: white;
-  font-weight: 600;
-  font-size: 1.25rem;
-}
-
 .message-embed .embed-body {
   flex: 1;
   min-width: 0;
-}
-
-.message-embed .embed-header {
-  margin-bottom: 6px;
 }
 
 .message-embed .embed-title {
   font-weight: 600;
   color: var(--text-primary);
   font-size: var(--text-sm);
+  margin-bottom: 4px;
 }
 
 .message-embed .embed-description {
   color: var(--text-secondary);
   font-size: var(--text-xs);
-  margin-bottom: 8px;
   line-height: 1.4;
 }
 
-.message-embed .embed-fields {
+/* ==================== Typing Indicator ==================== */
+.typing-indicator {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.message-embed .embed-field {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.message-embed .embed-field.inline {
-  flex-direction: row;
   align-items: center;
-  gap: 6px;
-}
-
-.message-embed .field-name {
+  gap: var(--space-sm);
+  padding: 4px 16px;
   font-size: var(--text-xs);
   color: var(--text-muted);
-  font-weight: 500;
+  min-height: 24px;
 }
 
-.message-embed .field-value {
-  font-size: var(--text-xs);
-  color: var(--text-primary);
+.typing-indicator.hidden {
+  display: none;
 }
 
-.message-embed .embed-image {
-  margin-top: 8px;
-}
-
-.message-embed .embed-image img {
-  max-width: 100%;
-  border-radius: var(--radius);
-}
-
-.message-embed .embed-footer {
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-top: 8px;
-}
-
-.message-embed .embed-actions {
+.typing-dots {
   display: flex;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 3px;
 }
 
-.message-embed .embed-actions .btn {
-  font-size: var(--text-xs);
-  padding: 6px 12px;
-}
-
-/* Server Invite Embed Specific */
-.server-invite-embed {
-  border-left-color: var(--accent);
-}
-
-.server-invite-embed .join-server-btn {
-  background: var(--accent);
-}
-
-.server-invite-embed .join-server-btn:hover {
-  background: var(--accent-hover);
-}
-
-.server-invite-embed .join-server-btn.success {
-  background: var(--success);
-}
-
-.server-invite-embed .copy-invite-btn {
-  background: var(--bg-tertiary);
-}
-
-.server-invite-embed .copy-invite-btn:hover {
-  background: var(--bg-hover);
-}
-
-.server-invite-embed.greyed-out {
-  opacity: 0.7;
-  filter: grayscale(0.3);
-}
-
-.server-invite-embed.greyed-out:hover {
-  opacity: 0.9;
-  filter: grayscale(0);
-  transition: opacity 0.2s, filter 0.2s;
-}
-
-/* Attachment Footer & Downloads */
-.attachment-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 8px;
-  padding: 6px 10px;
-  background: rgba(0, 0, 0, 0.1);
-  border-radius: var(--radius-sm);
-}
-
-.attachment-name {
-  font-size: 0.85rem;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-right: 8px;
-}
-
-.attachment-download-btn, .text-download-btn {
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: color 0.2s, transform 0.1s;
-  padding: 4px;
-}
-
-.attachment-download-btn:hover, .text-download-btn:hover {
-  color: var(--accent);
-  transform: scale(1.1);
-}
-
-.attachment-download-btn svg, .text-download-btn svg {
-  width: 18px;
-  height: 18px;
-}
-
-/* ==================== Attachment Previews (above input) ==================== */
-.attachment-preview-container {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border);
-  border-radius: var(--radius) var(--radius) 0 0;
-  max-height: 200px;
-  overflow-y: auto;
-}
-
-.attachment-preview-item {
-  position: relative;
-  width: 120px;
-  height: 140px;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius);
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--border);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-.attachment-preview-item:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-}
-
-.attachment-preview-item .preview-image-wrapper {
-  width: 100%;
-  height: 80px;
-  border-radius: var(--radius-sm);
-  overflow: hidden;
-  background: #000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.attachment-preview-item img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.attachment-preview-item .file-icon {
-  width: 100%;
-  height: 80px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  background: rgba(var(--accent-rgb, 233, 69, 96), 0.1);
-  border-radius: var(--radius-sm);
-}
-
-.attachment-preview-item .file-info {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow: hidden;
-}
-
-.attachment-preview-item .file-name {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: center;
-}
-
-.attachment-preview-item .file-size {
-  font-size: 10px;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.attachment-preview-item .remove-attachment {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 20px;
-  height: 20px;
+.typing-dots span {
+  width: 6px;
+  height: 6px;
+  background: var(--text-muted);
   border-radius: 50%;
-  background: var(--danger);
-  border: 2px solid var(--bg-secondary);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 14px;
-  line-height: 1;
-  z-index: 5;
-  transition: transform 0.1s ease;
+  animation: typingBounce 1.4s infinite ease-in-out both;
 }
 
-.attachment-preview-item .remove-attachment:hover {
-  transform: scale(1.2);
+.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
+.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
+.typing-dots span:nth-child(3) { animation-delay: 0s; }
+
+@keyframes typingBounce {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
+  40% { transform: scale(1); opacity: 1; }
 }
-`n/* ==================== Message Actions ==================== */`n.message-actions {`n  display: none !important;`n  position: absolute;`n  right: 16px;`n  top: -8px;`n  background: var(--bg-secondary);`n  border-radius: var(--radius);`n  padding: 2px;`n  box-shadow: 0 2px 8px var(--shadow);`n  z-index: 10;`n  border: 1px solid var(--border);`n}`n`n.message:hover .message-actions {`n  display: flex !important;`n  gap: 4px;`n}
-`n/* ==================== Message Actions ==================== */`n.message-actions {`n  display: none !important;`n  position: absolute;`n  right: 16px;`n  top: -12px;`n  background: var(--bg-secondary);`n  border-radius: var(--radius);`n  padding: 2px;`n  box-shadow: 0 2px 8px var(--shadow);`n  z-index: 10;`n  border: 1px solid var(--border);`n}`n`n.message:hover .message-actions {`n  display: flex !important;`n  gap: 4px;`n}
+
+/* ==================== Mentions ==================== */
+.mention {
+  display: inline;
+  padding: 0 2px;
+  border-radius: 4px;
+  background: rgba(var(--accent-rgb), 0.15);
+  color: var(--accent);
+  font-weight: 500;
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.mention:hover {
+  background: rgba(var(--accent-rgb), 0.3);
+  text-decoration: underline;
+}
+
+.mention.mention-me {
+  background: var(--accent);
+  color: white;
+}

@@ -9,7 +9,7 @@ body.theme-classic {
 
 /* ==================== Compact Server Sidebar ==================== */
 body.theme-classic .server-sidebar {
-    width: 72px;
+    width: var(--server-sidebar-width);
 }
 
 body.theme-classic .server-item {
@@ -19,7 +19,7 @@ body.theme-classic .server-item {
 
 /* ==================== Dense Channel Sidebar ==================== */
 body.theme-classic .channel-sidebar {
-    width: 240px;
+    width: var(--channel-sidebar-width);
 }
 
 body.theme-classic .channel-item {
