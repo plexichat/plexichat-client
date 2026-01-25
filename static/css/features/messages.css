@@ -6,13 +6,13 @@
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 2px 12px 1px; /* Ultra tight base padding */
+  padding: 4px 12px; /* Professional tight padding */
   border-radius: var(--radius);
   position: relative;
   transition: background 0.1s ease;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   min-height: 0;
 }
 
@@ -24,15 +24,13 @@
 .message-content {
   flex: 1;
   min-width: 0;
-  padding: 0;
 }
 
 .message-header {
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  margin-bottom: 0px; /* Zero gap between header and text */
-  padding-top: 1px;
+  margin-bottom: 2px;
 }
 
 .message-author {
@@ -60,24 +58,27 @@
   color: var(--text-primary);
   word-wrap: break-word;
   font-size: var(--font-size-base);
-  line-height: 1.3; /* Professional tight line height */
-  padding: 0;
-  margin: 0;
+  line-height: 1.3;
 }
 
 /* ==================== Message Compaction ==================== */
 .message.message-compact {
   padding-top: 0;
   padding-bottom: 0;
-  margin-top: -9px; /* Force perfect stack, hiding shared borders */
-  border-top: none;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
+  margin-top: -5px; /* Perfect overlap with previous message box border */
+  border-top: none !important;
+  border-top-left-radius: 0 !important;
+  border-top-right-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.message.message-compact:hover {
+  background: rgba(255, 255, 255, 0.015) !important;
 }
 
 .message.message-compact .message-content {
   margin-left: var(--message-gutter); /* align exactly with text via shared variable */
-  padding-bottom: 0;
+  padding-bottom: 2px;
 }
 
 /* Hide elements in compact mode */
@@ -1054,3 +1055,4 @@ body.compact-mode .messages-list {
   transform: scale(1.2);
 }
 `n/* ==================== Message Actions ==================== */`n.message-actions {`n  display: none !important;`n  position: absolute;`n  right: 16px;`n  top: -8px;`n  background: var(--bg-secondary);`n  border-radius: var(--radius);`n  padding: 2px;`n  box-shadow: 0 2px 8px var(--shadow);`n  z-index: 10;`n  border: 1px solid var(--border);`n}`n`n.message:hover .message-actions {`n  display: flex !important;`n  gap: 4px;`n}
+`n/* ==================== Message Actions ==================== */`n.message-actions {`n  display: none !important;`n  position: absolute;`n  right: 16px;`n  top: -12px;`n  background: var(--bg-secondary);`n  border-radius: var(--radius);`n  padding: 2px;`n  box-shadow: 0 2px 8px var(--shadow);`n  z-index: 10;`n  border: 1px solid var(--border);`n}`n`n.message:hover .message-actions {`n  display: flex !important;`n  gap: 4px;`n}

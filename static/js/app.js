@@ -251,11 +251,11 @@ async function autoOpenLastChat() {
     const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
     const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
 
-    console.log(`[autoOpenLastChat] IDs: lastChannel=${lastChannelId}, behavior=${dmBehavior}`);
+    console.log(`[autoOpenLastChat] State: lastChannel=${lastChannelId}, behavior=${dmBehavior}`);
 
     // 1. Prioritize restoring the absolute last active channel looked at (any type)
     if (lastChannelId) {
-        console.log('[autoOpenLastChat] Attempting to restore last viewed:', lastChannelId);
+        console.log('[autoOpenLastChat] Attempting to restore last viewed conversation:', lastChannelId);
         
         try {
             const channelResult = await PlexiAPI.getChannel(lastChannelId);
@@ -267,13 +267,13 @@ async function autoOpenLastChat() {
                     targetServerId = sid;
                 }
 
-                console.log(`[autoOpenLastChat] Routing to server: ${targetServerId}, channel: ${lastChannelId}`);
+                console.log(`[autoOpenLastChat] Routing to context: server=${targetServerId}, channel=${lastChannelId}`);
                 await selectServer(targetServerId, false);
                 
-                // Wait longer for DOM to render channel items - increased delay for stability
-                await new Promise(resolve => setTimeout(resolve, 600));
+                // Wait for sidebars to fully render - increased delay for max stability
+                await new Promise(resolve => setTimeout(resolve, 1000));
                 
-                // Ensure highlighting and loading
+                // Explicitly perform channel selection
                 await selectChannel(lastChannelId);
                 return;
             } else {
@@ -286,15 +286,15 @@ async function autoOpenLastChat() {
 
     // 2. Fallback to fixed DM if configured
     if (dmBehavior === 'fixed' && fixedDmId) {
-        console.log('[autoOpenLastChat] Opening fixed DM fallback');
+        console.log('[autoOpenLastChat] Restoration fallback to fixed DM');
         await selectServer('home', false);
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await new Promise(resolve => setTimeout(resolve, 500));
         await selectChannel(fixedDmId);
         return;
     }
 
-    // 3. Ultimate Fallback: go home
-    console.log('[autoOpenLastChat] No specific restoration target found, going home');
+    // 3. Final Fallback: go home
+    console.log('[autoOpenLastChat] No restoration target found, going home');
     await selectServer('home', true);
 }
 
