@@ -6,7 +6,7 @@
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 1px 12px; /* Ultra tight base padding */
+  padding: 1px 12px; /* Base padding very tight */
   border-radius: var(--radius);
   position: relative;
   transition: background 0.1s ease;
@@ -66,7 +66,7 @@
 .message.message-compact {
   padding-top: 0;
   padding-bottom: 0;
-  margin-top: -4px; /* Force seamless stack */
+  margin-top: -2px; /* seamless flow */
   background: transparent !important;
   border: none !important;
   min-height: 0;
@@ -84,6 +84,40 @@
 
 .message.message-compact .message-text {
   padding: 0; 
+}
+
+/* Hide elements in compact mode */
+.message.message-compact .message-avatar,
+.message.message-compact .message-header {
+  display: none !important;
+}
+
+.message-hover-timestamp {
+  position: absolute;
+  left: 0;
+  width: 52px; 
+  text-align: right;
+  padding-right: 12px;
+  font-size: 9px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  pointer-events: none;
+  top: 50%;
+  transform: translateY(-50%);
+  font-family: monospace;
+}
+
+.message.message-compact:hover .message-hover-timestamp {
+  opacity: 0.6;
+}
+
+/* Adjust reply refs for tight compaction */
+.message.message-compact .message-reply-ref {
+  margin-left: 0;
+  margin-bottom: 1px;
+  transform: scale(0.85);
+  transform-origin: left;
 }
 
 /* Hide elements in compact mode */

@@ -257,7 +257,7 @@ async function autoOpenLastChat() {
         
         try {
             const channelResult = await PlexiAPI.getChannel(lastChannelId);
-            if (!channelResult.error) {
+            if (channelResult && !channelResult.error) {
                 let targetServerId = 'home';
                 const sid = channelResult.server_id ? String(channelResult.server_id) : '0';
                 
@@ -270,7 +270,11 @@ async function autoOpenLastChat() {
                 
                 // Wait for DOM to render channel items
                 await new Promise(resolve => setTimeout(resolve, 200));
-                await selectChannel(lastChannelId);
+                
+                // Double check if we are already in the right channel
+                if (!AppState.currentChannel || String(AppState.currentChannel.id) !== String(lastChannelId)) {
+                    await selectChannel(lastChannelId);
+                }
                 return;
             }
         } catch (err) {

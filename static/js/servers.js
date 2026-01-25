@@ -658,7 +658,8 @@ async function selectChannel(channelId) {
         }
     }
 
-    // Always store last active channel regardless of type
+    // Always store absolute last active channel regardless of type
+    // This is used for universal restoration
     localStorage.setItem('plexichat-last-channel-id', String(channelId));
     if (typeof syncSettingToCloud === 'function') {
         syncSettingToCloud('last_channel_id', String(channelId));
