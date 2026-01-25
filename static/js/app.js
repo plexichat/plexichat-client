@@ -248,15 +248,25 @@ async function autoOpenLastChat() {
     if (AppState.relationships.length === 0) await loadRelationships();
 
     const lastChannelId = localStorage.getItem('plexichat-last-channel-id');
+    const lastDmId = localStorage.getItem('plexichat-last-dm');
     const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
     const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
 
+    console.log(`[autoOpenLastChat] IDs: lastChannel=${lastChannelId}, lastDm=${lastDmId}, behavior=${dmBehavior}`);
+
     // 1. Prioritize restoring the absolute last active channel (any type)
-    if (lastChannelId) {
-        console.log('[autoOpenLastChat] Restoring last active channel:', lastChannelId);
+    let finalTargetId = lastChannelId;
+    
+    // If we're using "last DM" behavior, and we have a last DM, prioritize it over server channels
+    if (dmBehavior === 'last' && lastDmId) {
+        finalTargetId = lastDmId;
+    }
+
+    if (finalTargetId) {
+        console.log('[autoOpenLastChat] Attempting to restore:', finalTargetId);
         
         try {
-            const channelResult = await PlexiAPI.getChannel(lastChannelId);
+            const channelResult = await PlexiAPI.getChannel(finalTargetId);
             if (channelResult && !channelResult.error) {
                 let targetServerId = 'home';
                 const sid = channelResult.server_id ? String(channelResult.server_id) : '0';
@@ -265,36 +275,24 @@ async function autoOpenLastChat() {
                     targetServerId = sid;
                 }
 
-                console.log(`[autoOpenLastChat] Routing to server: ${targetServerId}, channel: ${lastChannelId}`);
+                console.log(`[autoOpenLastChat] Routing to server: ${targetServerId}, channel: ${finalTargetId}`);
                 await selectServer(targetServerId, false);
                 
                 // Wait for DOM to render channel items
-                await new Promise(resolve => setTimeout(resolve, 200));
+                await new Promise(resolve => setTimeout(resolve, 300));
                 
-                // Double check if we are already in the right channel
-                if (!AppState.currentChannel || String(AppState.currentChannel.id) !== String(lastChannelId)) {
-                    await selectChannel(lastChannelId);
-                }
+                // Ensure highlighting and loading
+                await selectChannel(finalTargetId);
                 return;
             }
         } catch (err) {
-            console.warn('[autoOpenLastChat] Failed to fetch last channel info:', err);
+            console.warn('[autoOpenLastChat] Failed to fetch target channel info:', err);
         }
     }
 
-    // 2. Fallback to DM startup behaviors
-    console.log('[autoOpenLastChat] Falling back to DM startup behavior:', dmBehavior);
-    await selectServer('home', false);
-    await new Promise(resolve => setTimeout(resolve, 200));
-
-    if (dmBehavior === 'fixed' && fixedDmId) {
-        await selectChannel(fixedDmId);
-    } else if (dmBehavior === 'last') {
-        const lastDmId = localStorage.getItem('plexichat-last-dm');
-        if (lastDmId) {
-            await selectChannel(lastDmId);
-        }
-    }
+    // 2. Fallback to basic home screen
+    console.log('[autoOpenLastChat] No specific restoration target found, going home');
+    await selectServer('home', true);
 }
 
 function startStatusPolling() {

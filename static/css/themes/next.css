@@ -181,20 +181,29 @@ body.theme-next .messages-container {
 body.theme-next .messages-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 1px; /* Minimal gap */
 }
 
 body.theme-next .message {
-    padding: 12px 14px;
-    border-radius: var(--next-radius);
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
+    padding: 1px 14px; /* Ultra tight */
+    border-radius: 0;
+    background: transparent; /* No individual background */
+    border: none; /* No individual border */
     gap: 12px;
 }
 
 body.theme-next .message:hover {
-    background: var(--bg-hover);
-    border-color: var(--border);
+    background: rgba(255, 255, 255, 0.015);
+}
+
+body.theme-next .message.message-compact {
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: -4px; /* Force overlap */
+}
+
+body.theme-next .message.message-compact .message-content {
+    margin-left: 56px; /* align with text */
 }
 
 body.theme-next .message-avatar {
