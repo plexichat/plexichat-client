@@ -235,11 +235,16 @@ function getAvatarColor(id) {
     return colors[index];
 }
 
-function formatTimestamp(timestamp) {
+function formatTimestamp(timestamp, short = false) {
     if (!timestamp) return '';
-    // Standardize to milliseconds if it's in seconds (heuristic: less than 10 trillion)
+    // Standardize to milliseconds if it's in seconds
     const normalizedTimestamp = timestamp < 10000000000 ? timestamp * 1000 : timestamp;
     const date = new Date(normalizedTimestamp);
+    
+    if (short) {
+        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
     const now = new Date();
     const diff = now - date;
     

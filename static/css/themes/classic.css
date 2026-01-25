@@ -37,8 +37,12 @@ body.theme-classic .messages-list {
 
 body.theme-classic .message {
     gap: var(--space-md);
-    border-radius: 4px;
-    margin-bottom: 4px;
+    margin: 2px 8px;
+    padding: 8px 12px;
+}
+
+body.theme-classic .message.message-compact {
+    margin-top: -3px;
 }
 
 body.theme-classic .message-avatar {

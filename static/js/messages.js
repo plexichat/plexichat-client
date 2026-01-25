@@ -800,7 +800,7 @@ function createMessageHTML(message, shouldCompact = false) {
   const actuallyCompact = shouldCompact && !isSystem;
 
   const compactClass = actuallyCompact ? " message-compact" : "";
-  const hoverTimestamp = actuallyCompact ? `<span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>` : "";
+  const hoverTimestamp = `<span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>`;
 
   return `
         <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${

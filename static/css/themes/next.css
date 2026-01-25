@@ -186,16 +186,13 @@ body.theme-next .messages-list {
 }
 
 body.theme-next .message {
-    gap: var(--space-md);
+    /* Respect base boxed styles */
 }
 
 body.theme-next .message-avatar {
     width: 36px;
     height: 36px;
     border-radius: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
 }
 
 body.theme-next .message-actions {

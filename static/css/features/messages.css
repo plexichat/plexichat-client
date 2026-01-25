@@ -2,23 +2,29 @@
  * PlexiChat Message Feature Styles
  */
 
-/* ==================== Message ==================== */
+/* ==================== Message Container ==================== */
+.messages-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+}
+
+/* ==================== Base Message Box ==================== */
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 12px var(--message-padding-right) 12px var(--message-padding-left);
+  padding: 12px 16px;
   position: relative;
-  transition: background 0.1s ease, border-color 0.1s ease;
+  transition: background 0.1s ease;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  margin-bottom: 8px;
+  margin: 4px 16px; /* Added horizontal margin for better "boxed" look */
   min-height: 0;
 }
 
 .message:hover {
   background: var(--bg-hover);
-  border-color: var(--accent);
 }
 
 .message.has-mention {
@@ -45,11 +51,6 @@
   font-size: 14px;
 }
 
-.clickable-author {
-  cursor: pointer;
-  transition: color var(--transition-fast);
-}
-
 .clickable-author:hover {
   color: var(--accent);
   text-decoration: underline;
@@ -67,144 +68,61 @@
   line-height: 1.4;
 }
 
-/* ==================== Message Compaction ==================== */
-/* Compact mode merges messages into the previous box */
+/* ==================== Message Compaction (Merging Boxes) ==================== */
+/* 
+   When messages are compacted, we want them to look like one continuous box.
+   We do this by removing bottom radius from previous and top radius from next,
+   and removing the border between them.
+*/
+
 .message.message-compact {
-  margin-top: -12px; /* Pull up to overlap with previous message box */
+  margin-top: -5px; /* Overlap the gap and border */
   border-top: none;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
-  padding-top: 4px;
-  padding-bottom: 8px;
-  /* Indent text to align with the first message's text exactly */
-  padding-left: var(--message-gutter) !important;
+  padding-top: 2px;
+  padding-bottom: 10px;
 }
 
-.message.message-compact .message-avatar,
-.message.message-compact .message-header {
-  display: none !important;
+/* Find the message BEFORE a compact message and fix its bottom radius */
+/* Note: In CSS we can't easily select the previous sibling, 
+   but we can style all messages then override for compact ones. */
+
+.message:has(+ .message-compact) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  margin-bottom: 0;
+  padding-bottom: 2px;
 }
 
-/* Move hover timestamp to the right side to avoid cramping the left gutter */
-.message.message-compact .message-hover-timestamp {
-  position: absolute;
-  right: 12px;
+/* ==================== Timestamps & Gutter ==================== */
+.message-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px; /* Slightly rounded for "Next" feel */
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+/* Hover timestamp for compact mode (shows in avatar area) */
+.message-hover-timestamp {
+  width: 40px;
+  text-align: right;
   font-size: 10px;
   color: var(--text-muted);
   opacity: 0;
   transition: opacity 0.1s ease;
   pointer-events: none;
-  top: 50%;
-  transform: translateY(-50%);
+  margin-top: 4px;
   font-family: var(--font-mono);
-  background: var(--bg-secondary);
-  padding: 2px 6px;
-  border-radius: 4px;
+  flex-shrink: 0;
 }
 
-.message.message-compact:hover .message-hover-timestamp {
-  opacity: 0.8;
-}
-
-/* ==================== Reply Reference ==================== */
-.message-reply-ref {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  margin-bottom: 4px;
-  background: var(--bg-tertiary);
-  border-left: 2px solid var(--accent);
-  border-radius: 0 var(--radius) var(--radius) 0;
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.message-reply-ref:hover {
-  background: var(--bg-hover);
-}
-
-.message-reply-ref .reply-icon {
-  color: var(--text-muted);
-}
-
-.message-reply-ref .reply-author {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.message-reply-ref .reply-preview {
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ==================== Reply Indicator ==================== */
-.reply-indicator {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: 8px 16px;
-  background: var(--bg-tertiary);
-  border-radius: var(--radius) var(--radius) 0 0;
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.reply-indicator .reply-author {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.reply-indicator .reply-content {
-  flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.reply-indicator .cancel-reply {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 18px;
-  padding: 0 4px;
-}
-
-/* ==================== Reactions ==================== */
-.message-reactions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: var(--space-sm);
-}
-
-.reaction {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  background: var(--bg-secondary);
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.reaction:hover {
-  background: var(--bg-hover);
-}
-
-.reaction.me {
-  border: 1px solid var(--accent);
-}
-
-.reaction-count {
-  font-size: var(--text-xs);
-  color: var(--text-secondary);
+.message:hover .message-hover-timestamp {
+  opacity: 0.7;
 }
 
 /* ==================== Message Actions ==================== */
@@ -214,7 +132,7 @@
   right: 16px;
   top: -12px;
   background: var(--bg-secondary);
-  border-radius: var(--radius);
+  border-radius: var(--radius-sm);
   padding: 4px;
   box-shadow: var(--shadow-base);
   z-index: 10;
@@ -226,146 +144,56 @@
   gap: 4px;
 }
 
-/* ==================== Attachments ==================== */
+/* ==================== Attachments & Embeds ==================== */
 .attachment {
-  margin-top: var(--space-sm);
-  border-radius: var(--radius);
+  margin-top: 8px;
+  border-radius: var(--radius-sm);
   overflow: hidden;
   max-width: 400px;
 }
 
-.attachment-image .attachment-preview {
+.attachment-preview {
   max-width: 100%;
   max-height: 300px;
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition: var(--transition);
+  border-radius: var(--radius-sm);
 }
 
-.attachment-image .attachment-preview:hover {
-  opacity: 0.9;
-}
-
-.attachment-video video {
-  max-width: 100%;
-  max-height: 300px;
-  border-radius: var(--radius);
-}
-
-.attachment-audio {
-  background: var(--bg-secondary);
-  padding: 12px;
-  border-radius: var(--radius);
-}
-
-.attachment-file {
-  background: var(--bg-secondary);
-  border-radius: var(--radius);
-}
-
-.attachment-download {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  color: var(--text-primary);
-  transition: var(--transition);
-}
-
-.attachment-download:hover {
-  background: var(--bg-hover);
-  color: var(--accent);
-}
-
-/* ==================== Message Embeds ==================== */
 .message-embed {
-  margin-top: var(--space-sm);
-  background: var(--bg-secondary);
-  border-radius: var(--radius);
+  margin-top: 8px;
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-sm);
   border-left: 4px solid var(--accent);
-  max-width: 400px;
+  max-width: 450px;
   overflow: hidden;
 }
 
-.message-embed .embed-content {
+.embed-content {
   display: flex;
   padding: 12px;
   gap: 12px;
-}
-
-.message-embed .embed-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.message-embed .embed-title {
-  font-weight: 600;
-  color: var(--text-primary);
-  font-size: var(--text-sm);
-  margin-bottom: 4px;
-}
-
-.message-embed .embed-description {
-  color: var(--text-secondary);
-  font-size: var(--text-xs);
-  line-height: 1.4;
 }
 
 /* ==================== Typing Indicator ==================== */
 .typing-indicator {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
   padding: 4px 16px;
-  font-size: var(--text-xs);
+  font-size: 12px;
   color: var(--text-muted);
   min-height: 24px;
-}
-
-.typing-indicator.hidden {
-  display: none;
-}
-
-.typing-dots {
   display: flex;
-  gap: 3px;
+  align-items: center;
+  gap: 8px;
 }
 
 .typing-dots span {
-  width: 6px;
-  height: 6px;
+  width: 4px;
+  height: 4px;
   background: var(--text-muted);
   border-radius: 50%;
+  display: inline-block;
   animation: typingBounce 1.4s infinite ease-in-out both;
 }
-
-.typing-dots span:nth-child(1) { animation-delay: -0.32s; }
-.typing-dots span:nth-child(2) { animation-delay: -0.16s; }
-.typing-dots span:nth-child(3) { animation-delay: 0s; }
 
 @keyframes typingBounce {
   0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
   40% { transform: scale(1); opacity: 1; }
-}
-
-/* ==================== Mentions ==================== */
-.mention {
-  display: inline;
-  padding: 0 2px;
-  border-radius: 4px;
-  background: rgba(var(--accent-rgb), 0.15);
-  color: var(--accent);
-  font-weight: 500;
-  cursor: pointer;
-  transition: var(--transition);
-}
-
-.mention:hover {
-  background: rgba(var(--accent-rgb), 0.3);
-  text-decoration: underline;
-}
-
-.mention.mention-me {
-  background: var(--accent);
-  color: white;
 }
