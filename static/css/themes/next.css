@@ -4,13 +4,14 @@
  * Distinct from Classic's gaming-focused vertical sidebar
  */
 
-/* ==================== Core Variables ==================== */
 body.theme-next {
     --next-topbar-height: 56px;
     --next-sidebar-width: 260px;
     --next-members-width: 240px;
     --next-radius: 8px;
     --next-gap: 16px;
+    --message-padding-left: 20px;
+    --message-padding-right: 20px;
 }
 
 /* ==================== App Container - Row Layout with Top Padding ==================== */
@@ -186,8 +187,6 @@ body.theme-next .messages-list {
 
 body.theme-next .message {
     gap: var(--space-md);
-    padding-left: 20px;
-    padding-right: 20px;
 }
 
 body.theme-next .message-avatar {
@@ -208,6 +207,7 @@ body.theme-next .message-actions {
     border: 1px solid var(--border);
     box-shadow: var(--shadow-base);
 }
+
 
 body.theme-next .message:hover .message-actions {
     opacity: 1;
