@@ -1,5 +1,5 @@
 /**
- * PlexiChat Web Client - Main Application
+ * Plexichat Web Client - Main Application
  * Orchestrates all modules and handles initialization
  */
 
@@ -11,76 +11,75 @@ async function init() {
     // Check for HTTP connection and show warning
     checkHttpConnection();
 
-    // Initialize DB early - don't wait, continue in parallel
-    const dbPromise = initDB().catch(err => {
-        console.warn('IndexedDB not available, caching disabled:', err);
-    });
+    // Initialize DB and API concurrently
+    const dbPromise = initDB().catch(err => console.warn('IndexedDB not available:', err));
+    const apiInitPromise = window.PLEXICHAT_API_READY || Promise.resolve();
 
-    // Wait for PlexiAPI to be initialized
-    if (window.PLEXICHAT_API_READY) {
-        try {
-            await window.PLEXICHAT_API_READY;
-        } catch (e) {
-            console.error('API init failed:', e);
-            showToast('Failed to initialize API. Please refresh.', 'error');
-            return;
-        }
-    }
-
-    // Setup UI components early - these don't need API
+    // Setup UI components immediately
     setupModalCloseHandlers();
     ContextMenu.init();
     EmojiPicker.init();
-    // Mobile menu handled by mobile.js
     setupEventListeners();
 
-    // Wait for DB to be ready before loading cached data
-    await dbPromise;
+    // Wait for core infrastructure
+    await Promise.all([dbPromise, apiInitPromise]);
 
-    // Load cached servers immediately for instant UI
-    const cachedServers = await getCachedServers();
+    // Load cached data for instant UI
+    const [cachedServers, cachedUser, cachedRelationships] = await Promise.all([
+        getCachedServers(),
+        getCachedUser('current'),
+        getCachedRelationships()
+    ]);
+
     if (cachedServers.length > 0) {
         AppState.servers = cachedServers;
         renderServerList();
     }
 
-    // Negotiate version with server before proceeding
-    const versionResult = await PlexiAPI.negotiateVersion();
-    if (versionResult.updateRequired) {
-        showVersionUpdateModal(versionResult);
-        return;
+    if (cachedUser && cachedUser.username && cachedUser._actualId) {
+        AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
+        updateUserPanel();
+        // Init crypto if user was cached
+        if (window.PlexiCrypto) PlexiCrypto.init(AppState.currentUser.id);
     }
-    if (versionResult.updateRecommended) {
-        showToast('A newer version is available. Consider updating.', 'info');
-    }
-
-    const user = await loadCurrentUser();
-    if (!user) {
-        // loadCurrentUser already redirects on auth failure, but just in case
-        return;
+    
+    if (cachedRelationships && cachedRelationships.length > 0) {
+        AppState.relationships = cachedRelationships;
+        if (typeof renderFriendList === 'function') renderFriendList();
     }
 
-    // Load cloud settings after user is authenticated (don't await)
-    if (typeof loadCloudSettings === 'function') {
-        loadCloudSettings();
-    }
-
-    // Load servers and relationships in parallel
-    await Promise.all([
-        loadServers(),
-        loadRelationships(),
-        typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
-    ]);
-
-    // Handle deep linking from URL
-    await handleInitialRoute();
-
-    // Setup visibility handler before connecting
+    // Connect WebSocket early in background - it handles its own auth
     WebSocketManager.setupVisibilityHandler();
     WebSocketManager.connect();
 
-    // Start status polling
-    startStatusPolling();
+    // Now start the essential network tasks in parallel
+    // We only truly NEED current user and servers to start the app
+    const userPromise = loadCurrentUser();
+    const serversPromise = loadServers();
+    
+    // These can happen in background
+    const relationshipsPromise = loadRelationships();
+    const settingsPromise = typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve();
+
+    // Wait for ONLY the absolute essentials before routing
+    // This allows the user to see their last chat MUCH faster
+    await Promise.allSettled([userPromise, serversPromise]);
+
+    // Handle initial route immediately once we have user and server list
+    const routingPromise = handleInitialRoute();
+
+    // Wait for other background tasks to settle without blocking UI
+    Promise.allSettled([relationshipsPromise, settingsPromise, routingPromise]).then(() => {
+        // Start status polling after essentials are loaded
+        startStatusPolling();
+        
+        // non-essential tasks can happen after UI is ready
+        const backgroundTasks = [
+            PlexiAPI.negotiateVersion(),
+            typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
+        ];
+        Promise.allSettled(backgroundTasks);
+    });
 }
 
 function showVersionUpdateModal(versionResult) {
@@ -218,37 +217,87 @@ async function handleInitialRoute() {
             }
         } else {
             // Server not found, go home
-            selectServer('home');
+            await selectServer('home');
             showToast('Server not found or you are not a member', 'error');
         }
     } else if (path.startsWith('/app/dms')) {
         // Navigate to DMs
-        selectServer('home');
+        await selectServer('home');
         if (route.channel_id) {
             // Select specific DM channel
-            setTimeout(async () => {
-                await selectChannel(route.channel_id);
-            }, 100);
+            await selectChannel(route.channel_id);
         } else {
-            // Check default DM behavior setting
-            const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
-            if (dmBehavior === 'last') {
-                const lastDmId = localStorage.getItem('plexichat-last-dm');
-                if (lastDmId) {
-                    setTimeout(async () => {
-                        await selectChannel(lastDmId);
-                    }, 100);
-                }
-            }
-            // If 'none', just show the DM list (default behavior)
+            await autoOpenLastChat();
         }
     } else if (path === '/app/friends') {
-        selectServer('home');
+        await selectServer('home');
         // Show friends list (already shown by default on home)
     } else {
         // Default: go home
-        selectServer('home');
+        await autoOpenLastChat();
     }
+}
+
+/**
+ * Helper to auto-open last conversation or fixed DM based on settings
+ */
+async function autoOpenLastChat() {
+    console.log('[autoOpenLastChat] Starting startup restoration...');
+    
+    // Ensure user and servers/relationships are loaded first
+    if (!AppState.currentUser) await loadCurrentUser();
+    if (AppState.servers.length === 0) await loadServers();
+    if (AppState.relationships.length === 0) await loadRelationships();
+
+    const lastChannelId = localStorage.getItem('plexichat-last-channel-id');
+    const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+    const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
+
+    console.log(`[autoOpenLastChat] State: lastChannel=${lastChannelId}, behavior=${dmBehavior}`);
+
+    // 1. Prioritize restoring the absolute last active channel looked at (any type)
+    if (lastChannelId) {
+        console.log('[autoOpenLastChat] Attempting to restore last viewed conversation:', lastChannelId);
+        
+        try {
+            const channelResult = await PlexiAPI.getChannel(lastChannelId);
+            if (channelResult && !channelResult.error) {
+                let targetServerId = 'home';
+                const sid = channelResult.server_id ? String(channelResult.server_id) : '0';
+                
+                if (sid !== '0' && sid !== '') {
+                    targetServerId = sid;
+                }
+
+                console.log(`[autoOpenLastChat] Routing to context: server=${targetServerId}, channel=${lastChannelId}`);
+                await selectServer(targetServerId, false);
+                
+                // Wait for sidebars to fully render - reduced delay for better performance
+                await new Promise(resolve => setTimeout(resolve, 200));
+                
+                // Explicitly perform channel selection
+                await selectChannel(lastChannelId);
+                return;
+            } else {
+                console.warn('[autoOpenLastChat] Last channel not accessible or error:', channelResult?.error);
+            }
+        } catch (err) {
+            console.warn('[autoOpenLastChat] Failed to fetch last channel info:', err);
+        }
+    }
+
+    // 2. Fallback to fixed DM if configured
+    if (dmBehavior === 'fixed' && fixedDmId) {
+        console.log('[autoOpenLastChat] Restoration fallback to fixed DM');
+        await selectServer('home', false);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        await selectChannel(fixedDmId);
+        return;
+    }
+
+    // 3. Final Fallback: go home
+    console.log('[autoOpenLastChat] No restoration target found, going home');
+    await selectServer('home', true);
 }
 
 function startStatusPolling() {
@@ -514,6 +563,7 @@ function setupEventListeners() {
         const name = document.getElementById('channel-name').value.trim();
         const type = document.getElementById('channel-type').value;
         const topic = document.getElementById('channel-topic').value.trim();
+        const slowmode = parseInt(document.getElementById('channel-slowmode')?.value || '0');
         const error = document.getElementById('create-channel-error');
         const editId = form.dataset.editId;
         
@@ -529,10 +579,14 @@ function setupEventListeners() {
         
         let result;
         if (editId) {
-            result = await updateChannel(editId, { name, topic: topic || null });
+            result = await updateChannel(editId, { 
+                name, 
+                topic: topic || null,
+                slowmode_seconds: slowmode
+            });
             delete form.dataset.editId;
         } else {
-            result = await createChannel(AppState.currentServer.id, name, type, topic || null);
+            result = await createChannel(AppState.currentServer.id, name, type, topic || null, slowmode);
         }
         
         if (result) {
@@ -577,32 +631,54 @@ function setupEventListeners() {
         
         if (editId) {
             await editMessage(editId, content);
+            messageInput.value = '';
             delete messageInput.dataset.editId;
         } else {
-            // Upload attachments first if any
+            // Upload attachments in parallel if any
             if (hasAttachments) {
-                for (const file of AppState.pendingAttachments) {
-                    showToast(`Uploading ${file.name}...`, 'info');
-                    const result = await PlexiAPI.uploadAttachment(AppState.currentChannel.id, file);
-                    if (result.error) {
-                        showToast('Failed to upload: ' + result.error.message, 'error');
-                    } else if (result.url) {
-                        let attachmentUrl = result.url;
+                const uploadPromises = AppState.pendingAttachments.map(async (file) => {
+                    try {
+                        const result = await PlexiAPI.uploadAttachment(AppState.currentChannel.id, file);
+                        if (result.error) {
+                            showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                            return null;
+                        }
+                        return { file, result };
+                    } catch (err) {
+                        showToast(`Upload error for ${file.name}`, 'error');
+                        return null;
+                    }
+                });
+
+                showToast(`Uploading ${AppState.pendingAttachments.length} file(s)...`, 'info');
+                const results = (await Promise.all(uploadPromises)).filter(r => r !== null);
+                
+                if (results.length > 0) {
+                    // Group all successful attachments into the message
+                    let msgContent = content || '';
+                    results.forEach((res, index) => {
+                        let attachmentUrl = res.result.url;
                         if (attachmentUrl.startsWith('/')) {
                             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
                             attachmentUrl = apiBase + attachmentUrl;
                         }
-                        // Send attachment with message content (first attachment gets the message)
-                        const msgContent = content ? `${content}\n[Attachment: ${file.name}](${attachmentUrl})` : `[Attachment: ${file.name}](${attachmentUrl})`;
-                        await sendMessage(msgContent, AppState.replyingTo?.id || null);
-                        // Clear content after first message so subsequent attachments don't repeat it
-                        if (content) messageInput.value = '';
-                    }
+                        const attachmentMarkdown = `[Attachment: ${res.file.name}](${attachmentUrl})`;
+                        if (msgContent) {
+                            msgContent += '\n' + attachmentMarkdown;
+                        } else {
+                            msgContent = attachmentMarkdown;
+                        }
+                    });
+                    
+                    await sendMessage(msgContent, AppState.replyingTo?.id || null);
+                    messageInput.value = '';
                 }
+                
                 AppState.pendingAttachments = [];
                 clearAttachmentPreviews();
             } else if (content) {
                 await sendMessage(content, AppState.replyingTo?.id || null);
+                messageInput.value = '';
             }
         }
         
@@ -707,6 +783,30 @@ function setupEventListeners() {
     document.getElementById('server-settings-btn')?.addEventListener('click', () => {
         if (AppState.currentServer && typeof openServerSettings === 'function') {
             openServerSettings(AppState.currentServer);
+        }
+    });
+
+    // Set as startup conversation button
+    document.getElementById('set-startup-dm-btn')?.addEventListener('click', (e) => {
+        if (!AppState.currentChannel) return;
+        
+        const channelId = AppState.currentChannel.id;
+        const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+        const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
+        
+        // If already set, unset it (toggle)
+        if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
+            localStorage.setItem('plexichat-default-dm-behavior', 'last');
+            e.currentTarget.classList.remove('active');
+            e.currentTarget.title = 'Set as startup conversation';
+            showToast('Startup behavior reset to "last conversation"', 'info');
+        } else {
+            // Set as startup
+            localStorage.setItem('plexichat-default-dm-behavior', 'fixed');
+            localStorage.setItem('plexichat-fixed-dm-id', String(channelId));
+            e.currentTarget.classList.add('active');
+            e.currentTarget.title = 'Current startup conversation';
+            showToast('Current conversation set as startup default', 'success');
         }
     });
     
@@ -949,23 +1049,27 @@ function renderAttachmentPreviews() {
             const url = URL.createObjectURL(file);
             return `
                 <div class="attachment-preview-item" data-index="${index}">
-                    <img src="${url}" alt="${escapeHtml(file.name)}">
+                    <div class="preview-image-wrapper">
+                        <img src="${url}" alt="${escapeHtml(file.name)}">
+                    </div>
                     <div class="file-info">
-                        <span class="file-name">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" onclick="removeAttachment(${index})">&times;</button>
+                    <button class="remove-attachment" onclick="removeAttachment(${index})" title="Remove attachment">&times;</button>
                 </div>
             `;
         } else {
             return `
                 <div class="attachment-preview-item" data-index="${index}">
-                    <div class="file-icon">📄</div>
+                    <div class="file-icon">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                    </div>
                     <div class="file-info">
-                        <span class="file-name">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" onclick="removeAttachment(${index})">&times;</button>
+                    <button class="remove-attachment" onclick="removeAttachment(${index})" title="Remove attachment">&times;</button>
                 </div>
             `;
         }

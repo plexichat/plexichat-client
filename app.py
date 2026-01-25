@@ -1,4 +1,4 @@
-"""PlexiChat Web Client - Flask Application serving static frontend."""
+"""Plexichat Web Client - Flask Application serving static frontend."""
 
 import json
 import urllib.request
@@ -20,10 +20,16 @@ from functools import wraps
 from typing import Callable, Any, Optional, Dict, Union, Tuple
 import config
 from utils.security import get_csp_nonce, create_security_middleware
+import utils.logger as logger
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
-logger = logging.getLogger(__name__)
+
+# Initialize common-utils logger
+logger.setup(
+    log_dir="logs",
+    level="DEBUG" if config.DEBUG else "INFO",
+)
 
 # Trust proxy headers (X-Forwarded-Proto, X-Forwarded-Host, etc.)
 # This ensures url_for generates https:// URLs when behind a reverse proxy

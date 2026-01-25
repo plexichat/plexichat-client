@@ -104,6 +104,19 @@
                 </div>
             </div>
             
+            <div class="form-group" id="age-gate-container" style="display: none;">
+                <div class="checkbox-group">
+                    <input type="checkbox" id="age-verified" name="age_verified">
+                    <label for="age-verified" id="age-label">I am at least 13 years old</label>
+                </div>
+            </div>
+
+            <div class="form-group" id="dob-gate-container" style="display: none;">
+                <label for="dob">Date of Birth</label>
+                <input type="date" id="dob" name="dob">
+                <span class="hint" id="dob-hint">You must be at least 13 years old.</span>
+            </div>
+            
             <div class="error-message" id="error-message"></div>
             
             <button type="submit" class="btn btn-primary btn-full">Create Account</button>
@@ -152,6 +165,22 @@
     .requirement .req-icon::before {
         font-size: 0.85rem;
     }
+    .checkbox-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 5px;
+    }
+    .checkbox-group input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        cursor: pointer;
+    }
+    .checkbox-group label {
+        margin-bottom: 0;
+        cursor: pointer;
+        font-weight: normal;
+    }
 </style>
 <script nonce="{{ csp_nonce }}">
     var registerForm = document.getElementById('register-form');
@@ -161,10 +190,12 @@
     var requirementsContainer = document.getElementById('password-requirements');
 
     // Load saved server address
+    {% if not hide_server_field %}
     var savedServerAddress = localStorage.getItem('plexichat_server_address');
     if (savedServerAddress) {
         serverAddressInput.value = savedServerAddress;
     }
+    {% endif %}
 
     // Default password requirements (will be updated from server)
     var passwordRequirements = {
@@ -173,7 +204,10 @@
         require_uppercase: true,
         require_lowercase: true,
         require_digit: true,
-        require_special: true
+        require_special: true,
+        age_gate_enabled: false,
+        age_verification_type: 'boolean',
+        minimum_age: 13
     };
 
     async function apiRequest(serverAddress, endpoint, data, method = 'POST') {
@@ -256,6 +290,38 @@
                     break;
             }
         });
+        
+        // Handle age gate
+        const ageContainer = document.getElementById('age-gate-container');
+        const dobContainer = document.getElementById('dob-gate-container');
+        const ageVerifiedInput = document.getElementById('age-verified');
+        const dobInput = document.getElementById('dob');
+        const ageLabel = document.getElementById('age-label');
+        const dobHint = document.getElementById('dob-hint');
+        
+        console.log('Updating requirements display:', passwordRequirements);
+
+        if (passwordRequirements.age_gate_enabled) {
+            if (passwordRequirements.age_verification_type === 'dob') {
+                ageContainer.style.display = 'none';
+                dobContainer.style.display = 'block';
+                ageVerifiedInput.required = false;
+                dobInput.required = true;
+                dobHint.textContent = `You must be at least ${passwordRequirements.minimum_age} years old.`;
+            } else {
+                ageContainer.style.display = 'block';
+                dobContainer.style.display = 'none';
+                ageVerifiedInput.required = true;
+                dobInput.required = false;
+                ageLabel.textContent = `I am at least ${passwordRequirements.minimum_age} years old`;
+            }
+        } else {
+            ageContainer.style.display = 'none';
+            dobContainer.style.display = 'none';
+            ageVerifiedInput.required = false;
+            dobInput.required = false;
+        }
+
         validatePassword();
     }
 
@@ -305,6 +371,7 @@
     passwordInput.addEventListener('input', validatePassword);
 
     // Fetch requirements when server address changes
+    {% if not hide_server_field %}
     serverAddressInput.addEventListener('change', () => {
         localStorage.setItem('plexichat_server_address', serverAddressInput.value.trim().replace(/\/$/, ''));
         fetchPasswordRequirements();
@@ -317,6 +384,7 @@
         clearTimeout(window._fetchReqTimeout);
         window._fetchReqTimeout = setTimeout(fetchPasswordRequirements, 500);
     });
+    {% endif %}
 
     // Initial fetch of requirements
     fetchPasswordRequirements();
@@ -330,6 +398,8 @@
         const email = document.getElementById('email').value;
         const password = document.getElementById('password').value;
         const confirmPassword = document.getElementById('confirm-password').value;
+        const ageVerifiedInput = document.getElementById('age-verified');
+        const dobInput = document.getElementById('dob');
 
         if (!allRequirementsMet()) {
             errorMessage.textContent = 'Password does not meet all requirements.';
@@ -340,11 +410,47 @@
             errorMessage.textContent = 'Passwords do not match.';
             return;
         }
+
+        // Validate age/dob if enabled
+        if (passwordRequirements.age_gate_enabled) {
+            if (passwordRequirements.age_verification_type === 'dob') {
+                const dob = dobInput.value;
+                if (!dob) {
+                    errorMessage.textContent = 'Date of birth is required.';
+                    return;
+                }
+                const birthDate = new Date(dob);
+                const today = new Date();
+                let age = today.getFullYear() - birthDate.getFullYear();
+                const m = today.getMonth() - birthDate.getMonth();
+                if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+                    age--;
+                }
+                if (age < passwordRequirements.minimum_age) {
+                    errorMessage.textContent = `You must be at least ${passwordRequirements.minimum_age} years old.`;
+                    return;
+                }
+            } else {
+                if (!ageVerifiedInput.checked) {
+                    errorMessage.textContent = `You must confirm you are at least ${passwordRequirements.minimum_age} years old.`;
+                    return;
+                }
+            }
+        }
         
         // Save server address
         localStorage.setItem('plexichat_server_address', serverAddress);
         
-        const result = await apiRequest(serverAddress, '/auth/register', { username, email, password });
+        const payload = { username, email, password };
+        if (passwordRequirements.age_gate_enabled) {
+            if (passwordRequirements.age_verification_type === 'dob') {
+                payload.dob = dobInput.value;
+            } else {
+                payload.age_verified = ageVerifiedInput.checked;
+            }
+        }
+        
+        const result = await apiRequest(serverAddress, '/auth/register', payload);
         
         if (result.error) {
             errorMessage.textContent = result.error.message;

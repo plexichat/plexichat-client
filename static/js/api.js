@@ -1,5 +1,5 @@
 /**
- * PlexiChat API Client - Direct API calls to FastAPI server
+ * Plexichat API Client - Direct API calls to FastAPI server
  */
 const PlexiAPI = {
     baseUrl: null,
@@ -50,8 +50,45 @@ const PlexiAPI = {
         this.token = token;
         this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
         
-        // Clear cache when API is re-initialized
+        // Clear in-memory cache when API is re-initialized
         this._cache.clear();
+        // Load persistent cache from localStorage
+        this._loadPersistentCache();
+    },
+
+    _loadPersistentCache() {
+        try {
+            const stored = localStorage.getItem('plexichat_api_cache');
+            if (stored) {
+                const data = JSON.parse(stored);
+                const now = Date.now();
+                Object.entries(data).forEach(([key, value]) => {
+                    if (value.expires > now) {
+                        this._cache.set(key, value);
+                    }
+                });
+            }
+        } catch (e) {
+            console.warn('Failed to load persistent API cache:', e);
+        }
+    },
+
+    _savePersistentCache() {
+        try {
+            const persistentData = {};
+            const now = Date.now();
+            for (const [key, value] of this._cache.entries()) {
+                // Only persist certain endpoints that are stable
+                if (value.expires > now && (
+                    key.includes('/features') || 
+                    key.includes('/settings') || 
+                    key.includes('/version')
+                )) {
+                    persistentData[key] = value;
+                }
+            }
+            localStorage.setItem('plexichat_api_cache', JSON.stringify(persistentData));
+        } catch (e) {}
     },
     
     /**
@@ -65,6 +102,7 @@ const PlexiAPI = {
         this.baseUrl = base;
         this._cache.clear();
         this._rateLimits.clear();
+        localStorage.removeItem('plexichat_api_cache');
     },
     
     /**
@@ -138,6 +176,7 @@ const PlexiAPI = {
 
     _setCache(key, data, ttl) {
         this._cache.set(key, { data, expires: Date.now() + ttl });
+        this._savePersistentCache();
     },
 
     invalidateCache(pattern = null) {
@@ -150,6 +189,7 @@ const PlexiAPI = {
         } else {
             this._cache.clear();
         }
+        this._savePersistentCache();
     },
     
     /**
@@ -221,7 +261,8 @@ const PlexiAPI = {
         if (method === 'GET') {
             const pending = this._pendingRequests.get(cacheKey);
             if (pending) {
-                return pending;
+                // IMPORTANT: Must await the existing promise to properly deduplicate
+                return await pending;
             }
         }
 
@@ -239,7 +280,21 @@ const PlexiAPI = {
         
         const requestPromise = (async () => {
             try {
-                const response = await fetch(this.baseUrl + endpoint, options);
+                let response;
+                try {
+                    response = await fetch(this.baseUrl + endpoint, options);
+                } catch (fetchError) {
+                    // This is usually a NetworkError (connection refused, timeout, etc.)
+                    console.warn(`Fetch failed for ${endpoint}:`, fetchError);
+                    
+                    // Retry once for network errors if it's a GET request and we haven't retried yet
+                    if (method === 'GET' && retryCount < 2) {
+                        console.log(`Retrying ${endpoint} due to network error (attempt ${retryCount + 1})...`);
+                        await this._sleep(1000 * (retryCount + 1));
+                        return this.request(method, endpoint, data, useCache, retryCount + 1);
+                    }
+                    throw fetchError; // Re-throw if we can't retry
+                }
                 
                 // Handle rate limiting with retry-after
                 if (response.status === 429) {
@@ -269,6 +324,26 @@ const PlexiAPI = {
                 if ((response.status === 401 || response.status === 403) && 
                     !endpoint.startsWith('/auth/')) {
                     console.warn(`Auth error on ${endpoint}: ${response.status}`);
+                    
+                    // Automatically sign out on 401 Unauthorized
+                    // But don't do it if we're currently trying to refresh
+                    if (response.status === 401 && endpoint !== '/auth/refresh') {
+                        console.log('Session expired or invalid token, signing out...');
+                        
+                        // Only clear if we're not already cleared
+                        if (this.token) {
+                            localStorage.removeItem('plexichat_token');
+                            localStorage.removeItem('plexichat_user');
+                            this.token = null;
+                            
+                            // Also clear the Flask session
+                            fetch('/session/logout', { method: 'POST' }).finally(() => {
+                                // Reload page to trigger login redirect
+                                window.location.reload();
+                            });
+                        }
+                    }
+
                     // Don't redirect immediately - let the caller handle it
                     // But mark the error clearly
                     const errorResult = await response.json().catch(() => ({}));
@@ -341,7 +416,9 @@ const PlexiAPI = {
     },
 
     _invalidateRelatedCaches(endpoint) {
-        if (endpoint.includes('/servers')) this.invalidateCache('/servers');
+        if (endpoint.includes('/servers') || endpoint.includes('/invites')) {
+            this.invalidateCache('/servers');
+        }
         if (endpoint.includes('/channels')) this.invalidateCache('/channels');
         if (endpoint.includes('/relationships')) this.invalidateCache('/relationships');
         if (endpoint.includes('/users/@me')) this.invalidateCache('/users/@me');
@@ -362,6 +439,26 @@ const PlexiAPI = {
 
     async logout() {
         return this.request('POST', '/auth/logout');
+    },
+
+    async refreshToken() {
+        if (!this.token) return { error: 'No token to refresh' };
+        
+        try {
+            const result = await this.request('POST', '/auth/refresh', null, false);
+            if (result && result.status === 'success' && result.token) {
+                this.token = result.token;
+                localStorage.setItem('plexichat_token', result.token);
+                if (result.user) {
+                    localStorage.setItem('plexichat_user', JSON.stringify(result.user));
+                }
+                return result;
+            }
+            return result;
+        } catch (e) {
+            console.warn('Token refresh failed:', e);
+            return { error: e.message };
+        }
     },
 
     // Users
@@ -632,6 +729,10 @@ const PlexiAPI = {
         return this.request('GET', url);
     },
 
+    async getMyPermissions(serverId) {
+        return this.request('GET', `/servers/${serverId}/permissions`);
+    },
+
     async updateMember(serverId, userId, data) {
         return this.request('PATCH', `/servers/${serverId}/members/${userId}`, data);
     },
@@ -862,6 +963,39 @@ const PlexiAPI = {
     // Password requirements (public endpoint)
     async getPasswordRequirements() {
         return this.request('GET', '/auth/password-requirements', null, true);
+    },
+
+    // Server features (public discovery)
+    async getServerFeatures() {
+        return this.request('GET', '/features', null, true);
+    },
+
+    // ==================== Security Management (Admin) ====================
+
+    async adminGetBlockedIPs() {
+        return this.request('GET', '/admin/security/blocked-ips', null, false);
+    },
+
+    async adminBlockIP(ipAddress, reason = null, durationHours = null) {
+        return this.request('POST', '/admin/security/block-ip', {
+            ip_address: ipAddress,
+            reason,
+            duration_hours: durationHours
+        });
+    },
+
+    async adminUnblockIP(ipAddress) {
+        return this.request('DELETE', `/admin/security/unblock-ip/${encodeURIComponent(ipAddress)}`);
+    },
+
+    async adminForceLogout(userId) {
+        return this.request('POST', '/admin/security/force-logout', {
+            user_id: parseInt(userId)
+        });
+    },
+
+    async adminLogoutAllUsers() {
+        return this.request('POST', '/admin/security/logout-all');
     },
 
     // ==================== Media Upload System ====================

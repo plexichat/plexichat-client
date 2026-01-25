@@ -34,7 +34,7 @@
     max-width: 440px;
     max-height: 90vh;
     overflow-y: auto;
-    box-shadow: 0 16px 48px var(--shadow);
+    box-shadow: var(--shadow-elevated);
     z-index: var(--z-modal);
 }
 

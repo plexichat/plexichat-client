@@ -4,13 +4,14 @@
  * Distinct from Classic's gaming-focused vertical sidebar
  */
 
-/* ==================== Core Variables ==================== */
 body.theme-next {
     --next-topbar-height: 56px;
     --next-sidebar-width: 260px;
     --next-members-width: 240px;
     --next-radius: 8px;
     --next-gap: 16px;
+    --message-padding-left: 20px;
+    --message-padding-right: 20px;
 }
 
 /* ==================== App Container - Row Layout with Top Padding ==================== */
@@ -181,54 +182,29 @@ body.theme-next .messages-container {
 body.theme-next .messages-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 0; /* Gap must be 0 for box merging to work */
 }
 
 body.theme-next .message {
-    padding: 12px 14px;
-    border-radius: var(--next-radius);
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    gap: 12px;
-}
-
-body.theme-next .message:hover {
-    background: var(--bg-hover);
-    border-color: var(--border);
+    /* Respect base boxed styles */
 }
 
 body.theme-next .message-avatar {
-    width: 38px;
-    height: 38px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-body.theme-next .message-author {
-    font-size: 14px;
-    font-weight: 600;
-}
-
-body.theme-next .message-timestamp {
-    font-size: 11px;
-    color: var(--text-muted);
-}
-
-body.theme-next .message-text {
-    font-size: 14px;
-    line-height: 1.5;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
 }
 
 body.theme-next .message-actions {
     opacity: 0;
     transition: opacity 0.15s ease;
-    background: var(--bg-tertiary);
+    background: var(--bg-secondary);
     border-radius: 6px;
     padding: 4px;
     border: 1px solid var(--border);
+    box-shadow: var(--shadow-base);
 }
+
 
 body.theme-next .message:hover .message-actions {
     opacity: 1;

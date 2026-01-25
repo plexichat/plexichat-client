@@ -184,3 +184,50 @@
     width: 16px;
     height: 16px;
 }
+
+/* ==================== Member Roles Modal ==================== */
+.member-info-brief {
+    margin-bottom: var(--space-md);
+    padding-bottom: var(--space-sm);
+    border-bottom: 1px solid var(--border);
+}
+
+#role-modal-username {
+    font-weight: 600;
+    font-size: var(--text-lg);
+    color: var(--text-primary);
+}
+
+.roles-selection-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    max-height: 300px;
+    overflow-y: auto;
+    padding: var(--space-xs);
+}
+
+.role-selection-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-sm) var(--space-md);
+    background: var(--bg-primary);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: var(--transition-fast);
+    border: 1px solid transparent;
+}
+
+.role-selection-item:hover {
+    background: var(--bg-hover);
+}
+
+.role-selection-item.active {
+    background: var(--bg-tertiary);
+    border-color: var(--accent);
+}
+
+.role-selection-item input[type="checkbox"] {
+    cursor: pointer;
+}

@@ -151,10 +151,12 @@
     var currentServerAddress = null;
 
     // Load saved server address
+    {% if not hide_server_field %}
     var savedServerAddress = localStorage.getItem('plexichat_server_address');
     if (savedServerAddress) {
         serverAddressInput.value = savedServerAddress;
     }
+    {% endif %}
 
     async function apiRequest(serverAddress, endpoint, data) {
         var url = serverAddress.replace(/\/$/, '') + '/api/v1' + endpoint;
@@ -283,6 +285,7 @@
     });
 
     // Re-initialize API when server address changes
+    {% if not hide_server_field %}
     serverAddressInput.addEventListener('change', function() {
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
         localStorage.setItem('plexichat_server_address', currentServerAddress);
@@ -292,55 +295,58 @@
     serverAddressInput.addEventListener('input', function() {
         currentServerAddress = serverAddressInput.value.trim().replace(/\/$/, '');
     });
+    {% endif %}
 
     // Test server connection
     var testServerBtn = document.getElementById('test-server-btn');
-    var testIcon = testServerBtn.querySelector('.test-icon');
-    var testStatus = testServerBtn.querySelector('.test-status');
-    
-    async function testServerConnection() {
-        var serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
-        if (!serverAddress) {
-            testIcon.textContent = '❌';
-            testStatus.textContent = 'No URL';
-            return;
-        }
+    if (testServerBtn) {
+        var testIcon = testServerBtn.querySelector('.test-icon');
+        var testStatus = testServerBtn.querySelector('.test-status');
         
-        testIcon.textContent = '⏳';
-        testStatus.textContent = '';
-        testServerBtn.disabled = true;
-        
-        try {
-            var response = await fetch(serverAddress + '/api/v1/health', {
-                method: 'GET',
-                signal: AbortSignal.timeout(10000)
-            });
-            
-            if (response.ok) {
-                var data = await response.json();
-                testIcon.textContent = '✅';
-                testStatus.textContent = data.version || 'OK';
-                testServerBtn.classList.add('success');
-                testServerBtn.classList.remove('error');
-            } else {
+        async function testServerConnection() {
+            var serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
+            if (!serverAddress) {
                 testIcon.textContent = '❌';
-                testStatus.textContent = String(response.status);
+                testStatus.textContent = 'No URL';
+                return;
+            }
+            
+            testIcon.textContent = '⏳';
+            testStatus.textContent = '';
+            testServerBtn.disabled = true;
+            
+            try {
+                var response = await fetch(serverAddress + '/api/v1/health', {
+                    method: 'GET',
+                    signal: AbortSignal.timeout(10000)
+                });
+                
+                if (response.ok) {
+                    var data = await response.json();
+                    testIcon.textContent = '✅';
+                    testStatus.textContent = data.version || 'OK';
+                    testServerBtn.classList.add('success');
+                    testServerBtn.classList.remove('error');
+                } else {
+                    testIcon.textContent = '❌';
+                    testStatus.textContent = String(response.status);
+                    testServerBtn.classList.add('error');
+                    testServerBtn.classList.remove('success');
+                }
+            } catch (err) {
+                testIcon.textContent = '❌';
+                testStatus.textContent = 'Failed';
                 testServerBtn.classList.add('error');
                 testServerBtn.classList.remove('success');
+            } finally {
+                testServerBtn.disabled = false;
             }
-        } catch (err) {
-            testIcon.textContent = '❌';
-            testStatus.textContent = 'Failed';
-            testServerBtn.classList.add('error');
-            testServerBtn.classList.remove('success');
-        } finally {
-            testServerBtn.disabled = false;
         }
+        
+        testServerBtn.addEventListener('click', testServerConnection);
+        
+        // Auto-test on page load after a short delay
+        setTimeout(testServerConnection, 500);
     }
-    
-    testServerBtn.addEventListener('click', testServerConnection);
-    
-    // Auto-test on page load after a short delay
-    setTimeout(testServerConnection, 500);
 </script>
 {% endblock %}

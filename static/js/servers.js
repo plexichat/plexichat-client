@@ -250,7 +250,43 @@ async function loadServers() {
     renderServerList();
 }
 
-function renderServerList() {
+// Server activity tracking
+const serverActivity = new Map();
+
+/**
+ * Check if the current user has a permission in a server
+ * @param {string} serverId - Server ID
+ * @param {string} permission - Permission name (e.g. 'server.manage')
+ * @returns {boolean}
+ */
+function hasPermission(serverId, permission) {
+    if (!serverId) return false;
+    
+    // Server owner always has all permissions
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    if (server && String(server.owner_id) === String(AppState.currentUser?.id)) {
+        return true;
+    }
+    
+    const perms = AppState.permissions?.[serverId];
+    if (!perms) return false;
+    
+    // Administrator bypass
+    if (perms['administrator']) return true;
+    
+    // Direct match
+    if (perms[permission]) return true;
+    
+    // Wildcard match
+    const parts = permission.split('.');
+    if (parts.length > 1) {
+        if (perms[`${parts[0]}.*`]) return true;
+    }
+    
+    return !!perms['*'];
+}
+
+async function renderServerList() {
     const list = document.getElementById('server-list');
     if (!list) {
         console.error('[renderServerList] server-list element not found!');
@@ -259,45 +295,71 @@ function renderServerList() {
     
     console.log('[renderServerList] Rendering', AppState.servers.length, 'servers');
     
+    // Find stable elements
+    const homeItem = list.querySelector('.server-item.home');
     const divider = list.querySelector('.server-divider');
+    const addServerBtn = document.getElementById('add-server-btn');
     
-    // Remove existing server items (except home and add-server)
-    list.querySelectorAll('.server-item:not(.home):not(.add-server)').forEach(el => el.remove());
-    list.querySelectorAll('.server-divider:not(:first-of-type)').forEach(el => el.remove());
+    // Clear list but keep basic structure if possible, otherwise rebuild
+    list.innerHTML = '';
     
-    // Insert servers after the divider
-    let insertAfter = divider;
+    // 1. Re-add Home
+    if (homeItem) {
+        list.appendChild(homeItem);
+    } else {
+        const home = document.createElement('div');
+        home.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
+        home.dataset.server = 'home';
+        home.title = 'Home - Direct Messages & Friends';
+        home.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
+        home.onclick = () => selectServer('home');
+        list.appendChild(home);
+    }
+    
+    // 2. Re-add Divider
+    const div = divider || document.createElement('div');
+    div.className = 'server-divider';
+    list.appendChild(div);
+    
+    // 3. Add Servers
     AppState.servers.forEach(server => {
         const item = document.createElement('div');
         item.className = 'server-item';
         item.dataset.serverId = server.id;
         item.title = server.name;
         
-        // Check if server has an icon_url set before trying to load it
+        if (AppState.currentServer && String(AppState.currentServer.id) === String(server.id)) {
+            item.classList.add('active');
+            serverActivity.delete(String(server.id)); // Clear when selected
+        } else if (serverActivity.has(String(server.id))) {
+            item.classList.add('has-activity');
+            const dot = document.createElement('div');
+            dot.className = 'activity-dot';
+            item.appendChild(dot);
+        }
+        
+        // Handle icon
         if (server.icon_url) {
-            // Use getServerIconUrl to construct proper URL from server ID
-            // We use server.id here because the icon URL from API might be relative or just existence flag
-            // But getServerIconUrl constructs the standardized path which matches what the server serves
             const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
-            
             if (serverIconUrl) {
                 const img = new Image();
-                // Enable CORS to prevent OpaqueResponseBlocking
                 img.crossOrigin = 'anonymous';
                 img.onload = () => {
                     item.style.backgroundImage = `url(${serverIconUrl})`;
                     item.style.backgroundSize = 'cover';
                     item.style.backgroundPosition = 'center';
                     item.textContent = '';
+                    item.classList.add('has-icon');
                 };
                 img.onerror = () => {
                     item.textContent = server.name.charAt(0).toUpperCase();
+                    item.classList.remove('has-icon');
                 };
                 img.src = serverIconUrl;
                 // Show initial while loading
                 item.textContent = server.name.charAt(0).toUpperCase();
             } else {
-                 item.textContent = server.name.charAt(0).toUpperCase();
+                item.textContent = server.name.charAt(0).toUpperCase();
             }
         } else {
             item.textContent = server.name.charAt(0).toUpperCase();
@@ -305,22 +367,21 @@ function renderServerList() {
         
         item.addEventListener('click', () => selectServer(server.id));
         item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
-        
-        if (insertAfter) {
-            insertAfter.after(item);
-            insertAfter = item; // Next server goes after this one
-        } else {
-            list.appendChild(item);
-        }
+        list.appendChild(item);
     });
     
-    if (AppState.currentServer) {
-        const active = list.querySelector(`[data-server-id="${AppState.currentServer.id}"]`);
-        if (active) active.classList.add('active');
+    // 4. Ensure Add Server is at the end or outside if desired
+    // In our HTML, add-server-btn is OUTSIDE the server-list div sometimes, 
+    // but often people want it at the end of the scrollable list.
+    // Based on app.html, it is OUTSIDE. Let's keep it that way but make sure it works.
+    if (addServerBtn && addServerBtn.parentElement !== list.parentElement) {
+        // If it was supposed to be in the list, move it back
+        // list.appendChild(addServerBtn);
     }
 }
 
-async function selectServer(serverId) {
+async function selectServer(serverId, autoSelectDefault = true) {
+    console.log('[selectServer] Selecting server:', serverId);
     document.querySelectorAll('.server-item').forEach(el => el.classList.remove('active'));
     
     // Hide server settings button by default
@@ -346,19 +407,26 @@ async function selectServer(serverId) {
         // Show add DM button, hide server menu button
         addDmBtn?.classList.remove('hidden');
         channelMenuBtn?.classList.add('hidden');
-        // Clear the chat area when going home
-        document.getElementById('content-title').textContent = 'Welcome';
-        document.getElementById('welcome-screen')?.classList.remove('hidden');
-        document.getElementById('messages-list')?.classList.add('hidden');
-        document.getElementById('message-input-container')?.classList.add('hidden');
+        
+        // Only clear chat area if we're not about to auto-select a channel
+        if (autoSelectDefault) {
+            document.getElementById('content-title').textContent = 'Welcome';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+        }
+        
         // Update URL
         history.pushState({ server: 'home' }, '', '/app');
         await loadFriendsList();
         return;
     }
     
-    const server = AppState.servers.find(s => s.id === serverId);
-    if (!server) return;
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    if (!server) {
+        console.warn('[selectServer] Server not found:', serverId);
+        return;
+    }
     
     AppState.currentServer = server;
     // Clear current channel when switching servers to avoid showing old DM
@@ -370,8 +438,25 @@ async function selectServer(serverId) {
     
     document.getElementById('members-sidebar')?.classList.remove('hidden');
     
-    // Show server settings button when viewing a server
-    serverSettingsBtn?.classList.remove('hidden');
+    // Fetch permissions for this server
+    const perms = await PlexiAPI.getMyPermissions(serverId);
+    if (!perms.error) {
+        AppState.permissions = AppState.permissions || {};
+        AppState.permissions[serverId] = perms;
+    }
+    
+    // Show server settings button only if owner or has manage permission
+    const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
+                      hasPermission(serverId, 'server.manage') ||
+                      hasPermission(serverId, 'administrator');
+    
+    if (serverSettingsBtn) {
+        if (canManage) {
+            serverSettingsBtn.classList.remove('hidden');
+        } else {
+            serverSettingsBtn.classList.add('hidden');
+        }
+    }
     
     // Hide add DM button, show server menu button
     addDmBtn?.classList.add('hidden');
@@ -380,16 +465,18 @@ async function selectServer(serverId) {
     // Update URL
     history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
     
-    await loadChannels(serverId);
+    await loadChannels(serverId, autoSelectDefault);
     await loadMembers(serverId);
     
+    if (!autoSelectDefault) return;
+
     // Auto-select the default channel for this server
     const channels = AppState.channels[serverId] || [];
     if (channels.length > 0) {
         // First try to find the server's configured default channel
         let defaultChannel = null;
         if (server.default_channel_id) {
-            defaultChannel = channels.find(c => c.id === server.default_channel_id && c.channel_type === 'text');
+            defaultChannel = channels.find(c => String(c.id) === String(server.default_channel_id) && c.channel_type === 'text');
         }
         // If no default configured, find a channel named "general"
         if (!defaultChannel) {
@@ -406,7 +493,7 @@ async function selectServer(serverId) {
     }
 }
 
-async function loadChannels(serverId) {
+async function loadChannels(serverId, autoSelect = true) {
     const cached = await getCachedChannels(serverId);
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
@@ -423,7 +510,7 @@ async function loadChannels(serverId) {
     await cacheChannels(serverId, AppState.channels[serverId]);
     renderChannelList(serverId);
     
-    if (AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
+    if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
         const textChannel = AppState.channels[serverId].find(c => c.channel_type === 'text');
         if (textChannel) selectChannel(textChannel.id);
     }
@@ -511,15 +598,16 @@ function createChannelItem(channel) {
 }
 
 async function selectChannel(channelId) {
+    console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${channelId}"]`)?.classList.add('active');
     
     const serverId = AppState.currentServer?.id;
-    const channel = serverId ? AppState.channels[serverId]?.find(c => c.id === channelId) : null;
+    const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
     
     // Clear typing state for previous channel and stop our own typing
     const prevChannelId = AppState.currentChannel?.id;
-    if (prevChannelId && prevChannelId !== channelId) {
+    if (prevChannelId && String(prevChannelId) !== String(channelId)) {
         if (typeof clearTypingStateForChannel === 'function') {
             clearTypingStateForChannel(prevChannelId);
         }
@@ -542,8 +630,41 @@ async function selectChannel(channelId) {
     // Track last DM for auto-open feature
     const channelType = AppState.currentChannel.channel_type;
     const isDM = channelType === 'dm' || channelType === 'group_dm' || !serverId;
+    
+    // Manage 'Set as startup' button
+    const startupBtn = document.getElementById('set-startup-dm-btn');
+    if (startupBtn) {
+        if (isDM) {
+            startupBtn.classList.remove('hidden');
+            // Highlight if already set as startup
+            const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
+            const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+            if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
+                startupBtn.classList.add('active');
+                startupBtn.title = 'Current startup conversation';
+            } else {
+                startupBtn.classList.remove('active');
+                startupBtn.title = 'Set as startup conversation';
+            }
+        } else {
+            startupBtn.classList.add('hidden');
+        }
+    }
+
     if (isDM) {
+        console.log('[selectChannel] Updating last_dm_id:', channelId);
         localStorage.setItem('plexichat-last-dm', String(channelId));
+        if (typeof syncSettingToCloud === 'function') {
+            syncSettingToCloud('last_dm_id', String(channelId));
+        }
+    }
+
+    // Always store absolute last active channel regardless of type
+    // This is used for universal restoration - UPDATE ON EVERY VIEW
+    console.log('[selectChannel] Updating last_channel_id:', channelId);
+    localStorage.setItem('plexichat-last-channel-id', String(channelId));
+    if (typeof syncSettingToCloud === 'function') {
+        syncSettingToCloud('last_channel_id', String(channelId));
     }
     
     document.getElementById('content-title').textContent = '#' + AppState.currentChannel.name;
@@ -937,10 +1058,14 @@ async function sendInviteToFriend(userId, username, serverId) {
         inviteEmbed.thumbnail = { url: serverIconUrl };
     }
     
-    // Send message with embed (minimal text content for fallback)
+    // Build invite link
+    const baseUrl = window.location.origin;
+    const inviteLink = `${baseUrl}/invite/${inviteCode}`;
+    
+    // Send message with embed and a clickable link for fallback
     const msgResult = await PlexiAPI.sendMessage(
         dmResult.id, 
-        `Server invite to ${serverName}`,
+        `You've been invited to join **${serverName}**!\nClick here to join: ${inviteLink}`,
         null, // no reply
         null, // no attachments
         [inviteEmbed]
@@ -967,6 +1092,48 @@ async function joinServer(inviteCode) {
     await loadServers();
     if (result.server_id) selectServer(result.server_id);
     return result;
+}
+
+/**
+ * Handle an invite code from a URL or other source
+ * @param {string} code - The invite code to handle
+ */
+async function handleInviteCode(code) {
+    if (!code) return;
+    
+    // Clean code if it's a full URL
+    const inviteCode = code.replace(/.*\/invite\//, '').trim();
+    
+    try {
+        // Fetch invite info first to show preview
+        const invite = await PlexiAPI.getInvite(inviteCode);
+        
+        if (invite.error) {
+            let msg = 'Invalid or expired invite code';
+            if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
+            if (invite.error.message && invite.error.message.includes('maximum uses')) msg = 'This invite has reached maximum uses';
+            
+            showToast(msg, 'error');
+            return;
+        }
+        
+        // Check if already in server
+        const isJoined = invite.server_id && AppState.servers.some(s => String(s.id) === String(invite.server_id));
+        if (isJoined) {
+            showToast(`You are already a member of ${invite.server_name || 'this server'}!`, 'info');
+            if (invite.server_id) selectServer(invite.server_id);
+            return;
+        }
+        
+        // Show join confirmation
+        const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
+        if (confirmJoin) {
+            await joinServer(inviteCode);
+        }
+    } catch (err) {
+        console.error('Error handling invite:', err);
+        showToast('Failed to process invite', 'error');
+    }
 }
 
 function openServerSettings(server) {
@@ -1012,6 +1179,25 @@ function openServerSettings(server) {
                                     <div class="form-group">
                                         <label for="edit-server-description">Description</label>
                                         <textarea id="edit-server-description" maxlength="1000" placeholder="What's your server about?" title="A brief description of your server"></textarea>
+                                    </div>
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="edit-server-verification">Verification Level</label>
+                                            <select id="edit-server-verification" class="form-select">
+                                                <option value="0">None</option>
+                                                <option value="1">Low (Verified Email)</option>
+                                                <option value="2">Medium (Registered > 5m)</option>
+                                                <option value="3">High (Member > 10m)</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="edit-server-notifications">Default Notifications</label>
+                                            <select id="edit-server-notifications" class="form-select">
+                                                <option value="0">All Messages</option>
+                                                <option value="1">Mentions Only</option>
+                                                <option value="2">Nothing</option>
+                                            </select>
+                                        </div>
                                     </div>
                                 </div>
                                 <div class="settings-card">
@@ -1156,6 +1342,8 @@ function openServerSettings(server) {
             const serverId = modal.dataset.serverId;
             const name = document.getElementById('edit-server-name').value.trim();
             const description = document.getElementById('edit-server-description').value.trim();
+            const verificationLevel = parseInt(document.getElementById('edit-server-verification').value);
+            const defaultNotifications = parseInt(document.getElementById('edit-server-notifications').value);
             const error = document.getElementById('server-settings-error');
             
             if (!name) {
@@ -1163,7 +1351,12 @@ function openServerSettings(server) {
                 return;
             }
             
-            const result = await updateServer(serverId, { name, description: description || null });
+            const result = await updateServer(serverId, { 
+                name, 
+                description: description || null,
+                verification_level: verificationLevel,
+                default_message_notifications: defaultNotifications
+            });
             if (result) {
                 showToast('Server settings saved', 'success');
             }
@@ -1196,13 +1389,19 @@ function openServerSettings(server) {
                 showToast('Failed to upload icon: ' + result.error.message, 'error');
             } else {
                 showToast('Server icon updated!', 'success');
-                await loadServers();
-                // Update preview
-                const preview = document.getElementById('server-icon-preview');
-                if (preview && result.icon_url) {
-                    preview.style.backgroundImage = `url(${result.icon_url})`;
-                    preview.style.backgroundSize = 'cover';
+                const cacheBust = Date.now();
+                // Update sidebar icon
+                const sidebarItem = document.querySelector(`.server-item[data-server-id="${serverId}"]`);
+                if (sidebarItem) {
+                    loadServerIconByServerId(sidebarItem, serverId, cacheBust);
                 }
+                // Update preview in modal
+                const preview = document.getElementById('server-icon-preview');
+                if (preview) {
+                    loadServerIconByServerId(preview, serverId, cacheBust);
+                }
+                // Update global state after a short delay to ensure DB sync
+                setTimeout(() => loadServers(), 500);
             }
             iconInput.value = '';
         });
@@ -1254,7 +1453,45 @@ function openServerSettings(server) {
     modal.dataset.serverId = server.id;
     document.getElementById('edit-server-name').value = server.name;
     document.getElementById('edit-server-description').value = server.description || '';
+    document.getElementById('edit-server-verification').value = server.verification_level || 0;
+    document.getElementById('edit-server-notifications').value = server.default_message_notifications || 0;
     document.getElementById('server-settings-error').textContent = '';
+    
+    // Hide tabs based on permissions
+    const serverId = server.id;
+    const isOwner = String(server.owner_id) === String(AppState.currentUser?.id);
+    
+    const tabs = {
+        'overview': isOwner || hasPermission(serverId, 'server.manage'),
+        'channels': isOwner || hasPermission(serverId, 'channels.manage'),
+        'roles': isOwner || hasPermission(serverId, 'roles.manage'),
+        'emoji': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
+        'invites': isOwner || hasPermission(serverId, 'invites.manage'),
+        'moderation': isOwner || hasPermission(serverId, 'members.kick') || hasPermission(serverId, 'members.ban'),
+        'audit-log': isOwner || hasPermission(serverId, 'server.view_audit_log'),
+        'delete': isOwner
+    };
+    
+    modal.querySelectorAll('.settings-tab').forEach(tab => {
+        const type = tab.dataset.tab;
+        if (tabs[type] === false) {
+            tab.classList.add('hidden');
+        } else {
+            tab.classList.remove('hidden');
+        }
+    });
+    
+    // Load current icon preview
+    const preview = document.getElementById('server-icon-preview');
+    if (preview) {
+        preview.textContent = '';
+        preview.style.backgroundImage = 'none';
+        if (server.icon_url) {
+            loadServerIconByServerId(preview, server.id);
+        } else {
+            preview.textContent = server.name.charAt(0).toUpperCase();
+        }
+    }
     
     // Reset to overview tab
     modal.querySelectorAll('.settings-tab').forEach(t => t.classList.remove('active'));
@@ -1331,6 +1568,30 @@ function renderRolesList(serverId, roles) {
     });
 }
 
+const AVAILABLE_PERMISSIONS = {
+    'administrator': 'Administrator (Full Access)',
+    'server.manage': 'Manage Server',
+    'server.view_audit_log': 'View Audit Log',
+    'channels.manage': 'Manage Channels',
+    'roles.manage': 'Manage Roles',
+    'members.kick': 'Kick Members',
+    'members.ban': 'Ban Members',
+    'members.manage_roles': 'Assign Roles',
+    'messages.send': 'Send Messages',
+    'messages.read': 'Read Messages',
+    'messages.attach_files': 'Attach Files',
+    'messages.manage': 'Manage Messages',
+    'messages.mention_everyone': 'Mention Everyone',
+    'messages.add_reactions': 'Add Reactions',
+    'messages.bypass_slowmode': 'Bypass Slowmode',
+    'voice.connect': 'Connect to Voice',
+    'voice.speak': 'Speak in Voice',
+    'voice.mute_members': 'Mute Members',
+    'voice.deafen_members': 'Deafen Members',
+    'events.manage': 'Manage Events',
+    'emojis.manage': 'Manage Emojis'
+};
+
 function openCreateRoleModal(serverId) {
     let modal = document.getElementById('role-modal');
     if (!modal) {
@@ -1346,8 +1607,11 @@ function openCreateRoleModal(serverId) {
     document.getElementById('role-color').value = '#99aab5';
     document.getElementById('role-hoist').checked = false;
     document.getElementById('role-mentionable').checked = false;
-    document.getElementById('role-error').textContent = '';
     
+    // Clear permissions
+    modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
+    
+    document.getElementById('role-error').textContent = '';
     modal.classList.remove('hidden');
 }
 
@@ -1366,8 +1630,14 @@ function openEditRoleModal(serverId, role) {
     document.getElementById('role-color').value = role.color || '#99aab5';
     document.getElementById('role-hoist').checked = role.hoist || false;
     document.getElementById('role-mentionable').checked = role.mentionable || false;
-    document.getElementById('role-error').textContent = '';
     
+    // Populate permissions
+    const perms = role.permissions || {};
+    modal.querySelectorAll('.perm-checkbox').forEach(cb => {
+        cb.checked = !!perms[cb.dataset.perm];
+    });
+    
+    document.getElementById('role-error').textContent = '';
     modal.classList.remove('hidden');
 }
 
@@ -1375,6 +1645,19 @@ function createRoleModal() {
     const modal = document.createElement('div');
     modal.id = 'role-modal';
     modal.className = 'modal hidden';
+    
+    let permsHtml = '';
+    for (const [key, label] of Object.entries(AVAILABLE_PERMISSIONS)) {
+        permsHtml += `
+            <div class="perm-item">
+                <label class="checkbox-label">
+                    <input type="checkbox" class="perm-checkbox" data-perm="${key}">
+                    <span>${label}</span>
+                </label>
+            </div>
+        `;
+    }
+
     modal.innerHTML = `
         <div class="modal-overlay"></div>
         <div class="modal-content">
@@ -1403,6 +1686,14 @@ function createRoleModal() {
                         Allow anyone to mention this role
                     </label>
                 </div>
+                
+                <div class="permissions-section">
+                    <h3>Permissions</h3>
+                    <div class="permissions-list">
+                        ${permsHtml}
+                    </div>
+                </div>
+
                 <div class="error-message" id="role-error"></div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-secondary" data-close>Cancel</button>
@@ -1424,11 +1715,17 @@ function createRoleModal() {
         const roleId = modal.dataset.roleId;
         const error = document.getElementById('role-error');
         
+        const perms = {};
+        modal.querySelectorAll('.perm-checkbox').forEach(cb => {
+            if (cb.checked) perms[cb.dataset.perm] = true;
+        });
+
         const data = {
             name: document.getElementById('role-name').value.trim(),
             color: document.getElementById('role-color').value,
             hoist: document.getElementById('role-hoist').checked,
-            mentionable: document.getElementById('role-mentionable').checked
+            mentionable: document.getElementById('role-mentionable').checked,
+            permissions: perms
         };
         
         if (!data.name) {
@@ -1470,30 +1767,36 @@ async function deleteRole(serverId, roleId, roleName) {
 }
 
 function handleServerCreate(data) {
-    if (!AppState.servers.find(s => s.id === data.id)) {
+    const serverId = String(data.id || data.server_id);
+    if (!AppState.servers.find(s => String(s.id) === serverId)) {
+        // Ensure data object has id field if it came as server_id
+        if (!data.id && data.server_id) data.id = data.server_id;
         AppState.servers.push(data);
         renderServerList();
     }
 }
 
 function handleServerUpdate(data) {
-    const index = AppState.servers.findIndex(s => s.id === data.id);
+    const serverId = String(data.id || data.server_id);
+    const index = AppState.servers.findIndex(s => String(s.id) === serverId);
     if (index !== -1) {
         AppState.servers[index] = { ...AppState.servers[index], ...data };
         renderServerList();
         
-        if (AppState.currentServer?.id === data.id) {
+        if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
             AppState.currentServer = AppState.servers[index];
-            document.getElementById('channel-header').querySelector('h2').textContent = data.name;
+            const headerTitle = document.getElementById('channel-header')?.querySelector('h2');
+            if (headerTitle) headerTitle.textContent = data.name || AppState.currentServer.name;
         }
     }
 }
 
 function handleServerDelete(data) {
-    AppState.servers = AppState.servers.filter(s => s.id !== data.id);
+    const serverId = String(data.id || data.server_id);
+    AppState.servers = AppState.servers.filter(s => String(s.id) !== serverId);
     renderServerList();
     
-    if (AppState.currentServer?.id === data.id) {
+    if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
         AppState.currentServer = null;
         AppState.currentChannel = null;
         selectServer('home');
@@ -1714,7 +2017,7 @@ async function loadServerAuditLog(serverId) {
         <div class="audit-entry">
             <div class="audit-info">
                 <span class="audit-user">${escapeHtml(entry.user?.username || 'Unknown')}</span>
-                <span class="audit-action">${formatAuditAction(entry.action_type)}</span>
+                <span class="audit-action">${formatAuditAction(entry.action)}</span>
                 <span class="audit-target">${escapeHtml(entry.target_name || '')}</span>
             </div>
             <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
@@ -1723,10 +2026,15 @@ async function loadServerAuditLog(serverId) {
 }
 
 function formatAuditAction(action) {
+    if (!action) return 'performed action';
+    
+    const actionKey = String(action).toUpperCase();
     const actions = {
         'CHANNEL_CREATE': 'created channel',
         'CHANNEL_UPDATE': 'updated channel',
         'CHANNEL_DELETE': 'deleted channel',
+        'MEMBER_JOIN': 'joined server',
+        'MEMBER_LEAVE': 'left server',
         'MEMBER_KICK': 'kicked member',
         'MEMBER_BAN': 'banned member',
         'MEMBER_UNBAN': 'unbanned member',
@@ -1735,9 +2043,45 @@ function formatAuditAction(action) {
         'ROLE_DELETE': 'deleted role',
         'INVITE_CREATE': 'created invite',
         'INVITE_DELETE': 'deleted invite',
-        'SERVER_UPDATE': 'updated server'
+        'SERVER_CREATE': 'created server',
+        'SERVER_UPDATE': 'updated server',
+        'SERVER_DELETE': 'deleted server',
+        'OVERRIDE_CREATE': 'created permission override',
+        'OVERRIDE_UPDATE': 'updated permission override',
+        'OVERRIDE_DELETE': 'deleted permission override'
     };
-    return actions[action] || action?.toLowerCase().replace(/_/g, ' ') || 'performed action';
+    return actions[actionKey] || action.toLowerCase().replace(/_/g, ' ');
+}
+
+/**
+ * Mark a server as having unread activity
+ * @param {string} serverId - Server ID
+ * @param {boolean} hasActivity - Whether there is activity
+ */
+function markServerActivity(serverId, hasActivity) {
+    if (!serverId) return;
+    
+    const id = String(serverId);
+    if (hasActivity) {
+        serverActivity.set(id, true);
+    } else {
+        serverActivity.delete(id);
+    }
+    
+    const item = document.querySelector(`.server-item[data-server-id="${id}"]`);
+    if (item) {
+        if (hasActivity && !item.classList.contains('active')) {
+            item.classList.add('has-activity');
+            if (!item.querySelector('.activity-dot')) {
+                const dot = document.createElement('div');
+                dot.className = 'activity-dot';
+                item.appendChild(dot);
+            }
+        } else {
+            item.classList.remove('has-activity');
+            item.querySelector('.activity-dot')?.remove();
+        }
+    }
 }
 
 // ==================== Unread Counts ====================
@@ -1751,6 +2095,7 @@ async function refreshUnreadCounts() {
 }
 
 function updateUnreadUI() {
+    // 1. Update channel items in current sidebar
     Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
         const item = document.querySelector(`.channel-item[data-channel-id="${channelId}"]`);
         if (item) {
@@ -1768,16 +2113,63 @@ function updateUnreadUI() {
         }
     });
 
-    // Also update global unread indicator
+    // 2. Update server icons based on their channels' unread counts
+    const serverUnreads = {};
+    const dmUnreads = [];
+
+    Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
+        if (count <= 0) return;
+
+        // Find which server this channel belongs to
+        let found = false;
+        for (const [sid, channels] of Object.entries(AppState.channels)) {
+            if (channels.some(c => String(c.id) === String(channelId))) {
+                serverUnreads[sid] = (serverUnreads[sid] || 0) + count;
+                found = true;
+                break;
+            }
+        }
+
+        // If not found in server channels, it's likely a DM
+        if (!found) {
+            dmUnreads.push(count);
+        }
+    });
+
+    // Mark servers with activity
+    AppState.servers.forEach(server => {
+        const sid = String(server.id);
+        const hasUnread = (serverUnreads[sid] || 0) > 0;
+        markServerActivity(sid, hasUnread);
+    });
+
+    // Mark Home icon if there are unread DMs
+    const hasDmUnread = dmUnreads.length > 0;
+    const homeItem = document.querySelector('.server-item.home');
+    if (homeItem) {
+        if (hasDmUnread && !homeItem.classList.contains('active')) {
+            homeItem.classList.add('has-activity');
+            if (!homeItem.querySelector('.activity-dot')) {
+                const dot = document.createElement('div');
+                dot.className = 'activity-dot';
+                homeItem.appendChild(dot);
+            }
+        } else {
+            homeItem.classList.remove('has-activity');
+            homeItem.querySelector('.activity-dot')?.remove();
+        }
+    }
+
+    // 3. Update global unread indicator (tab title)
     updateTotalUnreadBadge();
 }
 
 function updateTotalUnreadBadge() {
     const total = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
     if (total > 0) {
-        document.title = `(${total}) PlexiChat`;
+        document.title = `(${total}) Plexichat`;
     } else {
-        document.title = 'PlexiChat';
+        document.title = 'Plexichat';
     }
 }
 

@@ -251,13 +251,31 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function loadRelationships() {
+    // Load from cache first
+    const cached = await getCachedRelationships();
+    if (cached.length > 0 && AppState.relationships.length === 0) {
+        AppState.relationships = cached;
+        // If we are currently on the home screen, render them immediately
+        if (!AppState.currentServer) {
+            renderFriendsList();
+        }
+    }
+
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
-        showToast('Failed to load relationships', 'error');
+        if (AppState.relationships.length === 0) {
+            showToast('Failed to load relationships', 'error');
+        }
         return;
     }
     
     AppState.relationships = Array.isArray(result) ? result : [];
+    await cacheRelationships(AppState.relationships);
+    
+    // Only re-render if we are on the home screen
+    if (!AppState.currentServer) {
+        renderFriendsList();
+    }
 }
 
 async function loadFriendsList() {
@@ -288,6 +306,9 @@ function renderFriendsList() {
         list.appendChild(selfItem);
     }
     
+    // Filter out current user from all lists (we show them separately as 'You')
+    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id));
+    
     // Deduplicate relationships by user_id to prevent duplicate entries in UI
     const seenUserIds = new Set();
     const deduplicateRelationships = (relationships) => {
@@ -301,7 +322,7 @@ function renderFriendsList() {
         });
     };
     
-    const pending = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'pending_incoming'));
+    const pending = deduplicateRelationships(otherRelationships.filter(r => r.status === 'pending_incoming'));
     if (pending.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -313,7 +334,7 @@ function renderFriendsList() {
         });
     }
     
-    const outgoing = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'pending_outgoing'));
+    const outgoing = deduplicateRelationships(otherRelationships.filter(r => r.status === 'pending_outgoing'));
     if (outgoing.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -325,7 +346,7 @@ function renderFriendsList() {
         });
     }
     
-    const friends = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'friend'));
+    const friends = deduplicateRelationships(otherRelationships.filter(r => r.status === 'friend'));
     if (friends.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -337,7 +358,7 @@ function renderFriendsList() {
         });
     }
     
-    const blocked = deduplicateRelationships(AppState.relationships.filter(r => r.status === 'blocked'));
+    const blocked = deduplicateRelationships(otherRelationships.filter(r => r.status === 'blocked'));
     if (blocked.length > 0) {
         const header = document.createElement('div');
         header.className = 'channel-category';
@@ -349,7 +370,7 @@ function renderFriendsList() {
         });
     }
     
-    if (AppState.relationships.length === 0) {
+    if (otherRelationships.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         empty.innerHTML = '<p>No friends yet. Add some!</p>';
@@ -467,7 +488,7 @@ function createFriendItem(rel) {
             <span class="friend-status">${escapeHtml(statusText)}</span>
         </div>
         <div class="friend-buttons">
-            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes">📝</button>' : '<button class="icon-btn dm-btn" title="Message">💬</button>'}
+            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>' : '<button class="icon-btn dm-btn" title="Message"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg></button>'}
         </div>
     `;
     
@@ -525,7 +546,7 @@ function createSelfItem() {
             <span class="friend-status">Personal Notes</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn dm-btn" title="Personal Notes">📝</button>
+            <button class="icon-btn dm-btn" title="Personal Notes"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
         </div>
     `;
     
@@ -547,29 +568,34 @@ function createSelfItem() {
 async function openPersonalNotes() {
     AppState.currentServer = null;
     
-    // Try to get notes channel from server
-    try {
-        const result = await PlexiAPI.request('GET', '/users/@me/notes');
-        if (result && result.id && !result.error) {
-            // Use server-side notes channel
-            AppState.currentChannel = {
-                id: result.id,
-                channel_type: 'notes',
-                name: 'Personal Notes'
-            };
-            
-            document.getElementById('content-title').textContent = '📝 Personal Notes';
-            document.getElementById('welcome-screen')?.classList.add('hidden');
-            document.getElementById('messages-list')?.classList.remove('hidden');
-            document.getElementById('message-input-container')?.classList.remove('hidden');
-            document.getElementById('members-sidebar')?.classList.add('hidden');
-            
-            // Load messages from server
-            await loadMessages(result.id);
-            return;
+    // Cloud sync for notes is enabled on the backend.
+    const cloudSyncEnabled = true; 
+    
+    if (cloudSyncEnabled) {
+        // Try to get notes channel from server
+        try {
+            const result = await PlexiAPI.request('GET', '/users/@me/notes');
+            if (result && result.id && !result.error) {
+                // Use server-side notes channel
+                AppState.currentChannel = {
+                    id: result.id,
+                    channel_type: 'notes',
+                    name: 'Personal Notes'
+                };
+                
+                document.getElementById('content-title').textContent = 'Personal Notes';
+                document.getElementById('welcome-screen')?.classList.add('hidden');
+                document.getElementById('messages-list')?.classList.remove('hidden');
+                document.getElementById('message-input-container')?.classList.remove('hidden');
+                document.getElementById('members-sidebar')?.classList.add('hidden');
+                
+                // Load messages from server
+                await loadMessages(result.id);
+                return;
+            }
+        } catch (e) {
+            console.warn('Failed to get notes channel from server, falling back to local:', e);
         }
-    } catch (e) {
-        console.warn('Failed to get notes channel from server, falling back to local:', e);
     }
     
     // Fallback to local storage if server doesn't support notes
@@ -579,7 +605,7 @@ async function openPersonalNotes() {
         name: 'Personal Notes'
     };
     
-    document.getElementById('content-title').textContent = '📝 Personal Notes';
+    document.getElementById('content-title').textContent = 'Personal Notes';
     document.getElementById('welcome-screen')?.classList.add('hidden');
     document.getElementById('messages-list')?.classList.remove('hidden');
     document.getElementById('message-input-container')?.classList.remove('hidden');
@@ -680,8 +706,8 @@ function createNoteHTML(note) {
                 <div class="message-text">${escapeHtml(note.content || '')}${edited}</div>
             </div>
             <div class="message-actions">
-                <button class="icon-btn edit-btn" title="Edit">✏️</button>
-                <button class="icon-btn delete-btn" title="Delete">🗑️</button>
+                <button class="icon-btn edit-btn" title="Edit"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
+                <button class="icon-btn delete-btn" title="Delete"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
             </div>
         </div>
     `;
@@ -1295,22 +1321,30 @@ async function showUserProfile(userId) {
 function handleRelationshipAdd(data) {
     // Handle both string and number user_id comparisons
     const userId = String(data.user_id);
-    const existing = AppState.relationships.find(r => String(r.user_id) === userId);
+    const existingIndex = AppState.relationships.findIndex(r => String(r.user_id) === userId);
     
-    if (existing) {
-        Object.assign(existing, data);
+    if (existingIndex !== -1) {
+        // Update existing relationship
+        AppState.relationships[existingIndex] = { ...AppState.relationships[existingIndex], ...data };
     } else {
+        // Add new relationship
         AppState.relationships.push(data);
     }
     
-    if (!AppState.currentServer) {
-        renderFriendsList();
-    }
+    // Always cache updated relationships
+    cacheRelationships(AppState.relationships);
     
+    // Always re-render the friends list if it's currently being displayed
+    // or to ensure it's ready when the user switches to it
+    renderFriendsList();
+    
+    // Show appropriate toast messages
     if (data.status === 'pending_incoming') {
-        showToast('New friend request received!', 'info');
+        showToast(`New friend request from ${data.username || 'a user'}!`, 'info');
     } else if (data.status === 'friend') {
         showToast(`You are now friends with ${data.username || 'a user'}!`, 'success');
+    } else if (data.status === 'pending_outgoing') {
+        showToast(`Friend request sent to ${data.username || 'a user'}.`, 'success');
     }
 }
 
@@ -1319,9 +1353,10 @@ function handleRelationshipRemove(data) {
     const userId = String(data.user_id);
     AppState.relationships = AppState.relationships.filter(r => String(r.user_id) !== userId);
     
-    if (!AppState.currentServer) {
-        renderFriendsList();
-    }
+    // Cache updated relationships
+    cacheRelationships(AppState.relationships);
+    
+    renderFriendsList();
 }
 
 function handlePresenceUpdate(data) {

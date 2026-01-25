@@ -52,6 +52,11 @@
     border: 6px solid var(--bg-secondary);
     background-size: cover;
     background-position: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 600;
 }
 
 .avatar.large {
@@ -99,6 +104,10 @@
 .detail-row span {
     flex: 1;
     color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-right: 10px;
 }
 
 /* ==================== Danger Zone ==================== */
@@ -123,7 +132,7 @@
     background: var(--bg-secondary);
     border-radius: var(--radius-lg);
     padding: 40px;
-    box-shadow: 0 8px 32px var(--shadow);
+    box-shadow: var(--shadow-elevated);
 }
 
 .auth-header {

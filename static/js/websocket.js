@@ -1,5 +1,5 @@
 /**
- * PlexiChat WebSocket Connection Handler
+ * Plexichat WebSocket Connection Handler
  */
 
 const WS_OPCODES = {
@@ -222,6 +222,14 @@ const WebSocketManager = {
                 
             case 'MESSAGE_CREATE':
                 handleNewMessage(data);
+                // Mark server activity indicator
+                if (data.guild_id && typeof markServerActivity === 'function') {
+                    // Only mark if not the current channel/server
+                    const isCurrentChannel = AppState.currentChannel && String(AppState.currentChannel.id) === String(data.channel_id);
+                    if (!isCurrentChannel) {
+                        markServerActivity(data.guild_id, true);
+                    }
+                }
                 // Trigger notification
                 if (typeof NotificationManager !== 'undefined') {
                     NotificationManager.onNewMessage(data);
@@ -286,6 +294,12 @@ const WebSocketManager = {
                 handleMemberRemove(data);
                 break;
                 
+            case 'GUILD_MEMBERS_CHUNK':
+                if (typeof handleMembersChunk === 'function') {
+                    handleMembersChunk(data);
+                }
+                break;
+                
             case 'PRESENCE_UPDATE':
                 handlePresenceUpdate(data);
                 // Update own status display if it's our presence (compare as strings)
@@ -339,7 +353,64 @@ const WebSocketManager = {
                     VoiceManager.handleVoiceServerUpdate(data);
                 }
                 break;
+                
+            case 'SECURITY_LOGOUT':
+                this.handleSecurityLogout(data);
+                break;
         }
+    },
+    
+    handleSecurityLogout(data) {
+        console.warn('Security logout received:', data.message);
+        
+        // Disable automatic reconnect for this connection
+        this.sessionId = null;
+        this.disconnect();
+        
+        // Show security precaution modal
+        const modal = document.createElement('div');
+        modal.id = 'security-logout-modal';
+        modal.className = 'modal';
+        
+        // Determine help link if features are available
+        let helpLinkHtml = '';
+        if (typeof PlexiAPI !== 'undefined') {
+            const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
+            helpLinkHtml = `
+                <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
+                    <a href="${apiBase}/docs/api/security-logout" target="_blank" style="color: var(--accent); text-decoration: none;">
+                        Learn more about why you were logged out &rarr;
+                    </a>
+                </div>
+            `;
+        }
+
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-warning">
+                <div class="modal-header">
+                    <h2>Security Precaution</h2>
+                </div>
+                <div class="modal-body">
+                    <p>${data.message || 'As a security precaution, you have been logged out of all devices.'}</p>
+                    <p style="margin-top: 1rem;">Your session has been invalidated. You may log in again to resume access.</p>
+                    ${helpLinkHtml}
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" onclick="window.location.href='/login?force_logout=1'">Go to Login</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        // Also clear local data
+        localStorage.removeItem('plexichat-token');
+        localStorage.removeItem('plexichat_token');
+        localStorage.removeItem('plexichat_user');
+        if (typeof PlexiAPI !== 'undefined') {
+            PlexiAPI.token = null;
+        }
+        if (typeof clearCache === 'function') clearCache();
     },
     
     handleServerStatus(data) {
@@ -376,10 +447,22 @@ const WebSocketManager = {
     },
     
     identify() {
-        // Get token from window variable set by server template
-        const token = window.PLEXICHAT_TOKEN || '';
+        // Get token from PlexiAPI (set during init) or fallback to window variable
+        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
         if (!token) {
-            console.warn('No auth token available for WebSocket connection');
+            console.warn('No auth token available for WebSocket connection - attempting refresh');
+            if (typeof PlexiAPI !== 'undefined' && typeof PlexiAPI.refreshToken === 'function') {
+                PlexiAPI.refreshToken().then((result) => {
+                    if (result && !result.error && result.token) {
+                        console.log('Token refreshed successfully, identifying...');
+                        this.identify(); // Retry with new token
+                    } else {
+                        console.error('Token refresh failed - cannot connect WebSocket');
+                    }
+                }).catch((e) => {
+                    console.error('Token refresh failed - cannot connect WebSocket:', e);
+                });
+            }
             return;
         }
         
@@ -399,7 +482,7 @@ const WebSocketManager = {
     },
     
     resume() {
-        const token = window.PLEXICHAT_TOKEN || '';
+        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
         if (!token || !this.sessionId) {
             console.warn('Cannot resume: missing token or session ID');
             this.identify();

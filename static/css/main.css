@@ -50,7 +50,6 @@
 /* ==================== Themes ==================== */
 @import url('./themes/classic.css');
 @import url('./themes/next.css');
-@import url('./themes/mobile.css');
 
 /* ==================== Utilities ==================== */
 @import url('./utilities/animations.css');

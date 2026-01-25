@@ -21,9 +21,11 @@ const AppState = {
     currentInviteCode: null,
     currentInviteServerId: null,
     unreadCounts: {},
+    currentUserStatus: "online",
     messagingSettings: {
         read_receipts_enabled: true,
-        typing_indicators_enabled: true
+        typing_indicators_enabled: true,
+        compact_messages_enabled: true
     }
 };
 
@@ -104,22 +106,19 @@ async function getCachedMessages(channelId, limit = 50) {
             let messages = request.result || [];
             
             // Decrypt messages if encrypted
-            if (window.PlexiCrypto && PlexiCrypto.isReady()) {
-                const decrypted = [];
-                for (const msg of messages) {
+            if (window.PlexiCrypto && PlexiCrypto.isReady() && messages.length > 0) {
+                const decryptionPromises = messages.map(async (msg) => {
                     if (msg._encrypted_content) {
                         try {
                             const content = await PlexiCrypto.decrypt(msg._encrypted_content);
-                            decrypted.push({ ...msg, content: content || msg.content });
+                            return { ...msg, content: content || msg.content };
                         } catch (e) {
-                            // Keep encrypted placeholder if decryption fails
-                            decrypted.push(msg);
+                            return msg;
                         }
-                    } else {
-                        decrypted.push(msg);
                     }
-                }
-                messages = decrypted;
+                    return msg;
+                });
+                messages = await Promise.all(decryptionPromises);
             }
             
             messages.sort((a, b) => a.created_at - b.created_at);
@@ -196,6 +195,28 @@ async function getCachedUser(userId) {
     });
 }
 
+async function cacheRelationships(relationships) {
+    if (!AppState.db) return;
+    const tx = AppState.db.transaction('users', 'readwrite');
+    const store = tx.objectStore('users');
+    for (const rel of relationships) {
+        // Store relationships as users with a special flag if needed, 
+        // but for now just caching the user data part is useful
+        store.put({ ...rel, id: rel.user_id, _is_relationship: true });
+    }
+    // Also store the full list in a special key
+    localStorage.setItem('plexichat_relationships', JSON.stringify(relationships));
+}
+
+async function getCachedRelationships() {
+    try {
+        const stored = localStorage.getItem('plexichat_relationships');
+        return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+        return [];
+    }
+}
+
 async function clearCachedUser(userId) {
     if (!AppState.db) return;
     return new Promise((resolve) => {
@@ -253,7 +274,7 @@ async function clearCache() {
         const keysToRemove = [];
         for (let i = 0; i < localStorage.length; i++) {
             const key = localStorage.key(i);
-            if (key && key.startsWith('plexichat')) {
+            if (key && key.startsWith('plexichat') && key !== 'plexichat_server_address') {
                 keysToRemove.push(key);
             }
         }
@@ -337,6 +358,7 @@ function handleAuthFailure(reason = 'Authentication failed') {
     console.warn('Auth failure:', reason);
     
     // Clear localStorage auth data
+    localStorage.removeItem('plexichat-token');
     localStorage.removeItem('plexichat_token');
     localStorage.removeItem('plexichat_user');
     
@@ -345,10 +367,21 @@ function handleAuthFailure(reason = 'Authentication failed') {
         clearCache().catch(err => console.warn('Failed to clear cache during auth failure:', err));
     } else {
         // Fallback if clearCache isn't available
-        clearCachedUser('current').catch(() => {});
+        if (typeof clearCachedUser === 'function') {
+            clearCachedUser('current').catch(() => {});
+        }
     }
     
-    // Redirect with force_logout to ensure Flask session is cleared
-    // This prevents the redirect loop where /login sees the old session token
-    window.location.href = '/login?force_logout=1';
+    // Small delay to ensure cleanups start and UI is responsive
+    setTimeout(() => {
+        // Redirect with force_logout to ensure Flask session is cleared
+        // Use replace() to avoid back-button issues into a broken session
+        console.log('Redirecting to login...');
+        window.location.replace('/login?force_logout=1');
+        
+        // Final fallback after 2 seconds if replace() failed
+        setTimeout(() => {
+            window.location.href = '/login?force_logout=1';
+        }, 2000);
+    }, 300);
 }

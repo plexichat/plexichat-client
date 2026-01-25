@@ -6,9 +6,21 @@ async function loadMembers(serverId) {
     // Load roles first for proper member display
     await loadRolesForMembers(serverId);
     
+    // Try to load via WebSocket if connected (faster, handles presence better)
+    if (WebSocketManager.isConnected()) {
+        WebSocketManager.send({
+            op: WS_OPCODES.REQUEST_GUILD_MEMBERS,
+            d: { guild_id: String(serverId) }
+        });
+        // We don't return here - we'll still trigger REST fallback if WS fails or is slow
+    }
+    
     const result = await PlexiAPI.getServerMembers(serverId);
     if (result.error) {
-        showToast('Failed to load members', 'error');
+        // If we already have members from WS, don't show error
+        if (!AppState.members[serverId]) {
+            showToast('Failed to load members', 'error');
+        }
         return;
     }
     
@@ -37,6 +49,36 @@ async function loadMembers(serverId) {
     
     AppState.members[serverId] = members;
     renderMembersList(serverId);
+}
+
+/**
+ * Handle batch of members received via WebSocket
+ */
+function handleMembersChunk(data) {
+    const serverId = data.guild_id;
+    const members = data.members || [];
+    
+    if (!serverId) return;
+    
+    // If it's the first chunk (index 0), reset the list
+    if (data.chunk_index === 0) {
+        AppState.members[serverId] = members;
+    } else {
+        // Otherwise append and deduplicate
+        const existing = AppState.members[serverId] || [];
+        members.forEach(m => {
+            const mId = String(m.user_id || m.id);
+            if (!existing.find(ex => String(ex.user_id || ex.id) === mId)) {
+                existing.push(m);
+            }
+        });
+        AppState.members[serverId] = existing;
+    }
+    
+    // Render if we're looking at this server
+    if (String(AppState.currentServer?.id) === String(serverId)) {
+        renderMembersList(serverId);
+    }
 }
 
 async function loadRolesForMembers(serverId) {
@@ -213,20 +255,153 @@ function showMemberContextMenu(e, member) {
     ];
     
     if (!isSelf) {
-        const isFriend = AppState.relationships.some(r => r.user_id === (member.user_id || member.id) && r.status === 'friend');
+        const isFriend = AppState.relationships.some(r => String(r.user_id) === String(member.user_id || member.id) && r.status === 'friend');
         
         if (!isFriend) {
             items.push({ label: 'Add Friend', action: 'friend', handler: () => sendFriendRequest(member.user_id || member.id) });
         }
+        
+        items.push({ separator: true });
+        items.push({ label: 'Report User', action: 'report', danger: true, handler: () => {
+            if (typeof showReportUserModal === 'function') {
+                showReportUserModal(member.user_id || member.id, member.username);
+            } else {
+                console.warn('showReportUserModal not implemented in members.js, using fallback from friends.js if available');
+                // Use a standard prompt if modal function is missing
+                const reason = prompt(`Report user ${member.username} for:`);
+                if (reason) {
+                    PlexiAPI.reportUser(member.user_id || member.id, reason).then(() => {
+                        showToast('Report submitted', 'success');
+                    });
+                }
+            }
+        }});
     }
     
-    if (isOwner && !isSelf) {
-        items.push({ separator: true });
-        items.push({ label: 'Kick', action: 'kick', danger: true, handler: () => kickMember(member.user_id || member.id) });
-        items.push({ label: 'Ban', action: 'ban', danger: true, handler: () => banMember(member.user_id || member.id) });
+    if (!isSelf) {
+        const canManageRoles = hasPermission(serverId, 'members.manage_roles');
+        const canKick = hasPermission(serverId, 'members.kick');
+        const canBan = hasPermission(serverId, 'members.ban');
+        
+        // Only show management section if user has at least one permission
+        if (isOwner || canManageRoles || canKick || canBan) {
+            items.push({ separator: true });
+            
+            if (isOwner || canManageRoles) {
+                items.push({ label: 'Manage Roles', action: 'roles', handler: () => openMemberRolesModal(member) });
+            }
+            if (isOwner || canKick) {
+                items.push({ label: 'Kick', action: 'kick', danger: true, handler: () => kickMember(member.user_id || member.id) });
+            }
+            if (isOwner || canBan) {
+                items.push({ label: 'Ban', action: 'ban', danger: true, handler: () => banMember(member.user_id || member.id) });
+            }
+        }
     }
     
     ContextMenu.show(e.clientX, e.clientY, items);
+}
+
+/**
+ * Open modal to manage a member's roles
+ */
+async function openMemberRolesModal(member) {
+    const serverId = AppState.currentServer?.id;
+    if (!serverId) return;
+
+    const userId = member.user_id || member.id;
+    
+    // Load latest roles for the server
+    await loadRolesForMembers(serverId);
+    const serverRoles = AppState.roles[serverId] || [];
+    
+    // Filter out default role (@everyone) as it can't be removed
+    const assignableRoles = serverRoles.filter(r => !r.is_default);
+    
+    let modal = document.getElementById('member-roles-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'member-roles-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Manage Roles</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="member-info-brief">
+                    <span id="role-modal-username"></span>
+                </div>
+                <div class="roles-selection-list" id="member-roles-list">
+                    <div class="loading">Loading roles...</div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" data-close>Done</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+    }
+
+    document.getElementById('role-modal-username').textContent = member.nickname || member.username;
+    const list = document.getElementById('member-roles-list');
+    
+    if (assignableRoles.length === 0) {
+        list.innerHTML = '<div class="empty-state">No roles created in this server yet.</div>';
+    } else {
+        list.innerHTML = assignableRoles.map(role => {
+            const hasRole = member.roles?.includes(role.id) || member.roles?.includes(String(role.id));
+            const colorStyle = role.color ? `border-left: 4px solid ${role.color}` : '';
+            return `
+                <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${role.id}" style="${colorStyle}">
+                    <span>${escapeHtml(role.name)}</span>
+                    <input type="checkbox" ${hasRole ? 'checked' : ''}>
+                </div>
+            `;
+        }).join('');
+
+        list.querySelectorAll('.role-selection-item').forEach(item => {
+            item.addEventListener('click', async (e) => {
+                e.preventDefault();
+                const roleId = item.dataset.roleId;
+                const checkbox = item.querySelector('input');
+                const isAdding = !checkbox.checked;
+                
+                item.style.opacity = '0.5';
+                item.style.pointerEvents = 'none';
+
+                let result;
+                if (isAdding) {
+                    result = await PlexiAPI.assignRole(serverId, userId, roleId);
+                } else {
+                    result = await PlexiAPI.removeRole(serverId, userId, roleId);
+                }
+
+                item.style.opacity = '1';
+                item.style.pointerEvents = 'auto';
+
+                if (!result.error) {
+                    checkbox.checked = isAdding;
+                    item.classList.toggle('active', isAdding);
+                    // Update local member state
+                    if (isAdding) {
+                        if (!member.roles) member.roles = [];
+                        member.roles.push(roleId);
+                    } else {
+                        member.roles = member.roles.filter(r => String(r) !== String(roleId));
+                    }
+                    renderMembersList(serverId);
+                } else {
+                    showToast('Failed to update role: ' + result.error.message, 'error');
+                }
+            });
+        });
+    }
+
+    modal.classList.remove('hidden');
 }
 
 async function showMemberProfile(member) {

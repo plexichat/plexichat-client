@@ -20,6 +20,7 @@ const MobileManager = {
     
     /**
      * Check if device is mobile based on screen width and touch capability
+     * NOTE: Mobile layout class application is currently disabled as per user request.
      */
     checkMobile() {
         const wasMobile = this.isMobile;
@@ -28,13 +29,8 @@ const MobileManager = {
         this.isMobile = window.innerWidth <= this.breakpoint || 
                         ('ontouchstart' in window && window.innerWidth <= 1024);
         
-        // Apply or remove mobile class
-        if (this.isMobile) {
-            document.body.classList.add('mobile-layout');
-        } else {
-            document.body.classList.remove('mobile-layout');
-            this.closeAllSidebars();
-        }
+        // Mobile layout class is currently disabled - always use main theme
+        document.body.classList.remove('mobile-layout');
         
         // Trigger event if mobile state changed
         if (wasMobile !== this.isMobile) {

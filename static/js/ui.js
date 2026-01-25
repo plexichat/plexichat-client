@@ -114,10 +114,10 @@ const EmojiPicker = {
     serverEmojis: [],
     currentServerId: null,
     unicodeEmojis: {
-        'Smileys': ['😀','😂','😍','🥰','😎','🤔','😢','😡','🥳','😴','🤯','🥺','😤','🙄','😏'],
-        'Gestures': ['👍','👎','👏','🙏','💪','🤝','✌️','🤞','👋','🖐️','✋','👊','🤜','🤛'],
-        'Symbols': ['❤️','🔥','⭐','🎉','💯','✅','❌','⚠️','💡','🎯','💎','🏆','🎁','🔔','💬'],
-        'Objects': ['📱','💻','🎮','🎧','📷','🎬','📚','✏️','🔧','💰','🎨','🎵','🎤','🎸']
+        'Smileys': ['😀','🙂','😊','😐','🤔','🤫','🙄','🧐','🤨','😶','🫠','😴','😎','😅','😌','🙌'],
+        'Gestures': ['👍','👎','👋','✋','🤝','🙏','✌️','👌','☝️','✍️','💪','🤳','🦵','🦶','👂','👃'],
+        'Symbols': ['❤️','✨','⭐','✅','❌','⚠️','ℹ️','🔔','💬','💡','📍','🚩','🔗','📁','📅','📊'],
+        'Objects': ['📱','💻','🎮','🎧','📷','🎬','📚','✏️','🔧','💰','🎨','🎵','🎤','🎸','🏠','🏢']
     },
     
     init() {
@@ -235,11 +235,16 @@ function getAvatarColor(id) {
     return colors[index];
 }
 
-function formatTimestamp(timestamp) {
+function formatTimestamp(timestamp, short = false) {
     if (!timestamp) return '';
-    // Standardize to milliseconds if it's in seconds (heuristic: less than 10 trillion)
+    // Standardize to milliseconds if it's in seconds
     const normalizedTimestamp = timestamp < 10000000000 ? timestamp * 1000 : timestamp;
     const date = new Date(normalizedTimestamp);
+    
+    if (short) {
+        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
     const now = new Date();
     const diff = now - date;
     
@@ -269,36 +274,33 @@ function getAuthenticatedMediaUrl(url) {
         url = PlexiAPI.baseUrl + endpoint;
     }
     
-    // Add token to media endpoints that require authentication
-    const needsAuth = url.includes('/api/v1/media/');
-    if (needsAuth && PlexiAPI && PlexiAPI.token) {
-        const separator = url.includes('?') ? '&' : '?';
-        url = url + separator + 'token=' + encodeURIComponent(PlexiAPI.token);
-    }
+    // SECURITY: Do NOT add token to URL query parameters
+    // Tokens in URLs are leaked via Referer headers, browser history, and server logs.
+    // Use Authorization header with fetch/Blob URLs instead.
     
     return url;
 }
 
 /**
- * Get avatar URL for a user by their ID
+ * Get avatar URL by user ID
  * Avatars are stored in DB and served at /api/v1/avatars/users/{user_id}
  */
-function getAvatarUrl(userId) {
+function getAvatarUrl(userId, cacheBust = null) {
     if (!userId) return null;
-    const cacheBust = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
+    const v = cacheBust || window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
     const baseUrl = PlexiAPI?.baseUrl || '';
-    return `${baseUrl}/avatars/users/${userId}?v=${cacheBust}`;
+    return `${baseUrl}/avatars/users/${userId}?v=${v}`;
 }
 
 /**
  * Get server icon URL by server ID
  * Server icons are stored in DB and served at /api/v1/avatars/servers/{server_id}
  */
-function getServerIconUrl(serverId) {
+function getServerIconUrl(serverId, cacheBust = null) {
     if (!serverId) return null;
-    const cacheBust = window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
+    const v = cacheBust || window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
     const baseUrl = PlexiAPI?.baseUrl || '';
-    return `${baseUrl}/avatars/servers/${serverId}?v=${cacheBust}`;
+    return `${baseUrl}/avatars/servers/${serverId}?v=${v}`;
 }
 
 /**
@@ -371,19 +373,26 @@ function renderProfileAvatar(element, user) {
 /**
  * Load avatar by user ID into an element
  * Shows initials as fallback if avatar doesn't exist
+ * Supports both background-image (div) and src (img)
  */
-function loadAvatarByUserId(element, userId) {
+function loadAvatarByUserId(element, userId, cacheBust = null) {
     if (!element || !userId) return;
     
-    const avatarUrl = getAvatarUrl(userId);
+    const avatarUrl = getAvatarUrl(userId, cacheBust);
     if (!avatarUrl) return;
+    
+    const isImg = element.tagName.toLowerCase() === 'img';
     
     const img = new Image();
     img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
     img.onload = () => {
-        element.style.backgroundImage = `url(${avatarUrl})`;
-        element.style.backgroundSize = 'cover';
-        element.style.backgroundPosition = 'center';
+        if (isImg) {
+            element.src = avatarUrl;
+        } else {
+            element.style.backgroundImage = `url(${avatarUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+        }
         // Hide initials when image loads
         const initEl = element.querySelector('.avatar-initials');
         if (initEl) initEl.style.display = 'none';
@@ -476,20 +485,19 @@ function setupSidebarToggle() {
         // Load saved collapsed state
         const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
         if (isCollapsed) {
-            channelSidebar.classList.add('minimized');
+            channelSidebar.classList.add('compact');
             toggleBtn.classList.add('collapsed');
         }
         
-        // Toggle handler - use minimized mode (narrow but still shows text on hover)
+        // Toggle handler - use compact mode
         toggleBtn.onclick = () => {
-            const isMinimized = channelSidebar.classList.toggle('minimized');
-            toggleBtn.classList.toggle('collapsed', isMinimized);
-            localStorage.setItem('plexichat-sidebar-collapsed', isMinimized.toString());
-            syncSettingToCloud('sidebar_collapsed', isMinimized.toString());
+            const isCompact = channelSidebar.classList.toggle('compact');
+            toggleBtn.classList.toggle('collapsed', isCompact);
+            localStorage.setItem('plexichat-sidebar-collapsed', isCompact.toString());
+            syncSettingToCloud('sidebar_collapsed', isCompact.toString());
         };
     } else {
         toggleBtn.classList.add('hidden');
-        channelSidebar.classList.remove('minimized');
         channelSidebar.classList.remove('compact');
     }
 }
@@ -498,75 +506,93 @@ async function loadCloudSettings() {
     // Load settings from cloud and apply if different from local
     if (typeof PlexiAPI === 'undefined') return;
     
+    // Fire off both requests in parallel
+    const settingsPromise = PlexiAPI.getSettings();
+    const messagingPromise = PlexiAPI.getMessagingSettings();
+
     try {
-        const result = await PlexiAPI.getSettings();
-        if (result.error) return;
-        
-        const settings = result.settings || {};
-        
-        // Apply cloud theme if different from local
-        if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
-            applyTheme(settings.theme);
-            localStorage.setItem('plexichat-theme', settings.theme);
-        }
-        
-        // Apply cloud accent color if different from local
-        if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
-            applyAccentColor(settings.accent_color);
-            localStorage.setItem('plexichat-accent', settings.accent_color);
-        }
-        
-        // Apply cloud font size if different from local
-        if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
-            document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
-            localStorage.setItem('plexichat-font-size', settings.font_size);
-        }
-        
-        // Apply cloud compact mode if different from local
-        if (settings.compact_mode !== undefined) {
-            const isCompact = settings.compact_mode === 'true';
-            if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
-                document.body.classList.toggle('compact-mode', isCompact);
-                localStorage.setItem('plexichat-compact', isCompact);
+        const result = await settingsPromise;
+        if (!result.error) {
+            const settings = result.settings || {};
+            
+            // Apply cloud theme if different from local
+            if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
+                applyTheme(settings.theme);
+                localStorage.setItem('plexichat-theme', settings.theme);
             }
+            
+            // Apply cloud accent color if different from local
+            if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
+                applyAccentColor(settings.accent_color);
+                localStorage.setItem('plexichat-accent', settings.accent_color);
+            }
+            
+            // Apply cloud font size if different from local
+            if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
+                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
+                localStorage.setItem('plexichat-font-size', settings.font_size);
+            }
+            
+            // Apply cloud compact mode if different from local
+            if (settings.compact_mode !== undefined) {
+                const isCompact = settings.compact_mode === 'true';
+                if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
+                    document.body.classList.toggle('compact-mode', isCompact);
+                    localStorage.setItem('plexichat-compact', isCompact);
+                }
+            }
+            
+            // Apply cloud timestamp visibility
+            if (settings.always_show_timestamps !== undefined) {
+                const showTimestamps = settings.always_show_timestamps === 'true';
+                document.body.classList.toggle('hide-timestamps', !showTimestamps);
+                localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+            }
+            
+            // Apply cloud collapsible sidebar setting
+            if (settings.collapsible_sidebar !== undefined) {
+                localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
+                setupSidebarToggle();
+            }
+            
+            // Apply cloud layout mode
+            if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
+                applyLayoutMode(settings.layout_mode);
+                localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
+            }
+            
+            // Store any other settings for later use
+            if (settings.sidebar_collapsed) {
+                localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
+            }
+
+            // Apply cloud DM behavior
+            if (settings.default_dm_behavior) {
+                localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+            }
+            if (settings.fixed_dm_id) {
+                localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            }
+            if (settings.last_dm_id) {
+                localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
+            }
+            if (settings.last_channel_id) {
+                localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
+            }
+            
+            console.log('Cloud settings loaded');
         }
-        
-        // Apply cloud timestamp visibility
-        if (settings.always_show_timestamps !== undefined) {
-            const showTimestamps = settings.always_show_timestamps === 'true';
-            document.body.classList.toggle('hide-timestamps', !showTimestamps);
-            localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
-        }
-        
-        // Apply cloud collapsible sidebar setting
-        if (settings.collapsible_sidebar !== undefined) {
-            localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
-            setupSidebarToggle();
-        }
-        
-        // Apply cloud layout mode
-        if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
-            applyLayoutMode(settings.layout_mode);
-            localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
-        }
-        
-        // Store any other settings for later use
-        if (settings.sidebar_collapsed) {
-            localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
-        }
-        
-        console.log('Cloud settings loaded:', Object.keys(settings).length, 'settings');
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
     }
     
-    // Load messaging settings
     try {
-        const msgResult = await PlexiAPI.getMessagingSettings();
+        const msgResult = await messagingPromise;
         if (!msgResult.error) {
             AppState.messagingSettings = {
                 read_receipts_enabled: msgResult.read_receipts_enabled ?? true,
-                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true
+                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true,
+                compact_messages_enabled: msgResult.compact_messages_enabled ?? true
             };
             console.log('Messaging settings loaded');
         }
@@ -584,7 +610,7 @@ function syncSettingToCloud(key, value, delay = 1000) {
     _settingSyncTimers[key] = setTimeout(() => {
         if (typeof PlexiAPI !== 'undefined') {
             // Special handling for messaging settings that have their own structured API
-            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled') {
+            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled' || key === 'compact_messages_enabled') {
                 const data = {};
                 data[key] = value === 'true';
                 PlexiAPI.updateMessagingSettings(data).catch(err => {
@@ -598,4 +624,31 @@ function syncSettingToCloud(key, value, delay = 1000) {
             }
         }
     }, delay);
+}
+
+/**
+ * Load server icon by server ID into an element
+ * Supports both background-image (div) and src (img)
+ */
+function loadServerIconByServerId(element, serverId, cacheBust = null) {
+    if (!element || !serverId) return;
+    
+    const iconUrl = getServerIconUrl(serverId, cacheBust);
+    if (!iconUrl) return;
+    
+    const isImg = element.tagName.toLowerCase() === 'img';
+    
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
+    img.onload = () => {
+        if (isImg) {
+            element.src = iconUrl;
+        } else {
+            element.style.backgroundImage = `url(${iconUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+            element.textContent = '';
+        }
+    };
+    img.src = iconUrl;
 }

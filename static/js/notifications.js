@@ -25,14 +25,6 @@ const NotificationManager = {
         // Load muted channels
         this.loadMutedChannels();
         
-        // Request browser notification permission
-        if (this.browserEnabled && 'Notification' in window) {
-            this.permission = Notification.permission;
-            if (this.permission === 'default') {
-                this.permission = await Notification.requestPermission();
-            }
-        }
-        
         // Setup UI handlers
         this.setupUI();
         
@@ -56,9 +48,14 @@ const NotificationManager = {
         const dropdown = document.getElementById('notification-dropdown');
         const markAllBtn = document.getElementById('mark-all-read-btn');
         
-        btn?.addEventListener('click', (e) => {
+        btn?.addEventListener('click', async (e) => {
             e.stopPropagation();
             dropdown?.classList.toggle('hidden');
+            
+            // Request permission on first interaction if not yet decided
+            if (this.browserEnabled && 'Notification' in window && Notification.permission === 'default') {
+                this.permission = await Notification.requestPermission();
+            }
         });
 
         // Close dropdown when clicking outside
@@ -124,8 +121,12 @@ const NotificationManager = {
         if (this.unreadCount > 0) {
             badge.textContent = this.unreadCount > 99 ? '99+' : this.unreadCount;
             badge.classList.remove('hidden');
+            // Update tab title
+            document.title = `(${this.unreadCount}) Plexichat`;
         } else {
             badge.classList.add('hidden');
+            // Restore tab title
+            document.title = 'Plexichat';
         }
     },
     
@@ -260,25 +261,41 @@ const NotificationManager = {
         if (this.isChannelMuted(message.channel_id)) return;
         
         const authorName = message.author_username || 'Someone';
-        const preview = (message.content || '').substring(0, 50);
+        const preview = (message.content || '').substring(0, 100);
+        
+        // Get context info (server/channel name)
+        let context = '';
+        if (AppState.servers) {
+            for (const server of AppState.servers) {
+                if (AppState.channels[server.id]) {
+                    const channel = AppState.channels[server.id].find(c => String(c.id) === String(message.channel_id));
+                    if (channel) {
+                        context = ` [${server.name} #${channel.name}]`;
+                        break;
+                    }
+                }
+            }
+        }
         
         // Check if mentioned
         const isMentioned = message.content?.includes(`<@${AppState.currentUser?.id}>`) ||
                           message.mentions?.includes(AppState.currentUser?.id);
         
+        const avatarUrl = typeof getUserAvatarUrl === 'function' ? getUserAvatarUrl(message.author_id) : null;
+
         if (isMentioned) {
             this.showBrowserNotification(
-                `${authorName} mentioned you`,
+                `${authorName} mentioned you${context}`,
                 preview,
-                null,
+                avatarUrl,
                 `mention-${message.id}`
             );
             this.playSound('mention');
         } else {
             this.showBrowserNotification(
-                `New message from ${authorName}`,
+                `${authorName}${context}`,
                 preview,
-                null,
+                avatarUrl,
                 `message-${message.id}`
             );
             this.playSound('message');
@@ -292,10 +309,12 @@ const NotificationManager = {
     // Handle friend request notification
     onFriendRequest(data) {
         const username = data.username || 'Someone';
+        const avatarUrl = typeof getUserAvatarUrl === 'function' ? getUserAvatarUrl(data.user_id) : null;
+        
         this.showBrowserNotification(
             'New Friend Request',
             `${username} sent you a friend request`,
-            null,
+            avatarUrl,
             `friend-${data.user_id}`
         );
         this.playSound('message');

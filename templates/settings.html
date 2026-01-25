@@ -7,7 +7,9 @@
     <aside class="settings-sidebar">
         <div class="settings-header">
             <a href="{{ url_for('app_page') }}" class="back-btn">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" />
+                </svg>
                 Back to App
             </a>
         </div>
@@ -34,11 +36,13 @@
             <a href="#" class="danger" id="logout-btn">Log Out</a>
         </nav>
     </aside>
-    
+
     <main class="settings-main">
         <div class="settings-mobile-header">
             <button id="settings-mobile-menu-btn" class="icon-btn">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+                <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+                </svg>
             </button>
             <h3>Settings</h3>
         </div>
@@ -72,20 +76,20 @@
                     </div>
                 </div>
             </div>
-            
+
             <div class="settings-card">
                 <h3>Password</h3>
                 <p>Change your password to keep your account secure.</p>
                 <button class="btn btn-secondary" id="change-password-btn">Change Password</button>
             </div>
-            
+
             <div class="settings-card danger-zone">
                 <h3>Danger Zone</h3>
                 <p>Permanently delete your account and all associated data.</p>
                 <button class="btn btn-danger" id="delete-account-btn">Delete Account</button>
             </div>
         </section>
-        
+
         <!-- Profile Section -->
         <section id="profile-section" class="settings-section">
             <h2>Profile</h2>
@@ -119,7 +123,7 @@
                 </form>
             </div>
         </section>
-        
+
         <!-- Security Section -->
         <section id="security-section" class="settings-section">
             <h2>Security</h2>
@@ -144,7 +148,8 @@
                         <form id="confirm-2fa-form">
                             <div class="form-group">
                                 <label for="2fa-confirm-code">Enter code from your app to confirm</label>
-                                <input type="text" id="2fa-confirm-code" maxlength="6" placeholder="000000" pattern="[0-9]{6}" required>
+                                <input type="text" id="2fa-confirm-code" maxlength="6" placeholder="000000"
+                                    pattern="[0-9]{6}" required>
                             </div>
                             <div class="error-message" id="2fa-error"></div>
                             <button type="submit" class="btn btn-primary">Confirm & Enable 2FA</button>
@@ -169,7 +174,7 @@
                 </div>
             </div>
         </section>
-        
+
         <!-- Sessions Section -->
         <section id="sessions-section" class="settings-section">
             <h2>Active Sessions</h2>
@@ -200,7 +205,8 @@
                     <span class="toggle-slider"></span>
                     Remember this device
                 </label>
-                <p class="setting-description">Skip 2FA on this device for 30 days. Only enable on personal devices you trust.</p>
+                <p class="setting-description">Skip 2FA on this device for 30 days. Only enable on personal devices you
+                    trust.</p>
             </div>
             <div class="settings-card">
                 <h3>Active Sessions</h3>
@@ -211,13 +217,14 @@
                 <button class="btn btn-danger" id="revoke-all-sessions-btn">Revoke All Other Sessions</button>
             </div>
         </section>
-        
+
         <!-- Appearance Section -->
         <section id="appearance-section" class="settings-section">
             <h2>Appearance</h2>
             <div class="settings-card">
                 <h3>Layout Mode</h3>
-                <p class="setting-description">Choose between a compact gaming-focused layout or a spacious professional layout.</p>
+                <p class="setting-description">Choose between a compact gaming-focused layout or a spacious professional
+                    layout.</p>
                 <div class="layout-mode-options">
                     <label class="layout-mode-option">
                         <input type="radio" name="layout-mode" value="classic" checked>
@@ -353,53 +360,64 @@
                 <h3>Accent Color</h3>
                 <div class="accent-options">
                     <!-- Green/Teal colors first (default for ocean theme) -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#4ade80" checked><span style="background:#4ade80" title="Green"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#14b8a6"><span style="background:#14b8a6" title="Teal"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#64ffda"><span style="background:#64ffda" title="Cyan"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#4ade80" checked><span
+                            style="background:#4ade80" title="Green"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#14b8a6"><span
+                            style="background:#14b8a6" title="Teal"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#64ffda"><span
+                            style="background:#64ffda" title="Cyan"></span></label>
                     <!-- Blue colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#38bdf8"><span style="background:#38bdf8" title="Sky Blue"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#60a5fa"><span style="background:#60a5fa" title="Blue"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#6366f1"><span style="background:#6366f1" title="Indigo"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#38bdf8"><span
+                            style="background:#38bdf8" title="Sky Blue"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#60a5fa"><span
+                            style="background:#60a5fa" title="Blue"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#6366f1"><span
+                            style="background:#6366f1" title="Indigo"></span></label>
                     <!-- Purple colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#a78bfa"><span style="background:#a78bfa" title="Violet"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#d946ef"><span style="background:#d946ef" title="Fuchsia"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#a78bfa"><span
+                            style="background:#a78bfa" title="Violet"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#d946ef"><span
+                            style="background:#d946ef" title="Fuchsia"></span></label>
                     <!-- Pink/Red colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#f472b6"><span style="background:#f472b6" title="Pink"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#e94560"><span style="background:#e94560" title="Red"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#f43f5e"><span style="background:#f43f5e" title="Rose"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#f472b6"><span
+                            style="background:#f472b6" title="Pink"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#e94560"><span
+                            style="background:#e94560" title="Red"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#f43f5e"><span
+                            style="background:#f43f5e" title="Rose"></span></label>
                     <!-- Warm colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#f97316"><span style="background:#f97316" title="Orange"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#fbbf24"><span style="background:#fbbf24" title="Amber"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#f97316"><span
+                            style="background:#f97316" title="Orange"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#fbbf24"><span
+                            style="background:#fbbf24" title="Amber"></span></label>
                 </div>
             </div>
+            <!-- Display Options -->
             <div class="settings-card">
-                <h3>Font Size</h3>
+                <h3>Display Options</h3>
                 <div class="form-group">
-                    <input type="range" id="font-size" min="12" max="20" value="14">
-                    <span id="font-size-value">14px</span>
+                    <label for="font-size">Font Size</label>
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <input type="range" id="font-size" min="12" max="20" value="14" style="flex: 1;">
+                        <span id="font-size-value">14px</span>
+                    </div>
                 </div>
-            </div>
-            <div class="settings-card">
-                <h3>Message Display</h3>
-                <label class="toggle">
+
+                <label class="toggle" style="margin-top: 16px;">
                     <input type="checkbox" id="compact-mode">
                     <span class="toggle-slider"></span>
-                    Compact Mode
+                    Compact mode
                 </label>
                 <p class="setting-description">Reduce spacing between messages for a denser view.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Timestamps</h3>
-                <label class="toggle">
+
+                <label class="toggle" style="margin-top: 16px;">
                     <input type="checkbox" id="always-show-timestamps" checked>
                     <span class="toggle-slider"></span>
                     Always show timestamps
                 </label>
                 <p class="setting-description">When disabled, timestamps only appear on hover.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Sidebar</h3>
-                <label class="toggle">
+
+                <label class="toggle" style="margin-top: 16px;">
                     <input type="checkbox" id="collapsible-sidebar">
                     <span class="toggle-slider"></span>
                     Show sidebar toggle button
@@ -407,103 +425,119 @@
                 <p class="setting-description">Adds a button to collapse/expand the channel sidebar.</p>
             </div>
         </section>
-        
+
         <!-- Notifications Section -->
         <section id="notifications-section" class="settings-section">
             <h2>Notifications</h2>
             <div class="settings-card">
-                <h3>Desktop Notifications</h3>
+                <h3>Notification Preferences</h3>
                 <label class="toggle">
                     <input type="checkbox" id="desktop-notifications" checked>
                     <span class="toggle-slider"></span>
-                    Enable desktop notifications
+                    Desktop notifications
                 </label>
-            </div>
-            <div class="settings-card">
-                <h3>Notification Sounds</h3>
-                <label class="toggle">
+                <p class="setting-description">Show browser notifications for new messages.</p>
+
+                <label class="toggle" style="margin-top: 16px;">
                     <input type="checkbox" id="notification-sounds" checked>
                     <span class="toggle-slider"></span>
-                    Play sounds for notifications
+                    Notification sounds
                 </label>
-            </div>
-            <div class="settings-card">
-                <h3>Message Notifications</h3>
-                <div class="notification-options">
-                    <label class="toggle">
-                        <input type="checkbox" id="dm-notifications" checked>
-                        <span class="toggle-slider"></span>
-                        Direct Messages
-                    </label>
-                    <label class="toggle">
-                        <input type="checkbox" id="mention-notifications" checked>
-                        <span class="toggle-slider"></span>
-                        Mentions
-                    </label>
-                </div>
+                <p class="setting-description">Play a sound when you receive notifications.</p>
+
+                <label class="toggle" style="margin-top: 16px;">
+                    <input type="checkbox" id="dm-notifications" checked>
+                    <span class="toggle-slider"></span>
+                    Direct message notifications
+                </label>
+                <p class="setting-description">Get notified for new DMs.</p>
+
+                <label class="toggle" style="margin-top: 16px;">
+                    <input type="checkbox" id="mention-notifications" checked>
+                    <span class="toggle-slider"></span>
+                    Mention notifications
+                </label>
+                <p class="setting-description">Get notified when someone @mentions you.</p>
             </div>
         </section>
-        
+
         <!-- Privacy Section -->
         <section id="privacy-section" class="settings-section">
             <h2>Privacy</h2>
+
+            <!-- Messaging Privacy -->
             <div class="settings-card">
-                <h3>Direct Messages</h3>
+                <h3>Messaging Privacy</h3>
                 <label class="toggle">
                     <input type="checkbox" id="allow-dms" checked>
                     <span class="toggle-slider"></span>
-                    Allow direct messages from server members
+                    Allow DMs from server members
                 </label>
                 <p class="setting-description">When disabled, only friends can send you DMs.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Friend Requests</h3>
-                <label class="toggle">
-                    <input type="checkbox" id="allow-friend-requests" checked>
-                    <span class="toggle-slider"></span>
-                    Allow friend requests from everyone
-                </label>
-                <p class="setting-description">When disabled, no one can send you friend requests.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Activity Status</h3>
-                <label class="toggle">
-                    <input type="checkbox" id="show-activity" checked>
-                    <span class="toggle-slider"></span>
-                    Show current activity as status
-                </label>
-                <p class="setting-description">Let others see what you're doing.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Read Receipts</h3>
-                <label class="toggle">
+
+                <label class="toggle" style="margin-top: 16px;">
                     <input type="checkbox" id="read-receipts" checked>
                     <span class="toggle-slider"></span>
                     Send read receipts
                 </label>
                 <p class="setting-description">Let others know when you've read their messages.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Typing Indicators</h3>
-                <label class="toggle">
+
+                <label class="toggle" style="margin-top: 16px;">
                     <input type="checkbox" id="typing-indicators" checked>
                     <span class="toggle-slider"></span>
-                    Show when I'm typing
+                    Show typing indicators
                 </label>
                 <p class="setting-description">Let others see when you're composing a message.</p>
+
+                <label class="toggle" style="margin-top: 16px;">
+                    <input type="checkbox" id="compact-messages" checked>
+                    <span class="toggle-slider"></span>
+                    Message Compaction
+                </label>
+                <p class="setting-description">Group consecutive messages from the same person within 5 minutes.</p>
+
+                <div class="form-group" style="margin-top: 16px;">
+                    <label for="default-dm-behavior">Default DM behavior</label>
+                    <select id="default-dm-behavior" title="Select default DM behavior">
+                        <option value="last">Open last conversation</option>
+                        <option value="none">Show DM list only</option>
+                        <option value="fixed">Always open specific conversation</option>
+                    </select>
+                </div>
+                <div id="fixed-dm-container" class="form-group hidden" style="margin-top: 8px;">
+                    <label for="fixed-dm-id">Startup Conversation ID</label>
+                    <input type="text" id="fixed-dm-id" placeholder="Enter conversation or user ID" class="form-input">
+                    <p class="setting-description">Enter the ID of the DM or Group you want to open on startup.</p>
+                </div>
+                <p class="setting-description">Choose what happens when you open Direct Messages.</p>
+
+                <label class="toggle" style="margin-top: 16px;">
+                    <input type="checkbox" id="filter-message-requests" checked>
+                    <span class="toggle-slider"></span>
+                    Filter message requests
+                </label>
+                <p class="setting-description">Messages from non-friends go to a separate folder.</p>
             </div>
+
+            <!-- Visibility -->
             <div class="settings-card">
-                <h3>Online Status</h3>
+                <h3>Visibility</h3>
                 <label class="toggle">
                     <input type="checkbox" id="show-online-status" checked>
                     <span class="toggle-slider"></span>
-                    Show my online status
+                    Show online status
                 </label>
                 <p class="setting-description">When disabled, you'll appear offline to others.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Profile Visibility</h3>
-                <div class="form-group">
+
+                <label class="toggle" style="margin-top: 16px;">
+                    <input type="checkbox" id="show-activity" checked>
+                    <span class="toggle-slider"></span>
+                    Show activity status
+                </label>
+                <p class="setting-description">Let others see what you're doing.</p>
+
+                <div class="form-group" style="margin-top: 16px;">
+                    <label for="profile-visibility">Profile visibility</label>
                     <select id="profile-visibility" title="Select who can view your profile">
                         <option value="everyone">Everyone</option>
                         <option value="friends">Friends only</option>
@@ -511,54 +545,44 @@
                         <option value="none">No one</option>
                     </select>
                 </div>
-                <p class="setting-description">Control who can see your full profile information.</p>
+                <p class="setting-description">Control who can see your full profile.</p>
             </div>
+
+            <!-- Requests & Invites -->
             <div class="settings-card">
-                <h3>Send Anonymized Telemetry</h3>
-                <p class="setting-description">Help improve Plexichat by sending anonymized performance data. No personal information is collected.</p>
+                <h3>Requests & Invites</h3>
+                <label class="toggle">
+                    <input type="checkbox" id="allow-friend-requests" checked>
+                    <span class="toggle-slider"></span>
+                    Allow friend requests
+                </label>
+                <p class="setting-description">When disabled, no one can send you friend requests.</p>
+
+                <div class="form-group" style="margin-top: 16px;">
+                    <label for="server-invite-privacy">Server invites</label>
+                    <select id="server-invite-privacy" title="Who can invite you to servers">
+                        <option value="everyone">From everyone</option>
+                        <option value="friends">From friends only</option>
+                        <option value="none">From no one</option>
+                    </select>
+                </div>
+                <p class="setting-description">Control who can send you server invites.</p>
+            </div>
+
+            <!-- Data & Telemetry -->
+            <div class="settings-card">
+                <h3>Data & Telemetry</h3>
                 <label class="toggle">
                     <input type="checkbox" id="send-telemetry">
                     <span class="toggle-slider"></span>
                     Send anonymized telemetry
                 </label>
+                <p class="setting-description">Help improve Plexichat by sending anonymized performance data. No
+                    personal information is collected.</p>
             </div>
-            <div class="settings-card">
-                <h3>Default DM Behavior</h3>
-                <p class="setting-description">Choose what happens when you open Direct Messages.</p>
-                <div class="form-group">
-                    <select id="default-dm-behavior" title="Select default DM behavior">
-                        <option value="last">Open last conversation</option>
-                        <option value="none">Show DM list only</option>
-                    </select>
-                </div>
-            </div>
-            <div class="settings-card">
-                <h3>Message Requests</h3>
-                <label class="toggle">
-                    <input type="checkbox" id="filter-message-requests" checked>
-                    <span class="toggle-slider"></span>
-                    Filter message requests
-                </label>
-                <p class="setting-description">Messages from non-friends go to a separate requests folder.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Server Invites</h3>
-                <div class="form-group">
-                    <select id="server-invite-privacy" title="Who can invite you to servers">
-                        <option value="everyone">Everyone</option>
-                        <option value="friends">Friends only</option>
-                        <option value="none">No one</option>
-                    </select>
-                </div>
-                <p class="setting-description">Control who can send you server invites.</p>
-            </div>
-            <div class="settings-card">
-                <h3>Data & Privacy</h3>
-                <button class="btn btn-secondary" id="request-data-btn">Request My Data</button>
-                <p class="setting-description">Download a copy of your data including messages, settings, and account info.</p>
-            </div>
+
         </section>
-        
+
         <!-- Feedback Section -->
         <section id="feedback-section" class="settings-section">
             <h2>Send Feedback</h2>
@@ -588,7 +612,9 @@
                     </div>
                     <div class="form-group">
                         <label for="feedback-content">Your Feedback</label>
-                        <textarea id="feedback-content" required minlength="10" maxlength="2000" rows="6" placeholder="Tell us what you think..." title="Enter your feedback (10-2000 characters)"></textarea>
+                        <textarea id="feedback-content" required minlength="10" maxlength="2000" rows="6"
+                            placeholder="Tell us what you think..."
+                            title="Enter your feedback (10-2000 characters)"></textarea>
                         <span class="char-count"><span id="feedback-char-count">0</span>/2000</span>
                     </div>
                     <div class="error-message" id="feedback-error"></div>
@@ -597,7 +623,7 @@
                 </form>
             </div>
         </section>
-        
+
         <!-- Connection Section -->
         <section id="connection-section" class="settings-section">
             <h2>Connection</h2>
@@ -658,20 +684,19 @@
 <script nonce="{{ csp_nonce }}">
     // Configuration from server
     window.PLEXICHAT_API_URL = "{{ api_url }}";
-    window.PLEXICHAT_TOKEN = "{{ token }}";
 </script>
-<script src="{{ url_for('static', filename='js/api.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/api.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so settings.js can wait for it
-    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, window.PLEXICHAT_TOKEN);
+    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
 </script>
-<script src="{{ url_for('static', filename='js/ui.js') }}"></script>
-<script src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
-<script src="{{ url_for('static', filename='js/mobile.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/ui.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/mobile.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Mobile settings handling
-    document.addEventListener('DOMContentLoaded', function() {
+    document.addEventListener('DOMContentLoaded', function () {
         var mobileMenuBtn = document.getElementById('settings-mobile-menu-btn');
         var sidebar = document.querySelector('.settings-sidebar');
         var overlay = document.querySelector('.mobile-overlay');
@@ -696,18 +721,18 @@
         if (mobileMenuBtn) {
             mobileMenuBtn.addEventListener('click', toggleSidebar);
         }
-        
+
         // Also allow closing by clicking overlay
         if (overlay) {
-            overlay.addEventListener('click', function() {
+            overlay.addEventListener('click', function () {
                 sidebar.classList.remove('open');
                 overlay.classList.remove('active');
             });
         }
 
         // Close sidebar when clicking a link
-        document.querySelectorAll('.settings-nav a').forEach(function(link) {
-            link.addEventListener('click', function() {
+        document.querySelectorAll('.settings-nav a').forEach(function (link) {
+            link.addEventListener('click', function () {
                 if (window.innerWidth <= 768) {
                     sidebar.classList.remove('open');
                     overlay.classList.remove('active');
@@ -716,5 +741,5 @@
         });
     });
 </script>
-<script src="{{ url_for('static', filename='js/settings.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}

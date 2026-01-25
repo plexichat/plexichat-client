@@ -5,11 +5,13 @@
 
 body.theme-classic {
     /* Classic mode uses default spacing - compact and dense */
+    --message-padding-left: 12px;
+    --message-padding-right: 12px;
 }
 
 /* ==================== Compact Server Sidebar ==================== */
 body.theme-classic .server-sidebar {
-    width: 72px;
+    width: var(--server-sidebar-width);
 }
 
 body.theme-classic .server-item {
@@ -19,7 +21,7 @@ body.theme-classic .server-item {
 
 /* ==================== Dense Channel Sidebar ==================== */
 body.theme-classic .channel-sidebar {
-    width: 240px;
+    width: var(--channel-sidebar-width);
 }
 
 body.theme-classic .channel-item {
@@ -27,9 +29,20 @@ body.theme-classic .channel-item {
 }
 
 /* ==================== Compact Messages ==================== */
+body.theme-classic .messages-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0 !important;
+}
+
 body.theme-classic .message {
+    gap: var(--space-md);
+    margin: 2px 8px;
     padding: 8px 12px;
-    gap: 12px;
+}
+
+body.theme-classic .message.message-compact {
+    margin-top: -3px;
 }
 
 body.theme-classic .message-avatar {
@@ -54,15 +67,6 @@ body.theme-classic .server-item:hover {
 
 body.theme-classic .channel-item.active {
     background: var(--bg-tertiary);
-}
-
-/* ==================== Traditional Chat Style ==================== */
-body.theme-classic .messages-list {
-    gap: 4px;
-}
-
-body.theme-classic .message:hover {
-    background: rgba(0, 0, 0, 0.1);
 }
 
 /* ==================== Icon-Heavy Navigation ==================== */

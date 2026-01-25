@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Client Configuration - single source of truth
-CLIENT_VERSION: str = "a.1.0-31"
+CLIENT_VERSION: str = "a.1.0-34"
 
 
 def _get_or_generate_secret_key() -> str:
@@ -40,12 +40,12 @@ HOST: str = os.getenv("CLIENT_HOST", "127.0.0.1")
 PORT: int = int(os.getenv("CLIENT_PORT", "5000"))
 DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
 DEFAULT_SERVER_ADDRESS: str = os.getenv(
-    "DEFAULT_SERVER_ADDRESS", "http://localhost:8000"
+    "DEFAULT_SERVER_ADDRESS", "https://plexichat-app.tail79f345.ts.net"
 )
 
 # Hide server address field - useful for single-server deployments
 HIDE_SERVER_ADDRESS_FIELD: bool = (
-    os.getenv("HIDE_SERVER_ADDRESS_FIELD", "false").lower() == "true"
+    os.getenv("HIDE_SERVER_ADDRESS_FIELD", "true").lower() == "true"
 )
 
 # OAuth Configuration - set to "true" to enable each provider
@@ -65,7 +65,22 @@ SECURITY_CONFIG: Dict[str, Any] = {
     "content_security_policy": {
         "enabled": True,
         "default_src": ["'self'"],
-        "script_src": ["'self'", "https://cdn.jsdelivr.net", "'unsafe-hashes'"],
+        "script_src": [
+            "'self'",
+            "https://cdn.jsdelivr.net",
+            "'unsafe-hashes'",
+            "'sha256-zcwlIbEGNpJl+caMoJY5gMYAAs5F9r9yVo49g6OAHCI='",
+            "'sha256-uNjdoToVZMmVVNPvhsO8X3T30baZwMz7Rr3jRcJpfuY='",
+            "'sha256-ZswfTY7H35rbv8WC7NXBoiC7WNu86vSzCDChNWwZZDM='",
+            "'sha256-1ZySxd6jaKjG3LDI6VJMgRg7+D5YmLCB+WRmrbUPWO8='",
+            "'sha256-0eGV3fQu/0c8ZLSqf52cWOEfWuH8MuJNTmnTMKqpi24='",
+            "'sha256-/53O0oCv6qZEC54BxpPl+8qw69ClsgwlDUMS3J0EE7k='",
+            "'sha256-k+HKSGfBk6qZusJajc8evricZno2KL1X9vGwz+Rw1UU='",
+            "'sha256-Y3kEl4TtPqyzEoB6yZLv3uPrz9Ob3TTRP53VfEAVXpg='",
+            "'sha256-WuUOF18+b2taXMoiA5Tr81QpZ+9qtkK8QlyxwAMb2Mc='",
+            "'sha256-7K85L+PG/BTszB8ukfbfCLZ+cZCrIMAM0cL+6j6B1B0='",
+            "'sha256-8EM3G9f8109qJOampbPynPC82wqRuF3YlOtxL79FWXo='",
+        ],
         "script_src_attr": ["'unsafe-hashes'", "'unsafe-inline'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
         "font_src": ["'self'", "https://fonts.gstatic.com"],
@@ -76,12 +91,19 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "https:",
             "http:",
             "https://cdn.jsdelivr.net",
+            "https://*.supabase.co",
         ],
-        "connect_src": ["'self'", "wss:", "ws:", "https:", "http:"],
-        "media_src": ["'self'", "blob:", "data:", "https:", "http:"],
+        "connect_src": ["'self'", "wss:", "ws:", "https:", "http:", "https://*.supabase.co"],
+        "media_src": ["'self'", "blob:", "data:", "https:", "http:", "https://*.supabase.co"],
         "object_src": ["'none'"],
-        "frame_src": ["'none'"],
-        "frame_ancestors": ["'none'"],
+        "frame_src": [
+            "'self'",
+            "https://plexichat-app.tail79f345.ts.net:8443",
+            "https://plexichat-app.tail79f345.ts.net",
+            "blob:",
+            "https://*.supabase.co",
+        ],
+        "frame_ancestors": ["'self'"],
         "base_uri": ["'self'"],
         "form_action": ["'self'"],
         "upgrade_insecure_requests": True,
@@ -96,7 +118,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "preload": False,
     },
     "x_content_type_options": True,
-    "x_frame_options": "DENY",
+    "x_frame_options": "SAMEORIGIN",
     "x_xss_protection": True,
     "referrer_policy": "strict-origin-when-cross-origin",
     "cross_origin_opener_policy": "same-origin",

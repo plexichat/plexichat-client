@@ -49,11 +49,6 @@
     }
 }
 
-/* ==================== Hidden utility classes ==================== */
-.hidden {
-    display: none !important;
-}
-
 /* ==================== Mobile navigation - hidden on desktop ==================== */
 .mobile-nav {
     display: none;

@@ -299,7 +299,19 @@ def get_default_security_config() -> Dict[str, Any]:
             "content_security_policy": {
                 "enabled": True,
                 "default_src": ["'self'"],
-                "script_src": ["'self'", "https://cdn.jsdelivr.net"],
+                "script_src": [
+                    "'self'", 
+                    "https://cdn.jsdelivr.net", 
+                    "'unsafe-hashes'",
+                    "'unsafe-inline'",
+                    "'sha256-snO4sWbJ/C32XmPprMK4fonpTxtrJ9aRK1qef4yC7/c='",
+                    "'sha256-lltIRhk/0g7Dof8CuulN2ULWEuJBBl1nnxBZs7UkmSM='",
+                    "'sha256-ZswfTY7H35rbv8WC7NXBoiC7WNu86vSzCDChNWwZZDM='",
+                    "'sha256-pp9nrAUrjBXWTfHmU7BC5/6ZDyUxMYy3yhSuiylMYBQ='",
+                    "'sha256-rHZk96nk0n5Oduz65oh1vVK6Lou5VcpB2Ow1KFVFtNc='",
+                    "'sha256-pp9nrAUrjBXWTfHmU7BC5/6ZDyUxMYy3yhSuiylMYBQ='",
+                    "'sha256-rHZk96nk0n5Oduz65oh1vVK6Lou5VcpB2Ow1KFVFtNc='",
+                ],
                 "style_src": [
                     "'self'",
                     "https://fonts.googleapis.com",

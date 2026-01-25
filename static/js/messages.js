@@ -53,6 +53,9 @@ async function loadMessages(channelId) {
   const list = document.getElementById("messages-list");
   if (!list) return;
 
+  // Clear messages list immediately to prevent showing old channel messages
+  list.innerHTML = '<div class="loading-messages">Loading messages...</div>';
+
   const cached = await getCachedMessages(channelId);
   const now = Date.now();
   const lastFetch = messagesFetchedAt[channelId] || 0;
@@ -112,7 +115,20 @@ function renderMessages(channelId) {
 
   // For small message counts, render all (no virtual scrolling needed)
   if (!VIRTUAL_SCROLL_ENABLED || messages.length <= 100) {
-    list.innerHTML = messages.map((msg) => createMessageHTML(msg)).join("");
+    const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+    const COMPACT_THRESHOLD = 5 * 60 * 1000; // 5 minutes
+
+    list.innerHTML = messages.map((msg, i) => {
+      let shouldCompact = false;
+      if (compactEnabled && i > 0) {
+        const prev = messages[i - 1];
+        const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+        if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+          shouldCompact = true;
+        }
+      }
+      return createMessageHTML(msg, shouldCompact);
+    }).join("");
 
     list.querySelectorAll(".message").forEach((el) => {
       const msgId = el.dataset.messageId;
@@ -171,7 +187,21 @@ function renderVirtualMessages(list, messages, channelId) {
     html += `<div class="virtual-spacer-top" style="height: ${topSpacerHeight}px;"></div>`;
   }
 
-  html += visibleMessages.map((msg) => createMessageHTML(msg)).join("");
+  const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+  const COMPACT_THRESHOLD = 5 * 60 * 1000;
+
+  html += visibleMessages.map((msg, i) => {
+    let shouldCompact = false;
+    const globalIndex = startIndex + i;
+    if (compactEnabled && globalIndex > 0) {
+      const prev = messages[globalIndex - 1];
+      const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+      if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+        shouldCompact = true;
+      }
+    }
+    return createMessageHTML(msg, shouldCompact);
+  }).join("");
 
   if (bottomSpacerHeight > 0) {
     html += `<div class="virtual-spacer-bottom" style="height: ${bottomSpacerHeight}px;"></div>`;
@@ -291,12 +321,26 @@ function setupScrollListener(list) {
   AppState.unreadBelowCount = 0;
 
   // Listen for scroll events on the container (which has overflow-y: auto)
+  let lastAckTime = 0;
   container.addEventListener("scroll", () => {
-    const nearBottom = isNearBottom();
+    const nearBottom = isNearBottom(50);
     if (nearBottom) {
       scrollBtn.classList.add("hidden");
       AppState.unreadBelowCount = 0;
       scrollBtn.querySelector(".new-messages-count").textContent = "";
+      
+      // Auto-acknowledge if we just hit bottom and there are messages
+      const channelId = AppState.currentChannel?.id;
+      const messages = AppState.messages[channelId] || [];
+      if (channelId && messages.length > 0) {
+        const lastMsg = messages[messages.length - 1];
+        const now = Date.now();
+        // Throttle acks to once every 2 seconds per channel
+        if (now - lastAckTime > 2000) {
+          PlexiAPI.acknowledgeMessages(channelId, lastMsg.id).catch(() => {});
+          lastAckTime = now;
+        }
+      }
     } else {
       scrollBtn.classList.remove("hidden");
     }
@@ -360,13 +404,13 @@ function renderEmoji(emojiStr) {
 /**
  * Render message embeds (rich content like server invites)
  */
-function renderEmbeds(embeds) {
+function renderEmbeds(embeds, isOwn = false) {
   if (!embeds || !Array.isArray(embeds) || embeds.length === 0) return '';
   
   return embeds.map(embed => {
     // Handle server invite embeds specially
     if (embed.type === 'server_invite' && embed.invite_code) {
-      return renderServerInviteEmbed(embed);
+      return renderServerInviteEmbed(embed, isOwn);
     }
     
     // Generic embed rendering
@@ -377,7 +421,7 @@ function renderEmbeds(embeds) {
 /**
  * Render a server invite embed with join button
  */
-function renderServerInviteEmbed(embed) {
+function renderServerInviteEmbed(embed, isOwn = false) {
   const serverName = escapeHtml(embed.server_name || embed.title || 'Server');
   const description = escapeHtml(embed.description || '');
   const inviteCode = escapeHtml(embed.invite_code);
@@ -390,13 +434,31 @@ function renderServerInviteEmbed(embed) {
   const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
   const fallbackColor = typeof getAvatarColor === 'function' ? getAvatarColor(serverId) : '#5865f2';
   
+  // Check if we are already in this server
+  const isJoined = serverId && AppState.servers.some(s => String(s.id) === String(serverId));
+  
   // Use thumbnail if available, otherwise show fallback initials
   const thumbnailHtml = thumbnailUrl 
     ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="Server icon" class="server-invite-icon" data-fallback-initials="${serverInitials}" data-fallback-color="${fallbackColor}"></div>`
     : `<div class="embed-thumbnail embed-thumbnail-fallback" style="background: ${fallbackColor}"><span>${serverInitials}</span></div>`;
   
+  let actionButton = '';
+  if (isOwn) {
+    actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
+  } else if (isJoined) {
+    actionButton = `<button class="btn btn-success btn-sm" onclick="selectServer('${serverId}')">Already Joined</button>`;
+  } else {
+    actionButton = `
+      <button class="btn btn-primary btn-sm join-server-btn" data-invite-code="${inviteCode}" title="Join this server">
+        Join Server
+      </button>
+    `;
+  }
+
+  const greyedClass = isOwn ? ' greyed-out' : '';
+
   return `
-    <div class="message-embed server-invite-embed" style="border-left-color: ${color}">
+    <div class="message-embed server-invite-embed${greyedClass}" style="border-left-color: ${color}">
       <div class="embed-content">
         ${thumbnailHtml}
         <div class="embed-body">
@@ -411,9 +473,7 @@ function renderServerInviteEmbed(embed) {
             </div>
           </div>
           <div class="embed-actions">
-            <button class="btn btn-primary btn-sm join-server-btn" data-invite-code="${inviteCode}" title="Join this server">
-              Join Server
-            </button>
+            ${actionButton}
           </div>
         </div>
       </div>
@@ -461,8 +521,9 @@ function renderGenericEmbed(embed) {
 function renderMessageContent(content) {
   if (!content) return "";
 
-  // Escape HTML first
-  let html = escapeHtml(content);
+  // The server already escapes/sanitizes content, so we don't need to call escapeHtml here.
+  // Double escaping causes issues with <> and other characters.
+  let html = content;
 
   // Replace custom emoji patterns with images (using O(1) lookup)
   html = html.replace(
@@ -484,11 +545,19 @@ function renderMessageContent(content) {
     (match, filename, url) => {
       // Resolve relative URLs to API server and add auth token
       let resolvedUrl = url;
-      if (url.startsWith("/api/") || url.startsWith("/")) {
+      
+      // REROUTE: If it's a direct S3/Supabase URL, route it through our proxy instead
+      // This fixes historical messages that stored raw S3 URLs in markdown
+      if (url.includes('supabase.co') && url.includes('/s3/')) {
+        const urlFilename = url.split('/').pop().split('?')[0];
+        resolvedUrl = '/api/v1/media/attachments/' + urlFilename;
+      }
+
+      if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
         const apiBase = PlexiAPI.baseUrl
           ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, "")
           : "";
-        resolvedUrl = apiBase + url;
+        resolvedUrl = apiBase + resolvedUrl;
       }
       // SECURITY: Token is NOT added to URL - use fetch with Authorization header instead
       // Query param tokens are logged in server logs, browser history, and referrer headers
@@ -532,21 +601,25 @@ function renderMessageContent(content) {
       // Download URL with download=1 param to force download
       const downloadUrl =
         resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
+      
+      // Escape for attribute use
+      const attrUrl = resolvedUrl.replace(/"/g, '&quot;');
+      const attrDownloadUrl = downloadUrl.replace(/"/g, '&quot;');
 
       if (imageExts.includes(ext)) {
         const safeFilename = escapeHtml(filename);
-        return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${safeFilename}">
-                <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
-                    <img src="${resolvedUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="anonymous" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+        return `<div class="attachment attachment-image" data-attachment-url="${attrUrl}" data-attachment-filename="${safeFilename}">
+                <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
+                    <img src="${attrUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="use-credentials" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
                 </a>
                 <div class="attachment-actions-overlay">
-                    <button class="attachment-report-btn" title="Report Image" data-url="${resolvedUrl}">
+                    <button class="attachment-report-btn" title="Report Image" data-url="${attrUrl}">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg>
                     </button>
                 </div>
                 <div class="attachment-footer">
                     <span class="attachment-name">${safeFilename}</span>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -555,13 +628,13 @@ function renderMessageContent(content) {
         const safeFilename = escapeHtml(filename);
         const videoType = ext === "mov" ? "quicktime" : ext;
         return `<div class="attachment attachment-video">
-                <video controls preload="metadata" class="attachment-preview" crossorigin="anonymous">
-                    <source src="${resolvedUrl}" type="video/${videoType}">
+                <video controls preload="metadata" class="attachment-preview" crossorigin="use-credentials">
+                    <source src="${attrUrl}" type="video/${videoType}">
                     Your browser does not support video playback.
                 </video>
                 <div class="attachment-footer">
                     <span class="attachment-name">${safeFilename}</span>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -576,12 +649,12 @@ function renderMessageContent(content) {
                     </div>
                     <div class="audio-info">
                         <span class="attachment-name">${safeFilename}</span>
-                        <audio controls preload="metadata" crossorigin="anonymous">
-                            <source src="${resolvedUrl}" type="audio/${audioType}">
+                        <audio controls preload="metadata" crossorigin="use-credentials">
+                            <source src="${attrUrl}" type="audio/${audioType}">
                             Your browser does not support audio playback.
                         </audio>
                     </div>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -595,7 +668,7 @@ function renderMessageContent(content) {
                 <div class="text-preview-header">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                     <span class="attachment-name">${safeFilename}</span>
-                    <a href="${downloadUrl}" download="${safeFilename}" class="text-download-btn" title="Download">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="text-download-btn" title="Download">
                         <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
                     </a>
                 </div>
@@ -603,24 +676,23 @@ function renderMessageContent(content) {
             </div>`;
       } else if (pdfExts.includes(ext)) {
         const safeFilename = escapeHtml(filename);
-        return `<div class="attachment attachment-pdf">
-                <div class="pdf-preview-card" onclick="openPdfPreview('${resolvedUrl}', '${safeFilename}')">
-                    <div class="pdf-icon">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="40" height="40"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
+        return `<div class="attachment attachment-pdf" title="Click to preview PDF">
+                <div class="pdf-preview-card">
+                    <div class="pdf-icon clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
                     </div>
                     <div class="pdf-info">
-                        <span class="attachment-name">${safeFilename}</span>
-                        <span class="pdf-hint">Click to preview</span>
+                        <span class="attachment-name clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}">${safeFilename}</span>
+                        <a href="${attrDownloadUrl}" download="${safeFilename}" class="pdf-download" title="Download ${safeFilename}">
+                            <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                        </a>
                     </div>
                 </div>
-                <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn pdf-download" title="Download">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                </a>
             </div>`;
       } else {
         const safeFilename = escapeHtml(filename);
         return `<div class="attachment attachment-file">
-                <a href="${downloadUrl}" download="${safeFilename}" class="attachment-download" title="Download ${safeFilename}">
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download" title="Download ${safeFilename}">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
                     <span>${safeFilename}</span>
                 </a>
@@ -629,15 +701,25 @@ function renderMessageContent(content) {
     }
   );
 
-  // Also handle plain URLs to media files
+  // Also handle plain URLs to media files (inline images)
+  // Use a strict lookbehind to avoid matching URLs in attributes
   html = html.replace(
-    /(?<!href="|src=")(https?:\/\/[^\s<]+\.(jpg|jpeg|png|gif|webp))/gi,
+    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi,
     (match, url) => {
       return `<div class="attachment attachment-image inline-image">
             <a href="${url}" target="_blank" rel="noopener">
-                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="anonymous">
+                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="use-credentials">
             </a>
         </div>`;
+    }
+  );
+
+  // Auto-link remaining plain URLs
+  // Use a strict lookbehind to avoid matching URLs inside ANY attribute or existing tag
+  html = html.replace(
+    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi,
+    (match, url) => {
+      return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
     }
   );
 
@@ -649,8 +731,8 @@ function renderMessageContent(content) {
   return html;
 }
 
-function createMessageHTML(message) {
-  const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
+function createMessageHTML(message, shouldCompact = false) {
+  const isOwn = String(message.author_id) === String(AppState.currentUser?.id || AppState.currentUser?.user_id);
   const edited = message.edited_at
     ? '<span class="message-edited">(edited)</span>'
     : "";
@@ -689,10 +771,10 @@ function createMessageHTML(message) {
             ${message.reactions
               .map(
                 (r) => `
-                <div class="reaction ${
-                  r.me ? "me" : ""
-                }" data-emoji="${escapeHtml(r.emoji)}">
-                    <span>${renderEmoji(r.emoji)}</span>
+                <div class="reaction${r.me ? " me" : ""}" data-emoji="${
+                  r.emoji
+                }" title="${r.me ? "You" : "Someone"} reacted with ${r.emoji}">
+                    <span class="reaction-emoji">${r.emoji}</span>
                     <span class="reaction-count">${r.count}</span>
                 </div>
             `
@@ -704,24 +786,37 @@ function createMessageHTML(message) {
   // Build avatar - always use user ID to construct URL
   const authorName = message.author_username || "Unknown User";
   const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
-  const avatarColor = getAvatarColor(message.author_id);
+  
+  // Use current user ID for own messages to ensure consistency in real-time
+  const displayAuthorId = isOwn ? (AppState.currentUser?.id || AppState.currentUser?.user_id || message.author_id) : message.author_id;
+  const avatarColor = getAvatarColor(displayAuthorId);
 
   // Get author presence status
-  const authorPresence = getAuthorPresence(message.author_id);
+  const authorPresence = getAuthorPresence(displayAuthorId);
   const presenceClass = authorPresence || "offline";
 
+  // System messages (author_id '0') should NEVER be compacted
+  const isSystem = String(message.author_id) === "0";
+  const actuallyCompact = shouldCompact && !isSystem;
+
+  const compactClass = actuallyCompact ? " message-compact" : "";
+  const hoverTimestamp = `<span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>`;
+
   return `
-        <div class="message" data-message-id="${message.id}" data-author-id="${
+        <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${
     message.author_id
   }">
+            ${!actuallyCompact ? `
             <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${
     message.author_id
   }" title="View profile">
                 <span class="avatar-initials">${initials}</span>
                 <span class="presence-dot ${presenceClass}"></span>
             </div>
+            ` : hoverTimestamp}
             <div class="message-content">
                 ${replyRef}
+                ${!actuallyCompact ? `
                 <div class="message-header">
                     <span class="message-author clickable-author" data-user-id="${
                       message.author_id
@@ -732,19 +827,24 @@ function createMessageHTML(message) {
                       message.created_at
                     )}</span>
                     ${(() => {
-                        if (!isOwn) return "";
+                        if (!isOwn || isSystem) return "";
                         // Respect user preference for read receipts
                         if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return "";
                         
-                        if (message.read_count > 0) return '<span class="status-icon read" title="Read by others">✓✓</span>';
-                        if (message.delivery_count > 0) return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
+                        if (message.read_count > 0) {
+                            return `<span class="status-icon read" title="Read by others">✓✓</span>`;
+                        }
+                        if (message.delivery_count > 0) {
+                            return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
+                        }
                         return '<span class="status-icon sent" title="Sent">✓</span>';
                     })()}
                 </div>
+                ` : ""}
                 <div class="message-text">${renderMessageContent(
                   message.content
                 )}${edited}</div>
-                ${renderEmbeds(message.embeds)}
+                ${renderEmbeds(message.embeds, isOwn)}
                 ${reactions}
             </div>
             <div class="message-actions">
@@ -783,8 +883,15 @@ function setupMessageEventHandlers(element, message) {
   });
 
   replyBtn?.addEventListener("click", () => setReplyTo(message));
-  editBtn?.addEventListener("click", () => startEditMessage(message));
-  deleteBtn?.addEventListener("click", () => deleteMessage(message.id));
+  editBtn?.addEventListener('click', () => startEditMessage(message));
+  deleteBtn?.addEventListener('click', () => deleteMessage(message.id));
+
+  // Handle read status clicks to show readers list
+  const statusIcon = element.querySelector(".status-icon.read");
+  statusIcon?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    showReadersList(message);
+  });
 
   element.querySelectorAll(".reaction").forEach((el) => {
     el.addEventListener("click", () =>
@@ -834,6 +941,18 @@ function setupMessageEventHandlers(element, message) {
           btn.textContent = 'Join Server';
           btn.disabled = false;
         }
+      }
+    });
+  });
+
+  // Handle PDF preview clicks
+  element.querySelectorAll(".clickable-pdf").forEach((card) => {
+    card.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const url = card.dataset.url;
+      const filename = card.dataset.filename;
+      if (typeof openPdfPreview === 'function') {
+        openPdfPreview(url, filename);
       }
     });
   });
@@ -1502,22 +1621,47 @@ function handleNewMessage(data) {
         const noMessages = list.querySelector(".no-messages");
         if (noMessages) noMessages.remove();
 
+        // Determine if this message should be compacted
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+        const channelMessages = AppState.messages[channelId] || [];
+        let shouldCompact = false;
+        
+        if (compactEnabled && channelMessages.length > 1) {
+          const prev = channelMessages[channelMessages.length - 2];
+          const timeDiff = Math.abs(new Date(data.created_at) - new Date(prev.created_at));
+          const COMPACT_THRESHOLD = 5 * 60 * 1000;
+          if (String(data.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !data.reply_to_id) {
+            shouldCompact = true;
+          }
+        }
+
         const msgEl = document.createElement("div");
-        msgEl.innerHTML = createMessageHTML(data);
+        msgEl.innerHTML = createMessageHTML(data, shouldCompact);
         const messageDiv = msgEl.firstElementChild;
         setupMessageEventHandlers(messageDiv, data);
         list.appendChild(messageDiv);
 
+        // Load avatar for the new message
+        const avatarEl = messageDiv.querySelector('.message-avatar');
+        if (avatarEl && typeof loadAvatarByUserId === 'function') {
+          loadAvatarByUserId(avatarEl, data.author_id);
+        }
+
         // Always scroll to bottom if user sent the message, or if they were near bottom
         // Check both author_id match AND the _isOwnMessage flag for immediate sends
+        const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
         const isOwnMessage =
-          String(data.author_id) === String(AppState.currentUser?.id) ||
+          String(data.author_id) === myId ||
           data._isOwnMessage;
+        
         if (wasAtBottom || isOwnMessage) {
           scrollToBottom(true);
           // Mark as read if user is at the bottom (viewing new messages)
           if (!isOwnMessage) {
-            PlexiAPI.acknowledgeMessages(channelId, data.id).catch(() => {});
+            // Small delay to ensure message is actually seen by the user in the viewport
+            setTimeout(() => {
+              PlexiAPI.acknowledgeMessages(channelId, data.id).catch(() => {});
+            }, 100);
           }
         } else {
           // User is scrolled up, show indicator
@@ -1556,9 +1700,20 @@ function handleMessageUpdate(data) {
     (m) => String(m.id) === String(data.id)
   );
   if (index !== -1) {
+    const existing = AppState.messages[channelId][index];
+    
+    // Ensure read_count and delivery_count only increase
+    const read_count = Math.max(existing.read_count || 0, data.read_count || 0);
+    const delivery_count = Math.max(existing.delivery_count || 0, data.delivery_count || 0);
+    
     AppState.messages[channelId][index] = {
-      ...AppState.messages[channelId][index],
+      ...existing,
       ...data,
+      read_count,
+      delivery_count,
+      // Preserve read_by if existing has more items
+      read_by: (data.read_by && data.read_by.length >= (existing.read_by || []).length) 
+               ? data.read_by : existing.read_by
     };
 
     const currentChannelId = AppState.currentChannel?.id;
@@ -1599,7 +1754,8 @@ function handleMessageAck(data) {
   if (!AppState.messages[channel_id]) return;
 
   // Don't process our own ACKs for icon updates
-  if (String(user_id) === String(AppState.currentUser?.id)) return;
+  const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
+  if (String(user_id) === myId) return;
 
   // Respect user preference for read receipts
   if (AppState.messagingSettings && AppState.messagingSettings.read_receipts_enabled === false) return;
@@ -1611,16 +1767,23 @@ function handleMessageAck(data) {
       BigInt(m.id) <= BigInt(message_id) &&
       String(m.author_id) === String(AppState.currentUser?.id)
     ) {
-      if (!m.read_count || m.read_count === 0) {
-        m.read_count = 1;
-        const el = document.querySelector(
-          `[data-message-id="${m.id}"] .status-icon`
-        );
-        if (el) {
-          el.className = "status-icon read";
-          el.textContent = "✓✓";
-          el.title = "Read by others";
-        }
+      if (!m.read_by) m.read_by = [];
+      
+      const username = data.username || "Someone";
+      if (!m.read_by.includes(username)) {
+        m.read_by.push(username);
+        // Ensure read_count only increases
+        m.read_count = Math.max(m.read_count || 0, m.read_by.length);
+      }
+
+      const el = document.querySelector(
+        `[data-message-id="${m.id}"] .status-icon`
+      );
+      if (el) {
+        el.className = "status-icon read";
+        el.textContent = "✓✓";
+        const readers = m.read_by.join(', ');
+        el.title = readers ? `Read by: ${readers}` : 'Read by others';
       }
     }
   });
@@ -1942,7 +2105,7 @@ function openPdfPreview(url, filename) {
                     <button class="close-btn" data-close>&times;</button>
                 </div>
                 <div class="pdf-preview-body">
-                    <iframe id="pdf-preview-iframe" src="" frameborder="0"></iframe>
+                    <iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0"></iframe>
                 </div>
                 <div class="modal-actions">
                     <a id="pdf-download-btn" href="" download="" class="btn btn-primary">
@@ -1955,21 +2118,83 @@ function openPdfPreview(url, filename) {
         `;
     document.body.appendChild(modal);
 
+    const closeModal = () => {
+      modal.classList.add("hidden");
+      const iframe = document.getElementById("pdf-preview-iframe");
+      if (iframe._oldUrl) {
+        URL.revokeObjectURL(iframe._oldUrl);
+        iframe._oldUrl = null;
+      }
+      iframe.src = "about:blank";
+    };
+
     modal
       .querySelector(".modal-overlay")
-      .addEventListener("click", () => modal.classList.add("hidden"));
+      .addEventListener("click", closeModal);
     modal.querySelectorAll("[data-close]").forEach((btn) => {
-      btn.addEventListener("click", () => modal.classList.add("hidden"));
+      btn.addEventListener("click", closeModal);
     });
   }
 
   // Set the PDF source and download link
   document.getElementById("pdf-preview-title").textContent =
     filename || "PDF Preview";
-  document.getElementById("pdf-preview-iframe").src = url;
-  document.getElementById("pdf-download-btn").href = url;
-  document.getElementById("pdf-download-btn").download =
-    filename || "document.pdf";
+  
+  const iframe = document.getElementById("pdf-preview-iframe");
+  iframe.src = "about:blank"; // Reset while loading
+  
+  // Ensure URL is absolute or has correct API prefix
+  let resolvedUrl = url;
+  if (url.startsWith('/media/')) {
+    resolvedUrl = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') + '/api/v1' + url;
+  } else if (url.startsWith('/api/v1/media/')) {
+    resolvedUrl = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '') + url;
+  }
+  
+  // Use fetch with Authorization header and credentials to load the PDF
+  fetch(resolvedUrl, {
+    headers: {
+      'Authorization': PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : ''
+    },
+    credentials: 'include'
+  })
+  .then(response => {
+    if (!response.ok) {
+      if (response.status === 401) throw new Error('Authentication required');
+      if (response.status === 403) throw new Error('Access denied');
+      throw new Error('Failed to load PDF');
+    }
+    return response.blob();
+  })
+  .then(blob => {
+    const blobUrl = URL.createObjectURL(blob);
+    iframe.src = blobUrl;
+    
+    const downloadBtn = document.getElementById("pdf-download-btn");
+    downloadBtn.href = blobUrl;
+    downloadBtn.download = filename || "document.pdf";
+    
+    // Store blobUrl on iframe for cleanup
+    if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
+    iframe._oldUrl = blobUrl;
+  })
+  .catch(err => {
+    console.error('PDF Load error:', err);
+    // Use srcdoc to show a helpful error message with a direct download fallback
+    const downloadUrl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
+    iframe.srcdoc = `
+      <div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;">
+        <svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg>
+        <div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div>
+        <div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${err.message || 'The PDF could not be loaded for preview.'}</div>
+        <a href="${downloadUrl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a>
+      </div>
+    `;
+    
+    // Ensure download button still works with direct URL
+    const downloadBtn = document.getElementById("pdf-download-btn");
+    downloadBtn.href = downloadUrl;
+  });
 
   modal.classList.remove("hidden");
 }
@@ -2311,3 +2536,44 @@ async function submitContentReport(modal, message) {
     submitBtn.textContent = "Submit Report";
   }
 }
+
+/**
+ * Show a list of users who have read a specific message
+ */
+function showReadersList(message) {
+    if (!message || !message.read_by || message.read_by.length === 0) return;
+    
+    let modal = document.getElementById('readers-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'readers-modal';
+        modal.className = 'modal readers-modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Message Read By</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="readers-list" id="readers-list-content"></div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+    }
+    
+    const content = modal.querySelector('#readers-list-content');
+    content.innerHTML = message.read_by.map(username => `
+        <div class="reader-item">
+            <div class="reader-avatar">
+                <span class="avatar-initials">${escapeHtml(username.charAt(0).toUpperCase())}</span>
+            </div>
+            <span class="reader-name">${escapeHtml(username)}</span>
+        </div>
+    `).join('');
+    
+    modal.classList.remove('hidden');
+}
+

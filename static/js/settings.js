@@ -209,6 +209,24 @@ async function loadCloudSettingsForSettingsPage() {
             const pvSelect = document.getElementById('profile-visibility');
             if (pvSelect) pvSelect.value = settings.profile_visibility;
         }
+
+        // Apply cloud DM behavior
+        if (settings.default_dm_behavior) {
+            localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+            const dmbSelect = document.getElementById('default-dm-behavior');
+            if (dmbSelect) {
+                dmbSelect.value = settings.default_dm_behavior;
+                const fixedDmContainer = document.getElementById('fixed-dm-container');
+                if (fixedDmContainer) {
+                    fixedDmContainer.classList.toggle('hidden', settings.default_dm_behavior !== 'fixed');
+                }
+            }
+        }
+        if (settings.fixed_dm_id) {
+            localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            const fdmiInput = document.getElementById('fixed-dm-id');
+            if (fdmiInput) fdmiInput.value = settings.fixed_dm_id;
+        }
         
         console.log('Cloud settings loaded for settings page');
     } catch (err) {
@@ -227,6 +245,14 @@ async function loadCloudSettingsForSettingsPage() {
                 const tiInput = document.getElementById('typing-indicators');
                 if (tiInput) tiInput.checked = msgResult.typing_indicators_enabled;
             }
+            if (msgResult.compact_messages_enabled !== undefined) {
+                const cmInput = document.getElementById('compact-messages');
+                if (cmInput) cmInput.checked = msgResult.compact_messages_enabled;
+            }
+        } else {
+            // Fallback to localStorage if API fails or hasn't loaded yet
+            const cmInput = document.getElementById('compact-messages');
+            if (cmInput) cmInput.checked = localStorage.getItem('plexichat-compact-messages-enabled') !== 'false';
         }
     } catch (err) {
         console.warn('Failed to load messaging settings:', err);
@@ -768,8 +794,11 @@ function setupLogout() {
                 console.warn('API logout failed:', err);
             }
         } finally {
-            // Use global handler to clear all auth data and redirect
-            handleAuthFailure('User logged out');
+            // Small delay to ensure cleanups are processed before redirect
+            setTimeout(() => {
+                // Use global handler to clear all auth data and redirect
+                handleAuthFailure('User logged out');
+            }, 500);
         }
     };
 
@@ -870,6 +899,12 @@ function setupTheme() {
         syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
         showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
+
+    document.getElementById('compact-messages')?.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-compact-messages-enabled', e.target.checked.toString());
+        syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
+        showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
     
     document.getElementById('show-online-status')?.addEventListener('change', (e) => {
         syncSettingToCloud('show_online_status', e.target.checked.toString());
@@ -922,43 +957,9 @@ function setupTheme() {
     applyLayoutMode(layoutMode);
 }
 
-function applyTheme(theme, syncToCloud = false) {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('plexichat-theme', theme);
-    
-    if (syncToCloud) {
-        syncSettingToCloud('theme', theme);
-    }
-}
-
-function applyAccentColor(color, syncToCloud = false) {
-    document.documentElement.style.setProperty('--accent', color);
-    const r = parseInt(color.slice(1, 3), 16);
-    const g = parseInt(color.slice(3, 5), 16);
-    const b = parseInt(color.slice(5, 7), 16);
-    const hover = `#${Math.min(255, r + 30).toString(16).padStart(2, '0')}${Math.min(255, g + 30).toString(16).padStart(2, '0')}${Math.min(255, b + 30).toString(16).padStart(2, '0')}`;
-    document.documentElement.style.setProperty('--accent-hover', hover);
-    localStorage.setItem('plexichat-accent', color);
-    
-    if (syncToCloud) {
-        syncSettingToCloud('accent_color', color);
-    }
-}
-
-function applyLayoutMode(mode, syncToCloud = false) {
-    // Remove existing layout mode classes
-    document.body.classList.remove('theme-classic', 'theme-next');
-    // Add new layout mode class
-    document.body.classList.add('theme-' + mode);
-    localStorage.setItem('plexichat-layout-mode', mode);
-    
-    // Sync to cloud if requested
-    if (syncToCloud) {
-        syncSettingToCloud('layout_mode', mode);
-    }
-}
-
-// syncSettingToCloud is defined in ui.js - use that version
+// NOTE: applyTheme, applyAccentColor, and applyLayoutMode are defined in ui.js
+// They are imported via script tag before this file loads
+// Do not redefine them here to avoid duplication and inconsistencies
 
 function setupAvatar() {
     const avatarBtn = document.getElementById('change-avatar-btn');
@@ -1563,8 +1564,9 @@ function setupTelemetrySettings() {
     const telemetryToggle = document.getElementById('send-telemetry');
     if (!telemetryToggle) return;
     
-    // Load current setting
-    const isEnabled = localStorage.getItem('plexichat-telemetry-enabled') === 'true';
+    // Check if telemetry is enabled in settings (default to true)
+    const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
+    const isEnabled = storedSetting === null ? true : storedSetting === 'true';
     telemetryToggle.checked = isEnabled;
     
     // Handle toggle change
@@ -1585,15 +1587,40 @@ function setupTelemetrySettings() {
 
 function setupDefaultDMSettings() {
     const dmBehaviorSelect = document.getElementById('default-dm-behavior');
+    const fixedDmContainer = document.getElementById('fixed-dm-container');
+    const fixedDmIdInput = document.getElementById('fixed-dm-id');
+    
     if (!dmBehaviorSelect) return;
     
     // Load current setting
     const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
     dmBehaviorSelect.value = currentBehavior;
     
+    if (fixedDmContainer) {
+        fixedDmContainer.classList.toggle('hidden', currentBehavior !== 'fixed');
+    }
+    
+    if (fixedDmIdInput) {
+        fixedDmIdInput.value = localStorage.getItem('plexichat-fixed-dm-id') || '';
+        
+        fixedDmIdInput.addEventListener('change', (e) => {
+            const val = e.target.value.trim();
+            localStorage.setItem('plexichat-fixed-dm-id', val);
+            syncSettingToCloud('fixed_dm_id', val);
+            showToast('Startup conversation ID saved', 'success');
+        });
+    }
+    
     // Handle change
     dmBehaviorSelect.addEventListener('change', (e) => {
-        localStorage.setItem('plexichat-default-dm-behavior', e.target.value);
+        const behavior = e.target.value;
+        localStorage.setItem('plexichat-default-dm-behavior', behavior);
+        syncSettingToCloud('default_dm_behavior', behavior);
+        
+        if (fixedDmContainer) {
+            fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
+        }
+        
         showToast('Default DM behavior updated', 'success');
     });
 }
@@ -1611,7 +1638,6 @@ function setupSessionSettings() {
     const sessionDuration = document.getElementById('session-duration');
     const extendOnActivity = document.getElementById('extend-session-on-activity');
     const rememberDevice = document.getElementById('remember-device');
-    const requestDataBtn = document.getElementById('request-data-btn');
     const filterMessageRequests = document.getElementById('filter-message-requests');
     const serverInvitePrivacy = document.getElementById('server-invite-privacy');
     
@@ -1669,28 +1695,6 @@ function setupSessionSettings() {
             localStorage.setItem('plexichat-server-invite-privacy', e.target.value);
             syncSettingToCloud('server_invite_privacy', e.target.value);
             showToast('Server invite privacy updated', 'success');
-        });
-    }
-    
-    // Request data button
-    if (requestDataBtn) {
-        requestDataBtn.addEventListener('click', async () => {
-            requestDataBtn.disabled = true;
-            requestDataBtn.textContent = 'Requesting...';
-            
-            try {
-                const result = await PlexiAPI.request('POST', '/users/@me/data-request');
-                if (result.error) {
-                    showToast('Failed to request data: ' + result.error.message, 'error');
-                } else {
-                    showToast('Data request submitted. You will receive an email when ready.', 'success');
-                }
-            } catch (err) {
-                showToast('Failed to request data. Please try again.', 'error');
-            } finally {
-                requestDataBtn.disabled = false;
-                requestDataBtn.textContent = 'Request My Data';
-            }
         });
     }
 }
