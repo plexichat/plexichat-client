@@ -506,88 +506,88 @@ async function loadCloudSettings() {
     // Load settings from cloud and apply if different from local
     if (typeof PlexiAPI === 'undefined') return;
     
-    try {
-        const result = await PlexiAPI.getSettings();
-        if (result.error) return;
-        
-        const settings = result.settings || {};
-        
-        // Apply cloud theme if different from local
-        if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
-            applyTheme(settings.theme);
-            localStorage.setItem('plexichat-theme', settings.theme);
-        }
-        
-        // Apply cloud accent color if different from local
-        if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
-            applyAccentColor(settings.accent_color);
-            localStorage.setItem('plexichat-accent', settings.accent_color);
-        }
-        
-        // Apply cloud font size if different from local
-        if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
-            document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
-            localStorage.setItem('plexichat-font-size', settings.font_size);
-        }
-        
-        // Apply cloud compact mode if different from local
-        if (settings.compact_mode !== undefined) {
-            const isCompact = settings.compact_mode === 'true';
-            if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
-                document.body.classList.toggle('compact-mode', isCompact);
-                localStorage.setItem('plexichat-compact', isCompact);
-            }
-        }
-        
-        // Apply cloud timestamp visibility
-        if (settings.always_show_timestamps !== undefined) {
-            const showTimestamps = settings.always_show_timestamps === 'true';
-            document.body.classList.toggle('hide-timestamps', !showTimestamps);
-            localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
-        }
-        
-        // Apply cloud collapsible sidebar setting
-        if (settings.collapsible_sidebar !== undefined) {
-            localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
-            setupSidebarToggle();
-        }
-        
-        // Apply cloud layout mode
-        if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
-            applyLayoutMode(settings.layout_mode);
-            localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
-        }
-        
-        // Store any other settings for later use
-        if (settings.sidebar_collapsed) {
-            localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
-        }
+    // Fire off both requests in parallel
+    const settingsPromise = PlexiAPI.getSettings();
+    const messagingPromise = PlexiAPI.getMessagingSettings();
 
-        // Apply cloud DM behavior
-        if (settings.default_dm_behavior) {
-            console.log('[loadCloudSettings] Restoring default_dm_behavior:', settings.default_dm_behavior);
-            localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+    try {
+        const result = await settingsPromise;
+        if (!result.error) {
+            const settings = result.settings || {};
+            
+            // Apply cloud theme if different from local
+            if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
+                applyTheme(settings.theme);
+                localStorage.setItem('plexichat-theme', settings.theme);
+            }
+            
+            // Apply cloud accent color if different from local
+            if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
+                applyAccentColor(settings.accent_color);
+                localStorage.setItem('plexichat-accent', settings.accent_color);
+            }
+            
+            // Apply cloud font size if different from local
+            if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
+                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
+                localStorage.setItem('plexichat-font-size', settings.font_size);
+            }
+            
+            // Apply cloud compact mode if different from local
+            if (settings.compact_mode !== undefined) {
+                const isCompact = settings.compact_mode === 'true';
+                if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
+                    document.body.classList.toggle('compact-mode', isCompact);
+                    localStorage.setItem('plexichat-compact', isCompact);
+                }
+            }
+            
+            // Apply cloud timestamp visibility
+            if (settings.always_show_timestamps !== undefined) {
+                const showTimestamps = settings.always_show_timestamps === 'true';
+                document.body.classList.toggle('hide-timestamps', !showTimestamps);
+                localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+            }
+            
+            // Apply cloud collapsible sidebar setting
+            if (settings.collapsible_sidebar !== undefined) {
+                localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
+                setupSidebarToggle();
+            }
+            
+            // Apply cloud layout mode
+            if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
+                applyLayoutMode(settings.layout_mode);
+                localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
+            }
+            
+            // Store any other settings for later use
+            if (settings.sidebar_collapsed) {
+                localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
+            }
+
+            // Apply cloud DM behavior
+            if (settings.default_dm_behavior) {
+                localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+            }
+            if (settings.fixed_dm_id) {
+                localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            }
+            if (settings.last_dm_id) {
+                localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
+            }
+            if (settings.last_channel_id) {
+                localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
+            }
+            
+            console.log('Cloud settings loaded');
         }
-        if (settings.fixed_dm_id) {
-            console.log('[loadCloudSettings] Restoring fixed_dm_id:', settings.fixed_dm_id);
-            localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
-        }
-        if (settings.last_dm_id) {
-            localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
-        }
-        if (settings.last_channel_id) {
-            console.log('[loadCloudSettings] Restoring last_channel_id:', settings.last_channel_id);
-            localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
-        }
-        
-        console.log('Cloud settings loaded:', settings);
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
     }
     
-    // Load messaging settings
     try {
-        const msgResult = await PlexiAPI.getMessagingSettings();
+        const msgResult = await messagingPromise;
         if (!msgResult.error) {
             AppState.messagingSettings = {
                 read_receipts_enabled: msgResult.read_receipts_enabled ?? true,

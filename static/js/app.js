@@ -53,31 +53,33 @@ async function init() {
     WebSocketManager.connect();
 
     // Now start the essential network tasks in parallel
-    const essentialTasks = [
-        loadCurrentUser(), // This updates AppState.currentUser and crypto
-        loadServers(),
-        loadRelationships(),
-        typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve()
-    ];
-
-    // Wait for essential tasks before routing
-    await Promise.allSettled(essentialTasks);
-
-    // Handle initial route as soon as we have enough data (servers)
-    // We prioritize showing content from cache if possible
-    await handleInitialRoute();
-
-    // Start status polling
-    startStatusPolling();
+    // We only truly NEED current user and servers to start the app
+    const userPromise = loadCurrentUser();
+    const serversPromise = loadServers();
     
-    // non-essential tasks can happen after UI is ready
-    const backgroundTasks = [
-        PlexiAPI.negotiateVersion(),
-        typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
-    ];
+    // These can happen in background
+    const relationshipsPromise = loadRelationships();
+    const settingsPromise = typeof loadCloudSettings === 'function' ? loadCloudSettings() : Promise.resolve();
 
-    // Wait for everything to finish settling
-    await Promise.allSettled(backgroundTasks);
+    // Wait for ONLY the absolute essentials before routing
+    // This allows the user to see their last chat MUCH faster
+    await Promise.allSettled([userPromise, serversPromise]);
+
+    // Handle initial route immediately once we have user and server list
+    const routingPromise = handleInitialRoute();
+
+    // Wait for other background tasks to settle without blocking UI
+    Promise.allSettled([relationshipsPromise, settingsPromise, routingPromise]).then(() => {
+        // Start status polling after essentials are loaded
+        startStatusPolling();
+        
+        // non-essential tasks can happen after UI is ready
+        const backgroundTasks = [
+            PlexiAPI.negotiateVersion(),
+            typeof refreshUnreadCounts === 'function' ? refreshUnreadCounts() : Promise.resolve()
+        ];
+        Promise.allSettled(backgroundTasks);
+    });
 }
 
 function showVersionUpdateModal(versionResult) {
@@ -270,8 +272,8 @@ async function autoOpenLastChat() {
                 console.log(`[autoOpenLastChat] Routing to context: server=${targetServerId}, channel=${lastChannelId}`);
                 await selectServer(targetServerId, false);
                 
-                // Wait for sidebars to fully render - increased delay for max stability
-                await new Promise(resolve => setTimeout(resolve, 1000));
+                // Wait for sidebars to fully render - reduced delay for better performance
+                await new Promise(resolve => setTimeout(resolve, 200));
                 
                 // Explicitly perform channel selection
                 await selectChannel(lastChannelId);
@@ -288,7 +290,7 @@ async function autoOpenLastChat() {
     if (dmBehavior === 'fixed' && fixedDmId) {
         console.log('[autoOpenLastChat] Restoration fallback to fixed DM');
         await selectServer('home', false);
-        await new Promise(resolve => setTimeout(resolve, 500));
+        await new Promise(resolve => setTimeout(resolve, 200));
         await selectChannel(fixedDmId);
         return;
     }
