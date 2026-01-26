@@ -266,14 +266,31 @@ function handleMentionInput(input) {
 
 /**
  * Render mentions in message content
- * Converts <@user_id> to styled mention spans
+ * Converts <@user_id> or <@!user_id> to styled mention spans
  */
 function renderMentions(content) {
     if (!content) return content;
     
-    // Match <@user_id> pattern
-    return content.replace(/&lt;@(\d+)&gt;/g, (match, userId) => {
-        // Try to find username
+    // Match <@user_id>, <@!user_id>, <@&role_id> patterns
+    // Supports both escaped (&lt;...&gt;) and unescaped (<...>) tags
+    return content.replace(/(?:&lt;|<)@(!|&)?(\d+)(?:&gt;|>)/g, (match, prefix, id) => {
+        // If prefix is '&', it's a role mention
+        if (prefix === '&') {
+            const roleId = id;
+            let roleName = null;
+            
+            if (AppState.currentServer?.id) {
+                const roles = AppState.roles?.[AppState.currentServer.id] || [];
+                const role = roles.find(r => String(r.id) === roleId);
+                if (role) roleName = role.name;
+            }
+            
+            const displayName = roleName || `Role ${roleId}`;
+            return `<span class="mention role-mention" data-role-id="${roleId}">@${escapeHtml(displayName)}</span>`;
+        }
+
+        // Otherwise it's a user mention (prefix is null or '!')
+        const userId = id;
         let username = null;
         
         // Check current server members

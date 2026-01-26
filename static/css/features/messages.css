@@ -150,12 +150,170 @@
   border-radius: var(--radius-sm);
   overflow: hidden;
   max-width: 400px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
+  position: relative;
+}
+
+.attachment-image, .attachment-video {
+  background: transparent;
+  border: none;
+}
+
+.attachment-preview-link {
+  display: block;
+  cursor: pointer;
+  line-height: 0;
 }
 
 .attachment-preview {
   max-width: 100%;
-  max-height: 300px;
+  max-height: 350px;
   border-radius: var(--radius-sm);
+  display: block;
+  border: 1px solid var(--border);
+}
+
+/* Actions overlay (e.g. for reporting) */
+.attachment-actions-overlay {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  z-index: 2;
+}
+
+.attachment:hover .attachment-actions-overlay {
+  opacity: 1;
+}
+
+.attachment-report-btn {
+  background: rgba(0, 0, 0, 0.6);
+  color: white;
+  border: none;
+  border-radius: 4px;
+  padding: 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.attachment-report-btn:hover {
+  background: rgba(233, 69, 96, 0.8);
+}
+
+/* Footer for media attachments */
+.attachment-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--bg-tertiary);
+  border-top: 1px solid var(--border);
+  gap: 12px;
+  width: 100%;
+}
+
+/* Fix for double borders when footer is present */
+.attachment-image .attachment-preview,
+.attachment-video .attachment-preview {
+  border-bottom: none;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.attachment-name {
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+  text-decoration: none;
+}
+
+.attachment-name:hover {
+  text-decoration: underline;
+}
+
+.attachment-download-btn {
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s ease;
+}
+
+.attachment-download-btn:hover {
+  color: var(--accent);
+}
+
+/* Generic File Attachment */
+.attachment-file {
+  width: auto;
+  min-width: 200px;
+}
+
+.attachment-download {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: background 0.2s ease;
+}
+
+.attachment-download:hover {
+  background: var(--bg-hover);
+}
+
+.attachment-download span {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.attachment-download svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* Audio Attachment */
+.attachment-audio {
+  width: 100%;
+  max-width: 400px;
+}
+
+.audio-preview-container {
+  display: flex;
+  align-items: center;
+  padding: 12px;
+  gap: 12px;
+}
+
+.audio-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.audio-info .attachment-name {
+  display: block;
+  margin-bottom: 8px;
+}
+
+.audio-info audio {
+  width: 100%;
+  height: 32px;
 }
 
 .message-embed {
