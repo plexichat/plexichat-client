@@ -562,144 +562,163 @@ function renderMessageContent(content) {
       // SECURITY: Token is NOT added to URL - use fetch with Authorization header instead
       // Query param tokens are logged in server logs, browser history, and referrer headers
 
-      const ext = filename.split(".").pop().toLowerCase();
-      const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
-      const videoExts = ["mp4", "webm", "mov", "avi"];
-      const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
-      const textExts = [
-        "txt",
-        "md",
-        "json",
-        "xml",
-        "csv",
-        "log",
-        "ini",
-        "cfg",
-        "yaml",
-        "yml",
-        "html",
-        "css",
-        "js",
-        "ts",
-        "py",
-        "java",
-        "c",
-        "cpp",
-        "h",
-        "hpp",
-        "sh",
-        "bat",
-        "ps1",
-        "sql",
-        "rb",
-        "go",
-        "rs",
-        "php",
-      ];
-      const pdfExts = ["pdf"];
-
-      // Download URL with download=1 param to force download
-      const downloadUrl =
-        resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
-      
-      // Escape for attribute use
-      const attrUrl = resolvedUrl.replace(/"/g, '&quot;');
-      const attrDownloadUrl = downloadUrl.replace(/"/g, '&quot;');
-
-      if (imageExts.includes(ext)) {
-        const safeFilename = escapeHtml(filename);
-        return `<div class="attachment attachment-image" data-attachment-url="${attrUrl}" data-attachment-filename="${safeFilename}">
-                <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
-                    <img src="${attrUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="use-credentials" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
-                </a>
-                <div class="attachment-actions-overlay">
-                    <button class="attachment-report-btn" title="Report Image" data-url="${attrUrl}">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg>
-                    </button>
-                </div>
-                <div class="attachment-footer">
-                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
-                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                    </a>
-                </div>
-            </div>`;
-      } else if (videoExts.includes(ext)) {
-        const safeFilename = escapeHtml(filename);
-        const videoType = ext === "mov" ? "quicktime" : ext;
-        return `<div class="attachment attachment-video">
-                <video controls preload="metadata" class="attachment-preview" crossorigin="use-credentials">
-                    <source src="${attrUrl}" type="video/${videoType}">
-                    Your browser does not support video playback.
-                </video>
-                <div class="attachment-footer">
-                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
-                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                    </a>
-                </div>
-            </div>`;
-      } else if (audioExts.includes(ext)) {
-        const safeFilename = escapeHtml(filename);
-        const audioType = ext === "m4a" ? "mp4" : ext;
-        return `<div class="attachment attachment-audio">
-                <div class="audio-preview-container">
-                    <div class="audio-icon">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
-                    </div>
-                    <div class="audio-info">
-                        <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
-                        <audio controls preload="metadata" crossorigin="use-credentials">
-                            <source src="${attrUrl}" type="audio/${audioType}">
-                            Your browser does not support audio playback.
-                        </audio>
-                    </div>
-                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                    </a>
-                </div>
-            </div>`;
-      } else if (textExts.includes(ext)) {
-        const safeFilename = escapeHtml(filename);
-        const uniqueId = "text-preview-" + Math.random().toString(36).substr(2, 9);
-        // Queue text file fetch for preview
-        setTimeout(() => fetchTextPreview(uniqueId, resolvedUrl), 0);
-        return `<div class="attachment attachment-text">
-                <div class="text-preview-header">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
-                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
-                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="text-download-btn" title="Download">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                    </a>
-                </div>
-                <pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre>
-            </div>`;
-      } else if (pdfExts.includes(ext)) {
-        const safeFilename = escapeHtml(filename);
-        return `<div class="attachment attachment-pdf" title="Click to preview PDF">
-                <div class="pdf-preview-card">
-                    <div class="pdf-icon clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
-                    </div>
-                    <div class="pdf-info">
-                        <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
-                        <a href="${attrDownloadUrl}" download="${safeFilename}" class="pdf-download" title="Download ${safeFilename}">
-                            <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-                        </a>
-                    </div>
-                </div>
-            </div>`;
-      } else {
-        const safeFilename = escapeHtml(filename);
-        return `<div class="attachment attachment-file">
-                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download" title="Download ${safeFilename}">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
-                    <span>${safeFilename}</span>
-                </a>
-            </div>`;
-      }
+      return renderAttachment(filename, resolvedUrl);
     }
   );
+
+  // Also handle plain URLs to media files (inline images)
+  // Use a strict lookbehind to avoid matching URLs in attributes
+  html = html.replace(
+    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi,
+    (match, url) => {
+      return `<div class="attachment attachment-image inline-image">
+            <a href="${url}" target="_blank" rel="noopener">
+                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="use-credentials">
+            </a>
+        </div>`;
+    }
+  );
+
+  // Auto-link remaining plain URLs
+  // Use a strict lookbehind to avoid matching URLs inside ANY attribute or existing tag
+  html = html.replace(
+    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi,
+    (match, url) => {
+      return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
+    }
+  );
+
+  // Render @mentions
+  if (typeof renderMentions === "function") {
+    html = renderMentions(html);
+  }
+
+  return html;
+}
+
+/**
+ * Render a single attachment HTML
+ */
+function renderAttachment(filename, url, hash = null) {
+  const ext = filename.split(".").pop().toLowerCase();
+  const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
+  const videoExts = ["mp4", "webm", "mov", "avi"];
+  const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
+  const textExts = [
+    "txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml",
+    "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp",
+    "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php",
+  ];
+  const pdfExts = ["pdf"];
+
+  // Resolve relative URLs to API server
+  let resolvedUrl = url;
+  if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
+    const apiBase = PlexiAPI.baseUrl ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, "") : "";
+    resolvedUrl = apiBase + resolvedUrl;
+  }
+
+  // Download URL with download=1 param to force download
+  const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
+  
+  // Escape for attribute use
+  const attrUrl = resolvedUrl.replace(/"/g, '&quot;');
+  const attrDownloadUrl = downloadUrl.replace(/"/g, '&quot;');
+  const attrHash = hash ? hash.replace(/"/g, '&quot;') : '';
+
+  if (imageExts.includes(ext)) {
+    const safeFilename = escapeHtml(filename);
+    return `<div class="attachment attachment-image" data-attachment-url="${attrUrl}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
+            <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link">
+                <img src="${attrUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="use-credentials" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'">
+            </a>
+            <div class="attachment-actions-overlay">
+                <button class="attachment-report-btn" title="Report Image" data-url="${attrUrl}">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg>
+                </button>
+            </div>
+            <div class="attachment-footer">
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                </a>
+            </div>
+        </div>`;
+  } else if (videoExts.includes(ext)) {
+    const safeFilename = escapeHtml(filename);
+    const videoType = ext === "mov" ? "quicktime" : ext;
+    return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}">
+            <video controls preload="metadata" class="attachment-preview" crossorigin="use-credentials">
+                <source src="${attrUrl}" type="video/${videoType}">
+                Your browser does not support video playback.
+            </video>
+            <div class="attachment-footer">
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                </a>
+            </div>
+        </div>`;
+  } else if (audioExts.includes(ext)) {
+    const safeFilename = escapeHtml(filename);
+    const audioType = ext === "m4a" ? "mp4" : ext;
+    return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}">
+            <div class="audio-preview-container">
+                <div class="audio-icon">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+                </div>
+                <div class="audio-info">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
+                    <audio controls preload="metadata" crossorigin="use-credentials">
+                        <source src="${attrUrl}" type="audio/${audioType}">
+                        Your browser does not support audio playback.
+                    </audio>
+                </div>
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                </a>
+            </div>
+        </div>`;
+  } else if (textExts.includes(ext)) {
+    const safeFilename = escapeHtml(filename);
+    const uniqueId = "text-preview-" + Math.random().toString(36).substr(2, 9);
+    // Queue text file fetch for preview
+    setTimeout(() => fetchTextPreview(uniqueId, resolvedUrl), 0);
+    return `<div class="attachment attachment-text" data-attachment-hash="${attrHash}">
+            <div class="text-preview-header">
+                <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
+                <a href="${attrDownloadUrl}" download="${safeFilename}" class="text-download-btn" title="Download">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                </a>
+            </div>
+            <pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre>
+        </div>`;
+  } else if (pdfExts.includes(ext)) {
+    const safeFilename = escapeHtml(filename);
+    return `<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}">
+            <div class="pdf-preview-card">
+                <div class="pdf-icon clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
+                </div>
+                <div class="pdf-info">
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a>
+                    <a href="${attrDownloadUrl}" download="${safeFilename}" class="pdf-download" title="Download ${safeFilename}">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+                    </a>
+                </div>
+            </div>
+        </div>`;
+  } else {
+    const safeFilename = escapeHtml(filename);
+    return `<div class="attachment attachment-file" data-attachment-hash="${attrHash}">
+            <a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download" title="Download ${safeFilename}">
+                <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg>
+                <span>${safeFilename}</span>
+            </a>
+        </div>`;
+  }
+}
 
   // Also handle plain URLs to media files (inline images)
   // Use a strict lookbehind to avoid matching URLs in attributes
@@ -844,6 +863,16 @@ function createMessageHTML(message, shouldCompact = false) {
                 <div class="message-text">${renderMessageContent(
                   message.content
                 )}${edited}</div>
+                ${(() => {
+                    if (!message.attachments || message.attachments.length === 0) return "";
+                    // Only render attachments that are NOT already in the content via markdown
+                    const content = message.content || "";
+                    const rendered = message.attachments
+                        .filter(att => !content.includes(att.url))
+                        .map(att => renderAttachment(att.filename, att.url, att.hash))
+                        .join("");
+                    return rendered ? `<div class="message-attachments">${rendered}</div>` : "";
+                })()}
                 ${renderEmbeds(message.embeds, isOwn)}
                 ${reactions}
             </div>
@@ -913,7 +942,7 @@ function setupMessageEventHandlers(element, message) {
       const attachments = Array.from(allAttachments).map((att, i) => ({
         url: att.dataset.attachmentUrl,
         filename: att.dataset.attachmentFilename,
-        hash: message.attachments?.[i]?.hash || message.attachments?.[i]?.checksum || null
+        hash: att.dataset.attachmentHash || message.attachments?.[i]?.hash || message.attachments?.[i]?.checksum || null
       }));
       
       const reportMessage = {
@@ -1374,7 +1403,7 @@ function renderSearchResults(messages) {
   });
 }
 
-async function sendMessage(content, replyToId = null) {
+async function sendMessage(content, replyToId = null, attachments = null) {
   if (!AppState.currentChannel) return;
 
   // Stop typing indicator when sending message
@@ -1385,7 +1414,8 @@ async function sendMessage(content, replyToId = null) {
   const result = await PlexiAPI.sendMessage(
     AppState.currentChannel.id,
     content,
-    replyToId
+    replyToId,
+    attachments
   );
   if (result.error) {
     showToast("Failed to send message: " + result.error.message, "error");
@@ -2501,9 +2531,8 @@ async function submitContentReport(modal, message) {
   let hashValue = attachment.hash || attachment.checksum;
 
   if (!hashValue) {
-    // If no hash stored, report by URL - server can look up the hash
-    showToast("Unable to report: attachment hash not available", "error");
-    return;
+    // If no hash stored, report by URL - we use a placeholder and server looks it up
+    hashValue = "URL_REPORT";
   }
 
   const submitBtn = document.getElementById("submit-report-btn");

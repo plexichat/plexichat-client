@@ -655,22 +655,15 @@ function setupEventListeners() {
                 
                 if (results.length > 0) {
                     // Group all successful attachments into the message
-                    let msgContent = content || '';
-                    results.forEach((res, index) => {
-                        let attachmentUrl = res.result.url;
-                        if (attachmentUrl.startsWith('/')) {
-                            const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
-                            attachmentUrl = apiBase + attachmentUrl;
-                        }
-                        const attachmentMarkdown = `[Attachment: ${res.file.name}](${attachmentUrl})`;
-                        if (msgContent) {
-                            msgContent += '\n' + attachmentMarkdown;
-                        } else {
-                            msgContent = attachmentMarkdown;
-                        }
-                    });
+                    const attachments = results.map(res => ({
+                        filename: res.file.name,
+                        content_type: res.result.content_type,
+                        size: res.result.size,
+                        url: res.result.url,
+                        hash: res.result.hash
+                    }));
                     
-                    await sendMessage(msgContent, AppState.replyingTo?.id || null);
+                    await sendMessage(content || '', AppState.replyingTo?.id || null, attachments);
                     messageInput.value = '';
                 }
                 
