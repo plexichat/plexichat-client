@@ -152,7 +152,9 @@
   max-width: 400px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
-  display: inline-block;
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
   position: relative;
 }
 
@@ -214,11 +216,17 @@
   justify-content: space-between;
   padding: 8px 12px;
   background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-top: none;
-  border-bottom-left-radius: var(--radius-sm);
-  border-bottom-right-radius: var(--radius-sm);
+  border-top: 1px solid var(--border);
   gap: 12px;
+  width: 100%;
+}
+
+/* Fix for double borders when footer is present */
+.attachment-image .attachment-preview,
+.attachment-video .attachment-preview {
+  border-bottom: none;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
 }
 
 .attachment-name {
@@ -228,6 +236,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
+  text-decoration: none;
+}
+
+.attachment-name:hover {
+  text-decoration: underline;
 }
 
 .attachment-download-btn {
