@@ -388,5 +388,11 @@ def favicon() -> Response:
     return redirect(url_for("static", filename="favicon.svg"))
 
 
+@app.route("/health")
+def health() -> Response:
+    """Health check endpoint for infrastructure monitoring."""
+    return jsonify({"status": "healthy", "service": "plexichat-client"}), 200
+
+
 if __name__ == "__main__":
     app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)
