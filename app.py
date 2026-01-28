@@ -118,6 +118,26 @@ def register_page() -> Union[Response, str]:
     )
 
 
+@app.route("/forgot-password")
+def forgot_password_page() -> str:
+    """Forgot password page."""
+    return render_template(
+        "forgot_password.html",
+        csp_nonce=g.csp_nonce
+    )
+
+
+@app.route("/reset-password")
+def reset_password_page() -> str:
+    """Reset password page."""
+    token = request.args.get("token", "")
+    return render_template(
+        "reset_password.html",
+        token=token,
+        csp_nonce=g.csp_nonce
+    )
+
+
 @app.route("/invite/<invite_code>")
 def invite_page(invite_code: str) -> Union[Response, str]:
     """Invite code landing page."""

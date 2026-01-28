@@ -712,6 +712,18 @@ const PlexiAPI = {
         return this.request('GET', '/auth/2fa/status');
     },
 
+    // Password reset
+    async requestPasswordReset(email) {
+        return this.request('POST', '/auth/password-reset/request', { email });
+    },
+
+    async confirmPasswordReset(token, newPassword) {
+        return this.request('POST', '/auth/password-reset/confirm', { 
+            token: token, 
+            new_password: newPassword 
+        });
+    },
+
     // Sessions
     async getSessions() {
         // Don't cache sessions - always fetch fresh data
