@@ -720,36 +720,6 @@ function renderAttachment(filename, url, hash = null) {
   }
 }
 
-  // Also handle plain URLs to media files (inline images)
-  // Use a strict lookbehind to avoid matching URLs in attributes
-  html = html.replace(
-    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi,
-    (match, url) => {
-      return `<div class="attachment attachment-image inline-image">
-            <a href="${url}" target="_blank" rel="noopener">
-                <img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="use-credentials">
-            </a>
-        </div>`;
-    }
-  );
-
-  // Auto-link remaining plain URLs
-  // Use a strict lookbehind to avoid matching URLs inside ANY attribute or existing tag
-  html = html.replace(
-    /(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi,
-    (match, url) => {
-      return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
-    }
-  );
-
-  // Render @mentions
-  if (typeof renderMentions === "function") {
-    html = renderMentions(html);
-  }
-
-  return html;
-}
-
 function createMessageHTML(message, shouldCompact = false) {
   const isOwn = String(message.author_id) === String(AppState.currentUser?.id || AppState.currentUser?.user_id);
   const edited = message.edited_at
