@@ -113,88 +113,72 @@ function renderMessages(channelId) {
     return;
   }
 
-  // For small message counts, render all (no virtual scrolling needed)
-  if (!VIRTUAL_SCROLL_ENABLED || messages.length <= 100) {
-    const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
-    const COMPACT_THRESHOLD = 5 * 60 * 1000; // 5 minutes
+  // Implementation of a "partial render" for better performance
+  // We render the last N messages fully, and the rest as placeholders
+  const INITIAL_RENDER_COUNT = 30;
+  const totalCount = messages.length;
+  const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
+  
+  const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+  const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
-    list.innerHTML = messages.map((msg, i) => {
-      let shouldCompact = false;
-      if (compactEnabled && i > 0) {
-        const prev = messages[i - 1];
-        const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
-        if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
-          shouldCompact = true;
-        }
-      }
-      return createMessageHTML(msg, shouldCompact);
-    }).join("");
+  // Create document fragment for better performance
+  const fragment = document.createDocumentFragment();
 
-    list.querySelectorAll(".message").forEach((el) => {
-      const msgId = el.dataset.messageId;
-      const msg = messages.find((m) => m.id === msgId);
-      if (msg) setupMessageEventHandlers(el, msg);
-      // Load avatar by user ID
-      const avatarEl = el.querySelector('.message-avatar');
-      const authorId = el.dataset.authorId;
-      if (avatarEl && authorId && typeof loadAvatarByUserId === 'function') {
-        loadAvatarByUserId(avatarEl, authorId);
-      }
-    });
-    return;
+  // Add placeholders for messages that aren't rendered yet
+  if (startIndex > 0) {
+    const placeholder = document.createElement("div");
+    placeholder.className = "messages-load-more-placeholder";
+    placeholder.style.height = `${startIndex * MESSAGE_HEIGHT_ESTIMATE}px`;
+    placeholder.innerHTML = `<button class="btn-load-more" onclick="renderFullConversation('${channelId}')">Load older messages (${startIndex})</button>`;
+    fragment.appendChild(placeholder);
   }
 
-  // Virtual scrolling for large message counts
-  renderVirtualMessages(list, messages, channelId);
+  // Render the initial batch
+  messages.slice(startIndex).forEach((msg, i) => {
+    const globalIndex = startIndex + i;
+    let shouldCompact = false;
+    if (compactEnabled && globalIndex > 0) {
+      const prev = messages[globalIndex - 1];
+      const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+      if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+        shouldCompact = true;
+      }
+    }
+    
+    const temp = document.createElement("div");
+    temp.innerHTML = createMessageHTML(msg, shouldCompact);
+    const el = temp.firstElementChild;
+    setupMessageEventHandlers(el, msg);
+    
+    // Load avatar
+    const avatarEl = el.querySelector('.message-avatar');
+    if (avatarEl && typeof loadAvatarByUserId === 'function') {
+      loadAvatarByUserId(avatarEl, msg.author_id);
+    }
+    
+    fragment.appendChild(el);
+  });
+
+  list.innerHTML = "";
+  list.appendChild(fragment);
 }
 
 /**
- * Virtual scrolling renderer - only renders visible messages + buffer
+ * Renders all messages in a channel (called when user wants to see history)
  */
-function renderVirtualMessages(list, messages, channelId) {
-  const container = list.closest(".messages-container") || list.parentElement;
-  if (!container) {
-    // Fallback to full render
-    list.innerHTML = messages.map((msg) => createMessageHTML(msg)).join("");
-    return;
-  }
-
-  // Calculate visible range
-  const scrollTop = container.scrollTop;
-  const viewportHeight = container.clientHeight;
-  const totalHeight = messages.length * MESSAGE_HEIGHT_ESTIMATE;
-
-  // Determine which messages to render
-  const startIndex = Math.max(
-    0,
-    Math.floor(scrollTop / MESSAGE_HEIGHT_ESTIMATE) - VIRTUAL_SCROLL_BUFFER
-  );
-  const endIndex = Math.min(
-    messages.length,
-    Math.ceil((scrollTop + viewportHeight) / MESSAGE_HEIGHT_ESTIMATE) +
-      VIRTUAL_SCROLL_BUFFER
-  );
-
-  const visibleMessages = messages.slice(startIndex, endIndex);
-
-  // Create spacers for virtual scrolling
-  const topSpacerHeight = startIndex * MESSAGE_HEIGHT_ESTIMATE;
-  const bottomSpacerHeight =
-    (messages.length - endIndex) * MESSAGE_HEIGHT_ESTIMATE;
-
-  let html = "";
-  if (topSpacerHeight > 0) {
-    html += `<div class="virtual-spacer-top" style="height: ${topSpacerHeight}px;"></div>`;
-  }
+function renderFullConversation(channelId) {
+  const list = document.getElementById("messages-list");
+  const messages = AppState.messages[channelId] || [];
+  if (!list || messages.length === 0) return;
 
   const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
   const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
-  html += visibleMessages.map((msg, i) => {
+  list.innerHTML = messages.map((msg, i) => {
     let shouldCompact = false;
-    const globalIndex = startIndex + i;
-    if (compactEnabled && globalIndex > 0) {
-      const prev = messages[globalIndex - 1];
+    if (compactEnabled && i > 0) {
+      const prev = messages[i - 1];
       const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
       if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
         shouldCompact = true;
@@ -203,37 +187,15 @@ function renderVirtualMessages(list, messages, channelId) {
     return createMessageHTML(msg, shouldCompact);
   }).join("");
 
-  if (bottomSpacerHeight > 0) {
-    html += `<div class="virtual-spacer-bottom" style="height: ${bottomSpacerHeight}px;"></div>`;
-  }
-
-  list.innerHTML = html;
-
-  // Setup event handlers for visible messages
   list.querySelectorAll(".message").forEach((el) => {
     const msgId = el.dataset.messageId;
-    const msg = visibleMessages.find((m) => String(m.id) === String(msgId));
+    const msg = messages.find((m) => String(m.id) === String(msgId));
     if (msg) setupMessageEventHandlers(el, msg);
-    // Load avatar by user ID
     const avatarEl = el.querySelector('.message-avatar');
-    const authorId = el.dataset.authorId;
-    if (avatarEl && authorId && typeof loadAvatarByUserId === 'function') {
-      loadAvatarByUserId(avatarEl, authorId);
+    if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
+      loadAvatarByUserId(avatarEl, msg.author_id);
     }
   });
-
-  // Setup scroll handler for virtual scrolling updates
-  if (!container._virtualScrollHandler) {
-    container._virtualScrollHandler = debounce(() => {
-      if (AppState.currentChannel?.id === channelId) {
-        const currentMessages = AppState.messages[channelId] || [];
-        if (currentMessages.length > 100) {
-          renderVirtualMessages(list, currentMessages, channelId);
-        }
-      }
-    }, 100);
-    container.addEventListener("scroll", container._virtualScrollHandler);
-  }
 }
 
 /**
@@ -255,21 +217,45 @@ function debounce(func, wait) {
  * Scroll to bottom of messages list
  */
 function scrollToBottom(force = false) {
-  // The scrollable element is .messages-container, not #messages-list
   const list = document.getElementById("messages-list");
   const container = list?.closest(".messages-container") || list?.parentElement;
   if (!container) return;
 
-  // Use requestAnimationFrame to ensure DOM is updated
-  requestAnimationFrame(() => {
+  const doScroll = () => {
     container.scrollTop = container.scrollHeight;
-    // Double-check scroll after a short delay (helps with DMs and images loading)
-    if (force) {
-      setTimeout(() => {
-        container.scrollTop = container.scrollHeight;
-      }, 100);
+  };
+
+  // Immediate scroll
+  requestAnimationFrame(doScroll);
+
+  // If force is true, we setup a ResizeObserver to catch any height changes (like images loading)
+  // and keep us pinned to the bottom for a few seconds.
+  if (force) {
+    if (container._scrollResizeObserver) {
+      container._scrollResizeObserver.disconnect();
     }
-  });
+
+    let observerTimeout = setTimeout(() => {
+      if (container._scrollResizeObserver) {
+        container._scrollResizeObserver.disconnect();
+        container._scrollResizeObserver = null;
+      }
+    }, 5000); // Only watch for 5 seconds
+
+    container._scrollResizeObserver = new ResizeObserver(() => {
+      // Only keep pinned if we were already near the bottom
+      // (This avoids jumping if the user manually scrolled up)
+      if (isNearBottom(200)) {
+        doScroll();
+      }
+    });
+
+    container._scrollResizeObserver.observe(list);
+    
+    // Also double-check after a small delay
+    setTimeout(doScroll, 100);
+    setTimeout(doScroll, 500);
+  }
 }
 
 /**
