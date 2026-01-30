@@ -303,7 +303,17 @@ async function autoOpenLastChat(onlyDMs = false) {
 
     // 3. Final Fallback: go home
     console.log('[autoOpenLastChat] No restoration target found, going home');
-    await selectServer('home', true);
+    
+    // BREAK INFINITE LOOP: If we are already in onlyDMs mode, we are likely already on 'home' 
+    // or called from selectServer('home'). Don't call selectServer('home', true) again.
+    if (onlyDMs) {
+        document.getElementById('content-title').textContent = 'Welcome';
+        document.getElementById('welcome-screen')?.classList.remove('hidden');
+        document.getElementById('messages-list')?.classList.add('hidden');
+        document.getElementById('message-input-container')?.classList.add('hidden');
+    } else {
+        await selectServer('home', true);
+    }
 }
 
 function startStatusPolling() {
