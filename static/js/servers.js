@@ -408,17 +408,20 @@ async function selectServer(serverId, autoSelectDefault = true) {
         addDmBtn?.classList.remove('hidden');
         channelMenuBtn?.classList.add('hidden');
         
-        // Only clear chat area if we're not about to auto-select a channel
-        if (autoSelectDefault) {
+        // Update URL
+        history.pushState({ server: 'home' }, '', '/app');
+        await loadFriendsList();
+
+        // If autoSelectDefault is true, try to restore last DM/chat
+        if (autoSelectDefault && typeof autoOpenLastChat === 'function') {
+            await autoOpenLastChat();
+        } else if (autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
             document.getElementById('message-input-container')?.classList.add('hidden');
         }
         
-        // Update URL
-        history.pushState({ server: 'home' }, '', '/app');
-        await loadFriendsList();
         return;
     }
     

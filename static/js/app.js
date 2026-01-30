@@ -230,10 +230,10 @@ async function handleInitialRoute() {
             await autoOpenLastChat();
         }
     } else if (path === '/app/friends') {
-        await selectServer('home');
-        // Show friends list (already shown by default on home)
+        await selectServer('home', false);
+        await autoOpenLastChat();
     } else {
-        // Default: go home
+        // Default: go home and restore last chat
         await autoOpenLastChat();
     }
 }
