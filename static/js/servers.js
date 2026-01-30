@@ -412,9 +412,9 @@ async function selectServer(serverId, autoSelectDefault = true) {
         history.pushState({ server: 'home' }, '', '/app');
         await loadFriendsList();
 
-        // If autoSelectDefault is true, try to restore last DM/chat
+        // If autoSelectDefault is true, try to restore last DM (ONLY DMs)
         if (autoSelectDefault && typeof autoOpenLastChat === 'function') {
-            await autoOpenLastChat();
+            await autoOpenLastChat(true);
         } else if (autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
