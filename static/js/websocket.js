@@ -50,9 +50,15 @@ const WebSocketManager = {
         }
         
         // Use the URL from server config, or fallback to default
+        let host = window.location.host;
+        // Tailscale funnels use standard 443 port, don't append :8000 for them
+        if (!host.includes('.ts.net')) {
+            host = host.replace(':5000', ':8000');
+        }
+        
         this.url = window.PLEXICHAT_WS_URL || 
                    (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + 
-                   window.location.host.replace(':5000', ':8000') + '/gateway';
+                   host + '/gateway';
         
         try {
             AppState.ws = new WebSocket(this.url);
