@@ -632,7 +632,8 @@ async function selectChannel(channelId) {
     
     // Track last DM for auto-open feature
     const channelType = AppState.currentChannel.channel_type;
-    const isDM = channelType === 'dm' || channelType === 'group_dm' || !serverId;
+    // CRITICAL: isDM must only be true if it's actually a DM/GroupDM
+    const isDM = channelType === 'dm' || channelType === 'group_dm';
     
     // Manage 'Set as startup' button
     const startupBtn = document.getElementById('set-startup-dm-btn');

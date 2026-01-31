@@ -66,7 +66,7 @@
   word-wrap: break-word;
   font-size: var(--font-size-base);
   line-height: 1.4;
-  overflow: visible;
+  overflow: visible; /* Prevent clipping of descenders like 'g' */
 }
 
 /* ==================== Message Compaction (Merging Boxes) ==================== */
@@ -77,7 +77,7 @@
 */
 
 .message.message-compact {
-  margin-top: -4px; /* Overlap the gap and border */
+  margin-top: -2px; /* Reduced overlap for better spacing */
   border-top: none;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
