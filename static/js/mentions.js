@@ -14,6 +14,11 @@ const MentionAutocomplete = {
      */
     getMentionableUsers() {
         const usersMap = new Map();
+        console.log('[getMentionableUsers] Context:', {
+            serverId: AppState.currentServer?.id,
+            channelId: AppState.currentChannel?.id,
+            channelType: AppState.currentChannel?.channel_type
+        });
         
         // Helper to add user to map (prevents duplicates)
         const addUser = (user) => {
@@ -30,6 +35,7 @@ const MentionAutocomplete = {
         // 1. If in a server, get members
         if (AppState.currentServer?.id) {
             const members = AppState.members?.[AppState.currentServer.id] || [];
+            console.log(`[getMentionableUsers] Server members found: ${members.length}`);
             for (const member of members) {
                 addUser(member);
             }
@@ -39,6 +45,7 @@ const MentionAutocomplete = {
         if (AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.channel_type === 'group_dm') {
             // Check for participants directly in channel object
             if (AppState.currentChannel.participants) {
+                console.log(`[getMentionableUsers] Channel participants found: ${AppState.currentChannel.participants.length}`);
                 for (const p of AppState.currentChannel.participants) {
                     addUser(p);
                 }
@@ -47,6 +54,7 @@ const MentionAutocomplete = {
             // Fallback to conversations if available
             const conv = AppState.conversations?.find(c => c.id === AppState.currentChannel.id);
             if (conv?.participants) {
+                console.log(`[getMentionableUsers] Conversation participants found: ${conv.participants.length}`);
                 for (const p of conv.participants) {
                     addUser(p);
                 }
@@ -54,19 +62,20 @@ const MentionAutocomplete = {
         }
         
         // 3. Add friends ONLY if we are not in a specific context (Server or DM)
-        // This prevents suggesting unrelated friends when in a specific chat.
         const inServer = !!AppState.currentServer?.id;
         const inDM = AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.channel_type === 'group_dm';
         
+        console.log(`[getMentionableUsers] inServer: ${inServer}, inDM: ${inDM}`);
+
         if (!inServer && !inDM && AppState.relationships) {
-            for (const rel of AppState.relationships) {
-                if (rel.status === 'friend') {
-                    addUser({
-                        id: rel.user_id,
-                        username: rel.username,
-                        avatar_url: rel.avatar_url
-                    });
-                }
+            const friends = AppState.relationships.filter(r => r.status === 'friend');
+            console.log(`[getMentionableUsers] Adding friends (not in specific context): ${friends.length}`);
+            for (const rel of friends) {
+                addUser({
+                    id: rel.user_id,
+                    username: rel.username,
+                    avatar_url: rel.avatar_url
+                });
             }
         }
         
@@ -76,7 +85,9 @@ const MentionAutocomplete = {
             usersMap.delete(currentUserId);
         }
         
-        return Array.from(usersMap.values());
+        const result = Array.from(usersMap.values());
+        console.log(`[getMentionableUsers] Total mentionable users: ${result.length}`);
+        return result;
     },
     
     /**
