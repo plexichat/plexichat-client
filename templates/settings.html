@@ -26,7 +26,9 @@
                 <a href="#appearance" data-section="appearance">Appearance</a>
                 <a href="#notifications" data-section="notifications">Notifications</a>
                 <a href="#privacy" data-section="privacy">Privacy</a>
+                {% if not hide_server_field %}
                 <a href="#connection" data-section="connection">Connection</a>
+                {% endif %}
             </div>
             <div class="nav-section">
                 <h4>Support</h4>
@@ -625,6 +627,7 @@
         </section>
 
         <!-- Connection Section -->
+        {% if not hide_server_field %}
         <section id="connection-section" class="settings-section">
             <h2>Connection</h2>
             <div class="settings-card">
@@ -647,6 +650,7 @@
                 <button class="btn btn-secondary" id="check-connection-btn">Check Connection</button>
             </div>
         </section>
+        {% endif %}
     </main>
 </div>
 

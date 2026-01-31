@@ -212,7 +212,10 @@ def settings_page() -> str:
         api_url = api_url + "/api/v1"
 
     return render_template(
-        "settings.html", api_url=api_url, token=session.get("token", "")
+        "settings.html",
+        api_url=api_url,
+        token=session.get("token", ""),
+        hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD
     )
 
 
