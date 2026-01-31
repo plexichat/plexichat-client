@@ -672,7 +672,22 @@ async function selectChannel(channelId) {
         syncSettingToCloud('last_channel_id', String(channelId));
     }
     
-    document.getElementById('content-title').textContent = '#' + AppState.currentChannel.name;
+    // Set title based on channel type
+    const contentTitle = document.getElementById('content-title');
+    if (contentTitle) {
+        if (channelType === 'notes') {
+            contentTitle.textContent = 'Personal Notes';
+        } else if (isDM) {
+            // For DMs, use the recipient's name from the channel object
+            const recipient = AppState.currentChannel.recipient || 
+                            (AppState.currentChannel.participants?.find(p => String(p.id || p.user_id) !== String(AppState.currentUser?.id)));
+            const displayName = recipient?.username || AppState.currentChannel.name || 'Direct Message';
+            contentTitle.textContent = '@' + displayName;
+        } else {
+            contentTitle.textContent = '#' + AppState.currentChannel.name;
+        }
+    }
+    
     document.getElementById('welcome-screen')?.classList.add('hidden');
     document.getElementById('messages-list')?.classList.remove('hidden');
     document.getElementById('message-input-container')?.classList.remove('hidden');

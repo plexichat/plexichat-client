@@ -53,8 +53,12 @@ const MentionAutocomplete = {
             }
         }
         
-        // 3. Always add friends as well (allows mentioning outside current chat context)
-        if (AppState.relationships) {
+        // 3. Add friends ONLY if we are not in a specific context (Server or DM)
+        // This prevents suggesting unrelated friends when in a specific chat.
+        const inServer = !!AppState.currentServer?.id;
+        const inDM = AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.channel_type === 'group_dm';
+        
+        if (!inServer && !inDM && AppState.relationships) {
             for (const rel of AppState.relationships) {
                 if (rel.status === 'friend') {
                     addUser({
