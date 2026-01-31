@@ -278,7 +278,7 @@ def create_security_middleware(app: Flask, config: Dict[str, Any]) -> None:
 
     @app.after_request
     def add_security_headers(response: Response) -> Response:
-        nonce: str = getattr(g, "csp_nonce", generate_csp_nonce())
+        nonce: str = get_csp_nonce()
         return apply_security_headers(response, config, nonce)
 
     @app.context_processor

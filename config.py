@@ -80,6 +80,8 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "'sha256-WuUOF18+b2taXMoiA5Tr81QpZ+9qtkK8QlyxwAMb2Mc='",
             "'sha256-7K85L+PG/BTszB8ukfbfCLZ+cZCrIMAM0cL+6j6B1B0='",
             "'sha256-8EM3G9f8109qJOampbPynPC82wqRuF3YlOtxL79FWXo='",
+            "'sha256-MtvatrVuR0EH5bIeIq8Ki/juO4GMYHoTpLmkNDkEyyU='",
+            "'sha256-pZs9F8cL9Bpv8ATA42hjmF1b/2KuBbhhVK6ylUZqsUY='",
         ],
         "script_src_attr": ["'unsafe-hashes'", "'unsafe-inline'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
@@ -125,7 +127,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
     "cross_origin_embedder_policy": "",
     "cross_origin_resource_policy": "same-origin",
     "no_cache_sensitive": True,
-    "csp_report_only": False,
+    "csp_report_only": True,
     "permissions_policy": {"enabled": False, "policies": {}},
 }
 

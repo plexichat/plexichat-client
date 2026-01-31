@@ -576,21 +576,8 @@ async function openPersonalNotes() {
         try {
             const result = await PlexiAPI.request('GET', '/users/@me/notes');
             if (result && result.id && !result.error) {
-                // Use server-side notes channel
-                AppState.currentChannel = {
-                    id: result.id,
-                    channel_type: 'notes',
-                    name: 'Personal Notes'
-                };
-                
-                document.getElementById('content-title').textContent = 'Personal Notes';
-                document.getElementById('welcome-screen')?.classList.add('hidden');
-                document.getElementById('messages-list')?.classList.remove('hidden');
-                document.getElementById('message-input-container')?.classList.remove('hidden');
-                document.getElementById('members-sidebar')?.classList.add('hidden');
-                
-                // Load messages from server
-                await loadMessages(result.id);
+                // Use selectChannel for consistent UI and state
+                await selectChannel(result.id);
                 return;
             }
         } catch (e) {
@@ -599,8 +586,9 @@ async function openPersonalNotes() {
     }
     
     // Fallback to local storage if server doesn't support notes
+    const localNotesId = 'personal-notes';
     AppState.currentChannel = {
-        id: 'personal-notes',
+        id: localNotesId,
         channel_type: 'notes',
         name: 'Personal Notes'
     };
@@ -610,6 +598,9 @@ async function openPersonalNotes() {
     document.getElementById('messages-list')?.classList.remove('hidden');
     document.getElementById('message-input-container')?.classList.remove('hidden');
     document.getElementById('members-sidebar')?.classList.add('hidden');
+    
+    // Track as last channel for restoration
+    localStorage.setItem('plexichat-last-channel-id', localNotesId);
     
     await loadPersonalNotes();
 }
@@ -1152,21 +1143,8 @@ async function openDM(userId) {
     }
     
     if (result.id) {
-        // Store the recipient info properly
-        AppState.currentChannel = {
-            ...result,
-            channel_type: 'dm',
-            recipient_id: userId
-        };
-        
-        const recipientName = result.recipient?.username || 'Direct Message';
-        document.getElementById('content-title').textContent = '@' + recipientName;
-        document.getElementById('welcome-screen')?.classList.add('hidden');
-        document.getElementById('messages-list')?.classList.remove('hidden');
-        document.getElementById('message-input-container')?.classList.remove('hidden');
-        document.getElementById('members-sidebar')?.classList.add('hidden');
-        
-        await loadMessages(result.id);
+        // Use selectChannel for consistent UI and state
+        await selectChannel(result.id);
     }
 }
 
