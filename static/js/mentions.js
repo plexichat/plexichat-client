@@ -43,6 +43,12 @@ const MentionAutocomplete = {
         
         // 2. If in a DM or Group DM, add participants
         if (AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.channel_type === 'group_dm') {
+            // Check for recipient (DMs)
+            if (AppState.currentChannel.recipient) {
+                console.log('[getMentionableUsers] Adding DM recipient:', AppState.currentChannel.recipient);
+                addUser(AppState.currentChannel.recipient);
+            }
+
             // Check for participants directly in channel object
             if (AppState.currentChannel.participants) {
                 console.log(`[getMentionableUsers] Channel participants found: ${AppState.currentChannel.participants.length}`);
@@ -106,6 +112,7 @@ const MentionAutocomplete = {
      * Show autocomplete dropdown
      */
     show(input, matches) {
+        console.warn(`[MentionAutocomplete.show] Showing for ${matches.length} matches`);
         this.matches = matches;
         this.selectedIndex = 0;
         this.isVisible = true;
@@ -256,21 +263,25 @@ function handleMentionInput(input) {
     }
     
     if (atPos === -1) {
+        // No log here to avoid noise on every keystroke
         MentionAutocomplete.hide();
         return;
     }
     
     // Get the query after @
     const query = value.substring(atPos + 1, cursorPos);
+    console.log(`[handleMentionInput] Detected '@' at ${atPos}, query: '${query}'`);
     
-    // Don't show for empty query or if query contains space
+    // Don't show if query contains space
     if (query.includes(' ')) {
+        console.log('[handleMentionInput] Query contains space, hiding');
         MentionAutocomplete.hide();
         return;
     }
     
     MentionAutocomplete.mentionStart = atPos;
     const matches = MentionAutocomplete.search(query);
+    console.log(`[handleMentionInput] Search results for '${query}': ${matches.length} matches`);
     
     if (matches.length > 0) {
         MentionAutocomplete.show(input, matches);
