@@ -67,15 +67,10 @@ const MentionAutocomplete = {
             }
         }
         
-        // 3. Add friends ONLY if we are not in a specific context (Server or DM)
-        const inServer = !!AppState.currentServer?.id;
-        const inDM = AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.channel_type === 'group_dm';
-        
-        console.log(`[getMentionableUsers] inServer: ${inServer}, inDM: ${inDM}`);
-
-        if (!inServer && !inDM && AppState.relationships) {
+        // 3. ALWAYS add friends so they can be mentioned from any context
+        if (AppState.relationships) {
             const friends = AppState.relationships.filter(r => r.status === 'friend');
-            console.log(`[getMentionableUsers] Adding friends (not in specific context): ${friends.length}`);
+            console.log(`[getMentionableUsers] Adding friends: ${friends.length}`);
             for (const rel of friends) {
                 addUser({
                     id: rel.user_id,
