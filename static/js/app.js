@@ -250,32 +250,32 @@ async function autoOpenLastChat(onlyDMs = false) {
     if (AppState.servers.length === 0) await loadServers();
     if (AppState.relationships.length === 0) await loadRelationships();
 
-    const lastChannelId = onlyDMs ? localStorage.getItem('plexichat-last-dm') : localStorage.getItem('plexichat-last-channel-id');
+    // Prioritize keys based on mode
+    let lastChannelId = localStorage.getItem('plexichat-last-channel-id');
+    if (onlyDMs) {
+        lastChannelId = localStorage.getItem('plexichat-last-dm');
+    }
+
     const dmBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
     const fixedDmId = localStorage.getItem('plexichat-fixed-dm-id');
 
-    console.log(`[autoOpenLastChat] State: lastChannel=${lastChannelId}, behavior=${dmBehavior}`);
+    console.log(`[autoOpenLastChat] State: target=${lastChannelId}, mode=${onlyDMs ? 'DMs-only' : 'Any'}, behavior=${dmBehavior}`);
 
-    // 1. Prioritize restoring the absolute last active channel looked at (any type)
+    // 1. Prioritize restoring the targeted channel
     if (lastChannelId) {
         console.log('[autoOpenLastChat] Attempting to restore viewed conversation:', lastChannelId);
         
         try {
             const channelResult = await PlexiAPI.getChannel(lastChannelId);
             if (channelResult && !channelResult.error) {
-                let targetServerId = 'home';
-                const sid = channelResult.server_id ? String(channelResult.server_id) : '0';
+                const sid = (channelResult.server_id && channelResult.server_id !== '0') ? String(channelResult.server_id) : 'home';
                 
-                if (sid !== '0' && sid !== '') {
-                    targetServerId = sid;
-                }
-
                 // If onlyDMs is true, we REFUSE to navigate to a server
-                if (onlyDMs && targetServerId !== 'home') {
-                    console.log('[autoOpenLastChat] ignoring non-DM channel for DM-only restoration');
+                if (onlyDMs && sid !== 'home') {
+                    console.log('[autoOpenLastChat] ignoring server channel for DM-only restoration');
                 } else {
-                    console.log(`[autoOpenLastChat] Routing to context: server=${targetServerId}, channel=${lastChannelId}`);
-                    await selectServer(targetServerId, false);
+                    console.log(`[autoOpenLastChat] Routing to context: server=${sid}, channel=${lastChannelId}`);
+                    await selectServer(sid, false);
                     
                     // Wait for sidebars to fully render - reduced delay for better performance
                     await new Promise(resolve => setTimeout(resolve, 200));
