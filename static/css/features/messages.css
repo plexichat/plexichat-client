@@ -77,128 +77,41 @@
 
 /* ==================== Message Compaction (Grouping into ONE box) ==================== */
 .message + .message-compact {
-  margin-top: -1px; /* Overlap borders precisely */
+  margin-top: 0;
+  border-top: none;
   border-top-left-radius: 0;
   border-top-right-radius: 0;
-  padding-top: 4px;
-  padding-bottom: 4px;
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 
 .message:has(+ .message-compact) {
+  border-bottom: none;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
 }
 
-/* Ensure compact messages align with normal ones */
-.message-avatar, .message-gutter-compact {
-  width: 40px;
-  min-width: 40px;
-  flex-shrink: 0;
-  display: flex;
-  justify-content: center;
+/* Fix for consecutive compact messages to have NO top/bottom borders */
+.message-compact + .message-compact {
+  border-top: none;
+  border-bottom: none;
 }
 
-.message-avatar {
-  height: 40px;
-  border-radius: 8px;
-  position: relative;
-  align-items: center;
-}
-
-.message-gutter-compact {
-  height: 100%;
-  align-items: flex-start;
-  padding-top: 4px;
-}
-
-/* Hover timestamp for compact mode */
-.message-hover-timestamp {
-  width: 100%;
-  text-align: right;
-  font-size: 10px;
-  color: var(--text-muted);
-  opacity: 0;
-  transition: opacity 0.1s ease;
-  pointer-events: none;
-  font-family: var(--font-mono);
-}
-
-.message:hover .message-hover-timestamp {
-  opacity: 0.7;
-}
-
-/* ==================== Replies ==================== */
-.message-reply-ref {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 4px 8px;
-  background: rgba(var(--accent-rgb), 0.05);
-  border-radius: 4px;
-  width: fit-content;
-  max-width: 100%;
-  border-left: 2px solid var(--accent);
-  transition: background 0.2s ease;
-}
-
-.message-reply-ref:hover {
-  background: rgba(var(--accent-rgb), 0.1);
-  color: var(--text-primary);
-}
-
-.reply-icon {
-  flex-shrink: 0;
-  opacity: 0.6;
-}
-
-.reply-author {
-  font-weight: 600;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-
-.reply-preview {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-style: italic;
-}
-
-/* ==================== Highlights & Editing ==================== */
-@keyframes messageHighlight {
-  0% { background-color: rgba(var(--accent-rgb), 0.4); box-shadow: inset 0 0 0 2px var(--accent); }
-  100% { background-color: var(--bg-secondary); box-shadow: inset 0 0 0 0 transparent; }
-}
-
-.message.highlight {
-  animation: messageHighlight 2.5s ease-out;
-  z-index: 5;
-}
-
-.message.editing {
-  background: rgba(var(--accent-rgb), 0.08);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.message-edited {
-  font-size: 10px;
-  color: var(--text-muted);
-  margin-left: 6px;
-  font-style: italic;
-  opacity: 0.7;
+/* Ensure the last one in a compact chain gets a bottom border and radius */
+.message-compact:not(:has(+ .message-compact)) {
+  border-bottom: 1px solid var(--border);
+  border-bottom-left-radius: var(--radius);
+  border-bottom-right-radius: var(--radius);
+  padding-bottom: 8px;
+  margin-bottom: 8px;
 }
 
 /* ==================== Scroll to Bottom Button ==================== */
 .scroll-to-bottom-btn {
-  position: absolute;
-  bottom: 80px;
-  right: 24px;
+  position: fixed; /* Use fixed to stay relative to viewport or nearest non-static parent */
+  bottom: 100px;
+  right: 40px;
   background: var(--bg-secondary);
   color: var(--text-primary);
   border: 1px solid var(--border);
@@ -208,13 +121,11 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-  z-index: 100;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 1000;
   transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
   font-size: 12px;
   font-weight: 500;
-  opacity: 1;
-  transform: translateY(0);
 }
 
 .scroll-to-bottom-btn.hidden {

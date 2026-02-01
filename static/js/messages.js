@@ -341,36 +341,50 @@ function setupScrollListener(list) {
       const channelId = AppState.currentChannel?.id;
       const messages = AppState.messages[channelId] || [];
       
-      if (channelId && messages.length >= 50) {
-        isLoadingOlder = true;
-        const oldestMsgId = messages[0].id;
-        
-        console.log(`[InfiniteScroll] Loading older messages before ${oldestMsgId}`);
-        
-        try {
-          const result = await PlexiAPI.getMessages(channelId, 50, oldestMsgId);
-          if (result && !result.error && Array.isArray(result) && result.length > 0) {
-            const olderMessages = result.sort((a, b) => a.created_at - b.created_at);
+      if (channelId) {
+        // 1. If we have unrendered local messages, render them first
+        const hasPlaceholder = document.querySelector('.messages-load-more-placeholder');
+        if (hasPlaceholder) {
+            console.log('[InfiniteScroll] Expanding local conversation');
+            const oldHeight = container.scrollHeight;
+            renderFullConversation(channelId);
+            const newHeight = container.scrollHeight;
+            container.scrollTop = container.scrollTop + (newHeight - oldHeight);
+            return;
+        }
+
+        // 2. Otherwise, fetch more from API
+        if (messages.length >= 50) {
+            isLoadingOlder = true;
+            const oldestMsgId = messages[0].id;
             
-            // Save scroll height to maintain position
-            const oldScrollHeight = container.scrollHeight;
-            const oldScrollTop = container.scrollTop;
+            console.log(`[InfiniteScroll] Loading older messages before ${oldestMsgId}`);
             
-            // Prepend messages to state
-            AppState.messages[channelId] = [...olderMessages, ...messages];
-            
-            // Re-render
-            renderMessages(channelId);
-            
-            // Restore scroll position
-            const newScrollHeight = container.scrollHeight;
-            container.scrollTop = oldScrollTop + (newScrollHeight - oldScrollHeight);
-          }
-        } catch (e) {
-          console.error('[InfiniteScroll] Failed to load older messages:', e);
-        } finally {
-          // Add a small cooldown
-          setTimeout(() => { isLoadingOlder = false; }, 1000);
+            try {
+              const result = await PlexiAPI.getMessages(channelId, 50, oldestMsgId);
+              if (result && !result.error && Array.isArray(result) && result.length > 0) {
+                const olderMessages = result.sort((a, b) => a.created_at - b.created_at);
+                
+                // Save scroll height to maintain position
+                const oldScrollHeight = container.scrollHeight;
+                const oldScrollTop = container.scrollTop;
+                
+                // Prepend messages to state
+                AppState.messages[channelId] = [...olderMessages, ...messages];
+                
+                // Re-render
+                renderMessages(channelId);
+                
+                // Restore scroll position
+                const newScrollHeight = container.scrollHeight;
+                container.scrollTop = oldScrollTop + (newScrollHeight - oldScrollHeight);
+              }
+            } catch (e) {
+              console.error('[InfiniteScroll] Failed to load older messages:', e);
+            } finally {
+              // Add a small cooldown
+              setTimeout(() => { isLoadingOlder = false; }, 1000);
+            }
         }
       }
     }
