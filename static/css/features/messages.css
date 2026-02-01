@@ -77,16 +77,27 @@
 */
 
 .message.message-compact {
-  margin-top: -5px; /* Merge the boxes slightly for seamless look */
-  border-top: none;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  padding-top: 4px;
+  margin-top: 4px; /* Back to normal vertical separation */
+  padding-top: 8px;
+  padding-bottom: 8px;
 }
 
-.message + .message-compact {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+/* Ensure compact messages align with normal ones */
+.message-hover-timestamp {
+  width: 40px;
+  min-width: 40px; /* Force same width as avatar */
+  text-align: right;
+  font-size: 10px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 0.1s ease;
+  pointer-events: none;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
 }
 
 /* Base message content */
@@ -144,25 +155,34 @@
 
 /* ==================== Message Highlights & Animation ==================== */
 @keyframes messageHighlight {
-  0% { background-color: rgba(var(--accent-rgb), 0.3); }
-  100% { background-color: transparent; }
+  0% { 
+    background-color: rgba(var(--accent-rgb), 0.4);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  100% { 
+    background-color: var(--bg-secondary);
+    box-shadow: none;
+  }
 }
 
 .message.highlight {
-  animation: messageHighlight 2s ease-out;
+  animation: messageHighlight 2.5s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 5;
 }
 
 .message.editing {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3);
+  background: var(--bg-hover);
 }
 
 .message-edited {
   font-size: 10px;
   color: var(--text-muted);
-  margin-left: 4px;
+  margin-left: 6px;
   vertical-align: baseline;
   user-select: none;
+  opacity: 0.8;
 }
 
 /* ==================== Timestamps & Gutter ==================== */

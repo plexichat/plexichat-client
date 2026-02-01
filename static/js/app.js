@@ -744,6 +744,46 @@ function setupEventListeners() {
             }
         }
     });
+
+    // Handle paste events for attachments
+    messageInput?.addEventListener('paste', (e) => {
+        const items = (e.clipboardData || e.originalEvent.clipboardData).items;
+        let filesFound = false;
+
+        for (const item of items) {
+            if (item.kind === 'file') {
+                const file = item.getAsFile();
+                if (file) {
+                    filesFound = true;
+                    
+                    if (!AppState.currentChannel) {
+                        showToast('Select a channel first', 'error');
+                        continue;
+                    }
+
+                    // Initialize pending attachments array
+                    if (!AppState.pendingAttachments) {
+                        AppState.pendingAttachments = [];
+                    }
+
+                    // Use dynamic max file size from user tier
+                    const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
+
+                    if (file.size > maxSize) {
+                        showToast(`${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`, 'error');
+                        continue;
+                    }
+
+                    // Add to pending attachments
+                    AppState.pendingAttachments.push(file);
+                }
+            }
+        }
+
+        if (filesFound) {
+            renderAttachmentPreviews();
+        }
+    });
     
     document.getElementById('copy-invite-btn')?.addEventListener('click', () => {
         const input = document.getElementById('invite-link');
