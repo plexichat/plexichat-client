@@ -10,355 +10,648 @@
 }
 
 /* ==================== Base Message Box ==================== */
+
 .message {
+
   display: flex;
+
   gap: var(--space-md);
-  padding: 4px 16px;
+
+  padding: 12px 16px;
+
   position: relative;
+
   transition: background 0.1s ease;
-  background: transparent;
-  border: none;
-  margin: 0;
+
+  background: var(--bg-secondary);
+
+  border: 1px solid var(--border);
+
+  border-radius: var(--radius);
+
+  margin: 4px 16px;
+
   min-height: 0;
+
 }
+
+
 
 .message:hover {
-  background: rgba(255, 255, 255, 0.03);
+
+  background: var(--bg-hover);
+
 }
+
+
 
 .message.has-mention {
+
   background: rgba(var(--accent-rgb), 0.08);
+
+  border-left: 4px solid var(--accent);
+
 }
 
-.message.has-mention::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--accent);
-}
+
 
 /* Base message content */
+
 .message-content {
+
   flex: 1;
+
   min-width: 0;
+
   display: flex;
+
   flex-direction: column;
+
 }
+
+
 
 .message-header {
+
   display: flex;
+
   align-items: baseline;
+
   gap: var(--space-sm);
-  margin-top: 8px;
-  margin-bottom: 2px;
+
+  margin-bottom: 4px;
+
 }
+
+
 
 .message-author {
+
   font-weight: 600;
+
   color: var(--text-primary);
+
   font-size: 14px;
+
 }
+
+
 
 .clickable-author:hover {
+
   color: var(--accent);
+
   text-decoration: underline;
+
 }
+
+
 
 .message-timestamp {
+
   font-size: 11px;
+
   color: var(--text-muted);
+
 }
+
+
 
 .message-text {
+
   color: var(--text-primary);
+
   word-wrap: break-word;
+
   font-size: var(--font-size-base);
+
   line-height: 1.4;
+
   overflow: visible; /* Prevent clipping of descenders like 'g' */
+
 }
+
+
 
 /* ==================== Message Compaction (Merging Boxes) ==================== */
+
 .message.message-compact {
-  padding-top: 1px;
-  padding-bottom: 1px;
+
+  margin-top: -5px; /* Merge the boxes vertically */
+
+  border-top: none;
+
+  border-top-left-radius: 0;
+
+  border-top-right-radius: 0;
+
+  padding-top: 4px;
+
+  padding-bottom: 8px;
+
 }
+
+
+
+.message + .message-compact {
+
+  border-bottom-left-radius: 0;
+
+  border-bottom-right-radius: 0;
+
+}
+
+
 
 /* Ensure compact messages align with normal ones */
+
 .message-hover-timestamp {
+
   width: 40px;
+
   min-width: 40px;
+
   text-align: right;
+
   font-size: 10px;
+
   color: var(--text-muted);
+
   opacity: 0;
+
   transition: opacity 0.1s ease;
+
   pointer-events: none;
+
   margin-top: 4px;
+
   font-family: var(--font-mono);
+
   flex-shrink: 0;
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-end;
+
+  /* Use fixed dimensions to match avatar and prevent offset */
+
+  display: inline-block;
+
+  vertical-align: top;
+
 }
+
+
 
 .message:hover .message-hover-timestamp {
+
   opacity: 0.7;
+
 }
+
+
 
 /* ==================== Replies ==================== */
+
 .message-reply-ref {
+
   display: flex;
+
   align-items: center;
+
   gap: 8px;
-  margin-top: 4px;
+
   margin-bottom: 4px;
+
   font-size: 12px;
+
   color: var(--text-muted);
+
   cursor: pointer;
+
   padding: 4px 8px;
+
   background: rgba(var(--accent-rgb), 0.05);
+
   border-radius: 4px;
+
   width: fit-content;
+
   max-width: 100%;
+
   border-left: 2px solid var(--accent);
+
   transition: background 0.2s ease;
+
 }
+
+
 
 .message-reply-ref:hover {
+
   background: rgba(var(--accent-rgb), 0.1);
+
   color: var(--text-primary);
+
 }
+
+
 
 .reply-icon {
+
   flex-shrink: 0;
+
   opacity: 0.6;
+
 }
+
+
 
 .reply-author {
+
   font-weight: 600;
+
   color: var(--text-secondary);
+
   white-space: nowrap;
+
 }
+
+
 
 .reply-preview {
+
   white-space: nowrap;
+
   overflow: hidden;
+
   text-overflow: ellipsis;
+
   font-style: italic;
+
 }
+
+
 
 .reply-not-loaded {
+
   opacity: 0.7;
+
 }
+
+
 
 /* ==================== Message Highlights & Animation ==================== */
+
 @keyframes messageHighlight {
-  0% { background-color: rgba(var(--accent-rgb), 0.3); }
-  100% { background-color: transparent; }
+
+  0% { background-color: rgba(var(--accent-rgb), 0.4); }
+
+  100% { background-color: var(--bg-secondary); }
+
 }
+
+
 
 .message.highlight {
+
   animation: messageHighlight 2.5s ease-out;
+
 }
+
+
 
 .message.editing {
-  background: rgba(var(--accent-rgb), 0.05);
+
+  border-color: var(--accent);
+
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+
 }
 
-.message.editing::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--accent);
-}
+
 
 .message-edited {
+
   font-size: 10px;
+
   color: var(--text-muted);
-  margin-left: 6px;
+
+  margin-left: 4px;
+
   vertical-align: baseline;
+
   user-select: none;
-  opacity: 0.8;
+
 }
+
+
 
 /* ==================== Input Area Attachment Previews ==================== */
+
 .attachment-preview-container {
+
   display: flex;
+
   flex-wrap: wrap;
+
   gap: 12px;
+
   padding: 12px;
+
   background: var(--bg-tertiary);
+
   border-bottom: 1px solid var(--border);
+
   max-height: 200px;
+
   overflow-y: auto;
+
 }
+
+
 
 .attachment-preview-item {
+
   position: relative;
+
   width: 100px;
+
   height: 100px;
+
   background: var(--bg-secondary);
+
   border-radius: 8px;
+
   border: 1px solid var(--border);
+
   display: flex;
+
   flex-direction: column;
+
   overflow: hidden;
+
 }
+
+
 
 .preview-image-wrapper {
+
   flex: 1;
+
   overflow: hidden;
+
   display: flex;
+
   align-items: center;
+
   justify-content: center;
+
 }
+
+
 
 .preview-image-wrapper img {
+
   width: 100%;
+
   height: 100%;
+
   object-fit: cover;
+
 }
+
+
 
 .file-icon {
+
   flex: 1;
+
   display: flex;
+
   align-items: center;
+
   justify-content: center;
+
   color: var(--accent);
+
 }
+
+
 
 .file-info {
+
   padding: 4px 8px;
+
   background: rgba(0, 0, 0, 0.5);
+
   display: flex;
+
   flex-direction: column;
+
 }
+
+
 
 .file-info .file-name {
+
   font-size: 10px;
+
   white-space: nowrap;
+
   overflow: hidden;
+
   text-overflow: ellipsis;
+
   color: white;
+
 }
+
+
 
 .file-info .file-size {
+
   font-size: 9px;
+
   color: rgba(255, 255, 255, 0.7);
+
 }
+
+
 
 .remove-attachment {
+
   position: absolute;
+
   top: -4px;
+
   right: -4px;
+
   width: 20px;
+
   height: 20px;
+
   background: #e94560;
+
   color: white;
+
   border: none;
+
   border-radius: 50%;
+
   cursor: pointer;
+
   display: flex;
+
   align-items: center;
+
   justify-content: center;
+
   font-size: 14px;
+
   box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+
   z-index: 5;
+
 }
 
+
+
 .remove-attachment:hover {
+
   background: #ff5e78;
+
   transform: scale(1.1);
+
 }
+
 
 
 /* ==================== Timestamps & Gutter ==================== */
+
 .message-avatar {
+
   width: 40px;
+
   height: 40px;
+
   border-radius: 8px; /* Slightly rounded for "Next" feel */
+
   flex-shrink: 0;
+
   display: flex;
+
   align-items: center;
+
   justify-content: center;
+
   position: relative;
+
 }
 
-/* Hover timestamp for compact mode (shows in avatar area) */
-.message-hover-timestamp {
-  width: 40px;
-  text-align: right;
-  font-size: 10px;
-  color: var(--text-muted);
-  opacity: 0;
-  transition: opacity 0.1s ease;
-  pointer-events: none;
-  margin-top: 4px;
-  font-family: var(--font-mono);
-  flex-shrink: 0;
-}
 
-.message:hover .message-hover-timestamp {
-  opacity: 0.7;
-}
 
 /* ==================== Message Actions ==================== */
+
 .message-actions {
+
   display: none;
+
   position: absolute;
+
   right: 16px;
+
   top: -12px;
+
   background: var(--bg-secondary);
+
   border-radius: var(--radius-sm);
+
   padding: 4px;
+
   box-shadow: var(--shadow-base);
+
   z-index: 10;
+
   border: 1px solid var(--border);
+
 }
+
+
 
 .message:hover .message-actions {
+
   display: flex;
+
   gap: 4px;
+
 }
+
+
 
 /* ==================== Attachments & Embeds ==================== */
+
 .attachment {
+
   margin-top: 8px;
+
   border-radius: var(--radius-sm);
+
   overflow: hidden;
+
   max-width: 400px;
+
   background: var(--bg-tertiary);
+
   border: 1px solid var(--border);
+
   display: flex;
+
   flex-direction: column;
+
   width: fit-content;
+
   position: relative;
+
 }
+
+
 
 .attachment-image, .attachment-video {
+
   background: transparent;
+
   border: none;
+
 }
+
+
 
 .attachment-preview-link {
+
   display: block;
+
   cursor: pointer;
+
   line-height: 0;
+
 }
 
+
+
 .attachment-preview {
+
   max-width: 100%;
+
   max-height: 350px;
+
   border-radius: var(--radius-sm);
+
   display: block;
+
   border: 1px solid var(--border);
+
+  object-fit: contain; /* Ensure large images don't distort */
+
 }
+
+
 
 /* Actions overlay (e.g. for reporting) */
 .attachment-actions-overlay {
