@@ -287,9 +287,17 @@ function getAuthenticatedMediaUrl(url) {
  */
 function getAvatarUrl(userId, cacheBust = null) {
     if (!userId) return null;
-    const v = cacheBust || window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
     const baseUrl = PlexiAPI?.baseUrl || '';
-    return `${baseUrl}/avatars/users/${userId}?v=${v}`;
+    let url = `${baseUrl}/avatars/users/${userId}`;
+    
+    // Only use cache bust if explicitly provided or globally set (e.g. after upload)
+    // We do NOT default to Date.now() to allow browser caching across reloads
+    const v = cacheBust || window.AVATAR_CACHE_BUST;
+    if (v) {
+        url += `?v=${v}`;
+    }
+    
+    return url;
 }
 
 /**
@@ -298,9 +306,15 @@ function getAvatarUrl(userId, cacheBust = null) {
  */
 function getServerIconUrl(serverId, cacheBust = null) {
     if (!serverId) return null;
-    const v = cacheBust || window.AVATAR_CACHE_BUST || (window.AVATAR_CACHE_BUST = Date.now());
     const baseUrl = PlexiAPI?.baseUrl || '';
-    return `${baseUrl}/avatars/servers/${serverId}?v=${v}`;
+    let url = `${baseUrl}/avatars/servers/${serverId}`;
+    
+    const v = cacheBust || window.AVATAR_CACHE_BUST;
+    if (v) {
+        url += `?v=${v}`;
+    }
+    
+    return url;
 }
 
 /**
