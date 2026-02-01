@@ -14,10 +14,14 @@ const MentionAutocomplete = {
      */
     getMentionableUsers() {
         const usersMap = new Map();
+        const serverId = AppState.currentServer?.id;
+        const channelId = AppState.currentChannel?.id;
+        const channelType = AppState.currentChannel?.channel_type;
+
         console.log('[getMentionableUsers] Context:', {
-            serverId: AppState.currentServer?.id,
-            channelId: AppState.currentChannel?.id,
-            channelType: AppState.currentChannel?.channel_type
+            serverId,
+            channelId,
+            channelType
         });
         
         // Helper to add user to map (prevents duplicates)
@@ -33,8 +37,8 @@ const MentionAutocomplete = {
         };
         
         // 1. If in a server, get members
-        if (AppState.currentServer?.id) {
-            const members = AppState.members?.[AppState.currentServer.id] || [];
+        if (serverId) {
+            const members = AppState.members?.[serverId] || [];
             console.log(`[getMentionableUsers] Server members found: ${members.length}`);
             for (const member of members) {
                 addUser(member);
@@ -42,7 +46,10 @@ const MentionAutocomplete = {
         }
         
         // 2. If in a DM or Group DM, add participants
-        if (AppState.currentChannel?.channel_type === 'dm' || AppState.currentChannel?.channel_type === 'group_dm') {
+        // Fallback: If channelType is 'text' but serverId is missing, treat as DM context
+        const isDMContext = channelType === 'dm' || channelType === 'group_dm' || (!serverId && channelType === 'text');
+        
+        if (isDMContext && AppState.currentChannel) {
             // Check for recipient (DMs)
             if (AppState.currentChannel.recipient) {
                 console.log('[getMentionableUsers] Adding DM recipient:', AppState.currentChannel.recipient);
@@ -58,7 +65,7 @@ const MentionAutocomplete = {
             }
             
             // Fallback to conversations if available
-            const conv = AppState.conversations?.find(c => c.id === AppState.currentChannel.id);
+            const conv = AppState.conversations?.find(c => String(c.id) === String(channelId));
             if (conv?.participants) {
                 console.log(`[getMentionableUsers] Conversation participants found: ${conv.participants.length}`);
                 for (const p of conv.participants) {
@@ -122,12 +129,21 @@ const MentionAutocomplete = {
         
         // Position near input
         const inputRect = input.getBoundingClientRect();
-        dropdown.style.left = `${inputRect.left}px`;
-        dropdown.style.bottom = `${window.innerHeight - inputRect.top + 8}px`;
+        const bottomOffset = window.innerHeight - inputRect.top + 8;
+        
+        dropdown.style.left = `${Math.max(8, inputRect.left)}px`;
+        dropdown.style.bottom = `${bottomOffset}px`;
         dropdown.style.width = `${Math.min(300, inputRect.width)}px`;
+        dropdown.style.display = 'block'; // Ensure it's not display: none
         
         this.render();
         dropdown.classList.remove('hidden');
+        
+        // Ensure it's within viewport bounds
+        const dropdownRect = dropdown.getBoundingClientRect();
+        if (dropdownRect.right > window.innerWidth) {
+            dropdown.style.left = `${window.innerWidth - dropdownRect.width - 8}px`;
+        }
     },
     
     /**
