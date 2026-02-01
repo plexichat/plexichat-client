@@ -679,10 +679,19 @@ async function selectChannel(channelId) {
             contentTitle.textContent = 'Personal Notes';
         } else if (isDM) {
             // For DMs, use the recipient's name from the channel object
+            // Use the newly populated recipient field from backend if available
             const recipient = AppState.currentChannel.recipient || 
                             (AppState.currentChannel.participants?.find(p => String(p.id || p.user_id) !== String(AppState.currentUser?.id)));
+            
+            // Fallback to name (which we just fixed on backend to be the username)
             const displayName = recipient?.username || AppState.currentChannel.name || 'Direct Message';
-            contentTitle.textContent = '@' + displayName;
+            
+            // Sanity check: if displayName is still just a long ID string, don't prefix with @ yet
+            if (displayName && displayName.length > 15 && /^\d+$/.test(displayName)) {
+                contentTitle.textContent = 'Direct Message';
+            } else {
+                contentTitle.textContent = '@' + displayName;
+            }
         } else {
             contentTitle.textContent = '#' + AppState.currentChannel.name;
         }
