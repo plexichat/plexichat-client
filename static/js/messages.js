@@ -1575,11 +1575,25 @@ function cancelEdit() {
 }
 
 function scrollToMessage(messageId) {
-  const el = document.querySelector(`[data-message-id="${messageId}"]`);
+  let el = document.querySelector(`[data-message-id="${messageId}"]`);
+  
+  // If message not found in DOM, it might be truncated due to partial rendering
+  if (!el && AppState.currentChannel) {
+    const messages = AppState.messages[AppState.currentChannel.id] || [];
+    if (messages.find(m => String(m.id) === String(messageId))) {
+      console.log('Message not in DOM but in state, rendering full conversation');
+      renderFullConversation(AppState.currentChannel.id);
+      // Re-find after render
+      el = document.querySelector(`[data-message-id="${messageId}"]`);
+    }
+  }
+
   if (el) {
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     el.classList.add("highlight");
-    setTimeout(() => el.classList.remove("highlight"), 2000);
+    setTimeout(() => el.classList.remove("highlight"), 2500);
+  } else {
+    showToast("Original message not found", "info");
   }
 }
 
