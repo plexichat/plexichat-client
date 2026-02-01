@@ -1719,7 +1719,6 @@ function handleMessageUpdate(data) {
                ? data.read_by : existing.read_by
     };
 
-    const currentChannelId = AppState.currentChannel?.id;
     if (currentChannelId && String(currentChannelId) === String(channelId)) {
       const el = document.querySelector(`[data-message-id="${data.id}"]`);
       if (el) {
@@ -1731,7 +1730,10 @@ function handleMessageUpdate(data) {
           const prev = AppState.messages[channelId][index - 1];
           const timeDiff = Math.abs(new Date(data.created_at) - new Date(prev.created_at));
           const COMPACT_THRESHOLD = 5 * 60 * 1000;
-          if (String(data.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !data.reply_to_id) {
+          // IMPORTANT: Only compact if same author, recent time, AND not a reply
+          if (String(data.author_id) === String(prev.author_id) && 
+              timeDiff < COMPACT_THRESHOLD && 
+              !data.reply_to_id) {
             shouldCompact = true;
           }
         }
