@@ -115,7 +115,7 @@ function renderMessages(channelId) {
 
   // Implementation of a "partial render" for better performance
   // We render the last N messages fully, and the rest as placeholders
-  const INITIAL_RENDER_COUNT = 30;
+  const INITIAL_RENDER_COUNT = 100;
   const totalCount = messages.length;
   const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
   
@@ -312,7 +312,7 @@ function setupScrollListener(list) {
 
   container.addEventListener("scroll", async () => {
     const nearBottom = isNearBottom(50);
-    const nearTop = container.scrollTop < 200;
+    const nearTop = container.scrollTop < 800;
 
     // Handle jump to bottom button visibility
     if (nearBottom) {
