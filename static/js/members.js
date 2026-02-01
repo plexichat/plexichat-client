@@ -429,7 +429,7 @@ async function showMemberProfile(member) {
         console.warn('Failed to fetch presence:', e);
     }
     
-    // Fetch user features (badges, tier) if viewing own profile or if available
+    // Fetch user features (badges, tier)
     let userFeatures = null;
     try {
         // For own profile, use the features endpoint
@@ -438,6 +438,9 @@ async function showMemberProfile(member) {
             if (!featuresResult.error) {
                 userFeatures = featuresResult;
             }
+        } else if (userData.features) {
+            // Use features returned in getUser if available
+            userFeatures = userData.features;
         }
     } catch (e) {
         console.warn('Failed to fetch user features:', e);

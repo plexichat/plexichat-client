@@ -194,6 +194,71 @@
   opacity: 0.7;
 }
 
+/* ==================== Scroll to Bottom Button ==================== */
+.scroll-to-bottom-btn {
+  position: absolute;
+  bottom: 80px;
+  right: 24px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 100;
+  transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+  font-size: 12px;
+  font-weight: 500;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.scroll-to-bottom-btn.hidden {
+  opacity: 0;
+  transform: translateY(20px);
+  pointer-events: none;
+  display: flex !important; /* Keep it in DOM for transition */
+}
+
+.scroll-to-bottom-btn:hover {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+
+.scroll-to-bottom-btn:active {
+  transform: translateY(0);
+}
+
+.scroll-to-bottom-btn svg {
+  color: var(--accent);
+  transition: transform 0.2s ease;
+}
+
+.scroll-to-bottom-btn:hover svg {
+  transform: translateY(2px);
+}
+
+.new-messages-count {
+  background: var(--accent);
+  color: white;
+  font-size: 10px;
+  font-weight: bold;
+  padding: 2px 6px;
+  border-radius: 10px;
+  min-width: 18px;
+  text-align: center;
+}
+
+.new-messages-count:empty {
+  display: none;
+}
+
 
 
 

@@ -74,18 +74,7 @@ const MentionAutocomplete = {
             }
         }
         
-        // 3. ALWAYS add friends so they can be mentioned from any context
-        if (AppState.relationships) {
-            const friends = AppState.relationships.filter(r => r.status === 'friend');
-            console.log(`[getMentionableUsers] Adding friends: ${friends.length}`);
-            for (const rel of friends) {
-                addUser({
-                    id: rel.user_id,
-                    username: rel.username,
-                    avatar_url: rel.avatar_url
-                });
-            }
-        }
+        // 3. (REMOVED) Global friends suggestion removed to keep suggestions relevant to the chat
         
         // 4. Never mention yourself
         const currentUserId = String(AppState.currentUser?.id);
