@@ -775,7 +775,10 @@ function createMessageHTML(message, shouldCompact = false) {
   const actuallyCompact = shouldCompact && !isSystem;
 
   const compactClass = actuallyCompact ? " message-compact" : "";
-  const hoverTimestamp = `<span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>`;
+  const hoverTimestampHtml = `
+    <div class="message-gutter-compact">
+        <span class="message-hover-timestamp" title="${formatTimestamp(message.created_at)}">${formatTimestamp(message.created_at, true)}</span>
+    </div>`;
 
   return `
         <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${
@@ -788,7 +791,7 @@ function createMessageHTML(message, shouldCompact = false) {
                 <span class="avatar-initials">${initials}</span>
                 <span class="presence-dot ${presenceClass}"></span>
             </div>
-            ` : hoverTimestamp}
+            ` : hoverTimestampHtml}
             <div class="message-content">
                 ${replyRef}
                 ${!actuallyCompact ? `
