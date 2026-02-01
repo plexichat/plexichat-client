@@ -1721,8 +1721,21 @@ function handleMessageUpdate(data) {
       const el = document.querySelector(`[data-message-id="${data.id}"]`);
       if (el) {
         const newEl = document.createElement("div");
+        
+        // Determine if this message should be compacted
+        let shouldCompact = false;
+        if (index > 0) {
+          const prev = AppState.messages[channelId][index - 1];
+          const timeDiff = Math.abs(new Date(data.created_at) - new Date(prev.created_at));
+          const COMPACT_THRESHOLD = 5 * 60 * 1000;
+          if (String(data.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !data.reply_to_id) {
+            shouldCompact = true;
+          }
+        }
+
         newEl.innerHTML = createMessageHTML(
-          AppState.messages[channelId][index]
+          AppState.messages[channelId][index],
+          shouldCompact
         );
         const messageDiv = newEl.firstElementChild;
         setupMessageEventHandlers(

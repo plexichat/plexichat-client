@@ -13,36 +13,47 @@
 .message {
   display: flex;
   gap: var(--space-md);
-  padding: 12px 16px;
+  padding: 4px 16px;
   position: relative;
   transition: background 0.1s ease;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  margin: 4px 16px; /* Added horizontal margin for better "boxed" look */
+  background: transparent;
+  border: none;
+  margin: 0;
   min-height: 0;
 }
 
 .message:hover {
-  background: var(--bg-hover);
+  background: rgba(255, 255, 255, 0.03);
 }
 
 .message.has-mention {
   background: rgba(var(--accent-rgb), 0.08);
-  border-left: 4px solid var(--accent);
+}
+
+.message.has-mention::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
 }
 
 /* Base message content */
 .message-content {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .message-header {
   display: flex;
   align-items: baseline;
   gap: var(--space-sm);
-  margin-bottom: 4px;
+  margin-top: 8px;
+  margin-bottom: 2px;
 }
 
 .message-author {
@@ -70,22 +81,15 @@
 }
 
 /* ==================== Message Compaction (Merging Boxes) ==================== */
-/* 
-   When messages are compacted, we want them to look like one continuous box.
-   We do this by removing bottom radius from previous and top radius from next,
-   and removing the border between them.
-*/
-
 .message.message-compact {
-  margin-top: 4px; /* Back to normal vertical separation */
-  padding-top: 8px;
-  padding-bottom: 8px;
+  padding-top: 1px;
+  padding-bottom: 1px;
 }
 
 /* Ensure compact messages align with normal ones */
 .message-hover-timestamp {
   width: 40px;
-  min-width: 40px; /* Force same width as avatar */
+  min-width: 40px;
   text-align: right;
   font-size: 10px;
   color: var(--text-muted);
@@ -100,12 +104,8 @@
   justify-content: flex-end;
 }
 
-/* Base message content */
-.message-content {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+.message:hover .message-hover-timestamp {
+  opacity: 0.7;
 }
 
 /* ==================== Replies ==================== */
@@ -113,6 +113,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-top: 4px;
   margin-bottom: 4px;
   font-size: 12px;
   color: var(--text-muted);
@@ -155,25 +156,26 @@
 
 /* ==================== Message Highlights & Animation ==================== */
 @keyframes messageHighlight {
-  0% { 
-    background-color: rgba(var(--accent-rgb), 0.4);
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-  100% { 
-    background-color: var(--bg-secondary);
-    box-shadow: none;
-  }
+  0% { background-color: rgba(var(--accent-rgb), 0.3); }
+  100% { background-color: transparent; }
 }
 
 .message.highlight {
-  animation: messageHighlight 2.5s cubic-bezier(0.4, 0, 0.2, 1);
-  z-index: 5;
+  animation: messageHighlight 2.5s ease-out;
 }
 
 .message.editing {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.3);
-  background: var(--bg-hover);
+  background: rgba(var(--accent-rgb), 0.05);
+}
+
+.message.editing::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--accent);
 }
 
 .message-edited {
@@ -184,6 +186,97 @@
   user-select: none;
   opacity: 0.8;
 }
+
+/* ==================== Input Area Attachment Previews ==================== */
+.attachment-preview-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border);
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.attachment-preview-item {
+  position: relative;
+  width: 100px;
+  height: 100px;
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.preview-image-wrapper {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-image-wrapper img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.file-icon {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.file-info {
+  padding: 4px 8px;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+
+.file-info .file-name {
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: white;
+}
+
+.file-info .file-size {
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.remove-attachment {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 20px;
+  height: 20px;
+  background: #e94560;
+  color: white;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+  z-index: 5;
+}
+
+.remove-attachment:hover {
+  background: #ff5e78;
+  transform: scale(1.1);
+}
+
 
 /* ==================== Timestamps & Gutter ==================== */
 .message-avatar {

@@ -752,13 +752,21 @@ function setupEventListeners() {
 
         for (const item of items) {
             if (item.kind === 'file') {
-                const file = item.getAsFile();
+                let file = item.getAsFile();
                 if (file) {
                     filesFound = true;
                     
                     if (!AppState.currentChannel) {
                         showToast('Select a channel first', 'error');
                         continue;
+                    }
+
+                    // Improve generic name for pasted images
+                    if (file.name === 'image.png' || !file.name) {
+                        const now = new Date();
+                        const timestamp = `${now.getHours()}${now.getMinutes()}${now.getSeconds()}`;
+                        const newName = `Pasted_Image_${timestamp}.png`;
+                        file = new File([file], newName, { type: file.type });
                     }
 
                     // Initialize pending attachments array
