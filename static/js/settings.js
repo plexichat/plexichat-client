@@ -102,9 +102,13 @@ async function loadCloudSettingsForSettingsPage() {
     // Load settings from cloud and update UI
     try {
         const result = await PlexiAPI.getSettings();
-        if (result.error) return;
+        // Don't treat errors as fatal here, just log them
+        if (result && result.error) {
+            console.warn('Failed to fetch cloud settings:', result.error);
+            return;
+        }
         
-        const settings = result.settings || {};
+        const settings = result?.settings || {};
         
         // Apply cloud theme
         if (settings.theme) {
@@ -236,7 +240,7 @@ async function loadCloudSettingsForSettingsPage() {
     // Load messaging settings specifically
     try {
         const msgResult = await PlexiAPI.getMessagingSettings();
-        if (!msgResult.error) {
+        if (msgResult && !msgResult.error) {
             if (msgResult.read_receipts_enabled !== undefined) {
                 const rrInput = document.getElementById('read-receipts');
                 if (rrInput) rrInput.checked = msgResult.read_receipts_enabled;

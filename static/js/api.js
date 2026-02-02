@@ -438,7 +438,11 @@ const PlexiAPI = {
     },
 
     async logout() {
-        return this.request('POST', '/auth/logout');
+        const result = await this.request('POST', '/auth/logout');
+        this.token = null;
+        localStorage.removeItem('plexichat_token');
+        localStorage.removeItem('plexichat_user');
+        return result;
     },
 
     async refreshToken() {
