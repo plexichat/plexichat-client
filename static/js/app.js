@@ -41,6 +41,10 @@ async function init() {
         updateUserPanel();
         // Init crypto if user was cached
         if (window.PlexiCrypto) PlexiCrypto.init(AppState.currentUser.id);
+
+        if (AppState.currentUser.force_username_change) {
+            showForceUsernameChangeModal();
+        }
     }
     
     if (cachedRelationships && cachedRelationships.length > 0) {

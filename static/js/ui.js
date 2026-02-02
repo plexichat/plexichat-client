@@ -50,17 +50,100 @@ function setupModalCloseHandlers() {
     document.querySelectorAll('.modal').forEach(modal => {
         const overlay = modal.querySelector('.modal-overlay');
         if (overlay) {
-            overlay.addEventListener('click', () => modal.classList.add('hidden'));
+            overlay.addEventListener('click', () => {
+                if (modal.dataset.persistent !== 'true') {
+                    modal.classList.add('hidden');
+                }
+            });
         }
         
         modal.querySelectorAll('[data-close]').forEach(btn => {
-            btn.addEventListener('click', () => modal.classList.add('hidden'));
+            btn.addEventListener('click', () => {
+                if (modal.dataset.persistent !== 'true') {
+                    modal.classList.add('hidden');
+                }
+            });
         });
     });
     
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeAllModals();
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal:not(.hidden)').forEach(modal => {
+                if (modal.dataset.persistent !== 'true') {
+                    modal.classList.add('hidden');
+                }
+            });
+        }
     });
+}
+
+function showForceUsernameChangeModal() {
+    const modalId = 'force-username-change-modal';
+    let modal = document.getElementById(modalId);
+    
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.className = 'modal';
+        modal.setAttribute('data-persistent', 'true');
+        
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-warning">
+                <div class="modal-header">
+                    <h2>Username Change Required</h2>
+                </div>
+                <div class="modal-body">
+                    <p>Your username has been flagged for a change (likely due to policy violation). Please choose a new username to continue.</p>
+                    <div class="form-group">
+                        <label for="new-forced-username">New Username</label>
+                        <input type="text" id="new-forced-username" class="form-control" placeholder="Enter new username">
+                        <div id="forced-username-error" class="error-message"></div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" id="btn-submit-forced-username">Update Username</button>
+                    <button class="btn btn-secondary" onclick="PlexiAPI.logout()">Logout</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        const submitBtn = modal.querySelector('#btn-submit-forced-username');
+        const input = modal.querySelector('#new-forced-username');
+        const errorDiv = modal.querySelector('#forced-username-error');
+        
+        const submit = async () => {
+            const newUsername = input.value.trim();
+            if (!newUsername) {
+                errorDiv.textContent = 'Username is required';
+                return;
+            }
+            
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Updating...';
+            errorDiv.textContent = '';
+            
+            try {
+                // Call API to update username
+                await PlexiAPI.updateProfile({ username: newUsername });
+                
+                // If success, reload to refresh state and remove flag
+                window.location.reload();
+            } catch (err) {
+                errorDiv.textContent = err.message || 'Failed to update username';
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Update Username';
+            }
+        };
+        
+        submitBtn.addEventListener('click', submit);
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') submit();
+        });
+    }
+    
+    modal.classList.remove('hidden');
 }
 
 const ContextMenu = {
