@@ -1540,6 +1540,17 @@ async function loadFeedbackStatus() {
     const status = document.getElementById('feedback-status');
     if (!status) return;
     
+    // Ensure API is ready before making request
+    if (window.PLEXICHAT_API_READY) {
+        try {
+            await window.PLEXICHAT_API_READY;
+        } catch (e) {
+            return;
+        }
+    }
+    
+    if (!PlexiAPI.token) return;
+    
     try {
         const result = await PlexiAPI.request('GET', '/feedback/status');
         if (!result.error) {
