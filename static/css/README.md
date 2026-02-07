@@ -89,8 +89,6 @@ Include `main.css` in your HTML:
 <link rel="stylesheet" href="/static/css/main.css">
 ```
 
-Or for legacy support, the original `style.css` is still available.
-
 ## Development
 
 When adding new styles:
@@ -99,7 +97,3 @@ When adding new styles:
 3. Use CSS variables for colors and spacing
 4. Test in both layout modes
 5. Test responsive behavior
-
-## Migration from style.css
-
-The original monolithic `style.css` has been split into these modules. Both files are available during the transition period.

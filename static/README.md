@@ -7,7 +7,7 @@ This directory contains all static assets for the PlexiChat web client.
 ```
 static/
 ├── css/           # Stylesheets
-│   └── style.css  # Main application styles with theming
+│   └── main.css  # Main application styles with theming
 └── js/            # JavaScript modules
     ├── api.js     # REST API client
     ├── app.js     # Main application entry point

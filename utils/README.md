@@ -6,17 +6,17 @@ Shared utility modules for the PlexiChat client.
 
 ```
 utils/
-├── common-utils/    # Git submodule - shared utilities
-├── config/          # Configuration loader (symlink)
-├── logger/          # Logging utility (symlink)
-├── validator/       # Input validation (symlink)
-├── version/         # Version parsing (symlink)
+├── config/          # Configuration loader (wrapper)
+├── logger/          # Logging utility (wrapper)
+├── validator/       # Input validation (wrapper)
+├── version/         # Version parsing (wrapper)
+├── security.py      # Security utilities
 └── __init__.py      # Package init
 ```
 
 ## Common Utils Submodule
 
-The `common-utils/` directory is a git submodule containing shared utilities used across PlexiChat projects:
+The `common-utils/` directory is a git submodule in the project root containing shared utilities used across PlexiChat projects:
 
 - **Logger** - Configurable logging with rotation and zipping
 - **Config** - YAML/JSON configuration loader
@@ -32,39 +32,28 @@ import utils.config as config
 import utils.validator as validator
 import utils.version as version
 
-# Setup (once in main.py)
+# Setup (once in app.py)
 logger.setup(log_dir="logs", level="DEBUG")
 config.setup(config_path="config.yaml")
 validator.setup()
-version.setup(current_version="a.1.0-28")
+version.setup(current_version="a.1.0-35")
 
 # Use anywhere
 logger.info("Starting client...")
-api_url = config.get("api.base_url")
 ```
 
-## Symlinks
+## Implementation
 
-The subdirectories (`config/`, `logger/`, etc.) are symlinks to the corresponding directories in `common-utils/`. This allows importing as:
-
-```python
-import utils.logger as logger
-```
-
-Instead of:
-
-```python
-import utils.common_utils.utils.logger as logger
-```
+The subdirectories (`config/`, `logger/`, etc.) are Python packages that wrap and re-export the corresponding modules from `common-utils`. They handle the necessary `sys.path` adjustments to ensure the submodule can be imported correctly.
 
 ## Updating Submodule
 
 ```bash
 # Update to latest
-cd utils/common-utils
+cd common-utils
 git pull origin master
-cd ../..
-git add utils/common-utils
+cd ..
+git add common-utils
 git commit -m "Update common-utils submodule"
 ```
 

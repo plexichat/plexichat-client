@@ -441,11 +441,26 @@ async function showMemberProfile(member) {
         } else if (userData.features) {
             // Use features returned in getUser if available
             userFeatures = userData.features;
+        } else if (userData.badges) {
+            // Fallback: build a features-like object from userData.badges
+            userFeatures = { badges: userData.badges };
         }
     } catch (e) {
         console.warn('Failed to fetch user features:', e);
     }
     
+    // Badge display mapping (sync with backend models.py)
+    const BADGE_MAP = {
+        "alpha_tester": { display_name: "Alpha Tester", icon: "🧪", color: "#9333ea" },
+        "early_supporter": { display_name: "Early Supporter", icon: "💎", color: "#06b6d4" },
+        "staff": { display_name: "Staff", icon: "⚡", color: "#ef4444" },
+        "verified": { display_name: "Verified", icon: "✓", color: "#22c55e" },
+        "bug_hunter": { display_name: "Bug Hunter", icon: "🐛", color: "#84cc16" },
+        "contributor": { display_name: "Contributor", icon: "🔧", color: "#3b82f6" },
+        "moderator": { display_name: "Moderator", icon: "🛡️", color: "#8b5cf6" },
+        "partner": { display_name: "Partner", icon: "🤝", color: "#ec4899" }
+    };
+
     // Use the existing modal from app.html
     const modal = document.getElementById('user-profile-modal');
     if (!modal) {
@@ -507,14 +522,25 @@ async function showMemberProfile(member) {
     const badgesEl = modal.querySelector('#profile-badges');
     if (badgesEl) {
         if (userFeatures && userFeatures.badges && userFeatures.badges.length > 0) {
-            badgesEl.innerHTML = userFeatures.badges.map(badge => `
-                <span class="profile-badge" 
-                      data-badge-name="${escapeHtml(badge.name)}"
-                      style="--badge-color: ${badge.color || '#6b7280'}">
-                    <span class="badge-icon">${badge.icon || '🏷️'}</span>
-                    <span class="badge-name">${escapeHtml(badge.display_name || badge.name)}</span>
-                </span>
-            `).join('');
+            badgesEl.innerHTML = userFeatures.badges.map(badge => {
+                // Normalize badge to object with display info
+                const isString = typeof badge === 'string';
+                const name = isString ? badge : (badge.name || badge);
+                const info = BADGE_MAP[name] || {
+                    display_name: isString ? name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : (badge.display_name || name),
+                    icon: isString ? '🏷️' : (badge.icon || '🏷️'),
+                    color: isString ? '#6b7280' : (badge.color || '#6b7280')
+                };
+
+                return `
+                    <span class="profile-badge" 
+                          data-badge-name="${escapeHtml(name)}"
+                          style="--badge-color: ${info.color}">
+                        <span class="badge-icon">${info.icon}</span>
+                        <span class="badge-name">${escapeHtml(info.display_name)}</span>
+                    </span>
+                `;
+            }).join('');
             badgesEl.classList.remove('hidden');
             
             // Add hover handlers for tier limits tooltip
