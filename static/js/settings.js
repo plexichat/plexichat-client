@@ -295,7 +295,7 @@ function loadSavedTheme() {
 async function loadUser() {
     try {
         console.log('Loading user data...');
-        const result = await PlexiAPI.getMe();
+        const result = await PlexiAPI.getMe(false);
         console.log('User API response:', result);
         
         if (result.error) {

@@ -497,8 +497,8 @@ const PlexiAPI = {
     },
 
     // Users
-    async getMe() {
-        return this.request('GET', '/users/@me');
+    async getMe(useCache = true) {
+        return this.request('GET', '/users/@me', null, useCache);
     },
 
     async updateMe(data) {
