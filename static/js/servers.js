@@ -437,7 +437,10 @@ async function selectServer(serverId, autoSelectDefault = true) {
     document.querySelector(`[data-server-id="${serverId}"]`)?.classList.add('active');
     
     const header = document.getElementById('channel-header');
-    header.querySelector('h2').textContent = server.name;
+    if (header) {
+        const h2 = header.querySelector('h2');
+        if (h2) h2.textContent = server.name;
+    }
     
     document.getElementById('members-sidebar')?.classList.remove('hidden');
     
@@ -865,10 +868,15 @@ async function createServer(name, description, template = 'blank') {
     showToast('Server created!', 'success');
     await loadServers();
     
+    // Force re-render to be sure the new server element exists in DOM
+    if (typeof renderServerList === 'function') {
+        await renderServerList();
+    }
+    
     // Explicitly select the new server after loading
     setTimeout(() => {
         selectServer(result.id);
-    }, 100);
+    }, 200);
     
     return result;
 }

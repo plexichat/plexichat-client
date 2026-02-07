@@ -419,6 +419,17 @@ async function loadCurrentUser() {
     AppState.currentUser = result;
     updateUserPanel();
 
+    // Show enforcement modals if needed
+    if (result.account_locked) {
+        if (typeof showAccountSuspendedModal === 'function') {
+            showAccountSuspendedModal(result.suspension_reason);
+        }
+    } else if (result.force_username_change) {
+        if (typeof showForceUsernameChangeModal === 'function') {
+            showForceUsernameChangeModal();
+        }
+    }
+
     // Initialize client-side encryption with user ID (not token)
     if (window.PlexiCrypto && result.id) {
         PlexiCrypto.init(result.id).then(ready => {
