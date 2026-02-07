@@ -564,7 +564,7 @@
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/websocket.js') }}"></script>
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/servers.js') }}"></script>
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/channels.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/messages.js') }}"></script>
+<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='js/messages.js') }}"></script>
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/friends.js') }}"></script>
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/members.js') }}"></script>
 <script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/voice.js') }}"></script>

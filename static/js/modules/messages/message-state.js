@@ -1,0 +1,383 @@
+/**
+ * Message State Module
+ * Handles API calls, IndexDB caching, and real-time state updates.
+ */
+
+export const MessageState = {
+    messagesFetchedAt: {},
+    MESSAGES_CACHE_TTL_MS: 120000,
+
+    setCacheTTL(ttlMs) {
+        this.MESSAGES_CACHE_TTL_MS = ttlMs;
+    },
+
+    getAuthorPresence(authorId) {
+        const authorIdStr = String(authorId);
+        if (authorIdStr === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return "online";
+        const rel = AppState.relationships?.find(r => String(r.user_id) === authorIdStr);
+        if (rel?.presence?.status) return rel.presence.status;
+        if (AppState.currentServer?.id) {
+            const members = AppState.members?.[AppState.currentServer.id] || [];
+            const member = members.find(m => String(m.user_id || m.id) === authorIdStr);
+            if (member?.presence?.status) return member.presence.status;
+        }
+        return "offline";
+    },
+
+    async loadMessages(channelId, renderCallback, scrollCallback) {
+        const cached = await getCachedMessages(channelId);
+        const now = Date.now();
+        const lastFetch = this.messagesFetchedAt[channelId] || 0;
+        const cacheIsFresh = now - lastFetch < this.MESSAGES_CACHE_TTL_MS;
+
+        if (cached.length > 0) {
+            AppState.messages[channelId] = cached;
+            renderCallback(channelId);
+            if (cacheIsFresh) {
+                scrollCallback(true);
+                return;
+            }
+        }
+
+        const result = await PlexiAPI.getMessages(channelId, 50);
+        if (result.error) return;
+        const messages = Array.isArray(result) ? result : [];
+        messages.sort((a, b) => a.created_at - b.created_at);
+        AppState.messages[channelId] = messages;
+        this.messagesFetchedAt[channelId] = Date.now();
+        await cacheMessages(channelId, messages);
+        renderCallback(channelId);
+        scrollCallback(true);
+    },
+
+    async sendMessage(content, replyToId = null, attachments = null) {
+        if (!AppState.currentChannel) return;
+        if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
+
+        const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments);
+        if (result.error) {
+            showToast("Failed to send message: " + result.error.message, "error");
+            return;
+        }
+
+        if (result && result.id) {
+            result.channel_id = result.channel_id || AppState.currentChannel.id;
+            result._isOwnMessage = true;
+            if (typeof window.handleNewMessage === 'function') window.handleNewMessage(result);
+        }
+        if (typeof window.clearReplyTo === 'function') window.clearReplyTo();
+    },
+
+    async editMessage(messageId, content) {
+        if (!AppState.currentChannel) return;
+        const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content);
+        if (result.error) {
+            showToast("Failed to edit message: " + result.error.message, "error");
+            return;
+        }
+        if (result && result.id) {
+            if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
+        }
+        if (typeof window.cancelEdit === 'function') window.cancelEdit();
+        showToast("Message edited", "success");
+    },
+
+    async deleteMessage(messageId) {
+        if (!AppState.currentChannel) return;
+        if (!confirm("Delete this message?")) return;
+        const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, messageId);
+        if (result.error) {
+            showToast("Failed to delete message: " + result.error.message, "error");
+            return;
+        }
+        this.handleMessageDelete({ id: messageId, channel_id: AppState.currentChannel.id });
+        showToast("Message deleted", "success");
+    },
+
+    async addReaction(messageId, emoji) {
+        if (!AppState.currentChannel) return;
+        const result = await PlexiAPI.addReaction(AppState.currentChannel.id, messageId, emoji);
+        if (result.error) showToast("Failed to add reaction: " + result.error.message, "error");
+    },
+
+    async removeReaction(messageId, emoji) {
+        if (!AppState.currentChannel) return;
+        const result = await PlexiAPI.removeReaction(AppState.currentChannel.id, messageId, emoji);
+        if (result.error) showToast("Failed to remove reaction: " + result.error.message, "error");
+    },
+
+    async toggleReaction(messageId, emoji) {
+        if (!AppState.currentChannel) return;
+        const messages = AppState.messages[AppState.currentChannel.id] || [];
+        const message = messages.find((m) => m.id === messageId);
+        const reaction = message?.reactions?.find((r) => r.emoji === emoji);
+        if (reaction?.me) await this.removeReaction(messageId, emoji);
+        else await this.addReaction(messageId, emoji);
+    },
+
+    async pinMessage(messageId) {
+        if (!AppState.currentChannel) return;
+        const result = await PlexiAPI.pinMessage(AppState.currentChannel.id, messageId);
+        if (result.error) {
+            showToast("Failed to pin message: " + result.error.message, "error");
+            return;
+        }
+        const messages = AppState.messages[AppState.currentChannel.id] || [];
+        const message = messages.find((m) => m.id === messageId);
+        if (message) message.pinned = true;
+        showToast("Message pinned", "success");
+    },
+
+    async unpinMessage(messageId) {
+        if (!AppState.currentChannel) return;
+        const result = await PlexiAPI.unpinMessage(AppState.currentChannel.id, messageId);
+        if (result.error) {
+            showToast("Failed to unpin message: " + result.error.message, "error");
+            return;
+        }
+        const messages = AppState.messages[AppState.currentChannel.id] || [];
+        const message = messages.find((m) => m.id === messageId);
+        if (message) message.pinned = false;
+        showToast("Message unpinned", "success");
+    },
+
+    async searchMessages(query, forceServer = false) {
+        if (!AppState.currentChannel) {
+            showToast("Select a channel first", "error");
+            return [];
+        }
+        if (!query || query.trim().length < 2) {
+            showToast("Search query must be at least 2 characters", "error");
+            return [];
+        }
+        const searchTerm = query.trim().toLowerCase();
+        const channelId = AppState.currentChannel.id;
+
+        if (!forceServer) {
+            const cachedMessages = AppState.messages[channelId] || [];
+            const indexedDbMessages = await getCachedMessages(channelId, 500);
+            const allMessages = [...cachedMessages];
+            for (const msg of indexedDbMessages) {
+                if (!allMessages.find((m) => String(m.id) === String(msg.id))) allMessages.push(msg);
+            }
+
+            if (allMessages.length > 0) {
+                const clientResults = allMessages.filter((msg) => {
+                    const content = (msg.content || "").toLowerCase();
+                    const author = (msg.author_username || "").toLowerCase();
+                    return content.includes(searchTerm) || author.includes(searchTerm);
+                });
+                clientResults.sort((a, b) => {
+                    const aContent = (a.content || "").toLowerCase();
+                    const bContent = (b.content || "").toLowerCase();
+                    const aExact = aContent.includes(searchTerm);
+                    const bExact = bContent.includes(searchTerm);
+                    if (aExact && !bExact) return -1;
+                    if (!aExact && bExact) return 1;
+                    return b.created_at - a.created_at;
+                });
+                if (clientResults.length > 0) return clientResults.slice(0, 25);
+            }
+        }
+
+        const result = await PlexiAPI.searchMessages(channelId, query.trim());
+        if (result.error) {
+            showToast("Search failed: " + result.error.message, "error");
+            return [];
+        }
+        return Array.isArray(result) ? result : [];
+    },
+
+    handleNewMessage(data, handlers) {
+        const channelId = data.channel_id;
+        if (!AppState.messages[channelId]) AppState.messages[channelId] = [];
+        if (!AppState.messages[channelId].find(m => String(m.id) === String(data.id))) {
+            AppState.messages[channelId].push(data);
+            const currentChannelId = AppState.currentChannel?.id;
+            if (currentChannelId && String(currentChannelId) === String(channelId)) {
+                handlers.onNewMessageRender(data);
+            } else {
+                const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
+                if (String(data.author_id) !== myId && !data._isOwnMessage) {
+                    AppState.unreadCounts[channelId] = (AppState.unreadCounts[channelId] || 0) + 1;
+                    if (typeof updateUnreadUI === "function") updateUnreadUI();
+                }
+            }
+            cacheMessages(channelId, [data]);
+        }
+        if (AppState.typingUsers[channelId]?.[data.author_id]) {
+            const entry = AppState.typingUsers[channelId][data.author_id];
+            if (entry.timeoutId) clearTimeout(entry.timeoutId);
+            delete AppState.typingUsers[channelId][data.author_id];
+            if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
+        }
+    },
+
+    handleMessageUpdate(data, handlers) {
+        const channelId = data.channel_id;
+        if (!AppState.messages[channelId]) return;
+        const index = AppState.messages[channelId].findIndex(m => String(m.id) === String(data.id));
+        if (index !== -1) {
+            const existing = AppState.messages[channelId][index];
+            const read_count = Math.max(existing.read_count || 0, data.read_count || 0);
+            const delivery_count = Math.max(existing.delivery_count || 0, data.delivery_count || 0);
+            AppState.messages[channelId][index] = {
+                ...existing, ...data, read_count, delivery_count,
+                read_by: (data.read_by && data.read_by.length >= (existing.read_by || []).length) ? data.read_by : existing.read_by
+            };
+            if (String(AppState.currentChannel?.id) === String(channelId)) {
+                handlers.onMessageUpdateRender(AppState.messages[channelId][index], index);
+            }
+        }
+    },
+
+    handleMessageDelete(data) {
+        const channelId = data.channel_id;
+        if (!AppState.messages[channelId]) return;
+        AppState.messages[channelId] = AppState.messages[channelId].filter(m => String(m.id) !== String(data.id));
+        if (String(AppState.currentChannel?.id) === String(channelId)) {
+            document.querySelector(`[data-message-id="${data.id}"]`)?.remove();
+        }
+    },
+
+    handleMessageAck(data) {
+        const { channel_id, user_id, message_id } = data;
+        if (!AppState.messages[channel_id]) return;
+        const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
+        if (String(user_id) === myId) return;
+        if (AppState.messagingSettings?.read_receipts_enabled === false) return;
+
+        AppState.messages[channel_id].forEach((m) => {
+            if (m.id && message_id && BigInt(m.id) <= BigInt(message_id) && String(m.author_id) === String(AppState.currentUser?.id)) {
+                if (!m.read_by) m.read_by = [];
+                const username = data.username || "Someone";
+                if (!m.read_by.includes(username)) {
+                    m.read_by.push(username);
+                    m.read_count = Math.max(m.read_count || 0, m.read_by.length);
+                }
+                const el = document.querySelector(`[data-message-id="${m.id}"] .status-icon`);
+                if (el) {
+                    el.className = "status-icon read";
+                    el.textContent = "✓✓";
+                    el.title = m.read_by.join(', ') ? `Read by: ${m.read_by.join(', ')}` : 'Read by others';
+                }
+            }
+        });
+    },
+
+    handleReactionAdd(data, renderCallback) {
+        const channelId = data.channel_id;
+        if (!AppState.messages[channelId]) return;
+        const message = AppState.messages[channelId].find(m => m.id === data.message_id);
+        if (!message) return;
+        if (!message.reactions) message.reactions = [];
+        const existing = message.reactions.find(r => r.emoji === data.emoji);
+        if (existing) {
+            existing.count++;
+            if (data.user_id === AppState.currentUser?.id) existing.me = true;
+        } else {
+            message.reactions.push({ emoji: data.emoji, count: 1, me: data.user_id === AppState.currentUser?.id });
+        }
+        if (AppState.currentChannel?.id === channelId) renderCallback(message);
+    },
+
+    handleReactionRemove(data, renderCallback) {
+        const channelId = data.channel_id;
+        if (!AppState.messages[channelId]) return;
+        const message = AppState.messages[channelId].find(m => m.id === data.message_id);
+        if (!message || !message.reactions) return;
+        const existing = message.reactions.find(r => r.emoji === data.emoji);
+        if (existing) {
+            existing.count--;
+            if (data.user_id === AppState.currentUser?.id) existing.me = false;
+            if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
+        }
+        if (AppState.currentChannel?.id === channelId) renderCallback(message);
+    },
+
+    handleTypingStart(data) {
+        if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
+        if (String(data.user_id) === String(AppState.currentUser?.id)) return;
+        if (!AppState.typingUsers[data.channel_id]) AppState.typingUsers[data.channel_id] = {};
+        const existingEntry = AppState.typingUsers[data.channel_id][data.user_id];
+        if (existingEntry?.timeoutId) clearTimeout(existingEntry.timeoutId);
+        const timeoutId = setTimeout(() => {
+            if (AppState.typingUsers[data.channel_id]?.[data.user_id]) {
+                delete AppState.typingUsers[data.channel_id][data.user_id];
+                if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
+            }
+        }, 7000);
+        AppState.typingUsers[data.channel_id][data.user_id] = { username: data.username || "Someone", timestamp: Date.now(), timeoutId };
+        if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
+    },
+
+    handleTypingStop(data) {
+        const channelId = data.channel_id;
+        if (AppState.typingUsers[channelId]?.[data.user_id]) {
+            if (AppState.typingUsers[channelId][data.user_id].timeoutId) clearTimeout(AppState.typingUsers[channelId][data.user_id].timeoutId);
+            delete AppState.typingUsers[channelId][data.user_id];
+            if (String(channelId) === String(AppState.currentChannel?.id)) {
+                if (typeof window.updateTypingIndicator === 'function') window.updateTypingIndicator();
+            }
+        }
+    },
+
+    typingTimeout: null,
+    lastTypingSent: 0,
+    lastTypingChannelId: null,
+    TYPING_THROTTLE_MS: 3000,
+
+    sendTypingIndicator() {
+        if (!AppState.currentChannel) return;
+        if (AppState.currentChannel.channel_type === "notes" || AppState.currentChannel.channel_type === "voice" || AppState.currentChannel.channel_type === "stage") return;
+        const now = Date.now();
+        const channelId = AppState.currentChannel.id;
+        if (this.lastTypingChannelId && this.lastTypingChannelId !== channelId) {
+            if (WebSocketManager.isConnected()) WebSocketManager.sendTypingStop(this.lastTypingChannelId);
+            this.lastTypingSent = 0;
+        }
+        this.lastTypingChannelId = channelId;
+        if (now - this.lastTypingSent < this.TYPING_THROTTLE_MS) return;
+        this.lastTypingSent = now;
+        if (WebSocketManager.isConnected()) WebSocketManager.sendTypingStart(channelId);
+        else PlexiAPI.triggerTyping(channelId).catch(() => {});
+        if (this.typingTimeout) clearTimeout(this.typingTimeout);
+        this.typingTimeout = setTimeout(() => { this.typingTimeout = null; }, this.TYPING_THROTTLE_MS);
+    },
+
+    stopTypingIndicator() {
+        if (!this.lastTypingChannelId) return;
+        if (WebSocketManager.isConnected()) WebSocketManager.sendTypingStop(this.lastTypingChannelId);
+        this.lastTypingSent = 0;
+        this.lastTypingChannelId = null;
+        if (this.typingTimeout) {
+            clearTimeout(this.typingTimeout);
+            this.typingTimeout = null;
+        }
+    },
+
+    clearTypingStateForChannel(channelId) {
+        if (!channelId) return;
+        const channelTyping = AppState.typingUsers[channelId];
+        if (channelTyping) {
+            Object.values(channelTyping).forEach(entry => { if (entry.timeoutId) clearTimeout(entry.timeoutId); });
+            delete AppState.typingUsers[channelId];
+        }
+    },
+
+    clearAllTypingState() {
+        Object.keys(AppState.typingUsers).forEach(id => this.clearTypingStateForChannel(id));
+        AppState.typingUsers = {};
+        this.stopTypingIndicator();
+    },
+
+    incrementUnreadBelow() {
+        const scrollBtn = document.getElementById("scroll-to-bottom-btn");
+        if (!scrollBtn || scrollBtn.classList.contains("hidden")) return;
+        AppState.unreadBelowCount = (AppState.unreadBelowCount || 0) + 1;
+        const countEl = scrollBtn.querySelector(".new-messages-count");
+        if (countEl && AppState.unreadBelowCount > 0) {
+            countEl.textContent = AppState.unreadBelowCount > 99 ? "99+" : AppState.unreadBelowCount;
+        }
+    }
+};
