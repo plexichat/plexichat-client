@@ -126,8 +126,12 @@ function showForceUsernameChangeModal() {
             
             try {
                 // Call API to update username
-                await PlexiAPI.updateProfile({ username: newUsername });
+                const result = await PlexiAPI.updateMe({ username: newUsername });
                 
+                if (result.error) {
+                    throw new Error(result.error.message);
+                }
+
                 // If success, reload to refresh state and remove flag
                 window.location.reload();
             } catch (err) {
@@ -141,6 +145,39 @@ function showForceUsernameChangeModal() {
         input.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') submit();
         });
+    }
+    
+    modal.classList.remove('hidden');
+}
+
+function showAccountSuspendedModal(reason = 'Your account has been suspended by an administrator.') {
+    const modalId = 'account-suspended-modal';
+    let modal = document.getElementById(modalId);
+    
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.className = 'modal';
+        modal.setAttribute('data-persistent', 'true');
+        
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-danger">
+                <div class="modal-header">
+                    <h2>Account Suspended</h2>
+                </div>
+                <div class="modal-body">
+                    <p id="suspension-reason">${reason}</p>
+                    <p style="margin-top: 1rem; font-size: 0.875rem; color: var(--text-dim);">If you believe this is a mistake, please contact support.</p>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" onclick="PlexiAPI.logout()">Logout</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+    } else {
+        document.getElementById('suspension-reason').textContent = reason;
     }
     
     modal.classList.remove('hidden');

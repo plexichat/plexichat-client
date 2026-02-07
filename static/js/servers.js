@@ -864,7 +864,12 @@ async function createServer(name, description, template = 'blank') {
     
     showToast('Server created!', 'success');
     await loadServers();
-    selectServer(result.id);
+    
+    // Explicitly select the new server after loading
+    setTimeout(() => {
+        selectServer(result.id);
+    }, 100);
+    
     return result;
 }
 

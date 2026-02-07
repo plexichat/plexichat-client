@@ -347,11 +347,27 @@ const PlexiAPI = {
                     // Don't redirect immediately - let the caller handle it
                     // But mark the error clearly
                     const errorResult = await response.json().catch(() => ({}));
+                    const errorMsg = errorResult.error?.message || '';
+                    
+                    // Handle special 403 cases (Forced Username Change or Account Suspension)
+                    if (response.status === 403) {
+                        if (errorMsg === 'Username change required') {
+                            if (typeof showForceUsernameChangeModal === 'function') {
+                                showForceUsernameChangeModal();
+                            }
+                        } else if (errorMsg === 'Account suspended') {
+                            if (typeof showAccountSuspendedModal === 'function') {
+                                showAccountSuspendedModal(errorResult.error?.reason);
+                            }
+                        }
+                    }
+
                     return { 
                         error: { 
                             code: response.status, 
-                            message: errorResult.error?.message || 'Authentication failed',
-                            auth_failed: true
+                            message: errorMsg || 'Authentication failed',
+                            auth_failed: true,
+                            reason: errorResult.error?.reason
                         } 
                     };
                 }
