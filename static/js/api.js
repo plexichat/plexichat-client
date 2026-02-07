@@ -179,12 +179,27 @@ const PlexiAPI = {
         this._savePersistentCache();
     },
 
-    invalidateCache(pattern = null) {
+    async invalidateCache(pattern = null) {
         if (pattern) {
             for (const key of this._cache.keys()) {
                 if (key.includes(pattern)) {
                     this._cache.delete(key);
                 }
+            }
+            
+            // Also attempt to clear IndexedDB for matching patterns
+            try {
+                if (pattern.includes('/servers') && typeof clearCachedServers === 'function') {
+                    await clearCachedServers();
+                }
+                if (pattern.includes('/relationships') && typeof clearCachedRelationships === 'function') {
+                    await clearCachedRelationships();
+                }
+                if (pattern.includes('/users/@me') && typeof clearCachedUser === 'function') {
+                    await clearCachedUser('current');
+                }
+            } catch (e) {
+                console.warn('Failed to clear IndexedDB during invalidation:', e);
             }
         } else {
             this._cache.clear();
@@ -383,7 +398,7 @@ const PlexiAPI = {
                 }
                 
                 if (method !== 'GET' && !result.error) {
-                    this._invalidateRelatedCaches(endpoint);
+                    await this._invalidateRelatedCaches(endpoint);
                 }
                 
                 return result;
@@ -431,13 +446,13 @@ const PlexiAPI = {
         return this._rateLimits.get(endpoint) || null;
     },
 
-    _invalidateRelatedCaches(endpoint) {
+    async _invalidateRelatedCaches(endpoint) {
         if (endpoint.includes('/servers') || endpoint.includes('/invites')) {
-            this.invalidateCache('/servers');
+            await this.invalidateCache('/servers');
         }
-        if (endpoint.includes('/channels')) this.invalidateCache('/channels');
-        if (endpoint.includes('/relationships')) this.invalidateCache('/relationships');
-        if (endpoint.includes('/users/@me')) this.invalidateCache('/users/@me');
+        if (endpoint.includes('/channels')) await this.invalidateCache('/channels');
+        if (endpoint.includes('/relationships')) await this.invalidateCache('/relationships');
+        if (endpoint.includes('/users/@me')) await this.invalidateCache('/users/@me');
     },
 
     // Auth
