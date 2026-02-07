@@ -801,7 +801,13 @@ function setupLogout() {
             // Small delay to ensure cleanups are processed before redirect
             setTimeout(() => {
                 // Use global handler to clear all auth data and redirect
-                handleAuthFailure('User logged out');
+                if (typeof handleAuthFailure === 'function') {
+                    handleAuthFailure('User logged out');
+                } else {
+                    console.warn('handleAuthFailure not found, performing manual redirect');
+                    localStorage.removeItem('plexichat-token');
+                    window.location.replace('/login?force_logout=1');
+                }
             }, 500);
         }
     };

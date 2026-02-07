@@ -1367,13 +1367,25 @@ function showSearchModal() {
     });
 
     let searchTimeout = null;
-    modal.querySelector("#search-input").addEventListener("input", (e) => {
+    const searchInput = modal.querySelector("#search-input");
+    
+    searchInput.addEventListener("input", (e) => {
       clearTimeout(searchTimeout);
       searchTimeout = setTimeout(async () => {
         const query = e.target.value;
         const results = await searchMessages(query);
         renderSearchResults(results);
       }, 300);
+    });
+
+    searchInput.addEventListener("keydown", async (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(searchTimeout);
+        const query = e.target.value;
+        const results = await searchMessages(query);
+        renderSearchResults(results);
+      }
     });
   }
 
