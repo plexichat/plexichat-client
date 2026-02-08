@@ -738,7 +738,7 @@ async function selectChannel(channelId) {
     
     // Mark messages as read when channel is selected (only for text channels, not voice)
     const channelTypeForAck = AppState.currentChannel?.channel_type;
-    if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage') {
+    if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage' && document.hasFocus()) {
         PlexiAPI.acknowledgeMessages(channelId).catch(err => {
             console.warn('Failed to acknowledge messages:', err);
         });

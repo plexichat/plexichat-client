@@ -43,7 +43,7 @@ window.handleNewMessage = (data) => MessageState.handleNewMessage(data, {
         const isOwnMessage = String(msg.author_id) === myId || msg._isOwnMessage;
         if (wasAtBottom || isOwnMessage) {
             MessageScroller.scrollToBottom(true);
-            if (!isOwnMessage) setTimeout(() => PlexiAPI.acknowledgeMessages(msg.channel_id, msg.id), 100);
+            if (!isOwnMessage && document.hasFocus()) setTimeout(() => PlexiAPI.acknowledgeMessages(msg.channel_id, msg.id), 100);
         } else {
             MessageState.incrementUnreadBelow();
         }

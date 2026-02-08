@@ -68,7 +68,7 @@ export const MessageScroller = {
                 if (channelId && messages.length > 0) {
                     const lastMsg = messages[messages.length - 1];
                     const now = Date.now();
-                    if (now - lastAckTime > 2000) {
+                    if (now - lastAckTime > 2000 && document.hasFocus()) {
                         PlexiAPI.acknowledgeMessages(channelId, lastMsg.id).catch(() => {});
                         lastAckTime = now;
                     }

@@ -998,6 +998,16 @@ function setupEventListeners() {
             }
         }
     });
+
+    // Mark current channel as read when window is focused
+    window.addEventListener('focus', () => {
+        if (AppState.currentChannel && AppState.currentChannel.id) {
+            const channelTypeForAck = AppState.currentChannel.channel_type;
+            if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage') {
+                PlexiAPI.acknowledgeMessages(AppState.currentChannel.id).catch(() => {});
+            }
+        }
+    });
 }
 
 // Mobile handling functions moved to mobile.js
