@@ -93,6 +93,7 @@
 .notification-content {
     flex: 1;
     min-width: 0;
+    color: var(--text-primary);
 }
 
 .notification-title {

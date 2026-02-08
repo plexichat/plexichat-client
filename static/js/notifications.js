@@ -95,7 +95,7 @@ const NotificationManager = {
         
         list.innerHTML = this.notifications.map(notif => `
             <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${notif.id}">
-                <div class="notification-avatar" style="background: ${getAvatarColor(notif.sender_id)}"></div>
+                <div class="notification-avatar" id="notif-avatar-${notif.id}"></div>
                 <div class="notification-content">
                     <div class="notification-title">${escapeHtml(notif.title || 'New notification')}</div>
                     <div class="notification-preview">${escapeHtml(notif.content_preview || '')}</div>
@@ -104,7 +104,14 @@ const NotificationManager = {
             </div>
         `).join('');
         
-        // Add click handlers
+        // Render avatars and add click handlers
+        this.notifications.forEach(notif => {
+            const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
+            if (avatarEl && typeof renderAvatar === 'function') {
+                renderAvatar(avatarEl, { id: notif.sender_id, username: notif.title });
+            }
+        });
+
         list.querySelectorAll('.notification-item').forEach(item => {
             item.addEventListener('click', () => {
                 const id = item.dataset.id;
@@ -133,7 +140,7 @@ const NotificationManager = {
     async markRead(notificationId) {
         try {
             await PlexiAPI.request('PUT', `/users/@me/notifications/${notificationId}/read`);
-            const notif = this.notifications.find(n => n.id === notificationId);
+            const notif = this.notifications.find(n => String(n.id) === String(notificationId));
             if (notif && !notif.read) {
                 notif.read = true;
                 this.unreadCount = Math.max(0, this.unreadCount - 1);
