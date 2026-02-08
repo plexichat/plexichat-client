@@ -246,7 +246,9 @@ export const MessageState = {
         
         const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
         const ackUserId = String(user_id);
-        const ackMessageId = BigInt(message_id);
+        
+        // Handle "read all" (null message_id) by using a very large number
+        const ackMessageId = message_id ? BigInt(message_id) : BigInt("999999999999999999999");
         
         // Skip if user has disabled read receipts
         if (AppState.messagingSettings?.read_receipts_enabled === false) return;
@@ -260,6 +262,7 @@ export const MessageState = {
         }
         if (!username) username = "Someone";
 
+        let stateChanged = false;
         let updatedMessages = [];
 
         AppState.messages[channel_id].forEach((m) => {
@@ -273,23 +276,16 @@ export const MessageState = {
                     m.read_by.push(username);
                     m.read_count = Math.max(m.read_count || 0, m.read_by.length);
                     updatedMessages.push(m);
-                }
-                
-                // Update UI checkmarks immediately
-                const el = document.querySelector(`[data-message-id="${m.id}"] .status-icon`);
-                if (el) {
-                    el.className = "status-icon read";
-                    el.textContent = "✓✓";
-                    el.title = m.read_by.length > 0 ? `Read by: ${m.read_by.join(', ')}` : 'Read by others';
+                    stateChanged = true;
                 }
             }
             
             // Scenario 2: WE read messages (Sync our own unread status from another device)
             if (ackUserId === myId) {
-                // Mark message as read locally
-                m.read = true;
-                const el = document.querySelector(`[data-message-id="${m.id}"]`);
-                if (el) el.classList.remove('unread');
+                if (!m.read) {
+                    m.read = true;
+                    stateChanged = true;
+                }
             }
         });
 
@@ -297,6 +293,14 @@ export const MessageState = {
         if (ackUserId === myId && String(AppState.currentChannel?.id) === String(channel_id)) {
             AppState.unreadCounts[channel_id] = 0;
             if (typeof updateUnreadUI === "function") updateUnreadUI();
+        }
+
+        // If something changed and we are looking at this channel, trigger a UI update
+        // We re-render to ensure all status icons (including those in compact messages) are updated
+        if (stateChanged && String(AppState.currentChannel?.id) === String(channel_id)) {
+            if (typeof window.renderMessages === 'function') {
+                window.renderMessages(channel_id);
+            }
         }
 
         // Update readers list if it's open for any of the updated messages
