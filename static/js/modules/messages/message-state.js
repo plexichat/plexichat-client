@@ -301,6 +301,8 @@ export const MessageState = {
             if (typeof window.renderMessages === 'function') {
                 window.renderMessages(channel_id);
             }
+            // Persist changes to cache
+            cacheMessages(channel_id, AppState.messages[channel_id]);
         }
 
         // Update readers list if it's open for any of the updated messages
