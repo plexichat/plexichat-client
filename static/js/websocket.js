@@ -182,7 +182,6 @@ const WebSocketManager = {
     },
     
     handleDispatch(eventType, data) {
-        console.log(`[WS] Incoming Event: ${eventType}`, data);
         switch (eventType) {
             case 'READY':
                 this.sessionId = data.session_id;
@@ -255,14 +254,10 @@ const WebSocketManager = {
                 break;
                 
             case 'MESSAGE_ACK':
-                console.log('[WS] Processing MESSAGE_ACK', data);
                 if (typeof handleMessageAck === 'function') {
                     handleMessageAck(data);
                 } else if (window.MessageState && typeof window.MessageState.handleMessageAck === 'function') {
-                    console.log('[WS] handleMessageAck global function missing, using MessageState directly');
                     window.MessageState.handleMessageAck(data);
-                } else {
-                    console.error('[WS] Could not find handleMessageAck handler!');
                 }
                 break;
                 
