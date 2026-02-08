@@ -245,30 +245,29 @@ export const MessageState = {
         if (!AppState.messages[channel_id]) return;
         
         const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
-        
-        // Don't process our own ACKs for outgoing read receipts
-        if (String(user_id) === myId) return;
+        const ackUserId = String(user_id);
+        const ackMessageId = BigInt(message_id);
         
         // Skip if user has disabled read receipts
         if (AppState.messagingSettings?.read_receipts_enabled === false) return;
 
-        // Fetch username from members if not provided
+        // Fetch username for the person who read
         let username = data.username;
         if (!username && AppState.currentServer) {
             const members = AppState.members[AppState.currentServer.id] || [];
-            const member = members.find(m => String(m.user_id || m.id) === String(user_id));
+            const member = members.find(m => String(m.user_id || m.id) === ackUserId);
             username = member?.username || member?.nickname || "Someone";
         }
         if (!username) username = "Someone";
 
-        const ackMessageId = BigInt(message_id);
         let updatedMessages = [];
 
         AppState.messages[channel_id].forEach((m) => {
             const msgId = BigInt(m.id);
-            
-            // Scenario 1: Someone read OUR message (Read Receipt)
-            if (String(m.author_id) === myId && msgId <= ackMessageId) {
+            if (msgId > ackMessageId) return;
+
+            // Scenario 1: Someone ELSE read OUR message (Outgoing Read Receipt)
+            if (String(m.author_id) === myId && ackUserId !== myId) {
                 if (!m.read_by) m.read_by = [];
                 if (!m.read_by.includes(username)) {
                     m.read_by.push(username);
@@ -285,25 +284,22 @@ export const MessageState = {
                 }
             }
             
-            // Scenario 2: WE read messages on another device or SOMEONE ELSE read up to a point
-            // (Updates local unread indicators)
-            if (String(user_id) === myId && msgId <= ackMessageId) {
-                // Clear unread status locally if it's OUR ack from another device
+            // Scenario 2: WE read messages (Sync our own unread status from another device)
+            if (ackUserId === myId) {
+                // Mark message as read locally
+                m.read = true;
                 const el = document.querySelector(`[data-message-id="${m.id}"]`);
                 if (el) el.classList.remove('unread');
             }
         });
 
-        // If the current user is looking at the unread channel that was just acked
-        if (String(AppState.currentChannel?.id) === String(channel_id)) {
-            // Update unread count UI if it's our own ack from another device
-            if (String(user_id) === myId) {
-                AppState.unreadCounts[channel_id] = 0;
-                if (typeof updateUnreadUI === "function") updateUnreadUI();
-            }
+        // Update unread count if we were the one who acked
+        if (ackUserId === myId && String(AppState.currentChannel?.id) === String(channel_id)) {
+            AppState.unreadCounts[channel_id] = 0;
+            if (typeof updateUnreadUI === "function") updateUnreadUI();
         }
 
-        // Update readers list if it's open for an updated message
+        // Update readers list if it's open for any of the updated messages
         if (updatedMessages.length > 0 && typeof window.updateReadersList === 'function') {
             updatedMessages.forEach(m => window.updateReadersList(m));
         }

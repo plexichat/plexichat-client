@@ -69,6 +69,33 @@
   color: var(--text-muted);
 }
 
+/* ==================== Message Status Icons (Ticks) ==================== */
+.status-icon {
+  font-size: 12px;
+  margin-left: 4px;
+  user-select: none;
+  cursor: pointer;
+  display: inline-block;
+  vertical-align: middle;
+  transition: color 0.2s ease;
+}
+
+.status-icon.sent {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.status-icon.delivered {
+  color: #00b0f4; /* Cyan/Light Blue */
+  opacity: 0.8;
+}
+
+.status-icon.read {
+  color: #2ecc71; /* Green */
+  opacity: 1;
+  font-weight: bold;
+}
+
 .message-text {
   color: var(--text-primary);
   word-wrap: break-word;

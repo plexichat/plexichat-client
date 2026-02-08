@@ -159,7 +159,7 @@ export const MessageUI = {
                         ${(() => {
                             if (!isOwn || isSystem) return "";
                             if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
-                            if (message.read_count > 0) return `<span class="status-icon read" title="Read by others">✓✓</span>`;
+                            if (message.read_count > 0) return '<span class="status-icon read" title="Read by others">✓✓</span>';
                             if (message.delivery_count > 0) return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
                             return '<span class="status-icon sent" title="Sent">✓</span>';
                         })()}
