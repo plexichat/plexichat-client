@@ -68,16 +68,23 @@ const NotificationManager = {
         markAllBtn?.addEventListener('click', () => this.markAllRead());
     },
     
-    async loadNotifications() {
+    async loadNotifications(shouldPlaySound = false) {
         if (typeof PlexiAPI === 'undefined') return;
         
         try {
             const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=20');
             if (!result.error && result.notifications) {
+                const oldUnreadCount = this.unreadCount;
                 this.notifications = result.notifications;
                 this.unreadCount = result.unread_count || 0;
+                
                 this.renderNotifications();
                 this.updateBadge();
+
+                // If count increased and sound requested, play mention sound
+                if (shouldPlaySound && this.unreadCount > oldUnreadCount) {
+                    this.playSound('mention');
+                }
             }
         } catch (err) {
             console.warn('Failed to load notifications:', err);

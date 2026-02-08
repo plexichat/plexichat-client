@@ -369,7 +369,7 @@ const WebSocketManager = {
 
             case 'NOTIFICATION_CREATE':
                 if (typeof NotificationManager !== 'undefined') {
-                    NotificationManager.loadNotifications();
+                    NotificationManager.loadNotifications(true);
                 }
                 break;
 
