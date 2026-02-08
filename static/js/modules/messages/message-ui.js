@@ -240,10 +240,71 @@ export const MessageUI = {
             return `<div class="attachment attachment-image inline-image"><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="use-credentials"></a></div>`;
         });
         html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi, (match, url) => {
+            // Check if it's an invite link
+            if (url.includes('/invite/')) {
+                const inviteCode = url.split('/invite/').pop().split(/[?#]/)[0];
+                if (inviteCode && inviteCode.length >= 4) {
+                    const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
+                    // Call async renderer
+                    setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);
+                    return `<div id="${placeholderId}" class="invite-embed-placeholder"><a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a></div>`;
+                }
+            }
             return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
         });
         if (typeof renderMentions === "function") html = renderMentions(html);
         return html;
+    },
+
+    async autoRenderInviteEmbed(elementId, inviteCode) {
+        const container = document.getElementById(elementId);
+        if (!container || !window.PlexiAPI) return;
+
+        try {
+            const invite = await window.PlexiAPI.getInvite(inviteCode);
+            if (invite && !invite.error) {
+                // Construct a fake embed object from invite data
+                const embed = {
+                    type: 'server_invite',
+                    server_name: invite.server_name,
+                    server_id: invite.server_id,
+                    invite_code: inviteCode,
+                    description: invite.server_description || '',
+                    thumbnail: invite.server_icon_url ? { url: invite.server_icon_url } : null,
+                    fields: [
+                        { name: 'Members', value: String(invite.member_count || '?') }
+                    ]
+                };
+                
+                // Determine if this is our own message (greyed out logic)
+                const messageEl = container.closest('.message');
+                const isOwn = messageEl?.classList.contains('own-message') || false;
+                
+                const html = this.renderServerInviteEmbed(embed, isOwn);
+                container.innerHTML = html;
+                
+                // Setup click handler for the new join button
+                const btn = container.querySelector('.join-server-btn');
+                if (btn) {
+                    btn.addEventListener('click', async (e) => {
+                        e.stopPropagation();
+                        if (typeof window.joinServer === 'function') {
+                            btn.disabled = true;
+                            btn.textContent = 'Joining...';
+                            if (await window.joinServer(inviteCode)) {
+                                btn.textContent = 'Joined!';
+                                btn.classList.add('success');
+                            } else {
+                                btn.textContent = 'Join Server';
+                                btn.disabled = false;
+                            }
+                        }
+                    });
+                }
+            }
+        } catch (err) {
+            console.warn('Failed to auto-render invite embed:', err);
+        }
     },
 
     renderAttachment(filename, url, hash = null) {
