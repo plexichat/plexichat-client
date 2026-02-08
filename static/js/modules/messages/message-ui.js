@@ -624,7 +624,24 @@ export const MessageUI = {
             modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
             modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
         }
+        
+        // Save message ID to modal for live updates
+        modal.dataset.messageId = message.id;
+        
         modal.querySelector('#readers-list-content').innerHTML = message.read_by.map(u => `<div class="reader-item"><div class="reader-avatar"><span class="avatar-initials">${escapeHtml(u.charAt(0).toUpperCase())}</span></div><span class="reader-name">${escapeHtml(u)}</span></div>`).join('');
         modal.classList.remove('hidden');
+    },
+
+    updateReadersList(message) {
+        const modal = document.getElementById('readers-modal');
+        if (!modal || modal.classList.contains('hidden')) return;
+        
+        // Only update if it's the same message being viewed
+        if (String(modal.dataset.messageId) === String(message.id)) {
+            const listContent = modal.querySelector('#readers-list-content');
+            if (listContent && message.read_by) {
+                listContent.innerHTML = message.read_by.map(u => `<div class="reader-item"><div class="reader-avatar"><span class="avatar-initials">${escapeHtml(u.charAt(0).toUpperCase())}</span></div><span class="reader-name">${escapeHtml(u)}</span></div>`).join('');
+            }
+        }
     }
 };
