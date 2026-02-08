@@ -127,4 +127,4 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Current version: `a.1.0-39` (Alpha)
+Current version: `a.1.0-40` (Alpha)
