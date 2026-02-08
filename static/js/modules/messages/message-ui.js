@@ -278,7 +278,9 @@ export const MessageUI = {
                 
                 // Determine if this is our own message (greyed out logic)
                 const messageEl = container.closest('.message');
-                const isOwn = messageEl?.classList.contains('own-message') || false;
+                const authorId = messageEl?.dataset.authorId;
+                const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
+                const isOwn = String(authorId) === myId || messageEl?.classList.contains('own-message');
                 
                 const html = this.renderServerInviteEmbed(embed, isOwn);
                 container.innerHTML = html;

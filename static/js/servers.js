@@ -632,6 +632,16 @@ async function selectChannel(channelId) {
     } else {
         AppState.currentChannel = channel;
     }
+
+    // Update focus on server for notification suppression
+    if (typeof PlexiAPI !== 'undefined' && AppState.currentChannel) {
+        const focusData = {
+            channel_id: String(AppState.currentChannel.id),
+            server_id: String(AppState.currentServer?.id || 0)
+        };
+        // Use a hidden setting key to track focus
+        PlexiAPI.setSetting('_focused_channel', JSON.stringify(focusData)).catch(() => {});
+    }
     
     // Track last DM for auto-open feature
     const channelType = AppState.currentChannel.channel_type;

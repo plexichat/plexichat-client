@@ -243,14 +243,24 @@ export const MessageState = {
     handleMessageAck(data) {
         const { channel_id, user_id, message_id } = data;
         if (!AppState.messages[channel_id]) return;
+        
         const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
         if (String(user_id) === myId) return;
         if (AppState.messagingSettings?.read_receipts_enabled === false) return;
 
+        // Fetch username from members if not provided
+        let username = data.username;
+        if (!username && AppState.currentServer) {
+            const members = AppState.members[AppState.currentServer.id] || [];
+            const member = members.find(m => String(m.user_id || m.id) === String(user_id));
+            username = member?.username || member?.nickname || "Someone";
+        }
+        if (!username) username = "Someone";
+
         AppState.messages[channel_id].forEach((m) => {
-            if (m.id && message_id && BigInt(m.id) <= BigInt(message_id) && String(m.author_id) === String(AppState.currentUser?.id)) {
+            // Only update messages authored by current user (outgoing receipts)
+            if (m.id && message_id && BigInt(m.id) <= BigInt(message_id) && String(m.author_id) === myId) {
                 if (!m.read_by) m.read_by = [];
-                const username = data.username || "Someone";
                 if (!m.read_by.includes(username)) {
                     m.read_by.push(username);
                     m.read_count = Math.max(m.read_count || 0, m.read_by.length);
@@ -259,7 +269,7 @@ export const MessageState = {
                 if (el) {
                     el.className = "status-icon read";
                     el.textContent = "✓✓";
-                    el.title = m.read_by.join(', ') ? `Read by: ${m.read_by.join(', ')}` : 'Read by others';
+                    el.title = m.read_by.length > 0 ? `Read by: ${m.read_by.join(', ')}` : 'Read by others';
                 }
             }
         });
