@@ -241,17 +241,28 @@ export const MessageState = {
     },
 
     handleMessageAck(data) {
+        console.log('[ACK] Received event:', data);
         const { channel_id, user_id, message_id } = data;
-        if (!AppState.messages[channel_id]) return;
+        if (!AppState.messages[channel_id]) {
+            console.log(`[ACK] No messages in state for channel ${channel_id}`);
+            return;
+        }
         
-        const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
+        const currentUserObj = AppState.currentUser || {};
+        const myId = String(currentUserObj.id || currentUserObj.user_id || "");
         const ackUserId = String(user_id);
+        
+        console.log(`[ACK] My ID: ${myId}, Ack User ID: ${ackUserId}`);
         
         // Handle "read all" (null message_id) by using a very large number
         const ackMessageId = message_id ? BigInt(message_id) : BigInt("999999999999999999999");
+        console.log(`[ACK] Ack Message ID (BigInt): ${ackMessageId}`);
         
         // Skip if user has disabled read receipts
-        if (AppState.messagingSettings?.read_receipts_enabled === false) return;
+        if (AppState.messagingSettings?.read_receipts_enabled === false) {
+            console.log('[ACK] Read receipts disabled in settings, skipping update');
+            return;
+        }
 
         // Fetch username for the person who read
         let username = data.username;
@@ -263,6 +274,7 @@ export const MessageState = {
         if (!username) username = "Someone";
 
         let stateChanged = false;
+        let updateCount = 0;
         let updatedMessages = [];
 
         AppState.messages[channel_id].forEach((m) => {
@@ -277,6 +289,7 @@ export const MessageState = {
                     m.read_count = Math.max(m.read_count || 0, m.read_by.length);
                     updatedMessages.push(m);
                     stateChanged = true;
+                    updateCount++;
                 }
             }
             
@@ -285,21 +298,27 @@ export const MessageState = {
                 if (!m.read) {
                     m.read = true;
                     stateChanged = true;
+                    updateCount++;
                 }
             }
         });
 
+        console.log(`[ACK] Processed ${AppState.messages[channel_id].length} messages, updated ${updateCount}, stateChanged: ${stateChanged}`);
+
         // Update unread count if we were the one who acked
         if (ackUserId === myId && String(AppState.currentChannel?.id) === String(channel_id)) {
+            console.log('[ACK] Clearing unread counts for current channel');
             AppState.unreadCounts[channel_id] = 0;
             if (typeof updateUnreadUI === "function") updateUnreadUI();
         }
 
         // If something changed and we are looking at this channel, trigger a UI update
-        // We re-render to ensure all status icons (including those in compact messages) are updated
         if (stateChanged && String(AppState.currentChannel?.id) === String(channel_id)) {
+            console.log('[ACK] Triggering full UI re-render');
             if (typeof window.renderMessages === 'function') {
                 window.renderMessages(channel_id);
+            } else {
+                console.warn('[ACK] window.renderMessages not found!');
             }
         }
 

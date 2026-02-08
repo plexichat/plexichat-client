@@ -551,25 +551,25 @@
 </script>
 <!-- jsQR library for QR code scanning -->
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/api.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/api.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so app.js can wait for it
     window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
 </script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/crypto.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/state.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/ui.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/websocket.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/servers.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/channels.js') }}"></script>
-<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='js/messages.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/friends.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/members.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/voice.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/notifications.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/mentions.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/mobile.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/app.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/telemetry.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/crypto.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/state.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/ui.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/websocket.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/servers.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/channels.js') }}"></script>
+<script nonce="{{ csp_nonce }}" type="module" src="{{ versioned_static('js/messages.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/friends.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/members.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/voice.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/notifications.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/mentions.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/mobile.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ versioned_static('js/app.js') }}"></script>
 {% endblock %}

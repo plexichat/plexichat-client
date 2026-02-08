@@ -60,6 +60,14 @@ def before_request() -> None:
     g.csp_nonce = get_csp_nonce()
 
 
+@app.context_processor
+def versioned_static_processor():
+    """Context processor to provide a versioned static URL helper."""
+    def versioned_static(filename):
+        return f"{url_for('static', filename=filename)}?v={config.CLIENT_VERSION}"
+    return dict(versioned_static=versioned_static)
+
+
 def login_required(f: Callable[..., Any]) -> Callable[..., Any]:
     """Decorator to require authentication."""
 
