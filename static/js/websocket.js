@@ -366,6 +366,37 @@ const WebSocketManager = {
             case 'SECURITY_LOGOUT':
                 this.handleSecurityLogout(data);
                 break;
+
+            case 'NOTIFICATION_CREATE':
+                if (typeof NotificationManager !== 'undefined') {
+                    NotificationManager.loadNotifications();
+                }
+                break;
+
+            case 'NOTIFICATION_UPDATE':
+                if (typeof NotificationManager !== 'undefined') {
+                    if (data.all_read) {
+                        NotificationManager.notifications.forEach(n => n.read = true);
+                        NotificationManager.unreadCount = 0;
+                        NotificationManager.updateBadge();
+                        NotificationManager.renderNotifications();
+                    } else if (data.id) {
+                        const notif = NotificationManager.notifications.find(n => String(n.id) === String(data.id));
+                        if (notif && !notif.read && data.read) {
+                            notif.read = true;
+                            NotificationManager.unreadCount = Math.max(0, NotificationManager.unreadCount - 1);
+                            NotificationManager.updateBadge();
+                            NotificationManager.renderNotifications();
+                        }
+                    }
+                }
+                break;
+
+            case 'NOTIFICATION_DELETE':
+                if (typeof NotificationManager !== 'undefined') {
+                    NotificationManager.loadNotifications();
+                }
+                break;
         }
     },
     

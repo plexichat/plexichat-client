@@ -453,6 +453,7 @@ const PlexiAPI = {
         if (endpoint.includes('/channels')) await this.invalidateCache('/channels');
         if (endpoint.includes('/relationships')) await this.invalidateCache('/relationships');
         if (endpoint.includes('/users/@me')) await this.invalidateCache('/users/@me');
+        if (endpoint.includes('/notifications')) await this.invalidateCache('/notifications');
     },
 
     // Auth
