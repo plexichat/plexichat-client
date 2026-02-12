@@ -40,6 +40,7 @@ The PlexiChat client is a Flask-based web application that serves a JavaScript f
 ## Related Documentation
 
 - [Server API Documentation](../../plexichat/docs/index.md)
+- [Server Features](../../plexichat/docs/features.md)
 - [Static Assets](../static/README.md)
 - [JavaScript Modules](../static/js/README.md)
 - [CSS Architecture](../static/css/README.md)
