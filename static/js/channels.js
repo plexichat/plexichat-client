@@ -15,7 +15,7 @@ function showChannelContextMenu(e, channel) {
     ContextMenu.show(e.clientX, e.clientY, items);
 }
 
-async function createChannel(serverId, name, type, topic, slowmode = 0) {
+async function createChannel(serverId, name, type, topic, slowmode = 0, readReceiptsEnabled = true) {
     let channelName = name.trim();
     
     if (type === 'voice' || type === 'stage') {
@@ -32,7 +32,8 @@ async function createChannel(serverId, name, type, topic, slowmode = 0) {
         name: channelName,
         channel_type: type || 'text',
         topic: topic || null,
-        slowmode_seconds: slowmode
+        slowmode_seconds: slowmode,
+        read_receipts_enabled: readReceiptsEnabled
     });
     
     if (result.error) {

@@ -380,6 +380,13 @@
                 <input type="number" id="channel-slowmode" min="0" max="21600" value="0" placeholder="0 (disabled)">
                 <span class="hint">Cooldown between messages (max 6 hours)</span>
             </div>
+            <div class="form-group" id="channel-receipts-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="channel-receipts" checked>
+                    <span>Enable Read Receipts</span>
+                </label>
+                <span class="hint">Recommended for small channels. Disable for very large servers to improve performance.</span>
+            </div>
             <div class="error-message" id="create-channel-error"></div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" data-close>Cancel</button>

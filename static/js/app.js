@@ -595,6 +595,7 @@ function setupEventListeners() {
         const type = document.getElementById('channel-type').value;
         const topic = document.getElementById('channel-topic').value.trim();
         const slowmode = parseInt(document.getElementById('channel-slowmode')?.value || '0');
+        const receiptsEnabled = document.getElementById('channel-receipts')?.checked !== false;
         const error = document.getElementById('create-channel-error');
         const editId = form.dataset.editId;
         
@@ -613,16 +614,29 @@ function setupEventListeners() {
             result = await updateChannel(editId, { 
                 name, 
                 topic: topic || null,
-                slowmode_seconds: slowmode
+                slowmode_seconds: slowmode,
+                read_receipts_enabled: receiptsEnabled
             });
             delete form.dataset.editId;
         } else {
-            result = await createChannel(AppState.currentServer.id, name, type, topic || null, slowmode);
+            result = await createChannel(AppState.currentServer.id, name, type, topic || null, slowmode, receiptsEnabled);
         }
         
         if (result) {
             closeModal('create-channel-modal');
             document.querySelector('#create-channel-modal h2').textContent = 'Create Channel';
+        }
+    });
+
+    // Toggle read receipts visibility based on channel type
+    document.getElementById('channel-type')?.addEventListener('change', (e) => {
+        const receiptsGroup = document.getElementById('channel-receipts-group');
+        if (receiptsGroup) {
+            if (e.target.value === 'text' || e.target.value === 'announcement') {
+                receiptsGroup.classList.remove('hidden');
+            } else {
+                receiptsGroup.classList.add('hidden');
+            }
         }
     });
     
