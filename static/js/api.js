@@ -6,6 +6,7 @@ const PlexiAPI = {
     token: null,
     serverVersion: null,
     clientVersion: null,
+    cacheVersion: '1.0',
     isCompatible: true,
     updateRequired: false,
     
@@ -60,7 +61,16 @@ const PlexiAPI = {
         try {
             const stored = localStorage.getItem('plexichat_api_cache');
             if (stored) {
-                const data = JSON.parse(stored);
+                const envelope = JSON.parse(stored);
+                
+                // Version check: if version is missing or mismatched, invalidate entire cache
+                if (!envelope.version || envelope.version !== this.cacheVersion) {
+                    console.log('API Cache version mismatch, clearing...');
+                    localStorage.removeItem('plexichat_api_cache');
+                    return;
+                }
+
+                const data = envelope.data || {};
                 const now = Date.now();
                 Object.entries(data).forEach(([key, value]) => {
                     if (value.expires > now) {
@@ -77,6 +87,8 @@ const PlexiAPI = {
         try {
             const persistentData = {};
             const now = Date.now();
+            let hasData = false;
+
             for (const [key, value] of this._cache.entries()) {
                 // Only persist certain endpoints that are stable
                 if (value.expires > now && (
@@ -85,9 +97,18 @@ const PlexiAPI = {
                     key.includes('/version')
                 )) {
                     persistentData[key] = value;
+                    hasData = true;
                 }
             }
-            localStorage.setItem('plexichat_api_cache', JSON.stringify(persistentData));
+
+            if (hasData) {
+                const envelope = {
+                    version: this.cacheVersion,
+                    timestamp: now,
+                    data: persistentData
+                };
+                localStorage.setItem('plexichat_api_cache', JSON.stringify(envelope));
+            }
         } catch (e) {}
     },
     
