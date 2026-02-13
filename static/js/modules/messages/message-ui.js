@@ -157,18 +157,18 @@ export const MessageUI = {
                         <span class="message-author clickable-author" data-user-id="${message.author_id}" title="View profile">${escapeHtml(message.author_username || "Unknown User")}</span>
                         <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                         ${(() => {
-                            if (!isOwn || isSystem) return "";
-                            if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
+                                                        if (!isOwn || isSystem) return "";
+                                                        if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
+                                                        
+                                                        const readCount = message.read_by?.length || message.read_count || 0;
+                                                        const deliveryCount = message.delivery_count || 0;
                             
-                            if (message.read_count > 0) {
-                                const readers = (message.read_by || []).join(", ");
-                                const title = readers ? `Read by: ${readers}` : "Read by others";
-                                return `<span class="status-icon read" title="${escapeHtml(title)}">✓✓</span>`;
-                            }
-                            if (message.delivery_count > 0) return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
-                            return '<span class="status-icon sent" title="Sent">✓</span>';
-                        })()}
-                    </div>
+                                                        if (readCount > 0) {
+                                                            return '<span class="status-icon read">✓✓</span>';
+                                                        }
+                                                        if (deliveryCount > 0) return '<span class="status-icon delivered">✓✓</span>';
+                                                        return '<span class="status-icon sent">✓</span>';
+                                                    })()}</div>
                     ` : ""}
                     <div class="message-text">${this.renderMessageContent(message.content)}${edited}</div>
                     ${(() => {
@@ -624,28 +624,73 @@ export const MessageUI = {
         let modal = document.getElementById('readers-modal');
         if (!modal) {
             modal = document.createElement('div'); modal.id = 'readers-modal'; modal.className = 'modal readers-modal';
-            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Message Read By</h2><button class="close-btn" data-close>&times;</button></div><div class="readers-list" id="readers-list-content"></div></div>`;
+            modal.innerHTML = `
+                <div class="modal-overlay"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>Message Read By</h2>
+                        <button class="close-btn" data-close>&times;</button>
+                    </div>
+                    <div class="readers-list" id="readers-list-content"></div>
+                </div>`;
             document.body.appendChild(modal);
             modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
             modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
         }
         
-        // Save message ID to modal for live updates
         modal.dataset.messageId = message.id;
-        
-        modal.querySelector('#readers-list-content').innerHTML = message.read_by.map(u => `<div class="reader-item"><div class="reader-avatar"><span class="avatar-initials">${escapeHtml(u.charAt(0).toUpperCase())}</span></div><span class="reader-name">${escapeHtml(u)}</span></div>`).join('');
+        this.renderReadersList(message.read_by);
         modal.classList.remove('hidden');
+    },
+
+    renderReadersList(readers) {
+        const listContent = document.getElementById('readers-list-content');
+        if (!listContent) return;
+        
+        listContent.innerHTML = `
+            <div class="reader-section-header">Readers (${readers.length})</div>
+            ${readers.map(u => {
+                const uid = u.id || u.user_id;
+                const avatarColor = getAvatarColor(uid);
+                const initials = u.username.charAt(0).toUpperCase();
+                const avatarHtml = u.avatar_url ? 
+                    `<img src="${u.avatar_url}" alt="${escapeHtml(u.username)}">` : 
+                    `<span class="avatar-initials">${initials}</span>`;
+                
+                return `
+                    <div class="reader-item" data-user-id="${uid}">
+                        <div class="reader-avatar" style="background: ${avatarColor}">
+                            ${avatarHtml}
+                        </div>
+                        <span class="reader-name">${escapeHtml(u.username)}</span>
+                    </div>`;
+            }).join('')}
+        `;
+        
+        // Add click handlers for profiles
+        listContent.querySelectorAll('.reader-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const userId = item.dataset.userId;
+                const reader = readers.find(r => String(r.id || r.user_id) === userId);
+                if (reader && typeof window.showMemberProfile === 'function') {
+                    window.showMemberProfile({ 
+                        user_id: userId, 
+                        id: userId, 
+                        username: reader.username, 
+                        avatar_url: reader.avatar_url 
+                    });
+                }
+            });
+        });
     },
 
     updateReadersList(message) {
         const modal = document.getElementById('readers-modal');
         if (!modal || modal.classList.contains('hidden')) return;
         
-        // Only update if it's the same message being viewed
         if (String(modal.dataset.messageId) === String(message.id)) {
-            const listContent = modal.querySelector('#readers-list-content');
-            if (listContent && message.read_by) {
-                listContent.innerHTML = message.read_by.map(u => `<div class="reader-item"><div class="reader-avatar"><span class="avatar-initials">${escapeHtml(u.charAt(0).toUpperCase())}</span></div><span class="reader-name">${escapeHtml(u)}</span></div>`).join('');
+            if (message.read_by) {
+                this.renderReadersList(message.read_by);
             }
         }
     }

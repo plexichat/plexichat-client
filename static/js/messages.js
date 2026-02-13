@@ -141,10 +141,22 @@ window.setupMessageEventHandlers = (element, message) => {
     editBtn?.addEventListener('click', () => window.startEditMessage(message));
     deleteBtn?.addEventListener('click', () => window.deleteMessage(message.id));
 
-    element.querySelector(".status-icon.read")?.addEventListener("click", (e) => {
-        e.stopPropagation();
-        window.showReadersList(message);
-    });
+    const statusIcon = element.querySelector(".status-icon");
+    if (statusIcon) {
+        statusIcon.addEventListener("mouseenter", (e) => {
+            window.showStatusTooltip(e, message);
+        });
+        statusIcon.addEventListener("mouseleave", () => {
+            document.querySelector(".status-tooltip")?.remove();
+        });
+        statusIcon.addEventListener("click", (e) => {
+            e.stopPropagation();
+            document.querySelector(".status-tooltip")?.remove();
+            if (message.read_count > 0) {
+                window.showReadersList(message);
+            }
+        });
+    }
 
     element.querySelectorAll(".reaction").forEach(el => el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji)));
 
@@ -222,6 +234,36 @@ window.cancelEdit = () => {
     if (input) { input.value = ""; delete input.dataset.editId; }
     if (container) { container.classList.remove("editing-mode"); container.querySelector(".edit-indicator")?.remove(); }
     document.querySelectorAll(".message.editing").forEach(el => el.classList.remove("editing"));
+};
+
+window.showStatusTooltip = (e, message) => {
+    document.querySelector(".status-tooltip")?.remove();
+    const tooltip = document.createElement("div");
+    tooltip.className = "status-tooltip";
+    
+    let content = "";
+    if (message.read_count > 0) {
+        const readers = (message.read_by || []).map(u => u.username || u).join(", ");
+        content = `
+            <div class="tooltip-status"><strong>Read</strong></div>
+            <div class="tooltip-readers">${readers || "Read by others"}</div>
+            <div class="tooltip-click-hint">Click to see full list</div>
+        `;
+    } else if (message.delivery_count > 0) {
+        content = `
+            <div class="tooltip-status"><strong>Delivered</strong></div>
+            <div class="tooltip-readers">Message reached their device</div>
+        `;
+    } else {
+        content = `<div class="tooltip-status"><strong>Sent</strong></div>`;
+    }
+    
+    tooltip.innerHTML = content;
+    document.body.appendChild(tooltip);
+    
+    const rect = e.target.getBoundingClientRect();
+    tooltip.style.left = `${rect.left}px`;
+    tooltip.style.top = `${rect.top - tooltip.offsetHeight - 10}px`;
 };
 
 window.scrollToMessage = (messageId) => {
