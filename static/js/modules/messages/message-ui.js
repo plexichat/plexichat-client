@@ -157,11 +157,19 @@ export const MessageUI = {
                         <span class="message-author clickable-author" data-user-id="${message.author_id}" title="View profile">${escapeHtml(message.author_username || "Unknown User")}</span>
                         <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                         ${(() => {
-                            if (!isOwn || isSystem) return "";
+                            if (isSystem) return "";
                             if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
-                            if (message.read_count > 0) return '<span class="status-icon read" title="Read by others">✓✓</span>';
+                            
+                            // Determine which icon to show based on read/delivery counts
+                            if (message.read_count > 0) {
+                                const readers = (message.read_by || []).join(", ");
+                                const title = readers ? `Read by: ${readers}` : "Read by others";
+                                return `<span class="status-icon read clickable-ticks" title="${escapeHtml(title)}">✓✓</span>`;
+                            }
                             if (message.delivery_count > 0) return '<span class="status-icon delivered" title="Delivered to others">✓✓</span>';
-                            return '<span class="status-icon sent" title="Sent">✓</span>';
+                            
+                            // Only show single tick for own messages that haven't been delivered yet
+                            return isOwn ? '<span class="status-icon sent" title="Sent">✓</span>' : "";
                         })()}
                     </div>
                     ` : ""}
