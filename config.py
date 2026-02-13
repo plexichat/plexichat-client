@@ -112,6 +112,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "block_mixed_content": False,
         "strict_dynamic": False,
         "style_nonce": False,
+        "report_uri": f"{DEFAULT_SERVER_ADDRESS}/api/v1/telemetry/csp-report",
     },
     "hsts": {
         "enabled": True,

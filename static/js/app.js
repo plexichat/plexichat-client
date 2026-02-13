@@ -396,16 +396,16 @@ function showServerStatusNotice(status) {
 }
 
 async function loadCurrentUser() {
-    // Try to load cached user first for instant UI render
-    let cachedUser = null;
-    try {
-        cachedUser = await getCachedUser('current');
-        if (cachedUser && cachedUser.username && cachedUser._actualId) {
-            // Restore the actual user ID from cache
-            AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
-            updateUserPanel();
-        }
-    } catch (e) {}
+    // Skip redundant cache read if already populated by main init
+    if (!AppState.currentUser) {
+        try {
+            const cachedUser = await getCachedUser('current');
+            if (cachedUser && cachedUser.username && cachedUser._actualId) {
+                AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
+                updateUserPanel();
+            }
+        } catch (e) {}
+    }
 
     // Always verify with server - don't trust cached data for auth
     const result = await PlexiAPI.getMe();

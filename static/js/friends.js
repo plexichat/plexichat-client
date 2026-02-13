@@ -251,13 +251,15 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function loadRelationships() {
-    // Load from cache first
-    const cached = await getCachedRelationships();
-    if (cached.length > 0 && AppState.relationships.length === 0) {
-        AppState.relationships = cached;
-        // If we are currently on the home screen, render them immediately
-        if (!AppState.currentServer) {
-            renderFriendsList();
+    // Load from cache first if not already populated
+    if (AppState.relationships.length === 0) {
+        const cached = await getCachedRelationships();
+        if (cached.length > 0) {
+            AppState.relationships = cached;
+            // If we are currently on the home screen, render them immediately
+            if (!AppState.currentServer) {
+                renderFriendsList();
+            }
         }
     }
 

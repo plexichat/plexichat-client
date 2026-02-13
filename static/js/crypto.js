@@ -14,6 +14,7 @@ const PlexiCrypto = {
     // Encryption key (CryptoKey object, non-extractable)
     _key: null,
     _userId: null,
+    _userIdRaw: null,
     _initialized: false,
     _keyDb: null,
     
@@ -35,8 +36,15 @@ const PlexiCrypto = {
             this._initialized = false;
             return false;
         }
+
+        // Check if already initialized for this user
+        if (this._initialized && String(this._userIdRaw) === String(userId)) {
+            return true;
+        }
         
         try {
+            // Store raw userId for idempotency check
+            this._userIdRaw = userId;
             // Hash the userId for key isolation (don't store raw userId)
             this._userId = await this._hashUserId(userId);
             

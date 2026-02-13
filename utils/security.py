@@ -125,6 +125,11 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
     if csp_config.get("block_mixed_content", True):
         directives.append("block-all-mixed-content")
 
+    # report-uri
+    report_uri = csp_config.get("report_uri")
+    if report_uri:
+        directives.append(f"report-uri {report_uri}")
+
     return "; ".join(directives)
 
 

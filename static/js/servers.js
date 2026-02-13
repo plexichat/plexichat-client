@@ -222,11 +222,13 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function loadServers() {
-    // Load from cache first for instant UI
-    const cached = await getCachedServers();
-    if (cached.length > 0 && AppState.servers.length === 0) {
-        AppState.servers = cached;
-        renderServerList();
+    // Load from cache first for instant UI if not already populated
+    if (AppState.servers.length === 0) {
+        const cached = await getCachedServers();
+        if (cached.length > 0) {
+            AppState.servers = cached;
+            renderServerList();
+        }
     }
     
     // Fetch from API
