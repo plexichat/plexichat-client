@@ -4,6 +4,7 @@ import json
 import urllib.request
 import urllib.parse
 import logging
+import os
 from flask import (
     Flask,
     render_template,
@@ -14,6 +15,8 @@ from flask import (
     url_for,
     g,
     Response,
+    send_from_directory,
+    make_response
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
 from functools import wraps
@@ -24,6 +27,9 @@ import utils.logger as logger
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+
+# Cache for bundled assets
+_bundle_cache = {}
 
 # Initialize common-utils logger
 logger.setup(
@@ -403,6 +409,49 @@ def favicon() -> Response:
 def health() -> Response:
     """Health check endpoint for infrastructure monitoring."""
     return jsonify({"status": "healthy", "service": "plexichat-client"}), 200
+
+
+# ==================== Bundling Routes ====================
+
+@app.route("/bundle/<type>")
+def bundle_assets(type: str) -> Response:
+    """Bundle multiple assets into a single response."""
+    files = request.args.get("files", "").split(",")
+    if not files:
+        return Response("", mimetype="text/css" if type == "css" else "application/javascript")
+
+    # Check cache first if not in debug mode
+    cache_key = f"{type}:{','.join(files)}"
+    if not config.DEBUG and cache_key in _bundle_cache:
+        return _bundle_cache[cache_key]
+
+    content = []
+    base_dir = os.path.join(app.root_path, "static", type)
+    
+    for filename in files:
+        if not filename: continue
+        # Basic security check to prevent path traversal
+        if ".." in filename or filename.startswith("/"):
+            continue
+            
+        file_path = os.path.join(base_dir, filename)
+        if os.path.exists(file_path):
+            with open(file_path, "r", encoding="utf-8") as f:
+                content.append(f"/* --- {filename} --- */\n")
+                content.append(f.read())
+                content.append("\n")
+        else:
+            logger.warning(f"Bundle: File not found: {file_path}")
+
+    combined = "".join(content)
+    response = make_response(combined)
+    response.headers["Content-Type"] = "text/css" if type == "css" else "application/javascript"
+    # Set cache headers for 7 days
+    if not config.DEBUG:
+        response.headers["Cache-Control"] = "public, max-age=604800"
+        _bundle_cache[cache_key] = response
+
+    return response
 
 
 if __name__ == "__main__":

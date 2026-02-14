@@ -7,7 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="{{ versioned_static('favicon.svg') }}">
     <link rel="apple-touch-icon" href="{{ versioned_static('favicon.svg') }}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ versioned_static('css/main.css') }}">
+    <link rel="stylesheet" href="{{ url_for('bundle_assets', type='css', files='base/reset.css,base/variables.css,base/typography.css,components/buttons.css,components/inputs.css,components/modals.css,components/cards.css,components/avatars.css,components/badges.css,components/tooltips.css,components/context-menu.css,components/emoji-picker.css,components/toast.css,components/mentions.css,layout/grid.css,layout/sidebar.css,layout/header.css,layout/main-content.css,layout/user-panel.css,features/messages.css,features/channels.css,features/servers.css,features/members.css,features/friends.css,features/voice.css,features/settings.css,features/profile.css,themes/classic.css,themes/next.css,utilities/animations.css,utilities/helpers.css,utilities/responsive.css') }}">
     {% block head %}{% endblock %}
     <script nonce="{{ csp_nonce }}">
         // Apply saved theme and layout mode immediately to prevent flash

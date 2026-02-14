@@ -82,6 +82,8 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "'sha256-8EM3G9f8109qJOampbPynPC82wqRuF3YlOtxL79FWXo='",
             "'sha256-MtvatrVuR0EH5bIeIq8Ki/juO4GMYHoTpLmkNDkEyyU='",
             "'sha256-pZs9F8cL9Bpv8ATA42hjmF1b/2KuBbhhVK6ylUZqsUY='",
+            "'sha256-j5PyFbfHg8EY/pfbJyyt0Jry03CxakN5kDJvhMJp9/I='",
+            "'sha256-w4k4mNercY8U2J3PbNbeUWe1TGPNPSxSixB//sqwyAc='",
         ],
         "script_src_attr": ["'unsafe-hashes'", "'unsafe-inline'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
