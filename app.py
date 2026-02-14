@@ -3,8 +3,8 @@
 import json
 import urllib.request
 import urllib.parse
-import logging
 import os
+import re
 from flask import (
     Flask,
     render_template,
@@ -15,7 +15,6 @@ from flask import (
     url_for,
     g,
     Response,
-    send_from_directory,
     make_response
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -414,8 +413,6 @@ def health() -> Response:
 
 # ==================== Bundling Routes ====================
 
-import re
-
 @app.route("/bundle/<type>")
 def bundle_assets(type: str) -> Response:
     """Bundle multiple assets into a single response."""
@@ -432,7 +429,8 @@ def bundle_assets(type: str) -> Response:
     base_dir = os.path.join(app.root_path, "static", type)
     
     for filename in files:
-        if not filename: continue
+        if not filename:
+            continue
         # Basic security check to prevent path traversal
         if ".." in filename or filename.startswith("/"):
             continue
