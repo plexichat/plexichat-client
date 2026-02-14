@@ -249,10 +249,15 @@ async function handleInitialRoute() {
 async function autoOpenLastChat(onlyDMs = false) {
     console.log(`[autoOpenLastChat] Starting startup restoration (onlyDMs=${onlyDMs})...`);
     
-    // Ensure user and servers/relationships are loaded first
-    if (!AppState.currentUser) await loadCurrentUser();
-    if (AppState.servers.length === 0) await loadServers();
-    if (AppState.relationships.length === 0) await loadRelationships();
+    // Parallelize core data loading for faster startup
+    const loadingPromises = [];
+    if (!AppState.currentUser) loadingPromises.push(loadCurrentUser());
+    if (AppState.servers.length === 0) loadingPromises.push(loadServers());
+    if (AppState.relationships.length === 0) loadingPromises.push(loadRelationships());
+    
+    if (loadingPromises.length > 0) {
+        await Promise.all(loadingPromises);
+    }
 
     // Prioritize keys based on mode
     let lastChannelId = localStorage.getItem('plexichat-last-channel-id');
@@ -281,10 +286,7 @@ async function autoOpenLastChat(onlyDMs = false) {
                     console.log(`[autoOpenLastChat] Routing to context: server=${sid}, channel=${lastChannelId}`);
                     await selectServer(sid, false);
                     
-                    // Wait for sidebars to fully render - reduced delay for better performance
-                    await new Promise(resolve => setTimeout(resolve, 200));
-                    
-                    // Explicitly perform channel selection
+                    // Explicitly perform channel selection - removed artificial 200ms delay
                     await selectChannel(lastChannelId);
                     return;
                 }

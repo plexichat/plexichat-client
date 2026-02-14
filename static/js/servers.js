@@ -446,14 +446,20 @@ async function selectServer(serverId, autoSelectDefault = true) {
     
     document.getElementById('members-sidebar')?.classList.remove('hidden');
     
-    // Fetch permissions for this server
-    const perms = await PlexiAPI.getMyPermissions(serverId);
-    if (!perms.error) {
-        AppState.permissions = AppState.permissions || {};
-        AppState.permissions[serverId] = perms;
-    }
+    // Start parallel data fetching
+    const dataPromises = [
+        PlexiAPI.getMyPermissions(serverId).then(perms => {
+            if (!perms.error) {
+                AppState.permissions = AppState.permissions || {};
+                AppState.permissions[serverId] = perms;
+            }
+        }),
+        loadChannels(serverId, autoSelectDefault),
+        loadMembers(serverId)
+    ];
     
     // Show server settings button only if owner or has manage permission
+    // Note: this uses cached AppState.servers from selectServer's outer scope
     const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
                       hasPermission(serverId, 'server.manage') ||
                       hasPermission(serverId, 'administrator');
@@ -473,8 +479,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     // Update URL
     history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
     
-    await loadChannels(serverId, autoSelectDefault);
-    await loadMembers(serverId);
+    await Promise.all(dataPromises);
     
     if (!autoSelectDefault) return;
 
@@ -635,14 +640,18 @@ async function selectChannel(channelId) {
         AppState.currentChannel = channel;
     }
 
-    // Update focus on server for notification suppression
+    // Update focus on server for notification suppression (debounced)
     if (typeof PlexiAPI !== 'undefined' && AppState.currentChannel) {
         const focusData = {
             channel_id: String(AppState.currentChannel.id),
             server_id: String(AppState.currentServer?.id || 0)
         };
-        // Use a hidden setting key to track focus
-        PlexiAPI.setSetting('_focused_channel', JSON.stringify(focusData)).catch(() => {});
+        // Use debounced sync helper
+        if (typeof syncSettingToCloud === 'function') {
+            syncSettingToCloud('_focused_channel', JSON.stringify(focusData), 500);
+        } else {
+            PlexiAPI.setSetting('_focused_channel', JSON.stringify(focusData)).catch(() => {});
+        }
     }
     
     // Track last DM for auto-open feature
