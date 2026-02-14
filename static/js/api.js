@@ -1021,8 +1021,36 @@ const PlexiAPI = {
         return this.request('GET', `/users/@me/settings/${encodeURIComponent(key)}`);
     },
 
+    // Setting batch queue for request coalescing
+    _settingQueue: {},
+    _settingTimeout: null,
+
     async setSetting(key, value) {
-        return this.request('PUT', `/users/@me/settings/${encodeURIComponent(key)}`, { value });
+        // Implementation with request coalescing
+        return new Promise((resolve, reject) => {
+            // Add to queue
+            this._settingQueue[key] = value;
+            
+            // Clear existing timeout
+            if (this._settingTimeout) {
+                clearTimeout(this._settingTimeout);
+            }
+            
+            // Set new timeout for batch processing (100ms)
+            this._settingTimeout = setTimeout(async () => {
+                const batch = { ...this._settingQueue };
+                this._settingQueue = {};
+                this._settingTimeout = null;
+                
+                try {
+                    // Use new bulk endpoint
+                    const result = await this.request('PUT', '/users/@me/settings/bulk', batch);
+                    resolve(result);
+                } catch (err) {
+                    reject(err);
+                }
+            }, 100);
+        });
     },
 
     async deleteSetting(key) {
