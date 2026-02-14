@@ -1053,7 +1053,7 @@ const PlexiAPI = {
 
     async setSettingsBulk(settings) {
         if (!settings || Object.keys(settings).length === 0) return { success: true };
-        return this.request('PUT', '/users/@me/settings/bulk', { settings });
+        return this.request('PUT', '/users/@me/settings/bulk', settings);
     },
 
     async setSetting(key, value, coalesce = true) {
@@ -1077,8 +1077,8 @@ const PlexiAPI = {
                 this._settingTimeout = null;
                 
                 try {
-                    // Use new bulk endpoint with correct schema {settings: {...}}
-                    const result = await this.request('PUT', '/users/@me/settings/bulk', { settings: batch });
+                    // Use new bulk endpoint with RootModel (direct dictionary)
+                    const result = await this.request('PUT', '/users/@me/settings/bulk', batch);
                     resolve(result);
                 } catch (err) {
                     reject(err);
