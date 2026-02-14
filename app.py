@@ -413,6 +413,8 @@ def health() -> Response:
 
 # ==================== Bundling Routes ====================
 
+import re
+
 @app.route("/bundle/<type>")
 def bundle_assets(type: str) -> Response:
     """Bundle multiple assets into a single response."""
@@ -437,8 +439,23 @@ def bundle_assets(type: str) -> Response:
         file_path = os.path.join(base_dir, filename)
         if os.path.exists(file_path):
             with open(file_path, "r", encoding="utf-8") as f:
+                file_content = f.read()
+                
+                # If it's javascript, strip ES6 imports and exports for bundling
+                if type == "js":
+                    # Strip imports: import ... from '...'
+                    file_content = re.sub(r'^import\s+[\s\S]*?from\s+[\'"].*?[\'"]\s*;?\s*$', '', file_content, flags=re.MULTILINE)
+                    # Strip simple imports: import '...'
+                    file_content = re.sub(r'^import\s+[\'"].*?[\'"]\s*;?\s*$', '', file_content, flags=re.MULTILINE)
+                    # Convert exports: export const X -> const X
+                    file_content = re.sub(r'^export\s+(const|let|var|function|class)\s+', r'\1 ', file_content, flags=re.MULTILINE)
+                    # Strip named exports at end of file: export { ... }
+                    file_content = re.sub(r'^export\s+\{[\s\S]*?\}\s*;?\s*$', '', file_content, flags=re.MULTILINE)
+                    # Strip default exports: export default ...
+                    file_content = re.sub(r'^export\s+default\s+.*?;?\s*$', '', file_content, flags=re.MULTILINE)
+
                 content.append(f"/* --- {filename} --- */\n")
-                content.append(f.read())
+                content.append(file_content)
                 content.append("\n")
         else:
             logger.warning(f"Bundle: File not found: {file_path}")

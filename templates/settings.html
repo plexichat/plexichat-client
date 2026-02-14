@@ -689,15 +689,13 @@
     // Configuration from server
     window.PLEXICHAT_API_URL = "{{ api_url }}";
 </script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/api.js') }}"></script>
+<!-- Bundle essential JS files for performance -->
+<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so settings.js can wait for it
     window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
 </script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/ui.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/telemetry.js') }}"></script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/mobile.js') }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Mobile settings handling
     document.addEventListener('DOMContentLoaded', function () {
@@ -745,5 +743,4 @@
         });
     });
 </script>
-<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/settings.js') }}"></script>
 {% endblock %}
