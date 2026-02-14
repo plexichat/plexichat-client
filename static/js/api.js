@@ -885,10 +885,36 @@ const PlexiAPI = {
         return this.request('POST', `/channels/${channelId}/typing`);
     },
 
+    // Message ACK batch queue for request coalescing
+    _ackQueue: {},
+    _ackTimeout: null,
+
     async acknowledgeMessages(channelId, messageId = null) {
-        let url = `/channels/${channelId}/messages/ack`;
-        if (messageId) url += `?message_id=${messageId}`;
-        return this.request('POST', url);
+        // Implementation with request coalescing
+        return new Promise((resolve, reject) => {
+            // Add to queue (store latest messageId for this channel)
+            this._ackQueue[channelId] = messageId;
+            
+            // Clear existing timeout
+            if (this._ackTimeout) {
+                clearTimeout(this._ackTimeout);
+            }
+            
+            // Set new timeout for batch processing (500ms)
+            this._ackTimeout = setTimeout(async () => {
+                const batch = { ...this._ackQueue };
+                this._ackQueue = {};
+                this._ackTimeout = null;
+                
+                try {
+                    // Use new bulk endpoint
+                    const result = await this.request('POST', '/channels/ack/bulk', batch);
+                    resolve(result);
+                } catch (err) {
+                    reject(err);
+                }
+            }, 500);
+        });
     },
 
     async getChannelUnreadCount(channelId) {
