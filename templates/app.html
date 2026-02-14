@@ -559,7 +559,7 @@
 <!-- jsQR library for QR code scanning -->
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <!-- Bundle all essential JS files into a single request for performance -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,telemetry.js,crypto.js,state.js,ui.js,websocket.js,servers.js,channels.js,friends.js,members.js,voice.js,notifications.js,mentions.js,mobile.js,modules/messages/message-state.js,modules/messages/message-ui.js,modules/messages/message-scroller.js,messages.js,app.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,telemetry.js,crypto.js,state.js,ui.js,websocket.js,servers.js,channels.js,friends.js,members.js,voice.js,notifications.js,mentions.js,mobile.js,modules/messages/message-state.js,modules/messages/message-ui.js,modules/messages/message-scroller.js,messages.js,app.js', v=client_version) }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so app.js can wait for it

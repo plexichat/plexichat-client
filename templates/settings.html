@@ -690,7 +690,7 @@
     window.PLEXICHAT_API_URL = "{{ api_url }}";
 </script>
 <!-- Bundle essential JS files for performance -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js') }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js', v=client_version) }}"></script>
 <script nonce="{{ csp_nonce }}">
     // Initialize API client
     // Store promise so settings.js can wait for it

@@ -229,6 +229,7 @@ def settings_page() -> str:
         "settings.html",
         api_url=api_url,
         token=session.get("token", ""),
+        client_version=config.CLIENT_VERSION,
         hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD
     )
 
