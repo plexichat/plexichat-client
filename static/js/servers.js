@@ -2436,11 +2436,11 @@ function renderAutomodRules(serverId, rules) {
     let html = '<table class="settings-table"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
     
     rules.forEach(rule => {
-        html += \
-            <tr data-rule-id="\">
-                <td><strong>\</strong></td>
-                <td><span class="badge">\</span></td>
-                <td><span class="status-dot \"></span> \</td>
+        html += `
+            <tr data-rule-id="${rule.id}">
+                <td><strong>${rule.name}</strong></td>
+                <td><span class="badge">${rule.rule_type}</span></td>
+                <td><span class="status-dot ${rule.enabled ? 'active' : 'inactive'}"></span> ${rule.enabled ? 'Enabled' : 'Disabled'}</td>
                 <td>
                     <div class="table-actions">
                         <button class="btn btn-secondary btn-sm edit-rule-btn">Edit</button>
@@ -2448,7 +2448,7 @@ function renderAutomodRules(serverId, rules) {
                     </div>
                 </td>
             </tr>
-        \;
+        `;
     });
     
     html += '</tbody></table>';
@@ -2653,7 +2653,7 @@ function openRegexBuilder() {
         modal = document.createElement('div');
         modal.id = 'regex-builder-modal';
         modal.className = 'modal hidden';
-        modal.innerHTML = \
+        modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content" style="max-width: 500px;">
                 <div class="modal-header">
@@ -2683,7 +2683,7 @@ function openRegexBuilder() {
                     <button class="btn btn-primary" id="run-regex-test-btn">Test Pattern</button>
                 </div>
             </div>
-        \;
+        `;
         document.body.appendChild(modal);
         
         modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
@@ -2695,7 +2695,7 @@ function openRegexBuilder() {
     // Pre-fill if there is something in the main regex box
     const mainRx = document.getElementById('automod-regex');
     if (mainRx && mainRx.value) {
-        document.getElementById('test-regex-pattern').value = mainRx.value.split('\\n')[0];
+        document.getElementById('test-regex-pattern').value = mainRx.value.split('\n')[0];
     }
     
     document.getElementById('regex-test-result').classList.add('hidden');
