@@ -2403,6 +2403,7 @@ function updateTotalUnreadBadge() {
 window.refreshUnreadCounts = refreshUnreadCounts;
 window.updateUnreadUI = updateUnreadUI;
 
+
 // ==================== AutoMod Management ====================
 
 let currentEditingRuleId = null;
@@ -2420,7 +2421,7 @@ async function loadServerAutomod(serverId) {
         return;
     }
     
-    renderAutomodRules(serverId, result);
+    renderAutomodRules(serverId, Array.isArray(result) ? result : []);
 }
 
 function renderAutomodRules(serverId, rules) {
@@ -2473,19 +2474,44 @@ function renderAutomodRules(serverId, rules) {
 
 function resetAutomodEditor() {
     currentEditingRuleId = null;
-    document.getElementById('automod-editor-title').textContent = 'Create Rule';
-    document.getElementById('automod-rule-name').value = '';
-    document.getElementById('automod-rule-type').value = 'keyword';
-    document.getElementById('automod-rule-priority').value = '0';
-    document.getElementById('automod-keywords').value = '';
-    document.getElementById('automod-regex').value = '';
-    document.getElementById('automod-rule-severity').value = 'medium';
-    document.getElementById('automod-rule-enabled').checked = true;
-    document.getElementById('automod-rule-check-all').checked = false;
-    document.getElementById('automod-keyword-case').checked = false;
-    document.getElementById('automod-keyword-whole').checked = true;
-    document.getElementById('automod-regex-case').checked = false;
-    document.getElementById('automod-regex-multiline').checked = false;
+    const title = document.getElementById('automod-editor-title');
+    if (title) title.textContent = 'Create Rule';
+    
+    const nameInput = document.getElementById('automod-rule-name');
+    if (nameInput) nameInput.value = '';
+    
+    const typeSelect = document.getElementById('automod-rule-type');
+    if (typeSelect) typeSelect.value = 'keyword';
+    
+    const priorityInput = document.getElementById('automod-rule-priority');
+    if (priorityInput) priorityInput.value = '0';
+    
+    const keywordsInput = document.getElementById('automod-keywords');
+    if (keywordsInput) keywordsInput.value = '';
+    
+    const regexInput = document.getElementById('automod-regex');
+    if (regexInput) regexInput.value = '';
+    
+    const severitySelect = document.getElementById('automod-rule-severity');
+    if (severitySelect) severitySelect.value = 'medium';
+    
+    const enabledCheck = document.getElementById('automod-rule-enabled');
+    if (enabledCheck) enabledCheck.checked = true;
+    
+    const checkAllCheck = document.getElementById('automod-rule-check-all');
+    if (checkAllCheck) checkAllCheck.checked = false;
+    
+    const kwCaseCheck = document.getElementById('automod-keyword-case');
+    if (kwCaseCheck) kwCaseCheck.checked = false;
+    
+    const kwWholeCheck = document.getElementById('automod-keyword-whole');
+    if (kwWholeCheck) kwWholeCheck.checked = true;
+    
+    const rxCaseCheck = document.getElementById('automod-regex-case');
+    if (rxCaseCheck) rxCaseCheck.checked = false;
+    
+    const rxMultilineCheck = document.getElementById('automod-regex-multiline');
+    if (rxMultilineCheck) rxMultilineCheck.checked = false;
     
     // Reset actions
     document.querySelectorAll('.automod-action-check').forEach(cb => {
@@ -2493,13 +2519,17 @@ function resetAutomodEditor() {
     });
     
     // Show/hide correct config sub
-    document.getElementById('automod-config-keyword').classList.remove('hidden');
-    document.getElementById('automod-config-regex').classList.add('hidden');
-    document.getElementById('automod-editor-section').classList.add('hidden');
+    const kwConfig = document.getElementById('automod-config-keyword');
+    if (kwConfig) kwConfig.classList.remove('hidden');
+    
+    const rxConfig = document.getElementById('automod-config-regex');
+    if (rxConfig) rxConfig.classList.add('hidden');
+    
+    const editorSection = document.getElementById('automod-editor-section');
+    if (editorSection) editorSection.classList.add('hidden');
 }
 
 async function editAutomodRule(serverId, ruleId) {
-    const rulesList = document.getElementById('automod-rules-list');
     const result = await PlexiAPI.getServerAutomodRules(serverId);
     if (!Array.isArray(result)) return;
     
@@ -2663,9 +2693,9 @@ function openRegexBuilder() {
     }
     
     // Pre-fill if there is something in the main regex box
-    const currentPatterns = document.getElementById('automod-regex').value.split('\\n')[0];
-    if (currentPatterns) {
-        document.getElementById('test-regex-pattern').value = currentPatterns;
+    const mainRx = document.getElementById('automod-regex');
+    if (mainRx && mainRx.value) {
+        document.getElementById('test-regex-pattern').value = mainRx.value.split('\\n')[0];
     }
     
     document.getElementById('regex-test-result').classList.add('hidden');
