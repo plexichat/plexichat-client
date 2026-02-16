@@ -227,7 +227,7 @@ export const MessageUI = {
 
     renderMessageContent(content) {
         if (!content) return "";
-        let html = content;
+        let html = renderMarkdown(content);
         html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
             const serverEmoji = this._getEmojiLookupMap().get(id);
             if (serverEmoji && serverEmoji.url) {

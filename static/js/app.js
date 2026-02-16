@@ -7,6 +7,9 @@ document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
     loadSavedTheme();
+    
+    // Load system capabilities (colors, limits) early
+    loadServerCapabilities();
 
     // Check for HTTP connection and show warning
     checkHttpConnection();

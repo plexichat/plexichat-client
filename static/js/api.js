@@ -752,6 +752,10 @@ const PlexiAPI = {
         return this.request('GET', '/status');
     },
 
+    async getCapabilities() {
+        return this.request('GET', '/capabilities');
+    },
+
     // 2FA Management
     async enable2FA(password) {
         return this.request('POST', '/auth/2fa/enable', { password });

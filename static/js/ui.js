@@ -349,10 +349,33 @@ const EmojiPicker = {
     }
 };
 
+/**
+ * Global application constants loaded from server
+ */
+window.PLEXICHAT_CAPABILITIES = {
+    avatars: {
+        default_colors: ['#e94560', '#4ade80', '#fbbf24', '#60a5fa', '#a78bfa', '#f472b6']
+    }
+};
+
 function getAvatarColor(id) {
-    const colors = ['#e94560', '#4ade80', '#fbbf24', '#60a5fa', '#a78bfa', '#f472b6'];
+    const colors = window.PLEXICHAT_CAPABILITIES.avatars.default_colors;
     const index = parseInt(String(id).slice(-2), 16) % colors.length;
     return colors[index];
+}
+
+async function loadServerCapabilities() {
+    if (typeof PlexiAPI === 'undefined') return;
+    
+    try {
+        const caps = await PlexiAPI.getCapabilities();
+        if (caps && !caps.error) {
+            window.PLEXICHAT_CAPABILITIES = caps;
+            console.log('Server capabilities loaded');
+        }
+    } catch (err) {
+        console.warn('Failed to load server capabilities:', err);
+    }
 }
 
 function formatTimestamp(timestamp, short = false) {
@@ -379,6 +402,36 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
+}
+
+function renderMarkdown(text) {
+    if (!text) return "";
+    
+    // If marked is available, use it for full markdown support
+    if (typeof marked !== 'undefined') {
+        try {
+            // Marked handles its own escaping usually, but we want to be safe
+            return marked.parse(text);
+        } catch (e) {
+            console.error('Markdown parsing failed:', e);
+        }
+    }
+
+    // Fallback basic markdown support (safe as it assumes input is escaped or we escape it here)
+    let html = escapeHtml(text);
+    
+    // Bold: **text**
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    // Italics: *text*
+    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    // Underline: __text__
+    html = html.replace(/__(.*?)__/g, '<u>$1</u>');
+    // Inline code: `text`
+    html = html.replace(/`(.*?)`/g, '<code>$1</code>');
+    // Newlines
+    html = html.replace(/\n/g, '<br>');
+    
+    return html;
 }
 
 /**
