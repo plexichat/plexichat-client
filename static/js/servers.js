@@ -1414,6 +1414,7 @@ function openServerSettings(server) {
                                             <label for="automod-regex">Regex Patterns (one per line)</label>
                                             <textarea id="automod-regex" rows="3" class="form-input" placeholder="n[i1l]g..."></textarea>
                                             <p class="settings-hint">Using google-re2: Safe from ReDoS attacks.</p>
+                                            <button type="button" class="btn btn-secondary btn-sm" style="margin-top: 5px;" id="open-regex-builder-btn">Regex Tester</button>
                                         </div>
                                         <div class="form-row">
                                             <label class="checkbox-label">
@@ -1718,6 +1719,10 @@ function openServerSettings(server) {
 
     modal.querySelector('#save-automod-rule-btn')?.addEventListener('click', () => {
         saveAutomodRule(modal.dataset.serverId);
+    });
+
+    modal.querySelector('#open-regex-builder-btn')?.addEventListener('click', () => {
+        openRegexBuilder();
     });
 
     modal.classList.remove('hidden');
@@ -2590,5 +2595,98 @@ async function deleteAutomodRule(serverId, ruleId) {
     } else {
         showToast('Rule deleted', 'success');
         loadServerAutomod(serverId);
+    }
+}
+
+// ==================== Regex Builder/Tester ====================
+
+function openRegexBuilder() {
+    let modal = document.getElementById('regex-builder-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'regex-builder-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = \
+            <div class="modal-overlay"></div>
+            <div class="modal-content" style="max-width: 500px;">
+                <div class="modal-header">
+                    <h2>Regex Tester (re2)</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>Regex Pattern</label>
+                        <input type="text" id="test-regex-pattern" class="form-input" placeholder="^hello.*">
+                    </div>
+                    <div class="form-group">
+                        <label>Test Content</label>
+                        <textarea id="test-regex-content" class="form-input" rows="3" placeholder="Type something to test..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <label class="checkbox-label"><input type="checkbox" id="test-regex-case"> Case Sensitive</label>
+                        <label class="checkbox-label"><input type="checkbox" id="test-regex-multiline"> Multiline</label>
+                    </div>
+                    <div id="regex-test-result" class="settings-card hidden" style="margin-top: 15px; padding: 10px;">
+                        <strong>Result:</strong> <span id="regex-test-status"></span>
+                        <div id="regex-test-match" style="margin-top: 5px; font-family: monospace; font-size: 0.9em; word-break: break-all;"></div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-close>Close</button>
+                    <button class="btn btn-primary" id="run-regex-test-btn">Test Pattern</button>
+                </div>
+            </div>
+        \;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => modal.classList.add('hidden')));
+        
+        modal.querySelector('#run-regex-test-btn').addEventListener('click', testRegex);
+    }
+    
+    // Pre-fill if there is something in the main regex box
+    const currentPatterns = document.getElementById('automod-regex').value.split('\n')[0];
+    if (currentPatterns) {
+        document.getElementById('test-regex-pattern').value = currentPatterns;
+    }
+    
+    document.getElementById('regex-test-result').classList.add('hidden');
+    modal.classList.remove('hidden');
+}
+
+function testRegex() {
+    const pattern = document.getElementById('test-regex-pattern').value;
+    const content = document.getElementById('test-regex-content').value;
+    const caseSensitive = document.getElementById('test-regex-case').checked;
+    const multiline = document.getElementById('test-regex-multiline').checked;
+    
+    const resultDiv = document.getElementById('regex-test-result');
+    const statusSpan = document.getElementById('regex-test-status');
+    const matchDiv = document.getElementById('regex-test-match');
+    
+    resultDiv.classList.remove('hidden');
+    
+    try {
+        let flags = '';
+        if (!caseSensitive) flags += 'i';
+        if (multiline) flags += 'm';
+        
+        const re = new RegExp(pattern, flags);
+        const match = re.exec(content);
+        
+        if (match) {
+            statusSpan.textContent = 'MATCH FOUND';
+            statusSpan.style.color = 'var(--success-color, #4caf50)';
+            matchDiv.textContent = 'Matched: "' + match[0] + '"';
+        } else {
+            statusSpan.textContent = 'NO MATCH';
+            statusSpan.style.color = 'var(--text-muted, #888)';
+            matchDiv.textContent = '';
+        }
+    } catch (e) {
+        statusSpan.textContent = 'INVALID REGEX';
+        statusSpan.style.color = 'var(--danger-color, #f44336)';
+        matchDiv.textContent = e.message;
     }
 }
