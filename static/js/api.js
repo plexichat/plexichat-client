@@ -960,6 +960,30 @@ const PlexiAPI = {
         return this.request('GET', `/servers/${serverId}/audit-logs?limit=${limit}`);
     },
 
+    // Automod
+    async getServerAutomodRules(serverId) {
+        return this.request('GET', `/servers/${serverId}/automod/rules`, null, false);
+    },
+
+    async createAutomodRule(serverId, data) {
+        return this.request('POST', `/servers/${serverId}/automod/rules`, data);
+    },
+
+    async updateAutomodRule(serverId, ruleId, data) {
+        return this.request('PATCH', `/servers/${serverId}/automod/rules/${ruleId}`, data);
+    },
+
+    async deleteAutomodRule(serverId, ruleId) {
+        return this.request('DELETE', `/servers/${serverId}/automod/rules/${ruleId}`);
+    },
+
+    async getServerAutomodViolations(serverId, userId = null, limit = 50, before = null) {
+        let url = `/servers/${serverId}/automod/violations?limit=${limit}`;
+        if (userId) url += `&user_id=${userId}`;
+        if (before) url += `&before=${before}`;
+        return this.request('GET', url, null, false);
+    },
+
     // Emojis
     async getServerEmojis(serverId) {
         return this.request('GET', `/servers/${serverId}/emojis`);

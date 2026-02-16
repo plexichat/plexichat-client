@@ -1244,6 +1244,7 @@ function openServerSettings(server) {
                             <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
                             <button class="settings-tab" data-tab="emoji" title="Manage custom emoji">Emoji</button>
                             <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button>
+                            <button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
                             <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
                             <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
                             <div class="settings-divider"></div>
@@ -1356,6 +1357,110 @@ function openServerSettings(server) {
                                 <div class="loading">Loading invites...</div>
                             </div>
                         </div>
+                        <div class="settings-panel" id="panel-automod">
+                            <h2>AutoMod</h2>
+                            <p class="settings-description">Automatically moderate content in your server using keyword and regex rules.</p>
+                            
+                            <div class="automod-header">
+                                <button class="btn btn-primary" id="create-automod-rule-btn">Add Rule</button>
+                            </div>
+
+                            <div class="settings-card">
+                                <h3>Active Rules</h3>
+                                <div class="automod-rules-list" id="automod-rules-list">
+                                    <div class="loading">Loading rules...</div>
+                                </div>
+                            </div>
+
+                            <div id="automod-editor-section" class="hidden">
+                                <div class="settings-divider"></div>
+                                <h3 id="automod-editor-title">Create Rule</h3>
+                                <div class="settings-card">
+                                    <div class="form-group">
+                                        <label for="automod-rule-name">Rule Name</label>
+                                        <input type="text" id="automod-rule-name" placeholder="e.g., Slur Filter" class="form-input">
+                                    </div>
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="automod-rule-type">Rule Type</label>
+                                            <select id="automod-rule-type" class="form-select">
+                                                <option value="keyword">Keyword Filter</option>
+                                                <option value="regex">Regex Filter (Safe)</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="automod-rule-priority">Priority</label>
+                                            <input type="number" id="automod-rule-priority" value="0" class="form-input">
+                                        </div>
+                                    </div>
+                                    
+                                    <div id="automod-config-keyword" class="automod-config-sub">
+                                        <div class="form-group">
+                                            <label for="automod-keywords">Keywords (comma separated)</label>
+                                            <textarea id="automod-keywords" rows="3" class="form-input" placeholder="spam, ad, badword"></textarea>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-keyword-case"> Case Sensitive
+                                            </label>
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-keyword-whole" checked> Whole Word
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-regex" class="automod-config-sub hidden">
+                                        <div class="form-group">
+                                            <label for="automod-regex">Regex Patterns (one per line)</label>
+                                            <textarea id="automod-regex" rows="3" class="form-input" placeholder="n[i1l]g..."></textarea>
+                                            <p class="settings-hint">Using google-re2: Safe from ReDoS attacks.</p>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-regex-case"> Case Sensitive
+                                            </label>
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-regex-multiline"> Multiline
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group" style="margin-top: 15px;">
+                                        <label for="automod-rule-severity">Severity</label>
+                                        <select id="automod-rule-severity" class="form-select">
+                                            <option value="low">Low</option>
+                                            <option value="medium" selected>Medium</option>
+                                            <option value="high">High</option>
+                                            <option value="critical">Critical</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label>Actions</label>
+                                        <div class="checkbox-group">
+                                            <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="delete_message" checked> Delete Message</label>
+                                            <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="alert_moderators" checked> Alert Moderators</label>
+                                            <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="timeout_user"> Timeout User</label>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-row">
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" id="automod-rule-enabled" checked> Rule Enabled
+                                        </label>
+                                        <label class="checkbox-label">
+                                            <input type="checkbox" id="automod-rule-check-all"> Continue checking after match
+                                        </label>
+                                    </div>
+
+                                    <div class="form-actions">
+                                        <button type="button" class="btn btn-secondary" id="cancel-automod-rule-btn">Cancel</button>
+                                        <button type="button" class="btn btn-primary" id="save-automod-rule-btn">Save Rule</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                         <div class="settings-panel" id="panel-moderation">
                             <h2>Moderation</h2>
                             <div class="settings-card">
@@ -1416,6 +1521,8 @@ function openServerSettings(server) {
                     loadServerEmoji(serverId);
                 } else if (tab.dataset.tab === 'invites') {
                     loadServerInvites(serverId);
+                } else if (tab.dataset.tab === 'automod') {
+                    loadServerAutomod(serverId);
                 } else if (tab.dataset.tab === 'moderation') {
                     loadServerBans(serverId);
                 } else if (tab.dataset.tab === 'audit-log') {
@@ -1554,6 +1661,7 @@ function openServerSettings(server) {
         'roles': isOwner || hasPermission(serverId, 'roles.manage'),
         'emoji': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
         'invites': isOwner || hasPermission(serverId, 'invites.manage'),
+        'automod': isOwner || hasPermission(serverId, 'server.automod') || hasPermission(serverId, 'server.manage'),
         'moderation': isOwner || hasPermission(serverId, 'members.kick') || hasPermission(serverId, 'members.ban'),
         'audit-log': isOwner || hasPermission(serverId, 'server.view_audit_log'),
         'delete': isOwner
@@ -1586,6 +1694,32 @@ function openServerSettings(server) {
     modal.querySelector('[data-tab="overview"]').classList.add('active');
     document.getElementById('panel-overview').classList.add('active');
     
+    // AutoMod event handlers
+    modal.querySelector('#create-automod-rule-btn')?.addEventListener('click', () => {
+        resetAutomodEditor();
+        document.getElementById('automod-editor-section').classList.remove('hidden');
+        document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
+    });
+
+    modal.querySelector('#automod-rule-type')?.addEventListener('change', (e) => {
+        const type = e.target.value;
+        if (type === 'keyword') {
+            document.getElementById('automod-config-keyword').classList.remove('hidden');
+            document.getElementById('automod-config-regex').classList.add('hidden');
+        } else {
+            document.getElementById('automod-config-keyword').classList.add('hidden');
+            document.getElementById('automod-config-regex').classList.remove('hidden');
+        }
+    });
+
+    modal.querySelector('#cancel-automod-rule-btn')?.addEventListener('click', () => {
+        resetAutomodEditor();
+    });
+
+    modal.querySelector('#save-automod-rule-btn')?.addEventListener('click', () => {
+        saveAutomodRule(modal.dataset.serverId);
+    });
+
     modal.classList.remove('hidden');
 }
 
@@ -2263,3 +2397,195 @@ function updateTotalUnreadBadge() {
 // Export functions to window for access from app.js
 window.refreshUnreadCounts = refreshUnreadCounts;
 window.updateUnreadUI = updateUnreadUI;
+
+// ==================== AutoMod Management ====================
+
+let currentEditingRuleId = null;
+
+async function loadServerAutomod(serverId) {
+    const rulesList = document.getElementById('automod-rules-list');
+    if (!rulesList) return;
+    
+    rulesList.innerHTML = '<div class="loading">Loading rules...</div>';
+    resetAutomodEditor();
+    
+    const result = await PlexiAPI.getServerAutomodRules(serverId);
+    if (result.error) {
+        rulesList.innerHTML = '<div class="error">Failed to load automod rules</div>';
+        return;
+    }
+    
+    renderAutomodRules(serverId, result);
+}
+
+function renderAutomodRules(serverId, rules) {
+    const rulesList = document.getElementById('automod-rules-list');
+    if (!rulesList) return;
+    
+    if (!rules || rules.length === 0) {
+        rulesList.innerHTML = '<div class="empty">No automod rules defined yet</div>';
+        return;
+    }
+    
+    let html = '<table class="settings-table"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+    
+    rules.forEach(rule => {
+        html += \
+            <tr>
+                <td><strong>\</strong></td>
+                <td><span class="badge">\</span></td>
+                <td><span class="status-dot \"></span> \</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="btn btn-secondary btn-sm" onclick="editAutomodRule('\', '\')">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteAutomodRule('\', '\')">Delete</button>
+                    </div>
+                </td>
+            </tr>
+        \;
+    });
+    
+    html += '</tbody></table>';
+    rulesList.innerHTML = html;
+}
+
+function resetAutomodEditor() {
+    currentEditingRuleId = null;
+    document.getElementById('automod-editor-title').textContent = 'Create Rule';
+    document.getElementById('automod-rule-name').value = '';
+    document.getElementById('automod-rule-type').value = 'keyword';
+    document.getElementById('automod-rule-priority').value = '0';
+    document.getElementById('automod-keywords').value = '';
+    document.getElementById('automod-regex').value = '';
+    document.getElementById('automod-rule-severity').value = 'medium';
+    document.getElementById('automod-rule-enabled').checked = true;
+    document.getElementById('automod-rule-check-all').checked = false;
+    document.getElementById('automod-keyword-case').checked = false;
+    document.getElementById('automod-keyword-whole').checked = true;
+    document.getElementById('automod-regex-case').checked = false;
+    document.getElementById('automod-regex-multiline').checked = false;
+    
+    // Reset actions
+    document.querySelectorAll('.automod-action-check').forEach(cb => {
+        cb.checked = (cb.value === 'delete_message' || cb.value === 'alert_moderators');
+    });
+    
+    // Show/hide correct config sub
+    document.getElementById('automod-config-keyword').classList.remove('hidden');
+    document.getElementById('automod-config-regex').classList.add('hidden');
+    document.getElementById('automod-editor-section').classList.add('hidden');
+}
+
+async function editAutomodRule(serverId, ruleId) {
+    const result = await PlexiAPI.getServerAutomodRules(serverId);
+    const rule = result.find(r => String(r.id) === String(ruleId));
+    if (!rule) return;
+    
+    currentEditingRuleId = ruleId;
+    document.getElementById('automod-editor-title').textContent = 'Edit Rule: ' + rule.name;
+    document.getElementById('automod-rule-name').value = rule.name;
+    document.getElementById('automod-rule-type').value = rule.rule_type;
+    document.getElementById('automod-rule-priority').value = rule.priority;
+    document.getElementById('automod-rule-enabled').checked = rule.enabled;
+    document.getElementById('automod-rule-check-all').checked = rule.check_all;
+    
+    // Config
+    if (rule.rule_type === 'keyword') {
+        document.getElementById('automod-keywords').value = (rule.config.keywords || []).join(', ');
+        document.getElementById('automod-keyword-case').checked = !!rule.config.case_sensitive;
+        document.getElementById('automod-keyword-whole').checked = !!rule.config.whole_word;
+        document.getElementById('automod-config-keyword').classList.remove('hidden');
+        document.getElementById('automod-config-regex').classList.add('hidden');
+    } else if (rule.rule_type === 'regex') {
+        const patterns = (rule.config.patterns || []).map(p => p.pattern).join('\n');
+        document.getElementById('automod-regex').value = patterns;
+        const first = rule.config.patterns?.[0] || {};
+        document.getElementById('automod-regex-case').checked = !!first.case_sensitive;
+        document.getElementById('automod-regex-multiline').checked = !!first.multiline;
+        document.getElementById('automod-config-keyword').classList.add('hidden');
+        document.getElementById('automod-config-regex').classList.remove('hidden');
+    }
+    
+    // Actions
+    const actionTypes = rule.actions.map(a => a.action_type);
+    document.querySelectorAll('.automod-action-check').forEach(cb => {
+        cb.checked = actionTypes.includes(cb.value);
+    });
+    
+    document.getElementById('automod-editor-section').classList.remove('hidden');
+    document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function saveAutomodRule(serverId) {
+    const name = document.getElementById('automod-rule-name').value.trim();
+    const ruleType = document.getElementById('automod-rule-type').value;
+    
+    if (!name) {
+        showToast('Rule name is required', 'error');
+        return;
+    }
+    
+    const config = {};
+    if (ruleType === 'keyword') {
+        config.keywords = document.getElementById('automod-keywords').value.split(',').map(s => s.trim()).filter(Boolean);
+        config.case_sensitive = document.getElementById('automod-keyword-case').checked;
+        config.whole_word = document.getElementById('automod-keyword-whole').checked;
+        if (config.keywords.length === 0) {
+            showToast('At least one keyword is required', 'error');
+            return;
+        }
+    } else {
+        const patterns = document.getElementById('automod-regex').value.split('\n').map(s => s.trim()).filter(Boolean);
+        if (patterns.length === 0) {
+            showToast('At least one regex pattern is required', 'error');
+            return;
+        }
+        config.patterns = patterns.map(p => ({
+            pattern: p,
+            case_sensitive: document.getElementById('automod-regex-case').checked,
+            multiline: document.getElementById('automod-regex-multiline').checked,
+            severity: document.getElementById('automod-rule-severity').value
+        }));
+    }
+    
+    const actions = Array.from(document.querySelectorAll('.automod-action-check:checked')).map(cb => ({
+        action_type: cb.value,
+        notify_user: true
+    }));
+    
+    const data = {
+        name,
+        rule_type: ruleType,
+        config,
+        actions,
+        priority: parseInt(document.getElementById('automod-rule-priority').value) || 0,
+        enabled: document.getElementById('automod-rule-enabled').checked,
+        check_all: document.getElementById('automod-rule-check-all').checked
+    };
+    
+    let result;
+    if (currentEditingRuleId) {
+        result = await PlexiAPI.updateAutomodRule(serverId, currentEditingRuleId, data);
+    } else {
+        result = await PlexiAPI.createAutomodRule(serverId, data);
+    }
+    
+    if (result.error) {
+        showToast('Failed to save rule: ' + result.error.message, 'error');
+    } else {
+        showToast('Automod rule saved!', 'success');
+        loadServerAutomod(serverId);
+    }
+}
+
+async function deleteAutomodRule(serverId, ruleId) {
+    if (!confirm('Are you sure you want to delete this automod rule?')) return;
+    
+    const result = await PlexiAPI.deleteAutomodRule(serverId, ruleId);
+    if (result.error) {
+        showToast('Failed to delete rule: ' + result.error.message, 'error');
+    } else {
+        showToast('Rule deleted', 'success');
+        loadServerAutomod(serverId);
+    }
+}
