@@ -2435,26 +2435,40 @@ function renderAutomodRules(serverId, rules) {
     let html = '<table class="settings-table"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
     
     rules.forEach(rule => {
-        const statusClass = rule.enabled ? 'online' : 'offline';
-        const statusText = rule.enabled ? 'Enabled' : 'Disabled';
-        
-        html += `
-            <tr>
-                <td><strong>${rule.name}</strong></td>
-                <td><span class="badge">${rule.rule_type}</span></td>
-                <td><span class="status-dot ${statusClass}"></span> ${statusText}</td>
+        html += \
+            <tr data-rule-id="\">
+                <td><strong>\</strong></td>
+                <td><span class="badge">\</span></td>
+                <td><span class="status-dot \"></span> \</td>
                 <td>
                     <div class="table-actions">
-                        <button class="btn btn-secondary btn-sm" onclick="editAutomodRule('${serverId}', '${rule.id}')">Edit</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteAutomodRule('${serverId}', '${rule.id}')">Delete</button>
+                        <button class="btn btn-secondary btn-sm edit-rule-btn">Edit</button>
+                        <button class="btn btn-danger btn-sm delete-rule-btn">Delete</button>
                     </div>
                 </td>
             </tr>
-        `;
+        \;
     });
     
     html += '</tbody></table>';
     rulesList.innerHTML = html;
+
+    // Add event listeners (avoid onclick for CSP)
+    rulesList.querySelectorAll('.edit-rule-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const row = e.target.closest('tr');
+            const ruleId = row.dataset.ruleId;
+            editAutomodRule(serverId, ruleId);
+        });
+    });
+
+    rulesList.querySelectorAll('.delete-rule-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const row = e.target.closest('tr');
+            const ruleId = row.dataset.ruleId;
+            deleteAutomodRule(serverId, ruleId);
+        });
+    });
 }
 
 function resetAutomodEditor() {
@@ -2485,7 +2499,10 @@ function resetAutomodEditor() {
 }
 
 async function editAutomodRule(serverId, ruleId) {
+    const rulesList = document.getElementById('automod-rules-list');
     const result = await PlexiAPI.getServerAutomodRules(serverId);
+    if (!Array.isArray(result)) return;
+    
     const rule = result.find(r => String(r.id) === String(ruleId));
     if (!rule) return;
     
@@ -2646,7 +2663,7 @@ function openRegexBuilder() {
     }
     
     // Pre-fill if there is something in the main regex box
-    const currentPatterns = document.getElementById('automod-regex').value.split('\n')[0];
+    const currentPatterns = document.getElementById('automod-regex').value.split('\\n')[0];
     if (currentPatterns) {
         document.getElementById('test-regex-pattern').value = currentPatterns;
     }
