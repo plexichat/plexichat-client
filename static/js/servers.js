@@ -2430,19 +2430,22 @@ function renderAutomodRules(serverId, rules) {
     let html = '<table class="settings-table"><thead><tr><th>Name</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
     
     rules.forEach(rule => {
-        html += \
+        const statusClass = rule.enabled ? 'online' : 'offline';
+        const statusText = rule.enabled ? 'Enabled' : 'Disabled';
+        
+        html += `
             <tr>
-                <td><strong>\</strong></td>
-                <td><span class="badge">\</span></td>
-                <td><span class="status-dot \"></span> \</td>
+                <td><strong>${rule.name}</strong></td>
+                <td><span class="badge">${rule.rule_type}</span></td>
+                <td><span class="status-dot ${statusClass}"></span> ${statusText}</td>
                 <td>
                     <div class="table-actions">
-                        <button class="btn btn-secondary btn-sm" onclick="editAutomodRule('\', '\')">Edit</button>
-                        <button class="btn btn-danger btn-sm" onclick="deleteAutomodRule('\', '\')">Delete</button>
+                        <button class="btn btn-secondary btn-sm" onclick="editAutomodRule('${serverId}', '${rule.id}')">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteAutomodRule('${serverId}', '${rule.id}')">Delete</button>
                     </div>
                 </td>
             </tr>
-        \;
+        `;
     });
     
     html += '</tbody></table>';
