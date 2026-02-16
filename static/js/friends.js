@@ -665,8 +665,13 @@ function savePersonalNotes(notes) {
     } catch (e) {
         console.error('Failed to save notes locally:', e);
     }
-    // Cloud sync disabled - causes 404 errors
-    // TODO: Implement proper notes channel on server side
+    if (typeof syncSettingToCloud === 'function') {
+        syncSettingToCloud('personal_notes', JSON.stringify(notes));
+    } else if (typeof PlexiAPI !== 'undefined' && PlexiAPI?.setSetting) {
+        PlexiAPI.setSetting('personal_notes', JSON.stringify(notes)).catch(err => {
+            console.warn('Failed to sync personal notes to cloud:', err);
+        });
+    }
 }
 
 /**
@@ -678,9 +683,36 @@ async function loadPersonalNotesFromCloud() {
     if (_personalNotesLoaded) return;
     _personalNotesLoaded = true;
     
-    // Cloud sync disabled - causes 404 errors
-    // TODO: Implement proper notes channel on server side
-    // For now, notes are stored locally only
+    if (typeof PlexiAPI === 'undefined' || !PlexiAPI.getSetting) return;
+    try {
+        const result = await PlexiAPI.getSetting('personal_notes');
+        if (!result || result.error || !result.value) return;
+        let cloudNotes = [];
+        try {
+            cloudNotes = JSON.parse(result.value);
+        } catch {
+            return;
+        }
+        if (!Array.isArray(cloudNotes)) return;
+        const localNotes = getPersonalNotes();
+        const byId = new Map();
+        localNotes.forEach(note => {
+            if (note && note.id) byId.set(note.id, note);
+        });
+        cloudNotes.forEach(note => {
+            if (!note || !note.id) return;
+            const existing = byId.get(note.id);
+            const existingTime = existing?.edited_at || existing?.created_at || 0;
+            const incomingTime = note.edited_at || note.created_at || 0;
+            if (!existing || incomingTime > existingTime) {
+                byId.set(note.id, note);
+            }
+        });
+        const merged = Array.from(byId.values()).sort((a, b) => (a.created_at || 0) - (b.created_at || 0));
+        if (merged.length > 0) savePersonalNotes(merged);
+    } catch (e) {
+        console.warn('Failed to load personal notes from cloud:', e);
+    }
 }
 
 function createNoteHTML(note) {

@@ -15,6 +15,11 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
     console.log('Settings init() starting...');
     
+    // Load system capabilities early
+    if (typeof loadServerCapabilities === 'function') {
+        loadServerCapabilities();
+    }
+    
     // Setup navigation FIRST - this is critical for the page to work
     try {
         setupNavigation();
@@ -1365,12 +1370,6 @@ function copyUserId() {
     }
 }
 
-function getAvatarColor(id) {
-    const colors = ['#e94560', '#4ade80', '#fbbf24', '#60a5fa', '#a78bfa', '#f472b6'];
-    const index = parseInt(String(id).slice(-2), 16) % colors.length;
-    return colors[index];
-}
-
 function formatDate(timestamp) {
     if (!timestamp) return 'Unknown';
     // Timestamps from API are in seconds (Unix timestamp), convert to milliseconds
@@ -1421,13 +1420,6 @@ function parseUserAgent(ua) {
     }
     
     return `${browser} on ${os}`;
-}
-
-function escapeHtml(text) {
-    if (!text) return '';
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
 }
 
 function showToast(message, type = 'info') {

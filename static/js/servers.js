@@ -775,7 +775,7 @@ function showServerHeaderMenu(e, server) {
  */
 function showServerMenu(x, y, server) {
     const isOwner = server.owner_id === AppState.currentUser?.id;
-    const isAdmin = isOwner; // TODO: Check for admin role
+    const isAdmin = isOwner || hasPermission(server.id, 'server.manage') || hasPermission(server.id, 'administrator');
     
     const items = [
         { label: 'Invite People', action: 'invite', handler: () => createServerInvite(server.id) },
@@ -809,8 +809,19 @@ function showServerMenu(x, y, server) {
  * Open server profile modal (for non-admins to see their profile in this server)
  */
 function openServerProfile(server) {
-    // TODO: Implement server profile modal showing user's nickname, roles, etc.
-    showToast('Server profile coming soon', 'info');
+    const currentUserId = AppState.currentUser?.id;
+    if (!currentUserId) {
+        showToast('Unable to open profile: user not loaded', 'error');
+        return;
+    }
+
+    // Reuse the existing shared profile modal flow.
+    if (typeof showUserProfile === 'function') {
+        showUserProfile(currentUserId);
+        return;
+    }
+
+    showToast('Profile viewer is unavailable right now', 'error');
 }
 
 // Server template definitions
