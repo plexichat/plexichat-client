@@ -38,6 +38,8 @@ Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
 - Tooltips on all interactive elements
 - Compact message display mode
 - Message reactions with emoji support
+- Full Markdown support (bold, italics, code blocks, etc.)
+- Secure OAuth login with PKCE support
 - Clickable usernames in messages to view profiles
 - Dynamic file upload limits based on user tier
 - Visual message editing mode indicator
