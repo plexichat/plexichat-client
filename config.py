@@ -42,6 +42,14 @@ DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
 DEFAULT_SERVER_ADDRESS: str = os.getenv(
     "DEFAULT_SERVER_ADDRESS", "https://plexichat-app.tail79f345.ts.net"
 )
+ALLOW_PRIVATE_SERVER_ADDRESS: bool = (
+    os.getenv("ALLOW_PRIVATE_SERVER_ADDRESS", "true" if DEBUG else "false").lower() == "true"
+)
+ALLOWED_SERVER_HOSTS: list[str] = [
+    host.strip().lower()
+    for host in os.getenv("ALLOWED_SERVER_HOSTS", "").split(",")
+    if host.strip()
+]
 
 # Hide server address field - useful for single-server deployments
 HIDE_SERVER_ADDRESS_FIELD: bool = (
@@ -130,7 +138,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
     "cross_origin_embedder_policy": "",
     "cross_origin_resource_policy": "same-origin",
     "no_cache_sensitive": True,
-    "csp_report_only": True,
+    "csp_report_only": DEBUG,
     "permissions_policy": {"enabled": False, "policies": {}},
 }
 

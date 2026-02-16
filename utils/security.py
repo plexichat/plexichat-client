@@ -81,6 +81,11 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
         style_sources.append(f"'nonce-{nonce}'")
     directives.append(f"style-src {' '.join(style_sources)}")
 
+    # style-src-attr - for inline style attributes
+    style_src_attr: List[str] = csp_config.get("style_src_attr", [])
+    if style_src_attr:
+        directives.append(f"style-src-attr {' '.join(style_src_attr)}")
+
     # img-src
     img_src: List[str] = csp_config.get("img_src", ["'self'", "data:", "blob:"])
     directives.append(f"img-src {' '.join(img_src)}")
@@ -308,7 +313,6 @@ def get_default_security_config() -> Dict[str, Any]:
                     "'self'", 
                     "https://cdn.jsdelivr.net", 
                     "'unsafe-hashes'",
-                    "'unsafe-inline'",
                     "'sha256-snO4sWbJ/C32XmPprMK4fonpTxtrJ9aRK1qef4yC7/c='",
                     "'sha256-lltIRhk/0g7Dof8CuulN2ULWEuJBBl1nnxBZs7UkmSM='",
                     "'sha256-ZswfTY7H35rbv8WC7NXBoiC7WNu86vSzCDChNWwZZDM='",
@@ -319,11 +323,12 @@ def get_default_security_config() -> Dict[str, Any]:
                     "'sha256-jUfOBBbQR2dc0Q6GX+knrWPekf01ZXBY98kEOzQ69F4='",
                     "'sha256-JWLfigN1vYP6l+E4fsZJ2h9mz7YxQLCrRzRWThQTmEs='",
                 ],
+                "script_src_attr": ["'unsafe-inline'"],
                 "style_src": [
                     "'self'",
                     "https://fonts.googleapis.com",
-                    "'unsafe-inline'",
-                ],  # unsafe-inline for inline styles only
+                ],
+                "style_src_attr": ["'unsafe-inline'"],
                 "font_src": ["'self'", "https://fonts.gstatic.com"],
                 "img_src": ["'self'", "data:", "blob:", "https:", "http:"],
                 "connect_src": [

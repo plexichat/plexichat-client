@@ -5,6 +5,7 @@ import urllib.request
 import urllib.parse
 import os
 import re
+import ipaddress
 from flask import (
     Flask,
     render_template,
@@ -83,6 +84,63 @@ def login_required(f: Callable[..., Any]) -> Callable[..., Any]:
         return f(*args, **kwargs)
 
     return decorated
+
+
+def _normalize_server_address(raw_value: str) -> Optional[str]:
+    """Validate and normalize a backend server origin to prevent SSRF."""
+    if not raw_value:
+        return None
+
+    value = raw_value.strip()
+    if len(value) > 500:
+        return None
+
+    parsed = urllib.parse.urlparse(value)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return None
+
+    if config.ALLOWED_SERVER_HOSTS and host not in config.ALLOWED_SERVER_HOSTS:
+        return None
+
+    allow_private = bool(getattr(config, "ALLOW_PRIVATE_SERVER_ADDRESS", False))
+    if not allow_private:
+        if host in {"localhost", "::1"} or host.endswith(".local"):
+            return None
+        try:
+            ip = ipaddress.ip_address(host)
+            if (
+                ip.is_private
+                or ip.is_loopback
+                or ip.is_link_local
+                or ip.is_reserved
+                or ip.is_multicast
+                or ip.is_unspecified
+            ):
+                return None
+        except ValueError:
+            # Non-IP hostname; allow when not explicitly blocked.
+            pass
+
+    return f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+
+
+def _get_session_server_address() -> str:
+    """Get a validated server address from session, falling back to default."""
+    session_value = session.get("server_address", "")
+    normalized = _normalize_server_address(session_value) if session_value else None
+    if normalized:
+        return normalized
+
+    default_normalized = _normalize_server_address(config.DEFAULT_SERVER_ADDRESS)
+    if default_normalized:
+        return default_normalized
+
+    # Final safe fallback if config is misconfigured.
+    return "http://127.0.0.1:8000"
 
 
 # ==================== Page Routes ====================
@@ -186,7 +244,7 @@ def app_page(server_id: Optional[str] = None, channel_id: Optional[str] = None) 
     """Main application page."""
     # Get the API server address from session (set during login)
     # Browser makes direct requests to the API server
-    api_server: str = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_server: str = _get_session_server_address()
 
     # Ensure it has the /api/v1 suffix
     api_url: str = api_server.rstrip("/")
@@ -219,7 +277,7 @@ def app_page(server_id: Optional[str] = None, channel_id: Optional[str] = None) 
 @login_required
 def settings_page() -> str:
     """User settings page."""
-    api_server: str = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_server: str = _get_session_server_address()
     api_url: str = api_server.rstrip("/")
     if not api_url.endswith("/api/v1"):
         api_url = api_url + "/api/v1"
@@ -239,7 +297,7 @@ def settings_page() -> str:
 @app.route("/oauth/login/<provider>")
 def oauth_login(provider: str) -> Response:
     """Redirect to OAuth provider."""
-    api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_server = _get_session_server_address()
     api_url = f"{api_server.rstrip('/')}/api/v1"
 
     # Callback URL for the provider to return to (this Flask app)
@@ -253,8 +311,10 @@ def oauth_login(provider: str) -> Response:
         with urllib.request.urlopen(backend_url) as response:
             data = json.loads(response.read().decode())
             auth_url = data.get("url")
-            # Store state for verification in callback
+            # Store state and optional PKCE verifier for verification in callback
             session[f"oauth_state_{provider}"] = data.get("state")
+            if data.get("code_verifier"):
+                session[f"oauth_verifier_{provider}"] = data.get("code_verifier")
             return redirect(auth_url)
     except Exception as e:
         return redirect(
@@ -281,18 +341,32 @@ def oauth_callback(provider: str) -> Response:
             url_for("login_page", error="Security verification failed: State mismatch")
         )
 
-    api_server = session.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    api_server = _get_session_server_address()
     api_url = f"{api_server.rstrip('/')}/api/v1"
     callback_url = url_for("oauth_callback", provider=provider, _external=True)
 
     # Exchange code for token via backend
     try:
-        query = urllib.parse.urlencode(
-            {"code": code, "state": state or "", "redirect_uri": callback_url}
-        )
-        backend_url = f"{api_url}/auth/oauth/{provider}/callback?{query}"
+        payload = {
+            "code": code,
+            "state": state or "",
+            "redirect_uri": callback_url
+        }
+        
+        # Add code verifier if we have one
+        verifier = session.pop(f"oauth_verifier_{provider}", None)
+        if verifier:
+            payload["code_verifier"] = verifier
 
-        with urllib.request.urlopen(backend_url) as response:
+        backend_url = f"{api_url}/auth/oauth/{provider}/callback"
+        
+        req = urllib.request.Request(
+            backend_url,
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json"}
+        )
+
+        with urllib.request.urlopen(req) as response:
             data = json.loads(response.read().decode())
 
             if data.get("status") == "success":
@@ -342,9 +416,11 @@ def session_login() -> Union[Tuple[Response, int], Response]:
     session.permanent = True
     session["token"] = data.get("token")
     session["user"] = data.get("user")
-    session["server_address"] = data.get(
-        "server_address", config.DEFAULT_SERVER_ADDRESS
-    )
+    requested_server = data.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    normalized_server = _normalize_server_address(requested_server)
+    if not normalized_server:
+        return jsonify({"success": False, "error": "Invalid server address"}), 400
+    session["server_address"] = normalized_server
     session.modified = True
 
     # Create response and set cookie for API server media access
@@ -379,10 +455,11 @@ def session_logout() -> Response:
 def session_set_server() -> Union[Tuple[Response, int], Response]:
     """Set the server address in session."""
     data: Optional[Dict[str, Any]] = request.json
-    server_address: str = data.get("server_address", "").rstrip("/") if data else ""
-    if server_address:
-        session["server_address"] = server_address
-        return jsonify({"success": True, "server_address": server_address})
+    server_address: str = data.get("server_address", "") if data else ""
+    normalized = _normalize_server_address(server_address)
+    if normalized:
+        session["server_address"] = normalized
+        return jsonify({"success": True, "server_address": normalized})
     return jsonify({"error": {"code": 400, "message": "Invalid server address"}}), 400
 
 
@@ -391,9 +468,7 @@ def session_get_server() -> Response:
     """Get the current server address."""
     return jsonify(
         {
-            "server_address": session.get(
-                "server_address", config.DEFAULT_SERVER_ADDRESS
-            ),
+            "server_address": _get_session_server_address(),
             "token": session.get("token"),
         }
     )
