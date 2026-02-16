@@ -322,6 +322,8 @@ def get_default_security_config() -> Dict[str, Any]:
                     "'sha256-bdwWU0v7C3Ir9MNdr9EwwDeyV3yHJSfbT3kWMdBA6MQ='",
                     "'sha256-jUfOBBbQR2dc0Q6GX+knrWPekf01ZXBY98kEOzQ69F4='",
                     "'sha256-JWLfigN1vYP6l+E4fsZJ2h9mz7YxQLCrRzRWThQTmEs='",
+                    "'sha256-RkBBp65C5Kp4JawgJxIJW++NenMVxOa57MRVV8xyBi4='",
+                    "'sha256-XeSt4FOm4kXaSZ6Lvlcc2aB7svkrZPwT+zu/CId6MPs='",
                 ],
                 "script_src_attr": ["'unsafe-inline'"],
                 "style_src": [
