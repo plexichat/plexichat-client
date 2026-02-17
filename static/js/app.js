@@ -49,6 +49,122 @@ async function init() {
             showForceUsernameChangeModal();
         }
     }
+
+    const createPollBtn = document.getElementById('create-poll-btn');
+    const createPollForm = document.getElementById('create-poll-form');
+    const pollOptionsList = document.getElementById('poll-options');
+    const pollAddOptionBtn = document.getElementById('poll-add-option-btn');
+    const pollError = document.getElementById('create-poll-error');
+
+    const resetPollOptions = () => {
+        if (!pollOptionsList) return;
+        pollOptionsList.innerHTML = '';
+        for (let i = 0; i < 2; i += 1) {
+            const row = document.createElement('div');
+            row.className = 'poll-option-row';
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-input poll-option-input';
+            input.maxLength = 120;
+            input.placeholder = `Option ${i + 1}`;
+            row.appendChild(input);
+            pollOptionsList.appendChild(row);
+        }
+    };
+
+    const addPollOptionRow = () => {
+        if (!pollOptionsList) return;
+        const currentCount = pollOptionsList.querySelectorAll('.poll-option-row').length;
+        if (currentCount >= 10) {
+            showToast('Maximum of 10 options', 'info');
+            return;
+        }
+        const row = document.createElement('div');
+        row.className = 'poll-option-row';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'form-input poll-option-input';
+        input.maxLength = 120;
+        input.placeholder = `Option ${currentCount + 1}`;
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'icon-btn poll-option-remove';
+        removeBtn.textContent = '×';
+        removeBtn.addEventListener('click', () => {
+            row.remove();
+            const rows = pollOptionsList.querySelectorAll('.poll-option-row');
+            rows.forEach((r, idx) => {
+                const inputEl = r.querySelector('input');
+                if (inputEl && !inputEl.value) inputEl.placeholder = `Option ${idx + 1}`;
+            });
+        });
+        row.appendChild(input);
+        row.appendChild(removeBtn);
+        pollOptionsList.appendChild(row);
+        input.focus();
+    };
+
+    createPollBtn?.addEventListener('click', () => {
+        if (!AppState.currentChannel) {
+            showToast('Select a channel first', 'error');
+            return;
+        }
+        resetPollOptions();
+        openModal('create-poll-modal');
+    });
+
+    pollAddOptionBtn?.addEventListener('click', () => addPollOptionRow());
+
+    createPollForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!AppState.currentChannel) {
+            showToast('Select a channel first', 'error');
+            return;
+        }
+        if (AppState.currentChannel?.channel_type === 'notes') {
+            showToast('Polls are not supported in notes', 'error');
+            return;
+        }
+        if (pollError) pollError.textContent = '';
+        const message = document.getElementById('poll-message')?.value.trim() || '';
+        const question = document.getElementById('poll-question')?.value.trim() || '';
+        const durationValue = document.getElementById('poll-duration')?.value.trim() || '';
+        const resultsVisibility = document.getElementById('poll-results-visibility')?.value || 'always';
+        const allowMultiple = document.getElementById('poll-multiple')?.checked || false;
+        const options = Array.from(pollOptionsList?.querySelectorAll('.poll-option-input') || [])
+            .map(input => input.value.trim())
+            .filter(Boolean);
+
+        if (!question) {
+            if (pollError) pollError.textContent = 'Question is required';
+            return;
+        }
+        if (options.length < 2) {
+            if (pollError) pollError.textContent = 'Add at least 2 options';
+            return;
+        }
+
+        let durationHours = null;
+        if (durationValue) {
+            const parsed = Number(durationValue);
+            if (!Number.isInteger(parsed) || parsed < 1 || parsed > 168) {
+                if (pollError) pollError.textContent = 'Duration must be between 1 and 168 hours';
+                return;
+            }
+            durationHours = parsed;
+        }
+
+        const poll = {
+            question,
+            options,
+            allow_multiple_choice: allowMultiple,
+            results_visibility: resultsVisibility
+        };
+        if (durationHours) poll.duration_hours = durationHours;
+
+        await sendMessage(message, AppState.replyingTo?.id || null, null, poll);
+        closeModal('create-poll-modal');
+    });
     
     if (cachedRelationships && cachedRelationships.length > 0) {
         AppState.relationships = cachedRelationships;
