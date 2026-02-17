@@ -136,6 +136,13 @@ async function getAllCachedMessages(channelId) {
     return getCachedMessages(channelId, 1000);
 }
 
+async function deleteCachedMessage(messageId) {
+    if (!AppState.db) return;
+    const tx = AppState.db.transaction('messages', 'readwrite');
+    const store = tx.objectStore('messages');
+    store.delete(String(messageId));
+}
+
 async function cacheServers(servers) {
     if (!AppState.db) return;
     const tx = AppState.db.transaction('servers', 'readwrite');
@@ -385,3 +392,14 @@ function handleAuthFailure(reason = 'Authentication failed') {
         }, 2000);
     }, 300);
 }
+
+// Export functions to window for other modules
+window.cacheMessages = cacheMessages;
+window.getCachedMessages = getCachedMessages;
+window.deleteCachedMessage = deleteCachedMessage;
+window.cacheServers = cacheServers;
+window.getCachedServers = getCachedServers;
+window.cacheChannels = cacheChannels;
+window.getCachedChannels = getCachedChannels;
+window.clearCache = clearCache;
+window.handleAuthFailure = handleAuthFailure;

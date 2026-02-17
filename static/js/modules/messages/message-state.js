@@ -234,7 +234,15 @@ export const MessageState = {
     handleMessageDelete(data, handlers) {
         const channelId = data.channel_id;
         if (!AppState.messages[channelId]) return;
+        
+        // Remove from local memory state
         AppState.messages[channelId] = AppState.messages[channelId].filter(m => String(m.id) !== String(data.id));
+        
+        // Remove from IndexedDB cache
+        if (typeof window.deleteCachedMessage === 'function') {
+            window.deleteCachedMessage(data.id);
+        }
+
         if (String(AppState.currentChannel?.id) === String(channelId)) {
             handlers.onMessageDeleteRender(data);
         }
