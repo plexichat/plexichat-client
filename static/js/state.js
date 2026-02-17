@@ -77,6 +77,7 @@ async function cacheMessages(channelId, messages) {
     // We'll let the caller decide by calling clearChannelMessages themselves for now,
     // as seen in MessageState.loadMessages.
     
+    const preparedMessages = [];
     // Encrypt all messages BEFORE starting the transaction
     for (const msg of messages) {
         let encryptedMsg = { ...msg, channel_id: channelId };
