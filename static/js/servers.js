@@ -2966,6 +2966,36 @@ async function saveAutomodRule(serverId) {
         const parsed = parseFloat(value);
         return Number.isFinite(parsed) ? parsed : null;
     };
+    const getOptionalInt = (value, label, min) => {
+        if (value === '' || value === null || value === undefined) return null;
+        const parsed = parseInt(value, 10);
+        if (!Number.isFinite(parsed)) {
+            showToast(`${label} must be a number`, 'error');
+            return undefined;
+        }
+        if (min !== null && parsed < min) {
+            showToast(`${label} must be at least ${min}`, 'error');
+            return undefined;
+        }
+        return parsed;
+    };
+    const getOptionalFloat = (value, label, min, max) => {
+        if (value === '' || value === null || value === undefined) return null;
+        const parsed = parseFloat(value);
+        if (!Number.isFinite(parsed)) {
+            showToast(`${label} must be a number`, 'error');
+            return undefined;
+        }
+        if (min !== null && parsed < min) {
+            showToast(`${label} must be at least ${min}`, 'error');
+            return undefined;
+        }
+        if (max !== null && parsed > max) {
+            showToast(`${label} must be at most ${max}`, 'error');
+            return undefined;
+        }
+        return parsed;
+    };
 
     if (ruleType === 'keyword') {
         config.keywords = document.getElementById('automod-keywords').value.split(',').map(s => s.trim()).filter(Boolean);
@@ -2988,18 +3018,25 @@ async function saveAutomodRule(serverId) {
             severity: document.getElementById('automod-rule-severity').value
         }));
     } else if (ruleType === 'message_spam') {
-        const maxMessages = parseOptionalInt(document.getElementById('automod-spam-max-messages').value);
-        const windowSeconds = parseOptionalInt(document.getElementById('automod-spam-window-seconds').value);
-        const duplicateThreshold = parseOptionalInt(document.getElementById('automod-spam-duplicate-threshold').value);
-        const similarityThreshold = parseOptionalFloat(document.getElementById('automod-spam-similarity-threshold').value);
+        const maxMessages = getOptionalInt(document.getElementById('automod-spam-max-messages').value, 'Max Messages', 1);
+        if (maxMessages === undefined) return;
+        const windowSeconds = getOptionalInt(document.getElementById('automod-spam-window-seconds').value, 'Window Seconds', 1);
+        if (windowSeconds === undefined) return;
+        const duplicateThreshold = getOptionalInt(document.getElementById('automod-spam-duplicate-threshold').value, 'Duplicate Threshold', 1);
+        if (duplicateThreshold === undefined) return;
+        const similarityThreshold = getOptionalFloat(document.getElementById('automod-spam-similarity-threshold').value, 'Similarity Threshold', 0, 1);
+        if (similarityThreshold === undefined) return;
         if (maxMessages !== null) config.max_messages = maxMessages;
         if (windowSeconds !== null) config.window_seconds = windowSeconds;
         if (duplicateThreshold !== null) config.duplicate_threshold = duplicateThreshold;
         if (similarityThreshold !== null) config.similarity_threshold = similarityThreshold;
     } else if (ruleType === 'mention_spam') {
-        const maxUsers = parseOptionalInt(document.getElementById('automod-mention-max-users').value);
-        const maxRoles = parseOptionalInt(document.getElementById('automod-mention-max-roles').value);
-        const maxTotal = parseOptionalInt(document.getElementById('automod-mention-max-total').value);
+        const maxUsers = getOptionalInt(document.getElementById('automod-mention-max-users').value, 'Max User Mentions', 0);
+        if (maxUsers === undefined) return;
+        const maxRoles = getOptionalInt(document.getElementById('automod-mention-max-roles').value, 'Max Role Mentions', 0);
+        if (maxRoles === undefined) return;
+        const maxTotal = getOptionalInt(document.getElementById('automod-mention-max-total').value, 'Max Total Mentions', 0);
+        if (maxTotal === undefined) return;
         if (maxUsers !== null) config.max_user_mentions = maxUsers;
         if (maxRoles !== null) config.max_role_mentions = maxRoles;
         if (maxTotal !== null) config.max_total_mentions = maxTotal;
@@ -3009,42 +3046,59 @@ async function saveAutomodRule(serverId) {
         config.block_all = document.getElementById('automod-invite-block-all').checked;
         const allowedCodes = document.getElementById('automod-invite-allowed-codes').value.split(',').map(s => s.trim()).filter(Boolean);
         if (allowedCodes.length > 0) config.allowed_codes = allowedCodes;
-        const codeLength = parseOptionalInt(document.getElementById('automod-invite-code-length').value);
+        const codeLength = getOptionalInt(document.getElementById('automod-invite-code-length').value, 'Code Length', 1);
+        if (codeLength === undefined) return;
         if (codeLength !== null) config.code_length = codeLength;
         const pattern = document.getElementById('automod-invite-pattern').value.trim();
         if (pattern) config.pattern = pattern;
     } else if (ruleType === 'external_links') {
         config.mode = document.getElementById('automod-external-mode').value;
+        if (!['whitelist', 'blacklist'].includes(config.mode)) {
+            showToast('Mode must be whitelist or blacklist', 'error');
+            return;
+        }
         config.block_all = document.getElementById('automod-external-block-all').checked;
         const whitelist = document.getElementById('automod-external-whitelist').value.split(',').map(s => s.trim()).filter(Boolean);
         const blacklist = document.getElementById('automod-external-blacklist').value.split(',').map(s => s.trim()).filter(Boolean);
         if (whitelist.length > 0) config.whitelist = whitelist;
         if (blacklist.length > 0) config.blacklist = blacklist;
     } else if (ruleType === 'caps_percentage') {
-        const maxPercentage = parseOptionalFloat(document.getElementById('automod-caps-max-percentage').value);
-        const minLength = parseOptionalInt(document.getElementById('automod-caps-min-length').value);
+        const maxPercentage = getOptionalFloat(document.getElementById('automod-caps-max-percentage').value, 'Max Percentage', 0, 100);
+        if (maxPercentage === undefined) return;
+        const minLength = getOptionalInt(document.getElementById('automod-caps-min-length').value, 'Min Length', 1);
+        if (minLength === undefined) return;
         if (maxPercentage !== null) config.max_percentage = maxPercentage;
         if (minLength !== null) config.min_length = minLength;
         config.ignore_commands = document.getElementById('automod-caps-ignore-commands').checked;
     } else if (ruleType === 'mass_emoji') {
-        const maxEmoji = parseOptionalInt(document.getElementById('automod-emoji-max-count').value);
-        const maxPercentage = parseOptionalFloat(document.getElementById('automod-emoji-max-percentage').value);
-        const minLength = parseOptionalInt(document.getElementById('automod-emoji-min-length').value);
+        const maxEmoji = getOptionalInt(document.getElementById('automod-emoji-max-count').value, 'Max Emoji', 1);
+        if (maxEmoji === undefined) return;
+        const maxPercentage = getOptionalFloat(document.getElementById('automod-emoji-max-percentage').value, 'Max Percentage', 0, 100);
+        if (maxPercentage === undefined) return;
+        const minLength = getOptionalInt(document.getElementById('automod-emoji-min-length').value, 'Min Length', 1);
+        if (minLength === undefined) return;
         if (maxEmoji !== null) config.max_emoji = maxEmoji;
         if (maxPercentage !== null) config.max_percentage = maxPercentage;
         if (minLength !== null) config.min_length = minLength;
         config.count_custom = document.getElementById('automod-emoji-count-custom').checked;
         config.count_unicode = document.getElementById('automod-emoji-count-unicode').checked;
     } else if (ruleType === 'repeated_chars') {
-        const maxRepeats = parseOptionalInt(document.getElementById('automod-repeated-max-repeats').value);
-        const minOccurrences = parseOptionalInt(document.getElementById('automod-repeated-min-occurrences').value);
+        const maxRepeats = getOptionalInt(document.getElementById('automod-repeated-max-repeats').value, 'Max Repeats', 2);
+        if (maxRepeats === undefined) return;
+        const minOccurrences = getOptionalInt(document.getElementById('automod-repeated-min-occurrences').value, 'Min Occurrences', 1);
+        if (minOccurrences === undefined) return;
         if (maxRepeats !== null) config.max_repeats = maxRepeats;
         if (minOccurrences !== null) config.min_occurrences = minOccurrences;
         config.ignore_whitespace = document.getElementById('automod-repeated-ignore-whitespace').checked;
         config.ignore_numbers = document.getElementById('automod-repeated-ignore-numbers').checked;
     } else if (ruleType === 'ai_moderation') {
         config.backend = document.getElementById('automod-ai-backend').value;
-        const scoreThreshold = parseOptionalFloat(document.getElementById('automod-ai-score-threshold').value);
+        if (!['openai', 'perspective', 'custom'].includes(config.backend)) {
+            showToast('AI backend must be openai, perspective, or custom', 'error');
+            return;
+        }
+        const scoreThreshold = getOptionalFloat(document.getElementById('automod-ai-score-threshold').value, 'Score Threshold', 0, 1);
+        if (scoreThreshold === undefined) return;
         if (scoreThreshold !== null) config.score_threshold = scoreThreshold;
         const categories = document.getElementById('automod-ai-categories').value.split(',').map(s => s.trim()).filter(Boolean);
         if (categories.length > 0) config.categories = categories;

@@ -43,9 +43,17 @@ export const MessageState = {
         if (result.error) return;
         const messages = Array.isArray(result) ? result : [];
         messages.sort((a, b) => a.created_at - b.created_at);
+        
+        // Update memory state
         AppState.messages[channelId] = messages;
         this.messagesFetchedAt[channelId] = Date.now();
+        
+        // Update IndexedDB cache - clear old messages first to ensure deleted messages are gone
+        if (typeof window.clearChannelMessages === 'function') {
+            await window.clearChannelMessages(channelId);
+        }
         await cacheMessages(channelId, messages);
+        
         renderCallback(channelId);
         scrollCallback(true);
     },
@@ -233,19 +241,32 @@ export const MessageState = {
     },
 
     handleMessageDelete(data, handlers) {
-        const channelId = data.channel_id;
-        if (!AppState.messages[channelId]) return;
+        let channelId = data.channel_id;
+        const msgIdStr = String(data.id);
         
-        // Remove from local memory state
-        AppState.messages[channelId] = AppState.messages[channelId].filter(m => String(m.id) !== String(data.id));
+        // If channelId not provided, search for it in AppState
+        if (!channelId) {
+            for (const cid in AppState.messages) {
+                if (AppState.messages[cid].some(m => String(m.id) === msgIdStr)) {
+                    channelId = cid;
+                    break;
+                }
+            }
+        }
+
+        if (channelId && AppState.messages[channelId]) {
+            // Remove from local memory state
+            AppState.messages[channelId] = AppState.messages[channelId].filter(m => String(m.id) !== msgIdStr);
+        }
         
         // Remove from IndexedDB cache
         if (typeof window.deleteCachedMessage === 'function') {
-            window.deleteCachedMessage(data.id);
+            window.deleteCachedMessage(msgIdStr);
         }
 
-        if (String(AppState.currentChannel?.id) === String(channelId)) {
-            handlers.onMessageDeleteRender(data);
+        const currentChannelId = AppState.currentChannel?.id;
+        if (currentChannelId && (String(currentChannelId) === String(channelId) || !channelId)) {
+            handlers.onMessageDeleteRender({ ...data, channel_id: channelId || currentChannelId });
         }
     },
 

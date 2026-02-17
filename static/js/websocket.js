@@ -252,9 +252,11 @@ const WebSocketManager = {
             case 'MESSAGE_DELETE':
                 handleMessageDelete(data, {
                     onMessageDeleteRender: (data) => {
-                        if (AppState.currentChannel && String(AppState.currentChannel.id) === String(data.channel_id)) {
+                        const activeChannelId = AppState.currentChannel?.id;
+                        const eventChannelId = data.channel_id;
+                        if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
                             if (typeof renderMessages === 'function') {
-                                renderMessages(data.channel_id);
+                                renderMessages(activeChannelId);
                             }
                         }
                     }

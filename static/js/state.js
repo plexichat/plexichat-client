@@ -69,11 +69,15 @@ async function initDB() {
 }
 
 async function cacheMessages(channelId, messages) {
-    if (!AppState.db) return;
+    if (!AppState.db || !channelId) return;
+    
+    // If we are caching a batch of messages (like from loadMessages), 
+    // we should ideally clear the existing ones first to ensure deletions are reflected.
+    // However, if it's just one or two (incremental), we just put() them.
+    // We'll let the caller decide by calling clearChannelMessages themselves for now,
+    // as seen in MessageState.loadMessages.
     
     // Encrypt all messages BEFORE starting the transaction
-    // (IndexedDB transactions auto-commit when awaiting async operations)
-    const preparedMessages = [];
     for (const msg of messages) {
         let encryptedMsg = { ...msg, channel_id: channelId };
         if (window.PlexiCrypto && PlexiCrypto.isReady()) {
@@ -134,6 +138,27 @@ async function getCachedMessages(channelId, limit = 50) {
  */
 async function getAllCachedMessages(channelId) {
     return getCachedMessages(channelId, 1000);
+}
+
+async function clearChannelMessages(channelId) {
+    if (!AppState.db || !channelId) return;
+    return new Promise((resolve) => {
+        const tx = AppState.db.transaction('messages', 'readwrite');
+        const store = tx.objectStore('messages');
+        const index = store.index('channel_id');
+        const request = index.openKeyCursor(IDBKeyRange.only(channelId));
+        
+        request.onsuccess = (event) => {
+            const cursor = event.target.result;
+            if (cursor) {
+                store.delete(cursor.primaryKey);
+                cursor.continue();
+            } else {
+                resolve(true);
+            }
+        };
+        request.onerror = () => resolve(false);
+    });
 }
 
 async function deleteCachedMessage(messageId) {
@@ -397,6 +422,7 @@ function handleAuthFailure(reason = 'Authentication failed') {
 // Export functions to window for other modules
 window.cacheMessages = cacheMessages;
 window.getCachedMessages = getCachedMessages;
+window.clearChannelMessages = clearChannelMessages;
 window.deleteCachedMessage = deleteCachedMessage;
 window.cacheServers = cacheServers;
 window.getCachedServers = getCachedServers;

@@ -407,20 +407,23 @@ function escapeHtml(text) {
 function renderMarkdown(text) {
     if (!text) return "";
     
+    // ALWAYS escape raw text first to prevent XSS and ensure consistency.
+    // The resulting string is HTML.
+    let html = escapeHtml(text);
+
     // If marked is available, use it for full markdown support
     if (typeof marked !== 'undefined') {
         try {
-            // marked.parse handles escaping based on its configuration
-            return marked.parse(text);
+            // Tell marked NOT to escape, because we already did it for security.
+            // Note: Older versions of marked use 'sanitize: true', newer use hooks.
+            // We'll use the most compatible way to just parse the already-escaped string.
+            return marked.parse(html);
         } catch (e) {
             console.error('Markdown parsing failed:', e);
         }
     }
 
     // Fallback basic markdown support
-    // We escape first to prevent XSS, then replace with safe HTML tags
-    let html = escapeHtml(text);
-    
     // Bold: **text**
     html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
     // Italics: *text*

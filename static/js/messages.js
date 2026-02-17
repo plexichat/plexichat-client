@@ -24,8 +24,10 @@ window.loadMessages = (channelId) => MessageState.loadMessages(
 );
 window.deleteMessage = (messageId) => MessageState.deleteMessage(messageId, {
     onMessageDeleteRender: (data) => {
-        if (String(AppState.currentChannel?.id) === String(data.channel_id)) {
-            window.renderMessages(data.channel_id);
+        const activeChannelId = AppState.currentChannel?.id;
+        const eventChannelId = data.channel_id;
+        if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
+            window.renderMessages(activeChannelId);
         }
     }
 });
