@@ -410,14 +410,15 @@ function renderMarkdown(text) {
     // If marked is available, use it for full markdown support
     if (typeof marked !== 'undefined') {
         try {
-            // Marked handles its own escaping usually, but we want to be safe
+            // marked.parse handles escaping based on its configuration
             return marked.parse(text);
         } catch (e) {
             console.error('Markdown parsing failed:', e);
         }
     }
 
-    // Fallback basic markdown support (safe as it assumes input is escaped or we escape it here)
+    // Fallback basic markdown support
+    // We escape first to prevent XSS, then replace with safe HTML tags
     let html = escapeHtml(text);
     
     // Bold: **text**

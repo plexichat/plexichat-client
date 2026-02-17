@@ -228,6 +228,9 @@ export const MessageUI = {
     renderMessageContent(content) {
         if (!content) return "";
         let html = renderMarkdown(content);
+        
+        // Custom emoji replacement: <a:name:id> or <:name:id>
+        // Use a more specific regex to avoid matching inside existing tags
         html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
             const serverEmoji = this._getEmojiLookupMap().get(id);
             if (serverEmoji && serverEmoji.url) {
@@ -235,6 +238,8 @@ export const MessageUI = {
             }
             return `:${name}:`;
         });
+        
+        // Attachment and URL replacements
         html = html.replace(/\[Attachment: ([^\]]+)\]\(([^)]+)\)/g, (match, filename, url) => {
             let resolvedUrl = url;
             if (url.includes('supabase.co') && url.includes('/s3/')) resolvedUrl = '/api/v1/media/attachments/' + url.split('/').pop().split('?')[0];

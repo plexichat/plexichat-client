@@ -1359,7 +1359,7 @@ function openServerSettings(server) {
                         </div>
                         <div class="settings-panel" id="panel-automod">
                             <h2>AutoMod</h2>
-                            <p class="settings-description">Automatically moderate content in your server using keyword and regex rules.</p>
+                            <p class="settings-description">Automatically moderate content in your server with configurable filters, spam detection, and AI moderation.</p>
                             
                             <div class="automod-header">
                                 <button class="btn btn-primary" id="create-automod-rule-btn">Add Rule</button>
@@ -1386,6 +1386,14 @@ function openServerSettings(server) {
                                             <select id="automod-rule-type" class="form-select">
                                                 <option value="keyword">Keyword Filter</option>
                                                 <option value="regex">Regex Filter (Safe)</option>
+                                                <option value="message_spam">Message Spam</option>
+                                                <option value="mention_spam">Mention Spam</option>
+                                                <option value="invite_links">Invite Links</option>
+                                                <option value="external_links">External Links</option>
+                                                <option value="caps_percentage">Caps Percentage</option>
+                                                <option value="mass_emoji">Mass Emoji</option>
+                                                <option value="repeated_chars">Repeated Characters</option>
+                                                <option value="ai_moderation">AI Moderation</option>
                                             </select>
                                         </div>
                                         <div class="form-group">
@@ -1426,6 +1434,190 @@ function openServerSettings(server) {
                                         </div>
                                     </div>
 
+                                    <div id="automod-config-message-spam" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-spam-max-messages">Max Messages</label>
+                                                <input type="number" id="automod-spam-max-messages" class="form-input" min="1">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-spam-window-seconds">Window Seconds</label>
+                                                <input type="number" id="automod-spam-window-seconds" class="form-input" min="1">
+                                            </div>
+                                        </div>
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-spam-duplicate-threshold">Duplicate Threshold</label>
+                                                <input type="number" id="automod-spam-duplicate-threshold" class="form-input" min="1">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-spam-similarity-threshold">Similarity Threshold</label>
+                                                <input type="number" id="automod-spam-similarity-threshold" class="form-input" min="0" max="1" step="0.01">
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-mention-spam" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-mention-max-users">Max User Mentions</label>
+                                                <input type="number" id="automod-mention-max-users" class="form-input" min="0">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-mention-max-roles">Max Role Mentions</label>
+                                                <input type="number" id="automod-mention-max-roles" class="form-input" min="0">
+                                            </div>
+                                        </div>
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-mention-max-total">Max Total Mentions</label>
+                                                <input type="number" id="automod-mention-max-total" class="form-input" min="0">
+                                            </div>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-mention-block-everyone"> Block @everyone/@here
+                                            </label>
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-mention-unique-only"> Count Unique Only
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-invite-links" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-invite-block-all"> Block All Invites
+                                            </label>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="automod-invite-allowed-codes">Allowed Codes (comma separated)</label>
+                                            <input type="text" id="automod-invite-allowed-codes" class="form-input" placeholder="abc123, def456">
+                                        </div>
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-invite-code-length">Code Length</label>
+                                                <input type="number" id="automod-invite-code-length" class="form-input" min="1">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-invite-pattern">Custom Regex Pattern</label>
+                                                <input type="text" id="automod-invite-pattern" class="form-input" placeholder="\\b([a-zA-Z0-9]{8})\\b">
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-external-links" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-external-mode">Mode</label>
+                                                <select id="automod-external-mode" class="form-select">
+                                                    <option value="blacklist">Blacklist</option>
+                                                    <option value="whitelist">Whitelist</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="checkbox-label" style="margin-top: 28px;">
+                                                    <input type="checkbox" id="automod-external-block-all"> Block All Links
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="automod-external-whitelist">Whitelist Domains (comma separated)</label>
+                                            <input type="text" id="automod-external-whitelist" class="form-input" placeholder="example.com, trusted.site">
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="automod-external-blacklist">Blacklist Domains (comma separated)</label>
+                                            <input type="text" id="automod-external-blacklist" class="form-input" placeholder="spam.com, bad.site">
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-caps" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-caps-max-percentage">Max Percentage</label>
+                                                <input type="number" id="automod-caps-max-percentage" class="form-input" min="0" max="100" step="0.1">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-caps-min-length">Min Length</label>
+                                                <input type="number" id="automod-caps-min-length" class="form-input" min="1">
+                                            </div>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-caps-ignore-commands"> Ignore Commands
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-emoji" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-emoji-max-count">Max Emoji</label>
+                                                <input type="number" id="automod-emoji-max-count" class="form-input" min="1">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-emoji-max-percentage">Max Percentage</label>
+                                                <input type="number" id="automod-emoji-max-percentage" class="form-input" min="0" max="100" step="0.1">
+                                            </div>
+                                        </div>
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-emoji-min-length">Min Length</label>
+                                                <input type="number" id="automod-emoji-min-length" class="form-input" min="1">
+                                            </div>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-emoji-count-custom"> Count Custom Emoji
+                                            </label>
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-emoji-count-unicode"> Count Unicode Emoji
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-repeated" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-repeated-max-repeats">Max Repeats</label>
+                                                <input type="number" id="automod-repeated-max-repeats" class="form-input" min="2">
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-repeated-min-occurrences">Min Occurrences</label>
+                                                <input type="number" id="automod-repeated-min-occurrences" class="form-input" min="1">
+                                            </div>
+                                        </div>
+                                        <div class="form-row">
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-repeated-ignore-whitespace"> Ignore Whitespace
+                                            </label>
+                                            <label class="checkbox-label">
+                                                <input type="checkbox" id="automod-repeated-ignore-numbers"> Ignore Numbers
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-config-ai" class="automod-config-sub hidden">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-ai-backend">AI Backend</label>
+                                                <select id="automod-ai-backend" class="form-select">
+                                                    <option value="openai">OpenAI</option>
+                                                    <option value="perspective">Perspective</option>
+                                                    <option value="custom">Custom</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-ai-score-threshold">Score Threshold</label>
+                                                <input type="number" id="automod-ai-score-threshold" class="form-input" min="0" max="1" step="0.01">
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="automod-ai-categories">Categories (comma separated)</label>
+                                            <input type="text" id="automod-ai-categories" class="form-input" placeholder="hate, violence, sexual">
+                                        </div>
+                                    </div>
+
                                     <div class="form-group" style="margin-top: 15px;">
                                         <label for="automod-rule-severity">Severity</label>
                                         <select id="automod-rule-severity" class="form-select">
@@ -1450,6 +1642,8 @@ function openServerSettings(server) {
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="delete_message" checked> Delete Message</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="alert_moderators" checked> Alert Moderators</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="timeout_user"> Timeout User</label>
+                                            <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="kick_user"> Kick User</label>
+                                            <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="ban_user"> Ban User</label>
                                         </div>
                                     </div>
 
@@ -1711,14 +1905,7 @@ function openServerSettings(server) {
     });
 
     modal.querySelector('#automod-rule-type')?.addEventListener('change', (e) => {
-        const type = e.target.value;
-        if (type === 'keyword') {
-            document.getElementById('automod-config-keyword').classList.remove('hidden');
-            document.getElementById('automod-config-regex').classList.add('hidden');
-        } else {
-            document.getElementById('automod-config-keyword').classList.add('hidden');
-            document.getElementById('automod-config-regex').classList.remove('hidden');
-        }
+        updateAutomodConfigVisibility(e.target.value);
     });
 
     modal.querySelector('#cancel-automod-rule-btn')?.addEventListener('click', () => {
@@ -2509,6 +2696,37 @@ function populateAutomodRoleSelector(serverId) {
     `).join('');
 }
 
+function updateAutomodConfigVisibility(ruleType) {
+    const sectionMap = {
+        keyword: 'automod-config-keyword',
+        regex: 'automod-config-regex',
+        message_spam: 'automod-config-message-spam',
+        mention_spam: 'automod-config-mention-spam',
+        invite_links: 'automod-config-invite-links',
+        external_links: 'automod-config-external-links',
+        caps_percentage: 'automod-config-caps',
+        mass_emoji: 'automod-config-emoji',
+        repeated_chars: 'automod-config-repeated',
+        ai_moderation: 'automod-config-ai'
+    };
+
+    Object.values(sectionMap).forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+    });
+
+    const activeId = sectionMap[ruleType];
+    if (activeId) {
+        const activeEl = document.getElementById(activeId);
+        if (activeEl) activeEl.classList.remove('hidden');
+    }
+
+    const regexButton = document.getElementById('open-regex-builder-btn');
+    if (regexButton) {
+        regexButton.classList.toggle('hidden', ruleType !== 'regex');
+    }
+}
+
 function resetAutomodEditor() {
     currentEditingRuleId = null;
     const title = document.getElementById('automod-editor-title');
@@ -2549,6 +2767,78 @@ function resetAutomodEditor() {
     
     const rxMultilineCheck = document.getElementById('automod-regex-multiline');
     if (rxMultilineCheck) rxMultilineCheck.checked = false;
+
+    const spamMaxMessages = document.getElementById('automod-spam-max-messages');
+    if (spamMaxMessages) spamMaxMessages.value = '5';
+    const spamWindowSeconds = document.getElementById('automod-spam-window-seconds');
+    if (spamWindowSeconds) spamWindowSeconds.value = '5';
+    const spamDuplicateThreshold = document.getElementById('automod-spam-duplicate-threshold');
+    if (spamDuplicateThreshold) spamDuplicateThreshold.value = '3';
+    const spamSimilarityThreshold = document.getElementById('automod-spam-similarity-threshold');
+    if (spamSimilarityThreshold) spamSimilarityThreshold.value = '0.9';
+
+    const mentionMaxUsers = document.getElementById('automod-mention-max-users');
+    if (mentionMaxUsers) mentionMaxUsers.value = '5';
+    const mentionMaxRoles = document.getElementById('automod-mention-max-roles');
+    if (mentionMaxRoles) mentionMaxRoles.value = '3';
+    const mentionMaxTotal = document.getElementById('automod-mention-max-total');
+    if (mentionMaxTotal) mentionMaxTotal.value = '10';
+    const mentionBlockEveryone = document.getElementById('automod-mention-block-everyone');
+    if (mentionBlockEveryone) mentionBlockEveryone.checked = false;
+    const mentionUniqueOnly = document.getElementById('automod-mention-unique-only');
+    if (mentionUniqueOnly) mentionUniqueOnly.checked = false;
+
+    const inviteBlockAll = document.getElementById('automod-invite-block-all');
+    if (inviteBlockAll) inviteBlockAll.checked = true;
+    const inviteAllowedCodes = document.getElementById('automod-invite-allowed-codes');
+    if (inviteAllowedCodes) inviteAllowedCodes.value = '';
+    const inviteCodeLength = document.getElementById('automod-invite-code-length');
+    if (inviteCodeLength) inviteCodeLength.value = '8';
+    const invitePattern = document.getElementById('automod-invite-pattern');
+    if (invitePattern) invitePattern.value = '';
+
+    const externalMode = document.getElementById('automod-external-mode');
+    if (externalMode) externalMode.value = 'blacklist';
+    const externalBlockAll = document.getElementById('automod-external-block-all');
+    if (externalBlockAll) externalBlockAll.checked = false;
+    const externalWhitelist = document.getElementById('automod-external-whitelist');
+    if (externalWhitelist) externalWhitelist.value = '';
+    const externalBlacklist = document.getElementById('automod-external-blacklist');
+    if (externalBlacklist) externalBlacklist.value = '';
+
+    const capsMaxPercentage = document.getElementById('automod-caps-max-percentage');
+    if (capsMaxPercentage) capsMaxPercentage.value = '70';
+    const capsMinLength = document.getElementById('automod-caps-min-length');
+    if (capsMinLength) capsMinLength.value = '10';
+    const capsIgnoreCommands = document.getElementById('automod-caps-ignore-commands');
+    if (capsIgnoreCommands) capsIgnoreCommands.checked = true;
+
+    const emojiMaxCount = document.getElementById('automod-emoji-max-count');
+    if (emojiMaxCount) emojiMaxCount.value = '10';
+    const emojiMaxPercentage = document.getElementById('automod-emoji-max-percentage');
+    if (emojiMaxPercentage) emojiMaxPercentage.value = '50';
+    const emojiMinLength = document.getElementById('automod-emoji-min-length');
+    if (emojiMinLength) emojiMinLength.value = '5';
+    const emojiCountCustom = document.getElementById('automod-emoji-count-custom');
+    if (emojiCountCustom) emojiCountCustom.checked = true;
+    const emojiCountUnicode = document.getElementById('automod-emoji-count-unicode');
+    if (emojiCountUnicode) emojiCountUnicode.checked = true;
+
+    const repeatedMaxRepeats = document.getElementById('automod-repeated-max-repeats');
+    if (repeatedMaxRepeats) repeatedMaxRepeats.value = '5';
+    const repeatedMinOccurrences = document.getElementById('automod-repeated-min-occurrences');
+    if (repeatedMinOccurrences) repeatedMinOccurrences.value = '3';
+    const repeatedIgnoreWhitespace = document.getElementById('automod-repeated-ignore-whitespace');
+    if (repeatedIgnoreWhitespace) repeatedIgnoreWhitespace.checked = true;
+    const repeatedIgnoreNumbers = document.getElementById('automod-repeated-ignore-numbers');
+    if (repeatedIgnoreNumbers) repeatedIgnoreNumbers.checked = false;
+
+    const aiBackend = document.getElementById('automod-ai-backend');
+    if (aiBackend) aiBackend.value = 'openai';
+    const aiScoreThreshold = document.getElementById('automod-ai-score-threshold');
+    if (aiScoreThreshold) aiScoreThreshold.value = '';
+    const aiCategories = document.getElementById('automod-ai-categories');
+    if (aiCategories) aiCategories.value = '';
     
     // Reset applied roles
     document.querySelectorAll('.automod-role-check').forEach(cb => {
@@ -2560,12 +2850,7 @@ function resetAutomodEditor() {
         cb.checked = (cb.value === 'delete_message' || cb.value === 'alert_moderators');
     });
     
-    // Show/hide correct config sub
-    const kwConfig = document.getElementById('automod-config-keyword');
-    if (kwConfig) kwConfig.classList.remove('hidden');
-    
-    const rxConfig = document.getElementById('automod-config-regex');
-    if (rxConfig) rxConfig.classList.add('hidden');
+    updateAutomodConfigVisibility('keyword');
     
     const editorSection = document.getElementById('automod-editor-section');
     if (editorSection) editorSection.classList.add('hidden');
@@ -2592,22 +2877,64 @@ async function editAutomodRule(serverId, ruleId) {
         cb.checked = appliedRoles.includes(String(cb.value));
     });
     
-    // Config
+    const severitySelect = document.getElementById('automod-rule-severity');
+    if (severitySelect) severitySelect.value = 'medium';
+
     if (rule.rule_type === 'keyword') {
         document.getElementById('automod-keywords').value = (rule.config.keywords || []).join(', ');
         document.getElementById('automod-keyword-case').checked = !!rule.config.case_sensitive;
         document.getElementById('automod-keyword-whole').checked = !!rule.config.whole_word;
-        document.getElementById('automod-config-keyword').classList.remove('hidden');
-        document.getElementById('automod-config-regex').classList.add('hidden');
     } else if (rule.rule_type === 'regex') {
         const patterns = (rule.config.patterns || []).map(p => p.pattern).join('\n');
         document.getElementById('automod-regex').value = patterns;
         const first = rule.config.patterns?.[0] || {};
         document.getElementById('automod-regex-case').checked = !!first.case_sensitive;
         document.getElementById('automod-regex-multiline').checked = !!first.multiline;
-        document.getElementById('automod-config-keyword').classList.add('hidden');
-        document.getElementById('automod-config-regex').classList.remove('hidden');
+        if (severitySelect && first.severity) severitySelect.value = first.severity;
+    } else if (rule.rule_type === 'message_spam') {
+        document.getElementById('automod-spam-max-messages').value = rule.config.max_messages ?? 5;
+        document.getElementById('automod-spam-window-seconds').value = rule.config.window_seconds ?? 5;
+        document.getElementById('automod-spam-duplicate-threshold').value = rule.config.duplicate_threshold ?? 3;
+        document.getElementById('automod-spam-similarity-threshold').value = rule.config.similarity_threshold ?? 0.9;
+    } else if (rule.rule_type === 'mention_spam') {
+        document.getElementById('automod-mention-max-users').value = rule.config.max_user_mentions ?? 5;
+        document.getElementById('automod-mention-max-roles').value = rule.config.max_role_mentions ?? 3;
+        document.getElementById('automod-mention-max-total').value = rule.config.max_total_mentions ?? 10;
+        document.getElementById('automod-mention-block-everyone').checked = !!rule.config.block_everyone;
+        document.getElementById('automod-mention-unique-only').checked = !!rule.config.count_unique_only;
+    } else if (rule.rule_type === 'invite_links') {
+        document.getElementById('automod-invite-block-all').checked = rule.config.block_all ?? true;
+        document.getElementById('automod-invite-allowed-codes').value = (rule.config.allowed_codes || []).join(', ');
+        document.getElementById('automod-invite-code-length').value = rule.config.code_length ?? 8;
+        document.getElementById('automod-invite-pattern').value = rule.config.pattern ?? '';
+    } else if (rule.rule_type === 'external_links') {
+        document.getElementById('automod-external-mode').value = rule.config.mode ?? 'blacklist';
+        document.getElementById('automod-external-block-all').checked = !!rule.config.block_all;
+        document.getElementById('automod-external-whitelist').value = (rule.config.whitelist || []).join(', ');
+        document.getElementById('automod-external-blacklist').value = (rule.config.blacklist || []).join(', ');
+    } else if (rule.rule_type === 'caps_percentage') {
+        document.getElementById('automod-caps-max-percentage').value = rule.config.max_percentage ?? 70;
+        document.getElementById('automod-caps-min-length').value = rule.config.min_length ?? 10;
+        document.getElementById('automod-caps-ignore-commands').checked = rule.config.ignore_commands ?? true;
+    } else if (rule.rule_type === 'mass_emoji') {
+        document.getElementById('automod-emoji-max-count').value = rule.config.max_emoji ?? 10;
+        document.getElementById('automod-emoji-max-percentage').value = rule.config.max_percentage ?? 50;
+        document.getElementById('automod-emoji-min-length').value = rule.config.min_length ?? 5;
+        document.getElementById('automod-emoji-count-custom').checked = rule.config.count_custom ?? true;
+        document.getElementById('automod-emoji-count-unicode').checked = rule.config.count_unicode ?? true;
+    } else if (rule.rule_type === 'repeated_chars') {
+        document.getElementById('automod-repeated-max-repeats').value = rule.config.max_repeats ?? 5;
+        document.getElementById('automod-repeated-min-occurrences').value = rule.config.min_occurrences ?? 3;
+        document.getElementById('automod-repeated-ignore-whitespace').checked = rule.config.ignore_whitespace ?? true;
+        document.getElementById('automod-repeated-ignore-numbers').checked = !!rule.config.ignore_numbers;
+    } else if (rule.rule_type === 'ai_moderation') {
+        document.getElementById('automod-ai-backend').value = rule.config.backend ?? 'openai';
+        document.getElementById('automod-ai-score-threshold').value = rule.config.score_threshold ?? '';
+        document.getElementById('automod-ai-categories').value = (rule.config.categories || []).join(', ');
+        if (severitySelect && rule.config.severity) severitySelect.value = rule.config.severity;
     }
+
+    updateAutomodConfigVisibility(rule.rule_type);
     
     // Actions
     const actionTypes = rule.actions.map(a => a.action_type);
@@ -2629,6 +2956,17 @@ async function saveAutomodRule(serverId) {
     }
     
     const config = {};
+    const parseOptionalInt = (value) => {
+        if (value === '' || value === null || value === undefined) return null;
+        const parsed = parseInt(value, 10);
+        return Number.isFinite(parsed) ? parsed : null;
+    };
+    const parseOptionalFloat = (value) => {
+        if (value === '' || value === null || value === undefined) return null;
+        const parsed = parseFloat(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    };
+
     if (ruleType === 'keyword') {
         config.keywords = document.getElementById('automod-keywords').value.split(',').map(s => s.trim()).filter(Boolean);
         config.case_sensitive = document.getElementById('automod-keyword-case').checked;
@@ -2637,7 +2975,7 @@ async function saveAutomodRule(serverId) {
             showToast('At least one keyword is required', 'error');
             return;
         }
-    } else {
+    } else if (ruleType === 'regex') {
         const patterns = document.getElementById('automod-regex').value.split('\n').map(s => s.trim()).filter(Boolean);
         if (patterns.length === 0) {
             showToast('At least one regex pattern is required', 'error');
@@ -2649,6 +2987,68 @@ async function saveAutomodRule(serverId) {
             multiline: document.getElementById('automod-regex-multiline').checked,
             severity: document.getElementById('automod-rule-severity').value
         }));
+    } else if (ruleType === 'message_spam') {
+        const maxMessages = parseOptionalInt(document.getElementById('automod-spam-max-messages').value);
+        const windowSeconds = parseOptionalInt(document.getElementById('automod-spam-window-seconds').value);
+        const duplicateThreshold = parseOptionalInt(document.getElementById('automod-spam-duplicate-threshold').value);
+        const similarityThreshold = parseOptionalFloat(document.getElementById('automod-spam-similarity-threshold').value);
+        if (maxMessages !== null) config.max_messages = maxMessages;
+        if (windowSeconds !== null) config.window_seconds = windowSeconds;
+        if (duplicateThreshold !== null) config.duplicate_threshold = duplicateThreshold;
+        if (similarityThreshold !== null) config.similarity_threshold = similarityThreshold;
+    } else if (ruleType === 'mention_spam') {
+        const maxUsers = parseOptionalInt(document.getElementById('automod-mention-max-users').value);
+        const maxRoles = parseOptionalInt(document.getElementById('automod-mention-max-roles').value);
+        const maxTotal = parseOptionalInt(document.getElementById('automod-mention-max-total').value);
+        if (maxUsers !== null) config.max_user_mentions = maxUsers;
+        if (maxRoles !== null) config.max_role_mentions = maxRoles;
+        if (maxTotal !== null) config.max_total_mentions = maxTotal;
+        config.block_everyone = document.getElementById('automod-mention-block-everyone').checked;
+        config.count_unique_only = document.getElementById('automod-mention-unique-only').checked;
+    } else if (ruleType === 'invite_links') {
+        config.block_all = document.getElementById('automod-invite-block-all').checked;
+        const allowedCodes = document.getElementById('automod-invite-allowed-codes').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (allowedCodes.length > 0) config.allowed_codes = allowedCodes;
+        const codeLength = parseOptionalInt(document.getElementById('automod-invite-code-length').value);
+        if (codeLength !== null) config.code_length = codeLength;
+        const pattern = document.getElementById('automod-invite-pattern').value.trim();
+        if (pattern) config.pattern = pattern;
+    } else if (ruleType === 'external_links') {
+        config.mode = document.getElementById('automod-external-mode').value;
+        config.block_all = document.getElementById('automod-external-block-all').checked;
+        const whitelist = document.getElementById('automod-external-whitelist').value.split(',').map(s => s.trim()).filter(Boolean);
+        const blacklist = document.getElementById('automod-external-blacklist').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (whitelist.length > 0) config.whitelist = whitelist;
+        if (blacklist.length > 0) config.blacklist = blacklist;
+    } else if (ruleType === 'caps_percentage') {
+        const maxPercentage = parseOptionalFloat(document.getElementById('automod-caps-max-percentage').value);
+        const minLength = parseOptionalInt(document.getElementById('automod-caps-min-length').value);
+        if (maxPercentage !== null) config.max_percentage = maxPercentage;
+        if (minLength !== null) config.min_length = minLength;
+        config.ignore_commands = document.getElementById('automod-caps-ignore-commands').checked;
+    } else if (ruleType === 'mass_emoji') {
+        const maxEmoji = parseOptionalInt(document.getElementById('automod-emoji-max-count').value);
+        const maxPercentage = parseOptionalFloat(document.getElementById('automod-emoji-max-percentage').value);
+        const minLength = parseOptionalInt(document.getElementById('automod-emoji-min-length').value);
+        if (maxEmoji !== null) config.max_emoji = maxEmoji;
+        if (maxPercentage !== null) config.max_percentage = maxPercentage;
+        if (minLength !== null) config.min_length = minLength;
+        config.count_custom = document.getElementById('automod-emoji-count-custom').checked;
+        config.count_unicode = document.getElementById('automod-emoji-count-unicode').checked;
+    } else if (ruleType === 'repeated_chars') {
+        const maxRepeats = parseOptionalInt(document.getElementById('automod-repeated-max-repeats').value);
+        const minOccurrences = parseOptionalInt(document.getElementById('automod-repeated-min-occurrences').value);
+        if (maxRepeats !== null) config.max_repeats = maxRepeats;
+        if (minOccurrences !== null) config.min_occurrences = minOccurrences;
+        config.ignore_whitespace = document.getElementById('automod-repeated-ignore-whitespace').checked;
+        config.ignore_numbers = document.getElementById('automod-repeated-ignore-numbers').checked;
+    } else if (ruleType === 'ai_moderation') {
+        config.backend = document.getElementById('automod-ai-backend').value;
+        const scoreThreshold = parseOptionalFloat(document.getElementById('automod-ai-score-threshold').value);
+        if (scoreThreshold !== null) config.score_threshold = scoreThreshold;
+        const categories = document.getElementById('automod-ai-categories').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (categories.length > 0) config.categories = categories;
+        config.severity = document.getElementById('automod-rule-severity').value;
     }
     
     const actions = Array.from(document.querySelectorAll('.automod-action-check:checked')).map(cb => ({

@@ -642,7 +642,7 @@ const PlexiAPI = {
     },
 
     async deleteMessage(channelId, messageId) {
-        return this.request('DELETE', `/channels/${channelId}/messages/${messageId}`);
+        return this.request('DELETE', `/channels/${String(channelId)}/messages/${String(messageId)}`);
     },
 
     // Reactions

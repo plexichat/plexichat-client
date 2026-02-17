@@ -85,12 +85,13 @@ export const MessageState = {
     async deleteMessage(messageId, handlers) {
         if (!AppState.currentChannel) return;
         if (!confirm("Delete this message?")) return;
-        const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, messageId);
+        const msgIdStr = String(messageId);
+        const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, msgIdStr);
         if (result.error) {
             showToast("Failed to delete message: " + result.error.message, "error");
             return;
         }
-        this.handleMessageDelete({ id: messageId, channel_id: AppState.currentChannel.id }, handlers);
+        this.handleMessageDelete({ id: msgIdStr, channel_id: AppState.currentChannel.id }, handlers);
         showToast("Message deleted", "success");
     },
 
