@@ -1437,6 +1437,14 @@ function openServerSettings(server) {
                                     </div>
 
                                     <div class="form-group">
+                                        <label for="automod-applied-roles">Applied Roles</label>
+                                        <div id="automod-applied-roles-list" class="checkbox-group role-selector-list">
+                                            <!-- Dynamically populated -->
+                                        </div>
+                                        <p class="settings-hint">Select which roles this rule applies to. If none selected, applies to everyone (including owners/admins unless exempt).</p>
+                                    </div>
+
+                                    <div class="form-group">
                                         <label>Actions</label>
                                         <div class="checkbox-group">
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="delete_message" checked> Delete Message</label>
@@ -2414,6 +2422,17 @@ async function loadServerAutomod(serverId) {
     
     rulesList.innerHTML = '<div class="loading">Loading rules...</div>';
     resetAutomodEditor();
+
+    // Ensure roles are loaded for the selector
+    if (!AppState.roles || !AppState.roles[serverId]) {
+        const rolesResult = await PlexiAPI.getRoles(serverId);
+        if (!rolesResult.error) {
+            AppState.roles = AppState.roles || {};
+            AppState.roles[serverId] = rolesResult;
+        }
+    }
+    
+    populateAutomodRoleSelector(serverId);
     
     const result = await PlexiAPI.getServerAutomodRules(serverId);
     if (result.error) {
@@ -2472,6 +2491,24 @@ function renderAutomodRules(serverId, rules) {
     });
 }
 
+function populateAutomodRoleSelector(serverId) {
+    const list = document.getElementById('automod-applied-roles-list');
+    if (!list) return;
+    
+    const roles = (AppState.roles && AppState.roles[serverId]) || [];
+    if (roles.length === 0) {
+        list.innerHTML = '<p class="settings-hint">No roles found.</p>';
+        return;
+    }
+    
+    list.innerHTML = roles.map(role => `
+        <label class="checkbox-label">
+            <input type="checkbox" class="automod-role-check" value="${role.id}">
+            <span class="role-pill-mini" style="border-left: 3px solid ${role.color || 'var(--text-muted)'}">${escapeHtml(role.name)}</span>
+        </label>
+    `).join('');
+}
+
 function resetAutomodEditor() {
     currentEditingRuleId = null;
     const title = document.getElementById('automod-editor-title');
@@ -2513,6 +2550,11 @@ function resetAutomodEditor() {
     const rxMultilineCheck = document.getElementById('automod-regex-multiline');
     if (rxMultilineCheck) rxMultilineCheck.checked = false;
     
+    // Reset applied roles
+    document.querySelectorAll('.automod-role-check').forEach(cb => {
+        cb.checked = false;
+    });
+    
     // Reset actions
     document.querySelectorAll('.automod-action-check').forEach(cb => {
         cb.checked = (cb.value === 'delete_message' || cb.value === 'alert_moderators');
@@ -2543,6 +2585,12 @@ async function editAutomodRule(serverId, ruleId) {
     document.getElementById('automod-rule-priority').value = rule.priority;
     document.getElementById('automod-rule-enabled').checked = rule.enabled;
     document.getElementById('automod-rule-check-all').checked = rule.check_all;
+    
+    // Roles
+    const appliedRoles = (rule.applied_roles || []).map(String);
+    document.querySelectorAll('.automod-role-check').forEach(cb => {
+        cb.checked = appliedRoles.includes(String(cb.value));
+    });
     
     // Config
     if (rule.rule_type === 'keyword') {
@@ -2607,12 +2655,15 @@ async function saveAutomodRule(serverId) {
         action_type: cb.value,
         notify_user: true
     }));
+
+    const appliedRoles = Array.from(document.querySelectorAll('.automod-role-check:checked')).map(cb => cb.value);
     
     const data = {
         name,
         rule_type: ruleType,
         config,
         actions,
+        applied_roles: appliedRoles,
         priority: parseInt(document.getElementById('automod-rule-priority').value) || 0,
         enabled: document.getElementById('automod-rule-enabled').checked,
         check_all: document.getElementById('automod-rule-check-all').checked
