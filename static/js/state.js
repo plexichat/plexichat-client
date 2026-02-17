@@ -137,9 +137,10 @@ async function getAllCachedMessages(channelId) {
 }
 
 async function deleteCachedMessage(messageId) {
-    if (!AppState.db) return;
+    if (!AppState.db || !messageId) return;
     const tx = AppState.db.transaction('messages', 'readwrite');
     const store = tx.objectStore('messages');
+    // Ensure we handle both string and numeric IDs correctly
     store.delete(String(messageId));
 }
 
