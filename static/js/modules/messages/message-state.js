@@ -82,7 +82,7 @@ export const MessageState = {
         showToast("Message edited", "success");
     },
 
-    async deleteMessage(messageId) {
+    async deleteMessage(messageId, handlers) {
         if (!AppState.currentChannel) return;
         if (!confirm("Delete this message?")) return;
         const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, messageId);
@@ -90,7 +90,7 @@ export const MessageState = {
             showToast("Failed to delete message: " + result.error.message, "error");
             return;
         }
-        this.handleMessageDelete({ id: messageId, channel_id: AppState.currentChannel.id });
+        this.handleMessageDelete({ id: messageId, channel_id: AppState.currentChannel.id }, handlers);
         showToast("Message deleted", "success");
     },
 
@@ -231,12 +231,12 @@ export const MessageState = {
         }
     },
 
-    handleMessageDelete(data) {
+    handleMessageDelete(data, handlers) {
         const channelId = data.channel_id;
         if (!AppState.messages[channelId]) return;
         AppState.messages[channelId] = AppState.messages[channelId].filter(m => String(m.id) !== String(data.id));
         if (String(AppState.currentChannel?.id) === String(channelId)) {
-            document.querySelector(`[data-message-id="${data.id}"]`)?.remove();
+            handlers.onMessageDeleteRender(data);
         }
     },
 

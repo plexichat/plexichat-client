@@ -22,9 +22,15 @@ window.loadMessages = (channelId) => MessageState.loadMessages(
     (id) => MessageUI.renderMessages(id, { setupMessageEventHandlers: window.setupMessageEventHandlers }),
     (force) => MessageScroller.scrollToBottom(force)
 );
+window.deleteMessage = (messageId) => MessageState.deleteMessage(messageId, {
+    onMessageDeleteRender: (data) => {
+        if (String(AppState.currentChannel?.id) === String(data.channel_id)) {
+            window.renderMessages(data.channel_id);
+        }
+    }
+});
 window.sendMessage = (...args) => MessageState.sendMessage(...args);
 window.editMessage = (...args) => MessageState.editMessage(...args);
-window.deleteMessage = (...args) => MessageState.deleteMessage(...args);
 window.addReaction = (...args) => MessageState.addReaction(...args);
 window.removeReaction = (...args) => MessageState.removeReaction(...args);
 window.toggleReaction = (...args) => MessageState.toggleReaction(...args);
@@ -58,7 +64,13 @@ window.handleMessageUpdate = (data) => MessageState.handleMessageUpdate(data, {
         }
     }
 });
-window.handleMessageDelete = (data) => MessageState.handleMessageDelete(data);
+window.handleMessageDelete = (data) => MessageState.handleMessageDelete(data, {
+    onMessageDeleteRender: (data) => {
+        if (String(AppState.currentChannel?.id) === String(data.channel_id)) {
+            window.renderMessages(data.channel_id);
+        }
+    }
+});
 window.handleMessageAck = (data) => MessageState.handleMessageAck(data);
 window.handleReactionAdd = (data) => MessageState.handleReactionAdd(data, (msg) => {
     const el = document.querySelector(`[data-message-id="${msg.id}"]`);

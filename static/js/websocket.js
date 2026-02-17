@@ -250,7 +250,15 @@ const WebSocketManager = {
                 break;
                 
             case 'MESSAGE_DELETE':
-                handleMessageDelete(data);
+                handleMessageDelete(data, {
+                    onMessageDeleteRender: (data) => {
+                        if (AppState.currentChannel && String(AppState.currentChannel.id) === String(data.channel_id)) {
+                            if (typeof renderMessages === 'function') {
+                                renderMessages(data.channel_id);
+                            }
+                        }
+                    }
+                });
                 break;
                 
             case 'MESSAGE_ACK':
