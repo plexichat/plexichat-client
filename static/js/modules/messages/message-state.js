@@ -58,11 +58,11 @@ export const MessageState = {
         scrollCallback(true);
     },
 
-    async sendMessage(content, replyToId = null, attachments = null) {
+    async sendMessage(content, replyToId = null, attachments = null, poll = null) {
         if (!AppState.currentChannel) return;
         if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
 
-        const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments);
+        const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, null, poll);
         if (result.error) {
             showToast("Failed to send message: " + result.error.message, "error");
             return;
@@ -197,6 +197,46 @@ export const MessageState = {
         return Array.isArray(result) ? result : [];
     },
 
+    async voteOnPoll(messageId, pollId, optionIds) {
+        const result = await PlexiAPI.voteOnPoll(pollId, optionIds);
+        if (result.error) {
+            showToast("Failed to vote: " + result.error.message, "error");
+            return;
+        }
+        this._updateMessagePollState(messageId, (message) => {
+            const poll = message.poll || {};
+            return {
+                ...message,
+                poll_results: result,
+                poll: {
+                    ...poll,
+                    total_votes: result.total_votes ?? poll.total_votes,
+                    is_ended: result.poll?.is_ended ?? poll.is_ended,
+                },
+            };
+        });
+    },
+
+    async fetchPollResults(messageId, pollId) {
+        const result = await PlexiAPI.getPollResults(pollId);
+        if (result.error) {
+            showToast("Failed to load results: " + result.error.message, "error");
+            return;
+        }
+        this._updateMessagePollState(messageId, (message) => {
+            const poll = message.poll || {};
+            return {
+                ...message,
+                poll_results: result,
+                poll: {
+                    ...poll,
+                    total_votes: result.total_votes ?? poll.total_votes,
+                    is_ended: result.poll?.is_ended ?? poll.is_ended,
+                },
+            };
+        });
+    },
+
     handleNewMessage(data, handlers) {
         const channelId = data.channel_id;
         if (!AppState.messages[channelId]) AppState.messages[channelId] = [];
@@ -268,6 +308,22 @@ export const MessageState = {
         if (currentChannelId && (String(currentChannelId) === String(channelId) || !channelId)) {
             handlers.onMessageDeleteRender({ ...data, channel_id: channelId || currentChannelId });
         }
+    },
+
+    _updateMessagePollState(messageId, updateFn) {
+        const targetId = String(messageId);
+        for (const channelId in AppState.messages) {
+            const idx = AppState.messages[channelId].findIndex(m => String(m.id) === targetId);
+            if (idx !== -1) {
+                const updated = updateFn(AppState.messages[channelId][idx]);
+                AppState.messages[channelId][idx] = updated;
+                if (String(AppState.currentChannel?.id) === String(channelId) && typeof window.handleMessageUpdate === 'function') {
+                    window.handleMessageUpdate(updated);
+                }
+                return updated;
+            }
+        }
+        return null;
     },
 
     handleMessageAck(data) {

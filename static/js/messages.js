@@ -39,6 +39,8 @@ window.toggleReaction = (...args) => MessageState.toggleReaction(...args);
 window.pinMessage = (...args) => MessageState.pinMessage(...args);
 window.unpinMessage = (...args) => MessageState.unpinMessage(...args);
 window.searchMessages = (...args) => MessageState.searchMessages(...args);
+window.voteOnPoll = (...args) => MessageState.voteOnPoll(...args);
+window.fetchPollResults = (...args) => MessageState.fetchPollResults(...args);
 window.handleNewMessage = (data) => MessageState.handleNewMessage(data, {
     onNewMessageRender: (msg) => {
         const list = document.getElementById("messages-list");
@@ -173,6 +175,48 @@ window.setupMessageEventHandlers = (element, message) => {
     }
 
     element.querySelectorAll(".reaction").forEach(el => el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji)));
+
+    const pollContainer = element.querySelector(".message-poll");
+    if (pollContainer && message.poll) {
+        const pollId = message.poll.id || message.poll.poll_id;
+        const isEnded = message.poll.is_ended;
+        const userVoted = message.poll_results?.user_voted;
+        const resultsBtn = pollContainer.querySelector(".poll-results-btn");
+        resultsBtn?.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (!pollId) return;
+            resultsBtn.disabled = true;
+            await window.fetchPollResults(message.id, pollId);
+            resultsBtn.disabled = false;
+        });
+        if (message.poll.allow_multiple_choice) {
+            const submitBtn = pollContainer.querySelector(".poll-vote-submit");
+            submitBtn?.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                if (!pollId || isEnded || userVoted) return;
+                const selected = Array.from(pollContainer.querySelectorAll(".poll-option-checkbox:checked"))
+                    .map(el => el.dataset.optionId)
+                    .filter(Boolean);
+                if (selected.length === 0) {
+                    showToast("Select at least one option", "error");
+                    return;
+                }
+                submitBtn.disabled = true;
+                await window.voteOnPoll(message.id, pollId, selected);
+                submitBtn.disabled = false;
+            });
+        } else {
+            pollContainer.querySelectorAll(".poll-option-button").forEach(btn => btn.addEventListener("click", async (e) => {
+                e.stopPropagation();
+                if (!pollId || isEnded || userVoted || btn.disabled) return;
+                const optionId = btn.dataset.optionId;
+                if (!optionId) return;
+                btn.disabled = true;
+                await window.voteOnPoll(message.id, pollId, [optionId]);
+                btn.disabled = false;
+            }));
+        }
+    }
 
     element.querySelectorAll(".attachment-report-btn").forEach(btn => btn.addEventListener("click", (e) => {
         e.preventDefault(); e.stopPropagation();

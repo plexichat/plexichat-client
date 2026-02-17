@@ -558,6 +558,122 @@
   flex: 1;
 }
 
+.message-poll {
+  margin-top: 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 520px;
+}
+
+.poll-question {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.poll-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.poll-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poll-option-button {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  color: var(--text-primary);
+}
+
+.poll-option-button:hover {
+  background: var(--bg-hover);
+}
+
+.poll-option-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.poll-option-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+}
+
+.poll-option-choice.disabled {
+  opacity: 0.6;
+}
+
+.poll-option-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.poll-option-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.poll-option-count {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.poll-bar {
+  height: 6px;
+  background: var(--bg-hover);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.poll-bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.poll-option-selected .poll-bar-fill {
+  background: var(--success);
+}
+
+.poll-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.poll-results-hidden {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
 .message-embed {
   margin-top: 8px;
   background: var(--bg-tertiary);

@@ -180,6 +180,7 @@ export const MessageUI = {
                             .join("");
                         return rendered ? `<div class="message-attachments">${rendered}</div>` : "";
                     })()}
+                    ${this.renderPoll(message)}
                     ${this.renderEmbeds(message.embeds, isOwn)}
                     ${reactions}
                 </div>
@@ -361,6 +362,70 @@ export const MessageUI = {
             if (embed.type === 'server_invite' && embed.invite_code) return this.renderServerInviteEmbed(embed, isOwn);
             return this.renderGenericEmbed(embed);
         }).join('');
+    },
+
+    renderPoll(message) {
+        const poll = message.poll;
+        if (!poll) return '';
+        const pollId = poll.id || poll.poll_id;
+        const results = message.poll_results;
+        const resultsOptions = Array.isArray(results?.options) ? results.options : [];
+        const resultsMap = new Map(resultsOptions.map(opt => [String(opt.id), opt]));
+        const userVotes = new Set((results?.user_votes || []).map(v => String(v)));
+        const userVoted = results?.user_voted || userVotes.size > 0;
+        const showResults = resultsOptions.length > 0;
+        const totalVotes = (results?.total_votes ?? poll.total_votes ?? 0);
+        const canVote = !poll.is_ended && !userVoted;
+        const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
+        const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at)}` : "No end");
+        const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
+        const metaText = `${typeText} · ${statusText} · ${votesText}`;
+        const optionsHtml = poll.options.map(opt => {
+            const optId = String(opt.id);
+            const optText = escapeHtml(opt.text || "");
+            if (showResults) {
+                const count = resultsMap.get(optId)?.vote_count ?? 0;
+                const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
+                const selectedClass = userVotes.has(optId) ? " poll-option-selected" : "";
+                return `
+                    <div class="poll-option-results${selectedClass}">
+                        <div class="poll-option-header">
+                            <span class="poll-option-text">${optText}</span>
+                            <span class="poll-option-count">${count}</span>
+                        </div>
+                        <div class="poll-bar"><div class="poll-bar-fill" style="width: ${percent}%"></div></div>
+                    </div>
+                `;
+            }
+            if (poll.allow_multiple_choice) {
+                const checked = userVotes.has(optId) ? "checked" : "";
+                const disabled = canVote ? "" : "disabled";
+                const disabledClass = canVote ? "" : " disabled";
+                return `
+                    <label class="poll-option-choice${disabledClass}">
+                        <input type="checkbox" class="poll-option-checkbox" data-option-id="${optId}" ${checked} ${disabled}>
+                        <span class="poll-option-text">${optText}</span>
+                    </label>
+                `;
+            }
+            const disabled = canVote ? "" : "disabled";
+            return `<button class="poll-option-button" data-option-id="${optId}" ${disabled}>${optText}</button>`;
+        }).join('');
+        const showResultsButton = !showResults && (poll.results_visibility === "always" || poll.is_ended || userVoted);
+        const voteButton = poll.allow_multiple_choice && canVote;
+        const footerButtons = [
+            showResultsButton ? `<button class="btn btn-secondary btn-sm poll-results-btn" data-poll-id="${pollId}">View results</button>` : '',
+            voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${pollId}" data-message-id="${message.id}">Vote</button>` : ''
+        ].filter(Boolean).join('');
+        const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
+        return `
+            <div class="message-poll" data-poll-id="${pollId}">
+                <div class="poll-question">${escapeHtml(poll.question || "")}</div>
+                <div class="poll-meta">${metaText}</div>
+                <div class="poll-options">${optionsHtml}</div>
+                <div class="poll-footer">${hiddenNote}${footerButtons}</div>
+            </div>
+        `;
     },
 
     renderServerInviteEmbed(embed, isOwn = false) {

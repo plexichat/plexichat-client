@@ -196,6 +196,7 @@ function createMemberItem(member) {
     
     // Build avatar
     const userId = member.user_id || member.id;
+    const memberId = member.member_id || member.memberId || member.id || userId;
     const displayName = member.nickname || member.username || 'Unknown';
     const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
     
@@ -375,9 +376,9 @@ async function openMemberRolesModal(member) {
 
                 let result;
                 if (isAdding) {
-                    result = await PlexiAPI.assignRole(serverId, userId, roleId);
+                    result = await PlexiAPI.assignRole(serverId, memberId, roleId);
                 } else {
-                    result = await PlexiAPI.removeRole(serverId, userId, roleId);
+                    result = await PlexiAPI.removeRole(serverId, memberId, roleId);
                 }
 
                 item.style.opacity = '1';

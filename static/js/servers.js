@@ -1641,9 +1641,23 @@ function openServerSettings(server) {
                                         <div class="checkbox-group">
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="delete_message" checked> Delete Message</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="alert_moderators" checked> Alert Moderators</label>
-                                            <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="timeout_user"> Timeout User</label>
+                                            <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="timeout_user" id="automod-action-timeout-check"> Timeout User</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="kick_user"> Kick User</label>
                                             <label class="checkbox-label"><input type="checkbox" class="automod-action-check" value="ban_user"> Ban User</label>
+                                        </div>
+                                    </div>
+
+                                    <div id="automod-timeout-config" class="settings-card sub-card hidden" style="margin-top: 10px; background: var(--bg-tertiary);">
+                                        <div class="form-row">
+                                            <div class="form-group">
+                                                <label for="automod-timeout-duration">Duration (seconds)</label>
+                                                <input type="number" id="automod-timeout-duration" class="form-input" value="300" min="60">
+                                                <p class="settings-hint">Default: 5 minutes (300s)</p>
+                                            </div>
+                                            <div class="form-group">
+                                                <label for="automod-timeout-reason">Timeout Reason</label>
+                                                <input type="text" id="automod-timeout-reason" class="form-input" placeholder="e.g., Spamming">
+                                            </div>
                                         </div>
                                     </div>
 
@@ -1916,6 +1930,10 @@ function openServerSettings(server) {
         saveAutomodRule(modal.dataset.serverId);
     });
 
+    modal.querySelector('#automod-action-timeout-check')?.addEventListener('change', (e) => {
+        document.getElementById('automod-timeout-config')?.classList.toggle('hidden', !e.target.checked);
+    });
+
     modal.querySelector('#open-regex-builder-btn')?.addEventListener('click', () => {
         openRegexBuilder();
     });
@@ -1965,11 +1983,25 @@ function renderRolesList(serverId, roles) {
         
         const colorStyle = role.color ? `background-color: ${role.color}` : '';
         const defaultBadge = role.is_default ? '<span class="badge">Default</span>' : '';
+        const permCount = Object.values(role.permissions || {}).filter(Boolean).length;
+        const permLabel = `${permCount} permission${permCount === 1 ? '' : 's'}`;
+        const tags = [
+            role.hoist ? '<span class="tag">Hoist</span>' : '',
+            role.mentionable ? '<span class="tag">Mentionable</span>' : ''
+        ].filter(Boolean).join('');
         
         item.innerHTML = `
-            <div class="role-color" style="${colorStyle}"></div>
-            <span class="role-name">${escapeHtml(role.name)}</span>
-            ${defaultBadge}
+            <div class="role-main">
+                <div class="role-color" style="${colorStyle}"></div>
+                <div class="role-info">
+                    <div class="role-title">
+                        <span class="role-name">${escapeHtml(role.name)}</span>
+                        ${defaultBadge}
+                        ${tags}
+                    </div>
+                    <div class="role-meta">${permLabel}</div>
+                </div>
+            </div>
             <div class="role-actions">
                 <button class="icon-btn edit-role-btn" title="Edit">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
@@ -1993,24 +2025,35 @@ const AVAILABLE_PERMISSIONS = {
     'administrator': 'Administrator (Full Access)',
     'server.manage': 'Manage Server',
     'server.view_audit_log': 'View Audit Log',
+    'server.automod': 'Manage AutoMod',
+    'channels.view': 'View Channels',
     'channels.manage': 'Manage Channels',
     'roles.manage': 'Manage Roles',
     'members.kick': 'Kick Members',
     'members.ban': 'Ban Members',
-    'members.manage_roles': 'Assign Roles',
-    'messages.send': 'Send Messages',
     'messages.read': 'Read Messages',
+    'members.manage_roles': 'Manage Member Roles',
+    'members.manage_nicknames': 'Manage Nicknames',
+    'invites.create': 'Create Invites',
+    'invites.manage': 'Manage Invites',
+    'messages.send': 'Send Messages',
     'messages.attach_files': 'Attach Files',
+    'messages.embed_links': 'Embed Links',
     'messages.manage': 'Manage Messages',
     'messages.mention_everyone': 'Mention Everyone',
     'messages.add_reactions': 'Add Reactions',
+    'messages.use_external_emojis': 'Use External Emojis',
     'messages.bypass_slowmode': 'Bypass Slowmode',
     'voice.connect': 'Connect to Voice',
     'voice.speak': 'Speak in Voice',
     'voice.mute_members': 'Mute Members',
     'voice.deafen_members': 'Deafen Members',
+    'voice.move_members': 'Move Members',
+    'events.view': 'View Events',
     'events.manage': 'Manage Events',
-    'emojis.manage': 'Manage Emojis'
+    'emojis.manage': 'Manage Emojis',
+    'templates.manage': 'Manage Templates',
+    'onboarding.manage': 'Manage Onboarding'
 };
 
 function openCreateRoleModal(serverId) {
@@ -2024,10 +2067,17 @@ function openCreateRoleModal(serverId) {
     modal.querySelector('.modal-header h2').textContent = 'Create Role';
     
     // Reset form
-    document.getElementById('role-name').value = 'New Role';
+    const nameInput = document.getElementById('role-name');
+    const nameHint = document.getElementById('role-name-hint');
+    nameInput.value = 'New Role';
+    nameInput.disabled = false;
+    if (nameHint) nameHint.textContent = '';
     document.getElementById('role-color').value = '#99aab5';
     document.getElementById('role-hoist').checked = false;
     document.getElementById('role-mentionable').checked = false;
+    const permFilter = document.getElementById('role-perm-filter');
+    if (permFilter) permFilter.value = '';
+    modal.querySelectorAll('.perm-item').forEach(item => item.classList.remove('hidden'));
     
     // Clear permissions
     modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
@@ -2047,10 +2097,19 @@ function openEditRoleModal(serverId, role) {
     modal.querySelector('.modal-header h2').textContent = 'Edit Role';
     
     // Populate form
-    document.getElementById('role-name').value = role.name;
+    const nameInput = document.getElementById('role-name');
+    const nameHint = document.getElementById('role-name-hint');
+    nameInput.value = role.name;
+    nameInput.disabled = !!role.is_default;
+    if (nameHint) {
+        nameHint.textContent = role.is_default ? 'Default role name cannot be changed' : '';
+    }
     document.getElementById('role-color').value = role.color || '#99aab5';
     document.getElementById('role-hoist').checked = role.hoist || false;
     document.getElementById('role-mentionable').checked = role.mentionable || false;
+    const permFilter = document.getElementById('role-perm-filter');
+    if (permFilter) permFilter.value = '';
+    modal.querySelectorAll('.perm-item').forEach(item => item.classList.remove('hidden'));
     
     // Populate permissions
     const perms = role.permissions || {};
@@ -2070,7 +2129,7 @@ function createRoleModal() {
     let permsHtml = '';
     for (const [key, label] of Object.entries(AVAILABLE_PERMISSIONS)) {
         permsHtml += `
-            <div class="perm-item">
+            <div class="perm-item" data-label="${label.toLowerCase()}" data-perm="${key}">
                 <label class="checkbox-label">
                     <input type="checkbox" class="perm-checkbox" data-perm="${key}">
                     <span>${label}</span>
@@ -2090,6 +2149,7 @@ function createRoleModal() {
                 <div class="form-group">
                     <label for="role-name">Role Name</label>
                     <input type="text" id="role-name" required minlength="1" maxlength="100" value="New Role">
+                    <div class="input-hint" id="role-name-hint"></div>
                 </div>
                 <div class="form-group">
                     <label for="role-color">Color</label>
@@ -2110,6 +2170,13 @@ function createRoleModal() {
                 
                 <div class="permissions-section">
                     <h3>Permissions</h3>
+                    <div class="permissions-toolbar">
+                        <input type="text" id="role-perm-filter" placeholder="Filter permissions">
+                        <div class="perm-actions">
+                            <button type="button" class="btn btn-secondary btn-small" id="role-perm-select-all">Select all</button>
+                            <button type="button" class="btn btn-secondary btn-small" id="role-perm-clear">Clear</button>
+                        </div>
+                    </div>
                     <div class="permissions-list">
                         ${permsHtml}
                     </div>
@@ -2170,6 +2237,33 @@ function createRoleModal() {
         modal.classList.add('hidden');
         loadServerRoles(serverId);
     });
+
+    const permFilter = modal.querySelector('#role-perm-filter');
+    if (permFilter) {
+        permFilter.addEventListener('input', () => {
+            const term = permFilter.value.trim().toLowerCase();
+            modal.querySelectorAll('.perm-item').forEach(item => {
+                const label = item.dataset.label || '';
+                const permKey = item.dataset.perm || '';
+                const match = !term || label.includes(term) || permKey.includes(term);
+                item.classList.toggle('hidden', !match);
+            });
+        });
+    }
+
+    const selectAllBtn = modal.querySelector('#role-perm-select-all');
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', () => {
+            modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = true);
+        });
+    }
+
+    const clearBtn = modal.querySelector('#role-perm-clear');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
+        });
+    }
     
     return modal;
 }
@@ -2840,6 +2934,14 @@ function resetAutomodEditor() {
     const aiCategories = document.getElementById('automod-ai-categories');
     if (aiCategories) aiCategories.value = '';
     
+    // Reset timeout config
+    const timeoutDuration = document.getElementById('automod-timeout-duration');
+    if (timeoutDuration) timeoutDuration.value = '300';
+    const timeoutReason = document.getElementById('automod-timeout-reason');
+    if (timeoutReason) timeoutReason.value = '';
+    const timeoutPanel = document.getElementById('automod-timeout-config');
+    if (timeoutPanel) timeoutPanel.classList.add('hidden');
+
     // Reset applied roles
     document.querySelectorAll('.automod-role-check').forEach(cb => {
         cb.checked = false;
@@ -2941,6 +3043,18 @@ async function editAutomodRule(serverId, ruleId) {
     document.querySelectorAll('.automod-action-check').forEach(cb => {
         cb.checked = actionTypes.includes(cb.value);
     });
+
+    const timeoutAction = rule.actions.find(a => a.action_type === 'timeout_user');
+    const timeoutConfig = document.getElementById('automod-timeout-config');
+    if (timeoutAction) {
+        if (timeoutConfig) timeoutConfig.classList.remove('hidden');
+        const durationInput = document.getElementById('automod-timeout-duration');
+        if (durationInput) durationInput.value = timeoutAction.duration_seconds || 300;
+        const reasonInput = document.getElementById('automod-timeout-reason');
+        if (reasonInput) reasonInput.value = timeoutAction.reason || '';
+    } else {
+        if (timeoutConfig) timeoutConfig.classList.add('hidden');
+    }
     
     document.getElementById('automod-editor-section').classList.remove('hidden');
     document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });

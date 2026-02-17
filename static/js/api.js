@@ -628,12 +628,13 @@ const PlexiAPI = {
         return this.request('GET', url);
     },
 
-    async sendMessage(channelId, content, replyToId = null, attachments = null, embeds = null) {
+    async sendMessage(channelId, content, replyToId = null, attachments = null, embeds = null, poll = null) {
         const data = {};
         if (content) data.content = content;
         if (replyToId) data.reply_to_id = replyToId;
         if (attachments) data.attachments = attachments;
         if (embeds) data.embeds = embeds;
+        if (poll) data.poll = poll;
         return this.request('POST', `/channels/${channelId}/messages`, data);
     },
 
@@ -643,6 +644,14 @@ const PlexiAPI = {
 
     async deleteMessage(channelId, messageId) {
         return this.request('DELETE', `/channels/${String(channelId)}/messages/${String(messageId)}`);
+    },
+
+    async voteOnPoll(pollId, optionIds) {
+        return this.request('POST', `/polls/${pollId}/vote`, { option_ids: optionIds });
+    },
+
+    async getPollResults(pollId) {
+        return this.request('GET', `/polls/${pollId}/results`);
     },
 
     // Reactions
@@ -843,6 +852,14 @@ const PlexiAPI = {
 
     async deleteRole(serverId, roleId) {
         return this.request('DELETE', `/servers/${serverId}/roles/${roleId}`);
+    },
+
+    async assignRole(serverId, memberId, roleId) {
+        return this.request('PUT', `/servers/${serverId}/members/${memberId}/roles/${roleId}`);
+    },
+
+    async removeRole(serverId, memberId, roleId) {
+        return this.request('DELETE', `/servers/${serverId}/members/${memberId}/roles/${roleId}`);
     },
 
     // Invites

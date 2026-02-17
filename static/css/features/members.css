@@ -152,8 +152,11 @@
 }
 
 .role-name {
-    flex: 1;
     font-weight: 500;
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .role-item .badge {
@@ -163,6 +166,41 @@
     border-radius: 4px;
     color: var(--text-muted);
     text-transform: uppercase;
+}
+
+.role-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+}
+
+.role-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.role-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.role-meta {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.tag {
+    font-size: 10px;
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    color: var(--text-muted);
 }
 
 .role-actions {
