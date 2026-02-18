@@ -243,8 +243,16 @@ export const MessageUI = {
         // Attachment and URL replacements
         html = html.replace(/\[Attachment: ([^\]]+)\]\(([^)]+)\)/g, (match, filename, url) => {
             let resolvedUrl = url;
-            if (url.includes('supabase.co') && url.includes('/s3/')) resolvedUrl = '/api/v1/media/attachments/' + url.split('/').pop().split('?')[0];
-            if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) resolvedUrl = (window.PlexiAPI?.baseUrl ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, "") : "") + resolvedUrl;
+            const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
+            
+            if (url.includes('supabase.co') && url.includes('/s3/')) {
+                // Rewrite S3/Supabase URLs to our proxy
+                resolvedUrl = `${apiBase}/api/v1/media/attachments/${url.split('/').pop().split('?')[0]}`;
+            } else if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
+                // Ensure relative API URLs are absolute
+                resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+            }
+            
             return this.renderAttachment(filename, resolvedUrl);
         });
         html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
