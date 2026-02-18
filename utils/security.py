@@ -324,6 +324,8 @@ def get_default_security_config() -> Dict[str, Any]:
                     "'sha256-JWLfigN1vYP6l+E4fsZJ2h9mz7YxQLCrRzRWThQTmEs='",
                     "'sha256-RkBBp65C5Kp4JawgJxIJW++NenMVxOa57MRVV8xyBi4='",
                     "'sha256-XeSt4FOm4kXaSZ6Lvlcc2aB7svkrZPwT+zu/CId6MPs='",
+                    "'sha256-sDV0CgkG64rFgRKM3uE+h6GmGQO19lt6DLPWJluoT7k='",
+                    "'sha256-P45h72cBSiTNixfRvU8v6A8vzIrvqa7h72QMT7kli/k='",
                 ],
                 "script_src_attr": ["'unsafe-inline'"],
                 "style_src": [
@@ -339,8 +341,15 @@ def get_default_security_config() -> Dict[str, Any]:
                     "ws:",
                     "https:",
                     "http:",
+                    "https://plexichat-app.tail79f345.ts.net:8443",
+                    "wss://plexichat-app.tail79f345.ts.net:8443",
                 ],  # Allow API connections
-                "media_src": ["'self'", "blob:", "data:"],
+                "media_src": [
+                    "'self'", 
+                    "blob:", 
+                    "data:",
+                    "https://plexichat-app.tail79f345.ts.net:8443",
+                ],
                 "object_src": ["'none'"],
                 "frame_src": ["'none'"],
                 "frame_ancestors": ["'none'"],
