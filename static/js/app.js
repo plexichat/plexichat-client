@@ -5,19 +5,6 @@
 
 document.addEventListener('DOMContentLoaded', init);
 
-async function init() {
-    loadSavedTheme();
-    
-    // Load system capabilities (colors, limits) early
-    loadServerCapabilities();
-
-    // Check for HTTP connection and show warning
-    checkHttpConnection();
-
-    // Initialize DB and API concurrently
-    const dbPromise = initDB().catch(err => console.warn('IndexedDB not available:', err));
-    const apiInitPromise = window.PLEXICHAT_API_READY || Promise.resolve();
-
     // Setup UI components immediately
     setupModalCloseHandlers();
     ContextMenu.init();
@@ -26,6 +13,9 @@ async function init() {
 
     // Wait for core infrastructure
     await Promise.all([dbPromise, apiInitPromise]);
+
+    // Load system capabilities (colors, limits) after API is ready
+    loadServerCapabilities();
 
     // Load cached data for instant UI
     const [cachedServers, cachedUser, cachedRelationships] = await Promise.all([
