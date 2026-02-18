@@ -688,6 +688,7 @@
 <script nonce="{{ csp_nonce }}">
     // Configuration from server
     window.PLEXICHAT_API_URL = "{{ api_url }}";
+    window.PLEXICHAT_DEFAULT_SERVER = "{{ default_server }}";
 </script>
 <!-- Bundle essential JS files for performance -->
 <script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js', v=client_version) }}"></script>

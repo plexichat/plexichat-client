@@ -43,7 +43,30 @@ const PlexiAPI = {
 
     init(apiUrl, token) {
         // Ensure baseUrl includes /api/v1 prefix for all API calls
+        // For production, if the current origin is :8443 (client), 
+        // we must ensure the API calls go to :443 (backend).
         let base = (apiUrl || window.PLEXICHAT_API_URL || '').replace(/\/$/, '');
+        
+        // If baseUrl is relative, it will use the current window origin (e.g. :8443)
+        // We want it to point to the backend origin from config if available
+        if (base && !base.startsWith('http')) {
+             const defaultAddr = (window.PLEXICHAT_DEFAULT_SERVER || '').replace(/\/$/, '');
+             if (defaultAddr) {
+                 base = defaultAddr + (base.startsWith('/') ? base : '/' + base);
+             }
+        }
+
+        // Final fallback: if still relative or empty, try to derive from current origin
+        if (!base || !base.startsWith('http')) {
+            const origin = window.location.origin;
+            if (origin.includes(':8443')) {
+                // Client is on 8443, backend is on 443
+                base = origin.replace(':8443', '') + (base.startsWith('/') ? base : '/' + base);
+            } else if (!base) {
+                base = origin + '/api/v1';
+            }
+        }
+        
         if (base && !base.endsWith('/api/v1')) {
             base = base + '/api/v1';
         }

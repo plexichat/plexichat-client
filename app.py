@@ -267,6 +267,7 @@ def app_page(server_id: Optional[str] = None, channel_id: Optional[str] = None) 
         "app.html",
         api_url=api_url,
         ws_url=ws_url,
+        default_server=config.DEFAULT_SERVER_ADDRESS,
         token=session.get("token", ""),
         client_version=config.CLIENT_VERSION,
         initial_route=initial_route,
@@ -285,6 +286,7 @@ def settings_page() -> str:
     return render_template(
         "settings.html",
         api_url=api_url,
+        default_server=config.DEFAULT_SERVER_ADDRESS,
         token=session.get("token", ""),
         client_version=config.CLIENT_VERSION,
         hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD
