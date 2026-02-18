@@ -49,6 +49,13 @@ async function loadMembers(serverId) {
     
     AppState.members[serverId] = members;
     renderMembersList(serverId);
+
+    // If this is the current server, update input status (for timeouts)
+    if (String(AppState.currentServer?.id) === String(serverId)) {
+        if (typeof updateMessageInputStatus === 'function') {
+            updateMessageInputStatus();
+        }
+    }
 }
 
 /**
@@ -674,6 +681,13 @@ function handleMemberUpdate(data) {
         
         if (AppState.currentServer?.id === serverId) {
             renderMembersList(serverId);
+            
+            // If the updated member is the current user, update input status (timeouts)
+            if (String(data.user_id || data.id) === String(AppState.currentUser?.id)) {
+                if (typeof updateMessageInputStatus === 'function') {
+                    updateMessageInputStatus();
+                }
+            }
         }
     }
 }

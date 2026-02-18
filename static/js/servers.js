@@ -640,6 +640,9 @@ async function selectChannel(channelId) {
         AppState.currentChannel = channel;
     }
 
+    // Update message input status (check for timeout)
+    updateMessageInputStatus();
+
     // Update focus on server for notification suppression (debounced)
     if (typeof PlexiAPI !== 'undefined' && AppState.currentChannel) {
         const focusData = {
@@ -768,6 +771,53 @@ function showServerHeaderMenu(e, server) {
     e.stopPropagation();
     const rect = e.target.getBoundingClientRect();
     showServerMenu(rect.left, rect.bottom + 4, server);
+}
+
+/**
+ * Update message input area based on user timeout status
+ */
+function updateMessageInputStatus() {
+    const input = document.getElementById('message-input');
+    const container = document.getElementById('message-input-container');
+    if (!input || !container) return;
+
+    // Reset status
+    input.disabled = false;
+    input.placeholder = AppState.currentChannel ? `Message #${AppState.currentChannel.name}` : 'Select a channel';
+    container.classList.remove('timed-out');
+    const existingNotice = container.querySelector('.timeout-notice');
+    if (existingNotice) existingNotice.remove();
+
+    if (!AppState.currentServer) return;
+
+    const serverId = AppState.currentServer.id;
+    const members = AppState.members[serverId] || [];
+    const myId = String(AppState.currentUser?.id);
+    const myMember = members.find(m => String(m.user_id) === myId);
+
+    if (myMember && myMember.timeout_until) {
+        const now = Date.now();
+        if (myMember.timeout_until > now) {
+            // User is timed out
+            input.disabled = true;
+            const remaining = Math.ceil((myMember.timeout_until - now) / 1000);
+            const minutes = Math.floor(remaining / 60);
+            const seconds = remaining % 60;
+            const timeStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+            
+            input.placeholder = `You are timed out for another ${timeStr}`;
+            container.classList.add('timed-out');
+
+            const notice = document.createElement('div');
+            notice.className = 'timeout-notice';
+            const reasonStr = myMember.timeout_reason ? ` Reason: ${myMember.timeout_reason}` : '';
+            notice.textContent = `You have been temporarily restricted from sending messages.${reasonStr}`;
+            container.insertBefore(notice, input);
+
+            // Re-check after 1 second or when timeout expires
+            setTimeout(updateMessageInputStatus, 1000);
+        }
+    }
 }
 
 /**
@@ -3219,10 +3269,21 @@ async function saveAutomodRule(serverId) {
         config.severity = document.getElementById('automod-rule-severity').value;
     }
     
-    const actions = Array.from(document.querySelectorAll('.automod-action-check:checked')).map(cb => ({
-        action_type: cb.value,
-        notify_user: true
-    }));
+    const actions = Array.from(document.querySelectorAll('.automod-action-check:checked')).map(cb => {
+        const action = {
+            action_type: cb.value,
+            notify_user: true
+        };
+        
+        if (cb.value === 'timeout_user') {
+            const duration = parseInt(document.getElementById('automod-timeout-duration')?.value) || 300;
+            const reason = document.getElementById('automod-timeout-reason')?.value || '';
+            action.duration_seconds = duration;
+            action.reason = reason;
+        }
+        
+        return action;
+    });
 
     const appliedRoles = Array.from(document.querySelectorAll('.automod-role-check:checked')).map(cb => cb.value);
     
