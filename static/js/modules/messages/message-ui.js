@@ -609,13 +609,8 @@ export const MessageUI = {
         const iframe = document.getElementById("pdf-preview-iframe");
         iframe.src = "about:blank";
         let resolvedUrl = url;
-        const apiBase = (window.PLEXICHAT_API_URL || window.PlexiAPI?.baseUrl || "").replace(/\/api\/v1\/?$/, "");
-        
-        if (url.startsWith('/media/') || url.startsWith('/api/v1/media/')) {
-            const endpoint = url.startsWith('/api/v1') ? url : `/api/v1${url}`;
-            resolvedUrl = `${apiBase}${endpoint}`;
-        }
-        
+        if (url.startsWith('/media/')) resolvedUrl = (window.PlexiAPI?.baseUrl || '').replace(/\/api\/v1$/, '') + '/api/v1' + url;
+        else if (url.startsWith('/api/v1/media/')) resolvedUrl = (window.PlexiAPI?.baseUrl || '').replace(/\/api\/v1$/, '') + url;
         fetch(resolvedUrl, { headers: { 'Authorization': window.PlexiAPI?.token ? `Bearer ${PlexiAPI.token}` : '' }, credentials: 'include' })
             .then(r => r.ok ? r.blob() : Promise.reject(new Error('Failed to load PDF')))
             .then(blob => { const blobUrl = URL.createObjectURL(blob); iframe.src = blobUrl; const btn = document.getElementById("pdf-download-btn"); btn.href = blobUrl; btn.download = filename || "document.pdf"; if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl); iframe._oldUrl = blobUrl; })
