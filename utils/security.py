@@ -312,6 +312,7 @@ def get_default_security_config() -> Dict[str, Any]:
                 "script_src": [
                     "'self'", 
                     "https://cdn.jsdelivr.net", 
+                    "'unsafe-inline'",
                     "'unsafe-hashes'",
                     "'sha256-snO4sWbJ/C32XmPprMK4fonpTxtrJ9aRK1qef4yC7/c='",
                     "'sha256-lltIRhk/0g7Dof8CuulN2ULWEuJBBl1nnxBZs7UkmSM='",
