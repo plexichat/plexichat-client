@@ -445,10 +445,11 @@ function getAuthenticatedMediaUrl(url) {
     if (!url) return url;
     
     // If it's a relative API URL, make it absolute using the API base URL
-    if (url.startsWith('/api/v1/') && PlexiAPI && PlexiAPI.baseUrl) {
+    if (url.startsWith('/api/v1/')) {
+        const baseUrl = (window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '').replace(/\/$/, '');
         // baseUrl already ends with /api/v1, so remove that prefix from url
         const endpoint = url.replace('/api/v1', '');
-        url = PlexiAPI.baseUrl + endpoint;
+        url = baseUrl + endpoint;
     }
     
     // SECURITY: Do NOT add token to URL query parameters
@@ -464,8 +465,8 @@ function getAuthenticatedMediaUrl(url) {
  */
 function getAvatarUrl(userId, cacheBust = null) {
     if (!userId) return null;
-    const baseUrl = PlexiAPI?.baseUrl || '';
-    let url = `${baseUrl}/avatars/users/${userId}`;
+    const baseUrl = window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '';
+    let url = `${baseUrl.replace(/\/$/, '')}/avatars/users/${userId}`;
     
     // Only use cache bust if explicitly provided or globally set (e.g. after upload)
     // We do NOT default to Date.now() to allow browser caching across reloads
@@ -483,8 +484,8 @@ function getAvatarUrl(userId, cacheBust = null) {
  */
 function getServerIconUrl(serverId, cacheBust = null) {
     if (!serverId) return null;
-    const baseUrl = PlexiAPI?.baseUrl || '';
-    let url = `${baseUrl}/avatars/servers/${serverId}`;
+    const baseUrl = window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '';
+    let url = `${baseUrl.replace(/\/$/, '')}/avatars/servers/${serverId}`;
     
     const v = cacheBust || window.AVATAR_CACHE_BUST;
     if (v) {

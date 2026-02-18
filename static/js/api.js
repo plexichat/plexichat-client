@@ -43,8 +43,8 @@ const PlexiAPI = {
 
     init(apiUrl, token) {
         // Ensure baseUrl includes /api/v1 prefix for all API calls
-        let base = apiUrl.replace(/\/$/, '');
-        if (!base.endsWith('/api/v1')) {
+        let base = (apiUrl || window.PLEXICHAT_API_URL || '').replace(/\/$/, '');
+        if (base && !base.endsWith('/api/v1')) {
             base = base + '/api/v1';
         }
         this.baseUrl = base;
@@ -116,8 +116,8 @@ const PlexiAPI = {
      * Update the server address and re-initialize
      */
     setServerAddress(serverAddress) {
-        let base = serverAddress.replace(/\/$/, '');
-        if (!base.endsWith('/api/v1')) {
+        let base = (serverAddress || window.PLEXICHAT_API_URL || '').replace(/\/$/, '');
+        if (base && !base.endsWith('/api/v1')) {
             base = base + '/api/v1';
         }
         this.baseUrl = base;
