@@ -336,7 +336,12 @@ export const MessageUI = {
         const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
         const pdfExts = ["pdf"];
         let resolvedUrl = url;
-        if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) resolvedUrl = (window.PlexiAPI?.baseUrl ? PlexiAPI.baseUrl.replace(/\/api\/v1$/, "") : "") + resolvedUrl;
+        
+        const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
+        if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
+            resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+        }
+        
         const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
         const attrUrl = resolvedUrl.replace(/"/g, '&quot;');
         const attrDownloadUrl = downloadUrl.replace(/"/g, '&quot;');
