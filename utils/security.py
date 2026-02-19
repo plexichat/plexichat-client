@@ -68,6 +68,14 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
         script_sources.append("'strict-dynamic'")
     directives.append(f"script-src {' '.join(script_sources)}")
 
+    script_src_elem: List[str] = csp_config.get("script_src_elem", [])
+    if script_src_elem:
+        script_elem_sources: List[str] = list(script_src_elem)
+        script_elem_sources.append(f"'nonce-{nonce}'")
+        if csp_config.get("strict_dynamic", True):
+            script_elem_sources.append("'strict-dynamic'")
+        directives.append(f"script-src-elem {' '.join(script_elem_sources)}")
+
     # script-src-attr - for inline event handlers like onclick
     script_src_attr: List[str] = csp_config.get("script_src_attr", [])
     if script_src_attr:
@@ -344,14 +352,11 @@ def get_default_security_config() -> Dict[str, Any]:
                     "ws:",
                     "https:",
                     "http:",
-                    "https://plexichat-app.tail79f345.ts.net:8443",
-                    "wss://plexichat-app.tail79f345.ts.net:8443",
                 ],  # Allow API connections
                 "media_src": [
                     "'self'", 
                     "blob:", 
                     "data:",
-                    "https://plexichat-app.tail79f345.ts.net:8443",
                 ],
                 "object_src": ["'none'"],
                 "frame_src": ["'none'"],

@@ -40,7 +40,7 @@ HOST: str = os.getenv("CLIENT_HOST", "127.0.0.1")
 PORT: int = int(os.getenv("CLIENT_PORT", "5000"))
 DEBUG: bool = os.getenv("DEBUG", "false").lower() == "true"
 DEFAULT_SERVER_ADDRESS: str = os.getenv(
-    "DEFAULT_SERVER_ADDRESS", "https://plexichat-app.tail79f345.ts.net"
+    "DEFAULT_SERVER_ADDRESS", "https://api.plexichat.com"
 )
 ALLOW_PRIVATE_SERVER_ADDRESS: bool = (
     os.getenv("ALLOW_PRIVATE_SERVER_ADDRESS", "true" if DEBUG else "false").lower() == "true"
@@ -97,6 +97,30 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "'sha256-RkBBp65C5Kp4JawgJxIJW++NenMVxOa57MRVV8xyBi4='",
             "'sha256-XeSt4FOm4kXaSZ6Lvlcc2aB7svkrZPwT+zu/CId6MPs='",
         ],
+        "script_src_elem": [
+            "'self'",
+            "https://cdn.jsdelivr.net",
+            "'unsafe-hashes'",
+            "'sha256-zcwlIbEGNpJl+caMoJY5gMYAAs5F9r9yVo49g6OAHCI='",
+            "'sha256-uNjdoToVZMmVVNPvhsO8X3T30baZwMz7Rr3jRcJpfuY='",
+            "'sha256-ZswfTY7H35rbv8WC7NXBoiC7WNu86vSzCDChNWwZZDM='",
+            "'sha256-1ZySxd6jaKjG3LDI6VJMgRg7+D5YmLCB+WRmrbUPWO8='",
+            "'sha256-0eGV3fQu/0c8ZLSqf52cWOEfWuH8MuJNTmnTMKqpi24='",
+            "'sha256-/53O0oCv6qZEC54BxpPl+8qw69ClsgwlDUMS3J0EE7k='",
+            "'sha256-k+HKSGfBk6qZusJajc8evricZno2KL1X9vGwz+Rw1UU='",
+            "'sha256-Y3kEl4TtPqyzEoB6yZLv3uPrz9Ob3TTRP53VfEAVXpg='",
+            "'sha256-WuUOF18+b2taXMoiA5Tr81QpZ+9qtkK8QlyxwAMb2Mc='",
+            "'sha256-7K85L+PG/BTszB8ukfbfCLZ+cZCrIMAM0cL+6j6B1B0='",
+            "'sha256-8EM3G9f8109qJOampbPynPC82wqRuF3YlOtxL79FWXo='",
+            "'sha256-MtvatrVuR0EH5bIeIq8Ki/juO4GMYHoTpLmkNDkEyyU='",
+            "'sha256-pZs9F8cL9Bpv8ATA42hjmF1b/2KuBbhhVK6ylUZqsUY='",
+            "'sha256-j5PyFbfHg8EY/pfbJyyt0Jry03CxakN5kDJvhMJp9/I='",
+            "'sha256-w4k4mNercY8U2J3PbNbeUWe1TGPNPSxSixB//sqwyAc='",
+            "'sha256-ywDsX8RbgNhvV94TFgESjPujkSK9woVM/XtavyK4fsE='",
+            "'sha256-Ah2DXiAmspYwgO/MYAGZN4NlysOfIRZqBn9G8JmIZI4='",
+            "'sha256-RkBBp65C5Kp4JawgJxIJW++NenMVxOa57MRVV8xyBi4='",
+            "'sha256-XeSt4FOm4kXaSZ6Lvlcc2aB7svkrZPwT+zu/CId6MPs='",
+        ],
         "script_src_attr": ["'unsafe-hashes'", "'unsafe-inline'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
         "font_src": ["'self'", "https://fonts.gstatic.com"],
@@ -114,8 +138,6 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "object_src": ["'none'"],
         "frame_src": [
             "'self'",
-            "https://plexichat-app.tail79f345.ts.net:8443",
-            "https://plexichat-app.tail79f345.ts.net",
             "blob:",
             "https://*.supabase.co",
         ],
