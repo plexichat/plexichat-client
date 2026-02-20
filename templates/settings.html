@@ -682,6 +682,7 @@
 
 <!-- Toast Container -->
 <div id="toast-container" class="toast-container"></div>
+<div id="plexichat-config" data-api-url="{{ api_url }}" data-default-server="{{ default_server }}" data-version="{{ client_version }}" data-token="{{ token }}" style="display:none"></div>
 {% endblock %}
 
 {% block scripts %}
@@ -720,6 +721,9 @@
         loadNext();
     };
     window.PLEXICHAT_INIT = function () {
+        if (window.PLEXICHAT_API_READY) {
+            return;
+        }
         window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
     };
 </script>

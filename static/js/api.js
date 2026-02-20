@@ -1378,3 +1378,26 @@ const PlexiAPI = {
         }
     }
 };
+
+(function () {
+    const configEl = document.getElementById('plexichat-config');
+    if (!configEl) return;
+    const apiUrl = configEl.dataset.apiUrl || '';
+    const wsUrl = configEl.dataset.wsUrl || '';
+    const defaultServer = configEl.dataset.defaultServer || '';
+    const version = configEl.dataset.version || '';
+    const token = configEl.dataset.token || '';
+    const initialRouteRaw = configEl.dataset.initialRoute || '';
+    if (apiUrl && !window.PLEXICHAT_API_URL) window.PLEXICHAT_API_URL = apiUrl;
+    if (wsUrl && !window.PLEXICHAT_WS_URL) window.PLEXICHAT_WS_URL = wsUrl;
+    if (defaultServer && !window.PLEXICHAT_DEFAULT_SERVER) window.PLEXICHAT_DEFAULT_SERVER = defaultServer;
+    if (version && !window.PLEXICHAT_VERSION) window.PLEXICHAT_VERSION = version;
+    if (initialRouteRaw && !window.PLEXICHAT_INITIAL_ROUTE) {
+        try {
+            window.PLEXICHAT_INITIAL_ROUTE = JSON.parse(initialRouteRaw);
+        } catch (e) {}
+    }
+    if (token && !window.PLEXICHAT_API_READY) {
+        window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL || apiUrl, token);
+    }
+})();
