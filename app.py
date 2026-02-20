@@ -500,7 +500,13 @@ def bundle_assets(type: str) -> Response:
     # Check cache first if not in debug mode
     cache_key = f"{type}:{','.join(files)}"
     if not config.DEBUG and cache_key in _bundle_cache:
-        return _bundle_cache[cache_key]
+        cached_content = _bundle_cache[cache_key]
+        response = make_response(cached_content)
+        response.headers["Content-Type"] = (
+            "text/css" if type == "css" else "application/javascript"
+        )
+        response.headers["Cache-Control"] = "public, max-age=604800"
+        return response
 
     content = []
     base_dir = os.path.join(app.root_path, "static", type)
@@ -542,7 +548,7 @@ def bundle_assets(type: str) -> Response:
     # Set cache headers for 7 days
     if not config.DEBUG:
         response.headers["Cache-Control"] = "public, max-age=604800"
-        _bundle_cache[cache_key] = response
+        _bundle_cache[cache_key] = combined
 
     return response
 
