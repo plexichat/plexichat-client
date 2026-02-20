@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Plexichat{% endblock %}
+{% block title %}Plexichat Alpha{% endblock %}
 {% block body_class %}app-page{% endblock %}
 
 {% block content %}
@@ -21,11 +21,9 @@
     <aside class="channel-sidebar">
         <div class="channel-header" id="channel-header">
             <h2>Direct Messages</h2>
-            <!-- DM mode: Add friend button -->
             <button class="icon-btn" id="add-dm-btn" title="Start a new conversation or add a friend">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
             </button>
-            <!-- Server mode: Dropdown menu button (hidden by default) -->
             <button class="icon-btn hidden" id="channel-header-menu-btn" title="Server options">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z"/></svg>
             </button>
@@ -41,569 +39,57 @@
                 <span class="status" id="status-display" title="Your current status">Online</span>
             </div>
             <div class="user-actions">
-                <button class="icon-btn" id="settings-btn" title="User Settings - Customize your profile, appearance, and more">
+                <button class="icon-btn" id="settings-btn" title="User Settings">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
                 </button>
             </div>
         </div>
     </aside>
 
-    <!-- Sidebar Toggle Button -->
-    <button class="sidebar-toggle-btn hidden" id="sidebar-toggle-btn" title="Toggle sidebar">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>
-    </button>
-
     <!-- Main Content -->
     <main class="main-content">
         <div class="content-header" id="content-header">
-            <button class="mobile-menu-btn" id="mobile-menu-btn" title="Open navigation menu">
+            <button class="mobile-menu-btn" id="mobile-menu-btn">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
             </button>
             <h3 id="content-title">Welcome</h3>
             <div class="content-header-actions">
-                <button class="header-action-btn hidden" id="set-startup-dm-btn" title="Set as startup conversation">
-                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L4.5 20.29l.71.71L12 18l6.79 3 .71-.71z"/></svg>
-                </button>
-                <button class="header-action-btn hidden" id="server-settings-btn" title="Server Settings">
-                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-                </button>
-                <button class="header-action-btn" id="search-btn" title="Search messages (Ctrl+K)">
+                <button class="header-action-btn" id="search-btn" title="Search messages">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
                 </button>
-                <button class="header-action-btn notification-bell" id="notifications-btn" title="Notifications">
+                <button class="header-action-btn" id="notifications-btn" title="Notifications">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>
-                    <span class="notification-badge hidden" id="notification-badge">0</span>
-                </button>
-                <button class="header-action-btn" id="pinned-btn" title="View pinned messages (Ctrl+P)">
-                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
                 </button>
             </div>
-            <!-- Notification Dropdown -->
-            <div class="notification-dropdown hidden" id="notification-dropdown">
-                <div class="notification-header">
-                    <h4>Notifications</h4>
-                    <button class="btn btn-small btn-secondary" id="mark-all-read-btn" title="Mark all as read">Mark all read</button>
-                </div>
-                <div class="notification-list" id="notification-list">
-                    <div class="notification-empty">No notifications yet</div>
-                </div>
-            </div>
-            <button class="mobile-members-btn" id="mobile-members-btn" title="View server members">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>
-            </button>
         </div>
         <div class="messages-container" id="messages-container">
-            <div class="welcome-screen" id="welcome-screen">
-                <h2>Welcome to Plexichat!</h2>
-                <p>Select a channel or start a conversation.</p>
-                <div class="welcome-actions">
-                    <button class="welcome-action-btn" id="welcome-add-friend">
-                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
-                        <span>Add Friend</span>
-                    </button>
-                    <button class="welcome-action-btn" id="welcome-join-server">
-                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
-                        <span>Join Server</span>
-                    </button>
-                </div>
-            </div>
-            <div class="messages-list hidden" id="messages-list"></div>
+            <div class="messages-list" id="messages-list"></div>
         </div>
-        <div class="message-input-container hidden" id="message-input-container">
+        <div class="message-input-container" id="message-input-container">
             <form id="message-form">
                 <div class="input-wrapper">
-                    <button type="button" class="icon-btn attach-btn" id="attach-btn" title="Attach a file (images, videos, documents up to 10MB)">
+                    <button type="button" class="icon-btn attach-btn" id="attach-btn">
                         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5c0-1.38 1.12-2.5 2.5-2.5s2.5 1.12 2.5 2.5v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5c0 1.38 1.12 2.5 2.5 2.5s2.5-1.12 2.5-2.5V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z"/></svg>
                     </button>
-                    <button type="button" class="icon-btn poll-btn" id="create-poll-btn" title="Create poll">📊</button>
-                    <input type="text" id="message-input" placeholder="Type a message..." autocomplete="off" title="Type your message here. Press Enter to send.">
-                    <button type="submit" class="icon-btn send-btn" title="Send message (Enter)">
+                    <input type="text" id="message-input" placeholder="Type a message..." autocomplete="off">
+                    <button type="submit" class="icon-btn send-btn">
                         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
                     </button>
                 </div>
             </form>
         </div>
     </main>
-
-    <!-- Members Sidebar -->
-    <aside class="members-sidebar hidden" id="members-sidebar">
-        <div class="members-header">
-            <h3>Members</h3>
-        </div>
-        <div class="members-list" id="members-list"></div>
-    </aside>
 </div>
 
-<div id="create-poll-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Create Poll</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <form id="create-poll-form">
-            <div class="form-group">
-                <label for="poll-message">Message (optional)</label>
-                <textarea id="poll-message" class="form-input" rows="2" maxlength="2000" placeholder="Add a message with your poll"></textarea>
-            </div>
-            <div class="form-group">
-                <label for="poll-question">Question</label>
-                <input type="text" id="poll-question" class="form-input" maxlength="300" required placeholder="Ask a question">
-            </div>
-            <div class="form-group">
-                <label>Options</label>
-                <div class="poll-options-list" id="poll-options">
-                    <div class="poll-option-row">
-                        <input type="text" class="form-input poll-option-input" maxlength="120" placeholder="Option 1">
-                    </div>
-                    <div class="poll-option-row">
-                        <input type="text" class="form-input poll-option-input" maxlength="120" placeholder="Option 2">
-                    </div>
-                </div>
-                <button type="button" class="btn btn-secondary poll-add-option-btn" id="poll-add-option-btn">Add option</button>
-            </div>
-            <div class="form-group poll-settings-row">
-                <div class="poll-setting">
-                    <label for="poll-duration">Duration (hours)</label>
-                    <input type="number" id="poll-duration" class="form-input" min="1" max="168" placeholder="24">
-                </div>
-                <div class="poll-setting">
-                    <label for="poll-results-visibility">Results visibility</label>
-                    <select id="poll-results-visibility" class="form-input">
-                        <option value="always">Always</option>
-                        <option value="after_vote">After vote</option>
-                        <option value="after_end">After end</option>
-                    </select>
-                </div>
-            </div>
-            <div class="form-group poll-setting-checkbox">
-                <label class="checkbox-row">
-                    <input type="checkbox" id="poll-multiple">
-                    <span>Allow multiple choices</span>
-                </label>
-            </div>
-            <div class="error-message" id="create-poll-error"></div>
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                <button type="submit" class="btn btn-primary">Create poll</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Add Server Modal -->
-<div id="add-server-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Add a Server</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <div class="add-server-options">
-            <button class="option-btn" id="create-server-option">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-                <span>Create a Server</span>
-                <p>Create your own server and invite friends</p>
-            </button>
-            <button class="option-btn" id="join-server-option">
-                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>
-                <span>Join a Server</span>
-                <p>Enter an invite code to join an existing server</p>
-            </button>
-        </div>
-    </div>
-</div>
-
-<!-- Create Server Modal -->
-<div id="create-server-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Create a Server</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <form id="create-server-form">
-            <!-- Server templates feature hidden - not implemented on server yet
-            <div class="form-group">
-                <label>Start from a template (optional)</label>
-                <div class="server-templates" id="server-templates">
-                    <label class="template-option">
-                        <input type="radio" name="server-template" value="blank" checked>
-                        <div class="template-card">
-                            <span class="template-icon">📝</span>
-                            <span class="template-name">Blank</span>
-                        </div>
-                    </label>
-                    <label class="template-option">
-                        <input type="radio" name="server-template" value="gaming">
-                        <div class="template-card">
-                            <span class="template-icon">🎮</span>
-                            <span class="template-name">Gaming</span>
-                        </div>
-                    </label>
-                    <label class="template-option">
-                        <input type="radio" name="server-template" value="study">
-                        <div class="template-card">
-                            <span class="template-icon">📚</span>
-                            <span class="template-name">Study Group</span>
-                        </div>
-                    </label>
-                    <label class="template-option">
-                        <input type="radio" name="server-template" value="team">
-                        <div class="template-card">
-                            <span class="template-icon">💼</span>
-                            <span class="template-name">Team</span>
-                        </div>
-                    </label>
-                    <label class="template-option">
-                        <input type="radio" name="server-template" value="community">
-                        <div class="template-card">
-                            <span class="template-icon">🌐</span>
-                            <span class="template-name">Community</span>
-                        </div>
-                    </label>
-                    <label class="template-option">
-                        <input type="radio" name="server-template" value="friends">
-                        <div class="template-card">
-                            <span class="template-icon">👥</span>
-                            <span class="template-name">Friends</span>
-                        </div>
-                    </label>
-                </div>
-            </div>
-            -->
-            <div class="form-group">
-                <label for="server-name">Server Name</label>
-                <input type="text" id="server-name" required minlength="2" maxlength="100" placeholder="My Awesome Server">
-            </div>
-            <div class="form-group">
-                <label for="server-description">Description (optional)</label>
-                <textarea id="server-description" maxlength="1000" placeholder="What's your server about?"></textarea>
-            </div>
-            <div class="error-message" id="create-server-error"></div>
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                <button type="submit" class="btn btn-primary">Create</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Join Server Modal -->
-<div id="join-server-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Join a Server</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <div class="server-join-tabs">
-            <button class="server-join-tab active" data-tab="code">Enter Code</button>
-            <button class="server-join-tab" data-tab="scan">Scan QR</button>
-        </div>
-        <!-- Code Tab -->
-        <div class="server-join-tab-content active" id="server-code-tab">
-            <p class="modal-description">Enter an invite code or link to join a server.</p>
-            <form id="join-server-form">
-                <div class="form-group">
-                    <label for="invite-code">Invite Code</label>
-                    <input type="text" id="invite-code" required placeholder="Enter invite code or link">
-                    <span class="hint">Example: abc123 or paste the full invite link</span>
-                </div>
-                <div class="error-message" id="join-server-error"></div>
-                <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                    <button type="submit" class="btn btn-primary">Join Server</button>
-                </div>
-            </form>
-        </div>
-        <!-- QR Scanner Tab -->
-        <div class="server-join-tab-content" id="server-scan-tab">
-            <p class="modal-description">Scan a server invite QR code to join.</p>
-            <div class="qr-scanner-container">
-                <div id="server-qr-scanner-preview" class="qr-scanner-preview">
-                    <video id="server-qr-scanner-video" autoplay playsinline></video>
-                    <div class="qr-scanner-overlay">
-                        <div class="qr-scanner-frame"></div>
-                    </div>
-                </div>
-                <div id="server-qr-scanner-status" class="qr-scanner-status">
-                    <span class="status-text">Click to start camera</span>
-                </div>
-                <div class="qr-scanner-actions">
-                    <button type="button" class="btn btn-primary" id="start-server-qr-scanner">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M19 5h-6v6h6V5zm-6 8h1.5v1.5H13V13zm1.5 1.5H16V16h-1.5v-1.5zM16 13h1.5v1.5H16V13zm-3 3h1.5v1.5H13V16zm1.5 1.5H16V19h-1.5v-1.5zM16 16h1.5v1.5H16V16zm1.5-1.5H19V16h-1.5v-1.5zm0 3H19V19h-1.5v-1.5zM19 13h-1.5v1.5H19V13z"/></svg>
-                        Start Scanner
-                    </button>
-                    <button type="button" class="btn btn-secondary hidden" id="stop-server-qr-scanner">Stop Scanner</button>
-                </div>
-                <div class="error-message" id="server-qr-scanner-error"></div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Add Friend Modal -->
-<div id="add-friend-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Add Friend</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <div class="friend-modal-tabs">
-            <button class="friend-tab active" data-tab="search">Search</button>
-            <button class="friend-tab" data-tab="scan">Scan QR</button>
-            <button class="friend-tab" data-tab="qr">My QR Code</button>
-        </div>
-        <!-- Search Tab -->
-        <div class="friend-tab-content active" id="friend-search-tab">
-            <p class="modal-description">You can add a friend by their username or user ID.</p>
-            <form id="add-friend-form">
-                <div class="form-group">
-                    <label for="friend-identifier">Username or User ID</label>
-                    <input type="text" id="friend-identifier" required placeholder="Enter username or user ID">
-                </div>
-                <div class="form-group">
-                    <label for="friend-message">Message (optional)</label>
-                    <input type="text" id="friend-message" maxlength="256" placeholder="Hey, let's be friends!">
-                </div>
-                <div class="error-message" id="add-friend-error"></div>
-                <div class="modal-actions">
-                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                    <button type="submit" class="btn btn-primary">Send Friend Request</button>
-                </div>
-            </form>
-        </div>
-        <!-- QR Scanner Tab -->
-        <div class="friend-tab-content" id="friend-scan-tab">
-            <p class="modal-description">Scan a friend's QR code to add them.</p>
-            <div class="qr-scanner-container">
-                <div id="qr-scanner-preview" class="qr-scanner-preview">
-                    <video id="qr-scanner-video" autoplay playsinline></video>
-                    <div class="qr-scanner-overlay">
-                        <div class="qr-scanner-frame"></div>
-                    </div>
-                </div>
-                <div id="qr-scanner-status" class="qr-scanner-status">
-                    <span class="status-text">Click to start camera</span>
-                </div>
-                <div class="qr-scanner-actions">
-                    <button type="button" class="btn btn-primary" id="start-qr-scanner">
-                        <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M9.5 6.5v3h-3v-3h3M11 5H5v6h6V5zm-1.5 9.5v3h-3v-3h3M11 13H5v6h6v-6zm6.5-6.5v3h-3v-3h3M19 5h-6v6h6V5zm-6 8h1.5v1.5H13V13zm1.5 1.5H16V16h-1.5v-1.5zM16 13h1.5v1.5H16V13zm-3 3h1.5v1.5H13V16zm1.5 1.5H16V19h-1.5v-1.5zM16 16h1.5v1.5H16V16zm1.5-1.5H19V16h-1.5v-1.5zm0 3H19V19h-1.5v-1.5zM19 13h-1.5v1.5H19V13z"/></svg>
-                        Start Scanner
-                    </button>
-                    <button type="button" class="btn btn-secondary hidden" id="stop-qr-scanner">Stop Scanner</button>
-                </div>
-                <div class="error-message" id="qr-scanner-error"></div>
-            </div>
-        </div>
-        <!-- QR Code Tab -->
-        <div class="friend-tab-content" id="friend-qr-tab">
-            <p class="modal-description">Share your QR code to let others add you as a friend.</p>
-            <div class="friend-qr-container">
-                <div id="friend-qr-code" class="qr-code-display"></div>
-                <p class="qr-username" id="qr-username"></p>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Create Channel Modal -->
-<div id="create-channel-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Create Channel</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <form id="create-channel-form">
-            <div class="form-group">
-                <label for="channel-name">Channel Name</label>
-                <input type="text" id="channel-name" required minlength="1" maxlength="100" placeholder="general">
-            </div>
-            <div class="form-group">
-                <label for="channel-type">Channel Type</label>
-                <select id="channel-type">
-                    <option value="text">Text Channel</option>
-                    <option value="voice">Voice Channel</option>
-                </select>
-            </div>
-            <div class="form-group">
-                <label for="channel-topic">Topic (optional)</label>
-                <input type="text" id="channel-topic" maxlength="1024" placeholder="What's this channel about?">
-            </div>
-            <div class="form-group">
-                <label for="channel-slowmode">Slowmode (seconds)</label>
-                <input type="number" id="channel-slowmode" min="0" max="21600" value="0" placeholder="0 (disabled)">
-                <span class="hint">Cooldown between messages (max 6 hours)</span>
-            </div>
-            <div class="form-group" id="channel-receipts-group">
-                <label class="checkbox-label">
-                    <input type="checkbox" id="channel-receipts" checked>
-                    <span>Enable Read Receipts</span>
-                </label>
-                <span class="hint">Recommended for small channels. Disable for very large servers to improve performance.</span>
-            </div>
-            <div class="error-message" id="create-channel-error"></div>
-            <div class="modal-actions">
-                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
-                <button type="submit" class="btn btn-primary">Create Channel</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- Create Invite Modal -->
-<div id="create-invite-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <div class="modal-header">
-            <h2>Invite People</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <div class="invite-tabs">
-            <button class="invite-tab active" data-tab="code">Invite Code</button>
-            <button class="invite-tab" data-tab="friends">Invite Friends</button>
-        </div>
-        <div id="invite-content">
-            <!-- Invite Code Tab -->
-            <div class="invite-tab-content active" id="invite-code-tab">
-                <p>Share this invite code with others:</p>
-                <div class="invite-code-display">
-                    <span class="invite-code-value" id="invite-code-value"></span>
-                    <button class="btn btn-primary btn-sm" id="copy-code-btn">Copy Code</button>
-                </div>
-                <div class="invite-link-container">
-                    <label>Or share the full link:</label>
-                    <input type="text" id="invite-link" readonly>
-                    <button class="btn btn-secondary btn-sm" id="copy-invite-btn">Copy Link</button>
-                </div>
-                <div class="invite-qr-container">
-                    <label>Scan QR Code:</label>
-                    <div id="invite-qr-code" class="qr-code-display"></div>
-                </div>
-                <div class="invite-options">
-                    <div class="form-group">
-                        <label for="invite-max-age">Expire After</label>
-                        <select id="invite-max-age">
-                            <option value="1800">30 minutes</option>
-                            <option value="3600">1 hour</option>
-                            <option value="21600">6 hours</option>
-                            <option value="43200">12 hours</option>
-                            <option value="86400" selected>1 day</option>
-                            <option value="604800">7 days</option>
-                            <option value="0">Never</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="invite-max-uses">Max Uses</label>
-                        <select id="invite-max-uses">
-                            <option value="0" selected>No limit</option>
-                            <option value="1">1 use</option>
-                            <option value="5">5 uses</option>
-                            <option value="10">10 uses</option>
-                            <option value="25">25 uses</option>
-                            <option value="50">50 uses</option>
-                            <option value="100">100 uses</option>
-                        </select>
-                    </div>
-                </div>
-                <button class="btn btn-secondary" id="generate-new-invite-btn">Generate New Code</button>
-            </div>
-            <!-- Invite Friends Tab -->
-            <div class="invite-tab-content" id="invite-friends-tab">
-                <p>Invite your friends directly:</p>
-                <div class="friends-invite-list" id="friends-invite-list">
-                    <div class="loading">Loading friends...</div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- User Profile Modal -->
-<div id="user-profile-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content modal-profile">
-        <div class="modal-header">
-            <h2>User Profile</h2>
-            <button class="close-btn" data-close>&times;</button>
-        </div>
-        <div class="profile-content">
-            <div class="profile-banner"></div>
-            <div class="profile-avatar-section">
-                <div class="profile-avatar" id="profile-avatar"></div>
-                <span class="profile-presence-dot" id="profile-presence-dot"></span>
-            </div>
-            <div class="profile-info">
-                <h3 class="profile-username" id="profile-username">Loading...</h3>
-                <span class="profile-user-id" id="profile-user-id"></span>
-                <div class="profile-status" id="profile-status"></div>
-            </div>
-            <div class="profile-badges hidden" id="profile-badges"></div>
-            <div class="profile-details">
-                <div class="profile-detail-item">
-                    <span class="detail-label">Member Since</span>
-                    <span class="detail-value" id="profile-created-at"></span>
-                </div>
-            </div>
-            <div class="profile-actions" id="profile-actions"></div>
-        </div>
-    </div>
-</div>
-
-<!-- Server Shutdown Notice -->
-<div id="server-shutdown-modal" class="modal hidden">
-    <div class="modal-overlay"></div>
-    <div class="modal-content modal-warning">
-        <div class="modal-header">
-            <h2>Server Notice</h2>
-        </div>
-        <div id="shutdown-content">
-            <p id="shutdown-message">The server is shutting down...</p>
-            <p id="shutdown-details"></p>
-        </div>
-        <div class="modal-actions">
-            <button class="btn btn-primary" data-close>OK</button>
-        </div>
-    </div>
-</div>
-
-<div id="emoji-picker" class="emoji-picker hidden">
-    <div class="emoji-grid" id="emoji-grid"></div>
-</div>
-
-<!-- Context Menu -->
-<div id="context-menu" class="context-menu hidden">
-    <div class="context-menu-items"></div>
-</div>
-
-<!-- Toast Container -->
-<div id="toast-container" class="toast-container"></div>
-
-<!-- Mobile Bottom Navigation -->
-<nav class="mobile-nav" id="mobile-nav">
-    <div class="mobile-nav-items">
-        <button class="mobile-nav-item active" id="nav-home" title="Home">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
-            <span>Home</span>
-        </button>
-        <button class="mobile-nav-item" id="nav-servers" title="Servers">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
-            <span>Servers</span>
-        </button>
-        <button class="mobile-nav-item" id="nav-friends" title="Friends">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
-            <span>Friends</span>
-        </button>
-        <button class="mobile-nav-item" id="nav-settings" title="Settings">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
-            <span>Settings</span>
-        </button>
-    </div>
-</nav>
-<div id="plexichat-config" data-api-url="{{ api_url }}" data-ws-url="{{ ws_url }}" data-default-server="{{ default_server }}" data-version="{{ client_version }}" data-token="{{ token }}" data-initial-route='{{ initial_route | tojson | safe if initial_route else "{}" }}' style="display:none"></div>
+<!-- Config Data -->
+<div id="plexichat-config" 
+     data-api-url="{{ api_url }}" 
+     data-ws-url="{{ ws_url }}" 
+     data-default-server="{{ default_server }}" 
+     data-version="{{ client_version }}" 
+     data-token="{{ token }}" 
+     data-initial-route='{{ initial_route | tojson | safe if initial_route else "{}" }}' 
+     style="display:none"></div>
 {% endblock %}
 
 {% block scripts %}
@@ -614,10 +100,35 @@
     window.PLEXICHAT_VERSION = "{{ client_version }}";
     window.PLEXICHAT_INITIAL_ROUTE = {{ initial_route | tojson | safe if initial_route else '{}' }};
 </script>
-<!-- jsQR library for QR code scanning -->
+
+<!-- Third Party -->
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-<!-- Main Application Bundle (Now includes modules processed for standard inclusion) -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,telemetry.js,crypto.js,state.js,ui.js,websocket.js,servers.js,channels.js,friends.js,members.js,voice.js,notifications.js,mentions.js,mobile.js,modules/messages/message-state.js,modules/messages/message-ui.js,modules/messages/message-scroller.js,messages.js,app.js', v=client_version) }}"></script>
+
+<!-- Global Scripts -->
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/api.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/telemetry.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/crypto.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/state.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/ui.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/websocket.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/servers.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/channels.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/friends.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/members.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/voice.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/notifications.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/mentions.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/mobile.js') }}?v={{ client_version }}"></script>
+
+<!-- Functional Modules -->
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/modules/messages/message-state.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/modules/messages/message-ui.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/modules/messages/message-scroller.js') }}?v={{ client_version }}"></script>
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/messages.js') }}?v={{ client_version }}"></script>
+
+<!-- App Entry -->
+<script nonce="{{ csp_nonce }}" src="{{ url_for('static', filename='js/app.js') }}?v={{ client_version }}"></script>
+
 <script nonce="{{ csp_nonce }}">
     document.addEventListener('DOMContentLoaded', function() {
         if (window.PlexiAPI) {
