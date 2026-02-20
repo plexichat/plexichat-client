@@ -385,15 +385,21 @@ window.MessageState = window.MessageState || (function() {
                 if (typeof updateUnreadUI === "function") updateUnreadUI();
             }
 
-            // If something changed and we are looking at this channel, trigger a UI update
-            if (stateChanged && String(AppState.currentChannel?.id) === String(channel_id)) {
-                if (typeof window.renderMessages === 'function') {
-                    window.renderMessages(channel_id);
-                }
-                // Persist changes to cache
-                if (typeof cacheMessages === 'function') cacheMessages(channel_id, AppState.messages[channel_id]);
-            }
-
+                    // If something changed and we are looking at this channel, trigger a UI update
+                    if (stateChanged && String(AppState.currentChannel?.id) === String(channel_id)) {
+                        // Check if UI truly needs a redraw by comparing count/state
+                        // Instead of full renderMessages, we can just update status icons for a lighter touch
+                        // But for now, let's just make the existing guard more robust
+                        if (typeof window.renderMessages === 'function') {
+                            // Throttled UI update
+                            if (!this._lastAckRender || (Date.now() - this._lastAckRender > 1000)) {
+                                this._lastAckRender = Date.now();
+                                window.renderMessages(channel_id);
+                            }
+                        }
+                        // Persist changes to cache
+                        if (typeof cacheMessages === 'function') cacheMessages(channel_id, AppState.messages[channel_id]);
+                    }
             // Update readers list if it's open for any of the updated messages
             if (updatedMessages.length > 0 && typeof window.updateReadersList === 'function') {
                 updatedMessages.forEach(m => window.updateReadersList(m));

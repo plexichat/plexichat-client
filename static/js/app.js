@@ -473,8 +473,13 @@ function onWebSocketStateChange(connected) {
             console.log('WebSocket connected, stopped status polling');
         }
     } else {
-        // Resume polling when WS disconnects
-        startStatusPolling();
+        // Resume polling when WS disconnects - but with a delay to prevent thrashing
+        // if the connection is flapping
+        setTimeout(() => {
+            if (!wsConnected) {
+                startStatusPolling();
+            }
+        }, 5000);
     }
 }
 
