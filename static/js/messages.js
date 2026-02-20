@@ -3,21 +3,24 @@
  * Bridge for functional modules to legacy global scripts.
  */
 
-const MessageState = window.MessageState;
-const MessageUI = window.MessageUI;
-const MessageScroller = window.MessageScroller;
+// Bridge for functional modules to legacy global scripts.
+(function() {
+    const MessageState = window.MessageState;
+    const MessageUI = window.MessageUI;
+    const MessageScroller = window.MessageScroller;
 
-if (!MessageState || !MessageUI || !MessageScroller) {
-    throw new Error("Message modules not loaded");
-}
+    if (!MessageState || !MessageUI || !MessageScroller) {
+        return; // Wait for modules to load
+    }
 
-// Legacy property bridges
-window.messagesFetchedAt = MessageState.messagesFetchedAt;
-window.MESSAGES_CACHE_TTL_MS = MessageState.MESSAGES_CACHE_TTL_MS;
+    // Legacy property bridges
+    window.messagesFetchedAt = MessageState.messagesFetchedAt;
+    window.MESSAGES_CACHE_TTL_MS = MessageState.MESSAGES_CACHE_TTL_MS;
 
-// Message State Bridge
-window.getAuthorPresence = (authorId) => MessageState.getAuthorPresence(authorId);
-window.setMessagesCacheTTL = (ttlMs) => MessageState.setCacheTTL(ttlMs);
+    // Message State Bridge
+    window.getAuthorPresence = (authorId) => MessageState.getAuthorPresence(authorId);
+    window.setMessagesCacheTTL = (ttlMs) => MessageState.setCacheTTL(ttlMs);
+})();
 window.loadMessages = (channelId) => MessageState.loadMessages(
     channelId, 
     (id) => MessageUI.renderMessages(id, { setupMessageEventHandlers: window.setupMessageEventHandlers }),

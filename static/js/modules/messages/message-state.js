@@ -3,7 +3,7 @@
  * Handles API calls, IndexDB caching, and real-time state updates.
  */
 
-var MessageState = window.MessageState || {
+window.MessageState = window.MessageState || {
     messagesFetchedAt: {},
     MESSAGES_CACHE_TTL_MS: 120000,
 
