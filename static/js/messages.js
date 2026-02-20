@@ -89,6 +89,104 @@
     });
 
     // UI Rendering Bridge
-    window.renderMessages = (channelId, options) => ui.renderMessages(channelId, options);
-    window.renderMessage = (message, messages, index, options) => ui.createMessageElement(message, messages, index, options);
+    window.renderMessages = (channelId, options) => ui.renderMessages(channelId, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
+    window.renderMessage = (message, messages, index, options) => ui.createMessageElement(message, messages, index, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
+
+    /**
+     * Set up event handlers for a message element
+     */
+    window.setupMessageEventHandlers = (element, message) => {
+        const emojiBtn = element.querySelector(".emoji-btn");
+        const replyBtn = element.querySelector(".reply-btn");
+        const editBtn = element.querySelector(".edit-btn");
+        const deleteBtn = element.querySelector(".delete-btn");
+
+        emojiBtn?.addEventListener("click", (e) => {
+            const rect = e.target.getBoundingClientRect();
+            window.EmojiPicker?.show(rect.left, rect.top, (emoji) => window.addReaction(message.id, emoji), AppState.currentServer?.id);
+        });
+
+        replyBtn?.addEventListener("click", () => window.setReplyTo(message));
+        editBtn?.addEventListener('click', () => window.startEditMessage(message));
+        deleteBtn?.addEventListener('click', () => window.deleteMessage(message.id));
+
+        element.querySelector(".status-icon.read")?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            window.showReadersList(message);
+        });
+
+        element.querySelectorAll(".reaction").forEach(el => el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji)));
+
+        element.querySelectorAll(".attachment-report-btn").forEach(btn => btn.addEventListener("click", (e) => {
+            e.preventDefault(); e.stopPropagation();
+            const all = element.querySelectorAll(".attachment-image");
+            const idx = Array.from(all).indexOf(btn.closest(".attachment-image"));
+            const reportMsg = { ...message, attachments: Array.from(all).map((att, i) => ({ url: att.dataset.attachmentUrl, filename: att.dataset.attachmentFilename, hash: att.dataset.attachmentHash || message.attachments?.[i]?.hash || null })) };
+            window.showReportImageModal(reportMsg, idx >= 0 ? idx : 0);
+        }));
+
+        element.querySelectorAll(".join-server-btn").forEach(btn => btn.addEventListener("click", async (e) => {
+            e.stopPropagation();
+            if (typeof window.joinServer === 'function') {
+                btn.disabled = true; btn.textContent = 'Joining...';
+                if (await window.joinServer(btn.dataset.inviteCode)) { btn.textContent = 'Joined!'; btn.classList.add('success'); }
+                else { btn.textContent = 'Join Server'; btn.disabled = false; }
+            }
+        }));
+
+        element.querySelectorAll(".clickable-pdf").forEach(card => card.addEventListener("click", (e) => {
+            e.stopPropagation();
+            window.openPdfPreview(card.dataset.url, card.dataset.filename);
+        }));
+
+        element.querySelector(".message-reply-ref")?.addEventListener("click", (e) => {
+            e.stopPropagation();
+            window.scrollToMessage(e.currentTarget.dataset.replyId);
+        });
+
+        const openProfile = () => {
+            if (typeof window.showMemberProfile === "function") {
+                window.showMemberProfile({ user_id: message.author_id, id: message.author_id, username: message.author_username, avatar_url: message.author_avatar_url });
+            }
+        };
+        element.querySelector(".clickable-author")?.addEventListener("click", openProfile);
+        element.querySelector(".clickable-avatar")?.addEventListener("click", openProfile);
+        element.addEventListener("contextmenu", (e) => window.showMessageContextMenu(e, message));
+    };
+
+    window.setReplyTo = (message) => {
+        AppState.replyingTo = message;
+        let indicator = document.querySelector(".reply-indicator");
+        if (!indicator) {
+            indicator = document.createElement("div"); indicator.className = "reply-indicator";
+            document.getElementById("message-input-container")?.prepend(indicator);
+        }
+        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply">&times;</button>`;
+        indicator.querySelector(".cancel-reply").addEventListener("click", window.clearReplyTo);
+        document.getElementById("message-input")?.focus();
+    };
+
+    window.clearReplyTo = () => {
+        AppState.replyingTo = null;
+        document.querySelector(".reply-indicator")?.remove();
+    };
+
+    window.startEditMessage = (message) => {
+        AppState.editingMessage = message;
+        const input = document.getElementById("message-input");
+        if (input) {
+            input.value = message.content;
+            input.focus();
+            document.getElementById("message-form").classList.add("editing");
+        }
+    };
+
+    window.cancelEdit = () => {
+        AppState.editingMessage = null;
+        const input = document.getElementById("message-input");
+        if (input) {
+            input.value = "";
+        }
+        document.getElementById("message-form").classList.remove("editing");
+    };
 })();
