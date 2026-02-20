@@ -198,6 +198,12 @@ def forgot_password_page() -> str:
     )
 
 
+@app.route("/robots.txt")
+def robots_txt() -> Response:
+    """Serve robots.txt."""
+    return send_from_directory(app.static_folder, "robots.txt")
+
+
 @app.route("/reset-password")
 def reset_password_page() -> str:
     """Reset password page."""

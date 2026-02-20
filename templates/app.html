@@ -616,13 +616,8 @@
 </script>
 <!-- jsQR library for QR code scanning -->
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-<!-- Main Application Bundle -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,telemetry.js,crypto.js,state.js,ui.js,websocket.js,servers.js,channels.js,friends.js,members.js,voice.js,notifications.js,mentions.js,mobile.js,app.js', v=client_version) }}"></script>
-<!-- Essential Modules (Must be loaded separately if they contain imports/exports) -->
-<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='js/modules/messages/message-state.js') }}?v={{ client_version }}"></script>
-<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='js/modules/messages/message-ui.js') }}?v={{ client_version }}"></script>
-<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='js/modules/messages/message-scroller.js') }}?v={{ client_version }}"></script>
-<script nonce="{{ csp_nonce }}" type="module" src="{{ url_for('static', filename='js/messages.js') }}?v={{ client_version }}"></script>
+<!-- Main Application Bundle (Now includes modules processed for standard inclusion) -->
+<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,telemetry.js,crypto.js,state.js,ui.js,websocket.js,servers.js,channels.js,friends.js,members.js,voice.js,notifications.js,mentions.js,mobile.js,modules/messages/message-state.js,modules/messages/message-ui.js,modules/messages/message-scroller.js,messages.js,app.js', v=client_version) }}"></script>
 <script nonce="{{ csp_nonce }}">
     document.addEventListener('DOMContentLoaded', function() {
         if (window.PlexiAPI) {
