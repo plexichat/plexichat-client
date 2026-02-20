@@ -3,8 +3,9 @@
  * Handles HTML generation, DOM manipulation, and event listeners.
  */
 
-var MessageUI = window.MessageUI || {
-    renderMessages(channelId, handlers) {
+window.MessageUI = window.MessageUI || (function() {
+    return {
+        renderMessages(channelId, handlers) {
         const list = document.getElementById("messages-list");
         if (!list) return;
 
@@ -776,6 +777,5 @@ var MessageUI = window.MessageUI || {
                 this.renderReadersList(message.read_by);
             }
         }
-    }
-};
-window.MessageUI = MessageUI;
+    };
+})();

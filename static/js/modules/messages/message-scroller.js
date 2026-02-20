@@ -3,8 +3,9 @@
  * Handles scrolling, virtual scrolling, and ResizeObservers.
  */
 
-var MessageScroller = window.MessageScroller || {
-    VIRTUAL_SCROLL_ENABLED: true,
+window.MessageScroller = window.MessageScroller || (function() {
+    return {
+        VIRTUAL_SCROLL_ENABLED: true,
     VIRTUAL_SCROLL_BUFFER: 20,
     MESSAGE_HEIGHT_ESTIMATE: 80,
 
@@ -85,4 +86,4 @@ var MessageScroller = window.MessageScroller || {
         });
     }
 };
-window.MessageScroller = MessageScroller;
+})();
