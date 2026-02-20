@@ -777,5 +777,6 @@ window.MessageUI = window.MessageUI || (function() {
                 this.renderReadersList(message.read_by);
             }
         }
-    };
+    }
+  };
 })();
