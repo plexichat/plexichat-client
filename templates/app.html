@@ -607,21 +607,69 @@
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
-    // Configuration from server
     window.PLEXICHAT_API_URL = "{{ api_url }}";
     window.PLEXICHAT_WS_URL = "{{ ws_url }}";
     window.PLEXICHAT_DEFAULT_SERVER = "{{ default_server }}";
     window.PLEXICHAT_VERSION = "{{ client_version }}";
-    // Initial route for deep linking
     window.PLEXICHAT_INITIAL_ROUTE = {{ initial_route | tojson | safe if initial_route else '{}' }};
+    window.PLEXICHAT_SCRIPT_FALLBACK = [
+        "{{ url_for('static', filename='js/api.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/telemetry.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/crypto.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/state.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/ui.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/websocket.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/servers.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/channels.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/friends.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/members.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/voice.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/notifications.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/mentions.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/mobile.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/modules/messages/message-state.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/modules/messages/message-ui.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/modules/messages/message-scroller.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/messages.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/app.js') }}?v={{ client_version }}"
+    ];
+    window.PLEXICHAT_LOAD_SCRIPTS = function (urls, done) {
+        var index = 0;
+        var loadNext = function () {
+            if (index >= urls.length) {
+                if (done) {
+                    done();
+                }
+                return;
+            }
+            var script = document.createElement("script");
+            script.src = urls[index];
+            script.async = false;
+            script.onload = function () {
+                index += 1;
+                loadNext();
+            };
+            script.onerror = function () {
+                index += 1;
+                loadNext();
+            };
+            document.head.appendChild(script);
+        };
+        loadNext();
+    };
+    window.PLEXICHAT_INIT = function () {
+        window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
+    };
 </script>
 <!-- jsQR library for QR code scanning -->
 <script nonce="{{ csp_nonce }}" src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
 <!-- Bundle all essential JS files into a single request for performance -->
 <script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,telemetry.js,crypto.js,state.js,ui.js,websocket.js,servers.js,channels.js,friends.js,members.js,voice.js,notifications.js,mentions.js,mobile.js,modules/messages/message-state.js,modules/messages/message-ui.js,modules/messages/message-scroller.js,messages.js,app.js', v=client_version) }}"></script>
 <script nonce="{{ csp_nonce }}">
-    // Initialize API client
-    // Store promise so app.js can wait for it
-    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
+    if (window.PlexiAPI) {
+        window.PLEXICHAT_INIT();
+    } else {
+        window.PLEXICHAT_LOAD_SCRIPTS(window.PLEXICHAT_SCRIPT_FALLBACK, window.PLEXICHAT_INIT);
+    }
 </script>
 {% endblock %}

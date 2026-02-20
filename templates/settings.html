@@ -686,16 +686,51 @@
 
 {% block scripts %}
 <script nonce="{{ csp_nonce }}">
-    // Configuration from server
     window.PLEXICHAT_API_URL = "{{ api_url }}";
     window.PLEXICHAT_DEFAULT_SERVER = "{{ default_server }}";
+    window.PLEXICHAT_SCRIPT_FALLBACK = [
+        "{{ url_for('static', filename='js/api.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/ui.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/telemetry.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/mobile.js') }}?v={{ client_version }}",
+        "{{ url_for('static', filename='js/settings.js') }}?v={{ client_version }}"
+    ];
+    window.PLEXICHAT_LOAD_SCRIPTS = function (urls, done) {
+        var index = 0;
+        var loadNext = function () {
+            if (index >= urls.length) {
+                if (done) {
+                    done();
+                }
+                return;
+            }
+            var script = document.createElement("script");
+            script.src = urls[index];
+            script.async = false;
+            script.onload = function () {
+                index += 1;
+                loadNext();
+            };
+            script.onerror = function () {
+                index += 1;
+                loadNext();
+            };
+            document.head.appendChild(script);
+        };
+        loadNext();
+    };
+    window.PLEXICHAT_INIT = function () {
+        window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
+    };
 </script>
 <!-- Bundle essential JS files for performance -->
 <script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js', v=client_version) }}"></script>
 <script nonce="{{ csp_nonce }}">
-    // Initialize API client
-    // Store promise so settings.js can wait for it
-    window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
+    if (window.PlexiAPI) {
+        window.PLEXICHAT_INIT();
+    } else {
+        window.PLEXICHAT_LOAD_SCRIPTS(window.PLEXICHAT_SCRIPT_FALLBACK, window.PLEXICHAT_INIT);
+    }
 </script>
 <script nonce="{{ csp_nonce }}">
     // Mobile settings handling
