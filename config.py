@@ -117,6 +117,8 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "'sha256-RiWSURsuaAWGP9b9zs1/UafoIDlT0pEh3Wt4TFeMHAs='",
             "'sha256-AX4dVKgAHLwpHT8XiN8oAXQQ650dPHnUUj3kB9pmUeE='",
             "'sha256-CqZNd4DEVqg7Lb+xkHNFkYM6FQbH1wosDPjsZ1Fo5+8='",
+            "'sha256-w5hFbYiatFaPREPuL+IbvcguFFDwRMfcxXFeflmuamw='",
+            "'sha256-/9RtAe0J1M7TYHFA1eseLKTxWzkfQAPiuPAHi/tVx2M='",
         ],
         "script_src_elem": [
             "'self'",
@@ -162,6 +164,8 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "'sha256-RiWSURsuaAWGP9b9zs1/UafoIDlT0pEh3Wt4TFeMHAs='",
             "'sha256-AX4dVKgAHLwpHT8XiN8oAXQQ650dPHnUUj3kB9pmUeE='",
             "'sha256-CqZNd4DEVqg7Lb+xkHNFkYM6FQbH1wosDPjsZ1Fo5+8='",
+            "'sha256-w5hFbYiatFaPREPuL+IbvcguFFDwRMfcxXFeflmuamw='",
+            "'sha256-/9RtAe0J1M7TYHFA1eseLKTxWzkfQAPiuPAHi/tVx2M='",
         ],
         "script_src_attr": ["'unsafe-hashes'", "'unsafe-inline'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],

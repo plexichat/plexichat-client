@@ -183,15 +183,10 @@ const WebSocketManager = {
                     AppState.currentUser = data.user;
                     updateUserPanel();
                 }
-                // Get user's preferred connected status (default: online)
-                // This is what status to show when connected - can be online, dnd, or invisible
-                const preferredStatus = localStorage.getItem('plexichat-connected-status') || 'online';
-                const displayStatus = preferredStatus === 'invisible' ? 'offline' : preferredStatus;
+                // Update the user panel status display based on server-provided data or local fallback
+                const status = data.user?.presence?.status || localStorage.getItem('plexichat-connected-status') || 'online';
+                const displayStatus = status === 'invisible' ? 'offline' : status;
                 
-                // Set presence immediately via WebSocket
-                this.updatePresence(preferredStatus);
-                
-                // Update the user panel status display immediately
                 const statusDisplay = document.getElementById('status-display');
                 const presenceDot = document.getElementById('user-presence-dot');
                 if (statusDisplay) {
@@ -201,26 +196,7 @@ const WebSocketManager = {
                     presenceDot.className = `presence-dot ${displayStatus}`;
                 }
                 
-                // Store current status in AppState
-                AppState.currentUserStatus = preferredStatus;
-                
-                // Also update presence via API as fallback
-                if (typeof PlexiAPI !== 'undefined') {
-                    PlexiAPI.updatePresence(preferredStatus).catch((err) => {
-                        console.warn('Failed to set presence via API:', err);
-                    });
-                }
-                
-                // Refresh members list to get updated presence data
-                // This ensures presence dots are accurate after WebSocket connects
-                // Small delay to ensure presence update has propagated
-                if (AppState.currentServer?.id && typeof loadMembers === 'function') {
-                    setTimeout(() => {
-                        loadMembers(AppState.currentServer.id).catch((err) => {
-                            console.warn('Failed to refresh members on connect:', err);
-                        });
-                    }, 500);
-                }
+                AppState.currentUserStatus = status;
                 break;
                 
             case 'MESSAGE_CREATE':
