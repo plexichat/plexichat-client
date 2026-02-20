@@ -3,7 +3,7 @@
  * Handles scrolling, virtual scrolling, and ResizeObservers.
  */
 
-export const MessageScroller = {
+var MessageScroller = window.MessageScroller || {
     VIRTUAL_SCROLL_ENABLED: true,
     VIRTUAL_SCROLL_BUFFER: 20,
     MESSAGE_HEIGHT_ESTIMATE: 80,
@@ -85,3 +85,4 @@ export const MessageScroller = {
         });
     }
 };
+window.MessageScroller = MessageScroller;

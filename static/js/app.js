@@ -3,7 +3,10 @@
  * Orchestrates all modules and handles initialization
  */
 
-document.addEventListener('DOMContentLoaded', init);
+if (!window.PLEXICHAT_APP_READY) {
+    window.PLEXICHAT_APP_READY = true;
+    document.addEventListener('DOMContentLoaded', init);
+}
 
 async function init() {
     loadSavedTheme();
@@ -276,7 +279,8 @@ function showHttpWarningModal() {
     });
 }
 
-let statusPollInterval = null;
+var statusPollInterval = window.statusPollInterval || null;
+window.statusPollInterval = statusPollInterval;
 let statusPollRate = 60000; // 60 seconds normal
 let wsConnected = false; // Track WebSocket connection state
 
@@ -452,6 +456,7 @@ function startStatusPolling() {
     
     pollServerStatus();
     statusPollInterval = setInterval(pollServerStatus, statusPollRate);
+    window.statusPollInterval = statusPollInterval;
 }
 
 /**
@@ -464,6 +469,7 @@ function onWebSocketStateChange(connected) {
         if (statusPollInterval) {
             clearInterval(statusPollInterval);
             statusPollInterval = null;
+            window.statusPollInterval = statusPollInterval;
             console.log('WebSocket connected, stopped status polling');
         }
     } else {
@@ -484,6 +490,7 @@ async function pollServerStatus() {
             statusPollRate = 5000;
             clearInterval(statusPollInterval);
             statusPollInterval = setInterval(pollServerStatus, statusPollRate);
+            window.statusPollInterval = statusPollInterval;
         }
         
         if (state === 'maintenance' || state === 'shutting_down') {
@@ -495,6 +502,7 @@ async function pollServerStatus() {
             statusPollRate = 60000;
             clearInterval(statusPollInterval);
             statusPollInterval = setInterval(pollServerStatus, statusPollRate);
+            window.statusPollInterval = statusPollInterval;
         }
     }
 }

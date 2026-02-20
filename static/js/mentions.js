@@ -3,7 +3,7 @@
  * Handles @mentions with autocomplete
  */
 
-const MentionAutocomplete = {
+var MentionAutocomplete = window.MentionAutocomplete || {
     isVisible: false,
     selectedIndex: 0,
     matches: [],
@@ -289,6 +289,7 @@ function handleMentionInput(input) {
         MentionAutocomplete.hide();
     }
 }
+window.MentionAutocomplete = MentionAutocomplete;
 
 /**
  * Render mentions in message content

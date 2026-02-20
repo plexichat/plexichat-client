@@ -3,7 +3,7 @@
  * Auto-detects mobile devices and applies mobile-specific layout
  */
 
-const MobileManager = {
+var MobileManager = window.MobileManager || {
     isMobile: false,
     breakpoint: 768,
     
@@ -559,6 +559,7 @@ const MobileManager = {
         }
     }
 };
+window.MobileManager = MobileManager;
 
 // Close sidebars when selecting items (called after init)
 document.addEventListener('DOMContentLoaded', () => {

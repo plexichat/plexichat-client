@@ -3,7 +3,7 @@
  * Handles HTML generation, DOM manipulation, and event listeners.
  */
 
-export const MessageUI = {
+var MessageUI = window.MessageUI || {
     renderMessages(channelId, handlers) {
         const list = document.getElementById("messages-list");
         if (!list) return;
@@ -778,3 +778,4 @@ export const MessageUI = {
         }
     }
 };
+window.MessageUI = MessageUI;

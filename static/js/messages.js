@@ -3,12 +3,13 @@
  * Bridge for functional modules to legacy global scripts.
  */
 
-import { MessageState, MessageUI, MessageScroller } from './modules/messages/__init__.js';
+const MessageState = window.MessageState;
+const MessageUI = window.MessageUI;
+const MessageScroller = window.MessageScroller;
 
-// Expose modules to window for legacy scripts
-window.MessageState = MessageState;
-window.MessageUI = MessageUI;
-window.MessageScroller = MessageScroller;
+if (!MessageState || !MessageUI || !MessageScroller) {
+    throw new Error("Message modules not loaded");
+}
 
 // Legacy property bridges
 window.messagesFetchedAt = MessageState.messagesFetchedAt;

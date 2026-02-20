@@ -3,7 +3,7 @@
  * Handles API calls, IndexDB caching, and real-time state updates.
  */
 
-export const MessageState = {
+var MessageState = window.MessageState || {
     messagesFetchedAt: {},
     MESSAGES_CACHE_TTL_MS: 120000,
 
@@ -513,3 +513,4 @@ export const MessageState = {
         }
     }
 };
+window.MessageState = MessageState;

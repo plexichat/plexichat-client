@@ -3,7 +3,7 @@
  * Handles browser notifications, in-app notifications, and sounds
  */
 
-const NotificationManager = {
+var NotificationManager = window.NotificationManager || {
     permission: 'default',
     soundEnabled: true,
     browserEnabled: true,
@@ -350,8 +350,11 @@ const NotificationManager = {
         }
     }
 };
+window.NotificationManager = NotificationManager;
 
-// Initialize when DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
-    NotificationManager.init();
-});
+if (!window.PLEXICHAT_NOTIFICATIONS_READY) {
+    window.PLEXICHAT_NOTIFICATIONS_READY = true;
+    document.addEventListener('DOMContentLoaded', () => {
+        NotificationManager.init();
+    });
+}
