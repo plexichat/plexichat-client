@@ -63,7 +63,7 @@ SECRET_KEY=your-secret-key-here
 CLIENT_HOST=127.0.0.1
 CLIENT_PORT=5000
 DEBUG=true
-DEFAULT_SERVER_ADDRESS=http://localhost:8000
+DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
 ```
 
 | Variable                 | Default                 | Description                                               |
@@ -72,7 +72,7 @@ DEFAULT_SERVER_ADDRESS=http://localhost:8000
 | `CLIENT_HOST`            | `127.0.0.1`             | Client bind address                                       |
 | `CLIENT_PORT`            | `5000`                  | Client port                                               |
 | `DEBUG`                  | `true`                  | Flask debug mode                                          |
-| `DEFAULT_SERVER_ADDRESS` | `https://plexichat-app.tail79f345.ts.net` | Pre-filled server address on login page                   |
+| `DEFAULT_SERVER_ADDRESS` | `https://api.plexichat.com` | Pre-filled server address on login page                   |
 
 The server address can be changed by the user on the login page and is stored in the browser.
 
