@@ -25,40 +25,53 @@ window.MessageState = window.MessageState || (function() {
             return "offline";
         },
 
-        async loadMessages(channelId, renderCallback, scrollCallback) {
-            const cached = (typeof getCachedMessages === 'function') ? await getCachedMessages(channelId) : [];
-            const now = Date.now();
-            const lastFetch = this.messagesFetchedAt[channelId] || 0;
-            const cacheIsFresh = now - lastFetch < this.MESSAGES_CACHE_TTL_MS;
+        _isLoading: {},
 
-            if (cached.length > 0) {
-                AppState.messages[channelId] = cached;
-                renderCallback(channelId);
-                if (cacheIsFresh) {
-                    scrollCallback(true);
+        async loadMessages(channelId, renderCallback, scrollCallback) {
+            if (this._isLoading[channelId]) return;
+            this._isLoading[channelId] = true;
+
+            try {
+                const cached = (typeof getCachedMessages === 'function') ? await getCachedMessages(channelId) : [];
+                const now = Date.now();
+                const lastFetch = this.messagesFetchedAt[channelId] || 0;
+                const cacheIsFresh = now - lastFetch < this.MESSAGES_CACHE_TTL_MS;
+
+                if (cached.length > 0) {
+                    AppState.messages[channelId] = cached;
+                    renderCallback(channelId);
+                    if (cacheIsFresh) {
+                        scrollCallback(true);
+                        this._isLoading[channelId] = false;
+                        return;
+                    }
+                }
+
+                const result = await PlexiAPI.getMessages(channelId, 50);
+                if (result.error) {
+                    this._isLoading[channelId] = false;
                     return;
                 }
-            }
+                const messages = Array.isArray(result) ? result : [];
+                messages.sort((a, b) => a.created_at - b.created_at);
+                
+                // Update memory state
+                AppState.messages[channelId] = messages;
+                this.messagesFetchedAt[channelId] = Date.now();
 
-            const result = await PlexiAPI.getMessages(channelId, 50);
-            if (result.error) return;
-            const messages = Array.isArray(result) ? result : [];
-            messages.sort((a, b) => a.created_at - b.created_at);
-            
-            // Update memory state
-            AppState.messages[channelId] = messages;
-            this.messagesFetchedAt[channelId] = Date.now();
+                // Update IndexedDB cache
+                if (typeof window.clearChannelMessages === 'function') {
+                    await window.clearChannelMessages(channelId);
+                }
+                if (typeof cacheMessages === 'function') {
+                    await cacheMessages(channelId, messages);
+                }
 
-            // Update IndexedDB cache
-            if (typeof window.clearChannelMessages === 'function') {
-                await window.clearChannelMessages(channelId);
+                renderCallback(channelId);
+                scrollCallback(true);
+            } finally {
+                this._isLoading[channelId] = false;
             }
-            if (typeof cacheMessages === 'function') {
-                await cacheMessages(channelId, messages);
-            }
-
-            renderCallback(channelId);
-            scrollCallback(true);
         },
 
         async sendMessage(content, replyToId = null, attachments = null, poll = null) {
