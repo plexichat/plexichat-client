@@ -629,6 +629,8 @@ async function selectChannel(channelId) {
         }
     }
     
+    const oldChannelId = AppState.currentChannel?.id;
+    
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
         if (result.error) {
@@ -644,7 +646,8 @@ async function selectChannel(channelId) {
     updateMessageInputStatus();
 
     // Update focus on server for notification suppression (debounced)
-    if (typeof PlexiAPI !== 'undefined' && AppState.currentChannel) {
+    // ONLY if channel actually changed
+    if (typeof PlexiAPI !== 'undefined' && AppState.currentChannel && String(oldChannelId) !== String(AppState.currentChannel.id)) {
         const focusData = {
             channel_id: String(AppState.currentChannel.id),
             server_id: String(AppState.currentServer?.id || 0)

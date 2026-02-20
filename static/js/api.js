@@ -944,7 +944,7 @@ const PlexiAPI = {
                 clearTimeout(this._ackTimeout);
             }
             
-            // Set new timeout for batch processing (500ms)
+            // Set new timeout for batch processing (2000ms)
             this._ackTimeout = setTimeout(async () => {
                 const batch = { ...this._ackQueue };
                 this._ackQueue = {};
@@ -1138,7 +1138,7 @@ const PlexiAPI = {
                 clearTimeout(this._settingTimeout);
             }
             
-            // Set new timeout for batch processing (500ms)
+            // Set new timeout for batch processing (2000ms)
             this._settingTimeout = setTimeout(async () => {
                 const batch = { ...this._settingQueue };
                 this._settingQueue = {};

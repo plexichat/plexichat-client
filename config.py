@@ -216,7 +216,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
 
 COOKIE_CONFIG: Dict[str, Any] = {
     "secure": True,
-    "httponly": True,
+    "httonly": True,
     "samesite": "Lax",
     "session_lifetime": 604800,
 }
