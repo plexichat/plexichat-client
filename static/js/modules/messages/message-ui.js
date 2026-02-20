@@ -60,7 +60,9 @@ window.MessageUI = window.MessageUI || (function() {
         list.querySelectorAll(".message").forEach((el) => {
             const msgId = el.dataset.messageId;
             const msg = messages.find((m) => String(m.id) === String(msgId));
-            if (msg) handlers.setupMessageEventHandlers(el, msg);
+            if (msg && handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+                handlers.setupMessageEventHandlers(el, msg);
+            }
             const avatarEl = el.querySelector('.message-avatar');
             if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
                 loadAvatarByUserId(avatarEl, msg.author_id);
@@ -83,7 +85,10 @@ window.MessageUI = window.MessageUI || (function() {
         const temp = document.createElement("div");
         temp.innerHTML = this.createMessageHTML(msg, shouldCompact);
         const el = temp.firstElementChild;
-        handlers.setupMessageEventHandlers(el, msg);
+        
+        if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+            handlers.setupMessageEventHandlers(el, msg);
+        }
         
         const avatarEl = el.querySelector('.message-avatar');
         if (avatarEl && typeof loadAvatarByUserId === 'function') {
