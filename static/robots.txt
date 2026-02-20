@@ -1,9 +1,4 @@
 User-agent: *
-Allow: /
-Disallow: /login
-Disallow: /register
-Disallow: /settings
-Disallow: /app/
-Disallow: /api/
+Disallow: /
 
 Sitemap: https://plexichat.com/sitemap.xml
