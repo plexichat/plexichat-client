@@ -5,71 +5,81 @@
 
 window.MessageUI = window.MessageUI || (function() {
     return {
+        _lastRenderTime: 0,
+        RENDER_THROTTLE_MS: 500,
+
         renderMessages(channelId, handlers) {
-        const list = document.getElementById("messages-list");
-        if (!list) return;
+            const now = Date.now();
+            if (now - this._lastRenderTime < this.RENDER_THROTTLE_MS) return;
+            this._lastRenderTime = now;
 
-        const messages = AppState.messages[channelId] || [];
-        if (messages.length === 0) {
-            list.innerHTML = '<div class="no-messages">No messages yet. Start the conversation!</div>';
-            return;
-        }
+            const list = document.getElementById("messages-list");
+            if (!list) return;
 
-        const INITIAL_RENDER_COUNT = 100;
-        const totalCount = messages.length;
-        const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
-        const fragment = document.createDocumentFragment();
+            const messages = AppState.messages[channelId] || [];
+            if (messages.length === 0) {
+                list.innerHTML = '<div class="no-messages">No messages yet. Start the conversation!</div>';
+                return;
+            }
 
-        if (startIndex > 0) {
-            const placeholder = document.createElement("div");
-            placeholder.className = "messages-load-more-placeholder";
-            placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
-            placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers);
-            fragment.appendChild(placeholder);
-        }
+            const INITIAL_RENDER_COUNT = 100;
+            const totalCount = messages.length;
+            const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
+            const fragment = document.createDocumentFragment();
 
-        messages.slice(startIndex).forEach((msg, i) => {
-            const el = this.createMessageElement(msg, messages, startIndex + i, handlers);
-            fragment.appendChild(el);
-        });
+            if (startIndex > 0) {
+                const placeholder = document.createElement("div");
+                placeholder.className = "messages-load-more-placeholder";
+                placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
+                placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers);
+                fragment.appendChild(placeholder);
+            }
 
-        list.innerHTML = "";
-        list.appendChild(fragment);
-    },
+            messages.slice(startIndex).forEach((msg, i) => {
+                const el = this.createMessageElement(msg, messages, startIndex + i, handlers);
+                fragment.appendChild(el);
+            });
 
-    renderFullConversation(channelId, handlers) {
-        const list = document.getElementById("messages-list");
-        const messages = AppState.messages[channelId] || [];
-        if (!list || messages.length === 0) return;
+            list.innerHTML = "";
+            list.appendChild(fragment);
+        },
 
-        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
-        const COMPACT_THRESHOLD = 5 * 60 * 1000;
+        renderFullConversation(channelId, handlers) {
+            const now = Date.now();
+            if (now - this._lastRenderTime < this.RENDER_THROTTLE_MS) return;
+            this._lastRenderTime = now;
 
-        list.innerHTML = messages.map((msg, i) => {
-            let shouldCompact = false;
-            if (compactEnabled && i > 0) {
-                const prev = messages[i - 1];
-                const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
-                if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
-                    shouldCompact = true;
+            const list = document.getElementById("messages-list");
+            const messages = AppState.messages[channelId] || [];
+            if (!list || messages.length === 0) return;
+
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+            const COMPACT_THRESHOLD = 5 * 60 * 1000;
+
+            list.innerHTML = messages.map((msg, i) => {
+                let shouldCompact = false;
+                if (compactEnabled && i > 0) {
+                    const prev = messages[i - 1];
+                    const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+                    if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+                        shouldCompact = true;
+                    }
                 }
-            }
-            return this.createMessageHTML(msg, shouldCompact);
-        }).join("");
+                return this.createMessageHTML(msg, shouldCompact);
+            }).join("");
 
-        list.querySelectorAll(".message").forEach((el) => {
-            const msgId = el.dataset.messageId;
-            const msg = messages.find((m) => String(m.id) === String(msgId));
-            if (msg && handlers && typeof handlers.setupMessageEventHandlers === 'function') {
-                handlers.setupMessageEventHandlers(el, msg);
-            }
-            const avatarEl = el.querySelector('.message-avatar');
-            if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
-                loadAvatarByUserId(avatarEl, msg.author_id);
-            }
-        });
-    },
-
+            list.querySelectorAll(".message").forEach((el) => {
+                const msgId = el.dataset.messageId;
+                const msg = messages.find((m) => String(m.id) === String(msgId));
+                if (msg && handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+                    handlers.setupMessageEventHandlers(el, msg);
+                }
+                const avatarEl = el.querySelector('.message-avatar');
+                if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
+                    loadAvatarByUserId(avatarEl, msg.author_id);
+                }
+            });
+        },
     createMessageElement(msg, messages, globalIndex, handlers) {
         const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
         let shouldCompact = false;
@@ -361,9 +371,9 @@ window.MessageUI = window.MessageUI || (function() {
                 <div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
             </div>`;
         } else if (videoExts.includes(ext)) {
-            return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video controls preload="metadata" class="attachment-preview" crossorigin="use-credentials"><source src="${attrUrl}" type="video/${ext === "mov" ? "quicktime" : ext}"></video><div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+            return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video controls preload="none" class="attachment-preview" crossorigin="use-credentials"><source src="${attrUrl}" type="video/${ext === "mov" ? "quicktime" : ext}"></video><div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
         } else if (audioExts.includes(ext)) {
-            return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio controls preload="metadata" crossorigin="use-credentials"><source src="${attrUrl}" type="audio/${ext === "m4a" ? "mp4" : ext}"></audio></div><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+            return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio controls preload="none" crossorigin="use-credentials"><source src="${attrUrl}" type="audio/${ext === "m4a" ? "mp4" : ext}"></audio></div><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
         } else if (textExts.includes(ext)) {
             const id = "text-preview-" + Math.random().toString(36).substr(2, 9);
             if (typeof window.fetchTextPreview === 'function') setTimeout(() => window.fetchTextPreview(id, resolvedUrl), 0);
