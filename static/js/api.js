@@ -4,6 +4,7 @@
 const PlexiAPI = {
     baseUrl: null,
     token: null,
+    accessToken: null,
     serverVersion: null,
     clientVersion: null,
     cacheVersion: '1.0',
@@ -72,6 +73,7 @@ const PlexiAPI = {
         }
         this.baseUrl = base;
         this.token = token;
+        this.accessToken = localStorage.getItem('plexichat_api_access_token');
         this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
         
         // Clear in-memory cache when API is re-initialized
@@ -332,6 +334,9 @@ const PlexiAPI = {
         
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
+        }
+        if (this.accessToken) {
+            headers['X-API-Access-Token'] = this.accessToken;
         }
 
         const options = { method, headers };
@@ -1357,6 +1362,9 @@ const PlexiAPI = {
         const headers = {};
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
+        }
+        if (this.accessToken) {
+            headers['X-API-Access-Token'] = this.accessToken;
         }
         
         try {
