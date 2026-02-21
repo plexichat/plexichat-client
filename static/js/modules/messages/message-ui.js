@@ -272,7 +272,9 @@ window.MessageUI = window.MessageUI || (function() {
             return this.renderAttachment(filename, resolvedUrl);
         });
         html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
-            return `<div class="attachment attachment-image inline-image"><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="Image" loading="lazy" class="attachment-preview" crossorigin="use-credentials"></a></div>`;
+            const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
+            setTimeout(() => this.loadSecureMedia(uniqueId, url, 'img'), 0);
+            return `<div class="attachment attachment-image inline-image"><a href="${url}" target="_blank" rel="noopener"><img id="${uniqueId}" src="" alt="Image" loading="lazy" class="attachment-preview loading" crossorigin="use-credentials"></a></div>`;
         });
         html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi, (match, url) => {
             // Check if it's an invite link
@@ -344,6 +346,43 @@ window.MessageUI = window.MessageUI || (function() {
         }
     },
 
+    async loadSecureMedia(id, url, type) {
+        const el = document.getElementById(id);
+        if (!el || !window.PlexiAPI) return;
+
+        try {
+            const result = await window.PlexiAPI.fetchMediaSecure(url);
+            if (result.error) {
+                console.warn(`Failed to fetch secure media for ${id}:`, result.error);
+                if (type === 'img') el.parentElement.innerHTML = '<div class="attachment-error">Failed to load image</div>';
+                else if (type === 'audio' || type === 'video') el.parentElement.innerHTML = '<div class="media-error">Failed to load media</div>';
+                return;
+            }
+
+            if (type === 'img') {
+                el.src = result.url;
+                el.classList.remove('loading');
+            } else if (type === 'audio' || type === 'video') {
+                const source = el.querySelector('source');
+                if (source) source.src = result.url;
+                el.load();
+                el.classList.remove('loading');
+            } else if (type === 'pdf') {
+                el.src = result.url;
+                el._blobUrl = result.url;
+            } else if (type === 'text') {
+                const text = await result.blob.text();
+                const lines = text.split("\n");
+                let preview = lines.slice(0, 50).join("\n");
+                if (preview.length > 5000) preview = preview.substring(0, 5000) + "\n... (truncated)";
+                else if (lines.length > 50) preview += "\n... (" + (lines.length - 50) + " more lines)";
+                el.innerHTML = "<code>" + escapeHtml(preview) + "</code>";
+            }
+        } catch (err) {
+            console.error(`Error loading secure media for ${id}:`, err);
+        }
+    },
+
     renderAttachment(filename, url, hash = null) {
         const ext = filename.split(".").pop().toLowerCase();
         const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
@@ -363,23 +402,27 @@ window.MessageUI = window.MessageUI || (function() {
         const attrDownloadUrl = downloadUrl.replace(/"/g, '&quot;');
         const attrHash = hash ? hash.replace(/"/g, '&quot;') : '';
         const safeFilename = escapeHtml(filename);
+        const uniqueId = "media-" + Math.random().toString(36).substr(2, 9);
 
         if (imageExts.includes(ext)) {
+            setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
             return `<div class="attachment attachment-image" data-attachment-url="${attrUrl}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
-                <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link"><img src="${attrUrl}" alt="${safeFilename}" loading="lazy" class="attachment-preview" crossorigin="use-credentials" onerror="this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'"></a>
+                <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading" crossorigin="use-credentials" onerror="if(!this.src) return; this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'"></a>
                 <div class="attachment-actions-overlay"><button class="attachment-report-btn" title="Report Image" data-url="${attrUrl}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg></button></div>
                 <div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
             </div>`;
         } else if (videoExts.includes(ext)) {
-            return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video controls preload="none" class="attachment-preview" crossorigin="use-credentials"><source src="${attrUrl}" type="video/${ext === "mov" ? "quicktime" : ext}"></video><div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+            setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'video'), 0);
+            return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading" crossorigin="use-credentials"><source src="" type="video/${ext === "mov" ? "quicktime" : ext}"></video><div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
         } else if (audioExts.includes(ext)) {
-            return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio controls preload="none" crossorigin="use-credentials"><source src="${attrUrl}" type="audio/${ext === "m4a" ? "mp4" : ext}"></audio></div><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+            setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'), 0);
+            return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio id="${uniqueId}" controls preload="metadata" class="loading" crossorigin="use-credentials"><source src="" type="audio/${ext === "m4a" ? "mp4" : ext}"></audio></div><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
         } else if (textExts.includes(ext)) {
-            const id = "text-preview-" + Math.random().toString(36).substr(2, 9);
-            if (typeof window.fetchTextPreview === 'function') setTimeout(() => window.fetchTextPreview(id, resolvedUrl), 0);
-            return `<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="text-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${id}"><code>Loading...</code></pre></div>`;
+            setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'text'), 0);
+            return `<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="text-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`;
         } else if (pdfExts.includes(ext)) {
-            return `<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}"><div class="pdf-preview-card"><div class="pdf-icon clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg></div><div class="pdf-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="pdf-download"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div></div>`;
+            setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'pdf'), 0);
+            return `<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}"><div class="pdf-preview-card"><div id="${uniqueId}" class="pdf-icon clickable-pdf" data-url="${attrUrl}" data-filename="${safeFilename}"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg></div><div class="pdf-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="pdf-download"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div></div>`;
         } else {
             return `<div class="attachment attachment-file" data-attachment-hash="${attrHash}"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download"><svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span></a></div>`;
         }
@@ -625,11 +668,22 @@ window.MessageUI = window.MessageUI || (function() {
         const iframe = document.getElementById("pdf-preview-iframe");
         iframe.src = "about:blank";
         let resolvedUrl = url;
-        if (url.startsWith('/media/')) resolvedUrl = (window.PlexiAPI?.baseUrl || '').replace(/\/api\/v1$/, '') + '/api/v1' + url;
-        else if (url.startsWith('/api/v1/media/')) resolvedUrl = (window.PlexiAPI?.baseUrl || '').replace(/\/api\/v1$/, '') + url;
-        fetch(resolvedUrl, { headers: { 'Authorization': window.PlexiAPI?.token ? `Bearer ${PlexiAPI.token}` : '' }, credentials: 'include' })
-            .then(r => r.ok ? r.blob() : Promise.reject(new Error('Failed to load PDF')))
-            .then(blob => { const blobUrl = URL.createObjectURL(blob); iframe.src = blobUrl; const btn = document.getElementById("pdf-download-btn"); btn.href = blobUrl; btn.download = filename || "document.pdf"; if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl); iframe._oldUrl = blobUrl; })
+        const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
+        if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
+            resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+        }
+        
+        window.PlexiAPI.fetchMediaSecure(resolvedUrl)
+            .then(result => {
+                if (result.error) throw new Error(result.error.message);
+                const blobUrl = result.url;
+                iframe.src = blobUrl;
+                const btn = document.getElementById("pdf-download-btn");
+                btn.href = blobUrl;
+                btn.download = filename || "document.pdf";
+                if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
+                iframe._oldUrl = blobUrl;
+            })
             .catch(err => { const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1'; iframe.srcdoc = `<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${err.message || 'The PDF could not be loaded for preview.'}</div><a href="${dl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`; const btn = document.getElementById("pdf-download-btn"); btn.href = dl; });
         modal.classList.remove("hidden");
     },
