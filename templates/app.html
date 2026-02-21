@@ -134,7 +134,7 @@
 
 <script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}">
     document.addEventListener('DOMContentLoaded', function() {
-        if (window.PlexiAPI) {
+        if (typeof PlexiAPI !== 'undefined') {
             window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL, "{{ token }}");
         }
     });

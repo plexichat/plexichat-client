@@ -682,7 +682,8 @@
 
 <!-- Toast Container -->
 <div id="toast-container" class="toast-container"></div>
-<div id="plexichat-config" data-api-url="{{ api_url }}" data-default-server="{{ default_server }}" data-version="{{ client_version }}" data-token="{{ token }}" style="display:none"></div>
+<div id="plexichat-config" data-api-url="{{ api_url }}" data-default-server="{{ default_server }}"
+    data-version="{{ client_version }}" data-token="{{ token }}" style="display:none"></div>
 {% endblock %}
 
 {% block scripts %}
@@ -728,15 +729,14 @@
     };
 </script>
 <!-- Bundle essential JS files for performance -->
-<script nonce="{{ csp_nonce }}" src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js', v=client_version) }}"></script>
+<script nonce="{{ csp_nonce }}"
+    src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js', v=client_version) }}"></script>
 <script nonce="{{ csp_nonce }}">
-    if (window.PlexiAPI) {
+    if (typeof PlexiAPI !== 'undefined') {
         window.PLEXICHAT_INIT();
     } else {
         window.PLEXICHAT_LOAD_SCRIPTS(window.PLEXICHAT_SCRIPT_FALLBACK, window.PLEXICHAT_INIT);
     }
-</script>
-<script nonce="{{ csp_nonce }}">
     // Mobile settings handling
     document.addEventListener('DOMContentLoaded', function () {
         var mobileMenuBtn = document.getElementById('settings-mobile-menu-btn');
