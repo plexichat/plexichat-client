@@ -60,49 +60,6 @@ function openPollComposerGlobal() {
     if (typeof window.openModal === 'function') window.openModal('create-poll-modal');
 }
 
-if (!window.__PLEXI_SPECIAL_CREATE_BOUND) {
-    window.__PLEXI_SPECIAL_CREATE_BOUND = true;
-
-    // Robust listener for the special create button using context menu
-    document.addEventListener('click', (e) => {
-        const btn = e.target.closest('#special-create-btn');
-        if (!btn) return;
-        
-        e.preventDefault();
-        e.stopPropagation();
-
-        if (typeof window.ContextMenu === 'undefined' || !window.ContextMenu.show) {
-            // Fallback if ContextMenu is not ready
-            openPollComposerGlobal();
-            return;
-        }
-
-        const rect = btn.getBoundingClientRect();
-        window.ContextMenu.show(rect.left, rect.top - 10, [
-            {
-                label: '📊 Create Poll',
-                action: 'poll',
-                handler: () => openPollComposerGlobal()
-            },
-            {
-                label: '📎 Attach File',
-                action: 'attach',
-                handler: () => document.getElementById('attach-btn')?.click()
-            }
-        ]);
-        
-        // Adjust ContextMenu position to be above the button
-        const menuEl = document.getElementById('context-menu');
-        if (menuEl) {
-            // Wait for next frame so height is correct
-            setTimeout(() => {
-                const height = menuEl.offsetHeight || 120;
-                menuEl.style.top = `${rect.top - height - 12}px`;
-                menuEl.style.left = `${rect.left}px`;
-            }, 0);
-        }
-    });
-}
 
 async function init() {
     loadSavedTheme();
