@@ -117,11 +117,9 @@ async function init() {
     };
 
     createPollBtn?.addEventListener('click', openPollComposer);
-
-    document.addEventListener('click', (e) => {
-        const createBtn = e.target.closest('#special-create-btn');
+    window.openSpecialCreateMenu = (e) => {
+        const createBtn = document.getElementById('special-create-btn');
         if (!createBtn) return;
-
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
@@ -139,7 +137,11 @@ async function init() {
                 openPollComposer();
             }
         }, 0);
-    });
+    };
+
+    const specialCreateBtn = document.getElementById('special-create-btn');
+    specialCreateBtn?.addEventListener('pointerdown', window.openSpecialCreateMenu);
+    specialCreateBtn?.addEventListener('click', window.openSpecialCreateMenu);
 
     pollAddOptionBtn?.addEventListener('click', () => addPollOptionRow());
 
