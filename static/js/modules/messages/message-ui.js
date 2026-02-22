@@ -516,12 +516,12 @@ window.MessageUI = window.MessageUI || (function () {
             }).join('');
             
             const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
-            const changeVoteButton = showResults && !poll.is_ended && userVoted;
+            const changeVoteButton = !message._forceVoteMode && !poll.is_ended && userVoted;
             const voteButton = (poll.allow_multiple_choice || message._forceVoteMode) && canVote;
             
             const footerButtons = [
                 showResultsButton ? `<button class="btn btn-secondary btn-sm poll-results-btn" data-poll-id="${pollId}">View results</button>` : '',
-                changeVoteButton ? `<button class="btn btn-link btn-sm poll-change-vote-btn" data-poll-id="${pollId}">Change vote</button>` : '',
+                changeVoteButton ? `<button class="btn btn-secondary btn-sm poll-change-vote-btn" data-poll-id="${pollId}">Change vote</button>` : '',
                 voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${pollId}" data-message-id="${message.id}">Vote</button>` : ''
             ].filter(Boolean).join('');
             const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
