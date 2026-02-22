@@ -1060,7 +1060,23 @@ function setupEventListeners() {
             : AppState.servers.find(s => String(s.id) === String(current));
 
         if (serverObj) {
-            showServerHeaderMenu(e, serverObj);
+            const isOwner = String(serverObj.owner_id) === String(AppState.currentUser?.id);
+            const canManage =
+                isOwner ||
+                hasPermission(serverObj.id, 'server.manage') ||
+                hasPermission(serverObj.id, 'administrator');
+
+            // Primary intent for this button is server settings access.
+            // Open settings directly for users who can manage the server.
+            if (canManage && typeof openServerSettings === 'function') {
+                openServerSettings(serverObj);
+                return;
+            }
+
+            // Non-admin members still get the server context menu.
+            if (typeof showServerHeaderMenu === 'function') {
+                showServerHeaderMenu(e, serverObj);
+            }
         } else {
             // Fallback for stale state: if we have one server selected in UI, try opening its settings directly.
             const activeServerEl = document.querySelector('.server-item.active[data-server-id]');
