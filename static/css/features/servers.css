@@ -364,3 +364,44 @@
     font-size: var(--text-xs);
     color: var(--text-muted);
 }
+
+/* ==================== Webhooks ==================== */
+.webhooks-list {
+    display: grid;
+    gap: var(--space-sm);
+}
+
+.webhook-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-secondary);
+}
+
+.webhook-item-main {
+    min-width: 0;
+}
+
+.webhook-item-name {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.webhook-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.webhook-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+}

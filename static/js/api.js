@@ -744,6 +744,14 @@ const PlexiAPI = {
         return this.request('DELETE', `/webhooks/${webhookId}`);
     },
 
+    async updateWebhook(webhookId, data = {}) {
+        return this.request('PATCH', `/webhooks/${webhookId}`, data);
+    },
+
+    async regenerateWebhookToken(webhookId) {
+        return this.request('POST', `/webhooks/${webhookId}/regenerate-token`);
+    },
+
     async executeWebhook(webhookId, token, content, options = {}) {
         const data = { content };
         if (options.username) data.username = options.username;

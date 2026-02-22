@@ -254,6 +254,7 @@ async function loadServers() {
 
 // Server activity tracking
 const serverActivity = new Map();
+const webhookSecretCache = new Map();
 
 /**
  * Check if the current user has a permission in a server
@@ -1297,6 +1298,7 @@ function openServerSettings(server) {
                             <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
                             <button class="settings-tab" data-tab="emoji" title="Manage custom emoji">Emoji</button>
                             <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button>
+                            <button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks">Webhooks</button>
                             <button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
                             <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
                             <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
@@ -1408,6 +1410,63 @@ function openServerSettings(server) {
                             <p class="settings-description">Manage active invites to your server.</p>
                             <div class="invites-list" id="server-invites-list">
                                 <div class="loading">Loading invites...</div>
+                            </div>
+                        </div>
+                        <div class="settings-panel" id="panel-webhooks">
+                            <h2>Webhooks</h2>
+                            <p class="settings-description">Create, manage, and test incoming webhooks for channels in this server.</p>
+
+                            <div class="settings-card">
+                                <h3>Create Webhook</h3>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="webhook-channel-select">Channel</label>
+                                        <select id="webhook-channel-select" class="form-select">
+                                            <option value="">Select a channel...</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="webhook-name-input">Name</label>
+                                        <input id="webhook-name-input" type="text" maxlength="80" class="form-input" placeholder="Build Bot">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="webhook-avatar-input">Avatar URL (optional)</label>
+                                    <input id="webhook-avatar-input" type="url" class="form-input" placeholder="https://example.com/avatar.png">
+                                </div>
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-primary" id="create-webhook-btn">Create Webhook</button>
+                                </div>
+                                <div id="webhook-create-result" class="settings-hint"></div>
+                            </div>
+
+                            <div class="settings-card">
+                                <h3>Existing Webhooks</h3>
+                                <div id="server-webhooks-list" class="webhooks-list">
+                                    <div class="loading">Loading webhooks...</div>
+                                </div>
+                            </div>
+
+                            <div class="settings-card">
+                                <h3>Test Execute</h3>
+                                <p class="settings-hint">Use a webhook ID and token to send a test message.</p>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="webhook-test-id">Webhook ID</label>
+                                        <input id="webhook-test-id" type="text" class="form-input" placeholder="123456789012345678">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="webhook-test-token">Webhook Token</label>
+                                        <input id="webhook-test-token" type="text" class="form-input" placeholder="webhook.123... or secret">
+                                    </div>
+                                </div>
+                                <div class="form-group">
+                                    <label for="webhook-test-content">Message Content</label>
+                                    <input id="webhook-test-content" type="text" class="form-input" maxlength="2000" placeholder="Hello from webhook test">
+                                </div>
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-secondary" id="send-webhook-test-btn">Send Test Message</button>
+                                </div>
                             </div>
                         </div>
                         <div class="settings-panel" id="panel-automod">
@@ -1791,6 +1850,8 @@ function openServerSettings(server) {
                     loadServerEmoji(serverId);
                 } else if (tab.dataset.tab === 'invites') {
                     loadServerInvites(serverId);
+                } else if (tab.dataset.tab === 'webhooks') {
+                    loadServerWebhooks(serverId);
                 } else if (tab.dataset.tab === 'automod') {
                     loadServerAutomod(serverId);
                 } else if (tab.dataset.tab === 'moderation') {
@@ -1911,6 +1972,15 @@ function openServerSettings(server) {
             emojiInput.value = '';
             loadServerEmoji(serverId);
         });
+
+        modal.querySelector('#create-webhook-btn')?.addEventListener('click', async () => {
+            const serverId = modal.dataset.serverId;
+            await createServerWebhook(serverId);
+        });
+
+        modal.querySelector('#send-webhook-test-btn')?.addEventListener('click', async () => {
+            await sendWebhookTestMessage();
+        });
     }
     
     // Populate form with current values
@@ -1931,6 +2001,7 @@ function openServerSettings(server) {
         'roles': isOwner || hasPermission(serverId, 'roles.manage'),
         'emoji': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
         'invites': isOwner || hasPermission(serverId, 'invites.manage'),
+        'webhooks': isOwner || hasPermission(serverId, 'webhooks.manage') || hasPermission(serverId, 'server.manage'),
         'automod': isOwner || hasPermission(serverId, 'server.automod') || hasPermission(serverId, 'server.manage'),
         'moderation': isOwner || hasPermission(serverId, 'members.kick') || hasPermission(serverId, 'members.ban'),
         'audit-log': isOwner || hasPermission(serverId, 'server.view_audit_log'),
@@ -2517,6 +2588,282 @@ async function loadServerInvites(serverId) {
             }
         });
     });
+}
+
+async function loadServerWebhooks(serverId) {
+    const list = document.getElementById('server-webhooks-list');
+    const channelSelect = document.getElementById('webhook-channel-select');
+    if (!list || !channelSelect) return;
+
+    list.innerHTML = '<div class="loading">Loading webhooks...</div>';
+
+    const channels = AppState.channels?.[serverId] || [];
+    const textChannels = channels.filter(ch => (ch.channel_type || '').toLowerCase() === 'text');
+    channelSelect.innerHTML = '<option value="">Select a channel...</option>' +
+        textChannels.map(ch => `<option value="${String(ch.id)}">${escapeHtml(ch.name || 'unnamed')}</option>`).join('');
+
+    const result = await PlexiAPI.getServerWebhooks(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load webhooks</div>';
+        return;
+    }
+
+    renderServerWebhooksList(serverId, Array.isArray(result) ? result : []);
+}
+
+function openWebhookSecretModal(webhookUrl) {
+    if (!webhookUrl) return;
+
+    let modal = document.getElementById('webhook-secret-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'webhook-secret-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Webhook Secret</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p class="settings-hint">Store this securely. You may not be able to retrieve it again without regenerating.</p>
+                    <div class="form-group">
+                        <label for="webhook-secret-url">Webhook URL</label>
+                        <input id="webhook-secret-url" class="form-input" type="text" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="webhook-secret-token">Webhook Secret Token</label>
+                        <input id="webhook-secret-token" class="form-input" type="text" readonly>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" id="copy-webhook-token-btn">Copy Token</button>
+                    <button class="btn btn-secondary" id="copy-webhook-url-btn">Copy URL</button>
+                    <button class="btn btn-primary" data-close>Done</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        modal.querySelector('.modal-overlay')?.addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+
+        modal.querySelector('#copy-webhook-token-btn')?.addEventListener('click', async () => {
+            const tokenInput = document.getElementById('webhook-secret-token');
+            if (!tokenInput?.value) return;
+            try {
+                await navigator.clipboard.writeText(tokenInput.value);
+                showToast('Webhook token copied', 'success');
+            } catch (_) {
+                showToast('Failed to copy webhook token', 'error');
+            }
+        });
+
+        modal.querySelector('#copy-webhook-url-btn')?.addEventListener('click', async () => {
+            const urlInput = document.getElementById('webhook-secret-url');
+            if (!urlInput?.value) return;
+            try {
+                await navigator.clipboard.writeText(urlInput.value);
+                showToast('Webhook URL copied', 'success');
+            } catch (_) {
+                showToast('Failed to copy webhook URL', 'error');
+            }
+        });
+    }
+
+    const urlInput = modal.querySelector('#webhook-secret-url');
+    const tokenInput = modal.querySelector('#webhook-secret-token');
+    if (urlInput) urlInput.value = webhookUrl;
+    if (tokenInput) tokenInput.value = webhookUrl.split('/').pop() || '';
+
+    modal.classList.remove('hidden');
+}
+
+function renderServerWebhooksList(serverId, webhooks) {
+    const list = document.getElementById('server-webhooks-list');
+    if (!list) return;
+
+    if (!webhooks.length) {
+        list.innerHTML = '<div class="empty-state">No webhooks configured for this server.</div>';
+        return;
+    }
+
+    list.innerHTML = webhooks.map(w => {
+        const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
+        return `
+            <div class="webhook-item" data-webhook-id="${String(w.id)}">
+                <div class="webhook-item-main">
+                    <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')}</div>
+                    <div class="webhook-item-meta">
+                        <span>ID: ${escapeHtml(String(w.id))}</span>
+                        <span>Channel: #${escapeHtml(channel?.name || String(w.channel_id))}</span>
+                    </div>
+                </div>
+                <div class="webhook-item-actions">
+                    <button class="btn btn-secondary btn-small webhook-copy-url-btn">Copy URL</button>
+                    <button class="btn btn-secondary btn-small webhook-regenerate-btn">Regenerate Token</button>
+                    <button class="btn btn-secondary btn-small webhook-edit-btn">Edit</button>
+                    <button class="btn btn-danger btn-small webhook-delete-btn">Delete</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    list.querySelectorAll('.webhook-copy-url-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
+            if (!webhookId) return;
+            const webhookUrl = webhookSecretCache.get(String(webhookId));
+            if (!webhookUrl) {
+                showToast('No cached token for this webhook. Regenerate token first.', 'error');
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(webhookUrl);
+                showToast('Webhook URL copied', 'success');
+            } catch (_) {
+                showToast('Failed to copy webhook URL', 'error');
+            }
+        });
+    });
+
+    list.querySelectorAll('.webhook-regenerate-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
+            if (!webhookId) return;
+            if (!confirm('Regenerate token? Existing integrations will stop working until updated.')) return;
+
+            const result = await PlexiAPI.regenerateWebhookToken(webhookId);
+            if (result?.error) {
+                showToast('Failed to regenerate webhook token: ' + result.error.message, 'error');
+                return;
+            }
+
+            const urlText = result?.url || '';
+            if (urlText) {
+                webhookSecretCache.set(String(webhookId), urlText);
+            }
+            if (urlText) {
+                openWebhookSecretModal(urlText);
+                showToast('Token regenerated', 'success');
+            } else {
+                showToast('Token regenerated', 'success');
+            }
+        });
+    });
+
+    list.querySelectorAll('.webhook-edit-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
+            if (!webhookId) return;
+
+            const currentName = e.target.closest('.webhook-item')?.querySelector('.webhook-item-name')?.textContent || '';
+            const newName = prompt('Webhook name', currentName);
+            if (newName === null) return;
+
+            const newAvatar = prompt('Webhook avatar URL (leave blank to clear)', '');
+            if (newAvatar === null) return;
+
+            const payload = { name: newName.trim() };
+            payload.avatar_url = newAvatar.trim();
+
+            const result = await PlexiAPI.updateWebhook(webhookId, payload);
+            if (result?.error) {
+                showToast('Failed to update webhook: ' + result.error.message, 'error');
+                return;
+            }
+
+            showToast('Webhook updated', 'success');
+            loadServerWebhooks(serverId);
+        });
+    });
+
+    list.querySelectorAll('.webhook-delete-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
+            if (!webhookId) return;
+            if (!confirm('Delete this webhook?')) return;
+
+            const result = await PlexiAPI.deleteWebhook(webhookId);
+            if (result?.error) {
+                showToast('Failed to delete webhook: ' + result.error.message, 'error');
+                return;
+            }
+            showToast('Webhook deleted', 'success');
+            loadServerWebhooks(serverId);
+        });
+    });
+}
+
+async function createServerWebhook(serverId) {
+    const channelSelect = document.getElementById('webhook-channel-select');
+    const nameInput = document.getElementById('webhook-name-input');
+    const avatarInput = document.getElementById('webhook-avatar-input');
+    const resultEl = document.getElementById('webhook-create-result');
+
+    if (!channelSelect || !nameInput || !avatarInput || !resultEl) return;
+
+    const channelId = (channelSelect.value || '').trim();
+    const name = (nameInput.value || '').trim();
+    const avatarUrl = (avatarInput.value || '').trim();
+
+    if (!channelId) {
+        showToast('Select a channel for the webhook', 'error');
+        return;
+    }
+    if (!name) {
+        showToast('Webhook name is required', 'error');
+        return;
+    }
+
+    const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null);
+    if (result?.error) {
+        resultEl.textContent = '';
+        showToast('Failed to create webhook: ' + result.error.message, 'error');
+        return;
+    }
+
+    const urlText = result?.url || '';
+    if (urlText && result?.id) {
+        webhookSecretCache.set(String(result.id), urlText);
+    }
+    if (urlText) {
+        resultEl.textContent = 'Webhook created. Secret shown below.';
+        openWebhookSecretModal(urlText);
+    } else {
+        resultEl.textContent = 'Webhook created.';
+    }
+
+    nameInput.value = '';
+    avatarInput.value = '';
+    showToast('Webhook created', 'success');
+    await loadServerWebhooks(serverId);
+}
+
+async function sendWebhookTestMessage() {
+    const idInput = document.getElementById('webhook-test-id');
+    const tokenInput = document.getElementById('webhook-test-token');
+    const contentInput = document.getElementById('webhook-test-content');
+    if (!idInput || !tokenInput || !contentInput) return;
+
+    const webhookId = (idInput.value || '').trim();
+    const token = (tokenInput.value || '').trim();
+    const content = (contentInput.value || '').trim();
+
+    if (!webhookId || !token) {
+        showToast('Webhook ID and token are required', 'error');
+        return;
+    }
+
+    const result = await PlexiAPI.executeWebhook(webhookId, token, content || 'Webhook test message', { wait: false });
+    if (result?.error) {
+        showToast('Webhook test failed: ' + result.error.message, 'error');
+        return;
+    }
+    showToast('Webhook test message sent', 'success');
 }
 
 async function loadServerBans(serverId) {
