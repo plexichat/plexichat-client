@@ -788,7 +788,14 @@ function updateMessageInputStatus() {
 
     // Reset status
     input.disabled = false;
-    input.placeholder = AppState.currentChannel ? `Message #${AppState.currentChannel.name}` : 'Select a channel';
+    if (AppState.currentChannel) {
+        const isDM = AppState.currentChannel.channel_type === 'dm';
+        input.placeholder = isDM
+            ? `Message ${AppState.currentChannel.name}`
+            : `Message #${AppState.currentChannel.name}`;
+    } else {
+        input.placeholder = 'Select a channel';
+    }
     container.classList.remove('timed-out');
     const existingNotice = container.querySelector('.timeout-notice');
     if (existingNotice) existingNotice.remove();

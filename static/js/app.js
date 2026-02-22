@@ -54,6 +54,9 @@ async function init() {
     }
 
     const createPollBtn = document.getElementById('create-poll-btn');
+    const specialCreateBtn = document.getElementById('special-create-btn');
+    const specialCreateMenu = document.getElementById('special-create-menu');
+    const specialCreatePollBtn = document.getElementById('special-create-poll-btn');
     const createPollForm = document.getElementById('create-poll-form');
     const pollOptionsList = document.getElementById('poll-options');
     const pollAddOptionBtn = document.getElementById('poll-add-option-btn');
@@ -107,13 +110,32 @@ async function init() {
         input.focus();
     };
 
-    createPollBtn?.addEventListener('click', () => {
+    const openPollComposer = () => {
         if (!AppState.currentChannel) {
             showToast('Select a channel first', 'error');
             return;
         }
         resetPollOptions();
         openModal('create-poll-modal');
+    };
+
+    createPollBtn?.addEventListener('click', openPollComposer);
+    specialCreatePollBtn?.addEventListener('click', () => {
+        specialCreateMenu?.classList.add('hidden');
+        openPollComposer();
+    });
+
+    specialCreateBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!specialCreateMenu) return;
+        specialCreateMenu.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!specialCreateMenu || !specialCreateBtn) return;
+        if (!specialCreateMenu.contains(e.target) && !specialCreateBtn.contains(e.target)) {
+            specialCreateMenu.classList.add('hidden');
+        }
     });
 
     pollAddOptionBtn?.addEventListener('click', () => addPollOptionRow());
@@ -1151,6 +1173,7 @@ function setupEventListeners() {
 
                 renderAttachmentPreviews();
                 fileInput.value = '';
+                document.getElementById('message-input')?.focus();
             });
         }
 
