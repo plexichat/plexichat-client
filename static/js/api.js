@@ -1059,6 +1059,10 @@ const PlexiAPI = {
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
         }
+        const accessToken = this.accessToken || localStorage.getItem('plexichat_api_access_token');
+        if (accessToken) {
+            headers['X-API-Access-Token'] = accessToken;
+        }
         
         try {
             const response = await fetch(`${this.baseUrl}/servers/${serverId}/emojis`, {
@@ -1088,6 +1092,10 @@ const PlexiAPI = {
         const headers = {};
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
+        }
+        const accessToken = this.accessToken || localStorage.getItem('plexichat_api_access_token');
+        if (accessToken) {
+            headers['X-API-Access-Token'] = accessToken;
         }
         
         try {
@@ -1289,6 +1297,10 @@ const PlexiAPI = {
         const headers = {};
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
+        }
+        const accessToken = this.accessToken || localStorage.getItem('plexichat_api_access_token');
+        if (accessToken) {
+            headers['X-API-Access-Token'] = accessToken;
         }
         
         try {
