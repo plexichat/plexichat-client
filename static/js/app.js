@@ -8,6 +8,102 @@ if (!window.PLEXICHAT_APP_READY) {
     document.addEventListener('DOMContentLoaded', init);
 }
 
+// Global typing shims to prevent ReferenceError from breaking UI wiring.
+if (typeof window.sendTypingIndicator !== 'function') {
+    window.sendTypingIndicator = function sendTypingIndicatorShim() {
+        if (window.MessageState && typeof window.MessageState.sendTypingIndicator === 'function') {
+            window.MessageState.sendTypingIndicator();
+        }
+    };
+}
+if (typeof window.stopTypingIndicator !== 'function') {
+    window.stopTypingIndicator = function stopTypingIndicatorShim() {
+        if (window.MessageState && typeof window.MessageState.stopTypingIndicator === 'function') {
+            window.MessageState.stopTypingIndicator();
+        }
+    };
+}
+
+function resetPollComposerDefaults() {
+    const pollOptionsList = document.getElementById('poll-options');
+    if (pollOptionsList) {
+        pollOptionsList.innerHTML = '';
+        for (let i = 0; i < 2; i += 1) {
+            const row = document.createElement('div');
+            row.className = 'poll-option-row';
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'form-input poll-option-input';
+            input.maxLength = 120;
+            input.placeholder = `Option ${i + 1}`;
+            row.appendChild(input);
+            pollOptionsList.appendChild(row);
+        }
+    }
+
+    const pollError = document.getElementById('create-poll-error');
+    if (pollError) pollError.textContent = '';
+    
+    const pollQuestion = document.getElementById('poll-question');
+    if (pollQuestion) pollQuestion.value = '';
+    
+    const pollMessage = document.getElementById('poll-message');
+    if (pollMessage) pollMessage.value = '';
+}
+
+function openPollComposerGlobal() {
+    if (!window.AppState?.currentChannel) {
+        if (typeof window.showToast === 'function') window.showToast('Select a channel first', 'error');
+        return;
+    }
+    resetPollComposerDefaults();
+    if (typeof window.openModal === 'function') window.openModal('create-poll-modal');
+}
+
+if (!window.__PLEXI_SPECIAL_CREATE_BOUND) {
+    window.__PLEXI_SPECIAL_CREATE_BOUND = true;
+
+    // Robust listener for the special create button using context menu
+    document.addEventListener('click', (e) => {
+        const btn = e.target.closest('#special-create-btn');
+        if (!btn) return;
+        
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (typeof window.ContextMenu === 'undefined' || !window.ContextMenu.show) {
+            // Fallback if ContextMenu is not ready
+            openPollComposerGlobal();
+            return;
+        }
+
+        const rect = btn.getBoundingClientRect();
+        window.ContextMenu.show(rect.left, rect.top - 10, [
+            {
+                label: '📊 Create Poll',
+                action: 'poll',
+                handler: () => openPollComposerGlobal()
+            },
+            {
+                label: '📎 Attach File',
+                action: 'attach',
+                handler: () => document.getElementById('attach-btn')?.click()
+            }
+        ]);
+        
+        // Adjust ContextMenu position to be above the button
+        const menuEl = document.getElementById('context-menu');
+        if (menuEl) {
+            // Wait for next frame so height is correct
+            setTimeout(() => {
+                const height = menuEl.offsetHeight || 120;
+                menuEl.style.top = `${rect.top - height - 12}px`;
+                menuEl.style.left = `${rect.left}px`;
+            }, 0);
+        }
+    });
+}
+
 async function init() {
     loadSavedTheme();
     
@@ -53,33 +149,16 @@ async function init() {
         }
     }
 
-    const createPollBtn = document.getElementById('create-poll-btn');
     const createPollForm = document.getElementById('create-poll-form');
     const pollOptionsList = document.getElementById('poll-options');
     const pollAddOptionBtn = document.getElementById('poll-add-option-btn');
     const pollError = document.getElementById('create-poll-error');
 
-    const resetPollOptions = () => {
-        if (!pollOptionsList) return;
-        pollOptionsList.innerHTML = '';
-        for (let i = 0; i < 2; i += 1) {
-            const row = document.createElement('div');
-            row.className = 'poll-option-row';
-            const input = document.createElement('input');
-            input.type = 'text';
-            input.className = 'form-input poll-option-input';
-            input.maxLength = 120;
-            input.placeholder = `Option ${i + 1}`;
-            row.appendChild(input);
-            pollOptionsList.appendChild(row);
-        }
-    };
-
     const addPollOptionRow = () => {
         if (!pollOptionsList) return;
         const currentCount = pollOptionsList.querySelectorAll('.poll-option-row').length;
         if (currentCount >= 10) {
-            showToast('Maximum of 10 options', 'info');
+            if (typeof showToast === 'function') showToast('Maximum of 10 options', 'info');
             return;
         }
         const row = document.createElement('div');
@@ -92,7 +171,7 @@ async function init() {
         const removeBtn = document.createElement('button');
         removeBtn.type = 'button';
         removeBtn.className = 'icon-btn poll-option-remove';
-        removeBtn.textContent = '×';
+        removeBtn.innerHTML = '&times;';
         removeBtn.addEventListener('click', () => {
             row.remove();
             const rows = pollOptionsList.querySelectorAll('.poll-option-row');
@@ -107,64 +186,7 @@ async function init() {
         input.focus();
     };
 
-    const openPollComposer = () => {
-        if (!AppState.currentChannel) {
-            showToast('Select a channel first', 'error');
-            return;
-        }
-        resetPollOptions();
-        openModal('create-poll-modal');
-    };
-
-    createPollBtn?.addEventListener('click', openPollComposer);
-    const specialCreateBtn = document.getElementById('special-create-btn');
-    const ensureSpecialCreatePopup = () => {
-        let popup = document.getElementById('special-create-popup');
-        if (popup) return popup;
-
-        popup = document.createElement('div');
-        popup.id = 'special-create-popup';
-        popup.className = 'special-create-popup hidden';
-        popup.innerHTML = '<button type="button" class="special-create-item" data-action="poll">Poll</button>';
-        document.body.appendChild(popup);
-
-        popup.addEventListener('click', (evt) => {
-            const actionEl = evt.target.closest('[data-action]');
-            if (!actionEl) return;
-            const action = actionEl.getAttribute('data-action');
-            popup.classList.add('hidden');
-            if (action === 'poll') openPollComposer();
-        });
-
-        document.addEventListener('pointerdown', (evt) => {
-            if (popup.classList.contains('hidden')) return;
-            if (popup.contains(evt.target) || specialCreateBtn?.contains(evt.target)) return;
-            popup.classList.add('hidden');
-        });
-
-        return popup;
-    };
-
-    const openSpecialCreatePopup = (e) => {
-        if (!specialCreateBtn) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
-
-        const popup = ensureSpecialCreatePopup();
-        const isHidden = popup.classList.contains('hidden');
-        popup.classList.toggle('hidden', !isHidden);
-        if (!isHidden) return;
-
-        const rect = specialCreateBtn.getBoundingClientRect();
-        popup.style.left = `${Math.max(8, rect.left)}px`;
-        popup.style.top = `${Math.max(8, rect.top - popup.offsetHeight - 8)}px`;
-    };
-
-    specialCreateBtn?.addEventListener('pointerdown', openSpecialCreatePopup);
-    specialCreateBtn?.addEventListener('click', openSpecialCreatePopup);
-
-    pollAddOptionBtn?.addEventListener('click', () => addPollOptionRow());
+    pollAddOptionBtn?.addEventListener('click', addPollOptionRow);
 
     createPollForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -912,9 +934,7 @@ function setupEventListeners() {
                 stopTypingIndicator();
             }
         } else {
-            if (window.MessageState && typeof window.MessageState.sendTypingIndicator === 'function') {
-                window.MessageState.sendTypingIndicator();
-            }
+            sendTypingIndicator();
         }
         // Check for @ mentions
         handleMentionInput(e.target);

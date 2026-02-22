@@ -69,7 +69,7 @@
             <form id="message-form">
                 <div class="input-wrapper">
                     <div class="special-create-wrap">
-                        <button type="button" class="icon-btn special-create-btn" id="special-create-btn" title="Create" onclick="if (window.openSpecialCreateMenu) { window.openSpecialCreateMenu(event); } return false;">
+                        <button type="button" class="icon-btn special-create-btn" id="special-create-btn" title="Create">
                             +
                         </button>
                     </div>
@@ -84,6 +84,62 @@
             </form>
         </div>
     </main>
+</div>
+
+<!-- Context Menu -->
+<div id="context-menu" class="context-menu hidden">
+    <div class="context-menu-items"></div>
+</div>
+
+<!-- Create Poll Modal -->
+<div id="create-poll-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Create Poll</h2>
+            <button class="icon-btn" data-close>&times;</button>
+        </div>
+        <form id="create-poll-form">
+            <div class="form-group">
+                <label for="poll-message">Message (optional)</label>
+                <input type="text" id="poll-message" class="form-input" placeholder="Add a message to your poll...">
+            </div>
+            <div class="form-group">
+                <label for="poll-question">Question</label>
+                <input type="text" id="poll-question" class="form-input" placeholder="What is your question?" required maxlength="255">
+            </div>
+            <div class="form-group">
+                <label>Options (2-10)</label>
+                <div id="poll-options" class="poll-options-list">
+                    <!-- Options added dynamically -->
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm mt-sm" id="poll-add-option-btn">+ Add Option</button>
+            </div>
+            <div class="form-group">
+                <label for="poll-duration">Duration (hours, optional)</label>
+                <input type="number" id="poll-duration" class="form-input" placeholder="e.g. 24" min="1" max="168">
+            </div>
+            <div class="form-group">
+                <label for="poll-results-visibility">Results Visibility</label>
+                <select id="poll-results-visibility" class="form-input">
+                    <option value="always">Always Visible</option>
+                    <option value="after_vote">Visible after voting</option>
+                    <option value="after_end">Visible after poll ends</option>
+                </select>
+            </div>
+            <div class="form-group checkbox-group">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="poll-multiple">
+                    <span>Allow multiple choice</span>
+                </label>
+            </div>
+            <div id="create-poll-error" class="error-message"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                <button type="submit" class="btn btn-primary">Create Poll</button>
+            </div>
+        </form>
+    </div>
 </div>
 
 <!-- Config Data -->
