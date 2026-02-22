@@ -731,6 +731,17 @@
   transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+.poll-option-results.poll-option-selected,
+.poll-option-choice.selected,
+.poll-option-button.selected {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb), 0.1) !important;
+}
+
+.poll-option-results.poll-option-selected {
+  border-left-width: 4px;
+}
+
 .poll-voted-badge {
   font-size: 10px;
   font-weight: 700;
@@ -741,6 +752,8 @@
   margin-left: 10px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .poll-footer {

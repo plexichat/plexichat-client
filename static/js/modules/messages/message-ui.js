@@ -467,7 +467,7 @@ window.MessageUI = window.MessageUI || (function () {
             const resultsMap = new Map(resultsOptions.map(opt => [String(opt.id), opt]));
             const userVotes = new Set((results?.user_votes || []).map(v => String(v)));
             const userVoted = results?.user_voted || userVotes.size > 0;
-            const showResults = resultsOptions.length > 0 && !message._forceVoteMode;
+            const showResults = resultsOptions.length > 0 && resultsOptions.every(opt => opt.vote_count !== null) && !message._forceVoteMode;
             const totalVotes = (results?.total_votes ?? poll.total_votes ?? 0);
             const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
             const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
@@ -478,12 +478,12 @@ window.MessageUI = window.MessageUI || (function () {
                 const optId = String(opt.id);
                 const optText = escapeHtml(opt.text || "");
                 const isSelected = userVotes.has(optId);
+                const badgeHtml = isSelected ? '<span class="poll-voted-badge">✓ You voted</span>' : '';
                 
                 if (showResults) {
                     const count = resultsMap.get(optId)?.vote_count ?? 0;
                     const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                     const selectedClass = isSelected ? " poll-option-selected" : "";
-                    const badgeHtml = isSelected ? '<span class="poll-voted-badge">✓ You voted</span>' : '';
                     
                     return `
                     <div class="poll-option-results${selectedClass}">
@@ -505,14 +505,14 @@ window.MessageUI = window.MessageUI || (function () {
                     return `
                     <label class="poll-option-choice${disabledClass}${selectedClass}">
                         <input type="checkbox" class="poll-option-checkbox" data-option-id="${optId}" ${checked} ${disabled}>
-                        <span class="poll-option-text">${optText}</span>
+                        <span class="poll-option-text">${optText}${badgeHtml}</span>
                     </label>
                 `;
                 }
                 
                 const disabled = canVote ? "" : "disabled";
                 const selectedClass = isSelected ? " selected" : "";
-                return `<button class="poll-option-button${selectedClass}" data-option-id="${optId}" ${disabled}>${optText}</button>`;
+                return `<button class="poll-option-button${selectedClass}" data-option-id="${optId}" ${disabled}>${optText}${badgeHtml}</button>`;
             }).join('');
             
             const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);

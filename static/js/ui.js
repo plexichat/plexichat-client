@@ -391,6 +391,15 @@ function formatTimestamp(timestamp, short = false) {
     const now = new Date();
     const diff = now - date;
 
+    // Handle future dates (e.g. poll expiration)
+    if (diff < 0) {
+        const absDiff = Math.abs(diff);
+        if (absDiff < 60000) return 'In less than a minute';
+        if (absDiff < 3600000) return `In ${Math.floor(absDiff / 60000)}m`;
+        if (absDiff < 86400000) return `In ${Math.floor(absDiff / 3600000)}h`;
+        return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
     if (diff < 60000) return 'Just now';
     if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
     if (diff < 86400000) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
