@@ -10,12 +10,12 @@ function showToast(message, type = 'info') {
         container.className = 'toast-container';
         document.body.appendChild(container);
     }
-    
+
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
     toast.textContent = message;
     container.appendChild(toast);
-    
+
     setTimeout(() => {
         toast.style.opacity = '0';
         setTimeout(() => toast.remove(), 300);
@@ -56,7 +56,7 @@ function setupModalCloseHandlers() {
                 }
             });
         }
-        
+
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (modal.dataset.persistent !== 'true') {
@@ -65,7 +65,7 @@ function setupModalCloseHandlers() {
             });
         });
     });
-    
+
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             document.querySelectorAll('.modal:not(.hidden)').forEach(modal => {
@@ -80,13 +80,13 @@ function setupModalCloseHandlers() {
 function showForceUsernameChangeModal() {
     const modalId = 'force-username-change-modal';
     let modal = document.getElementById(modalId);
-    
+
     if (!modal) {
         modal = document.createElement('div');
         modal.id = modalId;
         modal.className = 'modal';
         modal.setAttribute('data-persistent', 'true');
-        
+
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
@@ -108,26 +108,26 @@ function showForceUsernameChangeModal() {
             </div>
         `;
         document.body.appendChild(modal);
-        
+
         const submitBtn = modal.querySelector('#btn-submit-forced-username');
         const input = modal.querySelector('#new-forced-username');
         const errorDiv = modal.querySelector('#forced-username-error');
-        
+
         const submit = async () => {
             const newUsername = input.value.trim();
             if (!newUsername) {
                 errorDiv.textContent = 'Username is required';
                 return;
             }
-            
+
             submitBtn.disabled = true;
             submitBtn.textContent = 'Updating...';
             errorDiv.textContent = '';
-            
+
             try {
                 // Call API to update username
                 const result = await PlexiAPI.updateMe({ username: newUsername });
-                
+
                 if (result.error) {
                     throw new Error(result.error.message);
                 }
@@ -140,26 +140,26 @@ function showForceUsernameChangeModal() {
                 submitBtn.textContent = 'Update Username';
             }
         };
-        
+
         submitBtn.addEventListener('click', submit);
         input.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') submit();
         });
     }
-    
+
     modal.classList.remove('hidden');
 }
 
 function showAccountSuspendedModal(reason = 'Your account has been suspended by an administrator.') {
     const modalId = 'account-suspended-modal';
     let modal = document.getElementById(modalId);
-    
+
     if (!modal) {
         modal = document.createElement('div');
         modal.id = modalId;
         modal.className = 'modal';
         modal.setAttribute('data-persistent', 'true');
-        
+
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-danger">
@@ -179,27 +179,27 @@ function showAccountSuspendedModal(reason = 'Your account has been suspended by 
     } else {
         document.getElementById('suspension-reason').textContent = reason;
     }
-    
+
     modal.classList.remove('hidden');
 }
 
-const ContextMenu = {
+var ContextMenu = window.ContextMenu || {
     element: null,
-    
+
     init() {
         this.element = document.getElementById('context-menu');
         document.addEventListener('click', () => this.hide());
         document.addEventListener('contextmenu', (e) => {
-            if (!e.target.closest('.message') && !e.target.closest('.member-item') && 
+            if (!e.target.closest('.message') && !e.target.closest('.member-item') &&
                 !e.target.closest('.channel-item') && !e.target.closest('.server-item')) {
                 this.hide();
             }
         });
     },
-    
+
     show(x, y, items) {
         if (!this.element) return;
-        
+
         const itemsContainer = this.element.querySelector('.context-menu-items');
         itemsContainer.innerHTML = items.map(item => {
             if (item.separator) {
@@ -208,7 +208,7 @@ const ContextMenu = {
             const dangerClass = item.danger ? 'danger' : '';
             return `<div class="context-menu-item ${dangerClass}" data-action="${item.action}">${item.label}</div>`;
         }).join('');
-        
+
         itemsContainer.querySelectorAll('.context-menu-item').forEach(el => {
             el.addEventListener('click', () => {
                 const action = el.dataset.action;
@@ -217,12 +217,12 @@ const ContextMenu = {
                 this.hide();
             });
         });
-        
+
         this.element.style.left = `${Math.min(x, window.innerWidth - 200)}px`;
         this.element.style.top = `${Math.min(y, window.innerHeight - 300)}px`;
         this.element.classList.remove('hidden');
     },
-    
+
     hide() {
         if (this.element) this.element.classList.add('hidden');
     }
@@ -234,49 +234,49 @@ const EmojiPicker = {
     serverEmojis: [],
     currentServerId: null,
     unicodeEmojis: {
-        'Smileys': ['😀','🙂','😊','😐','🤔','🤫','🙄','🧐','🤨','😶','🫠','😴','😎','😅','😌','🙌'],
-        'Gestures': ['👍','👎','👋','✋','🤝','🙏','✌️','👌','☝️','✍️','💪','🤳','🦵','🦶','👂','👃'],
-        'Symbols': ['❤️','✨','⭐','✅','❌','⚠️','ℹ️','🔔','💬','💡','📍','🚩','🔗','📁','📅','📊'],
-        'Objects': ['📱','💻','🎮','🎧','📷','🎬','📚','✏️','🔧','💰','🎨','🎵','🎤','🎸','🏠','🏢']
+        'Smileys': ['😀', '🙂', '😊', '😐', '🤔', '🤫', '🙄', '🧐', '🤨', '😶', '🫠', '😴', '😎', '😅', '😌', '🙌'],
+        'Gestures': ['👍', '👎', '👋', '✋', '🤝', '🙏', '✌️', '👌', '☝️', '✍️', '💪', '🤳', '🦵', '🦶', '👂', '👃'],
+        'Symbols': ['❤️', '✨', '⭐', '✅', '❌', '⚠️', 'ℹ️', '🔔', '💬', '💡', '📍', '🚩', '🔗', '📁', '📅', '📊'],
+        'Objects': ['📱', '💻', '🎮', '🎧', '📷', '🎬', '📚', '✏️', '🔧', '💰', '🎨', '🎵', '🎤', '🎸', '🏠', '🏢']
     },
-    
+
     init() {
         this.element = document.getElementById('emoji-picker');
         if (!this.element) return;
-        
+
         this._renderPicker();
         this._setupEventListeners();
     },
-    
+
     _renderPicker() {
         const grid = document.getElementById('emoji-grid');
         if (!grid) return;
-        
+
         let html = '';
-        
+
         // Server custom emojis section
         if (this.serverEmojis.length > 0) {
             html += '<div class="emoji-category"><div class="emoji-category-title">Server Emojis</div><div class="emoji-category-grid">';
-            html += this.serverEmojis.map(e => 
+            html += this.serverEmojis.map(e =>
                 `<div class="emoji-item custom-emoji" data-emoji="<:${e.name}:${e.id}>" data-custom="true" title=":${e.name}:">
                     <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${e.name}:" loading="lazy">
                 </div>`
             ).join('');
             html += '</div></div>';
         }
-        
+
         // Unicode emoji categories
         for (const [category, emojis] of Object.entries(this.unicodeEmojis)) {
             html += `<div class="emoji-category"><div class="emoji-category-title">${category}</div><div class="emoji-category-grid">`;
-            html += emojis.map(e => 
+            html += emojis.map(e =>
                 `<div class="emoji-item" data-emoji="${e}">${e}</div>`
             ).join('');
             html += '</div></div>';
         }
-        
+
         grid.innerHTML = html;
     },
-    
+
     _setupEventListeners() {
         const grid = document.getElementById('emoji-grid');
         if (grid) {
@@ -288,27 +288,27 @@ const EmojiPicker = {
                 }
             });
         }
-        
+
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.emoji-picker') && !e.target.closest('.emoji-btn')) {
                 this.hide();
             }
         });
     },
-    
+
     async loadServerEmojis(serverId) {
         if (this.currentServerId === serverId && this.serverEmojis.length > 0) {
             return;
         }
-        
+
         this.currentServerId = serverId;
-        
+
         if (!serverId || typeof PlexiAPI === 'undefined') {
             this.serverEmojis = [];
             this._renderPicker();
             return;
         }
-        
+
         try {
             const result = await PlexiAPI.getServerEmojis(serverId);
             if (!result.error && Array.isArray(result)) {
@@ -320,29 +320,29 @@ const EmojiPicker = {
             console.warn('Failed to load server emojis:', err);
             this.serverEmojis = [];
         }
-        
+
         this._renderPicker();
     },
-    
+
     show(x, y, callback, serverId = null) {
         if (!this.element) return;
         this.callback = callback;
-        
+
         // Load server emojis if server changed
         if (serverId) {
             this.loadServerEmojis(serverId);
         }
-        
+
         this.element.style.left = `${Math.min(x, window.innerWidth - 320)}px`;
         this.element.style.top = `${Math.min(y - 300, window.innerHeight - 350)}px`;
         this.element.classList.remove('hidden');
     },
-    
+
     hide() {
         if (this.element) this.element.classList.add('hidden');
         this.callback = null;
     },
-    
+
     clearCache() {
         this.serverEmojis = [];
         this.currentServerId = null;
@@ -366,7 +366,7 @@ function getAvatarColor(id) {
 
 async function loadServerCapabilities() {
     if (typeof PlexiAPI === 'undefined') return;
-    
+
     try {
         const caps = await PlexiAPI.getCapabilities();
         if (caps && !caps.error) {
@@ -383,14 +383,14 @@ function formatTimestamp(timestamp, short = false) {
     // Standardize to milliseconds if it's in seconds
     const normalizedTimestamp = timestamp < 10000000000 ? timestamp * 1000 : timestamp;
     const date = new Date(normalizedTimestamp);
-    
+
     if (short) {
         return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
     }
 
     const now = new Date();
     const diff = now - date;
-    
+
     if (diff < 60000) return 'Just now';
     if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
     if (diff < 86400000) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -406,7 +406,7 @@ function escapeHtml(text) {
 
 function renderMarkdown(text) {
     if (!text) return "";
-    
+
     // ALWAYS escape raw text first to prevent XSS and ensure consistency.
     // The resulting string is HTML.
     let html = escapeHtml(text);
@@ -434,7 +434,7 @@ function renderMarkdown(text) {
     html = html.replace(/`(.*?)`/g, '<code>$1</code>');
     // Newlines
     html = html.replace(/\n/g, '<br>');
-    
+
     return html;
 }
 
@@ -443,7 +443,7 @@ function renderMarkdown(text) {
  */
 function getAuthenticatedMediaUrl(url) {
     if (!url) return url;
-    
+
     // If it's a relative API URL, make it absolute using the API base URL
     if (url.startsWith('/api/v1/')) {
         const baseUrl = (window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '').replace(/\/$/, '');
@@ -451,11 +451,11 @@ function getAuthenticatedMediaUrl(url) {
         const endpoint = url.replace('/api/v1', '');
         url = baseUrl + endpoint;
     }
-    
+
     // SECURITY: Do NOT add token to URL query parameters
     // Tokens in URLs are leaked via Referer headers, browser history, and server logs.
     // Use Authorization header with fetch/Blob URLs instead.
-    
+
     return url;
 }
 
@@ -467,14 +467,14 @@ function getAvatarUrl(userId, cacheBust = null) {
     if (!userId) return null;
     const baseUrl = window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '';
     let url = `${baseUrl.replace(/\/$/, '')}/avatars/users/${userId}`;
-    
+
     // Only use cache bust if explicitly provided or globally set (e.g. after upload)
     // We do NOT default to Date.now() to allow browser caching across reloads
     const v = cacheBust || window.AVATAR_CACHE_BUST;
     if (v) {
         url += `?v=${v}`;
     }
-    
+
     return url;
 }
 
@@ -486,12 +486,12 @@ function getServerIconUrl(serverId, cacheBust = null) {
     if (!serverId) return null;
     const baseUrl = window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '';
     let url = `${baseUrl.replace(/\/$/, '')}/avatars/servers/${serverId}`;
-    
+
     const v = cacheBust || window.AVATAR_CACHE_BUST;
     if (v) {
         url += `?v=${v}`;
     }
-    
+
     return url;
 }
 
@@ -520,16 +520,16 @@ function getAvatarInitials(username) {
  */
 function renderAvatar(element, user, showInitials = true) {
     if (!element || !user) return;
-    
+
     const userId = user.id || user.user_id;
     const username = user.username || user.display_name || 'User';
     const initials = getAvatarInitials(username);
-    
+
     // Clear element
     element.textContent = '';
     element.style.backgroundImage = 'none';
     element.style.background = getAvatarColor(userId);
-    
+
     // Add initials as fallback (always present, hidden when image loads)
     if (showInitials) {
         const initialsEl = document.createElement('span');
@@ -537,7 +537,7 @@ function renderAvatar(element, user, showInitials = true) {
         initialsEl.textContent = initials;
         element.appendChild(initialsEl);
     }
-    
+
     // Try to load avatar image
     if (userId) {
         const avatarUrl = getAvatarUrl(userId);
@@ -571,10 +571,10 @@ const _avatarLoadCache = new Map(); // Cache for loaded avatar URLs to avoid fli
 
 function loadAvatarByUserId(element, userId, cacheBust = null) {
     if (!element || !userId) return;
-    
+
     const avatarUrl = getAvatarUrl(userId, cacheBust);
     if (!avatarUrl) return;
-    
+
     // Check cache first - if already loaded, apply immediately
     if (_avatarLoadCache.has(avatarUrl)) {
         const isImg = element.tagName.toLowerCase() === 'img';
@@ -589,9 +589,9 @@ function loadAvatarByUserId(element, userId, cacheBust = null) {
         if (initEl) initEl.style.display = 'none';
         return;
     }
-    
+
     const isImg = element.tagName.toLowerCase() === 'img';
-    
+
     const img = new Image();
     img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
     img.onload = () => {
@@ -614,7 +614,7 @@ function loadAvatarByUserId(element, userId, cacheBust = null) {
 function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('plexichat-theme', theme);
-    
+
     // Sync to cloud if requested (debounced in caller)
     if (syncToCloud && typeof PlexiAPI !== 'undefined') {
         PlexiAPI.setSetting('theme', theme).catch(err => {
@@ -629,7 +629,7 @@ function applyLayoutMode(mode, syncToCloud = false) {
     // Add new layout mode class
     document.body.classList.add('theme-' + mode);
     localStorage.setItem('plexichat-layout-mode', mode);
-    
+
     // Sync to cloud if requested
     if (syncToCloud && typeof PlexiAPI !== 'undefined') {
         PlexiAPI.setSetting('layout_mode', mode).catch(err => {
@@ -646,7 +646,7 @@ function applyAccentColor(color, syncToCloud = false) {
     const hover = `#${Math.min(255, r + 30).toString(16).padStart(2, '0')}${Math.min(255, g + 30).toString(16).padStart(2, '0')}${Math.min(255, b + 30).toString(16).padStart(2, '0')}`;
     document.documentElement.style.setProperty('--accent-hover', hover);
     localStorage.setItem('plexichat-accent', color);
-    
+
     // Sync to cloud if requested
     if (syncToCloud && typeof PlexiAPI !== 'undefined') {
         PlexiAPI.setSetting('accent_color', color).catch(err => {
@@ -661,19 +661,19 @@ function loadSavedTheme() {
     const theme = localStorage.getItem('plexichat-theme') || 'ocean';
     const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
     const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
-    
+
     applyTheme(theme);
     applyAccentColor(accent);
     applyLayoutMode(layoutMode);
-    
+
     // Load timestamp visibility setting
     const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
     document.body.classList.toggle('hide-timestamps', hideTimestamps);
-    
+
     // Load compact mode
     const isCompact = localStorage.getItem('plexichat-compact') === 'true';
     document.body.classList.toggle('compact-mode', isCompact);
-    
+
     // Setup sidebar toggle if enabled
     setupSidebarToggle();
 }
@@ -684,21 +684,21 @@ function loadSavedTheme() {
 function setupSidebarToggle() {
     const toggleBtn = document.getElementById('sidebar-toggle-btn');
     const channelSidebar = document.querySelector('.channel-sidebar');
-    
+
     if (!toggleBtn || !channelSidebar) return;
-    
+
     const collapsibleEnabled = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
-    
+
     if (collapsibleEnabled) {
         toggleBtn.classList.remove('hidden');
-        
+
         // Load saved collapsed state
         const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
         if (isCollapsed) {
             channelSidebar.classList.add('compact');
             toggleBtn.classList.add('collapsed');
         }
-        
+
         // Toggle handler - use compact mode
         toggleBtn.onclick = () => {
             const isCompact = channelSidebar.classList.toggle('compact');
@@ -715,7 +715,7 @@ function setupSidebarToggle() {
 async function loadCloudSettings() {
     // Load settings from cloud and apply if different from local
     if (typeof PlexiAPI === 'undefined') return;
-    
+
     // Fire off both requests in parallel
     const settingsPromise = PlexiAPI.getSettings();
     const messagingPromise = PlexiAPI.getMessagingSettings();
@@ -724,25 +724,25 @@ async function loadCloudSettings() {
         const result = await settingsPromise;
         if (!result.error) {
             const settings = result.settings || {};
-            
+
             // Apply cloud theme if different from local
             if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
                 applyTheme(settings.theme);
                 localStorage.setItem('plexichat-theme', settings.theme);
             }
-            
+
             // Apply cloud accent color if different from local
             if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
                 applyAccentColor(settings.accent_color);
                 localStorage.setItem('plexichat-accent', settings.accent_color);
             }
-            
+
             // Apply cloud font size if different from local
             if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
                 document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
                 localStorage.setItem('plexichat-font-size', settings.font_size);
             }
-            
+
             // Apply cloud compact mode if different from local
             if (settings.compact_mode !== undefined) {
                 const isCompact = settings.compact_mode === 'true';
@@ -751,26 +751,26 @@ async function loadCloudSettings() {
                     localStorage.setItem('plexichat-compact', isCompact);
                 }
             }
-            
+
             // Apply cloud timestamp visibility
             if (settings.always_show_timestamps !== undefined) {
                 const showTimestamps = settings.always_show_timestamps === 'true';
                 document.body.classList.toggle('hide-timestamps', !showTimestamps);
                 localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
             }
-            
+
             // Apply cloud collapsible sidebar setting
             if (settings.collapsible_sidebar !== undefined) {
                 localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
                 setupSidebarToggle();
             }
-            
+
             // Apply cloud layout mode
             if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
                 applyLayoutMode(settings.layout_mode);
                 localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
             }
-            
+
             // Store any other settings for later use
             if (settings.sidebar_collapsed) {
                 localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
@@ -789,13 +789,13 @@ async function loadCloudSettings() {
             if (settings.last_channel_id) {
                 localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
             }
-            
+
             console.log('Cloud settings loaded');
         }
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
     }
-    
+
     try {
         const msgResult = await messagingPromise;
         if (!msgResult.error) {
@@ -842,12 +842,12 @@ function syncSettingToCloud(key, value, delay = 1000) {
  */
 function loadServerIconByServerId(element, serverId, cacheBust = null) {
     if (!element || !serverId) return;
-    
+
     const iconUrl = getServerIconUrl(serverId, cacheBust);
     if (!iconUrl) return;
-    
+
     const isImg = element.tagName.toLowerCase() === 'img';
-    
+
     const img = new Image();
     img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
     img.onload = () => {

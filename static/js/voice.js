@@ -3,13 +3,13 @@
  * WebRTC-based real-time communication
  */
 
-const VoiceManager = {
+var VoiceManager = window.VoiceManager || {
     // Connection state
     peerConnection: null,
     localStream: null,
     screenStream: null,
     remoteStreams: new Map(),
-    
+
     // Voice state
     currentChannelId: null,
     isMuted: false,
@@ -17,7 +17,7 @@ const VoiceManager = {
     isVideoEnabled: false,
     isScreenSharing: false,
     isSpeaking: false,
-    
+
     // ICE servers (STUN/TURN) - fetched from server, with fallback
     iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -26,13 +26,13 @@ const VoiceManager = {
         { urls: 'stun:stun3.l.google.com:19302' }
     ],
     iceServersFetched: false,
-    
+
     // Audio analysis for speaking detection
     audioContext: null,
     analyser: null,
     speakingThreshold: 0.01,
     speakingCheckInterval: null,
-    
+
     // WebSocket opcodes for voice
     OPCODES: {
         VOICE_STATE_UPDATE: 4,
@@ -62,18 +62,18 @@ const VoiceManager = {
         }
 
         // Check if we're on localhost (always allowed)
-        const isLocalhost = window.location.hostname === 'localhost' || 
-                           window.location.hostname === '127.0.0.1' ||
-                           window.location.hostname === '::1';
-        
+        const isLocalhost = window.location.hostname === 'localhost' ||
+            window.location.hostname === '127.0.0.1' ||
+            window.location.hostname === '::1';
+
         // Check if we're on HTTPS or localhost
         const isSecure = window.location.protocol === 'https:' || isLocalhost;
-        
+
         if (!isSecure) {
             showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
             return;
         }
-        
+
         // Check if mediaDevices is available
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
             // On HTTPS but mediaDevices not available - likely self-signed cert issue
@@ -85,7 +85,7 @@ const VoiceManager = {
             } catch (e) {
                 serverHost = apiUrl.replace(/\/api\/v1$/, '');
             }
-            
+
             if (window.location.protocol === 'https:') {
                 showToast('Voice chat requires accepting the server certificate first.', 'warning');
                 this._showCertificateInstructions(serverHost);
@@ -94,7 +94,7 @@ const VoiceManager = {
             }
             return;
         }
-        
+
         // Additional check for secure context
         if (!window.isSecureContext && !isLocalhost) {
             showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
@@ -109,7 +109,7 @@ const VoiceManager = {
         try {
             // Fetch ICE servers from server (includes TURN credentials)
             await this._fetchIceServers(channelId);
-            
+
             // Request microphone access
             this.localStream = await navigator.mediaDevices.getUserMedia({
                 audio: {
@@ -121,10 +121,10 @@ const VoiceManager = {
             });
 
             this.currentChannelId = channelId;
-            
+
             // Create peer connection with fetched ICE servers
             await this._createPeerConnection();
-            
+
             // Add local audio track
             this.localStream.getAudioTracks().forEach(track => {
                 this.peerConnection.addTrack(track, this.localStream);
@@ -138,7 +138,7 @@ const VoiceManager = {
             // Create and send SDP offer
             const offer = await this.peerConnection.createOffer();
             await this.peerConnection.setLocalDescription(offer);
-            
+
             this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
                 channel_id: channelId,
                 sdp: offer.sdp
@@ -146,7 +146,7 @@ const VoiceManager = {
 
             // Setup speaking detection
             this._setupSpeakingDetection();
-            
+
             // Update UI
             this._updateVoiceUI();
             showToast('Joined voice channel', 'success');
@@ -199,7 +199,7 @@ const VoiceManager = {
      */
     toggleDeafen() {
         this.isDeafened = !this.isDeafened;
-        
+
         // Mute all remote audio
         this.remoteStreams.forEach((stream, peerId) => {
             const safePeerId = this._sanitizePeerId(peerId);
@@ -338,7 +338,7 @@ const VoiceManager = {
         if (this.iceServersFetched) {
             return; // Already fetched
         }
-        
+
         try {
             const response = await PlexiAPI.request('GET', `/voice/channels/${channelId}/info`);
             if (response && response.ice_servers && response.ice_servers.length > 0) {
@@ -377,10 +377,10 @@ const VoiceManager = {
         this.peerConnection.ontrack = (event) => {
             const stream = event.streams[0];
             const peerId = stream.id;
-            
+
             this.remoteStreams.set(peerId, stream);
             this._addRemoteAudio(peerId, stream);
-            
+
             if (event.track.kind === 'video') {
                 this._showRemoteVideo(peerId, stream);
             }
@@ -390,7 +390,7 @@ const VoiceManager = {
         this.peerConnection.onconnectionstatechange = () => {
             const state = this.peerConnection.connectionState;
             console.log('Voice connection state:', state);
-            
+
             // Update status display
             const statusEl = document.getElementById('voice-connection-status');
             if (statusEl) {
@@ -416,7 +416,7 @@ const VoiceManager = {
                         statusEl.className = 'voice-status';
                 }
             }
-            
+
             if (state === 'failed' || state === 'disconnected') {
                 showToast('Voice connection lost. Reconnecting...', 'warning');
                 this._attemptReconnect();
@@ -482,19 +482,19 @@ const VoiceManager = {
      */
     handleVoiceServerUpdate(data) {
         console.log('Voice server update received:', data);
-        
+
         // Update ICE servers if provided
         if (data.ice_servers && data.ice_servers.length > 0) {
             this.iceServers = data.ice_servers;
             this.iceServersFetched = true;
             console.log('Updated ICE servers from server:', this.iceServers.length);
         }
-        
+
         // Store session ID if provided
         if (data.session_id) {
             this.voiceSessionId = data.session_id;
         }
-        
+
         // Update connection status
         const statusEl = document.getElementById('voice-connection-status');
         if (statusEl) {
@@ -532,7 +532,7 @@ const VoiceManager = {
         if (this.audioContext) {
             try {
                 this.audioContext.close().catch(e => console.warn('Error closing AudioContext:', e));
-            } catch (e) {}
+            } catch (e) { }
             this.audioContext = null;
         }
 
@@ -545,14 +545,14 @@ const VoiceManager = {
                 return;
             }
             this.audioContext = new AudioContextClass();
-            
+
             // Resume AudioContext if it's in suspended state (required by some browsers)
             if (this.audioContext.state === 'suspended') {
                 this.audioContext.resume().catch(err => {
                     console.warn('Failed to resume AudioContext:', err);
                 });
             }
-            
+
             this.analyser = this.audioContext.createAnalyser();
             this.analyser.fftSize = 256;
 
@@ -679,7 +679,7 @@ const VoiceManager = {
     _removeRemoteStream(peerId) {
         this.remoteStreams.delete(peerId);
         const safePeerId = this._sanitizePeerId(peerId);
-        
+
         const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
         if (audioEl) {
             audioEl.srcObject = null;
@@ -808,7 +808,7 @@ const VoiceManager = {
                     </button>
                 </div>
             `;
-            
+
             const userPanel = document.querySelector('.user-panel');
             if (userPanel) {
                 userPanel.parentNode.insertBefore(voicePanel, userPanel);
@@ -841,7 +841,7 @@ const VoiceManager = {
 
         if (this.currentChannelId) {
             voicePanel.classList.remove('hidden');
-            
+
             // Update channel name
             const channelName = voicePanel.querySelector('.voice-channel-name');
             const channel = AppState.channels[AppState.currentServer?.id]?.find(c => c.id === this.currentChannelId);
@@ -916,10 +916,10 @@ const VoiceManager = {
     async _attemptReconnect() {
         const channelId = this.currentChannelId;
         this._cleanup();
-        
+
         // Wait a bit before reconnecting
         await new Promise(resolve => setTimeout(resolve, 2000));
-        
+
         if (channelId) {
             await this.joinChannel(channelId);
         }
@@ -930,7 +930,7 @@ const VoiceManager = {
      */
     _showCertificateInstructions(serverUrl) {
         if (document.getElementById('voice-cert-modal')) return;
-        
+
         const modal = document.createElement('div');
         modal.id = 'voice-cert-modal';
         modal.className = 'modal';
@@ -957,7 +957,7 @@ const VoiceManager = {
             </div>
         `;
         document.body.appendChild(modal);
-        
+
         modal.querySelector('.modal-overlay').addEventListener('click', () => modal.remove());
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => modal.remove());

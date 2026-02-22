@@ -4,13 +4,13 @@
  * Only collects data when user has opted in via settings.
  * Batches submissions to avoid excessive API calls.
  */
-const PlexiTelemetry = {
+var PlexiTelemetry = window.PlexiTelemetry || {
     enabled: false,
     buffer: [],
     maxBufferSize: 100,
     flushIntervalMs: 600000, // 10 minutes (was 30 seconds)
     flushTimer: null,
-    
+
     /**
      * Initialize telemetry collection
      */
@@ -18,15 +18,15 @@ const PlexiTelemetry = {
         // Check if telemetry is enabled in settings (default to true if not set)
         const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
         this.enabled = storedSetting === null ? true : storedSetting === 'true';
-        
+
         if (storedSetting === null) {
             localStorage.setItem('plexichat-telemetry-enabled', 'true');
         }
-        
+
         if (this.enabled) {
             this.startFlushTimer();
         }
-        
+
         // Listen for setting changes
         window.addEventListener('storage', (e) => {
             if (e.key === 'plexichat-telemetry-enabled') {
@@ -34,14 +34,14 @@ const PlexiTelemetry = {
             }
         });
     },
-    
+
     /**
      * Enable or disable telemetry collection
      */
     setEnabled(enabled) {
         this.enabled = enabled;
         localStorage.setItem('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
-        
+
         if (enabled) {
             this.startFlushTimer();
         } else {
@@ -49,7 +49,7 @@ const PlexiTelemetry = {
             this.buffer = []; // Clear any pending data
         }
     },
-    
+
     /**
      * Check if telemetry is enabled
      */
@@ -62,7 +62,7 @@ const PlexiTelemetry = {
      */
     record(endpoint, method, responseTimeMs, statusCode) {
         if (!this.enabled) return;
-        
+
         this.buffer.push({
             endpoint: endpoint,
             method: method.toUpperCase(),
@@ -70,24 +70,24 @@ const PlexiTelemetry = {
             status_code: statusCode,
             timestamp: Date.now()
         });
-        
+
         // Flush if buffer is full
         if (this.buffer.length >= this.maxBufferSize) {
             this.flush();
         }
     },
-    
+
     /**
      * Start the periodic flush timer
      */
     startFlushTimer() {
         if (this.flushTimer) return;
-        
+
         this.flushTimer = setInterval(() => {
             this.flush();
         }, this.flushIntervalMs);
     },
-    
+
     /**
      * Stop the periodic flush timer
      */
@@ -97,16 +97,16 @@ const PlexiTelemetry = {
             this.flushTimer = null;
         }
     },
-    
+
     /**
      * Flush buffered telemetry data to the server
      */
     async flush() {
         if (!this.enabled || this.buffer.length === 0) return;
-        
+
         // Take current buffer and clear it
         const entries = this.buffer.splice(0, this.buffer.length);
-        
+
         try {
             const headers = {
                 'Content-Type': 'application/json'
@@ -123,7 +123,7 @@ const PlexiTelemetry = {
                 headers,
                 body: JSON.stringify({ entries })
             });
-            
+
             if (!response.ok) {
                 // Put entries back in buffer on failure (up to max size)
                 const remaining = this.maxBufferSize - this.buffer.length;
@@ -136,32 +136,32 @@ const PlexiTelemetry = {
             console.debug('Telemetry flush failed:', error.message);
         }
     },
-    
+
     /**
      * Wrap PlexiAPI.request to automatically record response times
      */
     wrapApiRequest() {
         const originalRequest = PlexiAPI.request.bind(PlexiAPI);
-        
+
         PlexiAPI.request = async (method, endpoint, data, useCache, retryCount) => {
             const startTime = performance.now();
-            
+
             try {
                 const result = await originalRequest(method, endpoint, data, useCache, retryCount);
-                
+
                 const endTime = performance.now();
                 const responseTimeMs = endTime - startTime;
                 const statusCode = result.error ? (result.error.code || 500) : 200;
-                
+
                 this.record(endpoint, method, responseTimeMs, statusCode);
-                
+
                 return result;
             } catch (error) {
                 const endTime = performance.now();
                 const responseTimeMs = endTime - startTime;
-                
+
                 this.record(endpoint, method, responseTimeMs, 0);
-                
+
                 throw error;
             }
         };

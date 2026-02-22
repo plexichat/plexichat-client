@@ -8,18 +8,18 @@ let twoFABackupCodes = null;
 
 // These will be populated after DOM is ready
 let sections = null;
-let navLinks = null;
+var navLinks = null;
 
 document.addEventListener('DOMContentLoaded', init);
 
 async function init() {
     console.log('Settings init() starting...');
-    
+
     // Load system capabilities early
     if (typeof loadServerCapabilities === 'function') {
         loadServerCapabilities();
     }
-    
+
     // Setup navigation FIRST - this is critical for the page to work
     try {
         setupNavigation();
@@ -27,7 +27,7 @@ async function init() {
     } catch (e) {
         console.error('Error setting up navigation:', e);
     }
-    
+
     // Setup forms and other UI handlers
     try {
         setupForms();
@@ -38,14 +38,14 @@ async function init() {
     } catch (e) {
         console.error('Error setting up UI handlers:', e);
     }
-    
+
     try {
         loadSavedTheme();
         console.log('Theme loaded');
     } catch (e) {
         console.error('Error loading theme:', e);
     }
-    
+
     // Wait for PlexiAPI to be initialized
     if (window.PLEXICHAT_API_READY) {
         try {
@@ -56,7 +56,7 @@ async function init() {
             // Don't return - continue with setup even if API fails
         }
     }
-    
+
     // Load user data
     try {
         await loadUser();
@@ -64,7 +64,7 @@ async function init() {
     } catch (e) {
         console.error('Error loading user:', e);
     }
-    
+
     // Initialize presence status dropdown with saved preference
     try {
         const savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
@@ -75,26 +75,26 @@ async function init() {
     } catch (e) {
         console.error('Error loading presence preference:', e);
     }
-    
+
     // Load cloud settings after user is authenticated
     try {
         await loadCloudSettingsForSettingsPage();
     } catch (e) {
         console.error('Error loading cloud settings:', e);
     }
-    
+
     try {
         await load2FAStatus();
     } catch (e) {
         console.error('Error loading 2FA status:', e);
     }
-    
+
     try {
         await loadSessions();
     } catch (e) {
         console.error('Error loading sessions:', e);
     }
-    
+
     try {
         loadServerConfig();
         checkConnection();
@@ -112,9 +112,9 @@ async function loadCloudSettingsForSettingsPage() {
             console.warn('Failed to fetch cloud settings:', result.error);
             return;
         }
-        
+
         const settings = result?.settings || {};
-        
+
         // Apply cloud theme
         if (settings.theme) {
             applyTheme(settings.theme);
@@ -122,7 +122,7 @@ async function loadCloudSettingsForSettingsPage() {
             const themeInput = document.querySelector(`input[name="theme"][value="${settings.theme}"]`);
             if (themeInput) themeInput.checked = true;
         }
-        
+
         // Apply cloud accent color
         if (settings.accent_color) {
             applyAccentColor(settings.accent_color);
@@ -130,7 +130,7 @@ async function loadCloudSettingsForSettingsPage() {
             const accentInput = document.querySelector(`input[name="accent"][value="${settings.accent_color}"]`);
             if (accentInput) accentInput.checked = true;
         }
-        
+
         // Apply cloud font size
         if (settings.font_size) {
             const fontSizeInput = document.getElementById('font-size');
@@ -142,7 +142,7 @@ async function loadCloudSettingsForSettingsPage() {
                 localStorage.setItem('plexichat-font-size', settings.font_size);
             }
         }
-        
+
         // Apply cloud compact mode
         if (settings.compact_mode !== undefined) {
             const isCompact = settings.compact_mode === 'true';
@@ -151,7 +151,7 @@ async function loadCloudSettingsForSettingsPage() {
             const compactInput = document.getElementById('compact-mode');
             if (compactInput) compactInput.checked = isCompact;
         }
-        
+
         // Apply cloud timestamp visibility
         if (settings.always_show_timestamps !== undefined) {
             const showTimestamps = settings.always_show_timestamps === 'true';
@@ -160,7 +160,7 @@ async function loadCloudSettingsForSettingsPage() {
             const timestampInput = document.getElementById('always-show-timestamps');
             if (timestampInput) timestampInput.checked = showTimestamps;
         }
-        
+
         // Apply cloud collapsible sidebar
         if (settings.collapsible_sidebar !== undefined) {
             const collapsible = settings.collapsible_sidebar === 'true';
@@ -168,7 +168,7 @@ async function loadCloudSettingsForSettingsPage() {
             const sidebarInput = document.getElementById('collapsible-sidebar');
             if (sidebarInput) sidebarInput.checked = collapsible;
         }
-        
+
         // Apply cloud layout mode
         if (settings.layout_mode) {
             applyLayoutMode(settings.layout_mode);
@@ -176,44 +176,44 @@ async function loadCloudSettingsForSettingsPage() {
             const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${settings.layout_mode}"]`);
             if (layoutModeInput) layoutModeInput.checked = true;
         }
-        
+
         // Apply privacy settings to UI
         if (settings.allow_dms_from_server_members !== undefined) {
             const allowDms = settings.allow_dms_from_server_members === 'true';
             const dmInput = document.getElementById('allow-dms');
             if (dmInput) dmInput.checked = allowDms;
         }
-        
+
         if (settings.allow_friend_requests !== undefined) {
             const allowFr = settings.allow_friend_requests === 'true';
             const frInput = document.getElementById('allow-friend-requests');
             if (frInput) frInput.checked = allowFr;
         }
-        
+
         if (settings.show_activity_status !== undefined) {
             const showActivity = settings.show_activity_status === 'true';
             const activityInput = document.getElementById('show-activity');
             if (activityInput) activityInput.checked = showActivity;
         }
-        
+
         if (settings.read_receipts_enabled !== undefined) {
             const readReceipts = settings.read_receipts_enabled === 'true';
             const rrInput = document.getElementById('read-receipts');
             if (rrInput) rrInput.checked = readReceipts;
         }
-        
+
         if (settings.typing_indicators_enabled !== undefined) {
             const typingInd = settings.typing_indicators_enabled === 'true';
             const tiInput = document.getElementById('typing-indicators');
             if (tiInput) tiInput.checked = typingInd;
         }
-        
+
         if (settings.show_online_status !== undefined) {
             const showOnline = settings.show_online_status === 'true';
             const onlineInput = document.getElementById('show-online-status');
             if (onlineInput) onlineInput.checked = showOnline;
         }
-        
+
         if (settings.profile_visibility) {
             const pvSelect = document.getElementById('profile-visibility');
             if (pvSelect) pvSelect.value = settings.profile_visibility;
@@ -236,7 +236,7 @@ async function loadCloudSettingsForSettingsPage() {
             const fdmiInput = document.getElementById('fixed-dm-id');
             if (fdmiInput) fdmiInput.value = settings.fixed_dm_id;
         }
-        
+
         console.log('Cloud settings loaded for settings page');
     } catch (err) {
         console.warn('Failed to load cloud settings:', err);
@@ -273,15 +273,15 @@ function loadSavedTheme() {
     const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
     const compact = localStorage.getItem('plexichat-compact') === 'true';
-    
+
     applyTheme(theme);
     const themeInput = document.querySelector(`input[name="theme"][value="${theme}"]`);
     if (themeInput) themeInput.checked = true;
-    
+
     applyAccentColor(accent);
     const accentInput = document.querySelector(`input[name="accent"][value="${accent}"]`);
     if (accentInput) accentInput.checked = true;
-    
+
     const fontSizeInput = document.getElementById('font-size');
     const fontSizeValue = document.getElementById('font-size-value');
     if (fontSizeInput) {
@@ -289,7 +289,7 @@ function loadSavedTheme() {
         if (fontSizeValue) fontSizeValue.textContent = fontSize + 'px';
         document.documentElement.style.setProperty('--font-size-base', fontSize + 'px');
     }
-    
+
     if (compact) {
         document.body.classList.add('compact-mode');
         const compactInput = document.getElementById('compact-mode');
@@ -302,7 +302,7 @@ async function loadUser() {
         console.log('Loading user data...');
         const result = await PlexiAPI.getMe(false);
         console.log('User API response:', result);
-        
+
         if (result.error) {
             // Only redirect on auth errors (401, 403)
             if (result.error.code === 401 || result.error.code === 403) {
@@ -314,7 +314,7 @@ async function loadUser() {
             showToast('Failed to load user data: ' + (result.error.message || 'Unknown error'), 'error');
             return;
         }
-        
+
         // Handle both direct response and wrapped response
         currentUser = result.user || result;
         console.log('Current user set to:', currentUser);
@@ -330,17 +330,17 @@ function updateAccountDisplay() {
         console.warn('updateAccountDisplay called but currentUser is null');
         return;
     }
-    
+
     console.log('Updating account display with:', currentUser);
-    
+
     const usernameEl = document.getElementById('account-username');
     const emailEl = document.getElementById('account-email');
     const idEl = document.getElementById('account-id');
-    
+
     if (usernameEl) usernameEl.textContent = currentUser.username || 'Unknown';
     if (emailEl) emailEl.textContent = currentUser.email || 'Not set';
     if (idEl) idEl.textContent = currentUser.id || 'Unknown';
-    
+
     const avatar = document.getElementById('account-avatar');
     if (avatar) {
         // Use renderAvatar for consistent avatar loading (fetches from avatar API)
@@ -348,8 +348,8 @@ function updateAccountDisplay() {
             renderAvatar(avatar, currentUser);
         } else {
             // Fallback if renderAvatar not available
-            const color = typeof getAvatarColor === 'function' 
-                ? getAvatarColor(currentUser.id) 
+            const color = typeof getAvatarColor === 'function'
+                ? getAvatarColor(currentUser.id)
                 : '#4ade80';
             avatar.style.background = color;
             avatar.style.backgroundImage = 'none';
@@ -361,15 +361,15 @@ async function load2FAStatus() {
     const result = await PlexiAPI.get2FAStatus();
     const status2fa = document.getElementById('2fa-status');
     const setupBtn = document.getElementById('setup-2fa-btn');
-    
+
     if (result.error) {
         status2fa.textContent = 'Unable to load 2FA status.';
         status2fa.className = '';
         return;
     }
-    
+
     const isEnabled = result.enabled || currentUser?.totp_enabled;
-    
+
     if (isEnabled) {
         status2fa.textContent = 'Two-factor authentication is enabled. Your account is more secure.';
         status2fa.className = 'status-enabled';
@@ -392,9 +392,9 @@ async function startEnable2FA() {
 
 async function doEnable2FA(password) {
     if (!password) return;
-    
+
     const result = await PlexiAPI.enable2FA(password);
-    
+
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password';
@@ -402,10 +402,10 @@ async function doEnable2FA(password) {
         showToast(errorMsg, 'error');
         return;
     }
-    
+
     document.getElementById('2fa-actions').classList.add('hidden');
     document.getElementById('2fa-setup-container').classList.remove('hidden');
-    
+
     const qrImg = document.getElementById('2fa-qr-code');
     // Generate QR code from URI using QR code API
     if (result.qr_uri) {
@@ -418,12 +418,12 @@ async function doEnable2FA(password) {
             `;
         }
     }
-    
+
     if (result.secret) {
         document.getElementById('2fa-secret').textContent = result.secret;
         twoFASecret = result.secret;
     }
-    
+
     if (result.backup_codes && result.backup_codes.length > 0) {
         twoFABackupCodes = result.backup_codes;
         const backupSection = document.getElementById('backup-codes-section');
@@ -437,14 +437,14 @@ document.getElementById('confirm-2fa-form')?.addEventListener('submit', async (e
     e.preventDefault();
     const code = document.getElementById('2fa-confirm-code').value.trim();
     const error = document.getElementById('2fa-error');
-    
+
     if (!code || code.length !== 6) {
         error.textContent = 'Please enter a 6-digit code from your authenticator app';
         return;
     }
-    
+
     const result = await PlexiAPI.confirm2FA(code);
-    
+
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid code. Make sure you entered the code from your authenticator app.';
@@ -452,13 +452,13 @@ document.getElementById('confirm-2fa-form')?.addEventListener('submit', async (e
         error.textContent = errorMsg;
         return;
     }
-    
+
     showToast('Two-factor authentication enabled successfully!', 'success');
     document.getElementById('2fa-setup-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
     error.textContent = '';
-    
+
     if (currentUser) currentUser.totp_enabled = true;
     await load2FAStatus();
 });
@@ -482,19 +482,19 @@ document.getElementById('disable-2fa-form')?.addEventListener('submit', async (e
     const password = document.getElementById('disable-2fa-password').value;
     const code = document.getElementById('disable-2fa-code').value.trim();
     const error = document.getElementById('disable-2fa-error');
-    
+
     if (!password) {
         error.textContent = 'Password is required';
         return;
     }
-    
+
     if (!code) {
         error.textContent = '2FA code is required';
         return;
     }
-    
+
     const result = await PlexiAPI.disable2FA(password, code);
-    
+
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
@@ -502,14 +502,14 @@ document.getElementById('disable-2fa-form')?.addEventListener('submit', async (e
         error.textContent = errorMsg;
         return;
     }
-    
+
     showToast('Two-factor authentication disabled.', 'success');
     document.getElementById('2fa-disable-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('disable-2fa-password').value = '';
     document.getElementById('disable-2fa-code').value = '';
     error.textContent = '';
-    
+
     if (currentUser) currentUser.totp_enabled = false;
     await load2FAStatus();
 });
@@ -525,19 +525,19 @@ document.getElementById('cancel-disable-2fa-btn')?.addEventListener('click', () 
 async function loadSessions() {
     const result = await PlexiAPI.getSessions();
     const container = document.getElementById('sessions-list');
-    
+
     if (result.error) {
         container.innerHTML = '<p>Unable to load sessions.</p>';
         return;
     }
-    
+
     const sessions = Array.isArray(result) ? result : [];
-    
+
     if (sessions.length === 0) {
         container.innerHTML = '<p>No active sessions found.</p>';
         return;
     }
-    
+
     container.innerHTML = sessions.map(session => {
         const isCurrent = session.current === true;
         const deviceName = parseUserAgent(session.user_agent) || session.device || 'Unknown Device';
@@ -558,26 +558,26 @@ async function loadSessions() {
 
 async function revokeSession(sessionId) {
     if (!confirm('Revoke this session? The device will be logged out.')) return;
-    
+
     const result = await PlexiAPI.revokeSession(sessionId);
     if (result.error) {
         showToast('Failed to revoke session: ' + result.error.message, 'error');
         return;
     }
-    
+
     showToast('Session revoked successfully.', 'success');
     await loadSessions();
 }
 
 document.getElementById('revoke-all-sessions-btn')?.addEventListener('click', async () => {
     if (!confirm('Revoke all other sessions? All other devices will be logged out.')) return;
-    
+
     const result = await PlexiAPI.request('POST', '/auth/sessions/revoke-all', { except_current: true });
     if (result.error) {
         showToast('Failed to revoke sessions: ' + result.error.message, 'error');
         return;
     }
-    
+
     showToast('All other sessions revoked.', 'success');
     await loadSessions();
 });
@@ -585,13 +585,13 @@ document.getElementById('revoke-all-sessions-btn')?.addEventListener('click', as
 function loadServerConfig() {
     const serverAddressInput = document.getElementById('server-address');
     if (!serverAddressInput) return;
-    
+
     const savedAddress = localStorage.getItem('plexichat-server-address');
     const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
-    
+
     // Set placeholder to current configured URL
     serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
-    
+
     if (savedAddress) {
         serverAddressInput.value = savedAddress;
     }
@@ -600,7 +600,7 @@ function loadServerConfig() {
 document.getElementById('server-config-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     let address = document.getElementById('server-address').value.trim();
-    
+
     if (address) {
         // Normalize the address
         if (!address.startsWith('http://') && !address.startsWith('https://')) {
@@ -608,12 +608,12 @@ document.getElementById('server-config-form')?.addEventListener('submit', async 
         }
         // Remove trailing slash
         address = address.replace(/\/+$/, '');
-        
+
         // Test if HTTPS works when HTTP is entered
         if (address.startsWith('http://')) {
             const httpsAddress = address.replace('http://', 'https://');
             showToast('Testing HTTPS connection...', 'info');
-            
+
             try {
                 const response = await fetch(httpsAddress + '/api/v1/health', {
                     method: 'GET',
@@ -629,7 +629,7 @@ document.getElementById('server-config-form')?.addEventListener('submit', async 
                 showToast('HTTPS not available, using HTTP (insecure)', 'warning');
             }
         }
-        
+
         localStorage.setItem('plexichat-server-address', address);
         showToast('Server address saved. Reconnecting...', 'success');
         setTimeout(() => window.location.reload(), 1000);
@@ -643,12 +643,12 @@ async function checkConnection() {
     const indicator = document.getElementById('connection-indicator');
     const statusText = document.getElementById('connection-status-text');
     const serverInput = document.getElementById('server-address');
-    
+
     if (!indicator || !statusText) return;
-    
+
     indicator.className = 'status-indicator checking';
     statusText.textContent = 'Checking...';
-    
+
     // If there's a custom server address entered, test that instead
     let testUrl = null;
     if (serverInput && serverInput.value.trim()) {
@@ -659,7 +659,7 @@ async function checkConnection() {
         addr = addr.replace(/\/+$/, '');
         testUrl = addr + '/api/v1/health';
     }
-    
+
     try {
         let result;
         if (testUrl) {
@@ -677,7 +677,7 @@ async function checkConnection() {
         } else {
             result = await PlexiAPI.getHealth();
         }
-        
+
         if (result.error) {
             indicator.className = 'status-indicator offline';
             statusText.textContent = 'Disconnected - ' + (result.error.message || 'Connection failed');
@@ -693,7 +693,7 @@ async function checkConnection() {
                         const versionData = await versionResp.json();
                         versionStr = versionData.version?.string || versionData.version || 'unknown';
                     }
-                } catch (e) {}
+                } catch (e) { }
             } else {
                 const versionResult = await PlexiAPI.getVersion();
                 versionStr = versionResult.version?.string || versionResult.version || 'unknown';
@@ -712,14 +712,14 @@ function setupNavigation() {
     // Query DOM elements now that DOM is ready
     sections = document.querySelectorAll('.settings-section');
     navLinks = document.querySelectorAll('.settings-nav a[data-section]');
-    
+
     console.log('setupNavigation: found', navLinks.length, 'nav links and', sections.length, 'sections');
-    
+
     if (navLinks.length === 0) {
         console.error('No nav links found!');
         return;
     }
-    
+
     navLinks.forEach((link, idx) => {
         console.log('Adding handler to:', link.dataset.section);
         link.addEventListener('click', (e) => {
@@ -727,11 +727,11 @@ function setupNavigation() {
             e.stopPropagation();
             const section = link.dataset.section;
             console.log('Clicked:', section);
-            
+
             // Update nav active state
             navLinks.forEach(l => l.classList.remove('active'));
             link.classList.add('active');
-            
+
             // Update section visibility
             sections.forEach(s => s.classList.remove('active'));
             const targetSection = document.getElementById(`${section}-section`);
@@ -752,18 +752,18 @@ function setupForms() {
             showEditModal(field);
         });
     });
-    
+
     document.getElementById('edit-form')?.addEventListener('submit', handleEditSubmit);
     document.getElementById('status-form')?.addEventListener('submit', handleStatusSubmit);
     document.getElementById('presence-form')?.addEventListener('submit', handlePresenceSubmit);
     document.getElementById('change-password-btn')?.addEventListener('click', showPasswordModal);
-    
+
     document.querySelectorAll('[data-close]').forEach(btn => {
         btn.addEventListener('click', () => {
             btn.closest('.modal')?.classList.add('hidden');
         });
     });
-    
+
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
         overlay.addEventListener('click', () => {
             overlay.closest('.modal')?.classList.add('hidden');
@@ -774,7 +774,7 @@ function setupForms() {
 function setupLogout() {
     const handleLogout = async (e) => {
         if (e) e.preventDefault();
-        
+
         if (!confirm('Are you sure you want to log out?')) return;
 
         try {
@@ -786,7 +786,7 @@ function setupLogout() {
                     console.warn('Crypto clear failed:', err);
                 }
             }
-            
+
             // Clear IndexedDB cache
             if (typeof clearCache === 'function') {
                 try {
@@ -795,7 +795,7 @@ function setupLogout() {
                     console.warn('Cache clear failed:', err);
                 }
             }
-            
+
             // Attempt to logout from API server
             try {
                 await PlexiAPI.logout();
@@ -836,14 +836,14 @@ function setupTheme() {
             showToast('Theme updated', 'success');
         });
     });
-    
+
     document.querySelectorAll('input[name="accent"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyAccentColor(e.target.value, true);
             showToast('Accent color updated', 'success');
         });
     });
-    
+
     const fontSizeInput = document.getElementById('font-size');
     const fontSizeValue = document.getElementById('font-size-value');
     fontSizeInput?.addEventListener('input', (e) => {
@@ -854,12 +854,12 @@ function setupTheme() {
         // Sync to cloud with debounce
         syncSettingToCloud('font_size', size);
     });
-    
+
     // Show toast when font size change is complete (on mouseup/touchend)
     fontSizeInput?.addEventListener('change', () => {
         showToast('Font size updated', 'success');
     });
-    
+
     document.getElementById('compact-mode')?.addEventListener('change', (e) => {
         document.body.classList.toggle('compact-mode', e.target.checked);
         localStorage.setItem('plexichat-compact', e.target.checked);
@@ -867,7 +867,7 @@ function setupTheme() {
         syncSettingToCloud('compact_mode', e.target.checked.toString());
         showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
-    
+
     // Notification settings
     document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-browser-notif', e.target.checked);
@@ -876,40 +876,40 @@ function setupTheme() {
         }
         showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
-    
+
     document.getElementById('notification-sounds')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-sound-enabled', e.target.checked);
         showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
-    
+
     // Load notification settings
     const desktopNotif = document.getElementById('desktop-notifications');
     const soundNotif = document.getElementById('notification-sounds');
     if (desktopNotif) desktopNotif.checked = localStorage.getItem('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = localStorage.getItem('plexichat-sound-enabled') !== 'false';
-    
+
     // Privacy settings
     document.getElementById('allow-dms')?.addEventListener('change', (e) => {
         syncSettingToCloud('allow_dms_from_server_members', e.target.checked.toString());
         showToast('DM settings updated', 'success');
     });
-    
+
     document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
         syncSettingToCloud('allow_friend_requests', e.target.checked.toString());
         showToast('Friend request settings updated', 'success');
     });
-    
+
     document.getElementById('show-activity')?.addEventListener('change', (e) => {
         syncSettingToCloud('show_activity_status', e.target.checked.toString());
         showToast('Activity status settings updated', 'success');
     });
-    
+
     // New privacy settings
     document.getElementById('read-receipts')?.addEventListener('change', (e) => {
         syncSettingToCloud('read_receipts_enabled', e.target.checked.toString());
         showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
-    
+
     document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
         syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
         showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
@@ -920,17 +920,17 @@ function setupTheme() {
         syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
         showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
-    
+
     document.getElementById('show-online-status')?.addEventListener('change', (e) => {
         syncSettingToCloud('show_online_status', e.target.checked.toString());
         showToast('Online status visibility updated', 'success');
     });
-    
+
     document.getElementById('profile-visibility')?.addEventListener('change', (e) => {
         syncSettingToCloud('profile_visibility', e.target.value);
         showToast('Profile visibility updated', 'success');
     });
-    
+
     // Appearance settings - timestamps
     document.getElementById('always-show-timestamps')?.addEventListener('change', (e) => {
         document.body.classList.toggle('hide-timestamps', !e.target.checked);
@@ -938,25 +938,25 @@ function setupTheme() {
         syncSettingToCloud('always_show_timestamps', e.target.checked.toString());
         showToast('Timestamp visibility updated', 'success');
     });
-    
+
     // Load timestamp setting
     const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
     document.body.classList.toggle('hide-timestamps', hideTimestamps);
     const timestampToggle = document.getElementById('always-show-timestamps');
     if (timestampToggle) timestampToggle.checked = !hideTimestamps;
-    
+
     // Collapsible sidebar setting
     document.getElementById('collapsible-sidebar')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-collapsible-sidebar', e.target.checked.toString());
         syncSettingToCloud('collapsible_sidebar', e.target.checked.toString());
         showToast('Sidebar toggle ' + (e.target.checked ? 'enabled' : 'disabled') + '. Refresh to apply.', 'success');
     });
-    
+
     // Load collapsible sidebar setting
     const collapsibleSidebar = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
     const sidebarToggle = document.getElementById('collapsible-sidebar');
     if (sidebarToggle) sidebarToggle.checked = collapsibleSidebar;
-    
+
     // Layout mode setting
     document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
         input.addEventListener('change', (e) => {
@@ -964,7 +964,7 @@ function setupTheme() {
             showToast('Layout mode updated', 'success');
         });
     });
-    
+
     // Load layout mode setting
     const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
     const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${layoutMode}"]`);
@@ -979,23 +979,23 @@ function setupTheme() {
 function setupAvatar() {
     const avatarBtn = document.getElementById('change-avatar-btn');
     const avatarInput = document.getElementById('avatar-input');
-    
+
     avatarBtn?.addEventListener('click', () => avatarInput?.click());
-    
+
     avatarInput?.addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        
+
         if (file.size > 5 * 1024 * 1024) {
             showToast('Avatar must be less than 5MB', 'error');
             return;
         }
-        
+
         if (!file.type.startsWith('image/')) {
             showToast('Please select an image file', 'error');
             return;
         }
-        
+
         // Show avatar preview modal instead of direct upload
         showAvatarPreviewModal(file);
     });
@@ -1050,33 +1050,33 @@ function showAvatarPreviewModal(file) {
             </div>
         `;
         document.body.appendChild(modal);
-        
+
         modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => modal.classList.add('hidden'));
         });
     }
-    
+
     const img = modal.querySelector('#avatar-preview-img');
     const container = modal.querySelector('#avatar-crop-container');
     const zoomSlider = modal.querySelector('#avatar-zoom');
     const resultPreview = modal.querySelector('#avatar-result-preview');
     const uploadBtn = modal.querySelector('#upload-avatar-btn');
     const error = modal.querySelector('#avatar-error');
-    
+
     // Position state
     let posX = 50, posY = 50; // percentage
     let scale = 1;
     let isDragging = false;
     let startX, startY;
-    
+
     function updatePreview() {
         img.style.transform = `scale(${scale})`;
         img.style.transformOrigin = `${posX}% ${posY}%`;
         resultPreview.style.backgroundSize = `${scale * 100}%`;
         resultPreview.style.backgroundPosition = `${posX}% ${posY}%`;
     }
-    
+
     // Load image
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -1088,16 +1088,16 @@ function showAvatarPreviewModal(file) {
         updatePreview();
     };
     reader.readAsDataURL(file);
-    
+
     // Reset zoom
     zoomSlider.value = 1;
-    
+
     // Zoom handler
     zoomSlider.oninput = () => {
         scale = parseFloat(zoomSlider.value);
         updatePreview();
     };
-    
+
     // Position button handlers
     modal.querySelectorAll('.avatar-position-btn').forEach(btn => {
         btn.onclick = () => {
@@ -1112,7 +1112,7 @@ function showAvatarPreviewModal(file) {
             updatePreview();
         };
     });
-    
+
     // Drag handlers
     container.onmousedown = (e) => {
         isDragging = true;
@@ -1120,7 +1120,7 @@ function showAvatarPreviewModal(file) {
         startY = e.clientY;
         container.style.cursor = 'grabbing';
     };
-    
+
     document.onmousemove = (e) => {
         if (!isDragging) return;
         const dx = e.clientX - startX;
@@ -1131,19 +1131,19 @@ function showAvatarPreviewModal(file) {
         startY = e.clientY;
         updatePreview();
     };
-    
+
     document.onmouseup = () => {
         isDragging = false;
         container.style.cursor = 'move';
     };
-    
+
     // Touch handlers for mobile
     container.ontouchstart = (e) => {
         isDragging = true;
         startX = e.touches[0].clientX;
         startY = e.touches[0].clientY;
     };
-    
+
     container.ontouchmove = (e) => {
         if (!isDragging) return;
         e.preventDefault();
@@ -1155,11 +1155,11 @@ function showAvatarPreviewModal(file) {
         startY = e.touches[0].clientY;
         updatePreview();
     };
-    
+
     container.ontouchend = () => {
         isDragging = false;
     };
-    
+
     // Upload handler
     uploadBtn.onclick = async () => {
         uploadBtn.disabled = true;
@@ -1175,7 +1175,7 @@ function showAvatarPreviewModal(file) {
 
             // Invalidate cache to ensure we get fresh data with new avatar URL
             PlexiAPI.invalidateCache('/users/@me');
-            
+
             // Force refresh avatar cache to bust browser caching
             if (typeof refreshAvatarCache === 'function') {
                 refreshAvatarCache();
@@ -1206,7 +1206,7 @@ function showAvatarPreviewModal(file) {
             uploadBtn.textContent = 'Upload Avatar';
         }
     };
-    
+
     modal.classList.remove('hidden');
 }
 
@@ -1217,12 +1217,12 @@ function showEditModal(field) {
     const input = document.getElementById('edit-input');
     const passwordGroup = document.getElementById('password-confirm-group');
     const error = document.getElementById('edit-error');
-    
+
     if (!modal || !input) return;
-    
+
     input.dataset.field = field;
     error.textContent = '';
-    
+
     switch (field) {
         case 'username':
             title.textContent = 'Change Username';
@@ -1253,7 +1253,7 @@ function showEditModal(field) {
             passwordGroup?.classList.add('hidden');
             break;
     }
-    
+
     modal.classList.remove('hidden');
     input.focus();
 }
@@ -1264,19 +1264,19 @@ function showPasswordModal() {
 
 async function handleEditSubmit(e) {
     e.preventDefault();
-    
+
     const input = document.getElementById('edit-input');
     const field = input?.dataset.field;
     const value = input?.value.trim();
     const error = document.getElementById('edit-error');
-    
+
     if (!value) {
         error.textContent = 'This field is required.';
         return;
     }
-    
+
     const data = {};
-    
+
     if (field === '2fa-password') {
         // Handle 2FA password submission
         document.getElementById('edit-modal')?.classList.add('hidden');
@@ -1284,7 +1284,7 @@ async function handleEditSubmit(e) {
         doEnable2FA(value);
         return;
     }
-    
+
     if (field === 'password') {
         const currentPassword = document.getElementById('current-password')?.value;
         if (!currentPassword) {
@@ -1296,9 +1296,9 @@ async function handleEditSubmit(e) {
     } else {
         data[field] = value;
     }
-    
+
     const result = await PlexiAPI.updateMe(data);
-    
+
     if (result.error) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid current password';
@@ -1307,7 +1307,7 @@ async function handleEditSubmit(e) {
         error.textContent = errorMsg;
         return;
     }
-    
+
     document.getElementById('edit-modal')?.classList.add('hidden');
     error.textContent = '';
     await loadUser();
@@ -1316,50 +1316,50 @@ async function handleEditSubmit(e) {
 
 async function handleStatusSubmit(e) {
     e.preventDefault();
-    
+
     const customStatus = document.getElementById('custom-status')?.value.trim();
     const customEmoji = document.getElementById('custom-emoji')?.value.trim();
     const status = document.getElementById('presence-status')?.value || 'online';
-    
+
     // Save as preferred connected status
     localStorage.setItem('plexichat-connected-status', status);
-    
+
     const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
-    
+
     if (result.error) {
         showToast('Failed to update status: ' + result.error.message, 'error');
         return;
     }
-    
+
     // Update WebSocket presence too
     if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
         WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
     }
-    
+
     showToast('Status updated!', 'success');
 }
 
 async function handlePresenceSubmit(e) {
     e.preventDefault();
-    
+
     const status = document.getElementById('presence-status')?.value;
     if (!status) return;
-    
+
     // Save as preferred connected status - this is what status to show when connected
     localStorage.setItem('plexichat-connected-status', status);
-    
+
     const result = await PlexiAPI.updatePresence(status);
-    
+
     if (result.error) {
         showToast('Failed to update presence: ' + result.error.message, 'error');
         return;
     }
-    
+
     // Update WebSocket presence too
     if (typeof WebSocketManager !== 'undefined' && WebSocketManager.isConnected?.()) {
         WebSocketManager.updatePresence(status);
     }
-    
+
     showToast('Presence updated! This will be your default status when connected.', 'success');
 }
 
@@ -1388,11 +1388,11 @@ function formatDate(timestamp) {
 
 function parseUserAgent(ua) {
     if (!ua) return null;
-    
+
     // Extract browser and OS from user agent
     let browser = 'Unknown Browser';
     let os = 'Unknown OS';
-    
+
     // Browser detection (order matters - check more specific first)
     if (ua.includes('Firefox')) browser = 'Firefox';
     else if (ua.includes('Edg/') || ua.includes('Edge/')) browser = 'Edge';
@@ -1403,7 +1403,7 @@ function parseUserAgent(ua) {
     else if (ua.includes('curl')) browser = 'curl';
     else if (ua.includes('python-requests') || ua.includes('Python')) browser = 'Python';
     else if (ua.includes('PostmanRuntime')) browser = 'Postman';
-    
+
     // OS detection
     if (ua.includes('Windows NT 10') || ua.includes('Windows NT 11')) os = 'Windows';
     else if (ua.includes('Windows')) os = 'Windows';
@@ -1412,13 +1412,13 @@ function parseUserAgent(ua) {
     else if (ua.includes('iPhone') || ua.includes('iPad') || ua.includes('iOS')) os = 'iOS';
     else if (ua.includes('Linux')) os = 'Linux';
     else if (ua.includes('CrOS')) os = 'Chrome OS';
-    
+
     // If both are unknown, return a truncated version of the UA
     if (browser === 'Unknown Browser' && os === 'Unknown OS') {
         // Return first 30 chars of UA as fallback
         return ua.length > 30 ? ua.substring(0, 30) + '...' : ua;
     }
-    
+
     return `${browser} on ${os}`;
 }
 
@@ -1430,12 +1430,12 @@ function showToast(message, type = 'info') {
         container.className = 'toast-container';
         document.body.appendChild(container);
     }
-    
+
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
     toast.textContent = message;
     container.appendChild(toast);
-    
+
     setTimeout(() => {
         toast.style.opacity = '0';
         setTimeout(() => toast.remove(), 300);
@@ -1454,12 +1454,12 @@ function setupFeedbackForm() {
     const charCount = document.getElementById('feedback-char-count');
     const stars = document.querySelectorAll('#feedback-rating-stars .star');
     const ratingInput = document.getElementById('feedback-rating');
-    
+
     // Character count
     content?.addEventListener('input', () => {
         if (charCount) charCount.textContent = content.value.length;
     });
-    
+
     // Star rating
     stars.forEach(star => {
         star.addEventListener('click', () => {
@@ -1469,47 +1469,47 @@ function setupFeedbackForm() {
                 s.classList.toggle('active', parseInt(s.dataset.rating) <= rating);
             });
         });
-        
+
         star.addEventListener('mouseenter', () => {
             const rating = parseInt(star.dataset.rating);
             stars.forEach(s => {
                 s.classList.toggle('hover', parseInt(s.dataset.rating) <= rating);
             });
         });
-        
+
         star.addEventListener('mouseleave', () => {
             stars.forEach(s => s.classList.remove('hover'));
         });
     });
-    
+
     // Form submission
     form?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        
+
         const submitBtn = document.getElementById('submit-feedback-btn');
         const error = document.getElementById('feedback-error');
         const status = document.getElementById('feedback-status');
-        
+
         const feedbackContent = content.value.trim();
         const category = document.getElementById('feedback-category').value;
         const rating = ratingInput.value ? parseInt(ratingInput.value) : null;
-        
+
         if (feedbackContent.length < 10) {
             error.textContent = 'Feedback must be at least 10 characters';
             return;
         }
-        
+
         submitBtn.disabled = true;
         submitBtn.textContent = 'Submitting...';
         error.textContent = '';
-        
+
         try {
             const result = await PlexiAPI.request('POST', '/feedback', {
                 content: feedbackContent,
                 category: category,
                 rating: rating
             });
-            
+
             if (result.error) {
                 error.textContent = result.error.message || 'Failed to submit feedback';
             } else {
@@ -1518,7 +1518,7 @@ function setupFeedbackForm() {
                 if (charCount) charCount.textContent = '0';
                 stars.forEach(s => s.classList.remove('active'));
                 ratingInput.value = '';
-                
+
                 // Update status
                 loadFeedbackStatus();
             }
@@ -1529,7 +1529,7 @@ function setupFeedbackForm() {
             submitBtn.textContent = 'Submit Feedback';
         }
     });
-    
+
     // Load initial status
     loadFeedbackStatus();
 }
@@ -1537,7 +1537,7 @@ function setupFeedbackForm() {
 async function loadFeedbackStatus() {
     const status = document.getElementById('feedback-status');
     if (!status) return;
-    
+
     // Ensure API is ready before making request
     if (window.PLEXICHAT_API_READY) {
         try {
@@ -1546,9 +1546,9 @@ async function loadFeedbackStatus() {
             return;
         }
     }
-    
+
     if (!PlexiAPI.token) return;
-    
+
     try {
         const result = await PlexiAPI.request('GET', '/feedback/status');
         if (!result.error) {
@@ -1576,22 +1576,22 @@ document.addEventListener('DOMContentLoaded', setupFeedbackForm);
 function setupTelemetrySettings() {
     const telemetryToggle = document.getElementById('send-telemetry');
     if (!telemetryToggle) return;
-    
+
     // Check if telemetry is enabled in settings (default to true)
     const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
     const isEnabled = storedSetting === null ? true : storedSetting === 'true';
     telemetryToggle.checked = isEnabled;
-    
+
     // Handle toggle change
     telemetryToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
-        
+
         // Update PlexiTelemetry if available
         if (typeof PlexiTelemetry !== 'undefined') {
             PlexiTelemetry.setEnabled(enabled);
         }
-        
+
         showToast('Telemetry ' + (enabled ? 'enabled' : 'disabled'), 'success');
     });
 }
@@ -1602,20 +1602,20 @@ function setupDefaultDMSettings() {
     const dmBehaviorSelect = document.getElementById('default-dm-behavior');
     const fixedDmContainer = document.getElementById('fixed-dm-container');
     const fixedDmIdInput = document.getElementById('fixed-dm-id');
-    
+
     if (!dmBehaviorSelect) return;
-    
+
     // Load current setting
     const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
     dmBehaviorSelect.value = currentBehavior;
-    
+
     if (fixedDmContainer) {
         fixedDmContainer.classList.toggle('hidden', currentBehavior !== 'fixed');
     }
-    
+
     if (fixedDmIdInput) {
         fixedDmIdInput.value = localStorage.getItem('plexichat-fixed-dm-id') || '';
-        
+
         fixedDmIdInput.addEventListener('change', (e) => {
             const val = e.target.value.trim();
             localStorage.setItem('plexichat-fixed-dm-id', val);
@@ -1623,17 +1623,17 @@ function setupDefaultDMSettings() {
             showToast('Startup conversation ID saved', 'success');
         });
     }
-    
+
     // Handle change
     dmBehaviorSelect.addEventListener('change', (e) => {
         const behavior = e.target.value;
         localStorage.setItem('plexichat-default-dm-behavior', behavior);
         syncSettingToCloud('default_dm_behavior', behavior);
-        
+
         if (fixedDmContainer) {
             fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
         }
-        
+
         showToast('Default DM behavior updated', 'success');
     });
 }
@@ -1653,57 +1653,57 @@ function setupSessionSettings() {
     const rememberDevice = document.getElementById('remember-device');
     const filterMessageRequests = document.getElementById('filter-message-requests');
     const serverInvitePrivacy = document.getElementById('server-invite-privacy');
-    
+
     // Load current settings
     if (sessionDuration) {
         const savedDuration = localStorage.getItem('plexichat-session-duration') || '168';
         sessionDuration.value = savedDuration;
-        
+
         sessionDuration.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-session-duration', e.target.value);
             syncSettingToCloud('session_duration_hours', e.target.value);
             showToast('Session duration updated', 'success');
         });
     }
-    
+
     if (extendOnActivity) {
         const savedExtend = localStorage.getItem('plexichat-extend-session') !== 'false';
         extendOnActivity.checked = savedExtend;
-        
+
         extendOnActivity.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-extend-session', e.target.checked.toString());
             syncSettingToCloud('extend_session_on_activity', e.target.checked.toString());
             showToast('Session extension ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
         });
     }
-    
+
     if (rememberDevice) {
         const savedRemember = localStorage.getItem('plexichat-remember-device') === 'true';
         rememberDevice.checked = savedRemember;
-        
+
         rememberDevice.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-remember-device', e.target.checked.toString());
             syncSettingToCloud('remember_device', e.target.checked.toString());
             showToast('Device trust ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
         });
     }
-    
+
     // Privacy settings
     if (filterMessageRequests) {
         const savedFilter = localStorage.getItem('plexichat-filter-message-requests') !== 'false';
         filterMessageRequests.checked = savedFilter;
-        
+
         filterMessageRequests.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-filter-message-requests', e.target.checked.toString());
             syncSettingToCloud('filter_message_requests', e.target.checked.toString());
             showToast('Message request filtering ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
         });
     }
-    
+
     if (serverInvitePrivacy) {
         const savedPrivacy = localStorage.getItem('plexichat-server-invite-privacy') || 'everyone';
         serverInvitePrivacy.value = savedPrivacy;
-        
+
         serverInvitePrivacy.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-server-invite-privacy', e.target.value);
             syncSettingToCloud('server_invite_privacy', e.target.value);

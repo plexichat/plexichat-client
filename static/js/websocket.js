@@ -2,7 +2,7 @@
  * Plexichat WebSocket Connection Handler
  */
 
-const WS_OPCODES = {
+var WS_OPCODES = window.WS_OPCODES || {
     DISPATCH: 0,
     HEARTBEAT: 1,
     IDENTIFY: 2,
@@ -32,7 +32,7 @@ const WS_OPCODES = {
     TYPING_STOP: 41
 };
 
-const WebSocketManager = {
+var WebSocketManager = window.WebSocketManager || {
     url: null,
     heartbeatInterval: null,
     reconnectTimeout: null,
@@ -40,23 +40,23 @@ const WebSocketManager = {
     sessionId: null,
     isTabHidden: false,
     wasConnectedBeforeHide: false,
-    
+
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
-        
+
         // Don't try to connect if tab is hidden
         if (this.isTabHidden) {
             return;
         }
-        
+
         // Use the URL from server config, or fallback to default
         let host = window.location.host;
         host = host.replace(':5000', ':8000');
-        
-        this.url = window.PLEXICHAT_WS_URL || 
-                   (window.location.protocol === 'https:' ? 'wss://' : 'ws://') + 
-                   host + '/gateway';
-        
+
+        this.url = window.PLEXICHAT_WS_URL ||
+            (window.location.protocol === 'https:' ? 'wss://' : 'ws://') +
+            host + '/gateway';
+
         try {
             AppState.ws = new WebSocket(this.url);
             AppState.ws.onopen = () => this.onOpen();
@@ -68,7 +68,7 @@ const WebSocketManager = {
             this.scheduleReconnect();
         }
     },
-    
+
     /**
      * Setup visibility change handler to gracefully handle tab hide/show
      */
@@ -93,7 +93,7 @@ const WebSocketManager = {
             }
         });
     },
-    
+
     onOpen() {
         console.log('WebSocket connected');
         AppState.wsReconnectAttempts = 0;
@@ -103,7 +103,7 @@ const WebSocketManager = {
             onWebSocketStateChange(true);
         }
     },
-    
+
     onMessage(event) {
         try {
             const data = JSON.parse(event.data);
@@ -112,12 +112,12 @@ const WebSocketManager = {
             console.error('Failed to parse WebSocket message:', err);
         }
     },
-    
+
     handleMessage(data) {
         const { op, d, s, t } = data;
-        
+
         if (s) this.lastSequence = s;
-        
+
         switch (op) {
             case WS_OPCODES.HELLO:
                 this.startHeartbeat(d.heartbeat_interval);
@@ -128,45 +128,45 @@ const WebSocketManager = {
                     this.identify();
                 }
                 break;
-                
+
             case WS_OPCODES.HEARTBEAT_ACK:
                 break;
-                
+
             case WS_OPCODES.DISPATCH:
                 this.handleDispatch(t, d);
                 break;
-                
+
             case WS_OPCODES.RECONNECT:
                 this.reconnect();
                 break;
-                
+
             case WS_OPCODES.INVALID_SESSION:
                 this.sessionId = null;
                 setTimeout(() => this.identify(), 1000);
                 break;
-                
+
             case WS_OPCODES.SERVER_STATUS:
                 this.handleServerStatus(d);
                 break;
-                
+
             case WS_OPCODES.VERSION_CHECK:
                 if (d.update_required) {
                     showToast('Client update required. Please refresh the page.', 'warning');
                 }
                 break;
-                
+
             case WS_OPCODES.VOICE_SDP_ANSWER:
                 if (typeof VoiceManager !== 'undefined') {
                     VoiceManager.handleSDPAnswer(d);
                 }
                 break;
-                
+
             case WS_OPCODES.VOICE_ICE_CANDIDATE:
                 if (typeof VoiceManager !== 'undefined') {
                     VoiceManager.handleICECandidate(d);
                 }
                 break;
-                
+
             case WS_OPCODES.VOICE_SPEAKING:
                 if (typeof VoiceManager !== 'undefined') {
                     VoiceManager.handleSpeakingUpdate(d);
@@ -174,7 +174,7 @@ const WebSocketManager = {
                 break;
         }
     },
-    
+
     handleDispatch(eventType, data) {
         switch (eventType) {
             case 'READY':
@@ -186,7 +186,7 @@ const WebSocketManager = {
                 // Update the user panel status display based on server-provided data or local fallback
                 const status = data.user?.presence?.status || localStorage.getItem('plexichat-connected-status') || 'online';
                 const displayStatus = status === 'invisible' ? 'offline' : status;
-                
+
                 const statusDisplay = document.getElementById('status-display');
                 const presenceDot = document.getElementById('user-presence-dot');
                 if (statusDisplay) {
@@ -195,10 +195,10 @@ const WebSocketManager = {
                 if (presenceDot) {
                     presenceDot.className = `presence-dot ${displayStatus}`;
                 }
-                
+
                 AppState.currentUserStatus = status;
                 break;
-                
+
             case 'MESSAGE_CREATE':
                 handleNewMessage(data);
                 // Mark server activity indicator
@@ -214,11 +214,11 @@ const WebSocketManager = {
                     NotificationManager.onNewMessage(data);
                 }
                 break;
-                
+
             case 'MESSAGE_UPDATE':
                 handleMessageUpdate(data);
                 break;
-                
+
             case 'MESSAGE_DELETE':
                 handleMessageDelete(data, {
                     onMessageDeleteRender: (data) => {
@@ -232,7 +232,7 @@ const WebSocketManager = {
                     }
                 });
                 break;
-                
+
             case 'MESSAGE_ACK':
                 if (typeof handleMessageAck === 'function') {
                     handleMessageAck(data);
@@ -240,57 +240,57 @@ const WebSocketManager = {
                     window.MessageState.handleMessageAck(data);
                 }
                 break;
-                
+
             case 'MESSAGE_REACTION_ADD':
                 handleReactionAdd(data);
                 break;
-                
+
             case 'MESSAGE_REACTION_REMOVE':
                 handleReactionRemove(data);
                 break;
-                
+
             case 'GUILD_CREATE':
                 handleServerCreate(data);
                 break;
-                
+
             case 'GUILD_UPDATE':
                 handleServerUpdate(data);
                 break;
-                
+
             case 'GUILD_DELETE':
                 handleServerDelete(data);
                 break;
-                
+
             case 'CHANNEL_CREATE':
                 handleChannelCreate(data);
                 break;
-                
+
             case 'CHANNEL_UPDATE':
                 handleChannelUpdate(data);
                 break;
-                
+
             case 'CHANNEL_DELETE':
                 handleChannelDelete(data);
                 break;
-                
+
             case 'GUILD_MEMBER_ADD':
                 handleMemberAdd(data);
                 break;
-                
+
             case 'GUILD_MEMBER_UPDATE':
                 handleMemberUpdate(data);
                 break;
-                
+
             case 'GUILD_MEMBER_REMOVE':
                 handleMemberRemove(data);
                 break;
-                
+
             case 'GUILD_MEMBERS_CHUNK':
                 if (typeof handleMembersChunk === 'function') {
                     handleMembersChunk(data);
                 }
                 break;
-                
+
             case 'PRESENCE_UPDATE':
                 handlePresenceUpdate(data);
                 // Update own status display if it's our presence (compare as strings)
@@ -298,10 +298,10 @@ const WebSocketManager = {
                     const statusDisplay = document.getElementById('status-display');
                     const presenceDot = document.getElementById('user-presence-dot');
                     if (statusDisplay) {
-                        const statusText = data.status === 'online' ? 'Online' : 
-                                          data.status === 'idle' ? 'Away' :
-                                          data.status === 'dnd' ? 'Busy' :
-                                          data.status === 'invisible' ? 'Invisible' : 'Offline';
+                        const statusText = data.status === 'online' ? 'Online' :
+                            data.status === 'idle' ? 'Away' :
+                                data.status === 'dnd' ? 'Busy' :
+                                    data.status === 'invisible' ? 'Invisible' : 'Offline';
                         statusDisplay.textContent = data.custom_status || statusText;
                     }
                     if (presenceDot) {
@@ -311,15 +311,15 @@ const WebSocketManager = {
                 // Update friend list presence indicators
                 updateFriendPresence(data.user_id, data.status);
                 break;
-                
+
             case 'TYPING_START':
                 handleTypingStart(data);
                 break;
-                
+
             case 'TYPING_STOP':
                 handleTypingStop(data);
                 break;
-                
+
             case 'RELATIONSHIP_ADD':
                 handleRelationshipAdd(data);
                 // Trigger notification for friend requests
@@ -327,24 +327,24 @@ const WebSocketManager = {
                     NotificationManager.onFriendRequest(data);
                 }
                 break;
-                
+
             case 'RELATIONSHIP_REMOVE':
                 handleRelationshipRemove(data);
                 break;
-                
+
             case 'VOICE_STATE_UPDATE':
                 if (typeof VoiceManager !== 'undefined') {
                     VoiceManager.handleVoiceStateUpdate(data);
                 }
                 break;
-                
+
             case 'VOICE_SERVER_UPDATE':
                 // Voice server info received after connecting to voice channel
                 if (typeof VoiceManager !== 'undefined') {
                     VoiceManager.handleVoiceServerUpdate(data);
                 }
                 break;
-                
+
             case 'SECURITY_LOGOUT':
                 this.handleSecurityLogout(data);
                 break;
@@ -381,19 +381,19 @@ const WebSocketManager = {
                 break;
         }
     },
-    
+
     handleSecurityLogout(data) {
         console.warn('Security logout received:', data.message);
-        
+
         // Disable automatic reconnect for this connection
         this.sessionId = null;
         this.disconnect();
-        
+
         // Show security precaution modal
         const modal = document.createElement('div');
         modal.id = 'security-logout-modal';
         modal.className = 'modal';
-        
+
         // Determine help link if features are available
         let helpLinkHtml = '';
         if (typeof PlexiAPI !== 'undefined') {
@@ -424,7 +424,7 @@ const WebSocketManager = {
             </div>
         `;
         document.body.appendChild(modal);
-        
+
         // Also clear local data
         localStorage.removeItem('plexichat-token');
         localStorage.removeItem('plexichat_token');
@@ -434,13 +434,13 @@ const WebSocketManager = {
         }
         if (typeof clearCache === 'function') clearCache();
     },
-    
+
     handleServerStatus(data) {
         if (data.state === 'shutting_down' || data.state === 'maintenance') {
             const modal = document.getElementById('server-shutdown-modal');
             const msgEl = document.getElementById('shutdown-message');
             const detailsEl = document.getElementById('shutdown-details');
-            
+
             if (modal && msgEl) {
                 msgEl.textContent = data.message || 'The server is undergoing maintenance.';
                 if (detailsEl && data.estimated_downtime_seconds) {
@@ -449,25 +449,25 @@ const WebSocketManager = {
                 }
                 modal.classList.remove('hidden');
             }
-            
+
             showToast(data.message || 'Server is shutting down', 'warning');
         }
     },
-    
+
     startHeartbeat(interval) {
         this.stopHeartbeat();
         this.heartbeatInterval = setInterval(() => {
             this.send({ op: WS_OPCODES.HEARTBEAT, d: this.lastSequence });
         }, interval);
     },
-    
+
     stopHeartbeat() {
         if (this.heartbeatInterval) {
             clearInterval(this.heartbeatInterval);
             this.heartbeatInterval = null;
         }
     },
-    
+
     identify() {
         // Get token from PlexiAPI (set during init) or fallback to window variable
         const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
@@ -487,7 +487,7 @@ const WebSocketManager = {
             }
             return;
         }
-        
+
         this.send({
             op: WS_OPCODES.IDENTIFY,
             d: {
@@ -502,7 +502,7 @@ const WebSocketManager = {
             }
         });
     },
-    
+
     resume() {
         const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
         if (!token || !this.sessionId) {
@@ -510,7 +510,7 @@ const WebSocketManager = {
             this.identify();
             return;
         }
-        
+
         this.send({
             op: WS_OPCODES.RESUME,
             d: {
@@ -520,24 +520,24 @@ const WebSocketManager = {
             }
         });
     },
-    
+
     send(data) {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) {
             AppState.ws.send(JSON.stringify(data));
         }
     },
-    
+
     isConnected() {
         return AppState.ws && AppState.ws.readyState === WebSocket.OPEN;
     },
-    
+
     updatePresence(status, customStatus = null, customEmoji = null) {
         this.send({
             op: WS_OPCODES.PRESENCE_UPDATE,
             d: { status, custom_status: customStatus, custom_emoji: customEmoji }
         });
     },
-    
+
     /**
      * Send typing start indicator via WebSocket
      * @param {string|number} channelId - Channel ID where user is typing
@@ -548,7 +548,7 @@ const WebSocketManager = {
             d: { channel_id: String(channelId) }
         });
     },
-    
+
     /**
      * Send typing stop indicator via WebSocket
      * @param {string|number} channelId - Channel ID where user stopped typing
@@ -559,29 +559,29 @@ const WebSocketManager = {
             d: { channel_id: String(channelId) }
         });
     },
-    
+
     onClose(event) {
         // Don't log or show errors if tab is hidden - this is expected behavior
         if (!this.isTabHidden) {
             console.log('WebSocket closed:', event.code, event.reason);
         }
         this.stopHeartbeat();
-        
+
         // Notify app that WS is disconnected (resumes polling)
         if (typeof onWebSocketStateChange === 'function') {
             onWebSocketStateChange(false);
         }
-        
+
         // Don't try to reconnect if tab is hidden
         if (this.isTabHidden) {
             return;
         }
-        
+
         // Non-reconnectable codes that require user action
         const nonReconnectCodes = [4004, 4010, 4011, 4012, 4013, 4014, 4015];
         // Resumable codes where we can try to resume the session
         const resumableCodes = [4000, 4001, 4002, 4003, 4005, 4007, 4008, 4009];
-        
+
         if (nonReconnectCodes.includes(event.code)) {
             if (event.code === 4015) {
                 showToast('Client version outdated. Please refresh the page.', 'error');
@@ -610,15 +610,15 @@ const WebSocketManager = {
             this.scheduleReconnect();
         }
     },
-    
+
     onError(error) {
         // Don't log errors if tab is hidden - this is expected when tab is unloaded
         if (this.isTabHidden) {
             return;
         }
-        
+
         console.error('WebSocket error:', error);
-        
+
         // Check if this might be a certificate issue with HTTPS/WSS
         if (this.url && this.url.startsWith('wss://') && AppState.wsReconnectAttempts === 0) {
             // First connection attempt failed on WSS - likely certificate issue
@@ -626,11 +626,11 @@ const WebSocketManager = {
             this.showCertificateWarning(serverUrl);
         }
     },
-    
+
     showCertificateWarning(serverUrl) {
         // Check if warning already shown
         if (document.getElementById('cert-warning-modal')) return;
-        
+
         const modal = document.createElement('div');
         modal.id = 'cert-warning-modal';
         modal.className = 'modal';
@@ -657,30 +657,30 @@ const WebSocketManager = {
         `;
         document.body.appendChild(modal);
     },
-    
+
     scheduleReconnect() {
         if (this.reconnectTimeout) return;
-        
+
         AppState.wsReconnectAttempts++;
         // Add jitter to prevent thundering herd
         const jitter = Math.random() * 1000;
         const delay = Math.min(1000 * Math.pow(2, AppState.wsReconnectAttempts), 30000) + jitter;
-        
+
         console.log(`Reconnecting in ${Math.round(delay)}ms (attempt ${AppState.wsReconnectAttempts})`);
-        
+
         this.reconnectTimeout = setTimeout(() => {
             this.reconnectTimeout = null;
             this.connect();
         }, delay);
     },
-    
+
     reconnect() {
         if (AppState.ws) {
             AppState.ws.close();
         }
         this.connect();
     },
-    
+
     disconnect() {
         this.stopHeartbeat();
         if (this.reconnectTimeout) {

@@ -1,7 +1,7 @@
 /**
  * Plexichat API Client - Direct API calls to FastAPI server
  */
-const PlexiAPI = {
+var PlexiAPI = window.PlexiAPI || {
     baseUrl: null,
     token: null,
     accessToken: null,
@@ -10,7 +10,7 @@ const PlexiAPI = {
     cacheVersion: '1.0',
     isCompatible: true,
     updateRequired: false,
-    
+
     // In-memory cache with TTL (configurable) - optimized for low latency
     _cache: new Map(),
     _cacheTTL: {
@@ -27,17 +27,17 @@ const PlexiAPI = {
         '/status': 10000,               // 10 seconds - status can change
         'default': 60000                // 1 minute default
     },
-    
+
     // ETag cache for conditional requests
     _etagCache: new Map(),
-    
+
     // Pending requests for deduplication
     _pendingRequests: new Map(),
-    
+
     // User batch lookup queue
     _userBatchQueue: [],
     _userBatchTimeout: null,
-    
+
     // Rate limit tracking
     _rateLimits: new Map(),
     _retryQueue: [],
@@ -47,14 +47,14 @@ const PlexiAPI = {
         // For production, if the current origin is :8443 (client), 
         // we must ensure the API calls go to :443 (backend).
         let base = (apiUrl || window.PLEXICHAT_API_URL || '').replace(/\/$/, '');
-        
+
         // If baseUrl is relative, it will use the current window origin (e.g. :8443)
         // We want it to point to the backend origin from config if available
         if (base && !base.startsWith('http')) {
-             const defaultAddr = (window.PLEXICHAT_DEFAULT_SERVER || '').replace(/\/$/, '');
-             if (defaultAddr) {
-                 base = defaultAddr + (base.startsWith('/') ? base : '/' + base);
-             }
+            const defaultAddr = (window.PLEXICHAT_DEFAULT_SERVER || '').replace(/\/$/, '');
+            if (defaultAddr) {
+                base = defaultAddr + (base.startsWith('/') ? base : '/' + base);
+            }
         }
 
         // Final fallback: if still relative or empty, try to derive from current origin
@@ -67,7 +67,7 @@ const PlexiAPI = {
                 base = origin + '/api/v1';
             }
         }
-        
+
         if (base && !base.endsWith('/api/v1')) {
             base = base + '/api/v1';
         }
@@ -75,7 +75,7 @@ const PlexiAPI = {
         this.token = token;
         this.accessToken = localStorage.getItem('plexichat_api_access_token');
         this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
-        
+
         // Clear in-memory cache when API is re-initialized
         this._cache.clear();
         // Load persistent cache from localStorage
@@ -87,7 +87,7 @@ const PlexiAPI = {
             const stored = localStorage.getItem('plexichat_api_cache');
             if (stored) {
                 const envelope = JSON.parse(stored);
-                
+
                 // Version check: if version is missing or mismatched, invalidate entire cache
                 if (!envelope.version || envelope.version !== this.cacheVersion) {
                     console.log('API Cache version mismatch, clearing...');
@@ -117,8 +117,8 @@ const PlexiAPI = {
             for (const [key, value] of this._cache.entries()) {
                 // Only persist certain endpoints that are stable
                 if (value.expires > now && (
-                    key.includes('/features') || 
-                    key.includes('/settings') || 
+                    key.includes('/features') ||
+                    key.includes('/settings') ||
                     key.includes('/version')
                 )) {
                     persistentData[key] = value;
@@ -134,9 +134,9 @@ const PlexiAPI = {
                 };
                 localStorage.setItem('plexichat_api_cache', JSON.stringify(envelope));
             }
-        } catch (e) {}
+        } catch (e) { }
     },
-    
+
     /**
      * Update the server address and re-initialize
      */
@@ -150,7 +150,7 @@ const PlexiAPI = {
         this._rateLimits.clear();
         localStorage.removeItem('plexichat_api_cache');
     },
-    
+
     /**
      * Negotiate version compatibility with server on startup
      * Should be called before any other API calls
@@ -161,7 +161,7 @@ const PlexiAPI = {
                 client_version: this.clientVersion,
                 supported_versions: [this.clientVersion]
             }, false);
-            
+
             if (result.error) {
                 if (result.error.code === 'VERSION_OUTDATED' || result.error.code === 426) {
                     this.isCompatible = false;
@@ -175,11 +175,11 @@ const PlexiAPI = {
                 }
                 return { compatible: true, error: result.error };
             }
-            
+
             this.serverVersion = result.server_version;
             this.isCompatible = result.compatible;
             this.updateRequired = result.update_required || false;
-            
+
             return {
                 compatible: result.compatible,
                 updateRequired: result.update_required,
@@ -202,7 +202,7 @@ const PlexiAPI = {
         }
         return this._cacheTTL['default'];
     },
-    
+
     /**
      * Configure cache TTL values
      * @param {Object} config - Object with endpoint patterns as keys and TTL in ms as values
@@ -232,7 +232,7 @@ const PlexiAPI = {
                     this._cache.delete(key);
                 }
             }
-            
+
             // Also attempt to clear IndexedDB for matching patterns
             try {
                 if (pattern.includes('/servers') && typeof clearCachedServers === 'function') {
@@ -252,7 +252,7 @@ const PlexiAPI = {
         }
         this._savePersistentCache();
     },
-    
+
     /**
      * Preload commonly needed data for faster subsequent access
      */
@@ -266,7 +266,7 @@ const PlexiAPI = {
         ];
         await Promise.allSettled(promises);
     },
-    
+
     /**
      * Warm the cache with specific data
      */
@@ -275,7 +275,7 @@ const PlexiAPI = {
         const cacheTTL = ttl || this._getCacheTTL(endpoint);
         this._setCache(cacheKey, data, cacheTTL);
     },
-    
+
     /**
      * Get cache statistics for debugging
      */
@@ -283,12 +283,12 @@ const PlexiAPI = {
         let totalSize = 0;
         let expiredCount = 0;
         const now = Date.now();
-        
+
         for (const [key, value] of this._cache.entries()) {
             totalSize++;
             if (value.expires < now) expiredCount++;
         }
-        
+
         return {
             totalEntries: totalSize,
             expiredEntries: expiredCount,
@@ -296,7 +296,7 @@ const PlexiAPI = {
             pendingRequests: this._pendingRequests.size
         };
     },
-    
+
     /**
      * Clean up expired cache entries
      */
@@ -311,13 +311,13 @@ const PlexiAPI = {
 
     async request(method, endpoint, data = null, useCache = true, retryCount = 0) {
         const cacheKey = `${method}:${endpoint}`;
-        
+
         // Check cache first for GET requests
         if (method === 'GET' && useCache) {
             const cached = this._getCached(cacheKey);
             if (cached) return cached;
         }
-        
+
         // Deduplicate in-flight requests for GET
         if (method === 'GET') {
             const pending = this._pendingRequests.get(cacheKey);
@@ -327,11 +327,11 @@ const PlexiAPI = {
             }
         }
 
-        const headers = { 
+        const headers = {
             'Content-Type': 'application/json',
             'Accept': 'application/json'
         };
-        
+
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
         }
@@ -341,7 +341,7 @@ const PlexiAPI = {
 
         const options = { method, headers };
         if (data) options.body = JSON.stringify(data);
-        
+
         const requestPromise = (async () => {
             try {
                 let response;
@@ -350,7 +350,7 @@ const PlexiAPI = {
                 } catch (fetchError) {
                     // This is usually a NetworkError (connection refused, timeout, etc.)
                     console.warn(`Fetch failed for ${endpoint}:`, fetchError);
-                    
+
                     // Retry once for network errors if it's a GET request and we haven't retried yet
                     if (method === 'GET' && retryCount < 2) {
                         console.log(`Retrying ${endpoint} due to network error (attempt ${retryCount + 1})...`);
@@ -359,47 +359,47 @@ const PlexiAPI = {
                     }
                     throw fetchError; // Re-throw if we can't retry
                 }
-                
+
                 // Handle rate limiting with retry-after
                 if (response.status === 429) {
                     const retryAfter = this._parseRetryAfter(response);
                     this._updateRateLimitInfo(endpoint, response);
-                    
+
                     if (retryCount < 3 && retryAfter < 30) {
                         console.log(`Rate limited on ${endpoint}, retrying in ${retryAfter}s`);
                         await this._sleep(retryAfter * 1000);
                         return this.request(method, endpoint, data, useCache, retryCount + 1);
                     }
-                    
-                    return { 
-                        error: { 
-                            code: 429, 
-                            message: 'Rate limited', 
-                            retry_after: retryAfter 
-                        } 
+
+                    return {
+                        error: {
+                            code: 429,
+                            message: 'Rate limited',
+                            retry_after: retryAfter
+                        }
                     };
                 }
-                
+
                 // Store rate limit headers for tracking
                 this._updateRateLimitInfo(endpoint, response);
-                
+
                 // Handle auth errors globally - redirect to login
                 // Skip for auth endpoints to allow login/register to work
-                if ((response.status === 401 || response.status === 403) && 
+                if ((response.status === 401 || response.status === 403) &&
                     !endpoint.startsWith('/auth/')) {
                     console.warn(`Auth error on ${endpoint}: ${response.status}`);
-                    
+
                     // Automatically sign out on 401 Unauthorized
                     // But don't do it if we're currently trying to refresh
                     if (response.status === 401 && endpoint !== '/auth/refresh') {
                         console.log('Session expired or invalid token, signing out...');
-                        
+
                         // Only clear if we're not already cleared
                         if (this.token) {
                             localStorage.removeItem('plexichat_token');
                             localStorage.removeItem('plexichat_user');
                             this.token = null;
-                            
+
                             // Also clear the Flask session
                             fetch('/session/logout', { method: 'POST' }).finally(() => {
                                 // Reload page to trigger login redirect
@@ -412,7 +412,7 @@ const PlexiAPI = {
                     // But mark the error clearly
                     const errorResult = await response.json().catch(() => ({}));
                     const errorMsg = errorResult.error?.message || '';
-                    
+
                     // Handle special 403 cases (Forced Username Change or Account Suspension)
                     if (response.status === 403) {
                         if (errorMsg === 'Username change required') {
@@ -426,30 +426,30 @@ const PlexiAPI = {
                         }
                     }
 
-                    return { 
-                        error: { 
-                            code: response.status, 
+                    return {
+                        error: {
+                            code: response.status,
                             message: errorMsg || 'Authentication failed',
                             auth_failed: true,
                             reason: errorResult.error?.reason
-                        } 
+                        }
                     };
                 }
-                
+
                 if (response.status === 204) {
                     return { success: true };
                 }
-                
+
                 const result = await response.json();
-                
+
                 if (method === 'GET' && !result.error) {
                     this._setCache(cacheKey, result, this._getCacheTTL(endpoint));
                 }
-                
+
                 if (method !== 'GET' && !result.error) {
                     await this._invalidateRelatedCaches(endpoint);
                 }
-                
+
                 return result;
             } catch (error) {
                 return { error: { code: 0, message: error.message } };
@@ -460,15 +460,15 @@ const PlexiAPI = {
                 }
             }
         })();
-        
+
         // Track pending GET requests for deduplication
         if (method === 'GET') {
             this._pendingRequests.set(cacheKey, requestPromise);
         }
-        
+
         return requestPromise;
     },
-    
+
     _parseRetryAfter(response) {
         const retryHeader = response.headers.get('Retry-After');
         if (retryHeader) {
@@ -478,19 +478,19 @@ const PlexiAPI = {
         // Default retry after 1 second
         return 1;
     },
-    
+
     _updateRateLimitInfo(endpoint, response) {
         const bucket = response.headers.get('X-RateLimit-Bucket') || endpoint;
         const remaining = parseInt(response.headers.get('X-RateLimit-Remaining') || '999');
         const reset = parseInt(response.headers.get('X-RateLimit-Reset') || '0');
-        
+
         this._rateLimits.set(bucket, { remaining, reset, endpoint });
     },
-    
+
     _sleep(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
     },
-    
+
     getRateLimitInfo(endpoint) {
         return this._rateLimits.get(endpoint) || null;
     },
@@ -528,7 +528,7 @@ const PlexiAPI = {
 
     async refreshToken() {
         if (!this.token) return { error: 'No token to refresh' };
-        
+
         try {
             const result = await this.request('POST', '/auth/refresh', null, false);
             if (result && result.status === 'success' && result.token) {
@@ -558,7 +558,7 @@ const PlexiAPI = {
     async getUser(userId) {
         return this.request('GET', `/users/${userId}`);
     },
-    
+
     /**
      * Batch fetch multiple users - queues requests and fetches in batch
      * @param {Array} userIds - Array of user IDs to fetch
@@ -566,11 +566,11 @@ const PlexiAPI = {
      */
     async getUsersBatch(userIds) {
         if (!userIds || userIds.length === 0) return {};
-        
+
         // Check cache first
         const results = {};
         const uncachedIds = [];
-        
+
         for (const id of userIds) {
             const cached = this._getCached(`GET:/users/${id}`);
             if (cached) {
@@ -579,7 +579,7 @@ const PlexiAPI = {
                 uncachedIds.push(id);
             }
         }
-        
+
         // Fetch uncached users in parallel (limited concurrency)
         if (uncachedIds.length > 0) {
             const batchSize = 5;
@@ -592,7 +592,7 @@ const PlexiAPI = {
                 await Promise.all(promises);
             }
         }
-        
+
         return results;
     },
 
@@ -758,9 +758,9 @@ const PlexiAPI = {
         if (options.avatarUrl) data.avatar_url = options.avatarUrl;
         if (options.embeds) data.embeds = options.embeds;
         if (options.threadId) data.thread_id = options.threadId;
-        
+
         const wait = options.wait ? '?wait=true' : '';
-        
+
         // Webhook execution doesn't need auth token
         const headers = { 'Content-Type': 'application/json' };
         try {
@@ -824,9 +824,9 @@ const PlexiAPI = {
     },
 
     async confirmPasswordReset(token, newPassword) {
-        return this.request('POST', '/auth/password-reset/confirm', { 
-            token: token, 
-            new_password: newPassword 
+        return this.request('POST', '/auth/password-reset/confirm', {
+            token: token,
+            new_password: newPassword
         });
     },
 
@@ -951,18 +951,18 @@ const PlexiAPI = {
         return new Promise((resolve, reject) => {
             // Add to queue (store latest messageId for this channel)
             this._ackQueue[channelId] = messageId;
-            
+
             // Clear existing timeout
             if (this._ackTimeout) {
                 clearTimeout(this._ackTimeout);
             }
-            
+
             // Set new timeout for batch processing (2000ms)
             this._ackTimeout = setTimeout(async () => {
                 const batch = { ...this._ackQueue };
                 this._ackQueue = {};
                 this._ackTimeout = null;
-                
+
                 try {
                     // Use new bulk endpoint
                     const result = await this.request('POST', '/channels/ack/bulk', batch);
@@ -1054,7 +1054,7 @@ const PlexiAPI = {
         const formData = new FormData();
         formData.append('name', name);
         formData.append('image', imageFile);
-        
+
         const headers = {};
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
@@ -1063,7 +1063,7 @@ const PlexiAPI = {
         if (accessToken) {
             headers['X-API-Access-Token'] = accessToken;
         }
-        
+
         try {
             const response = await fetch(`${this.baseUrl}/servers/${serverId}/emojis`, {
                 method: 'POST',
@@ -1088,7 +1088,7 @@ const PlexiAPI = {
     async uploadFile(endpoint, file) {
         const formData = new FormData();
         formData.append('file', file);
-        
+
         const headers = {};
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
@@ -1097,7 +1097,7 @@ const PlexiAPI = {
         if (accessToken) {
             headers['X-API-Access-Token'] = accessToken;
         }
-        
+
         try {
             const response = await fetch(this.baseUrl + endpoint, {
                 method: 'POST',
@@ -1153,18 +1153,18 @@ const PlexiAPI = {
         return new Promise((resolve, reject) => {
             // Add to queue
             this._settingQueue[key] = value;
-            
+
             // Clear existing timeout
             if (this._settingTimeout) {
                 clearTimeout(this._settingTimeout);
             }
-            
+
             // Set new timeout for batch processing (2000ms)
             this._settingTimeout = setTimeout(async () => {
                 const batch = { ...this._settingQueue };
                 this._settingQueue = {};
                 this._settingTimeout = null;
-                
+
                 try {
                     // Use new bulk endpoint with RootModel (direct dictionary)
                     const result = await this.request('PUT', '/users/@me/settings/bulk', batch);
@@ -1219,12 +1219,12 @@ const PlexiAPI = {
     },
 
     // ==================== Media Upload System ====================
-    
+
     // Report content hash for moderation (supports pHash and user blocking)
     async reportContentHash(hashValue, reason, details = null, options = {}) {
-        const data = { 
-            hash_value: hashValue, 
-            reason, 
+        const data = {
+            hash_value: hashValue,
+            reason,
             details,
             phash_value: options.phashValue || null,
             uploader_id: options.uploaderId || null,
@@ -1290,10 +1290,10 @@ const PlexiAPI = {
     async uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
         const formData = new FormData();
         formData.append('file', new Blob([chunkData]));
-        
+
         let url = `${this.baseUrl}/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
         if (checksum) url += `&chunk_checksum=${checksum}`;
-        
+
         const headers = {};
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
@@ -1302,7 +1302,7 @@ const PlexiAPI = {
         if (accessToken) {
             headers['X-API-Access-Token'] = accessToken;
         }
-        
+
         try {
             const response = await fetch(url, {
                 method: 'POST',
@@ -1333,33 +1333,33 @@ const PlexiAPI = {
     // Smart upload - automatically uses chunked for large files
     async smartUpload(file, onProgress = null) {
         const CHUNK_THRESHOLD = 5 * 1024 * 1024; // 5MB - use chunked for larger files
-        
+
         if (file.size <= CHUNK_THRESHOLD) {
             // Use regular upload for small files
             return { chunked: false, file };
         }
-        
+
         // Use chunked upload for large files
         const session = await this.createUploadSession(file.name, file.type || 'application/octet-stream', file.size);
         if (session.error) {
             return session;
         }
-        
+
         const chunkSize = session.chunk_size;
         const totalChunks = session.total_chunks;
         let uploadedChunks = 0;
-        
+
         for (let i = 0; i < totalChunks; i++) {
             const start = i * chunkSize;
             const end = Math.min(start + chunkSize, file.size);
             const chunk = file.slice(start, end);
             const chunkData = await chunk.arrayBuffer();
-            
+
             const result = await this.uploadChunk(session.session_id, i, chunkData);
             if (!result.success) {
                 return { error: { message: result.error || 'Chunk upload failed' } };
             }
-            
+
             uploadedChunks++;
             if (onProgress) {
                 onProgress({
@@ -1368,10 +1368,10 @@ const PlexiAPI = {
                     percent: result.progress_percent
                 });
             }
-            
+
             if (result.is_complete) break;
         }
-        
+
         const completeResult = await this.completeUploadSession(session.session_id);
         return { chunked: true, ...completeResult };
     },
@@ -1379,6 +1379,11 @@ const PlexiAPI = {
     // SECURITY: Fetch media with Authorization header (not query param)
     // Returns a blob URL that can be used in img/video/audio src
     async fetchMediaSecure(url) {
+        if (!url) {
+            console.error('[PlexiAPI.fetchMediaSecure] No URL provided');
+            return { error: { code: 400, message: 'URL is required' } };
+        }
+
         const headers = {};
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
@@ -1386,7 +1391,7 @@ const PlexiAPI = {
         if (this.accessToken) {
             headers['X-API-Access-Token'] = this.accessToken;
         }
-        
+
         try {
             const response = await fetch(url, { headers });
             if (!response.ok) {
@@ -1423,7 +1428,7 @@ const PlexiAPI = {
     if (initialRouteRaw && !window.PLEXICHAT_INITIAL_ROUTE) {
         try {
             window.PLEXICHAT_INITIAL_ROUTE = JSON.parse(initialRouteRaw);
-        } catch (e) {}
+        } catch (e) { }
     }
     if (token && !window.PLEXICHAT_API_READY) {
         window.PLEXICHAT_API_READY = PlexiAPI.init(window.PLEXICHAT_API_URL || apiUrl, token);

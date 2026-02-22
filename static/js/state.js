@@ -1,7 +1,7 @@
 /**
  * PlexiChat State Management & IndexedDB Cache
  */
-const AppState = {
+var AppState = window.AppState || {
     currentUser: null,
     currentServer: null,
     currentChannel: null,
@@ -35,32 +35,32 @@ const DB_VERSION = 1;
 async function initDB() {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
-        
+
         request.onerror = () => reject(request.error);
-        
+
         request.onsuccess = () => {
             AppState.db = request.result;
             resolve(request.result);
         };
-        
+
         request.onupgradeneeded = (event) => {
             const db = event.target.result;
-            
+
             if (!db.objectStoreNames.contains('messages')) {
                 const msgStore = db.createObjectStore('messages', { keyPath: 'id' });
                 msgStore.createIndex('channel_id', 'channel_id', { unique: false });
                 msgStore.createIndex('created_at', 'created_at', { unique: false });
             }
-            
+
             if (!db.objectStoreNames.contains('servers')) {
                 db.createObjectStore('servers', { keyPath: 'id' });
             }
-            
+
             if (!db.objectStoreNames.contains('channels')) {
                 const chStore = db.createObjectStore('channels', { keyPath: 'id' });
                 chStore.createIndex('server_id', 'server_id', { unique: false });
             }
-            
+
             if (!db.objectStoreNames.contains('users')) {
                 db.createObjectStore('users', { keyPath: 'id' });
             }
@@ -70,13 +70,13 @@ async function initDB() {
 
 async function cacheMessages(channelId, messages) {
     if (!AppState.db || !channelId) return;
-    
+
     // If we are caching a batch of messages (like from loadMessages), 
     // we should ideally clear the existing ones first to ensure deletions are reflected.
     // However, if it's just one or two (incremental), we just put() them.
     // We'll let the caller decide by calling clearChannelMessages themselves for now,
     // as seen in MessageState.loadMessages.
-    
+
     const preparedMessages = [];
     // Encrypt all messages BEFORE starting the transaction
     for (const msg of messages) {
@@ -91,7 +91,7 @@ async function cacheMessages(channelId, messages) {
         }
         preparedMessages.push(encryptedMsg);
     }
-    
+
     // Now store all prepared messages in a single transaction
     const tx = AppState.db.transaction('messages', 'readwrite');
     const store = tx.objectStore('messages');
@@ -109,7 +109,7 @@ async function getCachedMessages(channelId, limit = 50) {
         const request = index.getAll(channelId);
         request.onsuccess = async () => {
             let messages = request.result || [];
-            
+
             // Decrypt messages if encrypted
             if (window.PlexiCrypto && PlexiCrypto.isReady() && messages.length > 0) {
                 const decryptionPromises = messages.map(async (msg) => {
@@ -125,7 +125,7 @@ async function getCachedMessages(channelId, limit = 50) {
                 });
                 messages = await Promise.all(decryptionPromises);
             }
-            
+
             messages.sort((a, b) => a.created_at - b.created_at);
             // Return more messages for search, but limit for display
             resolve(messages.slice(-limit));
@@ -148,7 +148,7 @@ async function clearChannelMessages(channelId) {
         const store = tx.objectStore('messages');
         const index = store.index('channel_id');
         const request = index.openKeyCursor(IDBKeyRange.only(channelId));
-        
+
         request.onsuccess = (event) => {
             const cursor = event.target.result;
             if (cursor) {
@@ -264,7 +264,7 @@ async function clearCachedUser(userId) {
 
 async function clearCache() {
     console.log('[clearCache] Starting comprehensive cache clear...');
-    
+
     // Close the database connection if open
     if (AppState.db) {
         try {
@@ -274,7 +274,7 @@ async function clearCache() {
         }
         AppState.db = null;
     }
-    
+
     // Delete the entire IndexedDB database
     try {
         await new Promise((resolve, reject) => {
@@ -295,14 +295,14 @@ async function clearCache() {
     } catch (e) {
         console.warn('Failed to delete IndexedDB:', e);
     }
-    
+
     // Clear URL preview cache from localStorage
     try {
         localStorage.removeItem(URL_PREVIEW_CACHE_KEY);
     } catch (e) {
         console.warn('Failed to clear URL preview cache:', e);
     }
-    
+
     // Clear any other plexichat localStorage items
     try {
         const keysToRemove = [];
@@ -316,7 +316,7 @@ async function clearCache() {
     } catch (e) {
         console.warn('Failed to clear localStorage:', e);
     }
-    
+
     console.log('[clearCache] All caches cleared');
 }
 
@@ -343,7 +343,7 @@ function getCachedUrlPreview(url) {
             delete cache[url];
             localStorage.setItem(URL_PREVIEW_CACHE_KEY, JSON.stringify(cache));
         }
-    } catch (e) {}
+    } catch (e) { }
     return null;
 }
 
@@ -355,7 +355,7 @@ function getCachedUrlPreview(url) {
 function cacheUrlPreview(url, data) {
     try {
         const cache = JSON.parse(localStorage.getItem(URL_PREVIEW_CACHE_KEY) || '{}');
-        
+
         // Limit cache size to 100 entries
         const keys = Object.keys(cache);
         if (keys.length >= 100) {
@@ -365,13 +365,13 @@ function cacheUrlPreview(url, data) {
                 delete cache[sorted[i]];
             }
         }
-        
+
         cache[url] = {
             data: data,
             timestamp: Date.now()
         };
         localStorage.setItem(URL_PREVIEW_CACHE_KEY, JSON.stringify(cache));
-    } catch (e) {}
+    } catch (e) { }
 }
 
 /**
@@ -380,7 +380,7 @@ function cacheUrlPreview(url, data) {
 function clearUrlPreviewCache() {
     try {
         localStorage.removeItem(URL_PREVIEW_CACHE_KEY);
-    } catch (e) {}
+    } catch (e) { }
 }
 
 /**
@@ -390,29 +390,29 @@ function clearUrlPreviewCache() {
  */
 function handleAuthFailure(reason = 'Authentication failed') {
     console.warn('Auth failure:', reason);
-    
+
     // Clear localStorage auth data
     localStorage.removeItem('plexichat-token');
     localStorage.removeItem('plexichat_token');
     localStorage.removeItem('plexichat_user');
-    
+
     // Comprehensive cache clear (IndexedDB and localStorage)
     if (typeof clearCache === 'function') {
         clearCache().catch(err => console.warn('Failed to clear cache during auth failure:', err));
     } else {
         // Fallback if clearCache isn't available
         if (typeof clearCachedUser === 'function') {
-            clearCachedUser('current').catch(() => {});
+            clearCachedUser('current').catch(() => { });
         }
     }
-    
+
     // Small delay to ensure cleanups start and UI is responsive
     setTimeout(() => {
         // Redirect with force_logout to ensure Flask session is cleared
         // Use replace() to avoid back-button issues into a broken session
         console.log('Redirecting to login...');
         window.location.replace('/login?force_logout=1');
-        
+
         // Final fallback after 2 seconds if replace() failed
         setTimeout(() => {
             window.location.href = '/login?force_logout=1';
