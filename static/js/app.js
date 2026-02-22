@@ -54,7 +54,6 @@ async function init() {
     }
 
     const createPollBtn = document.getElementById('create-poll-btn');
-    const specialCreateBtn = document.getElementById('special-create-btn');
     const createPollForm = document.getElementById('create-poll-form');
     const pollOptionsList = document.getElementById('poll-options');
     const pollAddOptionBtn = document.getElementById('poll-add-option-btn');
@@ -119,16 +118,27 @@ async function init() {
 
     createPollBtn?.addEventListener('click', openPollComposer);
 
-    specialCreateBtn?.addEventListener('click', (e) => {
+    document.addEventListener('click', (e) => {
+        const createBtn = e.target.closest('#special-create-btn');
+        if (!createBtn) return;
+
+        e.preventDefault();
         e.stopPropagation();
-        const rect = specialCreateBtn.getBoundingClientRect();
-        if (window.ContextMenu && typeof ContextMenu.show === 'function') {
-            ContextMenu.show(rect.left, rect.top - 6, [
-                { label: 'Poll', action: 'create-poll', handler: openPollComposer }
-            ]);
-        } else {
-            openPollComposer();
-        }
+        if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+
+        const x = e.clientX || createBtn.getBoundingClientRect().left;
+        const y = (e.clientY || createBtn.getBoundingClientRect().top) - 6;
+
+        // Defer one tick so global click-to-hide handlers don't immediately close it.
+        setTimeout(() => {
+            if (window.ContextMenu && typeof ContextMenu.show === 'function') {
+                ContextMenu.show(x, y, [
+                    { label: 'Poll', action: 'create-poll', handler: openPollComposer }
+                ]);
+            } else {
+                openPollComposer();
+            }
+        }, 0);
     });
 
     pollAddOptionBtn?.addEventListener('click', () => addPollOptionRow());
