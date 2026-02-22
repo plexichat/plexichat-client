@@ -242,6 +242,24 @@ window.MessageUI = window.MessageUI || (function () {
             return emojiStr;
         },
 
+        _normalizeMediaUrl(url) {
+            if (!url) return url;
+            const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
+            let resolvedUrl = url;
+            if (apiBase && resolvedUrl.includes("tail79f345.ts.net")) {
+                try {
+                    const parsed = new URL(resolvedUrl);
+                    resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`;
+                } catch (err) {
+                    return url;
+                }
+            }
+            if (apiBase && (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/"))) {
+                resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+            }
+            return resolvedUrl;
+        },
+
         renderMessageContent(content) {
             if (!content) return "";
             let html = renderMarkdown(content);
@@ -264,17 +282,16 @@ window.MessageUI = window.MessageUI || (function () {
                 if (url.includes('supabase.co') && url.includes('/s3/')) {
                     // Rewrite S3/Supabase URLs to our proxy
                     resolvedUrl = `${apiBase}/api/v1/media/attachments/${url.split('/').pop().split('?')[0]}`;
-                } else if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
-                    // Ensure relative API URLs are absolute
-                    resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
                 }
+                resolvedUrl = this._normalizeMediaUrl(resolvedUrl);
 
                 return this.renderAttachment(filename, resolvedUrl);
             });
             html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
+                const resolvedUrl = this._normalizeMediaUrl(url);
                 const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
-                setTimeout(() => this.loadSecureMedia(uniqueId, url, 'img'), 0);
-                return `<div class="attachment attachment-image inline-image"><a href="${url}" target="_blank" rel="noopener"><img id="${uniqueId}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
+                setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
+                return `<div class="attachment attachment-image inline-image"><a href="${resolvedUrl}" target="_blank" rel="noopener"><img id="${uniqueId}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
             });
             html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi, (match, url) => {
                 // Check if it's an invite link
@@ -287,7 +304,8 @@ window.MessageUI = window.MessageUI || (function () {
                         return `<div id="${placeholderId}" class="invite-embed-placeholder"><a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a></div>`;
                     }
                 }
-                return `<a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a>`;
+                const resolvedUrl = this._normalizeMediaUrl(url);
+                return `<a href="${resolvedUrl}" target="_blank" rel="noopener" class="message-link">${resolvedUrl}</a>`;
             });
             if (typeof renderMentions === "function") html = renderMentions(html);
             return html;
@@ -399,12 +417,7 @@ window.MessageUI = window.MessageUI || (function () {
             const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
             const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
             const pdfExts = ["pdf"];
-            let resolvedUrl = url;
-
-            const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
-            if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
-                resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
-            }
+            let resolvedUrl = this._normalizeMediaUrl(url);
 
             const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
             const attrUrl = resolvedUrl.replace(/"/g, '&quot;');
@@ -514,7 +527,7 @@ window.MessageUI = window.MessageUI || (function () {
             const description = escapeHtml(embed.description || '');
             const inviteCode = escapeHtml(embed.invite_code);
             const memberCount = embed.fields?.find(f => f.name === 'Members')?.value || '?';
-            const thumbnailUrl = embed.thumbnail?.url || '';
+            const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
             const serverId = embed.server_id || '';
             const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
             const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
@@ -534,8 +547,8 @@ window.MessageUI = window.MessageUI || (function () {
             const title = embed.title ? escapeHtml(embed.title) : '';
             const description = embed.description ? escapeHtml(embed.description) : '';
             const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
-            const thumbnailUrl = embed.thumbnail?.url || '';
-            const imageUrl = embed.image?.url || '';
+            const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
+            const imageUrl = this._normalizeMediaUrl(embed.image?.url || '');
             const footerText = embed.footer?.text ? escapeHtml(embed.footer.text) : '';
             let fieldsHtml = '';
             if (embed.fields && Array.isArray(embed.fields)) {
