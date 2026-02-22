@@ -920,7 +920,11 @@ function setupEventListeners() {
                         content_type: res.result.content_type,
                         size: res.result.size,
                         url: res.result.url,
-                        hash: res.result.hash
+                        hash: res.result.hash,
+                        metadata: {
+                            file_id: res.result.id,
+                            thumbnails: res.result.thumbnails || null
+                        }
                     }));
                     
                     await sendMessage(content || '', AppState.replyingTo?.id || null, attachments);
