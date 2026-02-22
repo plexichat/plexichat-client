@@ -1054,8 +1054,21 @@ function setupEventListeners() {
     
     // Channel header menu button (shown when viewing a server)
     document.getElementById('channel-header-menu-btn')?.addEventListener('click', (e) => {
-        if (AppState.currentServer) {
-            showServerHeaderMenu(e, AppState.currentServer);
+        const current = AppState.currentServer;
+        const serverObj = current && typeof current === 'object'
+            ? current
+            : AppState.servers.find(s => String(s.id) === String(current));
+
+        if (serverObj) {
+            showServerHeaderMenu(e, serverObj);
+        } else {
+            // Fallback for stale state: if we have one server selected in UI, try opening its settings directly.
+            const activeServerEl = document.querySelector('.server-item.active[data-server-id]');
+            const activeServerId = activeServerEl?.getAttribute('data-server-id');
+            const activeServer = AppState.servers.find(s => String(s.id) === String(activeServerId));
+            if (activeServer && typeof openServerSettings === 'function') {
+                openServerSettings(activeServer);
+            }
         }
     });
     

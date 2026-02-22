@@ -773,7 +773,8 @@ function showServerContextMenu(e, server) {
  */
 function showServerHeaderMenu(e, server) {
     e.stopPropagation();
-    const rect = e.target.getBoundingClientRect();
+    const anchor = e.currentTarget || e.target;
+    const rect = anchor.getBoundingClientRect();
     showServerMenu(rect.left, rect.bottom + 4, server);
 }
 
@@ -828,32 +829,48 @@ function updateMessageInputStatus() {
  * Show server menu at specified position
  */
 function showServerMenu(x, y, server) {
-    const isOwner = server.owner_id === AppState.currentUser?.id;
-    const isAdmin = isOwner || hasPermission(server.id, 'server.manage') || hasPermission(server.id, 'administrator');
+    if (!server) {
+        console.warn('[showServerMenu] Missing server context');
+        return;
+    }
+
+    const serverObj = typeof server === 'object'
+        ? server
+        : AppState.servers.find(s => String(s.id) === String(server));
+    if (!serverObj) {
+        console.warn('[showServerMenu] Could not resolve server object:', server);
+        return;
+    }
+
+    const isOwner = String(serverObj.owner_id) === String(AppState.currentUser?.id);
+    const isAdmin =
+        isOwner ||
+        hasPermission(serverObj.id, 'server.manage') ||
+        hasPermission(serverObj.id, 'administrator');
     
     const items = [
-        { label: 'Invite People', action: 'invite', handler: () => createServerInvite(server.id) },
+        { label: 'Invite People', action: 'invite', handler: () => createServerInvite(serverObj.id) },
     ];
     
     // Admin-only options
     if (isAdmin) {
         items.push({ separator: true });
-        items.push({ label: 'Server Settings', action: 'settings', handler: () => openServerSettings(server) });
+        items.push({ label: 'Server Settings', action: 'settings', handler: () => openServerSettings(serverObj) });
         items.push({ label: 'Create Channel', action: 'create-channel', handler: () => openModal('create-channel-modal') });
     }
     
     // Non-admin: Show server profile option
     if (!isAdmin) {
         items.push({ separator: true });
-        items.push({ label: 'Server Profile', action: 'profile', handler: () => openServerProfile(server) });
+        items.push({ label: 'Server Profile', action: 'profile', handler: () => openServerProfile(serverObj) });
     }
     
     items.push({ separator: true });
     
     if (isOwner) {
-        items.push({ label: 'Delete Server', action: 'delete', danger: true, handler: () => deleteServer(server.id) });
+        items.push({ label: 'Delete Server', action: 'delete', danger: true, handler: () => deleteServer(serverObj.id) });
     } else {
-        items.push({ label: 'Leave Server', action: 'leave', danger: true, handler: () => leaveServer(server.id) });
+        items.push({ label: 'Leave Server', action: 'leave', danger: true, handler: () => leaveServer(serverObj.id) });
     }
     
     ContextMenu.show(x, y, items);
