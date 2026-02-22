@@ -55,8 +55,6 @@ async function init() {
 
     const createPollBtn = document.getElementById('create-poll-btn');
     const specialCreateBtn = document.getElementById('special-create-btn');
-    const specialCreateMenu = document.getElementById('special-create-menu');
-    const specialCreatePollBtn = document.getElementById('special-create-poll-btn');
     const createPollForm = document.getElementById('create-poll-form');
     const pollOptionsList = document.getElementById('poll-options');
     const pollAddOptionBtn = document.getElementById('poll-add-option-btn');
@@ -120,21 +118,16 @@ async function init() {
     };
 
     createPollBtn?.addEventListener('click', openPollComposer);
-    specialCreatePollBtn?.addEventListener('click', () => {
-        specialCreateMenu?.classList.add('hidden');
-        openPollComposer();
-    });
 
     specialCreateBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!specialCreateMenu) return;
-        specialCreateMenu.classList.toggle('hidden');
-    });
-
-    document.addEventListener('click', (e) => {
-        if (!specialCreateMenu || !specialCreateBtn) return;
-        if (!specialCreateMenu.contains(e.target) && !specialCreateBtn.contains(e.target)) {
-            specialCreateMenu.classList.add('hidden');
+        const rect = specialCreateBtn.getBoundingClientRect();
+        if (window.ContextMenu && typeof ContextMenu.show === 'function') {
+            ContextMenu.show(rect.left, rect.top - 6, [
+                { label: 'Poll', action: 'create-poll', handler: openPollComposer }
+            ]);
+        } else {
+            openPollComposer();
         }
     });
 
