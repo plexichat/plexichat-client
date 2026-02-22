@@ -467,9 +467,9 @@ window.MessageUI = window.MessageUI || (function () {
             const resultsMap = new Map(resultsOptions.map(opt => [String(opt.id), opt]));
             const userVotes = new Set((results?.user_votes || []).map(v => String(v)));
             const userVoted = results?.user_voted || userVotes.size > 0;
-            const showResults = resultsOptions.length > 0;
+            const showResults = resultsOptions.length > 0 && !message._forceVoteMode;
             const totalVotes = (results?.total_votes ?? poll.total_votes ?? 0);
-            const canVote = !poll.is_ended && !userVoted;
+            const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
             const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
             const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at)}` : "No end");
             const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
@@ -503,12 +503,15 @@ window.MessageUI = window.MessageUI || (function () {
                 `;
                 }
                 const disabled = canVote ? "" : "disabled";
-                return `<button class="poll-option-button" data-option-id="${optId}" ${disabled}>${optText}</button>`;
+                const selectedClass = userVotes.has(optId) ? " selected" : "";
+                return `<button class="poll-option-button${selectedClass}" data-option-id="${optId}" ${disabled}>${optText}</button>`;
             }).join('');
-            const showResultsButton = !showResults && (poll.results_visibility === "always" || poll.is_ended || userVoted);
-            const voteButton = poll.allow_multiple_choice && canVote;
+            const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
+            const voteButton = (poll.allow_multiple_choice || message._forceVoteMode) && canVote;
+            const changeVoteButton = showResults && !poll.is_ended && userVoted;
             const footerButtons = [
                 showResultsButton ? `<button class="btn btn-secondary btn-sm poll-results-btn" data-poll-id="${pollId}">View results</button>` : '',
+                changeVoteButton ? `<button class="btn btn-link btn-sm poll-change-vote-btn" data-poll-id="${pollId}">Change vote</button>` : '',
                 voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${pollId}" data-message-id="${message.id}">Vote</button>` : ''
             ].filter(Boolean).join('');
             const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';

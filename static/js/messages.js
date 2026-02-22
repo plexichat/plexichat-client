@@ -156,6 +156,7 @@
             const pollContainer = btn.closest(".message-poll");
             const pollId = pollContainer.dataset.pollId;
             const optionId = btn.dataset.optionId;
+            message._forceVoteMode = false; // Reset mode after voting
             window.voteOnPoll(message.id, pollId, [optionId]);
         }));
 
@@ -163,6 +164,22 @@
             e.stopPropagation();
             const pollId = btn.dataset.pollId;
             window.fetchPollResults(message.id, pollId);
+        }));
+
+        element.querySelectorAll(".poll-change-vote-btn").forEach(btn => btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            message._forceVoteMode = true;
+            // Re-render this message in vote mode
+            const activeChannelId = AppState.currentChannel?.id;
+            if (activeChannelId) {
+                const el = document.querySelector(`[data-message-id="${message.id}"]`);
+                if (el) {
+                    const messages = AppState.messages[activeChannelId] || [];
+                    const index = messages.findIndex(m => String(m.id) === String(message.id));
+                    const newEl = window.renderMessage(message, messages, index);
+                    el.replaceWith(newEl);
+                }
+            }
         }));
 
         element.querySelectorAll(".poll-vote-submit").forEach(btn => btn.addEventListener("click", (e) => {
@@ -175,6 +192,7 @@
                 if (typeof showToast === 'function') showToast("Please select at least one option", "error");
                 return;
             }
+            message._forceVoteMode = false; // Reset mode after voting
             window.voteOnPoll(message.id, pollId, selectedOptions);
         }));
 

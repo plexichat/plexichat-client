@@ -339,6 +339,15 @@ def get_default_security_config() -> Dict[str, Any]:
                     "'sha256-AAN3jlRPYVzcqBT4CBthe/iH+/dgIuyMfi/woZwwAhA='",
                     "'sha256-qs5BickSJuXTvc74VqpY7oMI1QzsV1S7yvWU13u2ziA='",
                     "'sha256-0qIYul1BkoUerNTxrwAvlHNpTErgqDCr2oZdvJPtaoQ='",
+                    "'sha256-QsG9tbgVozopxCWqL1TABxlfOOXPKky/kD1URrjlN9A='",
+                    "'sha256-kZIljXGPP9qcN9FxUoUDCo94aDIK3Oe4Yr2+KjfGrOA='",
+                ],
+                "script_src_elem": [
+                    "'self'",
+                    "https://cdn.jsdelivr.net",
+                    "'unsafe-inline'",
+                    "'sha256-QsG9tbgVozopxCWqL1TABxlfOOXPKky/kD1URrjlN9A='",
+                    "'sha256-kZIljXGPP9qcN9FxUoUDCo94aDIK3Oe4Yr2+KjfGrOA='",
                 ],
                 "script_src_attr": ["'unsafe-inline'"],
                 "style_src": [
