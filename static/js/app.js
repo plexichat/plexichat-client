@@ -117,31 +117,52 @@ async function init() {
     };
 
     createPollBtn?.addEventListener('click', openPollComposer);
-    window.openSpecialCreateMenu = (e) => {
-        const createBtn = document.getElementById('special-create-btn');
-        if (!createBtn) return;
+    const specialCreateBtn = document.getElementById('special-create-btn');
+    const ensureSpecialCreatePopup = () => {
+        let popup = document.getElementById('special-create-popup');
+        if (popup) return popup;
+
+        popup = document.createElement('div');
+        popup.id = 'special-create-popup';
+        popup.className = 'special-create-popup hidden';
+        popup.innerHTML = '<button type="button" class="special-create-item" data-action="poll">Poll</button>';
+        document.body.appendChild(popup);
+
+        popup.addEventListener('click', (evt) => {
+            const actionEl = evt.target.closest('[data-action]');
+            if (!actionEl) return;
+            const action = actionEl.getAttribute('data-action');
+            popup.classList.add('hidden');
+            if (action === 'poll') openPollComposer();
+        });
+
+        document.addEventListener('pointerdown', (evt) => {
+            if (popup.classList.contains('hidden')) return;
+            if (popup.contains(evt.target) || specialCreateBtn?.contains(evt.target)) return;
+            popup.classList.add('hidden');
+        });
+
+        return popup;
+    };
+
+    const openSpecialCreatePopup = (e) => {
+        if (!specialCreateBtn) return;
         e.preventDefault();
         e.stopPropagation();
         if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
 
-        const x = e.clientX || createBtn.getBoundingClientRect().left;
-        const y = (e.clientY || createBtn.getBoundingClientRect().top) - 6;
+        const popup = ensureSpecialCreatePopup();
+        const isHidden = popup.classList.contains('hidden');
+        popup.classList.toggle('hidden', !isHidden);
+        if (!isHidden) return;
 
-        // Defer one tick so global click-to-hide handlers don't immediately close it.
-        setTimeout(() => {
-            if (window.ContextMenu && typeof ContextMenu.show === 'function') {
-                ContextMenu.show(x, y, [
-                    { label: 'Poll', action: 'create-poll', handler: openPollComposer }
-                ]);
-            } else {
-                openPollComposer();
-            }
-        }, 0);
+        const rect = specialCreateBtn.getBoundingClientRect();
+        popup.style.left = `${Math.max(8, rect.left)}px`;
+        popup.style.top = `${Math.max(8, rect.top - popup.offsetHeight - 8)}px`;
     };
 
-    const specialCreateBtn = document.getElementById('special-create-btn');
-    specialCreateBtn?.addEventListener('pointerdown', window.openSpecialCreateMenu);
-    specialCreateBtn?.addEventListener('click', window.openSpecialCreateMenu);
+    specialCreateBtn?.addEventListener('pointerdown', openSpecialCreatePopup);
+    specialCreateBtn?.addEventListener('click', openSpecialCreatePopup);
 
     pollAddOptionBtn?.addEventListener('click', () => addPollOptionRow());
 
@@ -891,7 +912,9 @@ function setupEventListeners() {
                 stopTypingIndicator();
             }
         } else {
-            sendTypingIndicator();
+            if (window.MessageState && typeof window.MessageState.sendTypingIndicator === 'function') {
+                window.MessageState.sendTypingIndicator();
+            }
         }
         // Check for @ mentions
         handleMentionInput(e.target);
