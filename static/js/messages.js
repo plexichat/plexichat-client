@@ -149,6 +149,35 @@
                 window.showMemberProfile({ user_id: message.author_id, id: message.author_id, username: message.author_username, avatar_url: message.author_avatar_url });
             }
         };
+
+        // Poll event handlers
+        element.querySelectorAll(".poll-option-button").forEach(btn => btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const pollContainer = btn.closest(".message-poll");
+            const pollId = pollContainer.dataset.pollId;
+            const optionId = btn.dataset.optionId;
+            window.voteOnPoll(message.id, pollId, [optionId]);
+        }));
+
+        element.querySelectorAll(".poll-results-btn").forEach(btn => btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const pollId = btn.dataset.pollId;
+            window.fetchPollResults(message.id, pollId);
+        }));
+
+        element.querySelectorAll(".poll-vote-submit").forEach(btn => btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const pollId = btn.dataset.pollId;
+            const pollContainer = btn.closest(".message-poll");
+            const selectedOptions = Array.from(pollContainer.querySelectorAll(".poll-option-checkbox:checked"))
+                .map(cb => cb.dataset.optionId);
+            if (selectedOptions.length === 0) {
+                if (typeof showToast === 'function') showToast("Please select at least one option", "error");
+                return;
+            }
+            window.voteOnPoll(message.id, pollId, selectedOptions);
+        }));
+
         element.querySelector(".clickable-author")?.addEventListener("click", openProfile);
         element.querySelector(".clickable-avatar")?.addEventListener("click", openProfile);
         element.addEventListener("contextmenu", (e) => window.showMessageContextMenu(e, message));
