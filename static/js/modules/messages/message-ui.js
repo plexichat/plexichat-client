@@ -274,7 +274,7 @@ window.MessageUI = window.MessageUI || (function () {
             html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+\.(jpg|jpeg|png|gif|webp))/gi, (match, url) => {
                 const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
                 setTimeout(() => this.loadSecureMedia(uniqueId, url, 'img'), 0);
-                return `<div class="attachment attachment-image inline-image"><a href="${url}" target="_blank" rel="noopener"><img id="${uniqueId}" src="" alt="Image" loading="lazy" class="attachment-preview loading" crossorigin="use-credentials"></a></div>`;
+                return `<div class="attachment attachment-image inline-image"><a href="${url}" target="_blank" rel="noopener"><img id="${uniqueId}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
             });
             html = html.replace(/(?<!href=["']|src=["']|data-[^=]*=["']|">|=['"])(https?:\/\/[^\s<"']+)/gi, (match, url) => {
                 // Check if it's an invite link
@@ -346,16 +346,26 @@ window.MessageUI = window.MessageUI || (function () {
             }
         },
 
-        async loadSecureMedia(id, url, type) {
-            const el = document.getElementById(id);
-            if (!el || !window.PlexiAPI) return;
+        async loadSecureMedia(id, url, type, retryCount = 0) {
+            let el = document.getElementById(id);
+            if (!el) {
+                // If the element isn't in the DOM yet, retry a few times (helps with async rendering/Join)
+                if (retryCount < 10) {
+                    setTimeout(() => this.loadSecureMedia(id, url, type, retryCount + 1), 100);
+                }
+                return;
+            }
+            if (!window.PlexiAPI) return;
 
             try {
                 const result = await window.PlexiAPI.fetchMediaSecure(url);
                 if (result.error) {
                     console.warn(`Failed to fetch secure media for ${id}:`, result.error);
-                    if (type === 'img') el.parentElement.innerHTML = '<div class="attachment-error">Failed to load image</div>';
-                    else if (type === 'audio' || type === 'video') el.parentElement.innerHTML = '<div class="media-error">Failed to load media</div>';
+                    if (type === 'img') {
+                        if (el.parentElement) el.parentElement.innerHTML = '<div class="attachment-error">Failed to load image</div>';
+                    } else if (type === 'audio' || type === 'video') {
+                        if (el.parentElement) el.parentElement.innerHTML = '<div class="media-error">Failed to load media</div>';
+                    }
                     return;
                 }
 
@@ -364,6 +374,7 @@ window.MessageUI = window.MessageUI || (function () {
                     el.classList.remove('loading');
                 } else if (type === 'audio' || type === 'video') {
                     el.src = result.url;
+                    if (typeof el.load === 'function') el.load();
                     el.classList.remove('loading');
                 } else if (type === 'pdf') {
                     el.src = result.url;
@@ -405,16 +416,16 @@ window.MessageUI = window.MessageUI || (function () {
             if (imageExts.includes(ext)) {
                 setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
                 return `<div class="attachment attachment-image" data-attachment-url="${attrUrl}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
-                <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading" crossorigin="use-credentials" onerror="if(!this.src) return; this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'"></a>
+                <a href="${attrUrl}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading" onerror="if(!this.src) return; this.parentElement.innerHTML='<div class=\\'attachment-error\\'>Failed to load image</div>'"></a>
                 <div class="attachment-actions-overlay"><button class="attachment-report-btn" title="Report Image" data-url="${attrUrl}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg></button></div>
                 <div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
             </div>`;
             } else if (videoExts.includes(ext)) {
                 setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'video'), 0);
-                return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading" crossorigin="use-credentials"></video><div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+                return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
             } else if (audioExts.includes(ext)) {
                 setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'), 0);
-                return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio id="${uniqueId}" controls preload="metadata" class="loading" crossorigin="use-credentials"></audio></div><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+                return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio></div><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
             } else if (textExts.includes(ext)) {
                 setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'text'), 0);
                 return `<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${attrDownloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${attrDownloadUrl}" download="${safeFilename}" class="text-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`;
