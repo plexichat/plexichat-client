@@ -51,6 +51,12 @@
             {% else %}
             <input type="hidden" id="server-address" name="server_address" value="{{ default_server }}">
             {% endif %}
+
+            <div class="form-group hidden" id="access-token-group">
+                <label for="access-token">Access Token</label>
+                <input type="text" id="access-token" name="access_token" autocomplete="off">
+                <small class="hint">Required by this server</small>
+            </div>
             
             <div class="form-group">
                 <label for="username">Username</label>
@@ -187,7 +193,10 @@
     var errorMessage = document.getElementById('error-message');
     var serverAddressInput = document.getElementById('server-address');
     var passwordInput = document.getElementById('password');
+    var accessTokenInput = document.getElementById('access-token');
+    var accessTokenGroup = document.getElementById('access-token-group');
     var requirementsContainer = document.getElementById('password-requirements');
+    var accessTokenRequired = false;
 
     // Load saved server address
     {% if not hide_server_field %}
@@ -196,6 +205,11 @@
         serverAddressInput.value = savedServerAddress;
     }
     {% endif %}
+
+    var savedAccessToken = localStorage.getItem('plexichat_api_access_token');
+    if (savedAccessToken && accessTokenInput) {
+        accessTokenInput.value = savedAccessToken;
+    }
 
     // Default password requirements (will be updated from server)
     var passwordRequirements = {
@@ -210,14 +224,58 @@
         minimum_age: 13
     };
 
+    function normalizeServerAddress(value) {
+        return (value || '').trim().replace(/\/$/, '');
+    }
+
+    function setAccessTokenRequired(required) {
+        accessTokenRequired = !!required;
+        if (accessTokenGroup) {
+            accessTokenGroup.classList.toggle('hidden', !accessTokenRequired);
+        }
+        if (accessTokenInput) {
+            if (accessTokenRequired) {
+                accessTokenInput.setAttribute('required', 'required');
+            } else {
+                accessTokenInput.removeAttribute('required');
+            }
+        }
+    }
+
+    function getAccessTokenValue() {
+        if (accessTokenInput && accessTokenInput.value.trim()) {
+            return accessTokenInput.value.trim();
+        }
+        return localStorage.getItem('plexichat_api_access_token') || '';
+    }
+
+    async function loadAccessTokenRequirement(serverAddress) {
+        if (!serverAddress) {
+            setAccessTokenRequired(false);
+            return;
+        }
+        try {
+            var response = await fetch(serverAddress + '/api/v1/capabilities', {
+                method: 'GET',
+                signal: AbortSignal.timeout(10000)
+            });
+            if (response.ok) {
+                var caps = await response.json();
+                setAccessTokenRequired(!!caps.access_token_required);
+            }
+        } catch (e) {}
+    }
+
     async function apiRequest(serverAddress, endpoint, data, method = 'POST') {
         const url = `${serverAddress.replace(/\/$/, '')}/api/v1${endpoint}`;
         try {
+            const accessToken = getAccessTokenValue();
             const options = {
                 method,
                 headers: {
                     'Content-Type': 'application/json',
-                    'Accept': 'application/json'
+                    'Accept': 'application/json',
+                    ...(accessToken ? { 'X-API-Access-Token': accessToken } : {})
                 }
             };
             if (data) options.body = JSON.stringify(data);
@@ -231,7 +289,7 @@
 
     // Fetch password requirements from server (with localStorage caching)
     async function fetchPasswordRequirements() {
-        const serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
+        const serverAddress = normalizeServerAddress(serverAddressInput.value);
         if (!serverAddress) return;
         
         // Check localStorage cache first
@@ -373,8 +431,9 @@
     // Fetch requirements when server address changes
     {% if not hide_server_field %}
     serverAddressInput.addEventListener('change', () => {
-        localStorage.setItem('plexichat_server_address', serverAddressInput.value.trim().replace(/\/$/, ''));
+        localStorage.setItem('plexichat_server_address', normalizeServerAddress(serverAddressInput.value));
         fetchPasswordRequirements();
+        loadAccessTokenRequirement(normalizeServerAddress(serverAddressInput.value));
     });
     serverAddressInput.addEventListener('blur', fetchPasswordRequirements);
     
@@ -388,18 +447,20 @@
 
     // Initial fetch of requirements
     fetchPasswordRequirements();
+    loadAccessTokenRequirement(normalizeServerAddress(serverAddressInput.value));
 
     registerForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         errorMessage.textContent = '';
         
-        const serverAddress = serverAddressInput.value.trim().replace(/\/$/, '');
+        const serverAddress = normalizeServerAddress(serverAddressInput.value);
         const username = document.getElementById('username').value;
         const email = document.getElementById('email').value;
         const password = document.getElementById('password').value;
         const confirmPassword = document.getElementById('confirm-password').value;
         const ageVerifiedInput = document.getElementById('age-verified');
         const dobInput = document.getElementById('dob');
+        const accessToken = getAccessTokenValue();
 
         if (!allRequirementsMet()) {
             errorMessage.textContent = 'Password does not meet all requirements.';
@@ -438,8 +499,18 @@
             }
         }
         
+        if (accessTokenRequired && !accessToken) {
+            errorMessage.textContent = 'Access token is required for this server.';
+            return;
+        }
+
         // Save server address
         localStorage.setItem('plexichat_server_address', serverAddress);
+        if (accessToken) {
+            localStorage.setItem('plexichat_api_access_token', accessToken);
+        } else {
+            localStorage.removeItem('plexichat_api_access_token');
+        }
         
         const payload = { username, email, password };
         if (passwordRequirements.age_gate_enabled) {

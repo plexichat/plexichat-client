@@ -108,12 +108,19 @@ const PlexiTelemetry = {
         const entries = this.buffer.splice(0, this.buffer.length);
         
         try {
+            const headers = {
+                'Content-Type': 'application/json'
+            };
+            if (PlexiAPI.token) {
+                headers['Authorization'] = `Bearer ${PlexiAPI.token}`;
+            }
+            if (PlexiAPI.accessToken) {
+                headers['X-API-Access-Token'] = PlexiAPI.accessToken;
+            }
+
             const response = await fetch(PlexiAPI.baseUrl + '/telemetry/response-times', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': PlexiAPI.token ? `Bearer ${PlexiAPI.token}` : ''
-                },
+                headers,
                 body: JSON.stringify({ entries })
             });
             
