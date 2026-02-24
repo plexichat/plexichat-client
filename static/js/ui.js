@@ -378,7 +378,7 @@ async function loadServerCapabilities() {
     }
 }
 
-function formatTimestamp(timestamp, short = false) {
+function formatTimestamp(timestamp, short = false, allowFuture = false) {
     if (!timestamp) return '';
     // Standardize to milliseconds if it's in seconds
     const normalizedTimestamp = timestamp < 10000000000 ? timestamp * 1000 : timestamp;
@@ -391,9 +391,12 @@ function formatTimestamp(timestamp, short = false) {
     const now = new Date();
     const diff = now - date;
 
-    // Handle future dates (e.g. poll expiration)
     if (diff < 0) {
         const absDiff = Math.abs(diff);
+        if (!allowFuture) {
+            if (absDiff < 300000) return 'Just now';
+            return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+        }
         if (absDiff < 60000) return 'In less than a minute';
         if (absDiff < 3600000) return `In ${Math.floor(absDiff / 60000)}m`;
         if (absDiff < 86400000) return `In ${Math.floor(absDiff / 3600000)}h`;

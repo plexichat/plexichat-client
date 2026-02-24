@@ -471,7 +471,7 @@ window.MessageUI = window.MessageUI || (function () {
             const totalVotes = (results?.total_votes ?? poll.total_votes ?? 0);
             const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
             const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
-            const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at)}` : "No end");
+            const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at, false, true)}` : "No end");
             const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
             const metaText = `${typeText} · ${statusText} · ${votesText}`;
             const optionsHtml = poll.options.map(opt => {
