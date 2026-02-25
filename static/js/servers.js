@@ -779,6 +779,34 @@ function showServerHeaderMenu(e, server) {
 }
 
 /**
+ * Show Home (DMs) header menu
+ */
+function showHomeHeaderMenu(e) {
+    e.stopPropagation();
+    const anchor = e.currentTarget || e.target;
+    const rect = anchor.getBoundingClientRect();
+    showHomeMenu(rect.left, rect.bottom + 4);
+}
+
+/**
+ * Show home menu at specified position
+ */
+function showHomeMenu(x, y) {
+    const items = [
+        { label: 'Add Friend', action: 'add-friend', handler: () => openModal('add-friend-modal') },
+        { label: 'Create DM', action: 'create-dm', handler: () => openModal('add-friend-modal') },
+        { separator: true },
+        { label: 'Friends List', action: 'friends', handler: () => {
+            selectServer('home');
+            autoOpenLastChat(true);
+        }},
+        { label: 'User Settings', action: 'settings', handler: () => window.location.href = '/settings' }
+    ];
+    
+    ContextMenu.show(x, y, items);
+}
+
+/**
  * Update message input area based on user timeout status
  */
 function updateMessageInputStatus() {
@@ -2717,8 +2745,14 @@ function renderServerWebhooksList(serverId, webhooks) {
 
     list.innerHTML = webhooks.map(w => {
         const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
+        const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
+        const avatarHtml = avatarUrl 
+            ? `<img src="${avatarUrl}" alt="" class="webhook-item-avatar">`
+            : `<div class="webhook-item-avatar-fallback"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.67 0-8 1.34-8 4v1h16v-1c0-2.66-5.33-4-8-4zm0-9c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4z"/></svg></div>`;
+            
         return `
             <div class="webhook-item" data-webhook-id="${String(w.id)}">
+                ${avatarHtml}
                 <div class="webhook-item-main">
                     <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')}</div>
                     <div class="webhook-item-meta">

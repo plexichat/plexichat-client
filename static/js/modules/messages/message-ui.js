@@ -171,6 +171,7 @@ window.MessageUI = window.MessageUI || (function () {
                     ${!actuallyCompact ? `
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${message.author_id}" title="View profile">${escapeHtml(message.author_username || "Unknown User")}</span>
+                        ${message.webhook_id || message.bot ? '<span class="bot-tag">BOT</span>' : ""}
                         <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                         ${(() => {
                         if (!isOwn || isSystem) return "";

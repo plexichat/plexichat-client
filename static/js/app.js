@@ -78,6 +78,7 @@ async function init() {
     setupModalCloseHandlers();
     ContextMenu.init();
     EmojiPicker.init();
+    if (window.NotificationManager) NotificationManager.init();
     setupEventListeners();
 
     // Wait for core infrastructure
@@ -685,55 +686,58 @@ async function setUserStatus(status) {
 function setupEventListeners() {
     console.log('Setting up event listeners...');
     
-    // Robust handling for the message input "+" button
-    const specialBtn = document.getElementById('special-create-btn');
-    if (specialBtn) {
-        console.log('Plus button found, adding robust listeners');
-        const handlePlus = (e) => {
-            console.log('Plus button trigger:', e.type);
-            e.preventDefault();
-            e.stopPropagation();
-            
-            if (typeof window.ContextMenu === 'undefined' || !window.ContextMenu.show) {
-                console.warn('ContextMenu not ready, falling back to direct poll open');
-                openPollComposerGlobal();
-                return;
-            }
-
-            const rect = specialBtn.getBoundingClientRect();
-            window.ContextMenu.show(rect.left, rect.top - 10, [
-                {
-                    label: '📊 Create Poll',
-                    action: 'poll',
-                    handler: () => openPollComposerGlobal()
-                },
-                {
-                    label: '📎 Attach File',
-                    action: 'attach',
-                    handler: () => document.getElementById('attach-btn')?.click()
+        // Robust handling for the message input "+" button
+        const specialBtn = document.getElementById('special-create-btn');
+        if (specialBtn) {
+            console.log('Plus button found, adding robust listeners');
+            const handlePlus = (e) => {
+                console.log('Plus button trigger:', e.type);
+                e.preventDefault();
+                e.stopPropagation();
+                
+                if (typeof window.ContextMenu === 'undefined' || !window.ContextMenu.show) {
+                    console.warn('ContextMenu not ready, falling back to direct poll open');
+                    openPollComposerGlobal();
+                    return;
                 }
-            ]);
+    
+                const rect = specialBtn.getBoundingClientRect();
+                window.ContextMenu.show(rect.left, rect.top - 10, [
+                    {
+                        label: '📊 Create Poll',
+                        action: 'poll',
+                        handler: () => openPollComposerGlobal()
+                    },
+                    {
+                        label: '📎 Attach File',
+                        action: 'attach',
+                        handler: () => document.getElementById('attach-btn')?.click()
+                    }
+                ]);
+                
+                // Adjust ContextMenu position to be above the button
+                const menuEl = document.getElementById('context-menu');
+                if (menuEl) {
+                    setTimeout(() => {
+                        const height = menuEl.offsetHeight || 120;
+                        menuEl.style.top = `${rect.top - height - 12}px`;
+                        menuEl.style.left = `${rect.left}px`;
+                        console.log('Menu positioned above button');
+                    }, 0);
+                }
+            };
             
-            // Adjust ContextMenu position to be above the button
-            const menuEl = document.getElementById('context-menu');
-            if (menuEl) {
-                setTimeout(() => {
-                    const height = menuEl.offsetHeight || 120;
-                    menuEl.style.top = `${rect.top - height - 12}px`;
-                    menuEl.style.left = `${rect.left}px`;
-                    console.log('Menu positioned above button');
-                }, 0);
-            }
-        };
-        
-        // Use pointerdown for immediate interaction
-        specialBtn.addEventListener('pointerdown', handlePlus);
-        // Also intercept click to prevent default form/button behaviors
-        specialBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-        });
-    } else {
+            // Use mousedown for faster response than click
+            specialBtn.addEventListener('mousedown', handlePlus);
+            // Also keep pointerdown for touch devices
+            specialBtn.addEventListener('pointerdown', handlePlus);
+            // Intercept click to prevent any other behaviors
+            specialBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+        }
+     else {
         console.error('Plus button (#special-create-btn) not found in DOM!');
     }
 
@@ -1133,8 +1137,12 @@ function setupEventListeners() {
         selectServer('home');
     });
     
-    document.getElementById('add-dm-btn')?.addEventListener('click', () => {
-        openModal('add-friend-modal');
+    document.getElementById('add-dm-btn')?.addEventListener('click', (e) => {
+        if (typeof showHomeHeaderMenu === 'function') {
+            showHomeHeaderMenu(e);
+        } else {
+            openModal('add-friend-modal');
+        }
     });
     
     // Channel header menu button (shown when viewing a server)
