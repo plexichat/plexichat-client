@@ -273,16 +273,9 @@ function showMemberContextMenu(e, member) {
         items.push({ label: 'Report User', action: 'report', danger: true, handler: () => {
             if (typeof showReportUserModal === 'function') {
                 showReportUserModal(member.user_id || member.id, member.username);
-            } else {
-                console.warn('showReportUserModal not implemented in members.js, using fallback from friends.js if available');
-                // Use a standard prompt if modal function is missing
-                const reason = prompt(`Report user ${member.username} for:`);
-                if (reason) {
-                    PlexiAPI.reportUser(member.user_id || member.id, reason).then(() => {
-                        showToast('Report submitted', 'success');
-                    });
-                }
+                return;
             }
+            showToast('Report dialog is unavailable right now', 'error');
         }});
     }
     
