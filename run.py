@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the PlexiChat Web Client."""
+"""Run Plexichat Web Client."""
 
 import os
 import sys
@@ -45,7 +45,7 @@ if __name__ == "__main__":
 
     print(f"""
 +==============================================================+
-|                   PlexiChat Web Client                       |
+|                   Plexichat Web Client                       |
 |                      Version {ver:<32}|
 +==============================================================+
 |  {client_line:<60}|
