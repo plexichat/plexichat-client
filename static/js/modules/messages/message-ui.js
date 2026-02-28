@@ -134,7 +134,7 @@ window.MessageUI = window.MessageUI || (function () {
                 reactions = `<div class="message-reactions">
                 ${message.reactions.map(r => `
                     <div class="reaction${r.me ? " me" : ""}" data-emoji="${r.emoji}" title="${r.me ? "You" : "Someone"} reacted with ${r.emoji}">
-                        <span class="reaction-emoji">${r.emoji}</span>
+                        <span class="reaction-emoji">${this.renderEmoji(r.emoji, r.url)}</span>
                         <span class="reaction-count">${r.count}</span>
                     </div>
                 `).join("")}
@@ -228,15 +228,24 @@ window.MessageUI = window.MessageUI || (function () {
             return this._emojiLookupMap;
         },
 
-        renderEmoji(emojiStr) {
+        renderEmoji(emojiStr, url = null) {
             const customMatch = emojiStr.match(/^<(a)?:([a-zA-Z0-9_]+):(\d+)>$/);
             if (customMatch) {
                 const animated = customMatch[1] === "a";
                 const name = customMatch[2];
                 const id = customMatch[3];
-                const serverEmoji = this._getEmojiLookupMap().get(id);
-                if (serverEmoji && serverEmoji.url) {
-                    return `<img class="custom-emoji${animated ? " animated" : ""}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
+
+                let resolvedUrl = url;
+                if (!resolvedUrl) {
+                    const serverEmoji = this._getEmojiLookupMap().get(id);
+                    if (serverEmoji && serverEmoji.url) {
+                        resolvedUrl = serverEmoji.url;
+                    }
+                }
+
+                if (resolvedUrl) {
+                    resolvedUrl = this._normalizeMediaUrl(resolvedUrl);
+                    return `<img class="custom-emoji${animated ? " animated" : ""}" src="${resolvedUrl}" alt=":${name}:" title=":${name}:">`;
                 }
                 return `:${name}:`;
             }

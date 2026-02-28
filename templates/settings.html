@@ -119,7 +119,10 @@
                     </div>
                     <div class="form-group">
                         <label for="custom-emoji">Emoji</label>
-                        <input type="text" id="custom-emoji" maxlength="2" placeholder="💻">
+                        <div class="input-with-button">
+                            <input type="text" id="custom-emoji" maxlength="2" placeholder="💻" readonly>
+                            <button type="button" class="btn btn-secondary" id="status-emoji-btn">Pick</button>
+                        </div>
                     </div>
                     <button type="submit" class="btn btn-primary">Save Status</button>
                 </form>

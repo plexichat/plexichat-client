@@ -18,6 +18,47 @@
     display: none;
 }
 
+/* ==================== Emoji Picker Tabs ==================== */
+.emoji-picker-header {
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border);
+    padding: 0 4px;
+}
+
+.emoji-picker-tabs {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.emoji-picker-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.emoji-tab {
+    flex: 0 0 32px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 18px;
+    border-bottom: 2px solid transparent;
+    transition: var(--transition);
+    opacity: 0.7;
+}
+
+.emoji-tab:hover {
+    background: var(--bg-hover);
+    opacity: 1;
+}
+
+.emoji-tab.active {
+    border-bottom-color: var(--accent);
+    opacity: 1;
+    background: var(--bg-secondary);
+}
+
 /* ==================== Emoji Grid ==================== */
 #emoji-grid {
     max-height: 300px;

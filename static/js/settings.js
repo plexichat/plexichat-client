@@ -755,6 +755,15 @@ function setupForms() {
 
     document.getElementById('edit-form')?.addEventListener('submit', handleEditSubmit);
     document.getElementById('status-form')?.addEventListener('submit', handleStatusSubmit);
+    document.getElementById('status-emoji-btn')?.addEventListener('click', (e) => {
+        const rect = e.target.getBoundingClientRect();
+        if (typeof window.EmojiPicker !== 'undefined') {
+            window.EmojiPicker.show(rect.left, rect.top, (emoji) => {
+                const input = document.getElementById('custom-emoji');
+                if (input) input.value = emoji;
+            });
+        }
+    });
     document.getElementById('presence-form')?.addEventListener('submit', handlePresenceSubmit);
     document.getElementById('change-password-btn')?.addEventListener('click', showPasswordModal);
 
