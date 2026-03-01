@@ -63,6 +63,18 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
     script_src: List[str] = csp_config.get("script_src", ["'self'"])
     script_sources: List[str] = list(script_src)
     script_sources.append(f"'nonce-{nonce}'")
+    
+    # Cloudflare Rocket Loader hashes
+    rocket_loader_hashes = [
+        "'sha256-bgZYOLOh0sKh6Pgk+5oQZl3RKRqT3t+6dTqkU2b65jw='",
+        "'sha256-hnWE3WofFW8UMWqQvZFihHR1sa+WpLGea+HmB2qeP4g='",
+        "'sha256-3kWInKV1NWyyINbpKlWdC0o1uPOkJT7zHWYz9rcAZQI='",
+        "'sha256-DpvQpqxMsQ9dxQmUBfh92+eS2vb2nzmYx2PUKwfAqxY='",
+    ]
+    for h in rocket_loader_hashes:
+        if h not in script_sources:
+            script_sources.append(h)
+
     # Add strict-dynamic for nonce-based scripts to load other scripts
     if csp_config.get("strict_dynamic", True):
         script_sources.append("'strict-dynamic'")
@@ -72,6 +84,9 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
     if script_src_elem:
         script_elem_sources: List[str] = list(script_src_elem)
         script_elem_sources.append(f"'nonce-{nonce}'")
+        for h in rocket_loader_hashes:
+            if h not in script_elem_sources:
+                script_elem_sources.append(h)
         if csp_config.get("strict_dynamic", True):
             script_elem_sources.append("'strict-dynamic'")
         directives.append(f"script-src-elem {' '.join(script_elem_sources)}")
