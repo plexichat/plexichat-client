@@ -225,9 +225,9 @@ var WebSocketManager = window.WebSocketManager || {
                         const activeChannelId = AppState.currentChannel?.id;
                         const eventChannelId = data.channel_id;
                         if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
-                            if (typeof renderMessages === 'function') {
-                                renderMessages(activeChannelId);
-                            }
+                            const msgId = data.id || data.message_id;
+                            const el = document.querySelector(`[data-message-id="${msgId}"]`);
+                            if (el) el.remove();
                         }
                     }
                 });

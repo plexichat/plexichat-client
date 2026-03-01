@@ -506,13 +506,14 @@ var MobileManager = window.MobileManager || {
             const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
             const initial = server.name ? server.name.charAt(0).toUpperCase() : '?';
             const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : '#5865f2';
+            const safeServerName = escapeHtml(server.name || '');
             
             return `
-                <button class="mobile-server-item" data-server-id="${server.id}" title="${server.name}">
+                <button class="mobile-server-item" data-server-id="${server.id}" title="${safeServerName}">
                     <div class="mobile-server-icon" data-server-id="${server.id}" style="background: ${bgColor};">
                         <span class="server-initial">${initial}</span>
                     </div>
-                    <span class="mobile-server-name">${server.name}</span>
+                    <span class="mobile-server-name">${safeServerName}</span>
                 </button>
             `;
         }).join('');

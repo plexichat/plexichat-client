@@ -34,7 +34,9 @@
             const activeChannelId = AppState.currentChannel?.id;
             const eventChannelId = data.channel_id;
             if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
-                window.renderMessages(activeChannelId);
+                // SECURITY: Targeted DOM removal instead of full rerender
+                const el = document.querySelector(`[data-message-id="${data.id || data.message_id}"]`);
+                if (el) el.remove();
             }
         }
     });
@@ -82,8 +84,18 @@
 
     window.handleMessageDelete = (data) => state.handleMessageDelete(data, {
         onMessageDeleteRender: (data) => {
-            if (String(AppState.currentChannel?.id) === String(data.channel_id)) {
-                window.renderMessages(data.channel_id);
+            const activeChannelId = AppState.currentChannel?.id;
+            const eventChannelId = data.channel_id;
+            if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
+                // SECURITY: Targeted DOM removal instead of full rerender
+                const msgId = data.id || data.message_id;
+                const el = document.querySelector(`[data-message-id="${msgId}"]`);
+                if (el) el.remove();
+                
+                // Update AppState
+                if (AppState.messages[eventChannelId]) {
+                    AppState.messages[eventChannelId] = AppState.messages[eventChannelId].filter(m => String(m.id) !== String(msgId));
+                }
             }
         }
     });

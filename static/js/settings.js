@@ -429,7 +429,7 @@ async function doEnable2FA(password) {
         const backupSection = document.getElementById('backup-codes-section');
         const backupList = document.getElementById('backup-codes-list');
         backupSection.classList.remove('hidden');
-        backupList.innerHTML = result.backup_codes.map(code => `<code>${code}</code>`).join('');
+        backupList.innerHTML = result.backup_codes.map(code => `<code>${escapeHtml(code)}</code>`).join('');
     }
 }
 

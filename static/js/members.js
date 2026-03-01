@@ -569,13 +569,27 @@ async function showMemberProfile(member) {
         if (isSelf) {
             actionsHtml = '<span class="profile-self-label">This is you</span>';
         } else {
-            actionsHtml += `<button class="btn btn-primary" onclick="openDM('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Message</button>`;
+            actionsHtml += '<button class="btn btn-primary" id="profile-message-btn">Message</button>';
             if (!isFriend) {
-                actionsHtml += `<button class="btn btn-secondary" onclick="sendFriendRequest('${userId}'); document.getElementById('user-profile-modal').classList.add('hidden');">Add Friend</button>`;
+                actionsHtml += '<button class="btn btn-secondary" id="profile-add-friend-btn">Add Friend</button>';
             }
-            actionsHtml += `<button class="btn btn-secondary" onclick="navigator.clipboard.writeText('${userId}'); showToast('User ID copied', 'success')">Copy ID</button>`;
+            actionsHtml += '<button class="btn btn-secondary" id="profile-copy-id-btn">Copy ID</button>';
         }
         actionsEl.innerHTML = actionsHtml;
+        if (!isSelf) {
+            document.getElementById('profile-message-btn')?.addEventListener('click', () => {
+                openDM(userId);
+                document.getElementById('user-profile-modal')?.classList.add('hidden');
+            });
+            document.getElementById('profile-add-friend-btn')?.addEventListener('click', () => {
+                sendFriendRequest(userId);
+                document.getElementById('user-profile-modal')?.classList.add('hidden');
+            });
+            document.getElementById('profile-copy-id-btn')?.addEventListener('click', async () => {
+                await navigator.clipboard.writeText(String(userId));
+                showToast('User ID copied', 'success');
+            });
+        }
     }
     
     modal.classList.remove('hidden');

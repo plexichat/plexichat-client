@@ -566,6 +566,7 @@ var VoiceManager = window.VoiceManager || {
 
             const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
 
+            // Optimization: Use a simpler volume calculation and slower interval
             this.speakingCheckInterval = setInterval(() => {
                 if (!this.audioContext || !this.analyser) {
                     if (this.speakingCheckInterval) {
@@ -579,21 +580,30 @@ var VoiceManager = window.VoiceManager || {
                     if (this.isSpeaking) {
                         this.isSpeaking = false;
                         this._sendSpeakingState(false);
+                        this._updateLocalSpeakingUI();
                     }
                     return;
                 }
 
                 this.analyser.getByteFrequencyData(dataArray);
-                const average = dataArray.reduce((a, b) => a + b) / dataArray.length / 255;
+                
+                // Optimized loop to calculate average volume
+                let sum = 0;
+                // Only sample every 4th bin to save CPU (sufficient for voice detection)
+                for (let i = 0; i < dataArray.length; i += 4) {
+                    sum += dataArray[i];
+                }
+                const average = sum / (dataArray.length / 4) / 255;
 
                 const wasSpeaking = this.isSpeaking;
+                // Use a slightly higher threshold to avoid noise
                 this.isSpeaking = average > this.speakingThreshold;
 
                 if (wasSpeaking !== this.isSpeaking) {
                     this._sendSpeakingState(this.isSpeaking);
                     this._updateLocalSpeakingUI();
                 }
-            }, 100);
+            }, 200); // Reduced frequency from 100ms to 200ms
         } catch (err) {
             console.warn('Failed to setup speaking detection:', err);
             this.audioContext = null;

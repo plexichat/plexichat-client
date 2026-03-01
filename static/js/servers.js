@@ -296,55 +296,104 @@ async function renderServerList() {
         return;
     }
     
-    console.log('[renderServerList] Rendering', AppState.servers.length, 'servers');
-    
-    // Find stable elements
-    const homeItem = list.querySelector('.server-item.home');
-    const divider = list.querySelector('.server-divider');
-    const addServerBtn = document.getElementById('add-server-btn');
-    
-    // Clear list but keep basic structure if possible, otherwise rebuild
-    list.innerHTML = '';
-    
-    // 1. Re-add Home
-    if (homeItem) {
-        list.appendChild(homeItem);
+    // Ensure Home button exists
+    let homeItem = list.querySelector('.server-item.home');
+    if (!homeItem) {
+        homeItem = document.createElement('div');
+        homeItem.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
+        homeItem.dataset.server = 'home';
+        homeItem.title = 'Home - Direct Messages & Friends';
+        homeItem.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
+        homeItem.onclick = () => selectServer('home');
+        list.prepend(homeItem);
     } else {
-        const home = document.createElement('div');
-        home.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
-        home.dataset.server = 'home';
-        home.title = 'Home - Direct Messages & Friends';
-        home.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
-        home.onclick = () => selectServer('home');
-        list.appendChild(home);
+        // Update active state
+        if (AppState.currentServer === null) homeItem.classList.add('active');
+        else homeItem.classList.remove('active');
     }
+
+    // Ensure Divider exists
+    let divider = list.querySelector('.server-divider');
+    if (!divider) {
+        divider = document.createElement('div');
+        divider.className = 'server-divider';
+        if (homeItem.nextSibling) {
+            list.insertBefore(divider, homeItem.nextSibling);
+        } else {
+            list.appendChild(divider);
+        }
+    }
+
+    // Reconcile Servers
+    const existingItems = Array.from(list.querySelectorAll('.server-item[data-server-id]'));
+    const existingMap = new Map(existingItems.map(el => [el.dataset.serverId, el]));
     
-    // 2. Re-add Divider
-    const div = divider || document.createElement('div');
-    div.className = 'server-divider';
-    list.appendChild(div);
-    
-    // 3. Add Servers
+    // Keep track of current order to handle reordering if needed (though servers usually don't move much)
+    let lastNode = divider;
+
     AppState.servers.forEach(server => {
-        const item = document.createElement('div');
-        item.className = 'server-item';
-        item.dataset.serverId = server.id;
-        item.title = server.name;
+        const serverId = String(server.id);
+        let item = existingMap.get(serverId);
         
-        if (AppState.currentServer && String(AppState.currentServer.id) === String(server.id)) {
-            item.classList.add('active');
-            serverActivity.delete(String(server.id)); // Clear when selected
-        } else if (serverActivity.has(String(server.id))) {
-            item.classList.add('has-activity');
-            const dot = document.createElement('div');
-            dot.className = 'activity-dot';
-            item.appendChild(dot);
+        if (!item) {
+            item = document.createElement('div');
+            item.className = 'server-item';
+            item.dataset.serverId = serverId;
+            item.addEventListener('click', () => selectServer(server.id));
+            item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
+            
+            // Initial icon setup
+            updateServerIcon(item, server);
+        } else {
+            existingMap.delete(serverId); // Mark as visited
         }
         
-        // Handle icon
-        if (server.icon_url) {
-            const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
-            if (serverIconUrl) {
+        // Update properties
+        item.title = server.name;
+        
+        if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
+            item.classList.add('active');
+            serverActivity.delete(serverId);
+            item.classList.remove('has-activity');
+            item.querySelector('.activity-dot')?.remove();
+        } else {
+            item.classList.remove('active');
+            if (serverActivity.has(serverId)) {
+                if (!item.classList.contains('has-activity')) {
+                    item.classList.add('has-activity');
+                    const dot = document.createElement('div');
+                    dot.className = 'activity-dot';
+                    item.appendChild(dot);
+                }
+            } else {
+                item.classList.remove('has-activity');
+                item.querySelector('.activity-dot')?.remove();
+            }
+        }
+
+        // Ensure correct order in DOM
+        if (item.previousSibling !== lastNode) {
+            // If it's not where it should be, move it
+            if (lastNode.nextSibling) {
+                list.insertBefore(item, lastNode.nextSibling);
+            } else {
+                list.appendChild(item);
+            }
+        }
+        lastNode = item;
+    });
+
+    // Remove any remaining items (servers that were deleted/left)
+    existingMap.forEach(el => el.remove());
+}
+
+function updateServerIcon(item, server) {
+    if (server.icon_url) {
+        const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
+        if (serverIconUrl) {
+            // Check if already set to avoid flickering
+            const currentBg = item.style.backgroundImage;
+            if (!currentBg || !currentBg.includes(serverIconUrl)) {
                 const img = new Image();
                 img.crossOrigin = 'anonymous';
                 img.onload = () => {
@@ -357,29 +406,15 @@ async function renderServerList() {
                 img.onerror = () => {
                     item.textContent = server.name.charAt(0).toUpperCase();
                     item.classList.remove('has-icon');
+                    item.style.backgroundImage = '';
                 };
                 img.src = serverIconUrl;
-                // Show initial while loading
-                item.textContent = server.name.charAt(0).toUpperCase();
-            } else {
-                item.textContent = server.name.charAt(0).toUpperCase();
             }
-        } else {
-            item.textContent = server.name.charAt(0).toUpperCase();
         }
-        
-        item.addEventListener('click', () => selectServer(server.id));
-        item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
-        list.appendChild(item);
-    });
-    
-    // 4. Ensure Add Server is at the end or outside if desired
-    // In our HTML, add-server-btn is OUTSIDE the server-list div sometimes, 
-    // but often people want it at the end of the scrollable list.
-    // Based on app.html, it is OUTSIDE. Let's keep it that way but make sure it works.
-    if (addServerBtn && addServerBtn.parentElement !== list.parentElement) {
-        // If it was supposed to be in the list, move it back
-        // list.appendChild(addServerBtn);
+    } else {
+        item.textContent = server.name.charAt(0).toUpperCase();
+        item.classList.remove('has-icon');
+        item.style.backgroundImage = '';
     }
 }
 
@@ -2544,7 +2579,7 @@ async function loadServerEmoji(serverId) {
     
     list.innerHTML = emoji.map(e => `
         <div class="emoji-item" data-emoji-id="${e.id}">
-            <img src="${e.url}" alt=":${escapeHtml(e.name)}:" class="emoji-preview" loading="lazy">
+            <img src="${escapeHtml(e.url)}" alt=":${escapeHtml(e.name)}:" class="emoji-preview" loading="lazy">
             <div class="emoji-info">
                 <span class="emoji-name">:${escapeHtml(e.name)}:</span>
                 <span class="emoji-uploader">by ${escapeHtml(e.uploader_name || 'Unknown')}</span>
@@ -2605,9 +2640,9 @@ async function loadServerInvites(serverId) {
     }
     
     list.innerHTML = invites.map(invite => `
-        <div class="invite-item" data-code="${invite.code}">
+        <div class="invite-item" data-code="${encodeURIComponent(invite.code)}">
             <div class="invite-info">
-                <span class="invite-code">${invite.code}</span>
+                <span class="invite-code">${escapeHtml(invite.code)}</span>
                 <span class="invite-uses">${invite.uses || 0}${invite.max_uses ? '/' + invite.max_uses : ''} uses</span>
                 <span class="invite-creator">by ${escapeHtml(invite.inviter?.username || 'Unknown')}</span>
             </div>
@@ -2618,7 +2653,7 @@ async function loadServerInvites(serverId) {
     list.querySelectorAll('.delete-invite-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
             const inviteItem = btn.closest('.invite-item');
-            const code = inviteItem.dataset.code;
+            const code = decodeURIComponent(inviteItem.dataset.code || '');
             
             // Disable button and show loading state
             btn.disabled = true;
@@ -3090,21 +3125,25 @@ function updateUnreadUI() {
     const serverUnreads = {};
     const dmUnreads = [];
 
+    // Pre-calculate channel -> server map to avoid O(N^2) nested scan
+    const channelToServer = {};
+    for (const [sid, channels] of Object.entries(AppState.channels)) {
+        if (Array.isArray(channels)) {
+            for (const c of channels) {
+                channelToServer[String(c.id)] = sid;
+            }
+        }
+    }
+
     Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
         if (count <= 0) return;
 
-        // Find which server this channel belongs to
-        let found = false;
-        for (const [sid, channels] of Object.entries(AppState.channels)) {
-            if (channels.some(c => String(c.id) === String(channelId))) {
-                serverUnreads[sid] = (serverUnreads[sid] || 0) + count;
-                found = true;
-                break;
-            }
-        }
-
-        // If not found in server channels, it's likely a DM
-        if (!found) {
+        const serverId = channelToServer[String(channelId)];
+        if (serverId) {
+            serverUnreads[serverId] = (serverUnreads[serverId] || 0) + count;
+        } else {
+            // If not in our known server channels map, assume it's a DM or unloaded channel
+            // For now, we count it as DM if we can't map it to a server
             dmUnreads.push(count);
         }
     });

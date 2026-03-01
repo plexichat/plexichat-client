@@ -68,9 +68,10 @@ window.MessageUI = window.MessageUI || (function () {
                 return this.createMessageHTML(msg, shouldCompact);
             }).join("");
 
+            const messageById = new Map(messages.map((m) => [String(m.id), m]));
             list.querySelectorAll(".message").forEach((el) => {
                 const msgId = el.dataset.messageId;
-                const msg = messages.find((m) => String(m.id) === String(msgId));
+                const msg = messageById.get(String(msgId));
                 if (msg && handlers && typeof handlers.setupMessageEventHandlers === 'function') {
                     handlers.setupMessageEventHandlers(el, msg);
                 }
@@ -80,6 +81,36 @@ window.MessageUI = window.MessageUI || (function () {
                 }
             });
         },
+        updateMessageStatusInDOM(messageId, message) {
+            const msgEl = document.querySelector(`[data-message-id="${messageId}"]`);
+            if (!msgEl) return;
+
+            const statusContainer = msgEl.querySelector('.message-status');
+            if (!statusContainer) return;
+
+            const readCount = message.read_by?.length || message.read_count || 0;
+            const deliveryCount = message.delivery_count || 0;
+
+            let iconHtml = '';
+            if (readCount > 0) {
+                iconHtml = '<span class="status-icon read">✓✓</span>';
+            } else if (deliveryCount > 0) {
+                iconHtml = '<span class="status-icon delivered">✓✓</span>';
+            } else {
+                iconHtml = '<span class="status-icon sent">✓</span>';
+            }
+
+            statusContainer.innerHTML = iconHtml;
+            
+            // Re-attach listeners for the new status icon if needed
+            statusContainer.querySelector(".status-icon.read")?.addEventListener("click", (e) => {
+                e.stopPropagation();
+                if (typeof window.showReadersList === 'function') {
+                    window.showReadersList(message);
+                }
+            });
+        },
+
         createMessageElement(msg, messages, globalIndex, handlers) {
             const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
             let shouldCompact = false;
@@ -679,7 +710,7 @@ window.MessageUI = window.MessageUI || (function () {
             }
             const names = typingUsers.map(u => u.username);
             let text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
-            indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${text}</span>`;
+            indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`;
         },
 
         async fetchTextPreview(elementId, url) {
@@ -782,7 +813,15 @@ window.MessageUI = window.MessageUI || (function () {
                 document.getElementById("report-attachment").addEventListener("change", () => this.updateReportPreview(modal));
             }
             const sel = document.getElementById("report-attachment");
-            sel.innerHTML = message.attachments.map((att, i) => `<option value="${i}" data-hash="${att.hash || att.checksum || ""}" data-url="${att.url || ""}">${att.filename || "Attachment " + (i + 1)}</option>`).join("");
+            sel.innerHTML = "";
+            (message.attachments || []).forEach((att, i) => {
+                const opt = document.createElement("option");
+                opt.value = String(i);
+                opt.dataset.hash = String(att.hash || att.checksum || "");
+                opt.dataset.url = String(att.url || "");
+                opt.textContent = att.filename || `Attachment ${i + 1}`;
+                sel.appendChild(opt);
+            });
             if (preselectedAttachmentIndex !== null) sel.value = preselectedAttachmentIndex;
             modal.dataset.messageId = message.id; modal.dataset.authorId = message.author_id; modal.dataset.attachments = JSON.stringify(message.attachments);
             document.getElementById("report-reason").value = "inappropriate"; document.getElementById("report-details").value = ""; document.getElementById("report-block-uploader").checked = false;

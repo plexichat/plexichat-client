@@ -289,64 +289,99 @@ function renderFriendsList() {
     const list = document.getElementById('channel-list');
     if (!list) return;
     
-    list.innerHTML = '';
-    
-    // Add Friend button at the top
-    const addFriendBtn = document.createElement('div');
-    addFriendBtn.className = 'channel-item add-friend-btn';
-    addFriendBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
-        <span>Add Friend</span>
-    `;
-    addFriendBtn.title = 'Send a friend request';
-    addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
-    list.appendChild(addFriendBtn);
-    
-    // Add current user as "You" at the top of friends for personal notes
+    // Ensure Add Friend button exists
+    let addFriendBtn = list.querySelector('.add-friend-btn');
+    if (!addFriendBtn) {
+        addFriendBtn = document.createElement('div');
+        addFriendBtn.className = 'channel-item add-friend-btn';
+        addFriendBtn.innerHTML = `
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            <span>Add Friend</span>
+        `;
+        addFriendBtn.title = 'Send a friend request';
+        addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
+        list.prepend(addFriendBtn);
+    }
+
+    // Ensure Self Item exists
     if (AppState.currentUser) {
-        const selfItem = createSelfItem();
-        list.appendChild(selfItem);
-    }
-    
-    // Filter out current user from all lists (we show them separately as 'You')
-    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id));
-    
-    // Deduplicate relationships by user_id to prevent duplicate entries in UI
-    const seenUserIds = new Set();
-    const deduplicateRelationships = (relationships) => {
-        return relationships.filter(r => {
-            const uniqueKey = `${r.user_id}-${r.status}`;
-            if (seenUserIds.has(uniqueKey)) {
-                return false;
+        let selfItem = list.querySelector('.channel-item.self-item');
+        if (!selfItem) {
+            selfItem = createSelfItem();
+            if (addFriendBtn.nextSibling) {
+                list.insertBefore(selfItem, addFriendBtn.nextSibling);
+            } else {
+                list.appendChild(selfItem);
             }
-            seenUserIds.add(uniqueKey);
-            return true;
-        });
+        } else {
+            // Update active state
+            if (AppState.currentChannel?.channel_type === 'notes') {
+                selfItem.classList.add('active');
+            } else {
+                selfItem.classList.remove('active');
+            }
+        }
+    }
+
+    // Filter and Deduplicate
+    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id));
+    const seenUserIds = new Set();
+    const uniqueRelationships = otherRelationships.filter(r => {
+        const uniqueKey = `${r.user_id}-${r.status}`;
+        if (seenUserIds.has(uniqueKey)) return false;
+        seenUserIds.add(uniqueKey);
+        return true;
+    });
+
+    // Group by status
+    const pendingIncoming = uniqueRelationships.filter(r => r.status === 'pending_incoming');
+    const pendingOutgoing = uniqueRelationships.filter(r => r.status === 'pending_outgoing');
+    const friends = uniqueRelationships.filter(r => r.status === 'friend');
+    const blocked = uniqueRelationships.filter(r => r.status === 'blocked');
+
+    // Helper to reconcile a section
+    const reconcileSection = (title, items, sectionClass, createFn) => {
+        let sectionHeader = list.querySelector(`.channel-category.${sectionClass}`);
+        if (items.length > 0) {
+            if (!sectionHeader) {
+                sectionHeader = document.createElement('div');
+                sectionHeader.className = `channel-category ${sectionClass}`;
+                sectionHeader.innerHTML = `<span>${title} — ${items.length}</span>`;
+                list.appendChild(sectionHeader);
+            } else {
+                sectionHeader.innerHTML = `<span>${title} — ${items.length}</span>`;
+                // Move to end to maintain order
+                list.appendChild(sectionHeader);
+            }
+
+            items.forEach(r => {
+                let item = list.querySelector(`.channel-item[data-relationship-id="${r.id}"]`);
+                if (!item) {
+                    item = createFn ? createFn(r) : createRelationshipItem(r);
+                    list.appendChild(item);
+                } else {
+                    // Move to correct position
+                    list.appendChild(item);
+                }
+            });
+        } else if (sectionHeader) {
+            sectionHeader.remove();
+        }
     };
-    
-    const pending = deduplicateRelationships(otherRelationships.filter(r => r.status === 'pending_incoming'));
-    if (pending.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'channel-category';
-        header.innerHTML = `<span>Pending Requests — ${pending.length}</span>`;
-        list.appendChild(header);
-        
-        pending.forEach(rel => {
-            list.appendChild(createFriendRequestItem(rel));
-        });
-    }
-    
-    const outgoing = deduplicateRelationships(otherRelationships.filter(r => r.status === 'pending_outgoing'));
-    if (outgoing.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'channel-category';
-        header.innerHTML = `<span>Outgoing Requests — ${outgoing.length}</span>`;
-        list.appendChild(header);
-        
-        outgoing.forEach(rel => {
-            list.appendChild(createOutgoingRequestItem(rel));
-        });
-    }
+
+    // Remove stale items
+    const validIds = new Set(uniqueRelationships.map(r => String(r.id)));
+    list.querySelectorAll('.channel-item[data-relationship-id]').forEach(el => {
+        if (!validIds.has(el.dataset.relationshipId)) {
+            el.remove();
+        }
+    });
+
+    reconcileSection('Incoming Requests', pendingIncoming, 'req-in', typeof createFriendRequestItem !== 'undefined' ? createFriendRequestItem : createRelationshipItem);
+    reconcileSection('Outgoing Requests', pendingOutgoing, 'req-out', typeof createOutgoingRequestItem !== 'undefined' ? createOutgoingRequestItem : createRelationshipItem);
+    reconcileSection('Direct Messages', friends, 'dms');
+    reconcileSection('Blocked', blocked, 'blocked');
+}
     
     const friends = deduplicateRelationships(otherRelationships.filter(r => r.status === 'friend'));
     if (friends.length > 0) {
@@ -878,8 +913,13 @@ function createBlockedItem(rel) {
     // Set avatar if available
     if (rel.avatar_url) {
         const avatarEl = item.querySelector('.friend-avatar');
-        avatarEl.style.backgroundImage = `url(${rel.avatar_url})`;
-        avatarEl.style.backgroundSize = 'cover';
+        try {
+            const resolved = new URL(rel.avatar_url, window.location.origin);
+            if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+                avatarEl.style.backgroundImage = `url("${resolved.href.replace(/"/g, '%22')}")`;
+                avatarEl.style.backgroundSize = 'cover';
+            }
+        } catch (_) {}
     }
     
     item.querySelector('.unblock-btn').addEventListener('click', (e) => {
