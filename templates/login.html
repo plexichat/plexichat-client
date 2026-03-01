@@ -30,7 +30,7 @@
             <p>Welcome back! Sign in to continue.</p>
         </div>
         
-        <form id="login-form" class="auth-form">
+        <form id="login-form" class="auth-form" method="POST" action="/login">
             {% if not hide_server_field %}
             <div class="form-group">
                 <label for="server-address">Server Address</label>
