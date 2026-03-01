@@ -289,47 +289,36 @@ function renderFriendsList() {
     const list = document.getElementById('channel-list');
     if (!list) return;
     
+    // Clear the sidebar to prevent duplicates
+    list.innerHTML = '';
+    
     // Ensure Add Friend button exists
-    let addFriendBtn = list.querySelector('.add-friend-btn');
-    if (!addFriendBtn) {
-        addFriendBtn = document.createElement('div');
-        addFriendBtn.className = 'channel-item add-friend-btn';
-        addFriendBtn.innerHTML = `
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
-            <span>Add Friend</span>
-        `;
-        addFriendBtn.title = 'Send a friend request';
-        addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
-        list.prepend(addFriendBtn);
-    }
+    const addFriendBtn = document.createElement('div');
+    addFriendBtn.className = 'channel-item add-friend-btn';
+    addFriendBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        <span>Add Friend</span>
+    `;
+    addFriendBtn.title = 'Send a friend request';
+    addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
+    list.appendChild(addFriendBtn);
 
-    // Ensure Self Item exists
+    // Ensure Self Item exists (Personal Notes)
     if (AppState.currentUser) {
-        let selfItem = list.querySelector('.channel-item.self-item');
-        if (!selfItem) {
-            selfItem = createSelfItem();
-            if (addFriendBtn.nextSibling) {
-                list.insertBefore(selfItem, addFriendBtn.nextSibling);
-            } else {
-                list.appendChild(selfItem);
-            }
-        } else {
-            // Update active state
-            if (AppState.currentChannel?.channel_type === 'notes') {
-                selfItem.classList.add('active');
-            } else {
-                selfItem.classList.remove('active');
-            }
+        const selfItem = createSelfItem();
+        if (AppState.currentChannel?.channel_type === 'notes') {
+            selfItem.classList.add('active');
         }
+        list.appendChild(selfItem);
     }
 
-    // Filter and Deduplicate
-    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id));
+    // Filter and Deduplicate Relationships
+    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id || AppState.currentUser?.user_id));
     const seenUserIds = new Set();
     const uniqueRelationships = otherRelationships.filter(r => {
-        const uniqueKey = `${r.user_id}-${r.status}`;
-        if (seenUserIds.has(uniqueKey)) return false;
-        seenUserIds.add(uniqueKey);
+        const uid = String(r.user_id);
+        if (seenUserIds.has(uid)) return false;
+        seenUserIds.add(uid);
         return true;
     });
 
@@ -339,48 +328,24 @@ function renderFriendsList() {
     const friends = uniqueRelationships.filter(r => r.status === 'friend');
     const blocked = uniqueRelationships.filter(r => r.status === 'blocked');
 
-    // Helper to reconcile a section
-    const reconcileSection = (title, items, sectionClass, createFn) => {
-        let sectionHeader = list.querySelector(`.channel-category.${sectionClass}`);
+    // Helper to add a section
+    const appendSection = (title, items, createFn) => {
         if (items.length > 0) {
-            if (!sectionHeader) {
-                sectionHeader = document.createElement('div');
-                sectionHeader.className = `channel-category ${sectionClass}`;
-                sectionHeader.innerHTML = `<span>${title} — ${items.length}</span>`;
-                list.appendChild(sectionHeader);
-            } else {
-                sectionHeader.innerHTML = `<span>${title} — ${items.length}</span>`;
-                // Move to end to maintain order
-                list.appendChild(sectionHeader);
-            }
-
-            items.forEach(r => {
-                let item = list.querySelector(`.channel-item[data-relationship-id="${r.id}"]`);
-                if (!item) {
-                    item = createFn ? createFn(r) : createRelationshipItem(r);
-                    list.appendChild(item);
-                } else {
-                    // Move to correct position
-                    list.appendChild(item);
-                }
+            const header = document.createElement('div');
+            header.className = 'channel-category';
+            header.innerHTML = `<span>${title} — ${items.length}</span>`;
+            list.appendChild(header);
+            
+            items.forEach(item => {
+                list.appendChild(createFn(item));
             });
-        } else if (sectionHeader) {
-            sectionHeader.remove();
         }
     };
 
-    // Remove stale items
-    const validIds = new Set(uniqueRelationships.map(r => String(r.id)));
-    list.querySelectorAll('.channel-item[data-relationship-id]').forEach(el => {
-        if (!validIds.has(el.dataset.relationshipId)) {
-            el.remove();
-        }
-    });
-
-    reconcileSection('Incoming Requests', pendingIncoming, 'req-in', typeof createFriendRequestItem !== 'undefined' ? createFriendRequestItem : createRelationshipItem);
-    reconcileSection('Outgoing Requests', pendingOutgoing, 'req-out', typeof createOutgoingRequestItem !== 'undefined' ? createOutgoingRequestItem : createRelationshipItem);
-    reconcileSection('Direct Messages', friends, 'dms');
-    reconcileSection('Blocked', blocked, 'blocked');
+    appendSection('Incoming Requests', pendingIncoming, typeof createFriendRequestItem !== 'undefined' ? createFriendRequestItem : createRelationshipItem);
+    appendSection('Outgoing Requests', pendingOutgoing, typeof createOutgoingRequestItem !== 'undefined' ? createOutgoingRequestItem : createRelationshipItem);
+    appendSection('Direct Messages', friends, createFriendItem);
+    appendSection('Blocked', blocked, createRelationshipItem);
 }
 
 function createFriendRequestItem(rel) {
