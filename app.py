@@ -68,13 +68,17 @@ def before_request() -> None:
 
 
 @app.context_processor
-def versioned_static_processor():
-    """Context processor to provide a versioned static URL helper."""
+def inject_globals():
+    """Inject global variables and helpers into templates."""
 
     def versioned_static(filename):
         return f"{url_for('static', filename=filename)}?v={config.CLIENT_VERSION}"
 
-    return dict(versioned_static=versioned_static)
+    return {
+        "csp_nonce": getattr(g, "csp_nonce", ""),
+        "client_version": config.CLIENT_VERSION,
+        "versioned_static": versioned_static,
+    }
 
 
 def login_required(f: Callable[..., Any]) -> Callable[..., Any]:
@@ -260,7 +264,7 @@ def index() -> Response:
     return redirect(url_for("login_page"))
 
 
-@app.route("/login")
+@app.route("/login", methods=["GET", "POST"])
 def login_page() -> Union[Response, str]:
     """Login page."""
     # Check for force_logout parameter - clears session and shows login
@@ -298,7 +302,7 @@ def register_page() -> Union[Response, str]:
 @app.route("/forgot-password")
 def forgot_password_page() -> str:
     """Forgot password page."""
-    return render_template("forgot_password.html", csp_nonce=g.csp_nonce)
+    return render_template("forgot_password.html")
 
 
 @app.route("/robots.txt")
@@ -311,7 +315,7 @@ def robots_txt() -> Response:
 def reset_password_page() -> str:
     """Reset password page."""
     token = request.args.get("token", "")
-    return render_template("reset_password.html", token=token, csp_nonce=g.csp_nonce)
+    return render_template("reset_password.html", token=token)
 
 
 @app.route("/invite/<invite_code>")
@@ -724,4 +728,3 @@ def bundle_assets(type: str) -> Response:
 
 if __name__ == "__main__":
     app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)
-
