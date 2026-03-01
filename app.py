@@ -653,12 +653,13 @@ def bundle_assets(type: str) -> Response:
             continue
         # Basic security check to prevent path traversal
         # SECURITY: Prevent path traversal by ensuring the file is within the static directory
-        # Use os.path.basename to strip any directory components from the user-provided filename
-        safe_filename = os.path.basename(filename)
-        file_path = os.path.join(base_dir, safe_filename)
+        # We allow subdirectories but normalize them to prevent /../ attacks
+        clean_filename = filename.replace("\\", "/").lstrip("/")
+        file_path = os.path.join(base_dir, clean_filename)
 
         # Double check that the resolved path is still within the base_dir
         if not os.path.abspath(file_path).startswith(os.path.abspath(base_dir)):
+            logger.warning(f"Bundle: Traversal attempt blocked: {file_path}")
             continue
         if os.path.exists(file_path):
             with open(file_path, "r", encoding="utf-8") as f:
