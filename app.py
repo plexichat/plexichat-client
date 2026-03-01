@@ -70,12 +70,13 @@ def before_request() -> None:
 @app.context_processor
 def inject_globals():
     """Inject global variables and helpers into templates."""
+    from utils.security import get_csp_nonce
 
     def versioned_static(filename):
         return f"{url_for('static', filename=filename)}?v={config.CLIENT_VERSION}"
 
     return {
-        "csp_nonce": getattr(g, "csp_nonce", ""),
+        "csp_nonce": get_csp_nonce(),
         "client_version": config.CLIENT_VERSION,
         "versioned_static": versioned_static,
     }
@@ -376,6 +377,7 @@ def app_page(server_id: Optional[str] = None, channel_id: Optional[str] = None) 
         "app.html",
         api_url=api_url,
         ws_url=ws_url,
+        token=session.get("token"),
         default_server=config.DEFAULT_SERVER_ADDRESS,
         client_version=config.CLIENT_VERSION,
         initial_route=initial_route,
@@ -394,6 +396,7 @@ def settings_page() -> str:
     return render_template(
         "settings.html",
         api_url=api_url,
+        token=session.get("token"),
         default_server=config.DEFAULT_SERVER_ADDRESS,
         client_version=config.CLIENT_VERSION,
         hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD,

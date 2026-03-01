@@ -382,38 +382,6 @@ function renderFriendsList() {
     reconcileSection('Direct Messages', friends, 'dms');
     reconcileSection('Blocked', blocked, 'blocked');
 }
-    
-    const friends = deduplicateRelationships(otherRelationships.filter(r => r.status === 'friend'));
-    if (friends.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'channel-category';
-        header.innerHTML = `<span>Friends — ${friends.length}</span>`;
-        list.appendChild(header);
-        
-        friends.forEach(rel => {
-            list.appendChild(createFriendItem(rel));
-        });
-    }
-    
-    const blocked = deduplicateRelationships(otherRelationships.filter(r => r.status === 'blocked'));
-    if (blocked.length > 0) {
-        const header = document.createElement('div');
-        header.className = 'channel-category';
-        header.innerHTML = `<span>Blocked — ${blocked.length}</span>`;
-        list.appendChild(header);
-        
-        blocked.forEach(rel => {
-            list.appendChild(createBlockedItem(rel));
-        });
-    }
-    
-    if (otherRelationships.length === 0) {
-        const empty = document.createElement('div');
-        empty.className = 'empty-state';
-        empty.innerHTML = '<p>No friends yet. Add some!</p>';
-        list.appendChild(empty);
-    }
-}
 
 function createFriendRequestItem(rel) {
     const item = document.createElement('div');
