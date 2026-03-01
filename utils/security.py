@@ -318,8 +318,8 @@ def get_default_security_config() -> Dict[str, Any]:
                 "enabled": True,
                 "default_src": ["'self'"],
                 "script_src": [
-                    "'self'", 
-                    "https://cdn.jsdelivr.net", 
+                    "'self'",
+                    "https://cdn.jsdelivr.net",
                     "'unsafe-inline'",
                     "'unsafe-hashes'",
                     "'sha256-snO4sWbJ/C32XmPprMK4fonpTxtrJ9aRK1qef4yC7/c='",
@@ -365,8 +365,8 @@ def get_default_security_config() -> Dict[str, Any]:
                     "http:",
                 ],  # Allow API connections
                 "media_src": [
-                    "'self'", 
-                    "blob:", 
+                    "'self'",
+                    "blob:",
                     "data:",
                 ],
                 "object_src": ["'none'"],

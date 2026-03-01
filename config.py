@@ -43,7 +43,8 @@ DEFAULT_SERVER_ADDRESS: str = os.getenv(
     "DEFAULT_SERVER_ADDRESS", "https://api.plexichat.com"
 )
 ALLOW_PRIVATE_SERVER_ADDRESS: bool = (
-    os.getenv("ALLOW_PRIVATE_SERVER_ADDRESS", "true" if DEBUG else "false").lower() == "true"
+    os.getenv("ALLOW_PRIVATE_SERVER_ADDRESS", "true" if DEBUG else "false").lower()
+    == "true"
 )
 ALLOWED_SERVER_HOSTS: list[str] = [
     host.strip().lower()
@@ -181,8 +182,22 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "https://cdn.jsdelivr.net",
             "https://*.supabase.co",
         ],
-        "connect_src": ["'self'", "wss:", "ws:", "https:", "http:", "https://*.supabase.co"],
-        "media_src": ["'self'", "blob:", "data:", "https:", "http:", "https://*.supabase.co"],
+        "connect_src": [
+            "'self'",
+            "wss:",
+            "ws:",
+            "https:",
+            "http:",
+            "https://*.supabase.co",
+        ],
+        "media_src": [
+            "'self'",
+            "blob:",
+            "data:",
+            "https:",
+            "http:",
+            "https://*.supabase.co",
+        ],
         "object_src": ["'none'"],
         "frame_src": [
             "'self'",

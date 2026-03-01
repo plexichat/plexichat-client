@@ -18,6 +18,14 @@ Initializes the API client with the server URL and an optional authentication to
 
 ## Authentication
 
+### API Access Token Header
+
+Some servers may require an additional API access token header (`X-API-Access-Token`) for authenticated API requests.
+
+The client stores this token in `localStorage` under `plexichat_api_access_token` and sends it automatically when present.
+
+To update it, set `localStorage.setItem('plexichat_api_access_token', '<token>')` (or remove it to disable).
+
 ### `PlexiAPI.register(username, email, password)`
 Registers a new user account.
 

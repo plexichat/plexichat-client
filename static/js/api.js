@@ -73,13 +73,42 @@ var PlexiAPI = window.PlexiAPI || {
         }
         this.baseUrl = base;
         this.token = token;
-        this.accessToken = localStorage.getItem('plexichat_api_access_token');
+        this.accessToken = null;
+        this._getAccessToken();
         this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-1';
 
         // Clear in-memory cache when API is re-initialized
         this._cache.clear();
         // Load persistent cache from localStorage
         this._loadPersistentCache();
+    },
+
+    _getAccessToken() {
+        if (this.accessToken) return this.accessToken;
+        const sessionToken = sessionStorage.getItem('plexichat_api_access_token');
+        if (sessionToken) {
+            this.accessToken = sessionToken;
+            return sessionToken;
+        }
+        const legacyToken = localStorage.getItem('plexichat_api_access_token');
+        if (legacyToken) {
+            sessionStorage.setItem('plexichat_api_access_token', legacyToken);
+            localStorage.removeItem('plexichat_api_access_token');
+            this.accessToken = legacyToken;
+            return legacyToken;
+        }
+        return null;
+    },
+
+    _setAccessToken(token) {
+        this.accessToken = token || null;
+        if (token) {
+            sessionStorage.setItem('plexichat_api_access_token', token);
+            localStorage.removeItem('plexichat_api_access_token');
+        } else {
+            sessionStorage.removeItem('plexichat_api_access_token');
+            localStorage.removeItem('plexichat_api_access_token');
+        }
     },
 
     _loadPersistentCache() {
@@ -222,7 +251,7 @@ var PlexiAPI = window.PlexiAPI || {
 
     _setCache(key, data, ttl) {
         this._cache.set(key, { data, expires: Date.now() + ttl });
-        this._savePersistentCache();
+        this._schedulePersistentSave();
     },
 
     async invalidateCache(pattern = null) {
@@ -250,7 +279,26 @@ var PlexiAPI = window.PlexiAPI || {
         } else {
             this._cache.clear();
         }
-        this._savePersistentCache();
+        this._schedulePersistentSave();
+    },
+
+    _saveTimeout: null,
+    _schedulePersistentSave() {
+        if (this._saveTimeout) return;
+        
+        this._saveTimeout = setTimeout(() => {
+            if (window.requestIdleCallback) {
+                window.requestIdleCallback(() => {
+                    this._savePersistentCache();
+                    this._saveTimeout = null;
+                });
+            } else {
+                setTimeout(() => {
+                    this._savePersistentCache();
+                    this._saveTimeout = null;
+                }, 0);
+            }
+        }, 2000);
     },
 
     /**
@@ -335,8 +383,9 @@ var PlexiAPI = window.PlexiAPI || {
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
         }
-        if (this.accessToken) {
-            headers['X-API-Access-Token'] = this.accessToken;
+        const accessToken = this._getAccessToken();
+        if (accessToken) {
+            headers['X-API-Access-Token'] = accessToken;
         }
 
         const options = { method, headers };
@@ -533,7 +582,8 @@ var PlexiAPI = window.PlexiAPI || {
             const result = await this.request('POST', '/auth/refresh', null, false);
             if (result && result.status === 'success' && result.token) {
                 this.token = result.token;
-                localStorage.setItem('plexichat_token', result.token);
+                // SECURITY: Avoid storing sensitive tokens in localStorage
+                // localStorage.setItem('plexichat_token', result.token);
                 if (result.user) {
                     localStorage.setItem('plexichat_user', JSON.stringify(result.user));
                 }
@@ -1059,7 +1109,7 @@ var PlexiAPI = window.PlexiAPI || {
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
         }
-        const accessToken = this.accessToken || localStorage.getItem('plexichat_api_access_token');
+        const accessToken = this._getAccessToken();
         if (accessToken) {
             headers['X-API-Access-Token'] = accessToken;
         }
@@ -1093,7 +1143,7 @@ var PlexiAPI = window.PlexiAPI || {
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
         }
-        const accessToken = this.accessToken || localStorage.getItem('plexichat_api_access_token');
+        const accessToken = this._getAccessToken();
         if (accessToken) {
             headers['X-API-Access-Token'] = accessToken;
         }
@@ -1298,7 +1348,7 @@ var PlexiAPI = window.PlexiAPI || {
         if (this.token) {
             headers['Authorization'] = `Bearer ${this.token}`;
         }
-        const accessToken = this.accessToken || localStorage.getItem('plexichat_api_access_token');
+        const accessToken = this._getAccessToken();
         if (accessToken) {
             headers['X-API-Access-Token'] = accessToken;
         }

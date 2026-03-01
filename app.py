@@ -17,7 +17,7 @@ from flask import (
     g,
     Response,
     make_response,
-    send_from_directory
+    send_from_directory,
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
 from functools import wraps
@@ -70,8 +70,10 @@ def before_request() -> None:
 @app.context_processor
 def versioned_static_processor():
     """Context processor to provide a versioned static URL helper."""
+
     def versioned_static(filename):
         return f"{url_for('static', filename=filename)}?v={config.CLIENT_VERSION}"
+
     return dict(versioned_static=versioned_static)
 
 
@@ -85,6 +87,36 @@ def login_required(f: Callable[..., Any]) -> Callable[..., Any]:
         return f(*args, **kwargs)
 
     return decorated
+
+
+def _enforce_same_origin_state_change() -> Optional[Tuple[Response, int]]:
+    """Require same-origin Origin/Referer for cookie-authenticated state-changing endpoints."""
+    origin = request.headers.get("Origin", "").strip()
+    referer = request.headers.get("Referer", "").strip()
+
+    expected_origin = request.host_url.rstrip("/")
+
+    def _origin_matches(url: str) -> bool:
+        try:
+            parsed = urllib.parse.urlparse(url)
+            if not parsed.scheme or not parsed.netloc:
+                return False
+            return f"{parsed.scheme}://{parsed.netloc}".rstrip("/") == expected_origin
+        except Exception:
+            return False
+
+    if origin:
+        if not _origin_matches(origin):
+            return jsonify({"success": False, "error": "CSRF validation failed"}), 403
+        return None
+
+    if referer:
+        if not _origin_matches(referer):
+            return jsonify({"success": False, "error": "CSRF validation failed"}), 403
+        return None
+
+    # Fail closed when browser context omits both headers for state-changing requests.
+    return jsonify({"success": False, "error": "CSRF validation failed"}), 403
 
 
 def _normalize_server_address(raw_value: str) -> Optional[str]:
@@ -109,22 +141,37 @@ def _normalize_server_address(raw_value: str) -> Optional[str]:
 
     allow_private = bool(getattr(config, "ALLOW_PRIVATE_SERVER_ADDRESS", False))
     if not allow_private:
+        import socket
         if host in {"localhost", "::1"} or host.endswith(".local"):
             return None
+        
+        # SECURITY: Resolve hostname to IP to prevent DNS rebinding and private IP access via domain
         try:
+            # Check if host is already an IP
             ip = ipaddress.ip_address(host)
-            if (
-                ip.is_private
-                or ip.is_loopback
-                or ip.is_link_local
-                or ip.is_reserved
-                or ip.is_multicast
-                or ip.is_unspecified
-            ):
-                return None
+            resolved_ips = [str(ip)]
         except ValueError:
-            # Non-IP hostname; allow when not explicitly blocked.
-            pass
+            # It's a hostname, resolve it
+            try:
+                _, _, ip_list = socket.gethostbyname_ex(host)
+                resolved_ips = ip_list
+            except (socket.gaierror, socket.herror):
+                return None
+
+        for ip_str in resolved_ips:
+            try:
+                ip = ipaddress.ip_address(ip_str)
+                if (
+                    ip.is_private
+                    or ip.is_loopback
+                    or ip.is_link_local
+                    or ip.is_reserved
+                    or ip.is_multicast
+                    or ip.is_unspecified
+                ):
+                    return None
+            except ValueError:
+                return None
 
     return f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
 
@@ -142,6 +189,64 @@ def _get_session_server_address() -> str:
 
     # Final safe fallback if config is misconfigured.
     return "http://127.0.0.1:8000"
+
+
+def _validate_backend_url(url: str) -> bool:
+    """Validate backend callback URL assembled from a trusted server origin."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            return False
+        
+        # Ensure we're not allowing anything that looks like a file or local scheme
+        if parsed.scheme == "file":
+            return False
+            
+        return True
+    except Exception:
+        return False
+
+
+def _get_safe_backend_request_url(url: str) -> Tuple[str, str]:
+    """
+    Validate and resolve a backend URL to its IP address to prevent DNS rebinding.
+    Returns (safe_url_with_ip, original_hostname).
+    """
+    parsed = urllib.parse.urlparse(url)
+    hostname = (parsed.hostname or "").strip().lower()
+    
+    if not hostname:
+        raise ValueError("Invalid URL: missing hostname")
+        
+    # Standard normalization and security check
+    # This also enforces ALLOWED_SERVER_HOSTS and private IP blocking
+    normalized_base = _normalize_server_address(f"{parsed.scheme}://{parsed.netloc}")
+    if not normalized_base:
+        raise ValueError(f"Forbidden backend server address: {hostname}")
+        
+    # Resolve IP now to prevent TOCTOU DNS rebinding
+    import socket
+    try:
+        # Get the first IPv4 address
+        resolved_ip = socket.gethostbyname(hostname)
+    except Exception as e:
+        raise ValueError(f"DNS resolution failed for {hostname}: {e}")
+        
+    # Reconstruct URL using IP instead of hostname
+    netloc = resolved_ip
+    if parsed.port:
+        netloc = f"{resolved_ip}:{parsed.port}"
+        
+    safe_url = urllib.parse.urlunparse((
+        parsed.scheme,
+        netloc,
+        parsed.path,
+        parsed.params,
+        parsed.query,
+        parsed.fragment
+    ))
+    
+    return safe_url, hostname
 
 
 # ==================== Page Routes ====================
@@ -193,10 +298,7 @@ def register_page() -> Union[Response, str]:
 @app.route("/forgot-password")
 def forgot_password_page() -> str:
     """Forgot password page."""
-    return render_template(
-        "forgot_password.html",
-        csp_nonce=g.csp_nonce
-    )
+    return render_template("forgot_password.html", csp_nonce=g.csp_nonce)
 
 
 @app.route("/robots.txt")
@@ -209,11 +311,7 @@ def robots_txt() -> Response:
 def reset_password_page() -> str:
     """Reset password page."""
     token = request.args.get("token", "")
-    return render_template(
-        "reset_password.html",
-        token=token,
-        csp_nonce=g.csp_nonce
-    )
+    return render_template("reset_password.html", token=token, csp_nonce=g.csp_nonce)
 
 
 @app.route("/invite/<invite_code>")
@@ -275,7 +373,6 @@ def app_page(server_id: Optional[str] = None, channel_id: Optional[str] = None) 
         api_url=api_url,
         ws_url=ws_url,
         default_server=config.DEFAULT_SERVER_ADDRESS,
-        token=session.get("token", ""),
         client_version=config.CLIENT_VERSION,
         initial_route=initial_route,
     )
@@ -294,9 +391,8 @@ def settings_page() -> str:
         "settings.html",
         api_url=api_url,
         default_server=config.DEFAULT_SERVER_ADDRESS,
-        token=session.get("token", ""),
         client_version=config.CLIENT_VERSION,
-        hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD
+        hide_server_field=config.HIDE_SERVER_ADDRESS_FIELD,
     )
 
 
@@ -308,7 +404,7 @@ def oauth_login(provider: str) -> Response:
     """Redirect to OAuth provider."""
     api_server = _get_session_server_address()
     api_url = f"{api_server.rstrip('/')}/api/v1"
-
+  # nosec B310
     # Callback URL for the provider to return to (this Flask app)
     callback_url = url_for("oauth_callback", provider=provider, _external=True)
 
@@ -316,8 +412,15 @@ def oauth_login(provider: str) -> Response:
     try:
         query = urllib.parse.urlencode({"redirect_uri": callback_url})
         backend_url = f"{api_url}/auth/oauth/{provider}/login?{query}"
+        
+        # SECURITY: Get safe URL with resolved IP and original hostname
+        safe_url, original_host = _get_safe_backend_request_url(backend_url)
+        
+        # Manually set Host header to match the original hostname for the target server
+        req = urllib.request.Request(safe_url)
+        req.add_header("Host", original_host)
 
-        with urllib.request.urlopen(backend_url) as response:
+        with urllib.request.urlopen(req) as response:
             data = json.loads(response.read().decode())
             auth_url = data.get("url")
             # Store state and optional PKCE verifier for verification in callback
@@ -356,23 +459,25 @@ def oauth_callback(provider: str) -> Response:
 
     # Exchange code for token via backend
     try:
-        payload = {
-            "code": code,
-            "state": state or "",
-            "redirect_uri": callback_url
-        }
-        
+        payload = {"code": code, "state": state or "", "redirect_uri": callback_url}
+
         # Add code verifier if we have one
         verifier = session.pop(f"oauth_verifier_{provider}", None)
-        if verifier:
+        if verifier:  # nosec B310
             payload["code_verifier"] = verifier
 
         backend_url = f"{api_url}/auth/oauth/{provider}/callback"
         
+        # SECURITY: Get safe URL with resolved IP and original hostname
+        safe_url, original_host = _get_safe_backend_request_url(backend_url)
+
         req = urllib.request.Request(
-            backend_url,
+            safe_url,
             data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json"}
+            headers={
+                "Content-Type": "application/json",
+                "Host": original_host
+            },
         )
 
         with urllib.request.urlopen(req) as response:
@@ -399,7 +504,7 @@ def oauth_callback(provider: str) -> Response:
                     data.get("token"),
                     httponly=True,
                     secure=is_secure,
-                    samesite="None" if is_secure else "Lax",
+                    samesite="Lax",  # SECURITY: Use Lax to prevent CSRF. None should only be used if explicitly required for cross-origin.
                     max_age=604800,
                 )
                 return resp
@@ -418,6 +523,10 @@ def oauth_callback(provider: str) -> Response:
 @app.route("/session/login", methods=["POST"])
 def session_login() -> Union[Tuple[Response, int], Response]:
     """Store login session data."""
+    csrf_error = _enforce_same_origin_state_change()
+    if csrf_error:
+        return csrf_error
+
     data: Optional[Dict[str, Any]] = request.json
     if not data or not data.get("token"):
         return jsonify({"success": False, "error": "Missing token"}), 400
@@ -444,15 +553,19 @@ def session_login() -> Union[Tuple[Response, int], Response]:
         data.get("token"),
         httponly=True,
         secure=is_secure,
-        samesite="None" if is_secure else "Lax",
+        samesite="Lax",  # SECURITY: Changed from 'None' if secure to 'Lax' to mitigate CSRF risks.
         max_age=604800,  # 7 days
     )
     return response
 
 
 @app.route("/session/logout", methods=["POST"])
-def session_logout() -> Response:
+def session_logout() -> Union[Tuple[Response, int], Response]:
     """Clear session data."""
+    csrf_error = _enforce_same_origin_state_change()
+    if csrf_error:
+        return csrf_error
+
     session.clear()
     response: Response = jsonify({"success": True})
     # Clear the API token cookie
@@ -463,6 +576,10 @@ def session_logout() -> Response:
 @app.route("/session/server", methods=["POST"])
 def session_set_server() -> Union[Tuple[Response, int], Response]:
     """Set the server address in session."""
+    csrf_error = _enforce_same_origin_state_change()
+    if csrf_error:
+        return csrf_error
+
     data: Optional[Dict[str, Any]] = request.json
     server_address: str = data.get("server_address", "") if data else ""
     normalized = _normalize_server_address(server_address)
@@ -497,12 +614,25 @@ def health() -> Response:
 
 # ==================== Bundling Routes ====================
 
+
 @app.route("/bundle/<type>")
 def bundle_assets(type: str) -> Response:
     """Bundle multiple assets into a single response."""
     files = request.args.get("files", "").split(",")
-    if not files:
-        return Response("", mimetype="text/css" if type == "css" else "application/javascript")
+    if not files or (len(files) == 1 and not files[0]):
+        return Response(
+            "", mimetype="text/css" if type == "css" else "application/javascript"
+        )
+
+    # SECURITY: Limit the number of files in a single bundle to prevent DoS
+    MAX_BUNDLE_FILES = 50
+    if len(files) > MAX_BUNDLE_FILES:
+        return jsonify({
+            "error": {
+                "code": 400,
+                "message": f"Too many files in bundle (max {MAX_BUNDLE_FILES})"
+            }
+        }), 400
 
     # Check cache first if not in debug mode
     cache_key = f"{type}:{','.join(files)}"
@@ -517,31 +647,60 @@ def bundle_assets(type: str) -> Response:
 
     content = []
     base_dir = os.path.join(app.root_path, "static", type)
-    
+
     for filename in files:
         if not filename:
             continue
         # Basic security check to prevent path traversal
-        if ".." in filename or filename.startswith("/"):
+        # SECURITY: Prevent path traversal by ensuring the file is within the static directory
+        # Use os.path.basename to strip any directory components from the user-provided filename
+        safe_filename = os.path.basename(filename)
+        file_path = os.path.join(base_dir, safe_filename)
+
+        # Double check that the resolved path is still within the base_dir
+        if not os.path.abspath(file_path).startswith(os.path.abspath(base_dir)):
             continue
-            
-        file_path = os.path.join(base_dir, filename)
         if os.path.exists(file_path):
             with open(file_path, "r", encoding="utf-8") as f:
                 file_content = f.read()
-                
+
                 # If it's javascript, strip ES6 imports and exports for bundling
                 if type == "js":
-                    # Strip imports: import ... from '...'
-                    file_content = re.sub(r'^import\s+[\s\S]*?from\s+[\'"].*?[\'"]\s*;?\s*$', '', file_content, flags=re.MULTILINE)
-                    # Strip simple imports: import '...'
-                    file_content = re.sub(r'^import\s+[\'"].*?[\'"]\s*;?\s*$', '', file_content, flags=re.MULTILINE)
+                    # Robustly strip imports and exports while preserving content.
+                    # This is still regex-based, so it's a best-effort strip for bundling.
+                    # Strip imports: import ... from '...'; or import '...';
+                    file_content = re.sub(
+                        r'^\s*import\s+[\s\S]*?from\s+[\'"].*?[\'"]\s*;?\s*$',
+                        "",
+                        file_content,
+                        flags=re.MULTILINE,
+                    )
+                    file_content = re.sub(
+                        r'^\s*import\s+[\'"].*?[\'"]\s*;?\s*$',
+                        "",
+                        file_content,
+                        flags=re.MULTILINE,
+                    )
                     # Convert exports: export const X -> const X
-                    file_content = re.sub(r'^export\s+(const|let|var|function|class)\s+', r'\1 ', file_content, flags=re.MULTILINE)
-                    # Strip named exports at end of file: export { ... }
-                    file_content = re.sub(r'^export\s+\{[\s\S]*?\}\s*;?\s*$', '', file_content, flags=re.MULTILINE)
-                    # Strip default exports: export default ...
-                    file_content = re.sub(r'^export\s+default\s+.*?;?\s*$', '', file_content, flags=re.MULTILINE)
+                    file_content = re.sub(
+                        r"^\s*export\s+(const|let|var|function|class)\s+",
+                        r"\1 ",
+                        file_content,
+                        flags=re.MULTILINE,
+                    )
+                    # Strip named/default exports at end or middle: export { ... }; or export default ...;
+                    file_content = re.sub(
+                        r"^\s*export\s+\{[\s\S]*?\}\s*;?\s*$",
+                        "",
+                        file_content,
+                        flags=re.MULTILINE,
+                    )
+                    file_content = re.sub(
+                        r"^\s*export\s+default\s+.*?;?\s*$",
+                        "",
+                        file_content,
+                        flags=re.MULTILINE,
+                    )
 
                 content.append(f"/* --- {filename} --- */\n")
                 content.append(file_content)
@@ -551,7 +710,9 @@ def bundle_assets(type: str) -> Response:
 
     combined = "".join(content)
     response = make_response(combined)
-    response.headers["Content-Type"] = "text/css" if type == "css" else "application/javascript"
+    response.headers["Content-Type"] = (
+        "text/css" if type == "css" else "application/javascript"
+    )
     # Set cache headers for 7 days
     if not config.DEBUG:
         response.headers["Cache-Control"] = "public, max-age=604800"
@@ -562,3 +723,4 @@ def bundle_assets(type: str) -> Response:
 
 if __name__ == "__main__":
     app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)
+
