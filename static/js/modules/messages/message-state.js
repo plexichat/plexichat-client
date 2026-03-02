@@ -47,7 +47,8 @@ window.MessageState = window.MessageState || (function() {
                     }
                 }
 
-                const result = await PlexiAPI.getMessages(channelId, 50);
+                // Increase limit to 100
+                const result = await PlexiAPI.getMessages(channelId, 100);
                 if (result.error) {
                     this._isLoading[channelId] = false;
                     return;
@@ -133,11 +134,50 @@ window.MessageState = window.MessageState || (function() {
 
         async toggleReaction(messageId, emoji) {
             if (!AppState.currentChannel) return;
-            const messages = AppState.messages[AppState.currentChannel.id] || [];
-            const message = messages.find((m) => m.id === messageId);
-            const reaction = message?.reactions?.find((r) => r.emoji === emoji);
-            if (reaction?.me) await this.removeReaction(messageId, emoji);
-            else await this.addReaction(messageId, emoji);
+            const channelId = AppState.currentChannel.id;
+            const messages = AppState.messages[channelId] || [];
+            const message = messages.find((m) => String(m.id) === String(messageId));
+            if (!message) return;
+
+            const reaction = message.reactions?.find((r) => r.emoji === emoji);
+            const isRemoving = !!reaction?.me;
+
+            // OPTIMISTIC UPDATE
+            if (!message.reactions) message.reactions = [];
+            const existing = message.reactions.find(r => r.emoji === emoji);
+
+            if (isRemoving) {
+                if (existing) {
+                    existing.count--;
+                    existing.me = false;
+                    if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== emoji);
+                }
+            } else {
+                if (existing) {
+                    existing.count++;
+                    existing.me = true;
+                } else {
+                    message.reactions.push({ emoji: emoji, count: 1, me: true });
+                }
+            }
+
+            // Trigger immediate re-render of this message
+            if (typeof window.renderMessage === 'function') {
+                const el = document.querySelector(`[data-message-id="${messageId}"]`);
+                if (el) {
+                    const index = messages.findIndex(m => String(m.id) === String(messageId));
+                    const newEl = window.renderMessage(message, messages, index);
+                    el.replaceWith(newEl);
+                }
+            }
+
+            const result = isRemoving 
+                ? await PlexiAPI.removeReaction(channelId, messageId, emoji)
+                : await PlexiAPI.addReaction(channelId, messageId, emoji);
+
+            if (result.error && typeof showToast === 'function') {
+                showToast("Failed to update reaction: " + result.error.message, "error");
+            }
         },
 
         async pinMessage(messageId) {

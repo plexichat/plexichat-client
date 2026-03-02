@@ -242,11 +242,41 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             case 'MESSAGE_REACTION_ADD':
-                handleReactionAdd(data);
+                if (window.MessageState && typeof window.MessageState.handleReactionAdd === 'function') {
+                    window.MessageState.handleReactionAdd(data, (message) => {
+                        if (typeof window.renderMessage === 'function') {
+                            const el = document.querySelector(`[data-message-id="${message.id}"]`);
+                            if (el) {
+                                const channelId = message.channel_id;
+                                const messages = AppState.messages[channelId] || [];
+                                const index = messages.findIndex(m => String(m.id) === String(message.id));
+                                if (index !== -1) {
+                                    const newEl = window.renderMessage(message, messages, index);
+                                    el.replaceWith(newEl);
+                                }
+                            }
+                        }
+                    });
+                }
                 break;
 
             case 'MESSAGE_REACTION_REMOVE':
-                handleReactionRemove(data);
+                if (window.MessageState && typeof window.MessageState.handleReactionRemove === 'function') {
+                    window.MessageState.handleReactionRemove(data, (message) => {
+                        if (typeof window.renderMessage === 'function') {
+                            const el = document.querySelector(`[data-message-id="${message.id}"]`);
+                            if (el) {
+                                const channelId = message.channel_id;
+                                const messages = AppState.messages[channelId] || [];
+                                const index = messages.findIndex(m => String(m.id) === String(message.id));
+                                if (index !== -1) {
+                                    const newEl = window.renderMessage(message, messages, index);
+                                    el.replaceWith(newEl);
+                                }
+                            }
+                        }
+                    });
+                }
                 break;
 
             case 'GUILD_CREATE':

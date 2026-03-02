@@ -2582,7 +2582,7 @@ async function loadServerEmoji(serverId) {
             <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${escapeHtml(e.name)}:" class="emoji-preview" loading="lazy">
             <div class="emoji-info">
                 <span class="emoji-name">:${escapeHtml(e.name)}:</span>
-                <span class="emoji-uploader">by ${escapeHtml(e.uploader_name || 'Unknown')}</span>
+                <span class="emoji-uploader">by ${escapeHtml(e.uploader_username || 'Unknown')}</span>
             </div>
             <div class="emoji-actions">
                 <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeHtml(e.name)}:">

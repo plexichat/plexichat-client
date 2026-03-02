@@ -323,6 +323,9 @@ const EmojiPicker = {
 
     _setupEventListeners() {
         this.element.addEventListener('click', (e) => {
+            // Stop propagation to prevent document-level hide handler from firing
+            e.stopPropagation();
+
             // Handle tab clicks
             const tab = e.target.closest('.emoji-tab');
             if (tab) {
@@ -346,17 +349,17 @@ const EmojiPicker = {
                     this.hide();
                 }
             }
-        });
+        }, true); // Use capture to ensure we catch clicks
     },
 
     async loadServerEmojis(serverId) {
-        if (this.currentServerId === serverId && this.serverEmojis.length > 0) {
+        if (!serverId || (this.currentServerId === serverId && this.serverEmojis.length > 0)) {
             return;
         }
 
         this.currentServerId = serverId;
 
-        if (!serverId || typeof PlexiAPI === 'undefined') {
+        if (typeof PlexiAPI === 'undefined') {
             this.serverEmojis = [];
             this._renderTabs();
             this._renderPicker();
@@ -365,7 +368,7 @@ const EmojiPicker = {
 
         try {
             const result = await PlexiAPI.getServerEmojis(serverId);
-            if (!result.error && Array.isArray(result)) {
+            if (result && !result.error && Array.isArray(result)) {
                 this.serverEmojis = result.filter(e => e.available && e.url);
             } else {
                 this.serverEmojis = [];
@@ -373,11 +376,6 @@ const EmojiPicker = {
         } catch (err) {
             console.warn('Failed to load server emojis:', err);
             this.serverEmojis = [];
-        }
-
-        // Default to Smileys if no server emojis
-        if (this.currentCategory === 'Server' && this.serverEmojis.length === 0) {
-            this.currentCategory = 'Smileys';
         }
 
         this._renderTabs();
@@ -402,8 +400,30 @@ const EmojiPicker = {
             this._renderPicker();
         }
 
-        this.element.style.left = `${Math.min(x, window.innerWidth - 320)}px`;
-        this.element.style.top = `${Math.min(y - 300, window.innerHeight - 350)}px`;
+        // SMART POSITIONING
+        const pickerWidth = 320;
+        const pickerHeight = 350;
+        
+        let left = x;
+        let top = y - pickerHeight - 10; // Default: above the button
+
+        // If off-screen top, show below the button instead
+        if (top < 10) {
+            top = y + 30; // 30px offset for the button itself
+        }
+
+        // If off-screen right, shift left
+        if (left + pickerWidth > window.innerWidth - 10) {
+            left = window.innerWidth - pickerWidth - 10;
+        }
+
+        // If off-screen bottom (after shift), shift up
+        if (top + pickerHeight > window.innerHeight - 10) {
+            top = window.innerHeight - pickerHeight - 10;
+        }
+
+        this.element.style.left = `${Math.max(10, left)}px`;
+        this.element.style.top = `${Math.max(10, top)}px`;
         this.element.classList.remove('hidden');
     },
 
