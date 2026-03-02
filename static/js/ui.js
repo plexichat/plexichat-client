@@ -353,11 +353,18 @@ const EmojiPicker = {
                     this.hide();
                 }
             }
-        }, true); // Use capture to ensure we catch clicks
+        }, true); // Use capture phase to catch clicks before they trigger other things
     },
 
     async loadServerEmojis(serverId) {
-        if (!serverId || (this.currentServerId === serverId && this.serverEmojis.length > 0)) {
+        if (!serverId) {
+            this.serverEmojis = [];
+            this._renderTabs();
+            this._renderPicker();
+            return;
+        }
+
+        if (this.currentServerId === serverId && this.serverEmojis.length > 0) {
             return;
         }
 
@@ -404,31 +411,37 @@ const EmojiPicker = {
             this._renderPicker();
         }
 
-        // SMART POSITIONING
-        const pickerWidth = 320;
-        const pickerHeight = 350;
-        
-        let left = x;
-        let top = y - pickerHeight - 10; // Default: above the button
+        // Use requestAnimationFrame to ensure rendering is complete before measuring
+        requestAnimationFrame(() => {
+            const pickerWidth = 320;
+            const pickerHeight = 350;
+            
+            let left = x;
+            let top = y - pickerHeight - 10; // Default: above the button
 
-        // If off-screen top, show below the button instead
-        if (top < 10) {
-            top = y + 30; // 30px offset for the button itself
-        }
+            // If off-screen top, show below the button instead
+            if (top < 10) {
+                top = y + 20; // 20px offset for the button itself
+            }
 
-        // If off-screen right, shift left
-        if (left + pickerWidth > window.innerWidth - 10) {
-            left = window.innerWidth - pickerWidth - 10;
-        }
+            // If off-screen right, shift left
+            if (left + pickerWidth > window.innerWidth - 10) {
+                left = window.innerWidth - pickerWidth - 10;
+            }
 
-        // If off-screen bottom (after shift), shift up
-        if (top + pickerHeight > window.innerHeight - 10) {
-            top = window.innerHeight - pickerHeight - 10;
-        }
+            // If off-screen bottom (after shift), shift up
+            if (top + pickerHeight > window.innerHeight - 10) {
+                top = window.innerHeight - pickerHeight - 10;
+            }
 
-        this.element.style.left = `${Math.max(10, left)}px`;
-        this.element.style.top = `${Math.max(10, top)}px`;
-        this.element.classList.remove('hidden');
+            // Ensure we don't go off the top/left edge at all
+            left = Math.max(10, left);
+            top = Math.max(10, top);
+
+            this.element.style.left = `${left}px`;
+            this.element.style.top = `${top}px`;
+            this.element.classList.remove('hidden');
+        });
     },
 
     hide() {

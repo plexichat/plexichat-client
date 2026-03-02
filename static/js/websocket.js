@@ -243,18 +243,10 @@ var WebSocketManager = window.WebSocketManager || {
 
             case 'MESSAGE_REACTION_ADD':
                 if (window.MessageState && typeof window.MessageState.handleReactionAdd === 'function') {
-                    window.MessageState.handleReactionAdd(data, (message) => {
-                        if (typeof window.renderMessage === 'function') {
-                            const el = document.querySelector(`[data-message-id="${message.id}"]`);
-                            if (el) {
-                                const channelId = message.channel_id;
-                                const messages = AppState.messages[channelId] || [];
-                                const index = messages.findIndex(m => String(m.id) === String(message.id));
-                                if (index !== -1) {
-                                    const newEl = window.renderMessage(message, messages, index);
-                                    el.replaceWith(newEl);
-                                }
-                            }
+                    window.MessageState.handleReactionAdd(data, (messageOrId) => {
+                        const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
+                        if (typeof window.renderMessages === 'function' && AppState.currentChannel?.id === channelId) {
+                            window.renderMessages(channelId);
                         }
                     });
                 }
@@ -262,18 +254,10 @@ var WebSocketManager = window.WebSocketManager || {
 
             case 'MESSAGE_REACTION_REMOVE':
                 if (window.MessageState && typeof window.MessageState.handleReactionRemove === 'function') {
-                    window.MessageState.handleReactionRemove(data, (message) => {
-                        if (typeof window.renderMessage === 'function') {
-                            const el = document.querySelector(`[data-message-id="${message.id}"]`);
-                            if (el) {
-                                const channelId = message.channel_id;
-                                const messages = AppState.messages[channelId] || [];
-                                const index = messages.findIndex(m => String(m.id) === String(message.id));
-                                if (index !== -1) {
-                                    const newEl = window.renderMessage(message, messages, index);
-                                    el.replaceWith(newEl);
-                                }
-                            }
+                    window.MessageState.handleReactionRemove(data, (messageOrId) => {
+                        const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
+                        if (typeof window.renderMessages === 'function' && AppState.currentChannel?.id === channelId) {
+                            window.renderMessages(channelId);
                         }
                     });
                 }
