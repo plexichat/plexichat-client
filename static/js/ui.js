@@ -418,6 +418,9 @@ const EmojiPicker = {
     }
 };
 
+// Expose to window
+window.EmojiPicker = EmojiPicker;
+
 /**
  * Global application constants loaded from server
  */

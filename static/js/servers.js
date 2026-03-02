@@ -2579,7 +2579,7 @@ async function loadServerEmoji(serverId) {
     
     list.innerHTML = emoji.map(e => `
         <div class="emoji-item" data-emoji-id="${e.id}">
-            <img src="${escapeHtml(e.url)}" alt=":${escapeHtml(e.name)}:" class="emoji-preview" loading="lazy">
+            <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${escapeHtml(e.name)}:" class="emoji-preview" loading="lazy">
             <div class="emoji-info">
                 <span class="emoji-name">:${escapeHtml(e.name)}:</span>
                 <span class="emoji-uploader">by ${escapeHtml(e.uploader_name || 'Unknown')}</span>

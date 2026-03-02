@@ -233,19 +233,38 @@
     window.startEditMessage = (message) => {
         AppState.editingMessage = message;
         const input = document.getElementById("message-input");
+        const form = document.getElementById("message-form");
         if (input) {
             input.value = message.content;
+            input.dataset.editId = message.id;
             input.focus();
-            document.getElementById("message-form").classList.add("editing");
+        }
+        if (form) {
+            form.classList.add("editing");
+            
+            // Add editing indicator if it doesn't exist
+            let indicator = document.querySelector(".edit-indicator");
+            if (!indicator) {
+                indicator = document.createElement("div");
+                indicator.className = "edit-indicator";
+                document.getElementById("message-input-container")?.prepend(indicator);
+            }
+            indicator.innerHTML = `<span>Editing message</span><button class="cancel-edit">&times;</button>`;
+            indicator.querySelector(".cancel-edit").addEventListener("click", window.cancelEdit);
         }
     };
 
     window.cancelEdit = () => {
         AppState.editingMessage = null;
         const input = document.getElementById("message-input");
+        const form = document.getElementById("message-form");
         if (input) {
             input.value = "";
+            delete input.dataset.editId;
         }
-        document.getElementById("message-form").classList.remove("editing");
+        if (form) {
+            form.classList.remove("editing");
+        }
+        document.querySelector(".edit-indicator")?.remove();
     };
 })();
