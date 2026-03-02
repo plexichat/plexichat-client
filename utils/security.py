@@ -72,6 +72,7 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
         "'sha256-DpvQpqxMsQ9dxQmUBfh92+eS2vb2nzmYx2PUKwfAqxY='",
         "'sha256-XvgJG+4R71vk2ZPfa+0OPY3pNChhaO9uQYIemAZ/pKc='",
         "'sha256-EZdt3wP5XxIqTEBv6JTSzrGhY1TeDsJSqEDXZVx1n5c='",
+        "'sha256-JexDxYSM1AOxTYcYs4zyAXVA2WPwl8QHCkX/2baj4V0='",
     ]
     for h in rocket_loader_hashes:
         if h not in script_sources:

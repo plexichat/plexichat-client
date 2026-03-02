@@ -342,10 +342,22 @@ function renderFriendsList() {
         }
     };
 
-    appendSection('Incoming Requests', pendingIncoming, typeof createFriendRequestItem !== 'undefined' ? createFriendRequestItem : createRelationshipItem);
-    appendSection('Outgoing Requests', pendingOutgoing, typeof createOutgoingRequestItem !== 'undefined' ? createOutgoingRequestItem : createRelationshipItem);
+    appendSection(
+        'Incoming Requests',
+        pendingIncoming,
+        typeof createFriendRequestItem !== 'undefined' ? createFriendRequestItem : createFriendItem
+    );
+    appendSection(
+        'Outgoing Requests',
+        pendingOutgoing,
+        typeof createOutgoingRequestItem !== 'undefined' ? createOutgoingRequestItem : createFriendItem
+    );
     appendSection('Direct Messages', friends, createFriendItem);
-    appendSection('Blocked', blocked, createRelationshipItem);
+    appendSection(
+        'Blocked',
+        blocked,
+        typeof createBlockedItem !== 'undefined' ? createBlockedItem : createFriendItem
+    );
 }
 
 function createFriendRequestItem(rel) {
