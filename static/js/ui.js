@@ -301,13 +301,17 @@ const EmojiPicker = {
 
         let html = '';
 
-        if (this.currentCategory === 'Server' && this.serverEmojis.length > 0) {
+        if (this.currentCategory === 'Server') {
             html += '<div class="emoji-category"><div class="emoji-category-title">Server Emojis</div><div class="emoji-category-grid">';
-            html += this.serverEmojis.map(e =>
-                `<div class="emoji-item custom-emoji" data-emoji="<:${e.name}:${e.id}>" data-custom="true" title=":${e.name}:">
-                    <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${e.name}:" loading="lazy">
-                </div>`
-            ).join('');
+            if (this.serverEmojis.length === 0) {
+                html += '<div class="emoji-empty">No server emojis available</div>';
+            } else {
+                html += this.serverEmojis.map(e =>
+                    `<div class="emoji-item custom-emoji" data-emoji="<:${e.name}:${e.id}>" data-custom="true" title=":${e.name}:">
+                        <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${e.name}:" loading="lazy">
+                    </div>`
+                ).join('');
+            }
             html += '</div></div>';
         } else {
             const emojis = this.unicodeEmojis[this.currentCategory] || [];

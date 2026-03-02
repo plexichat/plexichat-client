@@ -1429,6 +1429,11 @@ function openServerSettings(server) {
                                             </select>
                                         </div>
                                     </div>
+                                    <div class="form-group mt-md">
+                                        <label for="edit-server-max-reactions">Max Reactions per Message</label>
+                                        <input type="number" id="edit-server-max-reactions" class="form-input" min="1" max="100" title="Maximum number of unique emoji reactions allowed on a single message">
+                                        <p class="settings-hint">Maximum number of unique emoji reactions allowed on a single message (1-100).</p>
+                                    </div>
                                 </div>
                                 <div class="settings-card">
                                     <h3>Server Icon</h3>
@@ -1956,6 +1961,7 @@ function openServerSettings(server) {
             const description = document.getElementById('edit-server-description').value.trim();
             const verificationLevel = parseInt(document.getElementById('edit-server-verification').value);
             const defaultNotifications = parseInt(document.getElementById('edit-server-notifications').value);
+            const maxReactions = parseInt(document.getElementById('edit-server-max-reactions').value) || 20;
             const error = document.getElementById('server-settings-error');
             
             if (!name) {
@@ -1967,7 +1973,8 @@ function openServerSettings(server) {
                 name, 
                 description: description || null,
                 verification_level: verificationLevel,
-                default_message_notifications: defaultNotifications
+                default_message_notifications: defaultNotifications,
+                max_reactions_per_message: maxReactions
             });
             if (result) {
                 showToast('Server settings saved', 'success');
