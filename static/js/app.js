@@ -744,9 +744,18 @@ function setupEventListeners() {
     document.getElementById('add-server-btn')?.addEventListener('click', () => {
         openModal('add-server-modal');
     });
-    
-    document.getElementById('create-server-option')?.addEventListener('click', () => {
-        closeModal('add-server-modal');
+
+    document.getElementById('back-to-add-server')?.addEventListener('click', () => {
+        closeModal('create-server-modal');
+        openModal('add-server-modal');
+    });
+
+    document.getElementById('back-to-add-server-join')?.addEventListener('click', () => {
+        closeModal('join-server-modal');
+        openModal('add-server-modal');
+    });
+
+    document.getElementById('create-server-option')?.addEventListener('click', () => {        closeModal('add-server-modal');
         openModal('create-server-modal');
     });
     
