@@ -91,7 +91,9 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async loadMoreMessages(channelId, container) {
-            if (this._isLoadingMore[channelId]) return;
+            if (this._isLoadingMore && this._isLoadingMore[channelId]) return;
+            if (!this._isLoadingMore) this._isLoadingMore = {};
+            
             const messages = AppState.messages[channelId] || [];
             if (messages.length === 0) return;
 
@@ -130,6 +132,63 @@ window.MessageState = window.MessageState || (function() {
             } finally {
                 this._isLoadingMore[channelId] = false;
             }
+        },
+
+        async sendMessage(content, replyToId = null, attachments = null, poll = null) {
+            if (!AppState.currentChannel) return;
+            if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
+
+            const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, null, poll);
+            if (result.error) {
+                if (typeof showToast === 'function') showToast("Failed to send message: " + result.error.message, "error");
+                return;
+            }
+
+            if (result && result.id) {
+                result.channel_id = result.channel_id || AppState.currentChannel.id;
+                result._isOwnMessage = true;
+                if (typeof window.handleNewMessage === 'function') window.handleNewMessage(result);
+            }
+            if (typeof window.clearReplyTo === 'function') window.clearReplyTo();
+        },
+
+        async editMessage(messageId, content) {
+            if (!AppState.currentChannel) return;
+            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content);
+            if (result.error) {
+                if (typeof showToast === 'function') showToast("Failed to edit message: " + result.error.message, "error");
+                return;
+            }
+            if (result && result.id) {
+                if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
+            }
+            if (typeof window.cancelEdit === 'function') window.cancelEdit();
+            if (typeof showToast === 'function') showToast("Message edited", "success");
+        },
+
+        async deleteMessage(messageId, handlers) {
+            if (!AppState.currentChannel) return;
+            if (!confirm("Delete this message?")) return;
+            const msgIdStr = String(messageId);
+            const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, msgIdStr);
+            if (result.error) {
+                if (typeof showToast === 'function') showToast("Failed to delete message: " + result.error.message, "error");
+                return;
+            }
+            this.handleMessageDelete({ id: msgIdStr, channel_id: AppState.currentChannel.id }, handlers);
+            if (typeof showToast === 'function') showToast("Message deleted", "success");
+        },
+
+        async addReaction(messageId, emoji) {
+            if (!AppState.currentChannel) return;
+            const result = await PlexiAPI.addReaction(AppState.currentChannel.id, messageId, emoji);
+            if (result.error && typeof showToast === 'function') showToast("Failed to add reaction: " + result.error.message, "error");
+        },
+
+        async removeReaction(messageId, emoji) {
+            if (!AppState.currentChannel) return;
+            const result = await PlexiAPI.removeReaction(AppState.currentChannel.id, messageId, emoji);
+            if (result.error && typeof showToast === 'function') showToast("Failed to remove reaction: " + result.error.message, "error");
         },
 
         async toggleReaction(messageId, emoji) {
