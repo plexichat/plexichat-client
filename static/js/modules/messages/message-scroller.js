@@ -57,8 +57,11 @@ window.MessageScroller = window.MessageScroller || (function() {
         let isLoadingOlder = false;
 
         container.addEventListener("scroll", async () => {
-            const nearBottom = this.isNearBottom(container, 50);
-            const nearTop = container.scrollTop < 800;
+            const nearBottom = this.isNearBottom(container, 150);
+            
+            // nearTop: scrolled near the top of the content
+            // We use a small buffer like 100px
+            const nearTop = container.scrollTop < 100;
 
             if (nearBottom) {
                 document.getElementById("scroll-to-bottom-btn")?.classList.add("hidden");
@@ -78,10 +81,11 @@ window.MessageScroller = window.MessageScroller || (function() {
                 document.getElementById("scroll-to-bottom-btn")?.classList.remove("hidden");
             }
 
-            if (nearTop && !isLoadingOlder) {
+            if (nearTop && !isLoadingOlder && container.scrollHeight > container.clientHeight) {
                 isLoadingOlder = true;
                 await loadOlderCallback(container);
-                setTimeout(() => { isLoadingOlder = false; }, 1000);
+                // Longer debounce to prevent multiple triggers
+                setTimeout(() => { isLoadingOlder = false; }, 2000);
             }
         });
     }

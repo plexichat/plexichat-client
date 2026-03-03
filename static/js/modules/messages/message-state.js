@@ -40,15 +40,13 @@ window.MessageState = window.MessageState || (function() {
                 if (cached.length > 0) {
                     AppState.messages[channelId] = cached;
                     renderCallback(channelId);
+                    
+                    // Always setup scroll listener
+                    this._setupScrollBack(channelId);
+
                     if (cacheIsFresh) {
                         scrollCallback(true);
                         this._isLoading[channelId] = false;
-                        
-                        // Setup scroll listener for loading older messages
-                        if (window.MessageScroller) {
-                            const list = document.getElementById("messages-list");
-                            if (list) window.MessageScroller.setupScrollListener(list, (container) => this.loadMoreMessages(channelId, container));
-                        }
                         return;
                     }
                 }
@@ -75,14 +73,20 @@ window.MessageState = window.MessageState || (function() {
 
                 renderCallback(channelId);
                 scrollCallback(true);
-
-                // Setup scroll listener for loading older messages
-                if (window.MessageScroller) {
-                    const list = document.getElementById("messages-list");
-                    if (list) window.MessageScroller.setupScrollListener(list, (container) => this.loadMoreMessages(channelId, container));
-                }
+                
+                // Setup scroll listener
+                this._setupScrollBack(channelId);
             } finally {
                 this._isLoading[channelId] = false;
+            }
+        },
+
+        _setupScrollBack(channelId) {
+            if (window.MessageScroller) {
+                const list = document.getElementById("messages-list");
+                if (list) {
+                    window.MessageScroller.setupScrollListener(list, (container) => this.loadMoreMessages(channelId, container));
+                }
             }
         },
 
@@ -97,7 +101,10 @@ window.MessageState = window.MessageState || (function() {
             try {
                 // Fetch 50 messages before the oldest one we have
                 const result = await PlexiAPI.getMessages(channelId, 50, firstMsgId);
-                if (result.error || !Array.isArray(result) || result.length === 0) return;
+                if (result.error || !Array.isArray(result) || result.length === 0) {
+                    this._isLoadingMore[channelId] = false;
+                    return;
+                }
 
                 const olderMessages = result;
                 olderMessages.sort((a, b) => a.created_at - b.created_at);
@@ -109,6 +116,7 @@ window.MessageState = window.MessageState || (function() {
                 // Maintain scroll position
                 const scrollHeightBefore = container.scrollHeight;
                 
+                // We need to re-render without scrolling to bottom
                 if (typeof window.renderMessages === 'function') {
                     window.renderMessages(channelId);
                     
@@ -153,8 +161,10 @@ window.MessageState = window.MessageState || (function() {
                 }
             }
 
-            // Trigger immediate full re-render to maintain grouping/integrity
-            if (typeof window.renderMessages === 'function') {
+            // Trigger immediate full re-render via callback to maintain grouping/integrity
+            if (typeof renderCallback === 'function') {
+                renderCallback(channelId);
+            } else if (typeof window.renderMessages === 'function') {
                 window.renderMessages(channelId);
             }
 
