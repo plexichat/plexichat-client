@@ -511,31 +511,31 @@ window.MessageState = window.MessageState || (function() {
         handleReactionAdd(data, renderCallback) {
             const channelId = data.channel_id;
             if (!AppState.messages[channelId]) return;
-            const message = AppState.messages[channelId].find(m => m.id === data.message_id);
+            const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message) return;
             if (!message.reactions) message.reactions = [];
             const existing = message.reactions.find(r => r.emoji === data.emoji);
             if (existing) {
                 existing.count++;
-                if (data.user_id === AppState.currentUser?.id) existing.me = true;
+                if (String(data.user_id) === String(AppState.currentUser?.id)) existing.me = true;
             } else {
-                message.reactions.push({ emoji: data.emoji, count: 1, me: data.user_id === AppState.currentUser?.id });
+                message.reactions.push({ emoji: data.emoji, count: 1, me: String(data.user_id) === String(AppState.currentUser?.id) });
             }
-            if (AppState.currentChannel?.id === channelId) renderCallback(message);
+            if (String(AppState.currentChannel?.id) === String(channelId)) renderCallback(message);
         },
 
         handleReactionRemove(data, renderCallback) {
             const channelId = data.channel_id;
             if (!AppState.messages[channelId]) return;
-            const message = AppState.messages[channelId].find(m => m.id === data.message_id);
+            const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message || !message.reactions) return;
             const existing = message.reactions.find(r => r.emoji === data.emoji);
             if (existing) {
                 existing.count--;
-                if (data.user_id === AppState.currentUser?.id) existing.me = false;
+                if (String(data.user_id) === String(AppState.currentUser?.id)) existing.me = false;
                 if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
             }
-            if (AppState.currentChannel?.id === channelId) renderCallback(message);
+            if (String(AppState.currentChannel?.id) === String(channelId)) renderCallback(message);
         },
 
         handleTypingStart(data) {

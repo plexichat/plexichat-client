@@ -245,7 +245,7 @@ var WebSocketManager = window.WebSocketManager || {
                 if (window.MessageState && typeof window.MessageState.handleReactionAdd === 'function') {
                     window.MessageState.handleReactionAdd(data, (messageOrId) => {
                         const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
-                        if (typeof window.renderMessages === 'function' && AppState.currentChannel?.id === channelId) {
+                        if (typeof window.renderMessages === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
                             window.renderMessages(channelId);
                         }
                     });
@@ -256,7 +256,7 @@ var WebSocketManager = window.WebSocketManager || {
                 if (window.MessageState && typeof window.MessageState.handleReactionRemove === 'function') {
                     window.MessageState.handleReactionRemove(data, (messageOrId) => {
                         const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
-                        if (typeof window.renderMessages === 'function' && AppState.currentChannel?.id === channelId) {
+                        if (typeof window.renderMessages === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
                             window.renderMessages(channelId);
                         }
                     });
