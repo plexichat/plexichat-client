@@ -27,45 +27,74 @@ var PlexiCrypto = window.PlexiCrypto || {
     ENCRYPTED_PREFIX: 'ENC:C2:',  // Client encryption version 2
 
     /**
-     * Initialize encryption for a user
-     * @param {string} userId - The user's ID (used to isolate keys per user)
+     * Initialize encryption for a user using their session token
+     * @param {string} userId - The user's ID
+     * @param {string} token - The session token (used to derive the key)
      */
-    async init(userId) {
-        if (!userId) {
-            console.warn('PlexiCrypto: No userId provided, encryption disabled');
+    async init(userId, token) {
+        if (!userId || !token) {
+            console.warn('PlexiCrypto: No userId or token provided, encryption disabled');
             this._initialized = false;
             return false;
         }
 
-        // Check if already initialized for this user
+        // Check if already initialized for this user/token
         if (this._initialized && String(this._userIdRaw) === String(userId)) {
             return true;
         }
 
         try {
-            // Store raw userId for idempotency check
             this._userIdRaw = userId;
-            // Hash the userId for key isolation (don't store raw userId)
             this._userId = await this._hashUserId(userId);
 
-            // Open key database
-            await this._openKeyDb();
-
-            // Get or generate key for this user
-            this._key = await this._getOrCreateKey();
+            // DERIVE KEY FROM TOKEN
+            // This ensures the key is consistent across refreshes as long as the token is the same
+            this._key = await this._deriveKeyFromToken(token, userId);
 
             if (!this._key) {
-                throw new Error('Failed to obtain encryption key');
+                throw new Error('Failed to derive encryption key');
             }
 
             this._initialized = true;
-            console.log('PlexiCrypto: Initialized with secure random key');
+            console.log('PlexiCrypto: Initialized with session-derived key');
             return true;
         } catch (e) {
             console.error('PlexiCrypto: Initialization failed', e);
             this._initialized = false;
             return false;
         }
+    },
+
+    /**
+     * Derive a stable AES-GCM key from the session token using PBKDF2
+     */
+    async _deriveKeyFromToken(token, userId) {
+        const encoder = new TextEncoder();
+        const tokenData = encoder.encode(token);
+        const salt = encoder.encode('PlexiChatClientSalt:' + userId);
+
+        // 1. Create a base key from the token
+        const baseKey = await crypto.subtle.importKey(
+            'raw',
+            tokenData,
+            'PBKDF2',
+            false,
+            ['deriveKey']
+        );
+
+        // 2. Derive the actual AES-GCM key
+        return await crypto.subtle.deriveKey(
+            {
+                name: 'PBKDF2',
+                salt: salt,
+                iterations: 100000,
+                hash: 'SHA-256'
+            },
+            baseKey,
+            { name: 'AES-GCM', length: 256 },
+            false, // non-extractable for security
+            ['encrypt', 'decrypt']
+        );
     },
 
     /**

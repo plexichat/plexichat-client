@@ -99,8 +99,11 @@ async function init() {
     if (cachedUser && cachedUser.username && cachedUser._actualId) {
         AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
         updateUserPanel();
-        // Init crypto if user was cached
-        if (window.PlexiCrypto) PlexiCrypto.init(AppState.currentUser.id);
+        // Init crypto if user was cached - use token for stable key
+        if (window.PlexiCrypto) {
+            const token = window.PlexiAPI?.getToken();
+            if (token) PlexiCrypto.init(AppState.currentUser.id, token);
+        }
 
         if (AppState.currentUser.force_username_change) {
             showForceUsernameChangeModal();
@@ -592,13 +595,16 @@ async function loadCurrentUser() {
         }
     }
 
-    // Initialize client-side encryption with user ID (not token)
+    // Initialize client-side encryption with user ID and token for stability
     if (window.PlexiCrypto && result.id) {
-        PlexiCrypto.init(result.id).then(ready => {
-            if (ready) {
-                console.log('Client-side cache encryption enabled');
-            }
-        });
+        const token = window.PlexiAPI?.getToken();
+        if (token) {
+            PlexiCrypto.init(result.id, token).then(ready => {
+                if (ready) {
+                    console.log('Client-side cache encryption enabled');
+                }
+            });
+        }
     }
 
     // Update cache - store actual ID in _actualId field, use 'current' as cache key
