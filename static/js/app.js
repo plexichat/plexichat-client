@@ -467,12 +467,19 @@ async function autoOpenLastChat(onlyDMs = false) {
     // BREAK INFINITE LOOP: If we are already in onlyDMs mode, we are likely already on 'home' 
     // or called from selectServer('home'). Don't call selectServer('home', true) again.
     if (onlyDMs) {
+        // Just show welcome screen if no restoration possible
         document.getElementById('content-title').textContent = 'Welcome';
         document.getElementById('welcome-screen')?.classList.remove('hidden');
         document.getElementById('messages-list')?.classList.add('hidden');
         document.getElementById('message-input-container')?.classList.add('hidden');
     } else {
-        await selectServer('home', true);
+        await selectServer('home', false); // DO NOT allow auto-select here to break recursion
+        
+        // Manual welcome screen display
+        document.getElementById('content-title').textContent = 'Welcome';
+        document.getElementById('welcome-screen')?.classList.remove('hidden');
+        document.getElementById('messages-list')?.classList.add('hidden');
+        document.getElementById('message-input-container')?.classList.add('hidden');
     }
 }
 
