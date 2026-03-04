@@ -572,54 +572,65 @@ async function loadCurrentUser() {
     if (!AppState.currentUser) {
         try {
             const cachedUser = await getCachedUser('current');
-            if (cachedUser && cachedUser.username && cachedUser._actualId) {
-                AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
-                updateUserPanel();
+            if (cachedUser && (cachedUser.username || cachedUser.id)) {
+                AppState.currentUser = { ...cachedUser, id: cachedUser._actualId || cachedUser.id };
+                await updateUserPanel();
             }
-        } catch (e) {}
+        } catch (e) {
+            console.warn('[loadCurrentUser] Failed to load cached user:', e);
+        }
     }
 
     // Always verify with server - don't trust cached data for auth
-    const result = await PlexiAPI.getMe();
-
-    if (result.error) {
-        // Auth failed - use global handler to clear all auth data and redirect
-        handleAuthFailure('Auth check failed: ' + result.error.message);
-        return null;
-    }
-
-    AppState.currentUser = result;
-    updateUserPanel();
-
-    // Show enforcement modals if needed
-    if (result.account_locked) {
-        if (typeof showAccountSuspendedModal === 'function') {
-            showAccountSuspendedModal(result.suspension_reason);
-        }
-    } else if (result.force_username_change) {
-        if (typeof showForceUsernameChangeModal === 'function') {
-            showForceUsernameChangeModal();
-        }
-    }
-
-    // Initialize client-side encryption with user ID and token for stability
-    if (window.PlexiCrypto && result.id) {
-        const token = window.PlexiAPI?.getToken();
-        if (token) {
-            PlexiCrypto.init(result.id, token).then(ready => {
-                if (ready) {
-                    console.log('Client-side cache encryption enabled');
-                }
-            });
-        }
-    }
-
-    // Update cache - store actual ID in _actualId field, use 'current' as cache key
     try {
-        await cacheUser({ ...result, _actualId: result.id, id: 'current' });
-    } catch (e) {}
+        const result = await PlexiAPI.getMe();
 
-    return result;
+        if (result.error) {
+            // Auth failed - use global handler to clear all auth data and redirect
+            handleAuthFailure('Auth check failed: ' + (result.error.message || 'Unknown error'));
+            return null;
+        }
+
+        AppState.currentUser = result;
+        await updateUserPanel();
+
+        // Show enforcement modals if needed
+        if (result.account_locked) {
+            if (typeof showAccountSuspendedModal === 'function') {
+                showAccountSuspendedModal(result.suspension_reason);
+            }
+        } else if (result.force_username_change) {
+            if (typeof showForceUsernameChangeModal === 'function') {
+                showForceUsernameChangeModal();
+            }
+        }
+
+        // Initialize client-side encryption with user ID and token for stability
+        if (window.PlexiCrypto && result.id) {
+            const token = window.PlexiAPI?.getToken();
+            if (token) {
+                PlexiCrypto.init(result.id, token).then(ready => {
+                    if (ready) {
+                        console.log('Client-side cache encryption enabled');
+                    }
+                });
+            }
+        }
+
+        // Update cache - store actual ID in _actualId field, use 'current' as cache key
+        try {
+            await cacheUser({ ...result, _actualId: result.id, id: 'current' });
+        } catch (e) {}
+
+        return result;
+    } catch (err) {
+        console.error('[loadCurrentUser] API call failed:', err);
+        // If we have cached data, we can at least show something, but the app might be degraded
+        if (AppState.currentUser) {
+            return AppState.currentUser;
+        }
+        throw err;
+    }
 }
 
 async function updateUserPanel() {
