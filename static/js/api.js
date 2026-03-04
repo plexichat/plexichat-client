@@ -398,12 +398,19 @@ var PlexiAPI = window.PlexiAPI || {
         const options = { method, headers };
         if (data) options.body = JSON.stringify(data);
 
+        // Add 30s timeout to fetch to prevent infinite hangs
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 30000);
+        options.signal = controller.signal;
+
         const requestPromise = (async () => {
             try {
                 let response;
                 try {
                     response = await fetch(this.baseUrl + endpoint, options);
+                    clearTimeout(timeoutId);
                 } catch (fetchError) {
+                    clearTimeout(timeoutId);
                     // This is usually a NetworkError (connection refused, timeout, etc.)
                     console.warn(`Fetch failed for ${endpoint}:`, fetchError);
 
