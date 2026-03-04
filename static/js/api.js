@@ -111,6 +111,13 @@ var PlexiAPI = window.PlexiAPI || {
         }
     },
 
+    /**
+     * Get the current API token
+     */
+    getToken() {
+        return this.token;
+    },
+
     _loadPersistentCache() {
         try {
             const stored = localStorage.getItem('plexichat_api_cache');
