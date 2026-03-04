@@ -101,7 +101,7 @@ window.MessageUI = window.MessageUI || (function () {
             }
 
             statusContainer.innerHTML = iconHtml;
-            
+
             // Re-attach listeners for the new status icon if needed
             statusContainer.querySelector(".status-icon.read")?.addEventListener("click", (e) => {
                 e.stopPropagation();
@@ -164,7 +164,7 @@ window.MessageUI = window.MessageUI || (function () {
             if (message.reactions && message.reactions.length > 0) {
                 reactions = `<div class="message-reactions">
                 ${message.reactions.map(r => `
-                    <div class="reaction${r.me ? " me" : ""}" data-emoji="${r.emoji}" title="${r.me ? "You" : "Someone"} reacted with ${r.emoji}">
+                    <div class="reaction${r.me ? " me" : ""}" data-emoji="${r.emoji}" title="${r.me ? "You reacted" : "Reaction"}: ${r.emoji}">
                         <span class="reaction-emoji">${this.renderEmoji(r.emoji, r.url)}</span>
                         <span class="reaction-count">${r.count}</span>
                     </div>
@@ -247,7 +247,8 @@ window.MessageUI = window.MessageUI || (function () {
 
         _getEmojiLookupMap() {
             const currentServerId = AppState.currentServer?.id;
-            if (this._emojiLookupServerId !== currentServerId || !this._emojiLookupMap) {
+            const emojiCount = window.EmojiPicker?.serverEmojis?.length || 0;
+            if (this._emojiLookupServerId !== currentServerId || !this._emojiLookupMap || this._emojiLookupMap.size !== emojiCount) {
                 this._emojiLookupMap = new Map();
                 if (window.EmojiPicker?.serverEmojis) {
                     for (const emoji of EmojiPicker.serverEmojis) {
@@ -520,12 +521,12 @@ window.MessageUI = window.MessageUI || (function () {
                 const optText = escapeHtml(opt.text || "");
                 const isSelected = userVotes.has(optId);
                 const badgeHtml = isSelected ? '<span class="poll-voted-badge">✓ You voted</span>' : '';
-                
+
                 if (showResults) {
                     const count = resultsMap.get(optId)?.vote_count ?? 0;
                     const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
                     const selectedClass = isSelected ? " poll-option-selected" : "";
-                    
+
                     return `
                     <div class="poll-option-results${selectedClass}">
                         <div class="poll-option-header">
@@ -536,13 +537,13 @@ window.MessageUI = window.MessageUI || (function () {
                     </div>
                 `;
                 }
-                
+
                 if (poll.allow_multiple_choice) {
                     const checked = isSelected ? "checked" : "";
                     const disabled = canVote ? "" : "disabled";
                     const disabledClass = canVote ? "" : " disabled";
                     const selectedClass = isSelected ? " selected" : "";
-                    
+
                     return `
                     <label class="poll-option-choice${disabledClass}${selectedClass}">
                         <input type="checkbox" class="poll-option-checkbox" data-option-id="${optId}" ${checked} ${disabled}>
@@ -550,16 +551,16 @@ window.MessageUI = window.MessageUI || (function () {
                     </label>
                 `;
                 }
-                
+
                 const disabled = canVote ? "" : "disabled";
                 const selectedClass = isSelected ? " selected" : "";
                 return `<button class="poll-option-button${selectedClass}" data-option-id="${optId}" ${disabled}>${optText}${badgeHtml}</button>`;
             }).join('');
-            
+
             const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
             const changeVoteButton = !message._forceVoteMode && !poll.is_ended && userVoted;
             const voteButton = (poll.allow_multiple_choice || message._forceVoteMode) && canVote;
-            
+
             const footerButtons = [
                 showResultsButton ? `<button class="btn btn-secondary btn-sm poll-results-btn" data-poll-id="${pollId}">View results</button>` : '',
                 changeVoteButton ? `<button class="btn btn-secondary btn-sm poll-change-vote-btn" data-poll-id="${pollId}">Change vote</button>` : '',

@@ -272,7 +272,7 @@ const EmojiPicker = {
         if (this.serverEmojis.length > 0) categories.push('Server');
         categories.push(...Object.keys(this.unicodeEmojis));
 
-        html = categories.map(cat => 
+        html = categories.map(cat =>
             `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${cat}">${this._getCategoryIcon(cat)}</div>`
         ).join('');
 
@@ -280,7 +280,7 @@ const EmojiPicker = {
     },
 
     _getCategoryIcon(cat) {
-        switch(cat) {
+        switch (cat) {
             case 'Server': return '🏠';
             case 'Smileys': return '😀';
             case 'Gestures': return '👍';
@@ -381,6 +381,9 @@ const EmojiPicker = {
             const result = await PlexiAPI.getServerEmojis(serverId);
             if (result && !result.error && Array.isArray(result)) {
                 this.serverEmojis = result.filter(e => e.available && e.url);
+                if (this.serverEmojis.length > 0 && this.currentCategory === 'Smileys') {
+                    this.currentCategory = 'Server';
+                }
             } else {
                 this.serverEmojis = [];
             }
@@ -398,7 +401,7 @@ const EmojiPicker = {
             this.init();
         }
         if (!this.element) return;
-        
+
         this.callback = callback;
 
         // Load server emojis if server changed
@@ -415,7 +418,7 @@ const EmojiPicker = {
         requestAnimationFrame(() => {
             const pickerWidth = 320;
             const pickerHeight = 350;
-            
+
             let left = x;
             let top = y - pickerHeight - 10; // Default: above the button
 
