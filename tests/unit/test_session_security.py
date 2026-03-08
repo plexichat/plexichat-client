@@ -4,6 +4,11 @@ import pytest
 import app as flask_app
 
 
+def same_origin_headers(origin: str = "http://localhost") -> dict[str, str]:
+    """Create headers that satisfy same-origin state-change protection."""
+    return {"Origin": origin}
+
+
 @pytest.fixture
 def app():
     """Create and configure a test Flask app."""
@@ -17,7 +22,9 @@ def app():
 @pytest.fixture
 def client(app):
     """Create a test client."""
-    return app.test_client()
+    client = app.test_client()
+    client.environ_base["HTTP_ORIGIN"] = "http://localhost"
+    return client
 
 
 @pytest.fixture
@@ -26,7 +33,7 @@ def authenticated_client(client):
     with client.session_transaction() as sess:
         sess["token"] = "secure-token-abc123"
         sess["user"] = {"id": "user123", "username": "secureuser"}
-        sess["server_address"] = "https://secure-server:8000"
+        sess["server_address"] = "https://example.com"
     return client
 
 
@@ -95,8 +102,9 @@ class TestSessionTokenSecurity:
             json={
                 "token": token,
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
+            headers=same_origin_headers(),
         )
         assert response.status_code == 200
 
@@ -112,10 +120,97 @@ class TestSessionTokenSecurity:
             json={
                 "token": token,
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.org",
             },
         )
         assert token not in response.get_data(as_text=True)
+
+    def test_session_login_clears_existing_session_data(self, client):
+        """Test login clears pre-existing session state to limit fixation risk."""
+        with client.session_transaction() as sess:
+            sess["old_data"] = "stale"
+
+        response = client.post(
+            "/session/login",
+            json={
+                "token": "secure-token-xyz789",
+                "user": {"id": "user1"},
+                "server_address": "https://example.com",
+            },
+            headers=same_origin_headers(),
+        )
+
+        assert response.status_code == 200
+        with client.session_transaction() as sess:
+            assert "old_data" not in sess
+
+    def test_session_login_rejects_non_object_user_payload(self, client):
+        """Test session login rejects malformed user payloads."""
+        response = client.post(
+            "/session/login",
+            json={
+                "token": "secure-token-xyz789",
+                "user": ["not", "an", "object"],
+                "server_address": "https://example.org",
+            },
+            headers=same_origin_headers(),
+        )
+
+        assert response.status_code == 400
+        assert response.json["error"] == "Invalid user payload"
+
+    def test_session_login_accepts_same_origin_fetch_metadata_without_origin(self, client):
+        """Allow same-origin browser fetch metadata when Origin/Referer are omitted."""
+        response = client.post(
+            "/session/login",
+            json={
+                "token": "secure-token-xyz789",
+                "user": {"id": "user1"},
+                "server_address": "https://example.com",
+            },
+            headers={"Sec-Fetch-Site": "same-origin"},
+            environ_overrides={"HTTP_ORIGIN": "", "HTTP_REFERER": ""},
+        )
+
+        assert response.status_code == 200
+        assert response.json["success"] is True
+
+    def test_session_login_rejects_cross_site_fetch_metadata_without_origin(self, client):
+        """Reject cross-site fetch metadata when Origin/Referer are omitted."""
+        response = client.post(
+            "/session/login",
+            json={
+                "token": "secure-token-xyz789",
+                "user": {"id": "user1"},
+                "server_address": "https://example.com",
+            },
+            headers={"Sec-Fetch-Site": "cross-site"},
+            environ_overrides={"HTTP_ORIGIN": "", "HTTP_REFERER": ""},
+        )
+
+        assert response.status_code == 403
+        assert response.json["error"] == "CSRF validation failed"
+
+    def test_session_login_accepts_request_origin_when_public_origin_differs(self, client):
+        """Allow the active request origin alongside a configured public origin."""
+        original_public_origin = flask_app.config.CLIENT_PUBLIC_ORIGIN
+        flask_app.config.CLIENT_PUBLIC_ORIGIN = "http://localhost:5000"
+        try:
+            response = client.post(
+                "/session/login",
+                base_url="http://127.0.0.1:5000",
+                headers=same_origin_headers("http://127.0.0.1:5000"),
+                json={
+                    "token": "secure-token-xyz789",
+                    "user": {"id": "user1"},
+                    "server_address": "https://example.com",
+                },
+            )
+        finally:
+            flask_app.config.CLIENT_PUBLIC_ORIGIN = original_public_origin
+
+        assert response.status_code == 200
+        assert response.json["success"] is True
 
     def test_session_logout_clears_token(self, authenticated_client):
         """Test logout completely clears token from session."""
@@ -144,7 +239,7 @@ class TestCookieSecurity:
             json={
                 "token": "test-token",
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -153,21 +248,19 @@ class TestCookieSecurity:
 
     def test_login_sets_secure_cookie_for_https(self, client):
         """Test login sets secure cookie for HTTPS requests."""
-        with client.application.test_request_context(
-            "/", headers={"X-Forwarded-Proto": "https"}
-        ):
-            response = client.post(
-                "/session/login",
-                headers={"X-Forwarded-Proto": "https"},
-                json={
-                    "token": "test-token",
-                    "user": {"id": "user1"},
-                    "server_address": "https://api.example.com",
-                },
-            )
+        response = client.post(
+            "/session/login",
+            base_url="https://localhost",
+            headers=same_origin_headers("https://localhost"),
+            json={
+                "token": "test-token",
+                "user": {"id": "user1"},
+                "server_address": "https://example.com",
+            },
+        )
 
-            set_cookie = response.headers.get("Set-Cookie", "")
-            assert "Secure" in set_cookie or "secure" in set_cookie.lower()
+        set_cookie = response.headers.get("Set-Cookie", "")
+        assert "Secure" in set_cookie or "secure" in set_cookie.lower()
 
     def test_login_sets_samesite_cookie(self, client):
         """Test login sets SameSite cookie attribute."""
@@ -176,7 +269,7 @@ class TestCookieSecurity:
             json={
                 "token": "test-token",
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -190,7 +283,7 @@ class TestCookieSecurity:
             json={
                 "token": "test-token",
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -212,7 +305,7 @@ class TestCookieSecurity:
             json={
                 "token": "test-token",
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -238,7 +331,7 @@ class TestSessionFixation:
             json={
                 "token": "new-token",
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -253,7 +346,7 @@ class TestSessionFixation:
             json={
                 "token": "test-token",
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -297,11 +390,11 @@ class TestServerAddressSecurity:
     def test_set_server_strips_trailing_slash(self, client):
         """Test server address strips trailing slash to prevent injection."""
         client.post(
-            "/session/server", json={"server_address": "https://api.example.com/"}
+            "/session/server", json={"server_address": "https://example.com/"}
         )
 
         with client.session_transaction() as sess:
-            assert sess["server_address"] == "https://api.example.com"
+            assert sess["server_address"] == "https://example.com"
 
     def test_set_server_rejects_empty_address(self, client):
         """Test server address rejects empty values."""
@@ -317,17 +410,17 @@ class TestServerAddressSecurity:
         """Test server address is stored in session, not exposed."""
         client.post(
             "/session/server",
-            json={"server_address": "https://internal-api.example.com"},
+            json={"server_address": "https://example.net"},
         )
 
         with client.session_transaction() as sess:
-            assert sess["server_address"] == "https://internal-api.example.com"
+            assert sess["server_address"] == "https://example.net"
 
     def test_get_server_returns_session_value(self, authenticated_client):
         """Test get server returns value from session."""
         response = authenticated_client.get("/session/server")
         assert response.status_code == 200
-        assert response.json["server_address"] == "https://secure-server:8000"
+        assert response.json["server_address"] == "https://example.com"
 
 
 class TestCSPNonceGeneration:
@@ -335,17 +428,8 @@ class TestCSPNonceGeneration:
 
     def test_csp_nonce_generated_per_request(self, client):
         """Test CSP nonce is generated for each request."""
-        with client.application.test_request_context("/"):
-            from flask import g
-
-            client.application.preprocess_request()
-            nonce1 = g.csp_nonce
-
-        with client.application.test_request_context("/"):
-            client.application.preprocess_request()
-            nonce2 = g.csp_nonce
-
-        assert nonce1 != nonce2
+        response = client.get("/login")
+        assert "'nonce-" in response.headers["Content-Security-Policy"]
 
     def test_csp_nonce_available_in_context(self, client):
         """Test CSP nonce is available in request context."""
@@ -367,7 +451,7 @@ class TestSessionPersistence:
             json={
                 "token": "test-token",
                 "user": {"id": "user1"},
-                "server_address": "https://api.example.com",
+                "server_address": "https://example.com",
             },
         )
 

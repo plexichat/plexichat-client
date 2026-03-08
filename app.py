@@ -1,4 +1,4 @@
-"""Plexichat Web Client - Flask Application serving static frontend."""
+"""PlexiChat Web Client - Flask application serving the static frontend."""
 
 import json
 import urllib.request
@@ -28,6 +28,8 @@ import utils.logger as logger
 
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
+if getattr(config, "TRUSTED_HOSTS", None):
+    app.config["TRUSTED_HOSTS"] = config.TRUSTED_HOSTS
 
 # Cache for bundled assets
 _bundle_cache = {}
@@ -98,15 +100,16 @@ def _enforce_same_origin_state_change() -> Optional[Tuple[Response, int]]:
     """Require same-origin Origin/Referer for cookie-authenticated state-changing endpoints."""
     origin = request.headers.get("Origin", "").strip()
     referer = request.headers.get("Referer", "").strip()
+    fetch_site = request.headers.get("Sec-Fetch-Site", "").strip().lower()
 
-    expected_origin = request.host_url.rstrip("/")
+    allowed_origins = _get_allowed_origins()
 
     def _origin_matches(url: str) -> bool:
         try:
             parsed = urllib.parse.urlparse(url)
             if not parsed.scheme or not parsed.netloc:
                 return False
-            return f"{parsed.scheme}://{parsed.netloc}".rstrip("/") == expected_origin
+            return f"{parsed.scheme}://{parsed.netloc}".rstrip("/") in allowed_origins
         except Exception:
             return False
 
@@ -120,8 +123,32 @@ def _enforce_same_origin_state_change() -> Optional[Tuple[Response, int]]:
             return jsonify({"success": False, "error": "CSRF validation failed"}), 403
         return None
 
+    if fetch_site == "same-origin":
+        return None
+
     # Fail closed when browser context omits both headers for state-changing requests.
     return jsonify({"success": False, "error": "CSRF validation failed"}), 403
+
+
+def _get_expected_origin() -> str:
+    """Return the configured public origin when available, else the validated request origin."""
+    if getattr(config, "CLIENT_PUBLIC_ORIGIN", ""):
+        return config.CLIENT_PUBLIC_ORIGIN.rstrip("/")
+    return request.host_url.rstrip("/")
+
+
+def _get_allowed_origins() -> set[str]:
+    """Return acceptable same-origin values for the current request context."""
+    origins = {request.host_url.rstrip("/")}
+    configured_origin = getattr(config, "CLIENT_PUBLIC_ORIGIN", "").rstrip("/")
+    if configured_origin:
+        origins.add(configured_origin)
+    return {origin for origin in origins if origin}
+
+
+def _build_external_url(endpoint: str, **values: Any) -> str:
+    """Build an absolute URL without relying on untrusted forwarded host headers."""
+    return f"{_get_expected_origin()}{url_for(endpoint, _external=False, **values)}"
 
 
 def _normalize_server_address(raw_value: str) -> Optional[str]:
@@ -179,6 +206,18 @@ def _normalize_server_address(raw_value: str) -> Optional[str]:
                 return None
 
     return f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+
+
+def _is_valid_session_token(token: Any) -> bool:
+    """Validate session token input before persisting it to session/cookies."""
+    if not isinstance(token, str):
+        return False
+
+    normalized = token.strip()
+    if not normalized or len(normalized) > 8192:
+        return False
+
+    return not any(ord(ch) < 32 or ord(ch) == 127 for ch in normalized)
 
 
 def _get_session_server_address() -> str:
@@ -413,7 +452,7 @@ def oauth_login(provider: str) -> Response:
     api_url = f"{api_server.rstrip('/')}/api/v1"
   # nosec B310
     # Callback URL for the provider to return to (this Flask app)
-    callback_url = url_for("oauth_callback", provider=provider, _external=True)
+    callback_url = _build_external_url("oauth_callback", provider=provider)
 
     # Get authorization URL from backend
     try:
@@ -462,7 +501,7 @@ def oauth_callback(provider: str) -> Response:
 
     api_server = _get_session_server_address()
     api_url = f"{api_server.rstrip('/')}/api/v1"
-    callback_url = url_for("oauth_callback", provider=provider, _external=True)
+    callback_url = _build_external_url("oauth_callback", provider=provider)
 
     # Exchange code for token via backend
     try:
@@ -538,13 +577,22 @@ def session_login() -> Union[Tuple[Response, int], Response]:
     if not data or not data.get("token"):
         return jsonify({"success": False, "error": "Missing token"}), 400
 
-    session.permanent = True
-    session["token"] = data.get("token")
-    session["user"] = data.get("user")
+    token = data.get("token")
+    if not _is_valid_session_token(token):
+        return jsonify({"success": False, "error": "Invalid token"}), 400
+
+    user = data.get("user")
+    if user is not None and not isinstance(user, dict):
+        return jsonify({"success": False, "error": "Invalid user payload"}), 400
+
     requested_server = data.get("server_address", config.DEFAULT_SERVER_ADDRESS)
     normalized_server = _normalize_server_address(requested_server)
     if not normalized_server:
         return jsonify({"success": False, "error": "Invalid server address"}), 400
+    session.clear()
+    session.permanent = True
+    session["token"] = token.strip()
+    session["user"] = user
     session["server_address"] = normalized_server
     session.modified = True
 
@@ -557,7 +605,7 @@ def session_login() -> Union[Tuple[Response, int], Response]:
     )
     response.set_cookie(
         "plexichat_token",
-        data.get("token"),
+        token.strip(),
         httponly=True,
         secure=is_secure,
         samesite="Lax",  # SECURITY: Changed from 'None' if secure to 'Lax' to mitigate CSRF risks.

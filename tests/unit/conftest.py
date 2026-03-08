@@ -3,6 +3,9 @@
 import pytest
 import sys
 import os
+import importlib
+
+import config
 
 # Add project root to path
 project_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
@@ -23,10 +26,9 @@ def reset_flask_config():
 
 @pytest.fixture(autouse=True)
 def clean_env():
-    """Clean environment variables between tests."""
-    import os
-
+    """Restore environment variables and reload config after each test."""
     original_env = os.environ.copy()
     yield
     os.environ.clear()
     os.environ.update(original_env)
+    importlib.reload(config)

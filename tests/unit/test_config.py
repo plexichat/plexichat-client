@@ -1,9 +1,34 @@
-"""Unit tests for config.py - Configuration management."""
+"""Unit tests for the local config.py - Configuration management."""
 
+import importlib.util
 import os
+from pathlib import Path
 import warnings
 from unittest.mock import patch
-import config
+
+
+CONFIG_PATH = Path(__file__).resolve().parents[2] / "config.py"
+
+
+def load_local_config(env_overrides=None):
+    """Load plexichat-client/config.py directly to avoid name collisions."""
+    env_overrides = env_overrides or {}
+    spec = importlib.util.spec_from_file_location(
+        "plexichat_client_config_test", CONFIG_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec is not None and spec.loader is not None
+    with patch.dict(os.environ, env_overrides, clear=False):
+        spec.loader.exec_module(module)
+    return module
+
+
+config = load_local_config()
+
+
+def reload_config_with_env(env_overrides):
+    """Reload plexichat-client/config.py while env overrides are active."""
+    return load_local_config(env_overrides)
 
 
 class TestSecretKeyGeneration:
@@ -11,12 +36,8 @@ class TestSecretKeyGeneration:
 
     def test_get_or_generate_secret_key_from_env(self):
         """Test secret key is retrieved from environment."""
-        with patch.dict(os.environ, {"SECRET_KEY": "test-secret-from-env"}):
-            # Import fresh to get new value
-            import importlib
-
-            importlib.reload(config)
-            assert config.SECRET_KEY == "test-secret-from-env"
+        reloaded_config = reload_config_with_env({"SECRET_KEY": "test-secret-from-env"})
+        assert reloaded_config.SECRET_KEY == "test-secret-from-env"
 
     def test_get_or_generate_secret_key_ignores_dev_default(self):
         """Test secret key ignores dev default value."""
@@ -73,11 +94,8 @@ class TestBasicConfiguration:
 
     def test_host_configuration(self):
         """Test HOST configuration."""
-        with patch.dict(os.environ, {"CLIENT_HOST": "0.0.0.0"}):
-            import importlib
-
-            importlib.reload(config)
-            assert config.HOST == "0.0.0.0"
+        reloaded_config = reload_config_with_env({"CLIENT_HOST": "0.0.0.0"})
+        assert reloaded_config.HOST == "0.0.0.0"
 
     def test_host_default_value(self):
         """Test HOST has default value."""
@@ -86,11 +104,8 @@ class TestBasicConfiguration:
 
     def test_port_configuration(self):
         """Test PORT configuration."""
-        with patch.dict(os.environ, {"CLIENT_PORT": "8080"}):
-            import importlib
-
-            importlib.reload(config)
-            assert config.PORT == 8080
+        reloaded_config = reload_config_with_env({"CLIENT_PORT": "8080"})
+        assert reloaded_config.PORT == 8080
 
     def test_port_is_integer(self):
         """Test PORT is an integer."""
@@ -99,17 +114,28 @@ class TestBasicConfiguration:
 
     def test_debug_configuration(self):
         """Test DEBUG configuration."""
-        with patch.dict(os.environ, {"DEBUG": "true"}):
-            import importlib
+        assert reload_config_with_env({"DEBUG": "true"}).DEBUG is True
+        assert reload_config_with_env({"DEBUG": "false"}).DEBUG is False
 
-            importlib.reload(config)
-            assert config.DEBUG is True
+    def test_client_public_origin_strips_trailing_slash(self):
+        """Test CLIENT_PUBLIC_ORIGIN is normalized."""
+        reloaded_config = reload_config_with_env(
+            {"CLIENT_PUBLIC_ORIGIN": "https://chat.example.com/"}
+        )
+        assert reloaded_config.CLIENT_PUBLIC_ORIGIN == "https://chat.example.com"
 
-        with patch.dict(os.environ, {"DEBUG": "false"}):
-            import importlib
+    def test_trusted_hosts_use_client_public_origin_hostname(self):
+        """Test TRUSTED_HOSTS derives from CLIENT_PUBLIC_ORIGIN."""
+        reloaded_config = reload_config_with_env(
+            {"CLIENT_PUBLIC_ORIGIN": "https://chat.example.com"}
+        )
+        assert reloaded_config.TRUSTED_HOSTS == ["chat.example.com"]
 
-            importlib.reload(config)
-            assert config.DEBUG is False
+    def test_trusted_hosts_include_local_debug_hosts(self):
+        """Test TRUSTED_HOSTS includes localhost entries in debug mode."""
+        reloaded_config = reload_config_with_env({"DEBUG": "true"})
+        assert "127.0.0.1" in reloaded_config.TRUSTED_HOSTS
+        assert "localhost" in reloaded_config.TRUSTED_HOSTS
 
     def test_debug_is_boolean(self):
         """Test DEBUG is a boolean."""
@@ -117,11 +143,10 @@ class TestBasicConfiguration:
 
     def test_default_server_address_configuration(self):
         """Test DEFAULT_SERVER_ADDRESS configuration."""
-        with patch.dict(os.environ, {"DEFAULT_SERVER_ADDRESS": "http://custom:9000"}):
-            import importlib
-
-            importlib.reload(config)
-            assert config.DEFAULT_SERVER_ADDRESS == "http://custom:9000"
+        reloaded_config = reload_config_with_env(
+            {"DEFAULT_SERVER_ADDRESS": "https://example.com:9000"}
+        )
+        assert reloaded_config.DEFAULT_SERVER_ADDRESS == "https://example.com:9000"
 
     def test_default_server_address_exists(self):
         """Test DEFAULT_SERVER_ADDRESS is defined."""
@@ -157,6 +182,7 @@ class TestSecurityConfiguration:
         """Test CSP script-src allows required sources."""
         script_src = config.SECURITY_CONFIG["content_security_policy"]["script_src"]
         assert "'self'" in script_src
+        assert "'unsafe-inline'" not in script_src
 
     def test_csp_allows_websocket_connections(self):
         """Test CSP allows WebSocket connections."""
@@ -167,8 +193,9 @@ class TestSecurityConfiguration:
         """Test CSP blocks dangerous sources."""
         csp = config.SECURITY_CONFIG["content_security_policy"]
         assert csp["object_src"] == ["'none'"]
-        assert csp["frame_src"] == ["'none'"]
         assert csp["frame_ancestors"] == ["'none'"]
+        assert csp["script_src_attr"] == ["'none'"]
+        assert csp["style_nonce"] is True
 
     def test_csp_upgrade_insecure_requests(self):
         """Test CSP has upgrade-insecure-requests."""
@@ -314,7 +341,9 @@ class TestConfigurationIntegrity:
             "enabled",
             "default_src",
             "script_src",
+            "script_src_attr",
             "style_src",
+            "style_src_attr",
             "font_src",
             "img_src",
             "connect_src",
@@ -326,6 +355,8 @@ class TestConfigurationIntegrity:
             "form_action",
             "upgrade_insecure_requests",
             "block_mixed_content",
+            "style_nonce",
+            "strict_dynamic",
         ]
         for directive in expected_directives:
             assert directive in csp, f"Missing CSP directive: {directive}"

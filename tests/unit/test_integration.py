@@ -18,7 +18,9 @@ def app():
 @pytest.fixture
 def client(app):
     """Create a test client."""
-    return app.test_client()
+    client = app.test_client()
+    client.environ_base["HTTP_ORIGIN"] = "http://localhost"
+    return client
 
 
 class TestLoginFlow:
@@ -38,7 +40,7 @@ class TestLoginFlow:
             json={
                 "token": "integration-test-token",
                 "user": {"id": "user123", "username": "testuser"},
-                "server_address": "https://api.test.com",
+                "server_address": "https://example.com",
             },
         )
         assert response.status_code == 200
@@ -58,7 +60,7 @@ class TestLoginFlow:
             json={
                 "token": "test-token",
                 "user": {"id": "user123"},
-                "server_address": "https://api.test.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -126,7 +128,7 @@ class TestSessionAndCookieIntegration:
             json={
                 "token": "test-token",
                 "user": {"id": "user123"},
-                "server_address": "https://api.test.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -140,7 +142,7 @@ class TestSessionAndCookieIntegration:
             json={
                 "token": "persistent-token",
                 "user": {"id": "user123"},
-                "server_address": "https://api.test.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -150,7 +152,7 @@ class TestSessionAndCookieIntegration:
         response2 = client.get("/session/server")
         server2 = response2.json["server_address"]
 
-        assert server1 == server2 == "https://api.test.com"
+        assert server1 == server2 == "https://example.com"
 
 
 class TestAPIURLConstruction:
@@ -159,10 +161,10 @@ class TestAPIURLConstruction:
     def test_api_url_construction_chain(self, client):
         """Test API URL construction with different server addresses."""
         test_cases = [
-            ("http://localhost:8000", "http://localhost:8000/api/v1"),
-            ("http://localhost:8000/", "http://localhost:8000/api/v1"),
-            ("http://localhost:8000/api/v1", "http://localhost:8000/api/v1"),
-            ("https://api.example.com", "https://api.example.com/api/v1"),
+            ("http://example.com:8000", "http://example.com:8000/api/v1"),
+            ("http://example.com:8000/", "http://example.com:8000/api/v1"),
+            ("http://example.com:8000/api/v1", "http://example.com:8000/api/v1"),
+            ("https://example.net", "https://example.net/api/v1"),
         ]
 
         for server_input, expected_api in test_cases:
@@ -210,12 +212,12 @@ class TestServerAddressManagement:
     def test_server_address_set_and_retrieve(self, client):
         """Test server address can be set and retrieved."""
         response = client.post(
-            "/session/server", json={"server_address": "https://custom.api.com"}
+            "/session/server", json={"server_address": "https://example.org"}
         )
         assert response.status_code == 200
 
         response = client.get("/session/server")
-        assert response.json["server_address"] == "https://custom.api.com"
+        assert response.json["server_address"] == "https://example.org"
 
     def test_server_address_used_in_app(self, client):
         """Test server address from session is used in app."""
@@ -224,12 +226,12 @@ class TestServerAddressManagement:
             json={
                 "token": "test-token",
                 "user": {"id": "user123"},
-                "server_address": "https://specific.api.com",
+                "server_address": "https://example.org",
             },
         )
 
         response = client.get("/app")
-        assert b"https://specific.api.com/api/v1" in response.data
+        assert b"https://example.org/api/v1" in response.data
 
     def test_default_server_address_fallback(self, client):
         """Test default server address is used as fallback."""
@@ -248,12 +250,12 @@ class TestWebSocketURLConstruction:
             json={
                 "token": "test-token",
                 "user": {"id": "user123"},
-                "server_address": "http://localhost:8000",
+                "server_address": "http://example.com:8000",
             },
         )
 
         response = client.get("/app")
-        assert b"ws://localhost:8000/gateway" in response.data
+        assert b"ws://example.com:8000/gateway" in response.data
 
     def test_websocket_url_from_https(self, client):
         """Test WebSocket URL construction from HTTPS server."""
@@ -262,12 +264,12 @@ class TestWebSocketURLConstruction:
             json={
                 "token": "test-token",
                 "user": {"id": "user123"},
-                "server_address": "https://secure.api.com",
+                "server_address": "https://example.net",
             },
         )
 
         response = client.get("/app")
-        assert b"wss://secure.api.com/gateway" in response.data
+        assert b"wss://example.net/gateway" in response.data
 
 
 class TestInitialRouteParameter:
@@ -280,7 +282,7 @@ class TestInitialRouteParameter:
             json={
                 "token": "test-token",
                 "user": {"id": "user123"},
-                "server_address": "https://api.test.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -352,7 +354,7 @@ class TestFullUserJourney:
             json={
                 "token": "new-user-token",
                 "user": {"id": "newuser"},
-                "server_address": "https://api.test.com",
+                "server_address": "https://example.com",
             },
         )
 
@@ -371,7 +373,7 @@ class TestFullUserJourney:
             json={
                 "token": "user-token",
                 "user": {"id": "user123"},
-                "server_address": "https://api.test.com",
+                "server_address": "https://example.com",
             },
         )
 

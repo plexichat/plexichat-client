@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import urllib.parse
 from typing import Dict, Any, Optional
 from dotenv import load_dotenv
 
@@ -51,6 +52,21 @@ ALLOWED_SERVER_HOSTS: list[str] = [
     for host in os.getenv("ALLOWED_SERVER_HOSTS", "").split(",")
     if host.strip()
 ]
+CLIENT_PUBLIC_ORIGIN: str = os.getenv("CLIENT_PUBLIC_ORIGIN", "").rstrip("/")
+
+
+def _build_trusted_hosts() -> list[str]:
+    hosts: list[str] = []
+    if CLIENT_PUBLIC_ORIGIN:
+        parsed = urllib.parse.urlparse(CLIENT_PUBLIC_ORIGIN)
+        if parsed.hostname:
+            hosts.append(parsed.hostname.lower())
+    if DEBUG:
+        hosts.extend(["127.0.0.1", "localhost"])
+    return sorted(set(hosts))
+
+
+TRUSTED_HOSTS: list[str] = _build_trusted_hosts()
 
 # Hide server address field - useful for single-server deployments
 HIDE_SERVER_ADDRESS_FIELD: bool = (
@@ -69,6 +85,92 @@ OAUTH_MICROSOFT_ENABLED: bool = (
     os.getenv("OAUTH_MICROSOFT_ENABLED", "false").lower() == "true"
 )
 
+
+def _get_origin(url: str) -> Optional[str]:
+    """Return the normalized origin for a configured URL."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except Exception:
+        return None
+
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}".rstrip("/")
+
+
+def _get_websocket_origin(url: str) -> Optional[str]:
+    """Convert HTTP(S) origins to WS(S) origins for CSP allowlists."""
+    origin = _get_origin(url)
+    if not origin:
+        return None
+    if origin.startswith("https://"):
+        return origin.replace("https://", "wss://", 1)
+    if origin.startswith("http://"):
+        return origin.replace("http://", "ws://", 1)
+    return None
+
+
+def _unique_sources(*groups: list[str]) -> list[str]:
+    """Merge CSP source lists while preserving order."""
+    merged: list[str] = []
+    seen: set[str] = set()
+    for group in groups:
+        for source in group:
+            if source and source not in seen:
+                merged.append(source)
+                seen.add(source)
+    return merged
+
+
+def _strip_script_exceptions(sources: list[str]) -> list[str]:
+    """Prefer nonces over broad inline/hash-based script exceptions."""
+    cleaned: list[str] = []
+    for source in sources:
+        if source in {"'unsafe-inline'", "'unsafe-hashes'"}:
+            continue
+        if source.startswith("'sha256-"):
+            continue
+        cleaned.append(source)
+    return cleaned
+
+
+def _build_img_sources() -> list[str]:
+    default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
+    insecure_default = [default_origin] if default_origin and default_origin.startswith("http://") else []
+    dev_sources = ["http:"] if DEBUG else []
+    return _unique_sources(
+        ["'self'", "data:", "blob:", "https:", "https://cdn.jsdelivr.net", "https://*.supabase.co"],
+        insecure_default,
+        dev_sources,
+    )
+
+
+def _build_connect_sources() -> list[str]:
+    default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
+    websocket_origin = _get_websocket_origin(DEFAULT_SERVER_ADDRESS)
+    insecure_default = [
+        source
+        for source in [default_origin, websocket_origin]
+        if source and (source.startswith("http://") or source.startswith("ws://"))
+    ]
+    dev_sources = ["ws:", "http:"] if DEBUG else []
+    return _unique_sources(
+        ["'self'", "wss:", "https:", "https://*.supabase.co"],
+        insecure_default,
+        dev_sources,
+    )
+
+
+def _build_media_sources() -> list[str]:
+    default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
+    insecure_default = [default_origin] if default_origin and default_origin.startswith("http://") else []
+    dev_sources = ["http:"] if DEBUG else []
+    return _unique_sources(
+        ["'self'", "blob:", "data:", "https:", "https://*.supabase.co"],
+        insecure_default,
+        dev_sources,
+    )
+
 # Security configuration
 SECURITY_CONFIG: Dict[str, Any] = {
     "content_security_policy": {
@@ -77,8 +179,6 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "script_src": [
             "'self'",
             "https://cdn.jsdelivr.net",
-            "'unsafe-hashes'",
-            "'unsafe-inline'",
             "'sha256-bgZYOLOh0sKh6Pgk+5oQZl3RKRqT3t+6dTqkU2b65jw='",
             "'sha256-hnWE3WofFW8UMWqQvZFihHR1sa+WpLGea+HmB2qeP4g='",
             "'sha256-3kWInKV1NWyyINbpKlWdC0o1uPOkJT7zHWYz9rcAZQI='",
@@ -131,8 +231,6 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "script_src_elem": [
             "'self'",
             "https://cdn.jsdelivr.net",
-            "'unsafe-hashes'",
-            "'unsafe-inline'",
             "'sha256-bgZYOLOh0sKh6Pgk+5oQZl3RKRqT3t+6dTqkU2b65jw='",
             "'sha256-hnWE3WofFW8UMWqQvZFihHR1sa+WpLGea+HmB2qeP4g='",
             "'sha256-3kWInKV1NWyyINbpKlWdC0o1uPOkJT7zHWYz9rcAZQI='",
@@ -182,7 +280,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "'sha256-w5hFbYiatFaPREPuL+IbvcguFFDwRMfcxXFeflmuamw='",
             "'sha256-/9RtAe0J1M7TYHFA1eseLKTxWzkfQAPiuPAHi/tVx2M='",
         ],
-        "script_src_attr": ["'unsafe-hashes'", "'unsafe-inline'"],
+        "script_src_attr": ["'none'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
         "font_src": ["'self'", "https://fonts.gstatic.com"],
         "img_src": [
@@ -216,13 +314,13 @@ SECURITY_CONFIG: Dict[str, Any] = {
             "blob:",
             "https://*.supabase.co",
         ],
-        "frame_ancestors": ["'self'"],
+        "frame_ancestors": ["'none'"],
         "base_uri": ["'self'"],
         "form_action": ["'self'"],
         "upgrade_insecure_requests": True,
         "block_mixed_content": False,
-        "strict_dynamic": False,
-        "style_nonce": False,
+        "strict_dynamic": True,
+        "style_nonce": True,
         "report_uri": f"{DEFAULT_SERVER_ADDRESS}/api/v1/telemetry/csp-report",
     },
     "hsts": {
@@ -232,7 +330,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "preload": False,
     },
     "x_content_type_options": True,
-    "x_frame_options": "SAMEORIGIN",
+    "x_frame_options": "DENY",
     "x_xss_protection": True,
     "referrer_policy": "strict-origin-when-cross-origin",
     "cross_origin_opener_policy": "same-origin",
@@ -242,6 +340,17 @@ SECURITY_CONFIG: Dict[str, Any] = {
     "csp_report_only": DEBUG,
     "permissions_policy": {"enabled": False, "policies": {}},
 }
+
+_csp = SECURITY_CONFIG["content_security_policy"]
+_csp["script_src"] = _strip_script_exceptions(_csp["script_src"])
+_csp["script_src_elem"] = _strip_script_exceptions(_csp["script_src_elem"])
+_csp["script_src_attr"] = ["'none'"]
+_csp["style_src"] = [source for source in _csp["style_src"] if source != "'unsafe-inline'"]
+_csp["style_src_attr"] = ["'unsafe-inline'"]
+_csp["img_src"] = _build_img_sources()
+_csp["connect_src"] = _build_connect_sources()
+_csp["media_src"] = _build_media_sources()
+_csp["block_mixed_content"] = not DEBUG and not DEFAULT_SERVER_ADDRESS.startswith("http://")
 
 COOKIE_CONFIG: Dict[str, Any] = {
     "secure": True,

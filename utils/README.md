@@ -1,55 +1,44 @@
 # Utilities
 
-Shared utility modules for the PlexiChat client.
+Shared utility wrappers for the PlexiChat client.
 
 ## Structure
 
 ```
 utils/
-├── config/          # Configuration loader (wrapper)
-├── logger/          # Logging utility (wrapper)
-├── validator/       # Input validation (wrapper)
-├── version/         # Version parsing (wrapper)
-├── security.py      # Security utilities
+├── config/          # Wrapper around common-utils config helpers
+├── logger/          # Wrapper around common-utils logger helpers
+├── validator/       # Wrapper around common-utils validator helpers
+├── version/         # Wrapper around common-utils version helpers
+├── security.py      # Client-specific security helpers
 └── __init__.py      # Package init
 ```
 
-## Common Utils Submodule
+## `common-utils` dependency
 
-The `common-utils/` directory is a git submodule in the project root containing shared utilities used across PlexiChat projects:
-
-- **Logger** - Configurable logging with rotation and zipping
-- **Config** - YAML/JSON configuration loader
-- **Validator** - Input validation (SQL injection, XSS protection)
-- **Version** - Stage-based version parsing (`a.1.0-28`)
+In the `plexichat-client` repository, `common-utils/` is a git submodule at the repository root. The wrappers in `utils/` add the submodule's `utils/` directory to `sys.path` and then re-export the shared helpers.
 
 ## Usage
 
 ```python
-# Import utilities
 import utils.logger as logger
 import utils.config as config
 import utils.validator as validator
 import utils.version as version
 
-# Setup (once in app.py)
 logger.setup(log_dir="logs", level="DEBUG")
 config.setup(config_path="config.yaml")
 validator.setup()
-version.setup(current_version="a.1.0-35")
-
-# Use anywhere
-logger.info("Starting client...")
+version.setup(current_version="a.1.0-45")
 ```
 
-## Implementation
+## Implementation note
 
-The subdirectories (`config/`, `logger/`, etc.) are Python packages that wrap and re-export the corresponding modules from `common-utils`. They handle the necessary `sys.path` adjustments to ensure the submodule can be imported correctly.
+These wrappers exist so the Flask client can import shared functionality through stable local module names while still sourcing the underlying implementation from `common-utils`.
 
-## Updating Submodule
+## Updating the submodule
 
 ```bash
-# Update to latest
 cd common-utils
 git pull origin master
 cd ..
@@ -57,7 +46,7 @@ git add common-utils
 git commit -m "Update common-utils submodule"
 ```
 
-## See Also
+## See also
 
-- [common-utils README](common-utils/README.md) - Full documentation
-- [common-utils/writing_utils.md](common-utils/writing_utils.md) - Guidelines for adding utilities
+- [common-utils README](../common-utils/README.md)
+- [common-utils writing guide](../common-utils/writing_utils.md)

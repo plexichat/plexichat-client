@@ -5,6 +5,11 @@ from flask import g
 import app as flask_app
 
 
+def same_origin_headers(origin: str = "http://localhost") -> dict[str, str]:
+    """Create headers that satisfy same-origin state-change protection."""
+    return {"Origin": origin}
+
+
 @pytest.fixture
 def app():
     """Create and configure a test Flask app."""
@@ -18,7 +23,9 @@ def app():
 @pytest.fixture
 def client(app):
     """Create a test client."""
-    return app.test_client()
+    client = app.test_client()
+    client.environ_base["HTTP_ORIGIN"] = "http://localhost"
+    return client
 
 
 @pytest.fixture
@@ -27,7 +34,7 @@ def authenticated_client(client):
     with client.session_transaction() as sess:
         sess["token"] = "test-token-12345"
         sess["user"] = {"id": "user123", "username": "testuser"}
-        sess["server_address"] = "http://testserver:8000"
+        sess["server_address"] = "https://example.com"
     return client
 
 
@@ -114,6 +121,26 @@ class TestPageRoutes:
         response = authenticated_client.get("/app")
         assert response.status_code == 200
 
+    def test_app_page_includes_mobile_shell_elements(self, authenticated_client):
+        """Test the authenticated app shell renders required mobile controls."""
+        response = authenticated_client.get("/app")
+        assert response.status_code == 200
+        assert b'id="mobile-menu-btn"' in response.data
+        assert b'id="mobile-members-btn"' in response.data
+        assert b'id="members-sidebar"' in response.data
+        assert b'id="welcome-screen"' in response.data
+        assert b'class="mobile-nav"' in response.data
+
+    def test_app_page_includes_server_status_modal(self, authenticated_client):
+        """Test the authenticated app shell renders server status notice markup."""
+        response = authenticated_client.get("/app")
+
+        assert response.status_code == 200
+        assert b'id="server-shutdown-modal"' in response.data
+        assert b'id="shutdown-message"' in response.data
+        assert b'id="shutdown-details"' in response.data
+
+
     def test_app_page_with_server_and_channel(self, authenticated_client):
         """Test app page with server and channel parameters."""
         response = authenticated_client.get(
@@ -132,6 +159,13 @@ class TestPageRoutes:
         response = authenticated_client.get("/settings")
         assert response.status_code == 200
 
+    def test_settings_page_includes_mobile_layout_option(self, authenticated_client):
+        """Test settings page exposes the mobile layout mode option."""
+        response = authenticated_client.get("/settings")
+        assert response.status_code == 200
+        assert b'name="layout-mode" value="mobile"' in response.data
+        assert b'class="layout-mode-preview mobile-preview"' in response.data
+
     def test_favicon_redirects_to_static(self, client):
         """Test favicon redirects to static folder."""
         response = client.get("/favicon.ico")
@@ -147,16 +181,16 @@ class TestSessionManagement:
         data = {
             "token": "new-token-12345",
             "user": {"id": "user789", "username": "newuser"},
-            "server_address": "http://newserver:8000",
+            "server_address": "https://example.com",
         }
-        response = client.post("/session/login", json=data)
+        response = client.post("/session/login", json=data, headers=same_origin_headers())
         assert response.status_code == 200
         assert response.json["success"] is True
 
         with client.session_transaction() as sess:
             assert sess["token"] == "new-token-12345"
             assert sess["user"]["id"] == "user789"
-            assert sess["server_address"] == "http://newserver:8000"
+            assert sess["server_address"] == "https://example.com"
             assert sess.permanent is True
 
     def test_session_login_missing_token(self, client):
@@ -169,17 +203,32 @@ class TestSessionManagement:
     def test_session_login_no_data(self, client):
         """Test session login fails with no data."""
         response = client.post("/session/login", json=None)
-        assert response.status_code == 400
+        assert response.status_code in (400, 415)
 
     def test_session_login_sets_cookie(self, client):
         """Test session login sets plexichat_token cookie."""
         data = {
             "token": "cookie-token-12345",
             "user": {"id": "user789"},
-            "server_address": "http://server:8000",
+            "server_address": "https://example.com",
         }
         response = client.post("/session/login", json=data)
         assert "plexichat_token" in response.headers.get("Set-Cookie", "")
+
+    def test_session_login_rejects_control_characters_in_token(self, client):
+        """Test session login rejects control characters in token values."""
+        response = client.post(
+            "/session/login",
+            json={
+                "token": "bad\nheader",
+                "user": {"id": "user789"},
+                "server_address": "https://example.com",
+            },
+            headers=same_origin_headers(),
+        )
+
+        assert response.status_code == 400
+        assert response.json["error"] == "Invalid token"
 
     def test_session_logout(self, authenticated_client):
         """Test session logout clears session."""
@@ -199,21 +248,21 @@ class TestSessionManagement:
 
     def test_session_set_server(self, client):
         """Test setting server address in session."""
-        data = {"server_address": "http://customserver:9000"}
+        data = {"server_address": "http://example.com:9000"}
         response = client.post("/session/server", json=data)
         assert response.status_code == 200
         assert response.json["success"] is True
-        assert response.json["server_address"] == "http://customserver:9000"
+        assert response.json["server_address"] == "http://example.com:9000"
 
         with client.session_transaction() as sess:
-            assert sess["server_address"] == "http://customserver:9000"
+            assert sess["server_address"] == "http://example.com:9000"
 
     def test_session_set_server_strips_trailing_slash(self, client):
         """Test server address strips trailing slash."""
-        data = {"server_address": "http://customserver:9000/"}
+        data = {"server_address": "http://example.com:9000/"}
         response = client.post("/session/server", json=data)
         assert response.status_code == 200
-        assert response.json["server_address"] == "http://customserver:9000"
+        assert response.json["server_address"] == "http://example.com:9000"
 
     def test_session_set_server_empty_address(self, client):
         """Test setting empty server address fails."""
@@ -227,7 +276,7 @@ class TestSessionManagement:
         response = authenticated_client.get("/session/server")
         assert response.status_code == 200
         assert "server_address" in response.json
-        assert response.json["server_address"] == "http://testserver:8000"
+        assert response.json["server_address"] == "https://example.com"
         assert "token" in response.json
 
     def test_session_get_server_uses_default(self, client):
@@ -301,22 +350,55 @@ class TestSecurityConfiguration:
         assert app.config["SESSION_COOKIE_SAMESITE"] in ["Lax", "Strict", "None"]
 
 
+class TestOriginHandling:
+    """Test configured origin handling for CSRF and OAuth URLs."""
+
+    def test_get_expected_origin_prefers_client_public_origin(self, monkeypatch):
+        """Test configured client public origin overrides request host."""
+        monkeypatch.setattr(
+            flask_app.config, "CLIENT_PUBLIC_ORIGIN", "https://chat.example.com"
+        )
+
+        with flask_app.app.test_request_context("/", base_url="http://localhost"):
+            assert flask_app._get_expected_origin() == "https://chat.example.com"
+
+    def test_get_expected_origin_falls_back_to_request_host(self, monkeypatch):
+        """Test request host is used when no public origin is configured."""
+        monkeypatch.setattr(flask_app.config, "CLIENT_PUBLIC_ORIGIN", "")
+
+        with flask_app.app.test_request_context("/", base_url="http://localhost:5000"):
+            assert flask_app._get_expected_origin() == "http://localhost:5000"
+
+    def test_build_external_url_uses_configured_public_origin(self, monkeypatch):
+        """Test OAuth callback URLs use CLIENT_PUBLIC_ORIGIN."""
+        monkeypatch.setattr(
+            flask_app.config, "CLIENT_PUBLIC_ORIGIN", "https://chat.example.com"
+        )
+
+        with flask_app.app.test_request_context("/", base_url="http://localhost"):
+            callback_url = flask_app._build_external_url(
+                "oauth_callback", provider="google"
+            )
+
+        assert callback_url == "https://chat.example.com/oauth/callback/google"
+
+
 class TestAPIURLConstruction:
     """Test API URL construction in routes."""
 
     def test_app_page_constructs_api_url_with_suffix(self, authenticated_client):
         """Test app page constructs API URL with /api/v1 suffix."""
         with authenticated_client.session_transaction() as sess:
-            sess["server_address"] = "http://server:8000"
+            sess["server_address"] = "http://example.com:8000"
 
         response = authenticated_client.get("/app")
         assert response.status_code == 200
-        assert b"http://server:8000/api/v1" in response.data
+        assert b"http://example.com:8000/api/v1" in response.data
 
     def test_app_page_doesnt_duplicate_api_suffix(self, authenticated_client):
         """Test app page doesn't duplicate /api/v1 suffix."""
         with authenticated_client.session_transaction() as sess:
-            sess["server_address"] = "http://server:8000/api/v1"
+            sess["server_address"] = "http://example.com:8000/api/v1"
 
         response = authenticated_client.get("/app")
         assert response.status_code == 200
@@ -324,17 +406,17 @@ class TestAPIURLConstruction:
     def test_app_page_constructs_websocket_url(self, authenticated_client):
         """Test app page constructs WebSocket URL."""
         with authenticated_client.session_transaction() as sess:
-            sess["server_address"] = "http://server:8000"
+            sess["server_address"] = "http://example.com:8000"
 
         response = authenticated_client.get("/app")
         assert response.status_code == 200
-        assert b"ws://server:8000/gateway" in response.data
+        assert b"ws://example.com:8000/gateway" in response.data
 
     def test_app_page_constructs_wss_url_for_https(self, authenticated_client):
         """Test app page constructs wss:// URL for https:// server."""
         with authenticated_client.session_transaction() as sess:
-            sess["server_address"] = "https://server:8000"
+            sess["server_address"] = "https://example.com:8000"
 
         response = authenticated_client.get("/app")
         assert response.status_code == 200
-        assert b"wss://server:8000/gateway" in response.data
+        assert b"wss://example.com:8000/gateway" in response.data

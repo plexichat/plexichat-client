@@ -4,7 +4,7 @@ Get up and running with unit tests in 5 minutes.
 
 ## Prerequisites
 
-- Python 3.7+ installed
+- Python 3.9+ installed
 - Virtual environment activated (recommended)
 
 ## Installation
@@ -127,7 +127,7 @@ tests/unit/
 **Solution:** Ensure you're running pytest from the project root directory.
 
 ### Tests are slow
-**Solution:** Run tests in parallel with pytest-xdist:
+**Solution:** Run tests in parallel with pytest-xdist (optional extra install):
 ```bash
 pip install pytest-xdist
 pytest tests/unit/ -n auto
@@ -141,7 +141,7 @@ pytest tests/unit/ -n auto
    open htmlcov/index.html
    ```
 
-2. **Run tests on file changes (requires pytest-watch):**
+2. **Run tests on file changes (requires pytest-watch, optional):**
    ```bash
    pip install pytest-watch
    ptw tests/unit/

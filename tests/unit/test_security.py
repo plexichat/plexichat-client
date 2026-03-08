@@ -147,6 +147,32 @@ class TestCSPHeaderBuilding:
         assert f"'nonce-{nonce}'" in csp
         assert "script-src" in csp
 
+    def test_build_csp_header_blocks_inline_handlers(self):
+        """Test CSP can explicitly block inline event handlers."""
+        config = {
+            "content_security_policy": {
+                "enabled": True,
+                "default_src": ["'self'"],
+                "script_src": ["'self'"],
+                "script_src_attr": ["'none'"],
+                "style_src": ["'self'"],
+                "img_src": ["'self'"],
+                "font_src": ["'self'"],
+                "connect_src": ["'self'"],
+                "media_src": ["'self'"],
+                "object_src": ["'none'"],
+                "frame_src": ["'none'"],
+                "frame_ancestors": ["'none'"],
+                "base_uri": ["'self'"],
+                "form_action": ["'self'"],
+                "upgrade_insecure_requests": False,
+                "block_mixed_content": False,
+            }
+        }
+
+        csp = build_csp_header(config, "nonce")
+        assert "script-src-attr 'none'" in csp
+
     def test_build_csp_header_strict_dynamic(self):
         """Test CSP header includes strict-dynamic when enabled."""
         config = {
@@ -198,6 +224,32 @@ class TestCSPHeaderBuilding:
         csp = build_csp_header(config, nonce)
         assert "style-src" in csp
         assert f"'nonce-{nonce}'" in csp
+
+    def test_build_csp_header_includes_style_src_attr(self):
+        """Test CSP header includes style-src-attr when configured."""
+        config = {
+            "content_security_policy": {
+                "enabled": True,
+                "default_src": ["'self'"],
+                "script_src": ["'self'"],
+                "style_src": ["'self'"],
+                "style_src_attr": ["'unsafe-inline'"],
+                "img_src": ["'self'"],
+                "font_src": ["'self'"],
+                "connect_src": ["'self'"],
+                "media_src": ["'self'"],
+                "object_src": ["'none'"],
+                "frame_src": ["'none'"],
+                "frame_ancestors": ["'none'"],
+                "base_uri": ["'self'"],
+                "form_action": ["'self'"],
+                "upgrade_insecure_requests": False,
+                "block_mixed_content": False,
+            }
+        }
+
+        csp = build_csp_header(config, "nonce")
+        assert "style-src-attr 'unsafe-inline'" in csp
 
     def test_build_csp_header_upgrade_insecure_requests(self):
         """Test CSP header includes upgrade-insecure-requests."""
