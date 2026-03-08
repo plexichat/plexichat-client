@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Client Configuration - single source of truth
-CLIENT_VERSION: str = "a.1.0-47"
+CLIENT_VERSION: str = "a.1.0-48"
 
 
 def _get_or_generate_secret_key() -> str:

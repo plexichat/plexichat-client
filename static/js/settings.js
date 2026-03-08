@@ -6,6 +6,23 @@ let currentUser = null;
 let twoFASecret = null;
 let twoFABackupCodes = null;
 
+const settingsEscapeHtml = typeof escapeHtml === 'function'
+    ? escapeHtml
+    : (text) => {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    };
+
+const settingsEscapeAttribute = typeof escapeAttribute === 'function'
+    ? escapeAttribute
+    : (value) => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
 // These will be populated after DOM is ready
 let sections = null;
 var navLinks = null;
@@ -551,15 +568,15 @@ async function loadSessions() {
         const isCurrent = session.current === true;
         const deviceName = parseUserAgent(session.user_agent) || session.device || 'Unknown Device';
         return `
-            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttribute(session.id)}">
+            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${settingsEscapeAttribute(session.id)}">
                 <div class="session-info">
-                    <div class="session-device">${escapeHtml(deviceName)}${isCurrent ? ' (Current)' : ''}</div>
+                    <div class="session-device">${settingsEscapeHtml(deviceName)}${isCurrent ? ' (Current)' : ''}</div>
                     <div class="session-details">
-                        <span>IP: ${escapeHtml(session.ip_address || session.ip || 'Unknown')}</span>
+                        <span>IP: ${settingsEscapeHtml(session.ip_address || session.ip || 'Unknown')}</span>
                         <span>Last active: ${formatDate(session.last_activity || session.last_used)}</span>
                     </div>
                 </div>
-                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttribute(session.id)}">Revoke</button>` : ''}
+                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${settingsEscapeAttribute(session.id)}">Revoke</button>` : ''}
             </div>
         `;
     }).join('');

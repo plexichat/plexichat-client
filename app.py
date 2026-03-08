@@ -690,7 +690,8 @@ def bundle_assets(type: str) -> Response:
         }), 400
 
     # Check cache first if not in debug mode
-    cache_key = f"{type}:{','.join(files)}"
+    cache_version = request.args.get("v", "")
+    cache_key = f"{type}:{cache_version}:{','.join(files)}"
     if not config.DEBUG and cache_key in _bundle_cache:
         cached_content = _bundle_cache[cache_key]
         response = make_response(cached_content)
