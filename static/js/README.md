@@ -4,310 +4,118 @@ Frontend JavaScript for the PlexiChat web client.
 
 ## Architecture
 
-The client uses a modular architecture with direct API calls to the FastAPI server.
+The client is a browser-side application that:
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                      Browser                             │
-├─────────────────────────────────────────────────────────┤
-│  app.js (Entry Point)                                   │
-│    ├── state.js (Global State)                          │
-│    ├── api.js (REST Client) ──────► FastAPI Server      │
-│    ├── websocket.js (WS Client) ──► WebSocket Gateway   │
-│    ├── ui.js (UI Utilities)                             │
-│    └── Feature Modules                                  │
-│        ├── servers.js                                   │
-│        ├── channels.js                                  │
-│        ├── messages.js                                  │
-│        ├── members.js                                   │
-│        ├── friends.js                                   │
-│        ├── settings.js                                  │
-│        └── voice.js                                     │
-└─────────────────────────────────────────────────────────┘
-```
+- receives its runtime API and gateway URLs from `app.html`
+- initializes `PlexiAPI` with `PlexiAPI.init(apiUrl, token)`
+- talks directly to the PlexiChat HTTP API and WebSocket gateway
+- uses IndexedDB and in-memory state to reduce reload cost
 
-## Module Overview
+## Important modules
 
-### Core Modules
+### Core
 
 | Module | Purpose |
 |--------|---------|
-| `state.js` | Global application state (`AppState`) |
-| `api.js` | REST API client with caching |
-| `websocket.js` | WebSocket gateway for real-time events |
-| `ui.js` | Toast notifications, modals, themes |
-| `app.js` | Application initialization |
+| `app.js` | Main application bootstrap |
+| `api.js` | REST client, caching, invalidation, and helper methods |
+| `state.js` | `AppState` and IndexedDB caching helpers |
+| `ui.js` | Shared UI helpers such as toasts, modals, context menus, and escaping helpers |
+| `websocket.js` | Real-time gateway connection and event dispatch |
 
-### Feature Modules
+### Feature-focused modules
 
 | Module | Purpose |
 |--------|---------|
-| `servers.js` | Server CRUD, invites, icons |
-| `channels.js` | Channel management, selection |
-| `messages.js` | Send, edit, delete, render messages |
-| `members.js` | Member list, kick, ban, roles |
-| `friends.js` | Friend requests, relationships |
-| `settings.js` | User settings page |
-| `voice.js` | Voice/video/screen share (WebRTC) |
-
-## API Client (`api.js`)
-
-The `PlexiAPI` object handles all REST API communication.
-
-### Configuration
-
-```javascript
-// Direct API mode (default)
-window.PLEXICHAT_API_URL = 'http://localhost:8000/api/v1';
-window.PLEXICHAT_TOKEN = 'your-session-token';
-```
-
-### Caching
-
-GET requests are cached with configurable TTL:
-- `/users/@me` - 2 minutes
-- `/servers` - 1 minute
-- `/relationships/@me` - 5 minutes (friends rarely change)
-- `/users/` - 3 minutes (user lookups)
-- Default - 30 seconds
-
-Cache is automatically invalidated on mutations.
-
-#### Configuring Cache TTL
+| `servers.js` | Server list and server actions |
+| `channels.js` | Channel loading and selection |
+| `messages.js` | Message loading, rendering bridges, and message cache TTL helpers |
+| `members.js` | Member list and moderation UI |
+| `friends.js` | Relationship and friend flows |
+| `settings.js` | Settings page behavior, local persistence, and cloud sync |
+| `notifications.js` | Browser and in-app notification helpers |
+| `voice.js` | Voice, video, and screen-share support |
+| `mobile.js` | Mobile-specific interactions |
+| `crypto.js`, `mentions.js`, `telemetry.js` | Support modules used by the app |
 
-```javascript
-// Customize cache TTL values (in milliseconds)
-PlexiAPI.configureCacheTTL({
-    '/users/@me': 120000,        // 2 minutes
-    '/relationships/@me': 300000, // 5 minutes
-    'default': 30000             // 30 seconds
-});
-```
-
-#### Request Deduplication
-
-Duplicate in-flight GET requests are automatically deduplicated - if the same endpoint is requested multiple times before the first request completes, only one network request is made.
-
-#### Batch User Lookups
-
-```javascript
-// Fetch multiple users efficiently
-const users = await PlexiAPI.getUsersBatch([userId1, userId2, userId3]);
-// Returns: { [userId]: userData, ... }
-```
-
-### Usage Examples
-
-```javascript
-// Get current user
-const user = await PlexiAPI.getMe();
+## `api.js`
 
-// Send a message
-await PlexiAPI.sendMessage(channelId, 'Hello!');
-
-// Get/set cloud settings
-const settings = await PlexiAPI.getSettings();
-await PlexiAPI.setSetting('theme', 'dark');
-```
-
-## WebSocket Client (`websocket.js`)
-
-The `WebSocketManager` handles real-time events.
-
-### Events Handled
-
-- `MESSAGE_CREATE` - New message
-- `MESSAGE_UPDATE` - Message edited
-- `MESSAGE_DELETE` - Message deleted
-- `PRESENCE_UPDATE` - User status change
-- `GUILD_*` - Server events
-- `CHANNEL_*` - Channel events
-- `RELATIONSHIP_*` - Friend events
-- `VOICE_STATE_UPDATE` - Voice channel state changes
-- Voice signaling opcodes (20-26) - WebRTC negotiation
+`PlexiAPI` is the central REST client.
 
-### Connection Flow
-
-1. Connect to gateway URL
-2. Receive `HELLO` with heartbeat interval
-3. Send `IDENTIFY` with token
-4. Receive `READY` event
-5. Start heartbeat loop
-
-## State Management (`state.js`)
-
-Global state is stored in `AppState`:
+### Current cache TTL defaults
 
-```javascript
-const AppState = {
-    currentUser: null,      // Logged-in user
-    currentServer: null,    // Selected server
-    currentChannel: null,   // Selected channel
-    servers: [],            // User's servers
-    channels: {},           // Channels by server ID
-    messages: {},           // Messages by channel ID
-    members: {},            // Members by server ID
-    relationships: [],      // Friends/blocks
-    presences: {},          // User presences
-    replyingTo: null,       // Reply target
-    editingMessage: null,   // Edit target
-};
-```
+The current `_cacheTTL` map includes these key defaults:
 
-## UI Utilities (`ui.js`)
+- `/users/@me` - 5 minutes
+- `/users/@me/features` - 10 minutes
+- `/users/@me/settings` - 5 minutes
+- `/servers` and `/servers/` - 5 minutes
+- `/relationships/@me` - 5 minutes
+- `/users/` and `/channels/` - 5 minutes
+- `/health` - 30 seconds
+- `/status` - 10 seconds
+- default fallback - 1 minute
 
-### Toast Notifications
+These values can still be adjusted at runtime with `PlexiAPI.configureCacheTTL(...)`.
 
-```javascript
-showToast('Message sent!', 'success');
-showToast('Error occurred', 'error');
-showToast('Loading...', 'info');
-```
+### Other current behaviors
 
-### Modals
+- duplicate in-flight GET requests are deduplicated
+- related caches are invalidated after mutations
+- `getUsersBatch(...)` is available for grouped user fetches
 
-```javascript
-openModal('create-server-modal');
-closeModal('create-server-modal');
-closeAllModals();
-```
+## `websocket.js`
 
-### Context Menu
+The WebSocket client handles current events such as:
 
-```javascript
-ContextMenu.show(x, y, [
-    { label: 'Edit', action: 'edit', handler: () => {} },
-    { separator: true },
-    { label: 'Delete', action: 'delete', danger: true, handler: () => {} }
-]);
-```
+- `MESSAGE_CREATE`
+- `MESSAGE_UPDATE`
+- `MESSAGE_DELETE`
+- `PRESENCE_UPDATE`
+- `RELATIONSHIP_ADD`
+- `RELATIONSHIP_REMOVE`
+- `VOICE_STATE_UPDATE`
 
-### Theming
+## `state.js`
 
-```javascript
-// Apply theme (syncs to cloud)
-applyTheme('dark', true);
-applyAccentColor('#e94560', true);
+`state.js` maintains `AppState` and the IndexedDB caches used for users, servers, channels, and messages.
 
-// Load from localStorage
-loadSavedTheme();
+Important exported helpers include functions such as:
 
-// Load from cloud (after auth)
-await loadCloudSettings();
-```
+- `cacheUser(...)` / `getCachedUser(...)`
+- `cacheServers(...)` / `getCachedServers(...)`
+- `cacheChannels(...)` / `getCachedChannels(...)`
+- `cacheMessages(...)` / `getCachedMessages(...)`
+- `clearCache()` for broader client-side cache cleanup
 
-## Cloud Settings
+## Settings and theming
 
-User preferences are synced to the server:
+`settings.js` currently supports both local persistence and cloud-synced settings.
 
-| Setting | Description |
-|---------|-------------|
-| `theme` | `'dark'`, `'light'`, `'midnight'`, or `'forest'` |
-| `accent_color` | Hex color like `'#e94560'` |
-| `font_size` | Font size in pixels (12-20) |
-| `compact_mode` | `'true'` or `'false'` |
-| `personal_notes` | JSON-encoded personal notes (synced across devices) |
+Examples of settings actively handled in the current code include:
 
-Settings are:
-1. Loaded from `localStorage` immediately (fast)
-2. Synced from cloud after authentication
-3. Saved to cloud on change (debounced)
+- `theme`
+- `accent_color`
+- `font_size`
+- `compact_mode`
+- `layout_mode`
+- `personal_notes`
+- notification, privacy, and session-related preferences
 
-### Personal Notes
+The current theme values used by the UI are:
 
-Personal notes are stored locally and synced to the cloud:
-- Notes are saved to `localStorage` immediately for offline access
-- Notes are synced to cloud with a 2-second debounce
-- On login, cloud notes are merged with local notes
-- Notes created offline are preserved and synced when online
+- `ocean`
+- `dark`
+- `midnight`
+- `forest`
+- `light`
+- `sunset`
+- `nord`
 
-## Theme Support
+## Message cache TTL helper
 
-The client supports multiple themes via CSS custom properties:
+`messages.js` exposes `window.setMessagesCacheTTL(...)`, which delegates to the state-layer cache TTL controls.
 
-```css
-[data-theme="dark"] { /* Dark blue theme (default) */ }
-[data-theme="light"] { /* Light gray theme */ }
-[data-theme="midnight"] { /* Pure dark theme */ }
-[data-theme="forest"] { /* Dark green theme */ }
-```
+## Error handling
 
-Accent colors are applied via `--accent` and `--accent-hover` CSS variables.
-
-## IndexedDB Caching
-
-The client uses IndexedDB for offline caching:
-
-```javascript
-// Cache user data
-await cacheUser(user);
-
-// Get cached user
-const user = await getCachedUser('current');
-```
-
-## Performance Optimizations
-
-### Client-Side Search
-
-Messages are searched client-side first using cached data:
-- Searches IndexedDB cache and in-memory state
-- Falls back to server search if no local results
-- Reduces server load for common searches
-
-### Virtual Scrolling
-
-For channels with 100+ messages, virtual scrolling is enabled:
-- Only renders visible messages plus a buffer
-- Significantly improves performance for large channels
-- Automatically manages scroll position
-
-### Typing Indicator Throttling
-
-Typing indicators are throttled to reduce server load:
-- Only sent every 10 seconds while typing
-- Silently ignores failures
-- Disabled for personal notes and voice channels
-
-### WebSocket-Aware Polling
-
-Status polling is disabled when WebSocket is connected:
-- Real-time updates come via WebSocket
-- Polling resumes if WebSocket disconnects
-- Reduces unnecessary API calls
-
-### Emoji Lookup Optimization
-
-Custom emoji lookups use O(1) Map-based lookup:
-- Emoji map is rebuilt when server changes
-- Significantly faster for messages with many custom emojis
-
-### Message Cache TTL
-
-Message cache TTL is configurable (default 2 minutes):
-```javascript
-setMessagesCacheTTL(120000); // 2 minutes
-```
-
-## Error Handling
-
-API errors follow this format:
-
-```javascript
-{
-    error: {
-        code: 404,
-        message: 'Not found'
-    }
-}
-```
-
-Check for errors:
-
-```javascript
-const result = await PlexiAPI.getMe();
-if (result.error) {
-    showToast(result.error.message, 'error');
-    return;
-}
-```
+API helpers return structured error objects when a request fails, so callers should continue checking `result.error` before using a response payload.

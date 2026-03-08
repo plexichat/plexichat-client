@@ -5,7 +5,7 @@
 
 var MobileManager = window.MobileManager || {
     isMobile: false,
-    breakpoint: 768,
+    breakpoint: 1024,
     
     /**
      * Initialize mobile detection and handlers
@@ -16,21 +16,37 @@ var MobileManager = window.MobileManager || {
         this.setupMobileNavigation();
         this.setupMobileOverlay();
         this.setupTouchHandlers();
+        if (!this._stateListenersBound) {
+            document.addEventListener('layoutModeChange', () => this.checkMobile());
+            window.addEventListener('storage', (event) => {
+                if (event.key === 'plexichat-layout-mode') {
+                    this.checkMobile();
+                }
+            });
+            this._stateListenersBound = true;
+        }
+        this.updateActiveNav();
+    },
+
+    shouldUseMobileLayout() {
+        const forcedMobile = document.body?.dataset.layoutMode === 'mobile' ||
+            localStorage.getItem('plexichat-layout-mode') === 'mobile';
+        const touchViewport = window.innerWidth <= this.breakpoint ||
+            ('ontouchstart' in window && window.innerWidth <= 1024);
+        return forcedMobile || touchViewport;
     },
     
-    /**
-     * Check if device is mobile based on screen width and touch capability
-     * NOTE: Mobile layout class application is currently disabled as per user request.
-     */
     checkMobile() {
         const wasMobile = this.isMobile;
-        
-        // Check screen width and touch capability
-        this.isMobile = window.innerWidth <= this.breakpoint || 
-                        ('ontouchstart' in window && window.innerWidth <= 1024);
-        
-        // Mobile layout class is currently disabled - always use main theme
-        document.body.classList.remove('mobile-layout');
+        this.isMobile = this.shouldUseMobileLayout();
+        document.body.classList.toggle('mobile-layout', this.isMobile);
+        if (!this.isMobile) {
+            this.closeAllSidebars();
+        }
+        if (typeof setupSidebarToggle === 'function') {
+            setupSidebarToggle();
+        }
+        this.updateActiveNav();
         
         // Trigger event if mobile state changed
         if (wasMobile !== this.isMobile) {
@@ -68,9 +84,7 @@ var MobileManager = window.MobileManager || {
             
             const id = item.id;
             
-            // Remove active from all
-            document.querySelectorAll('.mobile-nav-item').forEach(i => i.classList.remove('active'));
-            item.classList.add('active');
+            this.setActiveNav(id);
             
             // Handle navigation
             switch (id) {
@@ -310,6 +324,8 @@ var MobileManager = window.MobileManager || {
             serverSidebar?.classList.add('open');
             channelSidebar?.classList.add('open');
             overlay?.classList.add('active');
+            document.body.classList.add('sidebar-open');
+            this.setMembersButtonState(false);
         }
     },
     
@@ -337,10 +353,14 @@ var MobileManager = window.MobileManager || {
         if (membersSidebar?.classList.contains('open')) {
             membersSidebar?.classList.remove('open');
             overlay?.classList.remove('active');
+            document.body.classList.remove('sidebar-open');
+            this.setMembersButtonState(false);
         } else {
             this.closeAllSidebars();
             membersSidebar?.classList.add('open');
             overlay?.classList.add('active');
+            document.body.classList.add('sidebar-open');
+            this.setMembersButtonState(true);
         }
     },
     
@@ -354,6 +374,12 @@ var MobileManager = window.MobileManager || {
         this.closeAllSidebars();
         membersSidebar?.classList.add('open');
         overlay?.classList.add('active');
+        document.body.classList.add('sidebar-open');
+        this.setMembersButtonState(true);
+    },
+
+    setMembersButtonState(isOpen) {
+        document.getElementById('mobile-members-btn')?.classList.toggle('active', isOpen);
     },
     
     /**
@@ -379,6 +405,7 @@ var MobileManager = window.MobileManager || {
         document.querySelector('.members-sidebar')?.classList.remove('open');
         document.querySelector('.mobile-overlay')?.classList.remove('active');
         document.body.classList.remove('sidebar-open');
+        this.setMembersButtonState(false);
     },
     
     /**
@@ -457,6 +484,8 @@ var MobileManager = window.MobileManager || {
         `;
         
         document.body.appendChild(sheet);
+        this.closeAllSidebars();
+        this.setActiveNav('nav-servers');
         
         // Render servers
         this.renderMobileServersGrid();
@@ -505,7 +534,8 @@ var MobileManager = window.MobileManager || {
             // Use getServerIconUrl to construct proper URL from server ID
             const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
             const initial = server.name ? server.name.charAt(0).toUpperCase() : '?';
-            const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : '#5865f2';
+            const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4ade80';
+            const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : accent;
             const safeServerName = escapeHtml(server.name || '');
             
             return `
@@ -558,6 +588,29 @@ var MobileManager = window.MobileManager || {
             sheet.classList.remove('open');
             setTimeout(() => sheet.remove(), 300);
         }
+    },
+
+    setActiveNav(activeId = 'nav-home') {
+        document.querySelectorAll('.mobile-nav-item').forEach(item => {
+            item.classList.toggle('active', item.id === activeId);
+        });
+    },
+
+    updateActiveNav() {
+        const currentServer = window.AppState?.currentServer;
+        const currentChannel = window.AppState?.currentChannel;
+
+        if (currentServer && currentServer !== 'home') {
+            this.setActiveNav('nav-servers');
+            return;
+        }
+
+        if (currentChannel && currentChannel.channel_type !== 'notes') {
+            this.setActiveNav('nav-friends');
+            return;
+        }
+
+        this.setActiveNav('nav-home');
     }
 };
 window.MobileManager = MobileManager;

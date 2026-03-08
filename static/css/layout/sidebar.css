@@ -381,6 +381,13 @@
     color: var(--text-muted);
 }
 
+.members-subtitle {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
 /* ==================== Settings Sidebar ==================== */
 .settings-sidebar {
     width: var(--channel-sidebar-width);

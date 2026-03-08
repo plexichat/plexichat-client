@@ -18,7 +18,7 @@ function generateInviteQRCode(inviteCode) {
     const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=150x150&data=${encodeURIComponent(inviteUrl)}`;
     
     qrContainer.innerHTML = `
-        <img src="${qrApiUrl}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
+        <img src="${sanitizeUrl(qrApiUrl)}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
         <p class="qr-code-hint">Scan with your phone to join</p>
     `;
 }
@@ -166,7 +166,7 @@ const ServerQRScanner = {
                 }
             });
         } else {
-            errorEl.textContent = 'Invalid QR code. Please scan a Plexichat server invite QR code.';
+            errorEl.textContent = 'Invalid QR code. Please scan a PlexiChat server invite QR code.';
             statusEl.classList.add('error');
             
             setTimeout(() => {
@@ -428,6 +428,8 @@ async function selectServer(serverId, autoSelectDefault = true) {
     // Get channel header buttons
     const addDmBtn = document.getElementById('add-dm-btn');
     const channelMenuBtn = document.getElementById('channel-header-menu-btn');
+    const mobileMembersBtn = document.getElementById('mobile-members-btn');
+    const contentSubtitle = document.getElementById('content-subtitle');
     
     // Clear all typing state when switching servers
     if (typeof clearAllTypingState === 'function') {
@@ -440,6 +442,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
         document.querySelector('.server-item.home')?.classList.add('active');
         document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
         document.getElementById('members-sidebar')?.classList.add('hidden');
+        mobileMembersBtn?.classList.add('hidden');
         // Hide server settings button when at home
         serverSettingsBtn?.classList.add('hidden');
         // Show add DM button, hide server menu button
@@ -455,10 +458,13 @@ async function selectServer(serverId, autoSelectDefault = true) {
             await autoOpenLastChat(true);
         } else if (autoSelectDefault) {
             document.getElementById('content-title').textContent = 'Welcome';
+            if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
             document.getElementById('welcome-screen')?.classList.remove('hidden');
             document.getElementById('messages-list')?.classList.add('hidden');
             document.getElementById('message-input-container')?.classList.add('hidden');
         }
+
+        window.MobileManager?.updateActiveNav?.();
         
         return;
     }
@@ -472,7 +478,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     AppState.currentServer = server;
     // Clear current channel when switching servers to avoid showing old DM
     AppState.currentChannel = null;
-    document.querySelector(`[data-server-id="${serverId}"]`)?.classList.add('active');
+    document.querySelector(`[data-server-id="${escapeCssSelector(serverId)}"]`)?.classList.add('active');
     
     const header = document.getElementById('channel-header');
     if (header) {
@@ -481,6 +487,10 @@ async function selectServer(serverId, autoSelectDefault = true) {
     }
     
     document.getElementById('members-sidebar')?.classList.remove('hidden');
+    mobileMembersBtn?.classList.remove('hidden');
+    if (contentSubtitle) contentSubtitle.textContent = `${server.name} server`;
+    const membersSubtitle = document.getElementById('members-sidebar-subtitle');
+    if (membersSubtitle) membersSubtitle.textContent = 'Server members';
     
     // Start parallel data fetching
     const dataPromises = [
@@ -516,6 +526,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
     
     await Promise.all(dataPromises);
+    window.MobileManager?.updateActiveNav?.();
     
     if (!autoSelectDefault) return;
 
@@ -649,7 +660,7 @@ function createChannelItem(channel) {
 async function selectChannel(channelId) {
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
-    document.querySelector(`[data-channel-id="${channelId}"]`)?.classList.add('active');
+    document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
     
     const serverId = AppState.currentServer?.id;
     const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
@@ -740,9 +751,13 @@ async function selectChannel(channelId) {
     
     // Set title based on channel type
     const contentTitle = document.getElementById('content-title');
+    const contentSubtitle = document.getElementById('content-subtitle');
+    const mobileMembersBtn = document.getElementById('mobile-members-btn');
     if (contentTitle) {
         if (channelType === 'notes') {
             contentTitle.textContent = 'Personal Notes';
+            if (contentSubtitle) contentSubtitle.textContent = 'Your private notes and reminders.';
+            mobileMembersBtn?.classList.add('hidden');
                 } else if (isDM) {
                     // For DMs, use the recipient's name from the channel object
                     // Use the newly populated recipient field from backend if available
@@ -770,9 +785,13 @@ async function selectChannel(channelId) {
                     } else {
                         contentTitle.textContent = '@' + displayName;
                     }
+                    if (contentSubtitle) contentSubtitle.textContent = 'Private conversation';
+                    mobileMembersBtn?.classList.add('hidden');
                 }
          else {
             contentTitle.textContent = '#' + AppState.currentChannel.name;
+            if (contentSubtitle) contentSubtitle.textContent = AppState.currentServer?.name || 'Server channel';
+            mobileMembersBtn?.classList.remove('hidden');
         }
     }
     
@@ -788,6 +807,7 @@ async function selectChannel(channelId) {
     }
     
     await loadMessages(channelId);
+    window.MobileManager?.updateActiveNav?.();
     
     // Mark messages as read when channel is selected (only for text channels, not voice)
     const channelTypeForAck = AppState.currentChannel?.channel_type;
@@ -2010,7 +2030,7 @@ function openServerSettings(server) {
                 showToast('Server icon updated!', 'success');
                 const cacheBust = Date.now();
                 // Update sidebar icon
-                const sidebarItem = document.querySelector(`.server-item[data-server-id="${serverId}"]`);
+                const sidebarItem = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(serverId)}"]`);
                 if (sidebarItem) {
                     loadServerIconByServerId(sidebarItem, serverId, cacheBust);
                 }
@@ -2198,8 +2218,10 @@ function renderRolesList(serverId, roles) {
         const item = document.createElement('div');
         item.className = 'role-item';
         item.dataset.roleId = role.id;
-        
-        const colorStyle = role.color ? `background-color: ${role.color}` : '';
+
+        const roleColor = typeof role.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(role.color)
+            ? role.color
+            : '';
         const defaultBadge = role.is_default ? '<span class="badge">Default</span>' : '';
         const permCount = Object.values(role.permissions || {}).filter(Boolean).length;
         const permLabel = `${permCount} permission${permCount === 1 ? '' : 's'}`;
@@ -2210,7 +2232,7 @@ function renderRolesList(serverId, roles) {
         
         item.innerHTML = `
             <div class="role-main">
-                <div class="role-color" style="${colorStyle}"></div>
+                <div class="role-color"></div>
                 <div class="role-info">
                     <div class="role-title">
                         <span class="role-name">${escapeHtml(role.name)}</span>
@@ -2231,6 +2253,13 @@ function renderRolesList(serverId, roles) {
                 ` : ''}
             </div>
         `;
+
+        if (roleColor) {
+            const colorEl = item.querySelector('.role-color');
+            if (colorEl) {
+                colorEl.style.backgroundColor = roleColor;
+            }
+        }
         
         item.querySelector('.edit-role-btn')?.addEventListener('click', () => openEditRoleModal(serverId, role));
         item.querySelector('.delete-role-btn')?.addEventListener('click', () => deleteRole(serverId, role.id, role.name));
@@ -2585,17 +2614,17 @@ async function loadServerEmoji(serverId) {
     }
     
     list.innerHTML = emoji.map(e => `
-        <div class="emoji-item" data-emoji-id="${e.id}">
-            <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${escapeHtml(e.name)}:" class="emoji-preview" loading="lazy">
+        <div class="emoji-item" data-emoji-id="${escapeAttribute(e.id)}">
+            <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" class="emoji-preview" loading="lazy">
             <div class="emoji-info">
                 <span class="emoji-name">:${escapeHtml(e.name)}:</span>
                 <span class="emoji-uploader">by ${escapeHtml(e.uploader_username || 'Unknown')}</span>
             </div>
             <div class="emoji-actions">
-                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeHtml(e.name)}:">
+                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeAttribute(e.name)}:">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
                 </button>
-                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${e.id}" data-emoji-name="${escapeHtml(e.name)}">
+                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${escapeAttribute(e.id)}" data-emoji-name="${escapeAttribute(e.name)}">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                 </button>
             </div>
@@ -2647,7 +2676,7 @@ async function loadServerInvites(serverId) {
     }
     
     list.innerHTML = invites.map(invite => `
-        <div class="invite-item" data-code="${encodeURIComponent(invite.code)}">
+        <div class="invite-item" data-code="${escapeAttribute(encodeURIComponent(invite.code))}">
             <div class="invite-info">
                 <span class="invite-code">${escapeHtml(invite.code)}</span>
                 <span class="invite-uses">${invite.uses || 0}${invite.max_uses ? '/' + invite.max_uses : ''} uses</span>
@@ -2789,11 +2818,11 @@ function renderServerWebhooksList(serverId, webhooks) {
         const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
         const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
         const avatarHtml = avatarUrl 
-            ? `<img src="${avatarUrl}" alt="" class="webhook-item-avatar">`
+            ? `<img src="${sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
             : `<div class="webhook-item-avatar-fallback"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.67 0-8 1.34-8 4v1h16v-1c0-2.66-5.33-4-8-4zm0-9c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4z"/></svg></div>`;
             
         return `
-            <div class="webhook-item" data-webhook-id="${String(w.id)}">
+            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}">
                 ${avatarHtml}
                 <div class="webhook-item-main">
                     <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')}</div>
@@ -3083,7 +3112,7 @@ function markServerActivity(serverId, hasActivity) {
         serverActivity.delete(id);
     }
     
-    const item = document.querySelector(`.server-item[data-server-id="${id}"]`);
+    const item = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(id)}"]`);
     if (item) {
         if (hasActivity && !item.classList.contains('active')) {
             item.classList.add('has-activity');
@@ -3112,7 +3141,7 @@ async function refreshUnreadCounts() {
 function updateUnreadUI() {
     // 1. Update channel items in current sidebar
     Object.entries(AppState.unreadCounts).forEach(([channelId, count]) => {
-        const item = document.querySelector(`.channel-item[data-channel-id="${channelId}"]`);
+        const item = document.querySelector(`.channel-item[data-channel-id="${escapeCssSelector(channelId)}"]`);
         if (item) {
             let badge = item.querySelector('.unread-count-badge');
             if (count > 0) {
@@ -3186,9 +3215,9 @@ function updateUnreadUI() {
 function updateTotalUnreadBadge() {
     const total = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
     if (total > 0) {
-        document.title = `(${total}) Plexichat`;
+        document.title = `(${total}) PlexiChat`;
     } else {
-        document.title = 'Plexichat';
+        document.title = 'PlexiChat';
     }
 }
 
@@ -3241,9 +3270,9 @@ function renderAutomodRules(serverId, rules) {
     
     rules.forEach(rule => {
         html += `
-            <tr data-rule-id="${rule.id}">
-                <td><strong>${rule.name}</strong></td>
-                <td><span class="badge">${rule.rule_type}</span></td>
+            <tr data-rule-id="${escapeAttribute(rule.id)}">
+                <td><strong>${escapeHtml(rule.name)}</strong></td>
+                <td><span class="badge">${escapeHtml(rule.rule_type)}</span></td>
                 <td><span class="status-dot ${rule.enabled ? 'active' : 'inactive'}"></span> ${rule.enabled ? 'Enabled' : 'Disabled'}</td>
                 <td>
                     <div class="table-actions">
@@ -3286,12 +3315,17 @@ function populateAutomodRoleSelector(serverId) {
         return;
     }
     
-    list.innerHTML = roles.map(role => `
+    list.innerHTML = roles.map(role => {
+        const roleColor = typeof role.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(role.color)
+            ? role.color
+            : 'var(--text-muted)';
+        return `
         <label class="checkbox-label">
             <input type="checkbox" class="automod-role-check" value="${role.id}">
-            <span class="role-pill-mini" style="border-left: 3px solid ${role.color || 'var(--text-muted)'}">${escapeHtml(role.name)}</span>
+            <span class="role-pill-mini" style="border-left: 3px solid ${roleColor}">${escapeHtml(role.name)}</span>
         </label>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function updateAutomodConfigVisibility(ruleType) {

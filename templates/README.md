@@ -2,162 +2,65 @@
 
 Jinja2 templates for the PlexiChat web client.
 
-## Files
+## Current templates
 
 | Template | Purpose |
 |----------|---------|
-| `base.html` | Base template with common head/scripts |
-| `login.html` | Login page with 2FA support |
-| `register.html` | User registration page |
-| `app.html` | Main application interface |
-| `settings.html` | User settings page |
+| `base.html` | Shared document shell, asset loading, and common blocks |
+| `login.html` | Login form, 2FA support, optional server selector, OAuth entry points |
+| `register.html` | Registration form and invite-aware registration flow |
+| `forgot_password.html` | Start password reset flow |
+| `reset_password.html` | Complete password reset with a reset token |
+| `app.html` | Main authenticated application shell |
+| `settings.html` | Settings UI for account, security, sessions, appearance, and related preferences |
 
-## Template Hierarchy
+All current templates extend `base.html`.
 
-```
-base.html
-├── login.html
-├── register.html
-├── app.html
-└── settings.html
-```
+## `app.html`
 
-## Base Template (`base.html`)
+The authenticated app template injects the runtime values the frontend needs:
 
-Provides common structure:
-- HTML5 doctype and meta tags
-- CSS stylesheet link
-- Toast container
-- Block definitions for content
+- `window.PLEXICHAT_API_URL`
+- `window.PLEXICHAT_WS_URL`
+- `window.PLEXICHAT_DEFAULT_SERVER`
+- `window.PLEXICHAT_VERSION`
+- `window.PLEXICHAT_INITIAL_ROUTE`
 
-### Blocks
+It then initializes the API client with the session token via `PlexiAPI.init(...)`.
 
-```jinja2
-{% block title %}Page Title{% endblock %}
-{% block head %}<!-- Additional head content -->{% endblock %}
-{% block content %}<!-- Page content -->{% endblock %}
-{% block scripts %}<!-- Additional scripts -->{% endblock %}
-```
+## Auth templates
 
-## Login Page (`login.html`)
+`login.html` and `register.html` both receive values such as:
 
-Features:
-- Username/password form
-- 2FA code input (shown when required)
-- Server address configuration
-- Link to registration
+- `default_server`
+- `client_version`
+- `hide_server_field`
 
-### 2FA Flow
+When `hide_server_field` is false, the auth pages render a visible server-address input. When it is true, they keep the server value hidden for single-server deployments.
 
-1. User submits credentials
-2. If 2FA enabled, server returns `two_factor_required`
-3. 2FA input is shown
-4. User enters TOTP code or backup code
-5. On success, redirected to app
+## `settings.html`
 
-## Register Page (`register.html`)
+The settings template includes UI for areas that are implemented by the current frontend code, including:
 
-Features:
-- Username, email, password fields
-- Password strength indicator
-- Terms acceptance checkbox
-- Link to login
+- account/profile settings
+- security and 2FA controls
+- session management
+- appearance and layout preferences
+- notifications and privacy settings
+- connection/server preferences
 
-## App Page (`app.html`)
+## Flask route integration
 
-Main application with three-column layout:
+The Flask app renders these templates from `app.py` and passes the values needed for the page being served. The most important context values currently used by the templates are:
 
-```
-┌─────────┬──────────────┬─────────────────────────────┐
-│ Server  │   Sidebar    │         Main Area           │
-│  List   │              │                             │
-│         │  - Channels  │  - Messages                 │
-│         │  - Members   │  - Input                    │
-│         │  - Friends   │                             │
-└─────────┴──────────────┴─────────────────────────────┘
-```
+- `api_url`
+- `ws_url`
+- `token`
+- `default_server`
+- `client_version`
+- `hide_server_field`
+- `initial_route`
 
-### JavaScript Configuration
+## Styling and assets
 
-The template passes server configuration to JavaScript:
-
-```html
-<script>
-    window.PLEXICHAT_API_URL = '{{ api_url }}';
-    window.PLEXICHAT_TOKEN = '{{ token }}';
-    window.PLEXICHAT_WS_URL = '{{ ws_url }}';
-</script>
-```
-
-### Modals
-
-Includes modals for:
-- Create/join server
-- Create channel
-- Add friend
-- Server settings
-- Invite management
-- User profile
-
-## Settings Page (`settings.html`)
-
-Tabbed settings interface:
-
-### Sections
-
-1. **Account** - Username, email, avatar
-2. **Security** - Password, 2FA, sessions
-3. **Appearance** - Theme, accent color, font size
-4. **Connections** - Server address, status
-
-### 2FA Management
-
-- Enable 2FA with QR code display
-- Backup codes display
-- Disable 2FA with verification
-
-### Session Management
-
-- View active sessions
-- Revoke individual sessions
-- Revoke all other sessions
-
-## Styling
-
-Templates use classes from `static/css/main.css`. Key patterns:
-
-```html
-<!-- Form groups -->
-<div class="form-group">
-    <label class="form-label">Username</label>
-    <input type="text" class="form-input">
-    <span class="error-message"></span>
-</div>
-
-<!-- Buttons -->
-<button class="btn btn-primary">Submit</button>
-<button class="btn btn-secondary">Cancel</button>
-
-<!-- Modals -->
-<div class="modal hidden" id="my-modal">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
-        <!-- content -->
-    </div>
-</div>
-```
-
-## Flask Integration
-
-Templates receive context from Flask routes:
-
-```python
-@app.route("/app")
-def app_page():
-    return render_template("app.html",
-        api_url=api_url,
-        ws_url=ws_url,
-        token=session.get("token", ""),
-        direct_api="true"
-    )
-```
+Template styling comes from `static/css/main.css` and the modular assets pulled in from `static/js/`.

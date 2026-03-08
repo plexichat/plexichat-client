@@ -1,5 +1,5 @@
 /**
- * Plexichat WebSocket Connection Handler
+ * PlexiChat WebSocket Connection Handler
  */
 
 var WS_OPCODES = window.WS_OPCODES || {
@@ -226,7 +226,7 @@ var WebSocketManager = window.WebSocketManager || {
                         const eventChannelId = data.channel_id;
                         if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
                             const msgId = data.id || data.message_id;
-                            const el = document.querySelector(`[data-message-id="${msgId}"]`);
+                            const el = document.querySelector(`[data-message-id="${escapeCssSelector(msgId)}"]`);
                             if (el) el.remove();
                         }
                     }
@@ -412,13 +412,16 @@ var WebSocketManager = window.WebSocketManager || {
         let helpLinkHtml = '';
         if (typeof PlexiAPI !== 'undefined') {
             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
-            helpLinkHtml = `
-                <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
-                    <a href="${apiBase}/docs/api/security-logout" target="_blank" style="color: var(--accent); text-decoration: none;">
-                        Learn more about why you were logged out &rarr;
-                    </a>
-                </div>
-            `;
+            const helpUrl = sanitizeUrl(`${apiBase}/docs/api/security-logout`);
+            if (helpUrl) {
+                helpLinkHtml = `
+                    <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
+                        <a href="${helpUrl}" target="_blank" rel="noopener noreferrer" style="color: var(--accent); text-decoration: none;">
+                            Learn more about why you were logged out &rarr;
+                        </a>
+                    </div>
+                `;
+            }
         }
 
         modal.innerHTML = `
@@ -428,16 +431,19 @@ var WebSocketManager = window.WebSocketManager || {
                     <h2>Security Precaution</h2>
                 </div>
                 <div class="modal-body">
-                    <p>${data.message || 'As a security precaution, you have been logged out of all devices.'}</p>
+                    <p>${escapeHtml(data.message || 'As a security precaution, you have been logged out of all devices.')}</p>
                     <p style="margin-top: 1rem;">Your session has been invalidated. You may log in again to resume access.</p>
                     ${helpLinkHtml}
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-primary" onclick="window.location.href='/login?force_logout=1'">Go to Login</button>
+                    <button class="btn btn-primary" id="security-logout-login-btn" type="button">Go to Login</button>
                 </div>
             </div>
         `;
         document.body.appendChild(modal);
+        modal.querySelector('#security-logout-login-btn')?.addEventListener('click', () => {
+            window.location.href = '/login?force_logout=1';
+        });
 
         // Also clear local data
         localStorage.removeItem('plexichat-token');
@@ -450,21 +456,13 @@ var WebSocketManager = window.WebSocketManager || {
     },
 
     handleServerStatus(data) {
-        if (data.state === 'shutting_down' || data.state === 'maintenance') {
-            const modal = document.getElementById('server-shutdown-modal');
-            const msgEl = document.getElementById('shutdown-message');
-            const detailsEl = document.getElementById('shutdown-details');
-
-            if (modal && msgEl) {
-                msgEl.textContent = data.message || 'The server is undergoing maintenance.';
-                if (detailsEl && data.estimated_downtime_seconds) {
-                    const mins = Math.ceil(data.estimated_downtime_seconds / 60);
-                    detailsEl.textContent = `Estimated downtime: ${mins} minute${mins !== 1 ? 's' : ''}`;
-                }
-                modal.classList.remove('hidden');
+        if (['shutting_down', 'maintenance', 'restarting'].includes(data.state)) {
+            if (typeof showServerStatusNotice === 'function') {
+                showServerStatusNotice(data);
             }
-
             showToast(data.message || 'Server is shutting down', 'warning');
+        } else if (data.state === 'running' && typeof hideServerStatusNotice === 'function') {
+            hideServerStatusNotice();
         }
     },
 
@@ -509,7 +507,7 @@ var WebSocketManager = window.WebSocketManager || {
                 intents: 32509, // All non-privileged intents (guilds, messages, typing, reactions, DMs)
                 properties: {
                     os: navigator.platform,
-                    browser: 'Plexichat Web Client',
+                    browser: 'PlexiChat Web Client',
                     device: 'web'
                 },
                 compress: false
@@ -648,6 +646,7 @@ var WebSocketManager = window.WebSocketManager || {
         const modal = document.createElement('div');
         modal.id = 'cert-warning-modal';
         modal.className = 'modal';
+        const docsUrl = sanitizeUrl(`${serverUrl}/docs`);
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
@@ -664,12 +663,13 @@ var WebSocketManager = window.WebSocketManager || {
                     </ol>
                 </div>
                 <div class="modal-actions">
-                    <a href="${serverUrl}/docs" target="_blank" class="btn btn-primary">Open Server</a>
-                    <button class="btn btn-secondary" onclick="this.closest('.modal').remove()">Dismiss</button>
+                    ${docsUrl ? `<a href="${docsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Open Server</a>` : ''}
+                    <button class="btn btn-secondary" id="cert-warning-dismiss-btn" type="button">Dismiss</button>
                 </div>
             </div>
         `;
         document.body.appendChild(modal);
+        modal.querySelector('#cert-warning-dismiss-btn')?.addEventListener('click', () => modal.remove());
     },
 
     scheduleReconnect() {

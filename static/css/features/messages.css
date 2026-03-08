@@ -69,6 +69,11 @@
   color: var(--text-muted);
 }
 
+body.hide-timestamps:not(.mobile-layout) .message-timestamp,
+body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
+  opacity: 0;
+}
+
 /* ==================== Message Status Icons (Ticks) ==================== */
 .status-icon {
   font-size: 12px;
@@ -86,7 +91,7 @@
 }
 
 .status-icon.delivered {
-  color: #00b0f4; /* Cyan/Light Blue */
+  color: var(--accent);
   opacity: 0.8;
 }
 
@@ -247,29 +252,11 @@
 }
 
 .message-avatar {
-  width: 40px !important;
-  height: 40px !important;
-  min-width: 40px !important;
-  min-height: 40px !important;
-  border-radius: 8px;
-  position: relative;
-  overflow: hidden; /* Prevent image bleed */
-  background-size: cover !important;
-  background-position: center !important;
-  background-repeat: no-repeat !important;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
 }
 
 .message-avatar img {
-  width: 40px !important;
-  height: 40px !important;
-  min-width: 40px !important;
-  min-height: 40px !important;
-  object-fit: cover !important;
-  flex-shrink: 0;
-  display: block;
+  border-radius: inherit;
 }
 
 .message-gutter-compact {
@@ -292,6 +279,23 @@
 
 .message:hover .message-hover-timestamp {
   opacity: 0.7 !important;
+}
+
+body.compact-mode .message {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+body.compact-mode .message-avatar,
+body.compact-mode .message-gutter-compact {
+  width: 32px;
+  min-width: 32px;
+  max-width: 32px;
+  height: 32px;
+}
+
+body.compact-mode .message-avatar {
+  min-height: 32px;
 }
 
 /* ==================== Scroll to Bottom Button ==================== */
@@ -484,6 +488,15 @@
 }
 
 .message:hover .message-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.message.pressing {
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.message.show-actions .message-actions {
   display: flex;
   gap: 4px;
 }

@@ -2,6 +2,10 @@
  * PlexiChat Server Member Management
  */
 
+function getSafeRoleColor(color) {
+    return typeof color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : '';
+}
+
 async function loadMembers(serverId) {
     // Load roles first for proper member display
     await loadRolesForMembers(serverId);
@@ -151,8 +155,13 @@ function renderMembersList(serverId) {
             if (roleMembers.length > 0) {
                 const header = document.createElement('div');
                 header.className = 'members-header';
-                const colorStyle = role.color ? `style="color: ${role.color}"` : '';
-                header.innerHTML = `<h3 ${colorStyle}>${escapeHtml(role.name)} — ${roleMembers.length}</h3>`;
+                const title = document.createElement('h3');
+                const roleColor = getSafeRoleColor(role.color);
+                if (roleColor) {
+                    title.style.color = roleColor;
+                }
+                title.textContent = `${role.name} — ${roleMembers.length}`;
+                header.replaceChildren(title);
                 list.appendChild(header);
                 
                 roleMembers.forEach(member => list.appendChild(createMemberItem(member)));
@@ -199,7 +208,6 @@ function createMemberItem(member) {
     
     // Get member's highest role color
     const roleColor = getMemberRoleColor(member);
-    const nameStyle = roleColor ? `style="color: ${roleColor}"` : '';
     
     // Build avatar
     const userId = member.user_id || member.id;
@@ -209,11 +217,18 @@ function createMemberItem(member) {
     
     item.innerHTML = `
         <div class="member-avatar" style="background: ${getAvatarColor(userId)}">
-            <span class="avatar-initials">${initials}</span>
+            <span class="avatar-initials">${escapeHtml(initials)}</span>
             <span class="presence-dot ${presenceClass}"></span>
         </div>
-        <span class="member-name" ${nameStyle}>${escapeHtml(displayName)}</span>
+        <span class="member-name">${escapeHtml(displayName)}</span>
     `;
+
+    if (roleColor) {
+        const nameEl = item.querySelector('.member-name');
+        if (nameEl) {
+            nameEl.style.color = roleColor;
+        }
+    }
     
     // Try to load avatar by user ID
     const avatarEl = item.querySelector('.member-avatar');
@@ -243,8 +258,9 @@ function getMemberRoleColor(member) {
         .sort((a, b) => (b.position || 0) - (a.position || 0));
     
     for (const role of memberRoles) {
-        if (role.color && role.color !== '#000000' && role.color !== '#99aab5') {
-            return role.color;
+        const roleColor = getSafeRoleColor(role.color);
+        if (roleColor && roleColor !== '#000000' && roleColor !== '#99aab5') {
+            return roleColor;
         }
     }
     
@@ -355,7 +371,8 @@ async function openMemberRolesModal(member) {
     } else {
         list.innerHTML = assignableRoles.map(role => {
             const hasRole = member.roles?.includes(role.id) || member.roles?.includes(String(role.id));
-            const colorStyle = role.color ? `border-left: 4px solid ${role.color}` : '';
+            const roleColor = getSafeRoleColor(role.color);
+            const colorStyle = roleColor ? `border-left: 4px solid ${roleColor}` : '';
             return `
                 <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${role.id}" style="${colorStyle}">
                     <span>${escapeHtml(role.name)}</span>
@@ -535,8 +552,8 @@ async function showMemberProfile(member) {
 
                 return `
                     <span class="profile-badge" 
-                          data-badge-name="${escapeHtml(name)}"
-                          style="--badge-color: ${info.color}">
+                          data-badge-name="${escapeAttribute(name)}"
+                          style="--badge-color: ${sanitizeCssColor(info.color)}">
                         <span class="badge-icon">${info.icon}</span>
                         <span class="badge-name">${escapeHtml(info.display_name)}</span>
                     </span>

@@ -103,7 +103,7 @@ function showForceUsernameChangeModal() {
                 </div>
                 <div class="modal-actions">
                     <button class="btn btn-primary" id="btn-submit-forced-username">Update Username</button>
-                    <button class="btn btn-secondary" onclick="PlexiAPI.logout()">Logout</button>
+                    <button class="btn btn-secondary" id="btn-logout-forced-username" type="button">Logout</button>
                 </div>
             </div>
         `;
@@ -142,6 +142,7 @@ function showForceUsernameChangeModal() {
         };
 
         submitBtn.addEventListener('click', submit);
+        modal.querySelector('#btn-logout-forced-username')?.addEventListener('click', () => PlexiAPI.logout());
         input.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') submit();
         });
@@ -167,18 +168,21 @@ function showAccountSuspendedModal(reason = 'Your account has been suspended by 
                     <h2>Account Suspended</h2>
                 </div>
                 <div class="modal-body">
-                    <p id="suspension-reason">${reason}</p>
+                    <p id="suspension-reason"></p>
                     <p style="margin-top: 1rem; font-size: 0.875rem; color: var(--text-dim);">If you believe this is a mistake, please contact support.</p>
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" onclick="PlexiAPI.logout()">Logout</button>
+                    <button class="btn btn-secondary" id="btn-logout-suspended" type="button">Logout</button>
                 </div>
             </div>
         `;
         document.body.appendChild(modal);
+        modal.querySelector('#btn-logout-suspended')?.addEventListener('click', () => PlexiAPI.logout());
     } else {
         document.getElementById('suspension-reason').textContent = reason;
     }
+
+    document.getElementById('suspension-reason').textContent = reason;
 
     modal.classList.remove('hidden');
 }
@@ -206,7 +210,7 @@ var ContextMenu = window.ContextMenu || {
                 return '<div class="context-menu-separator"></div>';
             }
             const dangerClass = item.danger ? 'danger' : '';
-            return `<div class="context-menu-item ${dangerClass}" data-action="${item.action}">${item.label}</div>`;
+            return `<div class="context-menu-item ${dangerClass}" data-action="${escapeAttribute(item.action)}">${escapeHtml(item.label)}</div>`;
         }).join('');
 
         itemsContainer.querySelectorAll('.context-menu-item').forEach(el => {
@@ -273,7 +277,7 @@ const EmojiPicker = {
         categories.push(...Object.keys(this.unicodeEmojis));
 
         html = categories.map(cat =>
-            `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${cat}">${this._getCategoryIcon(cat)}</div>`
+            `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
         ).join('');
 
         tabsContainer.innerHTML = html;
@@ -307,8 +311,8 @@ const EmojiPicker = {
                 html += '<div class="emoji-empty">No server emojis available</div>';
             } else {
                 html += this.serverEmojis.map(e =>
-                    `<div class="emoji-item custom-emoji" data-emoji="<:${e.name}:${e.id}>" data-custom="true" title=":${e.name}:">
-                        <img src="${getAuthenticatedMediaUrl(e.url)}" alt=":${e.name}:" loading="lazy">
+                    `<div class="emoji-item custom-emoji" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
+                        <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" loading="lazy">
                     </div>`
                 ).join('');
             }
@@ -317,7 +321,7 @@ const EmojiPicker = {
             const emojis = this.unicodeEmojis[this.currentCategory] || [];
             html += `<div class="emoji-category"><div class="emoji-category-title">${this.currentCategory}</div><div class="emoji-category-grid">`;
             html += emojis.map(e =>
-                `<div class="emoji-item" data-emoji="${e}">${e}</div>`
+                `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
             ).join('');
             html += '</div></div>';
         }
@@ -527,6 +531,49 @@ function escapeHtml(text) {
     div.textContent = text;
     return div.innerHTML;
 }
+
+function escapeAttribute(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function escapeCssSelector(value) {
+    const input = String(value ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(input);
+    }
+    return input.replace(/[^a-zA-Z0-9_-]/g, (char) => `\\${char}`);
+}
+
+function sanitizeUrl(value, allowedSchemes = ['http:', 'https:', 'blob:', 'data:']) {
+    if (!value) return '';
+
+    try {
+        const url = new URL(String(value), window.location.origin);
+        return allowedSchemes.includes(url.protocol) ? url.toString() : '';
+    } catch (error) {
+        return '';
+    }
+}
+
+function sanitizeCssColor(value, fallback = '#6b7280') {
+    const color = String(value ?? '').trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(color)) return color;
+    if (/^rgba?\(([0-9., %]+)\)$/.test(color)) return color;
+    if (/^hsla?\(([0-9., %]+)\)$/.test(color)) return color;
+    if (/^[a-zA-Z-]+$/.test(color)) return color;
+    return fallback;
+}
+
+window.escapeHtml = escapeHtml;
+window.escapeAttribute = escapeAttribute;
+window.escapeCssSelector = escapeCssSelector;
+window.sanitizeUrl = sanitizeUrl;
+window.sanitizeCssColor = sanitizeCssColor;
 
 function renderMarkdown(text) {
     if (!text) return "";
@@ -748,11 +795,18 @@ function applyTheme(theme, syncToCloud = false) {
 }
 
 function applyLayoutMode(mode, syncToCloud = false) {
-    // Remove existing layout mode classes
-    document.body.classList.remove('theme-classic', 'theme-next');
-    // Add new layout mode class
-    document.body.classList.add('theme-' + mode);
+    if (window.PlexiTheme && typeof window.PlexiTheme.applyLayoutClass === 'function') {
+        window.PlexiTheme.applyLayoutClass(document.body, mode);
+    } else {
+        document.body.classList.remove('theme-classic', 'theme-next', 'theme-mobile');
+        document.body.classList.add('theme-' + mode);
+        document.body.dataset.layoutMode = mode;
+    }
+
+    document.documentElement.setAttribute('data-layout-mode', mode);
     localStorage.setItem('plexichat-layout-mode', mode);
+    setupSidebarToggle();
+    document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
 
     // Sync to cloud if requested
     if (syncToCloud && typeof PlexiAPI !== 'undefined') {
@@ -763,17 +817,14 @@ function applyLayoutMode(mode, syncToCloud = false) {
 }
 
 function applyAccentColor(color, syncToCloud = false) {
-    document.documentElement.style.setProperty('--accent', color);
-    const r = parseInt(color.slice(1, 3), 16);
-    const g = parseInt(color.slice(3, 5), 16);
-    const b = parseInt(color.slice(5, 7), 16);
-    const hover = `#${Math.min(255, r + 30).toString(16).padStart(2, '0')}${Math.min(255, g + 30).toString(16).padStart(2, '0')}${Math.min(255, b + 30).toString(16).padStart(2, '0')}`;
-    document.documentElement.style.setProperty('--accent-hover', hover);
-    localStorage.setItem('plexichat-accent', color);
+    const normalized = window.PlexiTheme && typeof window.PlexiTheme.applyAccentVariables === 'function'
+        ? window.PlexiTheme.applyAccentVariables(color)
+        : color;
+    localStorage.setItem('plexichat-accent', normalized);
 
     // Sync to cloud if requested
     if (syncToCloud && typeof PlexiAPI !== 'undefined') {
-        PlexiAPI.setSetting('accent_color', color).catch(err => {
+        PlexiAPI.setSetting('accent_color', normalized).catch(err => {
             console.warn('Failed to sync accent color to cloud:', err);
         });
     }
@@ -811,6 +862,14 @@ function setupSidebarToggle() {
 
     if (!toggleBtn || !channelSidebar) return;
 
+    const isMobileLayout = document.body.classList.contains('mobile-layout') || document.body.dataset.layoutMode === 'mobile';
+    if (isMobileLayout) {
+        toggleBtn.classList.add('hidden');
+        toggleBtn.classList.remove('collapsed');
+        channelSidebar.classList.remove('compact');
+        return;
+    }
+
     const collapsibleEnabled = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
 
     if (collapsibleEnabled) {
@@ -833,6 +892,7 @@ function setupSidebarToggle() {
     } else {
         toggleBtn.classList.add('hidden');
         channelSidebar.classList.remove('compact');
+        toggleBtn.classList.remove('collapsed');
     }
 }
 

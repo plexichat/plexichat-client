@@ -29,7 +29,7 @@ var AppState = window.AppState || {
     }
 };
 
-const DB_NAME = 'PlexichatCache';
+const DB_NAME = 'PlexiChatCache';
 const DB_VERSION = 2;
 
 async function initDB() {

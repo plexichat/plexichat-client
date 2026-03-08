@@ -66,6 +66,9 @@
     --header-height: 48px;
     --user-panel-height: 52px;
     --mobile-nav-height: 60px;
+    --mobile-panel-width: min(84vw, 320px);
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
 
     --message-gutter: 72px;
     --message-padding-left: 16px;
@@ -84,8 +87,11 @@
     --accent: #e94560;
     --accent-rgb: 233, 69, 96;
     --accent-hover: #ff6b6b;
+    --accent-soft: rgba(233, 69, 96, 0.16);
     
     --success: #4ade80;
+    --good: #4ade80;
+    --good-rgb: 74, 222, 128;
     --warning: #fbbf24;
     --error: #ef4444;
     --danger: #ef4444;

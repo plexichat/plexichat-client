@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Settings - Plexichat{% endblock %}
+{% block title %}Settings - PlexiChat{% endblock %}
 {% block body_class %}settings-page{% endblock %}
 
 {% block content %}
@@ -73,7 +73,7 @@
                         <div class="detail-row">
                             <label>User ID</label>
                             <span id="account-id">Loading...</span>
-                            <button class="btn btn-small" onclick="copyUserId()">Copy</button>
+                            <button class="btn btn-small" id="copy-user-id-btn" type="button">Copy</button>
                         </div>
                     </div>
                 </div>
@@ -319,6 +319,29 @@
                             <small>Horizontal top bar</small>
                         </div>
                     </label>
+                    <label class="layout-mode-option">
+                        <input type="radio" name="layout-mode" value="mobile">
+                        <div class="layout-mode-card">
+                            <div class="layout-mode-preview mobile-preview">
+                                <div class="preview-mobile-frame">
+                                    <div class="preview-mobile-header"></div>
+                                    <div class="preview-mobile-body">
+                                        <div class="preview-mobile-bubble large"></div>
+                                        <div class="preview-mobile-bubble"></div>
+                                        <div class="preview-mobile-bubble short"></div>
+                                    </div>
+                                    <div class="preview-mobile-nav">
+                                        <div class="preview-mobile-nav-item active"></div>
+                                        <div class="preview-mobile-nav-item"></div>
+                                        <div class="preview-mobile-nav-item"></div>
+                                        <div class="preview-mobile-nav-item"></div>
+                                    </div>
+                                </div>
+                            </div>
+                            <span class="layout-mode-name">Mobile</span>
+                            <small>Bottom nav & slide-out panels</small>
+                        </div>
+                    </label>
                 </div>
             </div>
             <div class="settings-card">
@@ -365,36 +388,23 @@
                 <h3>Accent Color</h3>
                 <div class="accent-options">
                     <!-- Green/Teal colors first (default for ocean theme) -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#4ade80" checked><span
-                            style="background:#4ade80" title="Green"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#14b8a6"><span
-                            style="background:#14b8a6" title="Teal"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#64ffda"><span
-                            style="background:#64ffda" title="Cyan"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#4ade80" checked><span class="accent-chip" data-accent="green" title="Green"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#14b8a6"><span class="accent-chip" data-accent="teal" title="Teal"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#64ffda"><span class="accent-chip" data-accent="cyan" title="Cyan"></span></label>
                     <!-- Blue colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#38bdf8"><span
-                            style="background:#38bdf8" title="Sky Blue"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#60a5fa"><span
-                            style="background:#60a5fa" title="Blue"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#6366f1"><span
-                            style="background:#6366f1" title="Indigo"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#38bdf8"><span class="accent-chip" data-accent="sky" title="Sky Blue"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#60a5fa"><span class="accent-chip" data-accent="blue" title="Blue"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#6366f1"><span class="accent-chip" data-accent="indigo" title="Indigo"></span></label>
                     <!-- Purple colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#a78bfa"><span
-                            style="background:#a78bfa" title="Violet"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#d946ef"><span
-                            style="background:#d946ef" title="Fuchsia"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#a78bfa"><span class="accent-chip" data-accent="violet" title="Violet"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#d946ef"><span class="accent-chip" data-accent="fuchsia" title="Fuchsia"></span></label>
                     <!-- Pink/Red colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#f472b6"><span
-                            style="background:#f472b6" title="Pink"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#e94560"><span
-                            style="background:#e94560" title="Red"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#f43f5e"><span
-                            style="background:#f43f5e" title="Rose"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#f472b6"><span class="accent-chip" data-accent="pink" title="Pink"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#e94560"><span class="accent-chip" data-accent="red" title="Red"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#f43f5e"><span class="accent-chip" data-accent="rose" title="Rose"></span></label>
                     <!-- Warm colors -->
-                    <label class="accent-option"><input type="radio" name="accent" value="#f97316"><span
-                            style="background:#f97316" title="Orange"></span></label>
-                    <label class="accent-option"><input type="radio" name="accent" value="#fbbf24"><span
-                            style="background:#fbbf24" title="Amber"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#f97316"><span class="accent-chip" data-accent="orange" title="Orange"></span></label>
+                    <label class="accent-option"><input type="radio" name="accent" value="#fbbf24"><span class="accent-chip" data-accent="amber" title="Amber"></span></label>
                 </div>
             </div>
             <!-- Display Options -->
@@ -402,27 +412,27 @@
                 <h3>Display Options</h3>
                 <div class="form-group">
                     <label for="font-size">Font Size</label>
-                    <div style="display: flex; align-items: center; gap: 12px;">
-                        <input type="range" id="font-size" min="12" max="20" value="14" style="flex: 1;">
+                    <div class="settings-inline-row">
+                        <input type="range" id="font-size" min="12" max="20" value="14" class="settings-range-input">
                         <span id="font-size-value">14px</span>
                     </div>
                 </div>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="compact-mode">
                     <span class="toggle-slider"></span>
                     Compact mode
                 </label>
                 <p class="setting-description">Reduce spacing between messages for a denser view.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="always-show-timestamps" checked>
                     <span class="toggle-slider"></span>
                     Always show timestamps
                 </label>
                 <p class="setting-description">When disabled, timestamps only appear on hover.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="collapsible-sidebar">
                     <span class="toggle-slider"></span>
                     Show sidebar toggle button
@@ -582,7 +592,7 @@
                     <span class="toggle-slider"></span>
                     Send anonymized telemetry
                 </label>
-                <p class="setting-description">Help improve Plexichat by sending anonymized performance data. No
+                <p class="setting-description">Help improve PlexiChat by sending anonymized performance data. No
                     personal information is collected.</p>
             </div>
 
@@ -592,7 +602,7 @@
         <section id="feedback-section" class="settings-section">
             <h2>Send Feedback</h2>
             <div class="settings-card">
-                <p>Help us improve Plexichat by sharing your thoughts, suggestions, or reporting issues.</p>
+                <p>Help us improve PlexiChat by sharing your thoughts, suggestions, or reporting issues.</p>
                 <form id="feedback-form">
                     <div class="form-group">
                         <label for="feedback-category">Category</label>
@@ -635,7 +645,7 @@
             <h2>Connection</h2>
             <div class="settings-card">
                 <h3>Server Address</h3>
-                <p>Configure the Plexichat server to connect to.</p>
+                <p>Configure the PlexiChat server to connect to.</p>
                 <form id="server-config-form">
                     <div class="form-group">
                         <label for="server-address">Server URL</label>

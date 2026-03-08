@@ -1,5 +1,5 @@
 /**
- * Plexichat API Client - Direct API calls to FastAPI server
+ * PlexiChat API Client - Direct API calls to FastAPI server
  */
 var PlexiAPI = window.PlexiAPI || {
     baseUrl: null,
@@ -459,6 +459,8 @@ var PlexiAPI = window.PlexiAPI || {
 
                         // Only clear if we're not already cleared
                         if (this.token) {
+                            sessionStorage.removeItem('plexichat_api_access_token');
+                            localStorage.removeItem('plexichat_api_access_token');
                             localStorage.removeItem('plexichat_token');
                             localStorage.removeItem('plexichat_user');
                             this.token = null;
@@ -584,6 +586,8 @@ var PlexiAPI = window.PlexiAPI || {
     async logout() {
         const result = await this.request('POST', '/auth/logout');
         this.token = null;
+        sessionStorage.removeItem('plexichat_api_access_token');
+        localStorage.removeItem('plexichat_api_access_token');
         localStorage.removeItem('plexichat_token');
         localStorage.removeItem('plexichat_user');
         return result;
@@ -598,9 +602,7 @@ var PlexiAPI = window.PlexiAPI || {
                 this.token = result.token;
                 // SECURITY: Avoid storing sensitive tokens in localStorage
                 // localStorage.setItem('plexichat_token', result.token);
-                if (result.user) {
-                    localStorage.setItem('plexichat_user', JSON.stringify(result.user));
-                }
+                localStorage.removeItem('plexichat_user');
                 return result;
             }
             return result;

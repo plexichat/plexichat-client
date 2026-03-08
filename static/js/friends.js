@@ -197,7 +197,7 @@ const QRScanner = {
                 closeModal('add-friend-modal');
             });
         } else {
-            errorEl.textContent = 'Invalid QR code. Please scan a Plexichat friend QR code.';
+            errorEl.textContent = 'Invalid QR code. Please scan a PlexiChat friend QR code.';
             statusEl.classList.add('error');
             
             // Continue scanning after a brief pause
@@ -699,7 +699,7 @@ function createNoteHTML(note) {
     const edited = note.edited_at ? '<span class="message-edited">(edited)</span>' : '';
     
     return `
-        <div class="message" data-message-id="${note.id}">
+        <div class="message" data-message-id="${escapeAttribute(note.id)}">
             <div class="message-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id || 0)}">
                 <span class="presence-dot online"></span>
             </div>
@@ -742,7 +742,7 @@ function deleteNote(noteId) {
     const notes = getPersonalNotes().filter(n => n.id !== noteId);
     savePersonalNotes(notes);
     
-    document.querySelector(`[data-message-id="${noteId}"]`)?.remove();
+    document.querySelector(`[data-message-id="${escapeCssSelector(noteId)}"]`)?.remove();
     
     if (notes.length === 0) {
         const list = document.getElementById('messages-list');
@@ -794,7 +794,7 @@ async function sendPersonalNote(content) {
             notes[noteIndex].edited_at = Date.now();
             savePersonalNotes(notes);
             
-            const el = document.querySelector(`[data-message-id="${editId}"]`);
+            const el = document.querySelector(`[data-message-id="${escapeCssSelector(editId)}"]`);
             if (el) {
                 const newEl = document.createElement('div');
                 newEl.innerHTML = createNoteHTML(notes[noteIndex]);
@@ -1390,7 +1390,7 @@ function handlePresenceUpdate(data) {
     }
     
     // Update friend item in the friends list (always update, even when viewing server)
-    const friendItem = document.querySelector(`.friend-item[data-user-id="${data.user_id}"]`);
+    const friendItem = document.querySelector(`.friend-item[data-user-id="${escapeCssSelector(data.user_id)}"]`);
     if (friendItem) {
         const statusEl = friendItem.querySelector('.friend-status');
         if (statusEl && !statusEl.textContent.includes('request')) {
@@ -1439,7 +1439,7 @@ function handlePresenceUpdate(data) {
  * Update member presence dot in place without re-rendering the entire list
  */
 function updateMemberPresenceInPlace(userId, status) {
-    const memberItem = document.querySelector(`.member-item[data-user-id="${userId}"]`);
+    const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
     if (memberItem) {
         const presenceDot = memberItem.querySelector('.presence-dot');
         if (presenceDot) {
@@ -1475,7 +1475,7 @@ function updateFriendPresence(userId, status) {
     }
     
     // Update friend item presence dot
-    const friendItem = document.querySelector(`.friend-item[data-user-id="${userId}"]`);
+    const friendItem = document.querySelector(`.friend-item[data-user-id="${escapeCssSelector(userId)}"]`);
     if (friendItem) {
         const presenceDot = friendItem.querySelector('.presence-dot');
         if (presenceDot) {
@@ -1484,7 +1484,7 @@ function updateFriendPresence(userId, status) {
     }
     
     // Update member item presence dot
-    const memberItem = document.querySelector(`.member-item[data-user-id="${userId}"]`);
+    const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
     if (memberItem) {
         const presenceDot = memberItem.querySelector('.presence-dot');
         if (presenceDot) {

@@ -414,7 +414,7 @@ async function doEnable2FA(password) {
             // Use a QR code generation API to create the image
             const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
             qrContainer.innerHTML = `
-                <img src="${qrApiUrl}" alt="2FA QR Code" style="width: 200px; height: 200px; background: white; padding: 10px; border-radius: 8px;">
+                <img src="${sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" style="width: 200px; height: 200px; background: white; padding: 10px; border-radius: 8px;">
             `;
         }
     }
@@ -538,11 +538,20 @@ async function loadSessions() {
         return;
     }
 
+    if (!container.dataset.revokeHandlerBound) {
+        container.addEventListener('click', (event) => {
+            const button = event.target.closest('.revoke-session-btn');
+            if (!button) return;
+            revokeSession(button.dataset.sessionId);
+        });
+        container.dataset.revokeHandlerBound = 'true';
+    }
+
     container.innerHTML = sessions.map(session => {
         const isCurrent = session.current === true;
         const deviceName = parseUserAgent(session.user_agent) || session.device || 'Unknown Device';
         return `
-            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${session.id}">
+            <div class="session-item ${isCurrent ? 'current' : ''}" data-session-id="${escapeAttribute(session.id)}">
                 <div class="session-info">
                     <div class="session-device">${escapeHtml(deviceName)}${isCurrent ? ' (Current)' : ''}</div>
                     <div class="session-details">
@@ -550,7 +559,7 @@ async function loadSessions() {
                         <span>Last active: ${formatDate(session.last_activity || session.last_used)}</span>
                     </div>
                 </div>
-                ${!isCurrent ? `<button class="btn btn-small btn-danger" onclick="revokeSession('${session.id}')">Revoke</button>` : ''}
+                ${!isCurrent ? `<button class="btn btn-small btn-danger revoke-session-btn" type="button" data-session-id="${escapeAttribute(session.id)}">Revoke</button>` : ''}
             </div>
         `;
     }).join('');
@@ -766,6 +775,7 @@ function setupForms() {
     });
     document.getElementById('presence-form')?.addEventListener('submit', handlePresenceSubmit);
     document.getElementById('change-password-btn')?.addEventListener('click', showPasswordModal);
+    document.getElementById('copy-user-id-btn')?.addEventListener('click', copyUserId);
 
     document.querySelectorAll('[data-close]').forEach(btn => {
         btn.addEventListener('click', () => {

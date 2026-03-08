@@ -382,7 +382,7 @@ window.MessageUI = window.MessageUI || (function () {
                     const html = this.renderServerInviteEmbed(embed, isOwn);
                     container.innerHTML = html;
 
-                    // Setup click handler for the new join button
+                    // Setup click handlers for invite actions
                     const btn = container.querySelector('.join-server-btn');
                     if (btn) {
                         btn.addEventListener('click', async (e) => {
@@ -397,6 +397,17 @@ window.MessageUI = window.MessageUI || (function () {
                                     btn.textContent = 'Join Server';
                                     btn.disabled = false;
                                 }
+                            }
+                        });
+                    }
+
+                    const openServerBtn = container.querySelector('.open-server-btn');
+                    if (openServerBtn) {
+                        openServerBtn.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            const { serverId } = openServerBtn.dataset;
+                            if (serverId && typeof window.selectServer === 'function') {
+                                window.selectServer(serverId);
                             }
                         });
                     }
@@ -593,8 +604,8 @@ window.MessageUI = window.MessageUI || (function () {
                 : `<div class="embed-thumbnail embed-thumbnail-fallback" style="background: ${fallbackColor}"><span>${serverInitials}</span></div>`;
             let actionButton = '';
             if (isOwn) actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
-            else if (isJoined) actionButton = `<button class="btn btn-success btn-sm" onclick="selectServer('${serverId}')">Already Joined</button>`;
-            else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" data-invite-code="${inviteCode}">Join Server</button>`;
+            else if (isJoined) actionButton = `<button class="btn btn-success btn-sm open-server-btn" type="button" data-server-id="${escapeAttribute(serverId)}">Already Joined</button>`;
+            else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${escapeAttribute(inviteCode)}">Join Server</button>`;
             return `<div class="message-embed server-invite-embed${isOwn ? ' greyed-out' : ''}" style="border-left-color: ${color}"><div class="embed-content">${thumbnailHtml}<div class="embed-body"><div class="embed-header"><span class="embed-title">${serverName}</span></div>${description ? `<div class="embed-description">${description}</div>` : ''}<div class="embed-fields"><div class="embed-field inline"><span class="field-name">Members</span><span class="field-value">${memberCount}</span></div></div><div class="embed-actions">${actionButton}</div></div></div></div>`;
         },
 

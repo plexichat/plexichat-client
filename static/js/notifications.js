@@ -136,11 +136,11 @@ var NotificationManager = window.NotificationManager || {
             badge.textContent = this.unreadCount > 99 ? '99+' : this.unreadCount;
             badge.classList.remove('hidden');
             // Update tab title
-            document.title = `(${this.unreadCount}) Plexichat`;
+            document.title = `(${this.unreadCount}) PlexiChat`;
         } else {
             badge.classList.add('hidden');
             // Restore tab title
-            document.title = 'Plexichat';
+            document.title = 'PlexiChat';
         }
     },
     

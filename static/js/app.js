@@ -1,5 +1,5 @@
 /**
- * Plexichat Web Client - Main Application
+ * PlexiChat Web Client - Main Application
  * Orchestrates all modules and handles initialization
  */
 
@@ -242,6 +242,7 @@ async function init() {
 function showVersionUpdateModal(versionResult) {
     const modal = document.createElement('div');
     modal.className = 'modal';
+    const safeMessage = escapeHtml(versionResult.message || 'Your client version is outdated and no longer supported.');
     modal.innerHTML = `
         <div class="modal-overlay"></div>
         <div class="modal-content modal-warning">
@@ -249,15 +250,16 @@ function showVersionUpdateModal(versionResult) {
                 <h2>Update Required</h2>
             </div>
             <div class="modal-body">
-                <p>${versionResult.message || 'Your client version is outdated and no longer supported.'}</p>
+                <p>${safeMessage}</p>
                 <p>Please refresh the page or update your client to continue.</p>
             </div>
             <div class="modal-actions">
-                <button class="btn btn-primary" onclick="window.location.reload()">Refresh Page</button>
+                <button class="btn btn-primary" id="version-update-refresh-btn" type="button">Refresh Page</button>
             </div>
         </div>
     `;
     document.body.appendChild(modal);
+    modal.querySelector('#version-update-refresh-btn')?.addEventListener('click', () => window.location.reload());
 }
 
 /**
@@ -536,8 +538,10 @@ async function pollServerStatus() {
             window.statusPollInterval = statusPollInterval;
         }
         
-        if (state === 'maintenance' || state === 'shutting_down') {
+        if (['maintenance', 'shutting_down', 'restarting'].includes(state)) {
             showServerStatusNotice(result);
+        } else {
+            hideServerStatusNotice();
         }
     } else {
         // Reset to normal polling rate
@@ -547,6 +551,8 @@ async function pollServerStatus() {
             statusPollInterval = setInterval(pollServerStatus, statusPollRate);
             window.statusPollInterval = statusPollInterval;
         }
+
+        hideServerStatusNotice();
     }
 }
 
@@ -557,13 +563,29 @@ function showServerStatusNotice(status) {
         const detailsEl = document.getElementById('shutdown-details');
         
         if (msgEl) {
-            msgEl.textContent = status.maintenance_message || 'The server is undergoing maintenance.';
+            msgEl.textContent = status.message || status.maintenance_message || 'The server is undergoing maintenance.';
         }
-        if (detailsEl && status.estimated_downtime_seconds) {
-            const mins = Math.ceil(status.estimated_downtime_seconds / 60);
-            detailsEl.textContent = `Estimated downtime: ${mins} minute${mins !== 1 ? 's' : ''}`;
+        if (detailsEl) {
+            if (status.estimated_downtime_seconds) {
+                const mins = Math.ceil(status.estimated_downtime_seconds / 60);
+                detailsEl.textContent = `Estimated downtime: ${mins} minute${mins !== 1 ? 's' : ''}`;
+            } else {
+                detailsEl.textContent = '';
+            }
         }
         modal.classList.remove('hidden');
+    }
+}
+
+function hideServerStatusNotice() {
+    const modal = document.getElementById('server-shutdown-modal');
+    const detailsEl = document.getElementById('shutdown-details');
+
+    if (detailsEl) {
+        detailsEl.textContent = '';
+    }
+    if (modal) {
+        modal.classList.add('hidden');
     }
 }
 
@@ -1218,9 +1240,9 @@ function setupEventListeners() {
     document.getElementById('welcome-add-friend')?.addEventListener('click', () => {
         openModal('add-friend-modal');
     });
-    
+
     document.getElementById('welcome-join-server')?.addEventListener('click', () => {
-        openModal('join-server-modal');
+        openModal('create-server-modal');
     });
     
     // File attachment button - now queues files instead of auto-sending
@@ -1419,6 +1441,11 @@ function renderAttachmentPreviews() {
         container = document.createElement('div');
         container.id = 'attachment-preview-container';
         container.className = 'attachment-preview-container';
+        container.addEventListener('click', (event) => {
+            const button = event.target.closest('.remove-attachment');
+            if (!button) return;
+            removeAttachment(button.dataset.removeIndex);
+        });
         inputContainer.insertBefore(container, inputContainer.firstChild);
     }
     
@@ -1436,13 +1463,13 @@ function renderAttachmentPreviews() {
             return `
                 <div class="attachment-preview-item" data-index="${index}">
                     <div class="preview-image-wrapper">
-                        <img src="${url}" alt="${escapeHtml(file.name)}">
+                        <img src="${sanitizeUrl(url)}" alt="${escapeAttribute(file.name)}">
                     </div>
                     <div class="file-info">
-                        <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" onclick="removeAttachment(${index})" title="Remove attachment">&times;</button>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
                 </div>
             `;
         } else {
@@ -1452,10 +1479,10 @@ function renderAttachmentPreviews() {
                         <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                     </div>
                     <div class="file-info">
-                        <span class="file-name" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
-                    <button class="remove-attachment" onclick="removeAttachment(${index})" title="Remove attachment">&times;</button>
+                    <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
                 </div>
             `;
         }
@@ -1463,8 +1490,9 @@ function renderAttachmentPreviews() {
 }
 
 function removeAttachment(index) {
-    if (AppState.pendingAttachments) {
-        AppState.pendingAttachments.splice(index, 1);
+    const attachmentIndex = Number.parseInt(index, 10);
+    if (AppState.pendingAttachments && Number.isInteger(attachmentIndex)) {
+        AppState.pendingAttachments.splice(attachmentIndex, 1);
         renderAttachmentPreviews();
     }
 }

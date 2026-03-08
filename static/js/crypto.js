@@ -19,7 +19,7 @@ var PlexiCrypto = window.PlexiCrypto || {
     _keyDb: null,
 
     // Separate database for key storage (isolated from main cache)
-    KEY_DB_NAME: 'PlexichatKeyStore',
+    KEY_DB_NAME: 'PlexiChatKeyStore',
     KEY_DB_VERSION: 1,
     KEY_STORE_NAME: 'keys',
 

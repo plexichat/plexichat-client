@@ -95,6 +95,9 @@
     cursor: pointer;
     border-radius: var(--radius);
     transition: var(--transition);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .header-action-btn:hover {
@@ -102,9 +105,20 @@
     color: var(--text-primary);
 }
 
+.header-action-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
 .header-action-btn svg {
     width: 20px;
     height: 20px;
+}
+
+.mobile-menu-btn,
+.mobile-members-btn {
+    align-items: center;
+    justify-content: center;
 }
 
 /* ==================== Add Channel Button ==================== */

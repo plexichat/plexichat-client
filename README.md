@@ -1,17 +1,17 @@
-# Plexichat Web Client
+# PlexiChat Web Client
 
-A modern web client for the Plexichat server. The client makes direct API calls to the Plexichat server - Flask only serves the frontend and manages sessions.
+A modern web client for the PlexiChat server. The client makes direct API calls to the PlexiChat server - Flask only serves the frontend and manages sessions.
 
 ## Architecture
 
 ```
-Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
+Browser <---> Flask (Frontend/Sessions) <---> PlexiChat API Server
          HTML/JS                          Direct API calls from JS
 ```
 
 - Flask serves HTML templates and manages login sessions
-- JavaScript makes direct API calls to the Plexichat server
-- WebSocket connects directly to the Plexichat gateway
+- JavaScript makes direct API calls to the PlexiChat server
+- WebSocket connects directly to the PlexiChat gateway
 - IndexedDB caching for instant UI rendering on page load
 
 ## Features
@@ -23,7 +23,7 @@ Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
 - Friend requests and relationships with proper user display
 - File attachments and media uploads (avatars, attachments)
 - Cloud-synced settings (theme, accent color, font size, compact mode)
-- Customizable themes (Dark, Light, Midnight, Forest)
+- Customizable themes (`ocean`, `dark`, `midnight`, `forest`, `light`, `sunset`, `nord`)
 - Mobile-responsive layout with hamburger menu
 - Voice channels with WebRTC (mute, deafen, speaking detection)
 - Video calls with camera toggle
@@ -50,8 +50,11 @@ Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
 # Clone the repository
 git clone https://gitlab.com/plexichat/plexichat-client.git
 
-# Install dependencies
+# Install Python dependencies for the Flask client
 pip install -r requirements.txt
+
+# Install Node dependencies if you want to run Playwright tests
+npm install
 ```
 
 ## Configuration
@@ -62,8 +65,9 @@ Create a `.env` file (optional):
 SECRET_KEY=your-secret-key-here
 CLIENT_HOST=127.0.0.1
 CLIENT_PORT=5000
-DEBUG=true
+DEBUG=false
 DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
+CLIENT_PUBLIC_ORIGIN=https://chat.plexichat.example
 ```
 
 | Variable                 | Default                 | Description                                               |
@@ -71,10 +75,14 @@ DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
 | `SECRET_KEY`             | `dev-secret-key...`     | Flask session encryption key. **Set this in production!** |
 | `CLIENT_HOST`            | `127.0.0.1`             | Client bind address                                       |
 | `CLIENT_PORT`            | `5000`                  | Client port                                               |
-| `DEBUG`                  | `true`                  | Flask debug mode                                          |
+| `DEBUG`                  | `false`                 | Flask debug mode                                          |
 | `DEFAULT_SERVER_ADDRESS` | `https://api.plexichat.com` | Pre-filled server address on login page                   |
+| `CLIENT_PUBLIC_ORIGIN`   | empty                   | Public browser origin used for OAuth callback URLs and CSRF origin checks behind a reverse proxy |
+| `ALLOW_PRIVATE_SERVER_ADDRESS` | `false` in production, `true` in debug | Allow local/private API server addresses in the login form |
+| `HIDE_SERVER_ADDRESS_FIELD` | `true`               | Hide the server address field for single-server deployments |
 
-The server address can be changed by the user on the login page and is stored in the browser.
+By default the server address field is hidden for single-server deployments. If `HIDE_SERVER_ADDRESS_FIELD=false`, users can change the server address on the auth pages and the choice is stored in the browser.
+Set `CLIENT_PUBLIC_ORIGIN` in production so OAuth callbacks and same-origin checks use your public URL instead of forwarded request headers.
 
 ## Running
 
@@ -96,6 +104,8 @@ plexichat-client/
 │   ├── base.html
 │   ├── login.html
 │   ├── register.html
+│   ├── forgot_password.html
+│   ├── reset_password.html
 │   ├── app.html
 │   └── settings.html
 └── static/
@@ -113,6 +123,7 @@ plexichat-client/
         ├── ui.js       # UI utilities (toast, modals, themes)
         ├── settings.js # Settings page
         ├── notifications.js # Browser & in-app notifications
+        ├── mobile.js   # Mobile-specific interactions
         └── voice.js    # Voice/video/screen share (WebRTC)
 ```
 
@@ -120,13 +131,18 @@ plexichat-client/
 
 The client supports multiple themes that can be changed in Settings > Appearance:
 
-- **Dark** (default) - Dark blue theme
-- **Light** - Light gray theme
-- **Midnight** - Pure dark theme
-- **Forest** - Dark green theme
+- **Ocean** (default)
+- **Dark**
+- **Midnight**
+- **Forest**
+- **Light**
+- **Sunset**
+- **Nord**
 
 Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Current version: `a.1.0-45` (Alpha)
+Application version: `a.1.0-45` (Alpha)
+
+`package.json` is present for Node-based tooling such as Playwright and uses its own package version.
