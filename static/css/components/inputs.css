@@ -197,6 +197,16 @@ input[type="range"]::-moz-range-thumb {
     background: var(--bg-secondary);
     border-radius: var(--radius-lg);
     padding: 4px 12px;
+    border: 1px solid color-mix(in srgb, var(--border) 86%, transparent 14%);
+    transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
+}
+
+.editing-mode .input-wrapper,
+.reply-indicator + .input-wrapper,
+.edit-indicator + .input-wrapper {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border) 45%);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent 72%);
+    background: color-mix(in srgb, var(--bg-secondary) 94%, var(--accent) 6%);
 }
 
 .input-wrapper input {
@@ -214,6 +224,90 @@ input[type="range"]::-moz-range-thumb {
 
 .input-wrapper input::placeholder {
     color: var(--text-muted);
+}
+
+.reply-indicator,
+.edit-indicator {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border) 65%);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--bg-secondary) 92%, var(--accent) 8%);
+}
+
+.composer-context-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.composer-context-label,
+.edit-indicator-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-xs);
+    font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.reply-indicator .reply-author,
+.edit-indicator .reply-author {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.reply-indicator .reply-content,
+.edit-indicator .reply-content {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: min(560px, 70vw);
+}
+
+.cancel-reply,
+.cancel-edit,
+.attach-btn,
+.send-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.cancel-reply:hover,
+.cancel-edit:hover,
+.attach-btn:hover,
+.send-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.send-btn {
+    background: color-mix(in srgb, var(--accent) 18%, transparent 82%);
+    color: var(--accent);
+}
+
+.send-btn:hover {
+    background: color-mix(in srgb, var(--accent) 26%, transparent 74%);
+    color: white;
 }
 
 /* ==================== Setting Description ==================== */

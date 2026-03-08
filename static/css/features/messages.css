@@ -342,3 +342,126 @@
   0%, 80%, 100% { transform: scale(0.6); opacity: 0.5; }
   40% { transform: scale(1); opacity: 1; }
 }
+
+/* ==================== Reply References & Reactions ==================== */
+.message-reply-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 560px);
+  margin-bottom: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--bg-secondary) 92%, var(--accent) 8%);
+  cursor: pointer;
+}
+
+.message-reply-ref.loading {
+  opacity: 0.82;
+}
+
+.message-reply-ref .reply-author {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.message-reply-ref .reply-preview {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+}
+
+.message-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--bg-secondary) 94%, var(--accent) 6%);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.reaction:hover,
+.reaction.me {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border) 50%);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-secondary) 82%);
+}
+
+.reaction-emoji {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  min-height: 18px;
+}
+
+.reaction-emoji .custom-emoji,
+.reaction-emoji img {
+  width: 18px;
+  height: 18px;
+}
+
+.reaction-count {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* ==================== Message State ==================== */
+.message.editing {
+  background: color-mix(in srgb, var(--accent) 10%, transparent 90%);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 70%, transparent 30%);
+}
+
+.message.highlight {
+  animation: messageHighlight 2s ease;
+}
+
+@keyframes messageHighlight {
+  0% { background: color-mix(in srgb, var(--accent) 22%, transparent 78%); }
+  100% { background: transparent; }
+}
+
+.status-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: default;
+}
+
+.status-icon.read {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.message-actions .icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+
+.message-actions .icon-btn:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-hover) 86%);
+}
+
+.message-actions .icon-btn svg {
+  width: 16px;
+  height: 16px;
+}

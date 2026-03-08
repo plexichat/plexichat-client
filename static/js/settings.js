@@ -261,7 +261,7 @@ async function loadCloudSettingsForSettingsPage() {
 
 function loadSavedTheme() {
     const theme = localStorage.getItem('plexichat-theme') || 'ocean';
-    const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+    const accent = localStorage.getItem('plexichat-accent') || '#5eaec4';
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
     const compact = localStorage.getItem('plexichat-compact') === 'true';
     
@@ -340,8 +340,8 @@ function updateAccountDisplay() {
         } else {
             // Fallback if renderAvatar not available
             const color = typeof getAvatarColor === 'function' 
-                ? getAvatarColor(currentUser.id) 
-                : '#4ade80';
+                ? getAvatarColor(currentUser.username || currentUser.display_name || currentUser.id) 
+                : '#5eaec4';
             avatar.style.background = color;
             avatar.style.backgroundImage = 'none';
         }
@@ -1355,10 +1355,17 @@ function copyUserId() {
     }
 }
 
-function getAvatarColor(id) {
-    const colors = ['#e94560', '#4ade80', '#fbbf24', '#60a5fa', '#a78bfa', '#f472b6'];
-    const index = parseInt(String(id).slice(-2), 16) % colors.length;
-    return colors[index];
+function getAvatarColor(seed) {
+    const colors = ['#6d86d9', '#5ea381', '#c99563', '#5f9ccf', '#8c79c8', '#c27ba2'];
+    const input = String(seed || 'user').trim().toLowerCase();
+    let hash = 0;
+
+    for (let i = 0; i < input.length; i++) {
+        hash = Math.imul(31, hash) + input.charCodeAt(i);
+        hash |= 0;
+    }
+
+    return colors[Math.abs(hash) % colors.length];
 }
 
 function formatDate(timestamp) {

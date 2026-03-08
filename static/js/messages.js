@@ -6,6 +6,10 @@
 const messagesFetchedAt = {};
 // Configurable cache TTL - default 2 minutes for better performance
 let MESSAGES_CACHE_TTL_MS = 120000;
+const MESSAGE_PAGE_SIZE = 50;
+const channelHistoryState = {};
+const referencedMessages = {};
+const pendingReplyLoads = new Set();
 
 /**
  * Get presence status for a message author
@@ -49,6 +53,104 @@ function setMessagesCacheTTL(ttlMs) {
   MESSAGES_CACHE_TTL_MS = ttlMs;
 }
 
+function getChannelHistoryState(channelId) {
+  if (!channelHistoryState[channelId]) {
+    channelHistoryState[channelId] = {
+      oldestMessageId: null,
+      hasMore: true,
+      loading: false,
+    };
+  }
+
+  return channelHistoryState[channelId];
+}
+
+function initializeChannelHistory(channelId, messages, pageSize = MESSAGE_PAGE_SIZE) {
+  const state = getChannelHistoryState(channelId);
+  state.oldestMessageId = messages?.[0]?.id || null;
+  state.hasMore = (messages?.length || 0) >= pageSize;
+  state.loading = false;
+}
+
+function getKnownMessage(channelId, messageId) {
+  const liveMessage = (AppState.messages[channelId] || []).find(
+    (message) => String(message.id) === String(messageId)
+  );
+  if (liveMessage) {
+    return liveMessage;
+  }
+
+  return referencedMessages[channelId]?.[String(messageId)] || null;
+}
+
+function storeReferencedMessage(channelId, message) {
+  if (!channelId || !message?.id) return;
+  referencedMessages[channelId] ||= {};
+  referencedMessages[channelId][String(message.id)] = message;
+}
+
+async function loadOlderMessages(channelId) {
+  if (!channelId || typeof PlexiAPI === "undefined") {
+    return false;
+  }
+
+  const state = getChannelHistoryState(channelId);
+  const currentMessages = AppState.messages[channelId] || [];
+  const oldestMessageId = currentMessages[0]?.id || state.oldestMessageId;
+
+  if (state.loading || !state.hasMore || !oldestMessageId) {
+    return false;
+  }
+
+  state.loading = true;
+  const container = document.getElementById("messages-container");
+  const previousHeight = container?.scrollHeight || 0;
+  const previousTop = container?.scrollTop || 0;
+
+  try {
+    const result = await PlexiAPI.getMessages(
+      channelId,
+      MESSAGE_PAGE_SIZE,
+      oldestMessageId
+    );
+
+    if (result?.error || !Array.isArray(result) || result.length === 0) {
+      state.hasMore = false;
+      return false;
+    }
+
+    const existingIds = new Set(currentMessages.map((message) => String(message.id)));
+    const olderMessages = result
+      .filter((message) => !existingIds.has(String(message.id)))
+      .sort((a, b) => a.created_at - b.created_at);
+
+    state.hasMore = result.length >= MESSAGE_PAGE_SIZE;
+
+    if (olderMessages.length === 0) {
+      return false;
+    }
+
+    AppState.messages[channelId] = [...olderMessages, ...currentMessages];
+    state.oldestMessageId = AppState.messages[channelId][0]?.id || oldestMessageId;
+    await cacheMessages(channelId, AppState.messages[channelId]);
+
+    if (String(AppState.currentChannel?.id) === String(channelId)) {
+      renderMessages(channelId);
+      if (container) {
+        const newHeight = container.scrollHeight;
+        container.scrollTop = previousTop + (newHeight - previousHeight);
+      }
+    }
+
+    return true;
+  } catch (error) {
+    console.warn("Failed to load older messages:", error);
+    return false;
+  } finally {
+    state.loading = false;
+  }
+}
+
 async function loadMessages(channelId) {
   const list = document.getElementById("messages-list");
   if (!list) return;
@@ -63,6 +165,7 @@ async function loadMessages(channelId) {
 
   if (cached.length > 0) {
     AppState.messages[channelId] = cached;
+    initializeChannelHistory(channelId, cached);
     renderMessages(channelId);
 
     // If cache is fresh, skip the API call entirely
@@ -73,7 +176,7 @@ async function loadMessages(channelId) {
     }
   }
 
-  const result = await PlexiAPI.getMessages(channelId, 50);
+  const result = await PlexiAPI.getMessages(channelId, MESSAGE_PAGE_SIZE);
   if (result.error) {
     if (cached.length === 0) {
       list.innerHTML = '<div class="no-messages">Failed to load messages</div>';
@@ -85,6 +188,7 @@ async function loadMessages(channelId) {
   messages.sort((a, b) => a.created_at - b.created_at);
 
   AppState.messages[channelId] = messages;
+  initializeChannelHistory(channelId, messages);
   messagesFetchedAt[channelId] = Date.now(); // Track fetch time
   await cacheMessages(channelId, messages);
   renderMessages(channelId);
@@ -323,6 +427,15 @@ function setupScrollListener(list) {
   // Listen for scroll events on the container (which has overflow-y: auto)
   let lastAckTime = 0;
   container.addEventListener("scroll", () => {
+    const channelId = AppState.currentChannel?.id;
+
+    if (channelId && container.scrollTop <= 120) {
+      const historyState = getChannelHistoryState(channelId);
+      if (!historyState.loading && historyState.hasMore) {
+        loadOlderMessages(channelId);
+      }
+    }
+
     const nearBottom = isNearBottom(50);
     if (nearBottom) {
       scrollBtn.classList.add("hidden");
@@ -330,7 +443,6 @@ function setupScrollListener(list) {
       scrollBtn.querySelector(".new-messages-count").textContent = "";
       
       // Auto-acknowledge if we just hit bottom and there are messages
-      const channelId = AppState.currentChannel?.id;
       const messages = AppState.messages[channelId] || [];
       if (channelId && messages.length > 0) {
         const lastMsg = messages[messages.length - 1];
@@ -371,8 +483,16 @@ function _getEmojiLookupMap() {
   // Rebuild map if server changed or emojis changed
   if (_emojiLookupServerId !== currentServerId || !_emojiLookupMap) {
     _emojiLookupMap = new Map();
-    if (EmojiPicker.serverEmojis) {
-      for (const emoji of EmojiPicker.serverEmojis) {
+    const cachedServerEmojis =
+      currentServerId && typeof PlexiAPI !== "undefined"
+        ? PlexiAPI._getCached?.(`GET:/servers/${currentServerId}/emojis`) || []
+        : [];
+    const allServerEmojis = [
+      ...(cachedServerEmojis || []),
+      ...(EmojiPicker.serverEmojis || []),
+    ];
+    for (const emoji of allServerEmojis) {
+      if (emoji?.id) {
         _emojiLookupMap.set(String(emoji.id), emoji);
       }
     }
@@ -392,7 +512,7 @@ function renderEmoji(emojiStr) {
     const serverEmoji = _getEmojiLookupMap().get(id);
     if (serverEmoji && serverEmoji.url) {
       return `<img class="custom-emoji${animated ? " animated" : ""}" src="${
-        serverEmoji.url
+        getAuthenticatedMediaUrl(serverEmoji.url)
       }" alt=":${name}:" title=":${name}:">`;
     }
     // Fallback: show as text
@@ -731,54 +851,165 @@ function renderMessageContent(content) {
   return html;
 }
 
+function getMessagePreviewText(message) {
+  const content = (message?.content || "").trim();
+  if (content) {
+    return content.length > 72 ? `${content.slice(0, 72)}...` : content;
+  }
+  if (message?.attachments?.length) return "Attachment";
+  if (message?.embeds?.length) return "Embedded content";
+  return "Original message";
+}
+
+function normalizeReactionPayload(reaction) {
+  if (!reaction) return null;
+
+  const emoji = reaction.emoji || reaction.emoji_name || "";
+  const customMatch = String(emoji).match(/^<(a)?:([a-zA-Z0-9_]+):(\d+)>$/);
+  const customEmojiId = reaction.custom_emoji_id || customMatch?.[3] || null;
+  const serverEmoji = customEmojiId
+    ? _getEmojiLookupMap().get(String(customEmojiId))
+    : null;
+
+  return {
+    ...reaction,
+    emoji,
+    custom_emoji_id: customEmojiId,
+    is_custom: reaction.is_custom ?? Boolean(customMatch || customEmojiId),
+    url: reaction.url || serverEmoji?.url || null,
+    emoji_name: reaction.emoji_name || customMatch?.[2] || emoji,
+  };
+}
+
+function getReactionKey(reaction) {
+  const normalized = normalizeReactionPayload(reaction);
+  if (!normalized) return null;
+  return normalized.custom_emoji_id
+    ? `custom:${normalized.custom_emoji_id}`
+    : `emoji:${normalized.emoji}`;
+}
+
+function renderReplyReference(message) {
+  if (!message.reply_to_id) return "";
+
+  const channelId = message.channel_id || AppState.currentChannel?.id;
+  const replyMsg = getKnownMessage(channelId, message.reply_to_id);
+
+  if (!replyMsg) {
+    queueReplyReferenceLoad(channelId, message.reply_to_id);
+    return `<div class="message-reply-ref loading" data-reply-id="${message.reply_to_id}">
+                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                <span class="reply-author">Original message</span>
+                <span class="reply-preview">Loading…</span>
+            </div>`;
+  }
+
+  return `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+            <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+            <span class="reply-author">${escapeHtml(
+              replyMsg.author_username || "Unknown"
+            )}</span>
+            <span class="reply-preview">${escapeHtml(
+              getMessagePreviewText(replyMsg)
+            )}</span>
+        </div>`;
+}
+
+function updateReplyReferenceElements(channelId, replyId) {
+  const replyMsg = getKnownMessage(channelId, replyId);
+  if (!replyMsg) return;
+
+  document
+    .querySelectorAll(`.message-reply-ref[data-reply-id="${replyId}"]`)
+    .forEach((element) => {
+      element.classList.remove("loading");
+      element.innerHTML = `
+                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                <span class="reply-author">${escapeHtml(
+                  replyMsg.author_username || "Unknown"
+                )}</span>
+                <span class="reply-preview">${escapeHtml(
+                  getMessagePreviewText(replyMsg)
+                )}</span>
+            `;
+    });
+}
+
+function queueReplyReferenceLoad(channelId, replyId) {
+  if (!channelId || !replyId || typeof PlexiAPI === "undefined") return;
+
+  const loadKey = `${channelId}:${replyId}`;
+  if (pendingReplyLoads.has(loadKey) || getKnownMessage(channelId, replyId)) {
+    return;
+  }
+
+  pendingReplyLoads.add(loadKey);
+
+  PlexiAPI.getMessage(channelId, replyId)
+    .then((result) => {
+      if (!result?.error && result?.id) {
+        storeReferencedMessage(channelId, result);
+        updateReplyReferenceElements(channelId, replyId);
+      }
+    })
+    .catch((error) => console.warn("Failed to load reply reference:", error))
+    .finally(() => pendingReplyLoads.delete(loadKey));
+}
+
+function renderReactionMarkup(reaction) {
+  const normalized = normalizeReactionPayload(reaction);
+  if (!normalized) return "";
+
+  return `
+                <button class="reaction${normalized.me ? " me" : ""}" data-emoji="${escapeHtml(
+                  normalized.emoji
+                )}" title="${normalized.me ? "You" : "Someone"} reacted with ${escapeHtml(
+    normalized.emoji_name
+  )}">
+                    <span class="reaction-emoji">${renderEmoji(normalized.emoji)}</span>
+                    <span class="reaction-count">${normalized.count || 0}</span>
+                </button>
+            `;
+}
+
+function getMessageActionButtons(isOwn) {
+  return `
+            <button class="icon-btn emoji-btn" title="Add Reaction" aria-label="Add Reaction">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 10h.01"/><path d="M15 10h.01"/></svg>
+            </button>
+            <button class="icon-btn reply-btn" title="Reply" aria-label="Reply">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 17l-5-5 5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
+            </button>
+            ${
+              isOwn
+                ? `<button class="icon-btn edit-btn" title="Edit" aria-label="Edit">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+            </button>`
+                : ""
+            }
+            ${
+              isOwn
+                ? `<button class="icon-btn delete-btn" title="Delete" aria-label="Delete">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            </button>`
+                : ""
+            }
+        `;
+}
+
 function createMessageHTML(message, shouldCompact = false) {
   const isOwn = String(message.author_id) === String(AppState.currentUser?.id || AppState.currentUser?.user_id);
   const edited = message.edited_at
     ? '<span class="message-edited">(edited)</span>'
     : "";
 
-  let replyRef = "";
-  if (message.reply_to_id) {
-    // Try to find the reply message in current channel's messages
-    const channelId = message.channel_id || AppState.currentChannel?.id;
-    const replyMsg = AppState.messages[channelId]?.find(
-      (m) => String(m.id) === String(message.reply_to_id)
-    );
-    if (replyMsg) {
-      replyRef = `<div class="message-reply-ref" data-reply-id="${
-        message.reply_to_id
-      }">
-                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
-                <span class="reply-author">${escapeHtml(
-                  replyMsg.author_username || "Unknown"
-                )}</span>
-                <span class="reply-preview">${escapeHtml(
-                  (replyMsg.content || "").substring(0, 50)
-                )}${replyMsg.content?.length > 50 ? "..." : ""}</span>
-            </div>`;
-    } else {
-      // Show placeholder for reply to message not in cache
-      replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
-                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
-                <span class="reply-preview reply-not-loaded">Click to load original message</span>
-            </div>`;
-    }
-  }
+  const replyRef = renderReplyReference(message);
 
   let reactions = "";
   if (message.reactions && message.reactions.length > 0) {
     reactions = `<div class="message-reactions">
             ${message.reactions
-              .map(
-                (r) => `
-                <div class="reaction${r.me ? " me" : ""}" data-emoji="${
-                  r.emoji
-                }" title="${r.me ? "You" : "Someone"} reacted with ${r.emoji}">
-                    <span class="reaction-emoji">${r.emoji}</span>
-                    <span class="reaction-count">${r.count}</span>
-                </div>
-            `
-              )
+              .map((reaction) => renderReactionMarkup(reaction))
               .join("")}
         </div>`;
   }
@@ -789,7 +1020,7 @@ function createMessageHTML(message, shouldCompact = false) {
   
   // Use current user ID for own messages to ensure consistency in real-time
   const displayAuthorId = isOwn ? (AppState.currentUser?.id || AppState.currentUser?.user_id || message.author_id) : message.author_id;
-  const avatarColor = getAvatarColor(displayAuthorId);
+  const avatarColor = getAvatarColor(authorName || displayAuthorId);
 
   // Get author presence status
   const authorPresence = getAuthorPresence(displayAuthorId);
@@ -848,18 +1079,7 @@ function createMessageHTML(message, shouldCompact = false) {
                 ${reactions}
             </div>
             <div class="message-actions">
-                <button class="icon-btn emoji-btn" title="Add Reaction">😀</button>
-                <button class="icon-btn reply-btn" title="Reply">↩</button>
-                ${
-                  isOwn
-                    ? '<button class="icon-btn edit-btn" title="Edit">✏️</button>'
-                    : ""
-                }
-                ${
-                  isOwn
-                    ? '<button class="icon-btn delete-btn" title="Delete">🗑️</button>'
-                    : ""
-                }
+                ${getMessageActionButtons(isOwn)}
             </div>
         </div>
     `;
@@ -872,7 +1092,7 @@ function setupMessageEventHandlers(element, message) {
   const deleteBtn = element.querySelector(".delete-btn");
 
   emojiBtn?.addEventListener("click", (e) => {
-    const rect = e.target.getBoundingClientRect();
+    const rect = e.currentTarget.getBoundingClientRect();
     const serverId = AppState.currentServer?.id;
     EmojiPicker.show(
       rect.left,
@@ -1501,14 +1721,16 @@ function setReplyTo(message) {
   }
 
   indicator.innerHTML = `
-        <span>Replying to</span>
-        <span class="reply-author">${escapeHtml(
-          message.author_username || "Unknown"
-        )}</span>
-        <span class="reply-content">${escapeHtml(
-          (message.content || "").substring(0, 50)
-        )}</span>
-        <button class="cancel-reply">&times;</button>
+        <div class="composer-context-copy">
+            <span class="composer-context-label">Replying to</span>
+            <span class="reply-author">${escapeHtml(
+              message.author_username || "Unknown"
+            )}</span>
+            <span class="reply-content">${escapeHtml(
+              getMessagePreviewText(message)
+            )}</span>
+        </div>
+        <button class="cancel-reply" type="button" aria-label="Cancel reply">&times;</button>
     `;
 
   indicator
@@ -1544,13 +1766,21 @@ function startEditMessage(message) {
     const indicator = document.createElement("div");
     indicator.className = "edit-indicator";
     indicator.innerHTML = `
-            <span class="edit-indicator-text">
-                <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
-                    <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
-                </svg>
-                Editing message
-            </span>
-            <button type="button" class="cancel-edit" title="Cancel edit">✕</button>
+            <div class="composer-context-copy">
+                <span class="composer-context-label edit-indicator-text">
+                    <svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14">
+                        <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+                    </svg>
+                    Editing message
+                </span>
+                <span class="reply-author">${escapeHtml(
+                  message.author_username || "Unknown"
+                )}</span>
+                <span class="reply-content">${escapeHtml(
+                  getMessagePreviewText(message)
+                )}</span>
+            </div>
+            <button type="button" class="cancel-edit" title="Cancel edit" aria-label="Cancel edit">✕</button>
         `;
     inputContainer.prepend(indicator);
 
@@ -1588,12 +1818,52 @@ function cancelEdit() {
     .forEach((el) => el.classList.remove("editing"));
 }
 
-function scrollToMessage(messageId) {
+async function scrollToMessage(messageId) {
+  let el = document.querySelector(`[data-message-id="${messageId}"]`);
+  const channelId = AppState.currentChannel?.id;
+
+  while (!el && channelId && getChannelHistoryState(channelId).hasMore) {
+    const loadedMore = await loadOlderMessages(channelId);
+    if (!loadedMore) break;
+    el = document.querySelector(`[data-message-id="${messageId}"]`);
+  }
+
+  if (!el) {
+    showToast("Original message isn't in the loaded history", "info");
+    return;
+  }
+
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("highlight");
+  setTimeout(() => el.classList.remove("highlight"), 2000);
+}
+
+function refreshRenderedMessage(channelId, messageId) {
+  if (String(AppState.currentChannel?.id) !== String(channelId)) {
+    return;
+  }
+
+  const message = (AppState.messages[channelId] || []).find(
+    (entry) => String(entry.id) === String(messageId)
+  );
   const el = document.querySelector(`[data-message-id="${messageId}"]`);
-  if (el) {
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("highlight");
-    setTimeout(() => el.classList.remove("highlight"), 2000);
+  if (!message || !el) {
+    return;
+  }
+
+  const newEl = document.createElement("div");
+  newEl.innerHTML = createMessageHTML(message);
+  const messageDiv = newEl.firstElementChild;
+  setupMessageEventHandlers(messageDiv, message);
+  el.replaceWith(messageDiv);
+
+  if (String(AppState.editingMessage?.id) === String(messageId)) {
+    messageDiv.classList.add("editing");
+  }
+
+  const avatarEl = messageDiv.querySelector(".message-avatar");
+  if (avatarEl) {
+    loadAvatarByUserId(avatarEl, message.author_id);
   }
 }
 
@@ -1608,6 +1878,10 @@ function handleNewMessage(data) {
     !AppState.messages[channelId].find((m) => String(m.id) === String(data.id))
   ) {
     AppState.messages[channelId].push(data);
+    const historyState = getChannelHistoryState(channelId);
+    if (!historyState.oldestMessageId) {
+      historyState.oldestMessageId = data.id;
+    }
 
     // Compare channel IDs as strings to handle type mismatches
     const currentChannelId = AppState.currentChannel?.id;
@@ -1716,22 +1990,7 @@ function handleMessageUpdate(data) {
                ? data.read_by : existing.read_by
     };
 
-    const currentChannelId = AppState.currentChannel?.id;
-    if (currentChannelId && String(currentChannelId) === String(channelId)) {
-      const el = document.querySelector(`[data-message-id="${data.id}"]`);
-      if (el) {
-        const newEl = document.createElement("div");
-        newEl.innerHTML = createMessageHTML(
-          AppState.messages[channelId][index]
-        );
-        const messageDiv = newEl.firstElementChild;
-        setupMessageEventHandlers(
-          messageDiv,
-          AppState.messages[channelId][index]
-        );
-        el.replaceWith(messageDiv);
-      }
-    }
+    refreshRenderedMessage(channelId, data.id);
   }
 }
 
@@ -1794,34 +2053,33 @@ function handleReactionAdd(data) {
   if (!AppState.messages[channelId]) return;
 
   const message = AppState.messages[channelId].find(
-    (m) => m.id === data.message_id
+    (m) => String(m.id) === String(data.message_id)
   );
   if (!message) return;
 
   if (!message.reactions) message.reactions = [];
 
-  const existing = message.reactions.find((r) => r.emoji === data.emoji);
+  const incomingReaction = normalizeReactionPayload({
+    emoji: data.emoji,
+    custom_emoji_id: data.custom_emoji_id,
+    emoji_name: data.emoji_name,
+    url: data.url,
+    count: 1,
+    me: String(data.user_id) === String(AppState.currentUser?.id),
+  });
+  const incomingKey = getReactionKey(incomingReaction);
+  const existing = message.reactions.find(
+    (reaction) => getReactionKey(reaction) === incomingKey
+  );
+
   if (existing) {
     existing.count++;
-    if (data.user_id === AppState.currentUser?.id) existing.me = true;
+    if (String(data.user_id) === String(AppState.currentUser?.id)) existing.me = true;
   } else {
-    message.reactions.push({
-      emoji: data.emoji,
-      count: 1,
-      me: data.user_id === AppState.currentUser?.id,
-    });
+    message.reactions.push(incomingReaction);
   }
 
-  if (AppState.currentChannel?.id === channelId) {
-    const el = document.querySelector(`[data-message-id="${data.message_id}"]`);
-    if (el) {
-      const newEl = document.createElement("div");
-      newEl.innerHTML = createMessageHTML(message);
-      const messageDiv = newEl.firstElementChild;
-      setupMessageEventHandlers(messageDiv, message);
-      el.replaceWith(messageDiv);
-    }
-  }
+  refreshRenderedMessage(channelId, data.message_id);
 }
 
 function handleReactionRemove(data) {
@@ -1829,31 +2087,29 @@ function handleReactionRemove(data) {
   if (!AppState.messages[channelId]) return;
 
   const message = AppState.messages[channelId].find(
-    (m) => m.id === data.message_id
+    (m) => String(m.id) === String(data.message_id)
   );
   if (!message || !message.reactions) return;
 
-  const existing = message.reactions.find((r) => r.emoji === data.emoji);
+  const incomingKey = getReactionKey({
+    emoji: data.emoji,
+    custom_emoji_id: data.custom_emoji_id,
+    emoji_name: data.emoji_name,
+  });
+  const existing = message.reactions.find(
+    (reaction) => getReactionKey(reaction) === incomingKey
+  );
   if (existing) {
     existing.count--;
-    if (data.user_id === AppState.currentUser?.id) existing.me = false;
+    if (String(data.user_id) === String(AppState.currentUser?.id)) existing.me = false;
     if (existing.count <= 0) {
       message.reactions = message.reactions.filter(
-        (r) => r.emoji !== data.emoji
+        (reaction) => getReactionKey(reaction) !== incomingKey
       );
     }
   }
 
-  if (AppState.currentChannel?.id === channelId) {
-    const el = document.querySelector(`[data-message-id="${data.message_id}"]`);
-    if (el) {
-      const newEl = document.createElement("div");
-      newEl.innerHTML = createMessageHTML(message);
-      const messageDiv = newEl.firstElementChild;
-      setupMessageEventHandlers(messageDiv, message);
-      el.replaceWith(messageDiv);
-    }
-  }
+  refreshRenderedMessage(channelId, data.message_id);
 }
 
 function handleTypingStart(data) {

@@ -265,6 +265,29 @@ const WebSocketManager = {
             case 'GUILD_UPDATE':
                 handleServerUpdate(data);
                 break;
+
+            case 'GUILD_EMOJIS_UPDATE': {
+                const serverId = data.guild_id || data.server_id;
+                const emojis = Array.isArray(data.emojis) ? data.emojis : [];
+
+                if (typeof PlexiAPI !== 'undefined' && serverId) {
+                    PlexiAPI.clearServerEmojiCache?.(serverId);
+                    PlexiAPI.warmCache?.(`/servers/${serverId}/emojis`, emojis);
+                }
+
+                if (typeof EmojiPicker !== 'undefined' && serverId) {
+                    EmojiPicker.updateServerEmojis?.(serverId, emojis);
+                }
+
+                if (
+                    typeof loadServerEmoji === 'function' &&
+                    serverId &&
+                    document.getElementById('server-emojis-list')
+                ) {
+                    loadServerEmoji(serverId);
+                }
+                break;
+            }
                 
             case 'GUILD_DELETE':
                 handleServerDelete(data);

@@ -81,9 +81,9 @@
     --text-secondary: #a0a0a0;
     --text-muted: #6a6a6a;
     
-    --accent: #e94560;
-    --accent-rgb: 233, 69, 96;
-    --accent-hover: #ff6b6b;
+    --accent: #6d86d9;
+    --accent-rgb: 109, 134, 217;
+    --accent-hover: #8198e3;
     
     --success: #4ade80;
     --warning: #fbbf24;
@@ -142,8 +142,8 @@
     --text-secondary: #a0c0a0;
     --text-muted: #6a8a6a;
     --border: #2a4a2a;
-    --accent: #4ade80;
-    --accent-hover: #6aee9a;
+    --accent: #5ea381;
+    --accent-hover: #71b391;
 }
 
 /* Ocean Theme */
@@ -156,8 +156,8 @@
     --text-secondary: #8892b0;
     --text-muted: #495670;
     --border: #233554;
-    --accent: #64ffda;
-    --accent-hover: #4fd1c5;
+    --accent: #5eaec4;
+    --accent-hover: #74bbcf;
 }
 
 /* Sunset Theme */
@@ -170,8 +170,8 @@
     --text-secondary: #c9b8a8;
     --text-muted: #8a7a6a;
     --border: #4a3a5a;
-    --accent: #ff6b6b;
-    --accent-hover: #ff8585;
+    --accent: #c97a73;
+    --accent-hover: #d58d87;
 }
 
 /* Nord Theme */
@@ -184,8 +184,8 @@
     --text-secondary: #d8dee9;
     --text-muted: #7b88a1;
     --border: #4c566a;
-    --accent: #88c0d0;
-    --accent-hover: #8fbcbb;
+    --accent: #7ea7b5;
+    --accent-hover: #92b6c2;
 }
 
 /* ==================== Font Size Variable Support ==================== */

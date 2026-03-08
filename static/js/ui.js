@@ -203,6 +203,23 @@ const EmojiPicker = {
         
         this._renderPicker();
     },
+
+    updateServerEmojis(serverId, emojis = []) {
+        const normalized = Array.isArray(emojis)
+            ? emojis.filter(e => e?.available && e?.url)
+            : [];
+
+        if (serverId && typeof PlexiAPI !== 'undefined') {
+            PlexiAPI.warmCache?.(`/servers/${serverId}/emojis`, normalized);
+        }
+
+        if (String(this.currentServerId) !== String(serverId)) {
+            return;
+        }
+
+        this.serverEmojis = normalized;
+        this._renderPicker();
+    },
     
     show(x, y, callback, serverId = null) {
         if (!this.element) return;
@@ -223,16 +240,26 @@ const EmojiPicker = {
         this.callback = null;
     },
     
-    clearCache() {
+    clearCache(serverId = null) {
+        if (serverId && String(this.currentServerId) !== String(serverId)) {
+            return;
+        }
         this.serverEmojis = [];
         this.currentServerId = null;
     }
 };
 
-function getAvatarColor(id) {
-    const colors = ['#e94560', '#4ade80', '#fbbf24', '#60a5fa', '#a78bfa', '#f472b6'];
-    const index = parseInt(String(id).slice(-2), 16) % colors.length;
-    return colors[index];
+function getAvatarColor(seed) {
+    const colors = ['#6d86d9', '#5ea381', '#c99563', '#5f9ccf', '#8c79c8', '#c27ba2'];
+    const input = String(seed || 'user').trim().toLowerCase();
+    let hash = 0;
+
+    for (let i = 0; i < input.length; i++) {
+        hash = Math.imul(31, hash) + input.charCodeAt(i);
+        hash |= 0;
+    }
+
+    return colors[Math.abs(hash) % colors.length];
 }
 
 function formatTimestamp(timestamp, short = false) {
@@ -336,7 +363,7 @@ function renderAvatar(element, user, showInitials = true) {
     // Clear element
     element.textContent = '';
     element.style.backgroundImage = 'none';
-    element.style.background = getAvatarColor(userId);
+    element.style.background = getAvatarColor(username || userId);
     
     // Add initials as fallback (always present, hidden when image loads)
     if (showInitials) {
@@ -451,7 +478,7 @@ function applyAccentColor(color, syncToCloud = false) {
     const r = parseInt(color.slice(1, 3), 16);
     const g = parseInt(color.slice(3, 5), 16);
     const b = parseInt(color.slice(5, 7), 16);
-    const hover = `#${Math.min(255, r + 30).toString(16).padStart(2, '0')}${Math.min(255, g + 30).toString(16).padStart(2, '0')}${Math.min(255, b + 30).toString(16).padStart(2, '0')}`;
+    const hover = `#${Math.min(255, r + 18).toString(16).padStart(2, '0')}${Math.min(255, g + 18).toString(16).padStart(2, '0')}${Math.min(255, b + 18).toString(16).padStart(2, '0')}`;
     document.documentElement.style.setProperty('--accent-hover', hover);
     localStorage.setItem('plexichat-accent', color);
     
@@ -465,9 +492,9 @@ function applyAccentColor(color, syncToCloud = false) {
 
 function loadSavedTheme() {
     // Load from localStorage first for instant display
-    // Default to ocean theme with green accent
+    // Default to ocean theme with a muted accent
     const theme = localStorage.getItem('plexichat-theme') || 'ocean';
-    const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+    const accent = localStorage.getItem('plexichat-accent') || '#5eaec4';
     const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
     
     applyTheme(theme);

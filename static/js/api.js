@@ -191,6 +191,11 @@ const PlexiAPI = {
         }
         this._savePersistentCache();
     },
+
+    clearServerEmojiCache(serverId) {
+        if (!serverId) return;
+        this.invalidateCache(`/servers/${serverId}/emojis`);
+    },
     
     /**
      * Preload commonly needed data for faster subsequent access
@@ -419,6 +424,14 @@ const PlexiAPI = {
         if (endpoint.includes('/servers') || endpoint.includes('/invites')) {
             this.invalidateCache('/servers');
         }
+        if (endpoint.includes('/emojis')) {
+            const emojiMatch = endpoint.match(/^\/servers\/([^/]+)\/emojis/);
+            if (emojiMatch?.[1]) {
+                this.clearServerEmojiCache(emojiMatch[1]);
+            } else {
+                this.invalidateCache('/emojis');
+            }
+        }
         if (endpoint.includes('/channels')) this.invalidateCache('/channels');
         if (endpoint.includes('/relationships')) this.invalidateCache('/relationships');
         if (endpoint.includes('/users/@me')) this.invalidateCache('/users/@me');
@@ -569,6 +582,10 @@ const PlexiAPI = {
         if (before) url += `&before=${before}`;
         if (after) url += `&after=${after}`;
         return this.request('GET', url);
+    },
+
+    async getMessage(channelId, messageId) {
+        return this.request('GET', `/channels/${channelId}/messages/${messageId}`, null, false);
     },
 
     async sendMessage(channelId, content, replyToId = null, attachments = null, embeds = null) {
@@ -890,7 +907,11 @@ const PlexiAPI = {
                 headers,
                 body: formData
             });
-            return await response.json();
+            const result = await response.json();
+            if (!result.error) {
+                this.clearServerEmojiCache(serverId);
+            }
+            return result;
         } catch (error) {
             return { error: { code: 0, message: error.message } };
         }
