@@ -36,6 +36,49 @@ test.describe('App shell', () => {
         await expect(page.locator('#message-input-container')).toHaveClass(/hidden/);
     });
 
+    test('app boot does not stall when IndexedDB open is blocked', async ({ page }) => {
+        await page.addInitScript(() => {
+            if (!window.indexedDB) return;
+            const originalIndexedDB = window.indexedDB;
+            const blockedIndexedDB = Object.create(originalIndexedDB);
+            blockedIndexedDB.open = () => {
+                const request = {
+                    result: null,
+                    error: null,
+                    onsuccess: null,
+                    onerror: null,
+                    onblocked: null,
+                    onupgradeneeded: null,
+                };
+                setTimeout(() => {
+                    if (typeof request.onblocked === 'function') {
+                        request.onblocked({ target: request });
+                    }
+                }, 0);
+                return request;
+            };
+            Object.defineProperty(window, 'indexedDB', {
+                configurable: true,
+                writable: true,
+                value: blockedIndexedDB,
+            });
+        });
+
+        const meRequest = page.waitForRequest(request => request.method() === 'GET' && request.url().includes('/api/v1/users/@me'));
+        const serversRequest = page.waitForRequest(request => request.method() === 'GET' && request.url().includes('/api/v1/servers'));
+
+        const { session } = await authenticateWithMocks(page, {
+            api: { servers: [], relationships: [] },
+        });
+        expect(session.status).toBe(200);
+
+        await page.goto('/app/friends');
+
+        await Promise.all([meRequest, serversRequest]);
+        await expect(page.locator('#content-title')).toHaveText('Welcome');
+        await expect(page.locator('#welcome-screen')).toBeVisible();
+    });
+
     test('opening a DM does not throw selector reference errors', async ({ page }) => {
         const pageErrors = [];
         page.on('pageerror', error => pageErrors.push(error.message));
