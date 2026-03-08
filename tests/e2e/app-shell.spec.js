@@ -36,6 +36,46 @@ test.describe('App shell', () => {
         await expect(page.locator('#message-input-container')).toHaveClass(/hidden/);
     });
 
+    test('opening a DM does not throw selector reference errors', async ({ page }) => {
+        const pageErrors = [];
+        page.on('pageerror', error => pageErrors.push(error.message));
+
+        const { session } = await authenticateWithMocks(page, {
+            api: {
+                servers: [],
+                relationships: [
+                    {
+                        user_id: 'friend-1',
+                        username: 'teammate',
+                        status: 'friend',
+                        avatar_url: null,
+                        presence: { status: 'online' },
+                    },
+                ],
+                dmChannels: [
+                    {
+                        id: 'dm-1',
+                        channel_type: 'dm',
+                        server_id: null,
+                        recipient_id: 'friend-1',
+                        recipient: { id: 'friend-1', username: 'teammate' },
+                        name: 'teammate',
+                    },
+                ],
+                messagesByChannel: { 'dm-1': [] },
+            },
+        });
+        expect(session.status).toBe(200);
+
+        await page.goto('/app/friends');
+        await page.waitForFunction(() => typeof openDM === 'function');
+        await page.evaluate(() => openDM('friend-1'));
+
+        await expect(page.locator('#content-title')).toHaveText('@teammate');
+        await expect(page.locator('#message-input-container')).not.toHaveClass(/hidden/);
+        expect(pageErrors).toEqual([]);
+    });
+
     test('server routes show the channel shell, members panel, and management actions', async ({ page }) => {
         const { session } = await authenticateWithMocks(page);
         expect(session.status).toBe(200);

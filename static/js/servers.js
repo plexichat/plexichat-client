@@ -2,6 +2,16 @@
  * PlexiChat Server Management
  */
 
+function escapeCssSelector(value) {
+    const stringValue = String(value ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(stringValue);
+    }
+    return stringValue
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"');
+}
+
 /**
  * Generate QR code for invite link using external API
  * @param {string} inviteCode - The invite code to encode

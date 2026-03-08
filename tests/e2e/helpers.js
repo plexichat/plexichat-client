@@ -16,6 +16,7 @@ function buildFixtures(overrides = {}) {
     const servers = overrides.servers ?? [
         { id: 'server-1', name: 'Playwright HQ', owner_id: user.id },
     ];
+    const dmChannels = overrides.dmChannels ?? [];
     const channelsByServer = overrides.channelsByServer ?? {
         'server-1': [
             { id: 'channel-1', server_id: 'server-1', name: 'general', channel_type: 'text' },
@@ -32,7 +33,7 @@ function buildFixtures(overrides = {}) {
         user,
         servers,
         channelsByServer,
-        channelsById: Object.values(channelsByServer).flat().reduce((acc, channel) => {
+        channelsById: overrides.channelsById ?? [...Object.values(channelsByServer).flat(), ...dmChannels].reduce((acc, channel) => {
             acc[channel.id] = channel;
             return acc;
         }, {}),
@@ -41,7 +42,7 @@ function buildFixtures(overrides = {}) {
         permissionsByServer: overrides.permissionsByServer ?? { 'server-1': {} },
         messagesByChannel: overrides.messagesByChannel ?? { 'channel-1': [] },
         relationships: overrides.relationships ?? [],
-        dmChannels: overrides.dmChannels ?? [],
+        dmChannels,
         settings: overrides.settings ?? {},
         messagingSettings: overrides.messagingSettings ?? {
             read_receipts_enabled: true,
@@ -59,7 +60,13 @@ function buildFixtures(overrides = {}) {
             },
         ],
         twoFactorStatus: overrides.twoFactorStatus ?? { enabled: false },
-        capabilities: overrides.capabilities ?? { version: 'playwright', features: [] },
+        capabilities: overrides.capabilities ?? {
+            version: 'playwright',
+            features: [],
+            avatars: {
+                default_colors: ['#e94560', '#4ade80', '#fbbf24', '#60a5fa', '#a78bfa', '#f472b6'],
+            },
+        },
     };
 }
 
@@ -149,6 +156,13 @@ async function mockPlexiApi(page, overrides = {}) {
         if (apiPath === '/users/@me/messaging-settings' && method === 'GET') return fulfillJson(fixtures.messagingSettings);
         if (apiPath === '/users/@me/messaging-settings' && method === 'PATCH') return fulfillJson({ success: true });
         if (apiPath === '/users/@me/channels' && method === 'GET') return fulfillJson(fixtures.dmChannels);
+        if (apiPath === '/users/@me/channels' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const recipientId = String(body?.recipient_id || '');
+            const dmChannel = fixtures.dmChannels.find(channel => String(channel.recipient_id) === recipientId);
+            if (dmChannel) return fulfillJson(dmChannel);
+            return fulfillJson({ error: { message: 'DM channel not found' } }, 404);
+        }
         if (apiPath === '/relationships/@me' && method === 'GET') {
             if (relationshipsDelayMs > 0) {
                 await new Promise(resolve => setTimeout(resolve, relationshipsDelayMs));
