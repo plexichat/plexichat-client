@@ -3,6 +3,21 @@ const { test, expect } = require('@playwright/test');
 const { authenticateWithMocks } = require('./helpers');
 
 test.describe('Settings appearance', () => {
+    test('settings page loads without CSP console violations', async ({ page }) => {
+        const consoleMessages = [];
+        page.on('console', message => consoleMessages.push(message.text()));
+
+        const { session } = await authenticateWithMocks(page, { api: { settings: {} } });
+        expect(session.status).toBe(200);
+
+        await page.goto('/settings');
+        await page.locator('a[href="#security"]').click();
+        await expect(page.locator('#security-section')).toBeVisible();
+
+        const cspMessages = consoleMessages.filter(message => message.includes('Content-Security-Policy'));
+        expect(cspMessages).toEqual([]);
+    });
+
     test('settings page hydrates saved appearance preferences from local storage', async ({ page }) => {
         const { session } = await authenticateWithMocks(page, {
             localStorage: {

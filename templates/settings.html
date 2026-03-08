@@ -453,21 +453,21 @@
                 </label>
                 <p class="setting-description">Show browser notifications for new messages.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="notification-sounds" checked>
                     <span class="toggle-slider"></span>
                     Notification sounds
                 </label>
                 <p class="setting-description">Play a sound when you receive notifications.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="dm-notifications" checked>
                     <span class="toggle-slider"></span>
                     Direct message notifications
                 </label>
                 <p class="setting-description">Get notified for new DMs.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="mention-notifications" checked>
                     <span class="toggle-slider"></span>
                     Mention notifications
@@ -490,28 +490,28 @@
                 </label>
                 <p class="setting-description">When disabled, only friends can send you DMs.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="read-receipts" checked>
                     <span class="toggle-slider"></span>
                     Send read receipts
                 </label>
                 <p class="setting-description">Let others know when you've read their messages.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="typing-indicators" checked>
                     <span class="toggle-slider"></span>
                     Show typing indicators
                 </label>
                 <p class="setting-description">Let others see when you're composing a message.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="compact-messages" checked>
                     <span class="toggle-slider"></span>
                     Message Compaction
                 </label>
                 <p class="setting-description">Group consecutive messages from the same person within 5 minutes.</p>
 
-                <div class="form-group" style="margin-top: 16px;">
+                <div class="form-group settings-form-group-spaced">
                     <label for="default-dm-behavior">Default DM behavior</label>
                     <select id="default-dm-behavior" title="Select default DM behavior">
                         <option value="last">Open last conversation</option>
@@ -519,14 +519,14 @@
                         <option value="fixed">Always open specific conversation</option>
                     </select>
                 </div>
-                <div id="fixed-dm-container" class="form-group hidden" style="margin-top: 8px;">
+                <div id="fixed-dm-container" class="form-group settings-form-group-compact hidden">
                     <label for="fixed-dm-id">Startup Conversation ID</label>
                     <input type="text" id="fixed-dm-id" placeholder="Enter conversation or user ID" class="form-input">
                     <p class="setting-description">Enter the ID of the DM or Group you want to open on startup.</p>
                 </div>
                 <p class="setting-description">Choose what happens when you open Direct Messages.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="filter-message-requests" checked>
                     <span class="toggle-slider"></span>
                     Filter message requests
@@ -544,14 +544,14 @@
                 </label>
                 <p class="setting-description">When disabled, you'll appear offline to others.</p>
 
-                <label class="toggle" style="margin-top: 16px;">
+                <label class="toggle settings-stack-item">
                     <input type="checkbox" id="show-activity" checked>
                     <span class="toggle-slider"></span>
                     Show activity status
                 </label>
                 <p class="setting-description">Let others see what you're doing.</p>
 
-                <div class="form-group" style="margin-top: 16px;">
+                <div class="form-group settings-form-group-spaced">
                     <label for="profile-visibility">Profile visibility</label>
                     <select id="profile-visibility" title="Select who can view your profile">
                         <option value="everyone">Everyone</option>
@@ -573,7 +573,7 @@
                 </label>
                 <p class="setting-description">When disabled, no one can send you friend requests.</p>
 
-                <div class="form-group" style="margin-top: 16px;">
+                <div class="form-group settings-form-group-spaced">
                     <label for="server-invite-privacy">Server invites</label>
                     <select id="server-invite-privacy" title="Who can invite you to servers">
                         <option value="everyone">From everyone</option>
@@ -695,8 +695,8 @@
 
 <!-- Toast Container -->
 <div id="toast-container" class="toast-container"></div>
-<div id="plexichat-config" data-api-url="{{ api_url }}" data-default-server="{{ default_server }}"
-    data-version="{{ client_version }}" data-token="{{ token }}" style="display:none"></div>
+<div id="plexichat-config" class="hidden" data-api-url="{{ api_url }}" data-default-server="{{ default_server }}"
+    data-version="{{ client_version }}" data-token="{{ token }}"></div>
 {% endblock %}
 
 {% block scripts %}

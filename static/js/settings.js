@@ -414,7 +414,7 @@ async function doEnable2FA(password) {
             // Use a QR code generation API to create the image
             const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
             qrContainer.innerHTML = `
-                <img src="${sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" style="width: 200px; height: 200px; background: white; padding: 10px; border-radius: 8px;">
+                <img src="${sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" class="settings-qr-image">
             `;
         }
     }
@@ -1052,7 +1052,7 @@ function showAvatarPreviewModal(file) {
                             <button type="button" class="avatar-position-btn" data-dir="right" title="Move right">→</button>
                             <button type="button" class="avatar-position-btn" data-dir="down" title="Move down">↓</button>
                         </div>
-                        <p style="font-size: 11px; color: var(--text-muted); text-align: center; margin-top: 8px;">
+                        <p class="avatar-position-hint">
                             Drag the image or use arrows to position
                         </p>
                     </div>
