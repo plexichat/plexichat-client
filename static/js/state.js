@@ -31,16 +31,57 @@ const AppState = {
 
 const DB_NAME = 'PlexichatCache';
 const DB_VERSION = 1;
+const DB_OPEN_TIMEOUT_MS = 1500;
 
 async function initDB() {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DB_NAME, DB_VERSION);
-        
-        request.onerror = () => reject(request.error);
-        
+    return new Promise((resolve) => {
+        let request;
+        let settled = false;
+        const settle = (result = null) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeoutId);
+            resolve(result);
+        };
+
+        const timeoutId = window.setTimeout(() => {
+            console.warn('IndexedDB open timed out; continuing without cache.');
+            settle(null);
+        }, DB_OPEN_TIMEOUT_MS);
+
+        try {
+            request = indexedDB.open(DB_NAME, DB_VERSION);
+        } catch (error) {
+            console.warn('IndexedDB open threw synchronously; continuing without cache.', error);
+            settle(null);
+            return;
+        }
+
+        request.onerror = () => {
+            console.warn('IndexedDB unavailable; continuing without cache.', request.error);
+            settle(null);
+        };
+
+        request.onblocked = () => {
+            console.warn('IndexedDB open blocked by another tab; continuing without cache.');
+            settle(null);
+        };
+
         request.onsuccess = () => {
-            AppState.db = request.result;
-            resolve(request.result);
+            const db = request.result;
+            AppState.db = db;
+            db.onversionchange = () => {
+                console.warn('IndexedDB version changed; closing stale cache connection.');
+                try {
+                    db.close();
+                } catch (error) {
+                    console.warn('Failed to close stale IndexedDB connection cleanly.', error);
+                }
+                if (AppState.db === db) {
+                    AppState.db = null;
+                }
+            };
+            settle(db);
         };
         
         request.onupgradeneeded = (event) => {
