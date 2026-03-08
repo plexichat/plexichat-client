@@ -4,7 +4,7 @@
   "description": "A modern web client for the PlexiChat server.",
   "main": "index.js",
   "scripts": {
-    "test": "npx playwright test",
+    "test": "npx playwright test --project=chromium",
     "test:ui": "npx playwright test --ui",
     "test:headed": "npx playwright test --headed",
     "test:chromium": "npx playwright test --project=chromium",

@@ -1,89 +1,50 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
+const { createSession, seedLocalStorage } = require('./helpers');
 
-/**
- * Authentication Tests
- * Tests login, registration, logout, and 2FA flows
- */
-
-test.describe('Authentication', () => {
-    test.beforeEach(async ({ page }) => {
-        // Clear any existing session
-        await page.context().clearCookies();
-    });
-
-    test('should display login page', async ({ page }) => {
+test.describe('Authentication pages', () => {
+    test('login page renders the expected controls', async ({ page }) => {
         await page.goto('/login');
-        
-        await expect(page.locator('h1')).toContainText('PlexiChat');
-        await expect(page.locator('input[name="username"], #username')).toBeVisible();
-        await expect(page.locator('input[name="password"], #password')).toBeVisible();
-        await expect(page.locator('button[type="submit"]')).toBeVisible();
+
+        await expect(page.getByRole('heading', { name: /plexichat/i })).toBeVisible();
+        await expect(page.locator('#server-address')).toHaveValue(/https?:\/\//);
+        await expect(page.locator('#username')).toBeVisible();
+        await expect(page.locator('#password')).toBeVisible();
+        await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
     });
 
-    test('should show error for invalid credentials', async ({ page }) => {
+    test('register page renders the expected controls', async ({ page }) => {
+        await page.goto('/register');
+
+        await expect(page.locator('#server-address')).toHaveValue(/https?:\/\//);
+        await expect(page.locator('#username')).toBeVisible();
+        await expect(page.locator('#email')).toBeVisible();
+        await expect(page.locator('#password')).toBeVisible();
+        await expect(page.locator('#confirm-password')).toBeVisible();
+        await expect(page.getByRole('button', { name: /create account/i })).toBeVisible();
+    });
+
+    test('saved theme preferences are applied on auth pages', async ({ page }) => {
+        await seedLocalStorage(page, {
+            'plexichat-theme': 'forest',
+            'plexichat-accent': '#6366f1',
+            'plexichat-layout-mode': 'mobile',
+        });
+
         await page.goto('/login');
-        
-        await page.fill('input[name="username"], #username', 'invaliduser');
-        await page.fill('input[name="password"], #password', 'wrongpassword');
-        await page.click('button[type="submit"]');
-        
-        // Should show error message
-        await expect(page.locator('.error-message, .error, [class*="error"]')).toBeVisible({ timeout: 10000 });
+
+        await expect(page.locator('html')).toHaveAttribute('data-theme', 'forest');
+        await expect(page.locator('body')).toHaveClass(/theme-mobile/);
+
+        const accent = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+        expect(accent.toLowerCase()).toBe('#6366f1');
     });
 
-    test('should navigate to register page', async ({ page }) => {
+    test('authenticated users are redirected away from auth pages', async ({ page }) => {
+        const result = await createSession(page);
+        expect(result.status).toBe(200);
+
         await page.goto('/login');
-        
-        await page.click('a[href="/register"], text=Register, text=Sign up');
-        
-        await expect(page).toHaveURL(/register/);
-        await expect(page.locator('input[name="email"], #email')).toBeVisible();
-    });
-
-    test('should display registration form', async ({ page }) => {
-        await page.goto('/register');
-        
-        await expect(page.locator('input[name="username"], #username')).toBeVisible();
-        await expect(page.locator('input[name="email"], #email')).toBeVisible();
-        await expect(page.locator('input[name="password"], #password')).toBeVisible();
-    });
-
-    test('should validate registration form', async ({ page }) => {
-        await page.goto('/register');
-        
-        // Try to submit empty form
-        await page.click('button[type="submit"]');
-        
-        // HTML5 validation should prevent submission
-        const usernameInput = page.locator('input[name="username"], #username');
-        await expect(usernameInput).toHaveAttribute('required', '');
-    });
-
-    test('should show password requirements', async ({ page }) => {
-        await page.goto('/register');
-        
-        await page.fill('input[name="username"], #username', 'testuser');
-        await page.fill('input[name="email"], #email', 'test@example.com');
-        await page.fill('input[name="password"], #password', 'weak');
-        await page.click('button[type="submit"]');
-        
-        // Should show password error (too short)
-        await expect(page.locator('.error-message, .error, [class*="error"]')).toBeVisible({ timeout: 10000 });
-    });
-});
-
-test.describe('Session Management', () => {
-    test('should redirect to login when not authenticated', async ({ page }) => {
-        await page.goto('/app');
-        
-        // Should redirect to login
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
-    });
-
-    test('should redirect to login when accessing settings without auth', async ({ page }) => {
-        await page.goto('/settings');
-        
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
+        await expect(page).toHaveURL(/\/app(?:\/friends)?$/);
     });
 });

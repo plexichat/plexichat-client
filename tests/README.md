@@ -6,28 +6,41 @@ This directory contains all tests for the PlexiChat client application.
 
 ```
 tests/
-├── e2e/      # End-to-end tests using Playwright
-└── unit/     # Unit tests (placeholder)
+├── e2e/   # Playwright smoke coverage
+└── unit/  # Python unit tests for the Flask client and helper modules
 ```
 
-## Running Tests
+## Running tests
 
-### E2E Tests
+### Python unit tests
+
 ```bash
-npx playwright test
+pytest tests/unit/
 ```
 
-### With UI
+### Playwright E2E tests
+
+Fast default run:
+
+```bash
+npx playwright test --project=chromium
+```
+
+Optional full browser matrix:
+
+```bash
+PLAYWRIGHT_ALL_PROJECTS=1 npx playwright test
+```
+
+### Playwright UI mode
+
 ```bash
 npx playwright test --ui
 ```
 
-## Test Coverage
+## Coverage at a glance
 
-E2E tests cover:
-- Authentication flows (login, registration, 2FA)
-- UI components and accessibility
-- Navigation and routing
-- Mobile responsiveness
-- API client integration
-- Settings management
+- `unit/` covers Flask routes, configuration loading, security helpers, session handling, and wrapper modules
+- `e2e/` covers auth rendering, protected-route redirects, response/header security checks, navigation, and session flows
+
+See the nested READMEs in `tests/unit/` and `tests/e2e/` for more detail.

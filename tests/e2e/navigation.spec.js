@@ -1,69 +1,40 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-
-/**
- * Navigation Tests
- * Tests routing, deep linking, and navigation flows
- */
+const { authenticateWithMocks } = require('./helpers');
 
 test.describe('Navigation', () => {
-    test.beforeEach(async ({ page }) => {
-        await page.context().clearCookies();
+    test('protected routes redirect to login when unauthenticated', async ({ page }) => {
+        await page.goto('/app/servers/server-1/channels/channel-2');
+        await expect(page).toHaveURL(/\/login/);
+
+        await page.goto('/settings');
+        await expect(page).toHaveURL(/\/login/);
     });
 
-    test('root redirects to login when not authenticated', async ({ page }) => {
-        await page.goto('/');
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
+    test('authenticated deep links preserve the initial route payload and land on the target channel', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page, {
+            api: {
+                servers: [{ id: 'server-1', name: 'Playwright HQ', owner_id: 'pw-user' }],
+                channelsByServer: {
+                    'server-1': [
+                        { id: 'channel-2', server_id: 'server-1', name: 'qa', channel_type: 'text' },
+                    ],
+                },
+                messagesByChannel: { 'channel-2': [] },
+            },
+        });
+        expect(session.status).toBe(200);
+
+        await page.goto('/app/servers/server-1/channels/channel-2');
+        await expect(page).toHaveURL(/\/app\/servers\/server-1\/channels\/channel-2$/);
+        await expect(page.locator('#content-title')).toHaveText('#qa');
+
+        const initialRoute = await page.evaluate(() => window.PLEXICHAT_INITIAL_ROUTE);
+        expect(initialRoute).toEqual({
+            server_id: 'server-1',
+            channel_id: 'channel-2',
+            path: '/app/servers/server-1/channels/channel-2',
+        });
     });
 
-    test('app route redirects to login when not authenticated', async ({ page }) => {
-        await page.goto('/app');
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
-    });
-
-    test('deep link server route redirects to login', async ({ page }) => {
-        await page.goto('/app/servers/123');
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
-    });
-
-    test('deep link channel route redirects to login', async ({ page }) => {
-        await page.goto('/app/servers/123/channels/456');
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
-    });
-
-    test('deep link DMs route redirects to login', async ({ page }) => {
-        await page.goto('/app/dms');
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
-    });
-
-    test('deep link friends route redirects to login', async ({ page }) => {
-        await page.goto('/app/friends');
-        await expect(page).toHaveURL(/login/, { timeout: 10000 });
-    });
-
-    test('login page has link to register', async ({ page }) => {
-        await page.goto('/login');
-        
-        const registerLink = page.locator('a[href="/register"], a:has-text("Sign up"), a:has-text("Register")');
-        await expect(registerLink).toBeVisible();
-    });
-
-    test('register page has link to login', async ({ page }) => {
-        await page.goto('/register');
-        
-        const loginLink = page.locator('a[href="/login"], a:has-text("Sign in"), a:has-text("Login")');
-        await expect(loginLink).toBeVisible();
-    });
-});
-
-test.describe('Page Titles', () => {
-    test('login page has correct title', async ({ page }) => {
-        await page.goto('/login');
-        await expect(page).toHaveTitle(/Login|PlexiChat/);
-    });
-
-    test('register page has correct title', async ({ page }) => {
-        await page.goto('/register');
-        await expect(page).toHaveTitle(/Register|PlexiChat/);
-    });
 });

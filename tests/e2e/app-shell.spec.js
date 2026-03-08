@@ -1,0 +1,64 @@
+// @ts-check
+const { test, expect } = require('@playwright/test');
+const { authenticateWithMocks } = require('./helpers');
+
+test.describe('App shell', () => {
+    test('welcome state renders quick actions and opens the expected modals', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page, {
+            api: { servers: [], relationships: [] },
+        });
+        expect(session.status).toBe(200);
+
+        await page.goto('/app');
+
+        await expect(page.locator('#content-title')).toHaveText('Welcome');
+        await expect(page.locator('#welcome-screen')).toBeVisible();
+        await expect(page.locator('#server-settings-btn')).toHaveClass(/hidden/);
+
+        await page.locator('#welcome-add-friend').click();
+        await expect(page.locator('#add-friend-modal')).toBeVisible();
+        await page.locator('#add-friend-modal .icon-btn[data-close]').click();
+
+        await page.locator('#welcome-join-server').click();
+        await expect(page.locator('#create-server-modal')).toBeVisible();
+    });
+
+    test('server routes show the channel shell, members panel, and management actions', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page);
+        expect(session.status).toBe(200);
+
+        await page.goto('/app/servers/server-1/channels/channel-1');
+
+        await expect(page.locator('#content-title')).toHaveText('#general');
+        await expect(page.locator('#content-subtitle')).toHaveText(/Playwright HQ/);
+        await expect(page.locator('#welcome-screen')).toBeHidden();
+        await expect(page.locator('#server-settings-btn')).toBeVisible();
+        await expect(page.locator('#members-sidebar')).not.toHaveClass(/hidden/);
+        await expect(page.locator('#members-list')).toContainText('Online — 2');
+    });
+
+    test('mobile layout enables the mobile shell navigation and overlay interactions', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page, {
+            localStorage: { 'plexichat-layout-mode': 'mobile' },
+            api: { servers: [], relationships: [] },
+        });
+        expect(session.status).toBe(200);
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto('/app');
+
+        await expect(page.locator('body')).toHaveClass(/mobile-layout/);
+        await expect(page.locator('.mobile-nav')).toBeVisible();
+        await expect(page.locator('#mobile-menu-btn')).toBeVisible();
+
+        await page.locator('#mobile-menu-btn').click();
+        await expect(page.locator('.mobile-overlay')).toHaveClass(/active/);
+        await expect(page.locator('.channel-sidebar')).toHaveClass(/open/);
+
+        await page.locator('.mobile-overlay').click({ force: true });
+        await expect(page.locator('.mobile-overlay')).not.toHaveClass(/active/);
+
+        await page.locator('#nav-settings').click();
+        await expect(page).toHaveURL(/\/settings$/);
+    });
+});
