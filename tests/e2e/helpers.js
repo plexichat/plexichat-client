@@ -102,6 +102,7 @@ async function disableLiveWebSocket(page) {
 
 async function mockPlexiApi(page, overrides = {}) {
     const fixtures = buildFixtures(overrides);
+    const relationshipsDelayMs = Number(overrides.relationshipsDelayMs || 0);
     await disableLiveWebSocket(page);
     page.__plexiApiMocked = true;
 
@@ -148,7 +149,12 @@ async function mockPlexiApi(page, overrides = {}) {
         if (apiPath === '/users/@me/messaging-settings' && method === 'GET') return fulfillJson(fixtures.messagingSettings);
         if (apiPath === '/users/@me/messaging-settings' && method === 'PATCH') return fulfillJson({ success: true });
         if (apiPath === '/users/@me/channels' && method === 'GET') return fulfillJson(fixtures.dmChannels);
-        if (apiPath === '/relationships/@me' && method === 'GET') return fulfillJson(fixtures.relationships);
+        if (apiPath === '/relationships/@me' && method === 'GET') {
+            if (relationshipsDelayMs > 0) {
+                await new Promise(resolve => setTimeout(resolve, relationshipsDelayMs));
+            }
+            return fulfillJson(fixtures.relationships);
+        }
         if (apiPath === '/auth/2fa/status' && method === 'GET') return fulfillJson(fixtures.twoFactorStatus);
         if (apiPath === '/auth/sessions' && method === 'GET') return fulfillJson(fixtures.sessions);
         if (/^\/auth\/sessions\//.test(apiPath) && method === 'DELETE') return fulfillJson({ success: true });

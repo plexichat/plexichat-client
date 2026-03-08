@@ -23,6 +23,19 @@ test.describe('App shell', () => {
         await expect(page.locator('#create-server-modal')).toBeVisible();
     });
 
+    test('friends route renders the welcome shell even while relationships are still loading', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page, {
+            api: { servers: [], relationships: [], relationshipsDelayMs: 1500 },
+        });
+        expect(session.status).toBe(200);
+
+        await page.goto('/app/friends');
+
+        await expect(page.locator('#content-title')).toHaveText('Welcome');
+        await expect(page.locator('#welcome-screen')).toBeVisible();
+        await expect(page.locator('#message-input-container')).toHaveClass(/hidden/);
+    });
+
     test('server routes show the channel shell, members panel, and management actions', async ({ page }) => {
         const { session } = await authenticateWithMocks(page);
         expect(session.status).toBe(200);

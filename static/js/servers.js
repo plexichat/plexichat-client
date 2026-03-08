@@ -448,10 +448,22 @@ async function selectServer(serverId, autoSelectDefault = true) {
         // Show add DM button, hide server menu button
         addDmBtn?.classList.remove('hidden');
         channelMenuBtn?.classList.add('hidden');
+
+        if (!autoSelectDefault) {
+            document.getElementById('content-title').textContent = 'Welcome';
+            if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+        }
         
         // Update URL
         history.pushState({ server: 'home' }, '', '/app');
-        await loadFriendsList();
+        try {
+            await loadFriendsList();
+        } catch (error) {
+            console.warn('[selectServer] Failed to load friends list for home view:', error);
+        }
 
         // If autoSelectDefault is true, try to restore last DM (ONLY DMs)
         if (autoSelectDefault && typeof autoOpenLastChat === 'function') {
