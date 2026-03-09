@@ -172,10 +172,21 @@ const QRScanner = {
         
         console.log('QR Code detected:', data);
         
-        // Check if it's a valid friend add URL
-        const friendMatch = data.match(/\/add-friend\/(\d+)/);
-        if (friendMatch) {
-            const userId = friendMatch[1];
+        let userId = null;
+        try {
+            const candidate = String(data || '').trim();
+            const parsed = new URL(candidate, window.location.origin);
+            const isAbsolute = /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(candidate);
+            const isSameOrigin = !isAbsolute || parsed.origin === window.location.origin;
+            const friendMatch = isSameOrigin
+                ? parsed.pathname.match(/^\/add-friend\/(\d+)\/?$/)
+                : null;
+            userId = friendMatch ? friendMatch[1] : null;
+        } catch (_error) {
+            userId = null;
+        }
+
+        if (userId) {
             
             // Check if trying to add self
             if (String(userId) === String(AppState.currentUser?.id)) {
@@ -1044,17 +1055,24 @@ async function submitUserReport(modal) {
 }
 
 async function sendFriendRequest(identifier, message = null) {
-    let userId = identifier;
+    const normalizedIdentifier = String(identifier || '').trim();
+    let userId = normalizedIdentifier;
     
     // Support both user ID and username lookup
-    if (!/^\d+$/.test(identifier)) {
+    if (!/^\d+$/.test(normalizedIdentifier)) {
         // Try to find user by username
-        const searchResult = await PlexiAPI.searchUserByUsername(identifier);
+        const searchResult = await PlexiAPI.searchUserByUsername(normalizedIdentifier);
         if (searchResult.error || !searchResult.id) {
             showToast('User not found. Try using their user ID instead.', 'error');
             return;
         }
         userId = searchResult.id;
+    }
+
+    userId = String(userId).trim();
+    if (!/^\d{1,20}$/.test(userId)) {
+        showToast('Invalid user ID.', 'error');
+        return;
     }
     
     const result = await PlexiAPI.sendFriendRequest(userId, message);
