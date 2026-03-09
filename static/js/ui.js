@@ -400,6 +400,30 @@ const EmojiPicker = {
         this._renderPicker();
     },
 
+    updateServerEmojis(serverId, emojis = []) {
+        const normalized = Array.isArray(emojis)
+            ? emojis.filter(e => e?.available && e?.url)
+            : [];
+
+        if (serverId && typeof PlexiAPI !== 'undefined') {
+            PlexiAPI.warmCache?.(`/servers/${serverId}/emojis`, normalized);
+        }
+
+        if (String(this.currentServerId) !== String(serverId)) {
+            return;
+        }
+
+        this.serverEmojis = normalized;
+        if (this.currentCategory === 'Server' && normalized.length === 0) {
+            this.currentCategory = 'Smileys';
+        } else if (normalized.length > 0 && this.currentCategory === 'Smileys') {
+            this.currentCategory = 'Server';
+        }
+
+        this._renderTabs();
+        this._renderPicker();
+    },
+
     show(x, y, callback, serverId = null) {
         if (!this.element) {
             this.init();
@@ -456,9 +480,15 @@ const EmojiPicker = {
         this.callback = null;
     },
 
-    clearCache() {
+    clearCache(serverId = null) {
+        if (serverId && String(this.currentServerId) !== String(serverId)) {
+            return;
+        }
         this.serverEmojis = [];
         this.currentServerId = null;
+        if (this.currentCategory === 'Server') {
+            this.currentCategory = 'Smileys';
+        }
     }
 };
 
