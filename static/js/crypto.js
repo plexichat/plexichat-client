@@ -1,5 +1,5 @@
 /**
- * PlexiChat Client-Side Encryption
+ * Plexichat Client-Side Encryption
  * Encrypts IndexedDB cache data at rest using Web Crypto API (AES-256-GCM)
  * 
  * Security model:
@@ -19,7 +19,7 @@ var PlexiCrypto = window.PlexiCrypto || {
     _keyDb: null,
 
     // Separate database for key storage (isolated from main cache)
-    KEY_DB_NAME: 'PlexiChatKeyStore',
+    KEY_DB_NAME: 'PlexichatKeyStore',
     KEY_DB_VERSION: 1,
     KEY_STORE_NAME: 'keys',
 
@@ -71,7 +71,7 @@ var PlexiCrypto = window.PlexiCrypto || {
     async _deriveKeyFromToken(token, userId) {
         const encoder = new TextEncoder();
         const tokenData = encoder.encode(token);
-        const salt = encoder.encode('PlexiChatClientSalt:' + userId);
+        const salt = encoder.encode('PlexichatClientSalt:' + userId);
 
         // 1. Create a base key from the token
         const baseKey = await crypto.subtle.importKey(

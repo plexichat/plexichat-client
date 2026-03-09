@@ -1,6 +1,6 @@
 # Components CSS Module
 
-This directory contains styles for reusable UI components used throughout PlexiChat.
+This directory contains styles for reusable UI components used throughout Plexichat.
 
 ## Files
 

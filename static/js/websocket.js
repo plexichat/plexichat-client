@@ -1,5 +1,5 @@
 /**
- * PlexiChat WebSocket Connection Handler
+ * Plexichat WebSocket Connection Handler
  */
 
 var WS_OPCODES = window.WS_OPCODES || {
@@ -507,7 +507,7 @@ var WebSocketManager = window.WebSocketManager || {
                 intents: 32509, // All non-privileged intents (guilds, messages, typing, reactions, DMs)
                 properties: {
                     os: navigator.platform,
-                    browser: 'PlexiChat Web Client',
+                    browser: 'Plexichat Web Client',
                     device: 'web'
                 },
                 compress: false

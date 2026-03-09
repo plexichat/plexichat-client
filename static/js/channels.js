@@ -1,5 +1,5 @@
 /**
- * PlexiChat Channel Management
+ * Plexichat Channel Management
  */
 
 function showChannelContextMenu(e, channel) {

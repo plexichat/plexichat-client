@@ -1,6 +1,6 @@
-# PlexiChat CSS Architecture
+# Plexichat CSS Architecture
 
-This directory contains the modular CSS architecture for the PlexiChat web client.
+This directory contains the modular CSS architecture for the Plexichat web client.
 
 ## Structure
 
@@ -48,7 +48,7 @@ css/
 ## Theme System
 
 ### Layout Modes
-PlexiChat supports two layout modes:
+Plexichat supports two layout modes:
 - **Classic** (`theme-classic`): Compact, gaming-focused
 - **Next** (`theme-next`): Spacious, professional
 

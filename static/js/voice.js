@@ -1,5 +1,5 @@
 /**
- * PlexiChat Voice/Video/Screen Share Module
+ * Plexichat Voice/Video/Screen Share Module
  * WebRTC-based real-time communication
  */
 

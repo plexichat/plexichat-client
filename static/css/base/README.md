@@ -1,6 +1,6 @@
 # Base CSS Module
 
-This directory contains foundational CSS files that establish the core styling foundation for PlexiChat.
+This directory contains foundational CSS files that establish the core styling foundation for Plexichat.
 
 ## Files
 

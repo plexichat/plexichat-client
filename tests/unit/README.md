@@ -1,6 +1,6 @@
 # Unit Tests
 
-Comprehensive unit tests for PlexiChat client Python components.
+Comprehensive unit tests for Plexichat client Python components.
 
 ## Test Coverage
 

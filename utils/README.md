@@ -1,6 +1,6 @@
 # Utilities
 
-Shared utility wrappers for the PlexiChat client.
+Shared utility wrappers for the Plexichat client.
 
 ## Structure
 

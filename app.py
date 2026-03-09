@@ -1,4 +1,4 @@
-"""PlexiChat Web Client - Flask application serving the static frontend."""
+"""Plexichat Web Client - Flask application serving the static frontend."""
 
 import json
 import urllib.request

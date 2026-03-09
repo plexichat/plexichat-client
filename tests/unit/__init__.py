@@ -1,1 +1,1 @@
-"""Unit tests for PlexiChat Web Client."""
+"""Unit tests for Plexichat Web Client."""

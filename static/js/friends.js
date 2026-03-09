@@ -1,5 +1,5 @@
 /**
- * PlexiChat Friend/Relationship Management
+ * Plexichat Friend/Relationship Management
  */
 
 /**
@@ -208,7 +208,7 @@ const QRScanner = {
                 closeModal('add-friend-modal');
             });
         } else {
-            errorEl.textContent = 'Invalid QR code. Please scan a PlexiChat friend QR code.';
+            errorEl.textContent = 'Invalid QR code. Please scan a Plexichat friend QR code.';
             statusEl.classList.add('error');
             
             // Continue scanning after a brief pause

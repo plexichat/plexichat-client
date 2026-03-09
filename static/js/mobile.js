@@ -1,5 +1,5 @@
 /**
- * PlexiChat Mobile Theme Handler
+ * Plexichat Mobile Theme Handler
  * Auto-detects mobile devices and applies mobile-specific layout
  */
 

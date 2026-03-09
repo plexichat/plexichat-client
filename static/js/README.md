@@ -1,6 +1,6 @@
 # JavaScript Modules
 
-Frontend JavaScript for the PlexiChat web client.
+Frontend JavaScript for the Plexichat web client.
 
 ## Architecture
 
@@ -8,7 +8,7 @@ The client is a browser-side application that:
 
 - receives its runtime API and gateway URLs from `app.html`
 - initializes `PlexiAPI` with `PlexiAPI.init(apiUrl, token)`
-- talks directly to the PlexiChat HTTP API and WebSocket gateway
+- talks directly to the Plexichat HTTP API and WebSocket gateway
 - uses IndexedDB and in-memory state to reduce reload cost
 
 ## Important modules

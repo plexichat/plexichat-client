@@ -1,5 +1,5 @@
 """
-Common utilities for PlexiChat Client.
+Common utilities for Plexichat Client.
 
 This module provides access to utilities from the common-utils submodule.
 

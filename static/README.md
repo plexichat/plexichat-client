@@ -1,6 +1,6 @@
 # Static Assets
 
-This directory contains all static assets for the PlexiChat web client.
+This directory contains all static assets for the Plexichat web client.
 
 ## Structure
 

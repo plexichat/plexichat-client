@@ -1,6 +1,6 @@
-# PlexiChat Client Documentation
+# Plexichat Client Documentation
 
-Documentation for the PlexiChat web client.
+Documentation for the Plexichat web client.
 
 ## Contents
 
@@ -11,14 +11,14 @@ Documentation for the PlexiChat web client.
 
 ## Architecture
 
-The PlexiChat client is a Flask-based web application that serves a JavaScript frontend.
+The Plexichat client is a Flask-based web application that serves a JavaScript frontend.
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                      Browser                             │
 ├─────────────────────────────────────────────────────────┤
 │  JavaScript Frontend                                     │
-│    ├── api.js (REST Client) ──────► PlexiChat Server    │
+│    ├── api.js (REST Client) ──────► Plexichat Server    │
 │    ├── websocket.js (WS Client) ──► WebSocket Gateway   │
 │    └── Feature Modules                                  │
 ├─────────────────────────────────────────────────────────┤

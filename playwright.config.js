@@ -28,7 +28,7 @@ if (process.env.PLAYWRIGHT_ALL_PROJECTS) {
 }
 
 /**
- * PlexiChat Client - Playwright Test Configuration
+ * Plexichat Client - Playwright Test Configuration
  * @see https://playwright.dev/docs/test-configuration
  */
 module.exports = defineConfig({

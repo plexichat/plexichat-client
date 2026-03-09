@@ -1,5 +1,5 @@
 /**
- * PlexiChat Message Handling
+ * Plexichat Message Handling
  * Bridge for functional modules to legacy global scripts.
  */
 

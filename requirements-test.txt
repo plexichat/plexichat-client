@@ -1,4 +1,4 @@
-# Test dependencies for PlexiChat Web Client
+# Test dependencies for Plexichat Web Client
 -r requirements.txt
 
 # Testing framework

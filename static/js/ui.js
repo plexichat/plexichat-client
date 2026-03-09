@@ -1,5 +1,5 @@
 /**
- * PlexiChat UI Utilities - Toast, Modals, Context Menu
+ * Plexichat UI Utilities - Toast, Modals, Context Menu
  */
 
 function showToast(message, type = 'info') {

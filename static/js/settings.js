@@ -1,5 +1,5 @@
 /**
- * PlexiChat Web Client - Settings Page
+ * Plexichat Web Client - Settings Page
  */
 
 let currentUser = null;

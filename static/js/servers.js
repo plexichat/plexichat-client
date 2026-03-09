@@ -1,5 +1,5 @@
 /**
- * PlexiChat Server Management
+ * Plexichat Server Management
  */
 
 function escapeCssSelector(value) {
@@ -176,7 +176,7 @@ const ServerQRScanner = {
                 }
             });
         } else {
-            errorEl.textContent = 'Invalid QR code. Please scan a PlexiChat server invite QR code.';
+            errorEl.textContent = 'Invalid QR code. Please scan a Plexichat server invite QR code.';
             statusEl.classList.add('error');
             
             setTimeout(() => {
@@ -3237,9 +3237,9 @@ function updateUnreadUI() {
 function updateTotalUnreadBadge() {
     const total = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
     if (total > 0) {
-        document.title = `(${total}) PlexiChat`;
+        document.title = `(${total}) Plexichat`;
     } else {
-        document.title = 'PlexiChat';
+        document.title = 'Plexichat';
     }
 }
 

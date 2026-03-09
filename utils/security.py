@@ -1,5 +1,5 @@
 """
-Security utilities for PlexiChat client.
+Security utilities for Plexichat client.
 
 Provides:
 - CSP nonce generation

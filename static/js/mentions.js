@@ -1,5 +1,5 @@
 /**
- * PlexiChat Mentions System
+ * Plexichat Mentions System
  * Handles @mentions with autocomplete
  */
 

@@ -1,5 +1,5 @@
 /**
- * PlexiChat State Management & IndexedDB Cache
+ * Plexichat State Management & IndexedDB Cache
  */
 var AppState = window.AppState || {
     currentUser: null,
@@ -29,7 +29,7 @@ var AppState = window.AppState || {
     }
 };
 
-const DB_NAME = 'PlexiChatCache';
+const DB_NAME = 'PlexichatCache';
 const DB_VERSION = 2;
 const DB_OPEN_TIMEOUT_MS = 1500;
 

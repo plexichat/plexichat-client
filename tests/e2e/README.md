@@ -1,6 +1,6 @@
 # E2E Tests
 
-Fast Playwright smoke coverage for the PlexiChat client.
+Fast Playwright smoke coverage for the Plexichat client.
 
 ## Files
 

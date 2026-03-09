@@ -1,6 +1,6 @@
 # Tests
 
-This directory contains all tests for the PlexiChat client application.
+This directory contains all tests for the Plexichat client application.
 
 ## Structure
 

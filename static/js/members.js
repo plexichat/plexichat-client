@@ -1,5 +1,5 @@
 /**
- * PlexiChat Server Member Management
+ * Plexichat Server Member Management
  */
 
 function getSafeRoleColor(color) {

@@ -1,10 +1,10 @@
 # Themes CSS Module
 
-This directory contains theme-specific style overrides for PlexiChat's two layout modes.
+This directory contains theme-specific style overrides for Plexichat's two layout modes.
 
 ## Layout Modes
 
-PlexiChat supports two distinct layout modes that control the overall UI structure and density:
+Plexichat supports two distinct layout modes that control the overall UI structure and density:
 
 ### Classic Mode (`theme-classic`)
 - Compact, information-dense layout
@@ -47,7 +47,7 @@ Overrides for Next layout mode:
 
 ## Color Themes
 
-Independent of layout mode, PlexiChat supports multiple color themes:
+Independent of layout mode, Plexichat supports multiple color themes:
 - Dark (default)
 - Light
 - Midnight

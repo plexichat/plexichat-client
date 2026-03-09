@@ -1,6 +1,6 @@
-# PlexiChat Client API Reference
+# Plexichat Client API Reference
 
-This document describes the client-side API provided by the `PlexiAPI` object in `static/js/api.js`. This API acts as a wrapper around the PlexiChat Server's REST API.
+This document describes the client-side API provided by the `PlexiAPI` object in `static/js/api.js`. This API acts as a wrapper around the Plexichat Server's REST API.
 
 ## Overview
 

@@ -1,6 +1,6 @@
 # Features CSS Module
 
-This directory contains styles for specific feature areas of PlexiChat.
+This directory contains styles for specific feature areas of Plexichat.
 
 ## Files
 

@@ -1,4 +1,4 @@
-# PlexiChat Client GitLab CI/CD Configuration
+# Plexichat Client GitLab CI/CD Configuration
 # Pipeline order: lint -> security -> test
 
 stages:

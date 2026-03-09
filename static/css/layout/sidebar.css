@@ -1,5 +1,5 @@
 /**
- * PlexiChat Sidebar Layouts
+ * Plexichat Sidebar Layouts
  */
 
 /* ==================== Server Sidebar ==================== */
@@ -76,7 +76,7 @@
     flex-direction: column;
     transition: width 0.3s ease, transform 0.3s ease;
     flex-shrink: 0;
-    /* PlexiChat unique styling - subtle gradient background */
+    /* Plexichat unique styling - subtle gradient background */
     background: linear-gradient(180deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--bg-secondary) 95%, var(--accent) 5%) 100%);
     border-right: 1px solid var(--border);
 }
@@ -169,14 +169,14 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    /* PlexiChat unique - subtle accent tint on header */
+    /* Plexichat unique - subtle accent tint on header */
     background: color-mix(in srgb, var(--bg-secondary) 97%, var(--accent) 3%);
 }
 
 .channel-header h2 {
     font-size: var(--text-base);
     font-weight: 600;
-    /* PlexiChat unique - truncate long server names with ellipsis */
+    /* Plexichat unique - truncate long server names with ellipsis */
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -215,7 +215,7 @@
     cursor: pointer;
     color: var(--text-secondary);
     transition: var(--transition);
-    /* PlexiChat unique - subtle left border indicator */
+    /* Plexichat unique - subtle left border indicator */
     border-left: 2px solid transparent;
     margin-left: 2px;
 }
@@ -229,7 +229,7 @@
 .channel-item.active {
     background: var(--bg-tertiary);
     color: var(--text-primary);
-    /* PlexiChat unique - accent border on active channel */
+    /* Plexichat unique - accent border on active channel */
     border-left-color: var(--accent);
 }
 

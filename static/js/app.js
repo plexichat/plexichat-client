@@ -1,5 +1,5 @@
 /**
- * PlexiChat Web Client - Main Application
+ * Plexichat Web Client - Main Application
  * Orchestrates all modules and handles initialization
  */
 

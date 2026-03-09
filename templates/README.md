@@ -1,6 +1,6 @@
 # HTML Templates
 
-Jinja2 templates for the PlexiChat web client.
+Jinja2 templates for the Plexichat web client.
 
 ## Current templates
 

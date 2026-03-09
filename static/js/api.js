@@ -1,5 +1,5 @@
 /**
- * PlexiChat API Client - Direct API calls to FastAPI server
+ * Plexichat API Client - Direct API calls to FastAPI server
  */
 var PlexiAPI = window.PlexiAPI || {
     baseUrl: null,
