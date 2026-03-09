@@ -406,6 +406,26 @@ class TestServerAddressSecurity:
         response = client.post("/session/server", json={"server_address": "   "})
         assert response.status_code == 400
 
+    def test_set_server_rejects_non_http_scheme(self, client):
+        """Test server address rejects unsafe URI schemes."""
+        response = client.post(
+            "/session/server", json={"server_address": "javascript:alert(1)"}
+        )
+        assert response.status_code == 400
+
+    def test_set_server_strips_api_path(self, client):
+        """Test server address normalizes API-prefixed URLs to their origin."""
+        response = client.post(
+            "/session/server",
+            json={"server_address": "https://example.com/api/v1/"},
+        )
+
+        assert response.status_code == 200
+        assert response.json["server_address"] == "https://example.com"
+
+        with client.session_transaction() as sess:
+            assert sess["server_address"] == "https://example.com"
+
     def test_server_address_stored_in_session_only(self, client):
         """Test server address is stored in session, not exposed."""
         client.post(
