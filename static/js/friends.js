@@ -172,10 +172,17 @@ const QRScanner = {
         
         console.log('QR Code detected:', data);
         
-        // Check if it's a valid friend add URL
-        const friendMatch = data.match(/\/add-friend\/(\d+)/);
-        if (friendMatch) {
-            const userId = friendMatch[1];
+        let userId = null;
+        try {
+            const url = new URL(String(data));
+            const isSameOrigin = url.origin === window.location.origin;
+            const friendMatch = isSameOrigin ? url.pathname.match(/^\/add-friend\/(\d+)\/?$/) : null;
+            userId = friendMatch ? friendMatch[1] : null;
+        } catch (_error) {
+            userId = null;
+        }
+
+        if (userId) {
             
             // Check if trying to add self
             if (String(userId) === String(AppState.currentUser?.id)) {
@@ -1045,6 +1052,12 @@ async function sendFriendRequest(identifier, message = null) {
             return;
         }
         userId = searchResult.id;
+    }
+
+    userId = String(userId).trim();
+    if (!/^\d{1,20}$/.test(userId)) {
+        showToast('Invalid user ID.', 'error');
+        return;
     }
     
     const result = await PlexiAPI.sendFriendRequest(userId, message);

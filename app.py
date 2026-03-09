@@ -25,6 +25,22 @@ import utils.logger as logger
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 
+
+def _normalize_server_address(server_address: str) -> Optional[str]:
+    """Validate and normalize a user-provided API server address."""
+    candidate = str(server_address or "").strip().rstrip("/")
+    if not candidate:
+        return None
+
+    parsed = urllib.parse.urlparse(candidate)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        return None
+    if parsed.path not in {"", "/", "/api/v1"}:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}" if parsed.path in {"", "/"} else candidate
+
 # Initialize common-utils logger
 logger.setup(
     log_dir="logs",
@@ -305,9 +321,9 @@ def session_login() -> Union[Tuple[Response, int], Response]:
     session.permanent = True
     session["token"] = data.get("token")
     session["user"] = data.get("user")
-    session["server_address"] = data.get(
-        "server_address", config.DEFAULT_SERVER_ADDRESS
-    )
+    session["server_address"] = _normalize_server_address(
+        data.get("server_address", config.DEFAULT_SERVER_ADDRESS)
+    ) or config.DEFAULT_SERVER_ADDRESS
     session.modified = True
 
     # Create response and set cookie for API server media access
@@ -342,7 +358,9 @@ def session_logout() -> Response:
 def session_set_server() -> Union[Tuple[Response, int], Response]:
     """Set the server address in session."""
     data: Optional[Dict[str, Any]] = request.json
-    server_address: str = data.get("server_address", "").rstrip("/") if data else ""
+    server_address = _normalize_server_address(
+        data.get("server_address", "") if data else ""
+    )
     if server_address:
         session["server_address"] = server_address
         return jsonify({"success": True, "server_address": server_address})

@@ -133,6 +133,25 @@ class TestSessionTokenSecurity:
         assert response.status_code == 200
         assert response.json.get("token") is None or response.json.get("token") == ""
 
+    def test_session_set_server_rejects_non_http_scheme(self, client):
+        """Test server setter rejects unsafe URI schemes."""
+        response = client.post(
+            "/session/server", json={"server_address": "javascript:alert(1)"}
+        )
+        assert response.status_code == 400
+
+    def test_session_set_server_normalizes_api_path(self, client):
+        """Test server setter accepts /api/v1 and normalizes it."""
+        response = client.post(
+            "/session/server",
+            json={"server_address": "https://api.example.com/api/v1/"},
+        )
+        assert response.status_code == 200
+        assert response.json["server_address"] == "https://api.example.com/api/v1"
+
+        with client.session_transaction() as sess:
+            assert sess["server_address"] == "https://api.example.com/api/v1"
+
 
 class TestCookieSecurity:
     """Test cookie security."""
