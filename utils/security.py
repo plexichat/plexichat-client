@@ -7,10 +7,11 @@ Provides:
 - Secure cookie configuration
 """
 
-import secrets
 import base64
+import ipaddress
+import secrets
 from typing import Dict, Any, List
-from flask import Flask, g, Response
+from flask import Flask, Response, g, request
 
 
 def generate_csp_nonce() -> str:
@@ -36,13 +37,16 @@ def get_csp_nonce() -> str:
     return g.csp_nonce
 
 
-def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
+def build_csp_header(
+    config: Dict[str, Any], nonce: str, allow_https_upgrades: bool = True
+) -> str:
     """
     Build Content-Security-Policy header value.
 
     Args:
         config: Security configuration dictionary
         nonce: CSP nonce for inline scripts
+        allow_https_upgrades: Whether to emit HTTPS upgrade directives
 
     Returns:
         CSP header value string
@@ -149,11 +153,11 @@ def build_csp_header(config: Dict[str, Any], nonce: str) -> str:
     directives.append(f"form-action {' '.join(form_action)}")
 
     # upgrade-insecure-requests
-    if csp_config.get("upgrade_insecure_requests", True):
+    if allow_https_upgrades and csp_config.get("upgrade_insecure_requests", True):
         directives.append("upgrade-insecure-requests")
 
     # block-all-mixed-content (deprecated but still useful for older browsers)
-    if csp_config.get("block_mixed_content", True):
+    if allow_https_upgrades and csp_config.get("block_mixed_content", True):
         directives.append("block-all-mixed-content")
 
     # report-uri
@@ -229,9 +233,22 @@ def apply_security_headers(
         Modified response with security headers
     """
     security_config: Dict[str, Any] = config.get("security", {})
+    request_host = request.host.split(":", 1)[0].strip("[]").lower()
+    is_loopback_host = False
+    try:
+        is_loopback_host = ipaddress.ip_address(request_host).is_loopback
+    except ValueError:
+        is_loopback_host = request_host in {"localhost", "0.0.0.0"}
+
+    request_is_secure = (
+        request.is_secure or request.headers.get("X-Forwarded-Proto", "http") == "https"
+    )
+    allow_https_upgrades = request_is_secure and not is_loopback_host
 
     # Content-Security-Policy
-    csp: str = build_csp_header(security_config, nonce)
+    csp: str = build_csp_header(
+        security_config, nonce, allow_https_upgrades=allow_https_upgrades
+    )
     if csp:
         # Use Content-Security-Policy-Report-Only for testing
         if security_config.get("csp_report_only", False):
@@ -241,7 +258,7 @@ def apply_security_headers(
 
     # Strict-Transport-Security (HSTS)
     hsts_config: Dict[str, Any] = security_config.get("hsts", {})
-    if hsts_config.get("enabled", True):
+    if allow_https_upgrades and hsts_config.get("enabled", True):
         max_age: int = hsts_config.get("max_age", 31536000)  # 1 year default
         hsts_value: str = f"max-age={max_age}"
         if hsts_config.get("include_subdomains", True):

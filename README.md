@@ -92,6 +92,39 @@ python run.py
 
 The client will be available at `http://127.0.0.1:5000`
 
+## Browser Testing
+
+Install Playwright browsers once after `npm install`:
+
+```bash
+npx playwright install
+```
+
+Common test commands:
+
+```bash
+# Desktop smoke tests
+npm test
+
+# Mobile-responsive coverage (Pixel 5 + iPhone 12 projects)
+npm run test:mobile
+```
+
+To let Playwright start the Flask client automatically, set `START_SERVER=1` and optionally override the port or base URL:
+
+```powershell
+$env:START_SERVER = '1'
+$env:PLAYWRIGHT_TEST_PORT = '5410'
+npx playwright test --project=mobile-chrome
+```
+
+Notes:
+
+- `test:mobile` now runs against the default `mobile-chrome` and `mobile-safari` projects declared in `playwright.config.js`.
+- The E2E helpers create browser sessions by calling the client's `/session/login` route directly after loading `/login`, which keeps mocked app-shell tests stable across desktop and mobile viewports.
+- `TEST_BASE_URL` can point Playwright at an already-running client instead of starting one through `webServer`.
+- HTTPS upgrade and HSTS headers are only enabled when `CLIENT_PUBLIC_ORIGIN` is an `https://` origin, so local HTTP dev/Playwright runs stay compatible with WebKit-based mobile tests.
+
 ## Project Structure
 
 ```
@@ -143,6 +176,6 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Application version: `a.1.0-45` (Alpha)
+Application version: `a.1.0-49` (Alpha)
 
 `package.json` is present for Node-based tooling such as Playwright and uses its own package version.

@@ -29,7 +29,7 @@ import utils.version as version
 logger.setup(log_dir="logs", level="DEBUG")
 config.setup(config_path="config.yaml")
 validator.setup()
-version.setup(current_version="a.1.0-45")
+version.setup(current_version="a.1.0-49")
 ```
 
 ## Implementation note

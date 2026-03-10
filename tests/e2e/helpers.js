@@ -1,3 +1,5 @@
+const { request } = require('@playwright/test');
+
 const defaultPort = process.env.START_SERVER
     ? (process.env.PLAYWRIGHT_TEST_PORT || '5410')
     : (process.env.PLAYWRIGHT_TEST_PORT || '5000');
@@ -112,9 +114,14 @@ async function mockPlexiApi(page, overrides = {}) {
     const relationshipsDelayMs = Number(overrides.relationshipsDelayMs || 0);
     await disableLiveWebSocket(page);
     page.__plexiApiMocked = true;
+    const browserContext = page.context();
 
-    await page.route('https://example.com/**', async route => {
+    await browserContext.route('**/*', async route => {
         const request = route.request();
+        if (!request.url().startsWith('https://example.com/')) {
+            return route.continue();
+        }
+
         const method = request.method();
         const url = new URL(request.url());
         const apiPath = url.pathname.replace(/^\/api\/v1/, '');
@@ -231,6 +238,13 @@ async function authenticateWithMocks(page, options = {}) {
     return { fixtures, session };
 }
 
+/**
+ * Create a logged-in Flask session for browser tests.
+ *
+ * By default this talks directly to the client-side `/session/login` route
+ * after navigating to `/login`, which is more reliable across desktop and
+ * mobile Playwright projects than driving the visible login form.
+ */
 async function createSession(page, overrides = {}) {
     const sessionPayload = {
         token: overrides.token || 'playwright-session-token-12345',
@@ -244,64 +258,103 @@ async function createSession(page, overrides = {}) {
 
     await page.goto('/login');
 
-    const serverAddress = page.locator('#server-address');
-    if (await serverAddress.count()) {
-        await serverAddress.evaluate((element, value) => {
-            element.value = value;
-        }, sessionPayload.server_address);
-    }
+    if (overrides.useLoginUi) {
+        const serverAddress = page.locator('#server-address');
+        if (await serverAddress.count()) {
+            await serverAddress.evaluate((element, value) => {
+                element.value = value;
+            }, sessionPayload.server_address);
+        }
 
-    await page.locator('#username').fill(sessionPayload.user.username || 'playwright');
-    await page.locator('#password').fill(overrides.password || 'playwright-password');
+        await page.locator('#username').fill(sessionPayload.user.username || 'playwright');
+        await page.locator('#password').fill(overrides.password || 'playwright-password');
 
-    const sessionRequestPromise = page.waitForRequest(request => (
-        request.url() === `${APP_ORIGIN}/session/login`
-        && request.method() === 'POST'
-    ));
-    const sessionResponsePromise = page.waitForResponse(response => (
-        response.url() === `${APP_ORIGIN}/session/login`
-        && response.request().method() === 'POST'
-    ));
+        const sessionRequestPromise = page.waitForRequest(request => (
+            request.url() === `${APP_ORIGIN}/session/login`
+            && request.method() === 'POST'
+        ));
+        const sessionResponsePromise = page.waitForResponse(response => (
+            response.url() === `${APP_ORIGIN}/session/login`
+            && response.request().method() === 'POST'
+        ));
 
-    await page.locator('#login-form button[type="submit"]').click();
+        await page.locator('#login-form button[type="submit"]').click();
 
-    const sessionRequest = await sessionRequestPromise;
-    const sessionResponse = await sessionResponsePromise;
-    const sessionStatus = sessionResponse.status();
+        const sessionRequest = await sessionRequestPromise;
+        const sessionResponse = await sessionResponsePromise;
+        const sessionStatus = sessionResponse.status();
 
-    if (sessionStatus !== 200) {
-        let responseBody = { success: false };
+        if (sessionStatus !== 200) {
+            let responseBody = { success: false };
+            try {
+                responseBody = await sessionResponse.json();
+            } catch (error) {
+                responseBody = { success: false, error: error.message };
+            }
+
+            return {
+                status: sessionStatus,
+                body: responseBody,
+                requestHeaders: await sessionRequest.headers(),
+            };
+        }
+
         try {
-            responseBody = await sessionResponse.json();
+            await page.waitForURL(/\/app(?:\/friends)?$/, { timeout: 10000 });
         } catch (error) {
-            responseBody = { success: false, error: error.message };
+            return {
+                status: sessionStatus,
+                body: { success: false },
+                redirectFailed: true,
+                currentUrl: page.url(),
+                errorMessage: await page.locator('#error-message').textContent(),
+                requestHeaders: await sessionRequest.headers(),
+                waitError: error.message,
+            };
         }
 
         return {
             status: sessionStatus,
-            body: responseBody,
-            requestHeaders: await sessionRequest.headers(),
+            body: { success: true },
         };
     }
+
+    const apiContext = await request.newContext({
+        baseURL: APP_ORIGIN,
+        extraHTTPHeaders: {
+            Origin: APP_ORIGIN,
+            Referer: `${APP_ORIGIN}/login`,
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+        },
+    });
 
     try {
-        await page.waitForURL(/\/app(?:\/friends)?$/, { timeout: 10000 });
-    } catch (error) {
-        return {
-            status: sessionStatus,
-            body: { success: false },
-            redirectFailed: true,
-            currentUrl: page.url(),
-            errorMessage: await page.locator('#error-message').textContent(),
-            requestHeaders: await sessionRequest.headers(),
-            waitError: error.message,
-        };
-    }
+        const response = await apiContext.post('/session/login', {
+            data: sessionPayload,
+        });
 
-    return {
-        status: sessionStatus,
-        body: { success: true },
-    };
+        let body = { success: false };
+        try {
+            body = await response.json();
+        } catch (error) {
+            body = { success: false, error: error.message };
+        }
+
+        if (response.status() === 200) {
+            const storageState = await apiContext.storageState();
+            if (storageState.cookies.length) {
+                await page.context().addCookies(storageState.cookies);
+            }
+        }
+
+        return {
+            status: response.status(),
+            body,
+        };
+    } finally {
+        await apiContext.dispose();
+    }
 }
 
 async function logoutSession(page) {

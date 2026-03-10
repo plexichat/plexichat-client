@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Client Configuration - single source of truth
-CLIENT_VERSION: str = "a.1.0-48"
+CLIENT_VERSION: str = "a.1.0-49"
 
 
 def _get_or_generate_secret_key() -> str:
@@ -350,7 +350,9 @@ _csp["style_src_attr"] = ["'unsafe-inline'"]
 _csp["img_src"] = _build_img_sources()
 _csp["connect_src"] = _build_connect_sources()
 _csp["media_src"] = _build_media_sources()
+_csp["upgrade_insecure_requests"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https://"))
 _csp["block_mixed_content"] = not DEBUG and not DEFAULT_SERVER_ADDRESS.startswith("http://")
+SECURITY_CONFIG["hsts"]["enabled"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https://"))
 
 COOKIE_CONFIG: Dict[str, Any] = {
     "secure": True,
