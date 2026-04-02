@@ -48,7 +48,7 @@ Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
 
 ```bash
 # Clone the repository
-git clone https://gitlab.com/plexichat/plexichat-client.git
+git clone https://gitlab.plexichat.com/plexichat/plexichat-client.git
 
 # Install Python dependencies for the Flask client
 pip install -r requirements.txt
