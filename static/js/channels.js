@@ -44,8 +44,8 @@ async function createChannel(serverId, name, type, topic, slowmode = 0, readRece
     showToast('Channel created!', 'success');
     await loadChannels(serverId);
     
-    // Only auto-select if it's a text channel
-    if (type !== 'voice') {
+    // Only auto-select if it's a text-like channel
+    if (!['voice', 'stage'].includes(type)) {
         selectChannel(result.id);
     }
     
@@ -119,14 +119,19 @@ function openEditChannelModal(channel) {
     if (!modal) return;
     
     modal.querySelector('h2').textContent = 'Edit Channel';
+    document.getElementById('submit-channel-btn').textContent = 'Save Changes';
     document.getElementById('channel-name').value = channel.name;
     document.getElementById('channel-type').value = channel.channel_type;
+    document.getElementById('channel-type').disabled = true;
     document.getElementById('channel-topic').value = channel.topic || '';
     document.getElementById('channel-slowmode').value = channel.slowmode_seconds || 0;
+    document.getElementById('channel-receipts').checked = channel.read_receipts_enabled !== false;
     
     const form = document.getElementById('create-channel-form');
     form.dataset.editId = channel.id;
+    document.getElementById('create-channel-error').textContent = '';
     
+    window.syncCreateChannelForm?.();
     openModal('create-channel-modal');
 }
 
@@ -138,6 +143,7 @@ function handleChannelCreate(data) {
     
     if (!AppState.channels[serverId].find(c => c.id === data.id)) {
         AppState.channels[serverId].push(data);
+        window.upsertCachedChannel?.(data)?.catch?.(() => {});
         if (AppState.currentServer?.id === serverId) {
             renderChannelList(serverId);
         }
@@ -151,6 +157,7 @@ function handleChannelUpdate(data) {
     const index = AppState.channels[serverId].findIndex(c => c.id === data.id);
     if (index !== -1) {
         AppState.channels[serverId][index] = { ...AppState.channels[serverId][index], ...data };
+        window.upsertCachedChannel?.(AppState.channels[serverId][index])?.catch?.(() => {});
         if (AppState.currentServer?.id === serverId) {
             renderChannelList(serverId);
         }
@@ -167,6 +174,7 @@ function handleChannelDelete(data) {
     if (!serverId || !AppState.channels[serverId]) return;
     
     AppState.channels[serverId] = AppState.channels[serverId].filter(c => c.id !== data.id);
+    window.deleteCachedChannel?.(data.id)?.catch?.(() => {});
     
     if (AppState.currentServer?.id === serverId) {
         renderChannelList(serverId);

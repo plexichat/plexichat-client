@@ -198,3 +198,15 @@
     white-space: nowrap;
     max-width: 100%;
 }
+
+/* ==================== Sticker Picker Overrides ==================== */
+.sticker-grid-layout {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+    padding: 8px;
+}
+
+.sticker-item:hover {
+    background: var(--bg-hover);
+    border-radius: var(--radius);
+}

@@ -287,6 +287,19 @@ var WebSocketManager = window.WebSocketManager || {
                 handleChannelDelete(data);
                 break;
 
+            case 'GUILD_EMOJIS_UPDATE':
+                if (window.EmojiPicker && typeof window.EmojiPicker.updateServerEmojis === 'function') {
+                    window.EmojiPicker.updateServerEmojis(data.guild_id, data.emojis);
+                }
+                break;
+
+            case 'GUILD_STICKERS_UPDATE':
+                if (window.StickerPicker && typeof window.StickerPicker.loadServerStickers === 'function') {
+                    window.StickerPicker.currentServerId = null; // Force refresh
+                    window.StickerPicker.loadServerStickers(data.guild_id);
+                }
+                break;
+
             case 'GUILD_MEMBER_ADD':
                 handleMemberAdd(data);
                 break;

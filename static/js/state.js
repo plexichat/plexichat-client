@@ -233,11 +233,39 @@ async function getCachedServers() {
 
 async function cacheChannels(serverId, channels) {
     if (!AppState.db) return;
-    const tx = AppState.db.transaction('channels', 'readwrite');
-    const store = tx.objectStore('channels');
-    for (const channel of channels) {
-        store.put({ ...channel, server_id: serverId });
-    }
+    await clearCachedChannels(serverId);
+
+    return new Promise((resolve) => {
+        const tx = AppState.db.transaction('channels', 'readwrite');
+        const store = tx.objectStore('channels');
+        for (const channel of channels) {
+            store.put({ ...channel, server_id: serverId });
+        }
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+    });
+}
+
+async function clearCachedChannels(serverId) {
+    if (!AppState.db) return;
+
+    return new Promise((resolve) => {
+        const tx = AppState.db.transaction('channels', 'readwrite');
+        const store = tx.objectStore('channels');
+        const index = store.index('server_id');
+        const request = index.openCursor(IDBKeyRange.only(serverId));
+
+        request.onsuccess = (event) => {
+            const cursor = event.target.result;
+            if (cursor) {
+                cursor.delete();
+                cursor.continue();
+            }
+        };
+
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+    });
 }
 
 async function getCachedChannels(serverId) {
@@ -249,6 +277,28 @@ async function getCachedChannels(serverId) {
         const request = index.getAll(serverId);
         request.onsuccess = () => resolve(request.result || []);
         request.onerror = () => resolve([]);
+    });
+}
+
+async function upsertCachedChannel(channel) {
+    if (!AppState.db || !channel?.id) return;
+
+    return new Promise((resolve) => {
+        const tx = AppState.db.transaction('channels', 'readwrite');
+        tx.objectStore('channels').put(channel);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+    });
+}
+
+async function deleteCachedChannel(channelId) {
+    if (!AppState.db || !channelId) return;
+
+    return new Promise((resolve) => {
+        const tx = AppState.db.transaction('channels', 'readwrite');
+        tx.objectStore('channels').delete(channelId);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
     });
 }
 
@@ -469,6 +519,9 @@ window.deleteCachedMessage = deleteCachedMessage;
 window.cacheServers = cacheServers;
 window.getCachedServers = getCachedServers;
 window.cacheChannels = cacheChannels;
+window.clearCachedChannels = clearCachedChannels;
 window.getCachedChannels = getCachedChannels;
+window.upsertCachedChannel = upsertCachedChannel;
+window.deleteCachedChannel = deleteCachedChannel;
 window.clearCache = clearCache;
 window.handleAuthFailure = handleAuthFailure;

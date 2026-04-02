@@ -31,6 +31,14 @@ function openModal(modalId) {
     }
 }
 
+function escapeCssSelector(value) {
+    const rawValue = String(value ?? '');
+    if (window.CSS?.escape) {
+        return window.CSS.escape(rawValue);
+    }
+    return rawValue.replace(/[^a-zA-Z0-9_-]/g, (char) => `\\${char}`);
+}
+
 function closeModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
@@ -39,11 +47,14 @@ function closeModal(modalId) {
         if (form) form.reset();
         const errors = modal.querySelectorAll('.error-message');
         errors.forEach(e => e.textContent = '');
+        if (modalId === 'create-channel-modal' && typeof window.resetCreateChannelModal === 'function') {
+            window.resetCreateChannelModal();
+        }
     }
 }
 
 function closeAllModals() {
-    document.querySelectorAll('.modal').forEach(m => m.classList.add('hidden'));
+    document.querySelectorAll('.modal[id]').forEach((modal) => closeModal(modal.id));
 }
 
 function setupModalCloseHandlers() {
@@ -52,7 +63,7 @@ function setupModalCloseHandlers() {
         if (overlay) {
             overlay.addEventListener('click', () => {
                 if (modal.dataset.persistent !== 'true') {
-                    modal.classList.add('hidden');
+                    closeModal(modal.id);
                 }
             });
         }
@@ -60,7 +71,7 @@ function setupModalCloseHandlers() {
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (modal.dataset.persistent !== 'true') {
-                    modal.classList.add('hidden');
+                    closeModal(modal.id);
                 }
             });
         });
@@ -70,12 +81,14 @@ function setupModalCloseHandlers() {
         if (e.key === 'Escape') {
             document.querySelectorAll('.modal:not(.hidden)').forEach(modal => {
                 if (modal.dataset.persistent !== 'true') {
-                    modal.classList.add('hidden');
+                    closeModal(modal.id);
                 }
             });
         }
     });
 }
+
+window.escapeCssSelector = escapeCssSelector;
 
 function showForceUsernameChangeModal() {
     const modalId = 'force-username-change-modal';
@@ -492,8 +505,188 @@ const EmojiPicker = {
     }
 };
 
+const StickerPicker = {
+    element: null,
+    callback: null,
+    serverPacks: [],
+    currentServerId: null,
+    currentPackId: null,
+
+    init() {
+        this.element = document.getElementById('sticker-picker');
+        if (!this.element) {
+             const container = document.createElement('div');
+             container.id = 'sticker-picker';
+             container.className = 'emoji-picker hidden'; 
+             document.body.appendChild(container);
+             this.element = container;
+        }
+
+        this.element.innerHTML = `
+            <div class="emoji-picker-header">
+                <div class="emoji-picker-tabs" id="sticker-pack-tabs"></div>
+            </div>
+            <div id="sticker-grid" class="emoji-grid"></div>
+        `;
+
+        this._setupEventListeners();
+    },
+
+    async loadServerStickers(serverId) {
+        if (!serverId) {
+            this.serverPacks = [];
+            this._render();
+            return;
+        }
+
+        if (this.currentServerId === serverId && this.serverPacks.length > 0) {
+            return;
+        }
+
+        this.currentServerId = serverId;
+
+        if (typeof PlexiAPI === 'undefined') {
+            this.serverPacks = [];
+            this._render();
+            return;
+        }
+
+        try {
+            const result = await PlexiAPI.getServerStickers(serverId);
+            if (result && !result.error && Array.isArray(result)) {
+                this.serverPacks = result;
+                if (this.serverPacks.length > 0) {
+                    this.currentPackId = this.serverPacks[0].id;
+                }
+            } else {
+                this.serverPacks = [];
+            }
+        } catch (err) {
+            console.warn('Failed to load server stickers:', err);
+            this.serverPacks = [];
+        }
+
+        this._render();
+    },
+
+    _render() {
+        this._renderTabs();
+        this._renderPicker();
+    },
+
+    _renderTabs() {
+        const tabsContainer = document.getElementById('sticker-pack-tabs');
+        if (!tabsContainer) return;
+
+        if (this.serverPacks.length === 0) {
+            tabsContainer.innerHTML = '<div class="emoji-tab active">🚫</div>';
+            return;
+        }
+
+        let html = this.serverPacks.map(pack => 
+            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}">📦</div>`
+        ).join('');
+
+        tabsContainer.innerHTML = html;
+    },
+
+    _renderPicker() {
+        const grid = document.getElementById('sticker-grid');
+        if (!grid) return;
+
+        if (this.serverPacks.length === 0) {
+            grid.innerHTML = '<div class="emoji-empty">No stickers available</div>';
+            return;
+        }
+
+        const currentPack = this.serverPacks.find(p => p.id === this.currentPackId) || this.serverPacks[0];
+        
+        let html = `<div class="emoji-category"><div class="emoji-category-title">${escapeHtml(currentPack.name)}</div><div class="emoji-category-grid sticker-grid-layout">`; 
+        
+        if (currentPack.stickers.length === 0) {
+             html += '<div class="emoji-empty">Pack is empty</div>';
+        } else {
+            html += currentPack.stickers.map(s => 
+                `<div class="sticker-item" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
+                    <img src="${sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                </div>`
+            ).join('');
+        }
+        
+        html += '</div></div>';
+        grid.innerHTML = html;
+    },
+
+    _setupEventListeners() {
+        this.element.addEventListener('click', (e) => {
+            e.stopPropagation();
+
+            const tab = e.target.closest('.emoji-tab');
+            if (tab && tab.dataset.packId) {
+                this.currentPackId = tab.dataset.packId;
+                this._render();
+                return;
+            }
+
+            const item = e.target.closest('.sticker-item');
+            if (item && this.callback) {
+                this.callback(item.dataset.stickerId);
+                this.hide();
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (this.element && !this.element.classList.contains('hidden')) {
+                if (!e.target.closest('.emoji-picker') && !e.target.closest('.sticker-btn')) {
+                    this.hide();
+                }
+            }
+        }, true);
+    },
+
+    show(x, y, callback, serverId = null) {
+        if (!this.element) {
+            this.init();
+        }
+        if (!this.element) return;
+
+        this.callback = callback;
+
+        if (serverId) {
+            this.loadServerStickers(serverId);
+        } else {
+            this.serverPacks = [];
+            this._render();
+        }
+
+        requestAnimationFrame(() => {
+            const pickerWidth = 320;
+            const pickerHeight = 350;
+            let left = x;
+            let top = y - pickerHeight - 10;
+
+            if (top < 10) top = y + 20;
+            if (left + pickerWidth > window.innerWidth - 10) left = window.innerWidth - pickerWidth - 10;
+            if (top + pickerHeight > window.innerHeight - 10) top = window.innerHeight - pickerHeight - 10;
+
+            left = Math.max(10, left);
+            top = Math.max(10, top);
+
+            this.element.style.left = `${left}px`;
+            this.element.style.top = `${top}px`;
+            this.element.classList.remove('hidden');
+        });
+    },
+
+    hide() {
+        if (this.element) this.element.classList.add('hidden');
+        this.callback = null;
+    }
+};
+
 // Expose to window
 window.EmojiPicker = EmojiPicker;
+window.StickerPicker = StickerPicker;
 
 /**
  * Global application constants loaded from server

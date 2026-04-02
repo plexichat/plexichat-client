@@ -513,6 +513,14 @@ async function selectServer(serverId, autoSelectDefault = true) {
     if (contentSubtitle) contentSubtitle.textContent = `${server.name} server`;
     const membersSubtitle = document.getElementById('members-sidebar-subtitle');
     if (membersSubtitle) membersSubtitle.textContent = 'Server members';
+    const updateServerManagementControls = () => {
+        const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
+                          hasPermission(serverId, 'server.manage') ||
+                          hasPermission(serverId, 'administrator');
+        if (serverSettingsBtn) {
+            serverSettingsBtn.classList.toggle('hidden', !canManage);
+        }
+    };
     
     // Start parallel data fetching
     const dataPromises = [
@@ -520,25 +528,14 @@ async function selectServer(serverId, autoSelectDefault = true) {
             if (!perms.error) {
                 AppState.permissions = AppState.permissions || {};
                 AppState.permissions[serverId] = perms;
+                updateServerManagementControls();
             }
         }),
         loadChannels(serverId, autoSelectDefault),
         loadMembers(serverId)
     ];
     
-    // Show server settings button only if owner or has manage permission
-    // Note: this uses cached AppState.servers from selectServer's outer scope
-    const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
-                      hasPermission(serverId, 'server.manage') ||
-                      hasPermission(serverId, 'administrator');
-    
-    if (serverSettingsBtn) {
-        if (canManage) {
-            serverSettingsBtn.classList.remove('hidden');
-        } else {
-            serverSettingsBtn.classList.add('hidden');
-        }
-    }
+    updateServerManagementControls();
     
     // Hide add DM button, show server menu button
     addDmBtn?.classList.add('hidden');
@@ -558,15 +555,15 @@ async function selectServer(serverId, autoSelectDefault = true) {
         // First try to find the server's configured default channel
         let defaultChannel = null;
         if (server.default_channel_id) {
-            defaultChannel = channels.find(c => String(c.id) === String(server.default_channel_id) && c.channel_type === 'text');
+            defaultChannel = channels.find(c => String(c.id) === String(server.default_channel_id) && ['text', 'announcement'].includes(c.channel_type));
         }
         // If no default configured, find a channel named "general"
         if (!defaultChannel) {
-            defaultChannel = channels.find(c => c.name.toLowerCase() === 'general' && c.channel_type === 'text');
+            defaultChannel = channels.find(c => c.name.toLowerCase() === 'general' && ['text', 'announcement'].includes(c.channel_type));
         }
-        // If still no match, just pick the first text channel
+        // If still no match, just pick the first text-like channel
         if (!defaultChannel) {
-            defaultChannel = channels.find(c => c.channel_type === 'text');
+            defaultChannel = channels.find(c => ['text', 'announcement'].includes(c.channel_type));
         }
         // Select the channel if found
         if (defaultChannel) {
@@ -593,7 +590,7 @@ async function loadChannels(serverId, autoSelect = true) {
     renderChannelList(serverId);
     
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
-        const textChannel = AppState.channels[serverId].find(c => c.channel_type === 'text');
+        const textChannel = AppState.channels[serverId].find(c => ['text', 'announcement'].includes(c.channel_type));
         if (textChannel) selectChannel(textChannel.id);
     }
 }
@@ -611,12 +608,18 @@ function renderChannelList(serverId) {
     const addChannelBtn = document.createElement('div');
     addChannelBtn.className = 'channel-category';
     addChannelBtn.innerHTML = `
-        <span>Text Channels</span>
+        <span>Channels</span>
         <button class="add-channel-btn" title="Create Channel">
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
         </button>
     `;
-    addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => openModal('create-channel-modal'));
+    addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
+        if (typeof window.openCreateChannelModal === 'function') {
+            window.openCreateChannelModal();
+        } else {
+            openModal('create-channel-modal');
+        }
+    });
     list.appendChild(addChannelBtn);
     
     uncategorized.forEach(channel => {
@@ -639,6 +642,9 @@ function createChannelItem(channel) {
     const item = document.createElement('div');
     item.className = 'channel-item';
     item.dataset.channelId = channel.id;
+    item.setAttribute('role', 'button');
+    item.tabIndex = 0;
+    item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}`);
     
     const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';
     const icon = isVoice 
@@ -654,7 +660,13 @@ function createChannelItem(channel) {
     
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
+        item.setAttribute('aria-current', 'page');
     }
+    const closeMobilePanels = () => {
+        if (window.MobileManager?.isMobile) {
+            window.MobileManager.closeAllSidebars?.();
+        }
+    };
     
     // Voice channels have different behavior
     if (isVoice) {
@@ -666,13 +678,23 @@ function createChannelItem(channel) {
                 } else {
                     VoiceManager.joinChannel(channel.id);
                 }
+                closeMobilePanels();
             } else {
                 showToast('Voice module not loaded', 'error');
             }
         });
     } else {
-        item.addEventListener('click', () => selectChannel(channel.id));
+        item.addEventListener('click', () => {
+            selectChannel(channel.id);
+            closeMobilePanels();
+        });
     }
+    item.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            item.click();
+        }
+    });
     
     item.addEventListener('contextmenu', (e) => showChannelContextMenu(e, channel));
     
@@ -1426,6 +1448,7 @@ function openServerSettings(server) {
                             <button class="settings-tab" data-tab="channels" title="Channel settings">Channels</button>
                             <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
                             <button class="settings-tab" data-tab="emoji" title="Manage custom emoji">Emoji</button>
+                            <button class="settings-tab" data-tab="stickers" title="Manage stickers">Stickers</button>
                             <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button>
                             <button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks">Webhooks</button>
                             <button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
@@ -1537,6 +1560,21 @@ function openServerSettings(server) {
                             </div>
                             <div class="emoji-list" id="server-emoji-list">
                                 <div class="loading">Loading emoji...</div>
+                            </div>
+                        </div>
+                        <div class="settings-panel" id="panel-stickers">
+                            <h2>Stickers</h2>
+                            <p class="settings-description">Upload and manage stickers for your server.</p>
+                            <div class="emoji-upload-section">
+                                <input type="file" id="sticker-upload-input" accept="image/png,image/gif,image/jpeg,image/webp" hidden multiple>
+                                <button class="btn btn-primary" id="upload-sticker-btn">
+                                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                                    Upload Sticker
+                                </button>
+                                <span class="emoji-limit-hint" id="sticker-limit-hint">0 / 50 slots used</span>
+                            </div>
+                            <div class="emoji-list" id="server-sticker-list">
+                                <div class="loading">Loading stickers...</div>
                             </div>
                         </div>
                         <div class="settings-panel" id="panel-invites">
@@ -1982,6 +2020,8 @@ function openServerSettings(server) {
                     loadServerRoles(serverId);
                 } else if (tab.dataset.tab === 'emoji') {
                     loadServerEmoji(serverId);
+                } else if (tab.dataset.tab === 'stickers') {
+                    loadServerStickersForSettings(serverId);
                 } else if (tab.dataset.tab === 'invites') {
                     loadServerInvites(serverId);
                 } else if (tab.dataset.tab === 'webhooks') {
@@ -2109,6 +2149,34 @@ function openServerSettings(server) {
             loadServerEmoji(serverId);
         });
 
+        // Sticker upload button
+        const stickerInput = modal.querySelector('#sticker-upload-input');
+        modal.querySelector('#upload-sticker-btn')?.addEventListener('click', () => stickerInput?.click());
+        stickerInput?.addEventListener('change', async (e) => {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+            
+            const serverId = modal.dataset.serverId;
+            for (const file of files) {
+                if (file.size > 512 * 1024) {
+                    showToast(`${file.name} is too large (max 512KB)`, 'error');
+                    continue;
+                }
+                
+                // Get sticker name from filename (without extension)
+                const name = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_]/g, '_').substring(0, 30);
+                
+                const result = await PlexiAPI.createSticker(serverId, name, file);
+                if (result.error) {
+                    showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                } else {
+                    showToast(`Sticker ${name} uploaded!`, 'success');
+                }
+            }
+            stickerInput.value = '';
+            loadServerStickersForSettings(serverId);
+        });
+
         modal.querySelector('#create-webhook-btn')?.addEventListener('click', async () => {
             const serverId = modal.dataset.serverId;
             await createServerWebhook(serverId);
@@ -2136,6 +2204,7 @@ function openServerSettings(server) {
         'channels': isOwner || hasPermission(serverId, 'channels.manage'),
         'roles': isOwner || hasPermission(serverId, 'roles.manage'),
         'emoji': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
+        'stickers': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
         'invites': isOwner || hasPermission(serverId, 'invites.manage'),
         'webhooks': isOwner || hasPermission(serverId, 'webhooks.manage') || hasPermission(serverId, 'server.manage'),
         'automod': isOwner || hasPermission(serverId, 'server.automod') || hasPermission(serverId, 'server.manage'),
@@ -3926,4 +3995,67 @@ function testRegex() {
         statusSpan.style.color = 'var(--danger-color, #f44336)';
         matchDiv.textContent = e.message;
     }
+}
+
+async function loadServerStickersForSettings(serverId) {
+    const list = document.getElementById('server-sticker-list');
+    const limitHint = document.getElementById('sticker-limit-hint');
+    if (!list) return;
+    
+    list.innerHTML = '<div class="loading">Loading stickers...</div>';
+    
+    const result = await PlexiAPI.getServerStickers(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error-message">Failed to load stickers</div>';
+        return;
+    }
+    
+    const packs = Array.isArray(result) ? result : [];
+    const stickers = [];
+    packs.forEach(pack => {
+        if (pack.pack_type === 'server') {
+             stickers.push(...pack.stickers);
+        }
+    });
+    
+    if (limitHint) {
+        limitHint.textContent = `${stickers.length} / 50 slots used`;
+    }
+    
+    if (stickers.length === 0) {
+        list.innerHTML = '<div class="empty-state">No custom stickers yet</div>';
+        return;
+    }
+    
+    list.innerHTML = '';
+    stickers.forEach(sticker => {
+        const item = document.createElement('div');
+        item.className = 'emoji-item'; 
+        
+        const img = document.createElement('img');
+        img.src = sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
+        img.alt = sticker.name;
+        img.loading = 'lazy';
+        
+        const name = document.createElement('div');
+        name.className = 'emoji-name';
+        name.textContent = sticker.name;
+        
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'delete-emoji-btn';
+        deleteBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+        deleteBtn.title = 'Delete Sticker';
+        deleteBtn.onclick = async (e) => {
+            e.stopPropagation();
+            if (confirm(`Delete sticker "${sticker.name}"?`)) {
+                await PlexiAPI.deleteSticker(sticker.id);
+                loadServerStickersForSettings(serverId);
+            }
+        };
+        
+        item.appendChild(img);
+        item.appendChild(name);
+        item.appendChild(deleteBtn);
+        list.appendChild(item);
+    });
 }

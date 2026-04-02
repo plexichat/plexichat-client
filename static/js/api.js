@@ -714,6 +714,58 @@ var PlexiAPI = window.PlexiAPI || {
         return this.request('DELETE', `/channels/${channelId}`);
     },
 
+    // Stickers
+    async getServerStickers(serverId) {
+        return this.request('GET', `/servers/${serverId}/stickers`);
+    },
+
+    async createSticker(serverId, name, imageFile, tags = null) {
+        if (!this.accessToken) {
+            console.error('No access token available for sticker creation');
+            return { error: { message: 'Not authenticated' } };
+        }
+
+        try {
+            const formData = new FormData();
+            formData.append('name', name);
+            formData.append('image', imageFile);
+            if (tags) formData.append('tags', tags);
+
+            const response = await fetch(`${this.baseUrl}/servers/${serverId}/stickers`, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${this.accessToken}`
+                },
+                body: formData
+            });
+
+            if (response.status === 401) {
+                this.logout();
+                return { error: { message: 'Session expired' } };
+            }
+
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                return errorData || { error: { message: `HTTP error ${response.status}` } };
+            }
+
+            return await response.json();
+        } catch (err) {
+            console.error('Create sticker error:', err);
+            return { error: { message: err.message || 'Network error' } };
+        }
+    },
+
+    async deleteSticker(stickerId) {
+        return this.request('DELETE', `/stickers/${stickerId}`);
+    },
+
+    async trackStickerUsage(stickerId, messageId) {
+        const formData = new FormData();
+        formData.append('message_id', messageId);
+        return this.request('POST', `/stickers/${stickerId}/send`, formData);
+    },
+
     // Messages
     async getMessages(channelId, limit = 50, before = null, after = null) {
         let url = `/channels/${channelId}/messages?limit=${limit}`;

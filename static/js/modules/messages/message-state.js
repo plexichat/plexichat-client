@@ -134,11 +134,11 @@ window.MessageState = window.MessageState || (function() {
             }
         },
 
-        async sendMessage(content, replyToId = null, attachments = null, poll = null) {
+        async sendMessage(content, replyToId = null, attachments = null, embeds = null, poll = null) {
             if (!AppState.currentChannel) return;
             if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
 
-            const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, null, poll);
+            const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, embeds, poll);
             if (result.error) {
                 if (typeof showToast === 'function') showToast("Failed to send message: " + result.error.message, "error");
                 return;

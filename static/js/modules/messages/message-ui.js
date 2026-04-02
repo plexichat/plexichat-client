@@ -503,10 +503,17 @@ window.MessageUI = window.MessageUI || (function () {
             }
         },
 
+        renderStickerEmbed(embed) {
+            const stickerUrl = this._normalizeMediaUrl(embed.url || '');
+            const stickerName = embed.title || 'sticker';
+            return `<div class="message-sticker" style="max-width: 160px; max-height: 160px; margin-top: 8px;"><img src="${stickerUrl}" alt="${escapeAttribute(stickerName)}" title="${escapeAttribute(stickerName)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;"></div>`;
+        },
+
         renderEmbeds(embeds, isOwn = false) {
             if (!embeds || !Array.isArray(embeds) || embeds.length === 0) return '';
             return embeds.map(embed => {
                 if (embed.type === 'server_invite' && embed.invite_code) return this.renderServerInviteEmbed(embed, isOwn);
+                if (embed.type === 'sticker' && embed.url) return this.renderStickerEmbed(embed);
                 return this.renderGenericEmbed(embed);
             }).join('');
         },

@@ -199,6 +199,23 @@ input[type="range"]::-moz-range-thumb {
     padding: 4px 12px;
 }
 
+.emoji-trigger-btn, .sticker-trigger-btn {
+    opacity: 0.6;
+    font-size: 18px;
+    padding: 4px;
+    cursor: pointer;
+    transition: var(--transition);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.emoji-trigger-btn:hover, .sticker-trigger-btn:hover {
+    opacity: 1;
+    background: var(--bg-hover);
+    border-radius: var(--radius-sm);
+}
+
 .input-wrapper input {
     flex: 1;
     background: transparent;

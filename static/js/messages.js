@@ -4,6 +4,13 @@
  */
 
 (function() {
+    const findMessageElement = (messageId) => {
+        const safeMessageId = window.escapeCssSelector
+            ? window.escapeCssSelector(messageId)
+            : String(messageId ?? '');
+        return document.querySelector(`[data-message-id="${safeMessageId}"]`);
+    };
+
     const state = window.MessageState;
     const ui = window.MessageUI;
     const scroller = window.MessageScroller;
@@ -35,7 +42,7 @@
             const eventChannelId = data.channel_id;
             if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
                 // SECURITY: Targeted DOM removal instead of full rerender
-                const el = document.querySelector(`[data-message-id="${data.id || data.message_id}"]`);
+                const el = findMessageElement(data.id || data.message_id);
                 if (el) el.remove();
             }
         }
@@ -74,7 +81,7 @@
 
     window.handleMessageUpdate = (data) => state.handleMessageUpdate(data, {
         onMessageUpdateRender: (msg, index) => {
-            const el = document.querySelector(`[data-message-id="${msg.id}"]`);
+            const el = findMessageElement(msg.id);
             if (el) {
                 const newEl = ui.createMessageElement(msg, AppState.messages[msg.channel_id], index, { setupMessageEventHandlers: window.setupMessageEventHandlers });
                 el.replaceWith(newEl);
@@ -89,7 +96,7 @@
             if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
                 // SECURITY: Targeted DOM removal instead of full rerender
                 const msgId = data.id || data.message_id;
-                const el = document.querySelector(`[data-message-id="${msgId}"]`);
+                const el = findMessageElement(msgId);
                 if (el) el.remove();
                 
                 // Update AppState
@@ -184,7 +191,7 @@
             // Re-render this message in vote mode
             const activeChannelId = AppState.currentChannel?.id;
             if (activeChannelId) {
-                const el = document.querySelector(`[data-message-id="${message.id}"]`);
+                const el = findMessageElement(message.id);
                 if (el) {
                     const messages = AppState.messages[activeChannelId] || [];
                     const index = messages.findIndex(m => String(m.id) === String(message.id));

@@ -78,6 +78,7 @@ async function init() {
     setupModalCloseHandlers();
     ContextMenu.init();
     EmojiPicker.init();
+    if (window.StickerPicker) StickerPicker.init();
     if (window.NotificationManager) NotificationManager.init();
     setupEventListeners();
 
@@ -891,28 +892,106 @@ function setupEventListeners() {
                 slowmode_seconds: slowmode,
                 read_receipts_enabled: receiptsEnabled
             });
-            delete form.dataset.editId;
         } else {
             result = await createChannel(AppState.currentServer.id, name, type, topic || null, slowmode, receiptsEnabled);
         }
         
         if (result) {
             closeModal('create-channel-modal');
-            document.querySelector('#create-channel-modal h2').textContent = 'Create Channel';
         }
     });
 
-    // Toggle read receipts visibility based on channel type
-    document.getElementById('channel-type')?.addEventListener('change', (e) => {
+    const TEXTUAL_CHANNEL_TYPES = new Set(['text', 'announcement']);
+
+    window.syncCreateChannelForm = () => {
+        const channelType = document.getElementById('channel-type');
+        const selectedType = channelType?.value || 'text';
+        const topicGroup = document.getElementById('channel-topic')?.closest('.form-group');
+        const slowmodeGroup = document.getElementById('channel-slowmode')?.closest('.form-group');
         const receiptsGroup = document.getElementById('channel-receipts-group');
+        const namePrefix = document.querySelector('#create-channel-form .input-prefix');
+        const nameInput = document.getElementById('channel-name');
+        const isTextual = TEXTUAL_CHANNEL_TYPES.has(selectedType);
+
+        topicGroup?.classList.toggle('hidden', selectedType === 'voice');
+        slowmodeGroup?.classList.toggle('hidden', !isTextual);
         if (receiptsGroup) {
-            if (e.target.value === 'text' || e.target.value === 'announcement') {
+            if (isTextual) {
                 receiptsGroup.classList.remove('hidden');
             } else {
                 receiptsGroup.classList.add('hidden');
+                const receiptsCheckbox = document.getElementById('channel-receipts');
+                if (receiptsCheckbox) {
+                    receiptsCheckbox.checked = false;
+                }
             }
         }
+        if (namePrefix) {
+            namePrefix.textContent = isTextual ? '#' : '🔊';
+        }
+        if (nameInput) {
+            if (selectedType === 'voice') {
+                nameInput.placeholder = 'General';
+            } else if (selectedType === 'stage') {
+                nameInput.placeholder = 'Town Hall';
+            } else if (selectedType === 'announcement') {
+                nameInput.placeholder = 'announcements';
+            } else {
+                nameInput.placeholder = 'new-channel';
+            }
+        }
+    };
+
+    window.resetCreateChannelModal = () => {
+        const form = document.getElementById('create-channel-form');
+        form?.reset();
+        if (form) {
+            delete form.dataset.editId;
+        }
+
+        const title = document.querySelector('#create-channel-modal h2');
+        if (title) {
+            title.textContent = 'Create Channel';
+        }
+
+        const submitButton = document.getElementById('submit-channel-btn');
+        if (submitButton) {
+            submitButton.textContent = 'Create Channel';
+        }
+
+        const typeField = document.getElementById('channel-type');
+        if (typeField) {
+            typeField.disabled = false;
+            typeField.value = 'text';
+        }
+
+        const slowmodeField = document.getElementById('channel-slowmode');
+        if (slowmodeField) {
+            slowmodeField.value = '0';
+        }
+
+        const receiptsCheckbox = document.getElementById('channel-receipts');
+        if (receiptsCheckbox) {
+            receiptsCheckbox.checked = true;
+        }
+
+        const error = document.getElementById('create-channel-error');
+        if (error) {
+            error.textContent = '';
+        }
+
+        window.syncCreateChannelForm?.();
+    };
+
+    window.openCreateChannelModal = () => {
+        window.resetCreateChannelModal?.();
+        openModal('create-channel-modal');
+    };
+
+    document.getElementById('channel-type')?.addEventListener('change', () => {
+        window.syncCreateChannelForm?.();
     });
+    window.resetCreateChannelModal?.();
     
     document.getElementById('add-friend-form')?.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1243,6 +1322,38 @@ function setupEventListeners() {
 
     document.getElementById('welcome-join-server')?.addEventListener('click', () => {
         openModal('create-server-modal');
+    });
+
+    // Emoji trigger in composer
+    document.getElementById('emoji-trigger-btn')?.addEventListener('click', (e) => {
+        const rect = e.target.getBoundingClientRect();
+        EmojiPicker.show(rect.left, rect.top, (emoji) => {
+            const input = document.getElementById('message-input');
+            if (input) {
+                input.value += emoji;
+                input.focus();
+            }
+        }, AppState.currentServer?.id);
+    });
+
+    // Sticker trigger in composer
+    document.getElementById('sticker-trigger-btn')?.addEventListener('click', (e) => {
+        const rect = e.target.getBoundingClientRect();
+        StickerPicker.show(rect.left, rect.top, async (sticker) => {
+            if (!AppState.currentChannel) return;
+            
+            // Send message with sticker embed
+            const result = await sendMessage("", null, null, [{
+                type: 'sticker',
+                url: sticker.url,
+                title: sticker.name
+            }]);
+            
+            if (result && result.id) {
+                // Track usage
+                PlexiAPI.trackStickerUsage(sticker.id, result.id);
+            }
+        }, AppState.currentServer?.id);
     });
     
     // File attachment button - now queues files instead of auto-sending
