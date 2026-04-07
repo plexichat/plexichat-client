@@ -53,3 +53,20 @@
 .select-none {
     user-select: none;
 }
+
+/* ==================== Status Messages ==================== */
+.status-message {
+    padding: var(--space-md);
+    border-radius: var(--radius-md);
+    margin-bottom: var(--space-lg);
+    font-size: var(--font-sm);
+    line-height: 1.5;
+    animation: fadeIn 0.3s ease-out;
+}
+
+.status-message.success {
+    background: rgba(var(--accent-rgb), 0.1);
+    color: var(--accent);
+    border: 1px solid var(--accent-soft);
+}
+

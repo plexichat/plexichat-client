@@ -9,6 +9,8 @@
             <h1>Plexichat</h1>
             <p>Welcome back! Sign in to continue.</p>
         </div>
+
+        <div id="status-message" class="status-message hidden"></div>
         
         <form id="login-form" class="auth-form" method="POST" action="/login">
             {% if not hide_server_field %}
@@ -137,6 +139,17 @@
     var serverAddressInput = document.getElementById('server-address');
     var accessTokenInput = document.getElementById('access-token');
     var accessTokenGroup = document.getElementById('access-token-group');
+    var statusMessage = document.getElementById('status-message');
+
+    // Handle status messages from URL parameters
+    var urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.has('deleted')) {
+        statusMessage.textContent = 'Account scheduled for deletion. You have been logged out.';
+        statusMessage.className = 'status-message success';
+        statusMessage.classList.remove('hidden');
+    } else if (urlParams.has('error')) {
+        errorMessage.textContent = urlParams.get('error');
+    }
     
     var challengeToken = null;
     var currentServerAddress = null;

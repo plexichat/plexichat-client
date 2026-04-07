@@ -621,6 +621,10 @@ var PlexiAPI = window.PlexiAPI || {
         return this.request('PATCH', '/users/@me', data);
     },
 
+    async deleteAccount(password, code = null) {
+        return this.request('DELETE', '/users/@me', { password, code });
+    },
+
     async getUser(userId) {
         return this.request('GET', `/users/${userId}`);
     },

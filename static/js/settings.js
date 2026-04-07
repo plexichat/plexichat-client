@@ -48,6 +48,7 @@ async function init() {
     // Setup forms and other UI handlers
     try {
         setupForms();
+        setupDeleteAccount();
         setupLogout();
         setupTheme();
         setupAvatar();
@@ -804,6 +805,67 @@ function setupForms() {
         overlay.addEventListener('click', () => {
             overlay.closest('.modal')?.classList.add('hidden');
         });
+    });
+}
+
+function setupDeleteAccount() {
+    const deleteBtn = document.getElementById('delete-account-btn');
+    const modal = document.getElementById('delete-account-modal');
+    const form = document.getElementById('delete-account-form');
+    const twofaGroup = document.getElementById('delete-2fa-group');
+    const error = document.getElementById('delete-account-error');
+
+    if (!deleteBtn || !modal || !form) return;
+
+    deleteBtn.addEventListener('click', () => {
+        // Clear previous state
+        form.reset();
+        error.textContent = '';
+        
+        // Check if user has 2FA enabled to show/hide the field
+        if (twofaGroup) {
+            twofaGroup.style.display = currentUser?.totp_enabled ? 'block' : 'none';
+        }
+        
+        modal.classList.remove('hidden');
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const password = document.getElementById('delete-password').value;
+        const code = document.getElementById('delete-2fa-code').value.trim();
+        const submitBtn = form.querySelector('button[type="submit"]');
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Scheduling Deletion...';
+        error.textContent = '';
+
+        try {
+            const result = await PlexiAPI.deleteAccount(password, code || null);
+
+            if (result.error) {
+                let errorMsg = result.error.message;
+                if (result.error.code === 401) errorMsg = 'Invalid password or 2FA code';
+                else if (result.error.code === 400) errorMsg = 'Validation failed: ' + result.error.message;
+                error.textContent = errorMsg;
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Confirm Deletion';
+            } else {
+                showToast('Account scheduled for deletion. Logging out...', 'success');
+                modal.classList.add('hidden');
+                
+                // Redirect to logout after a short delay
+                setTimeout(() => {
+                    localStorage.removeItem('plexichat-token');
+                    window.location.replace('/login?deleted=1');
+                }, 2000);
+            }
+        } catch (err) {
+            error.textContent = 'Failed to schedule deletion. Please try again.';
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Confirm Deletion';
+        }
     });
 }
 

@@ -667,6 +667,44 @@
     </main>
 </div>
 
+<!-- Delete Account Modal -->
+<div id="delete-account-modal" class="modal hidden">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h2>Delete Account</h2>
+            <button class="close-btn" data-close>&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="alert alert-danger">
+                <strong>Warning:</strong> This action will schedule your account for permanent deletion.
+                <ul>
+                    <li>Your account will be <strong>frozen for 30 days</strong>.</li>
+                    <li>All active sessions will be revoked immediately.</li>
+                    <li>You can cancel this request within the grace period by contacting support or an admin.</li>
+                    <li>After 30 days, your data will be permanently anonymized or erased.</li>
+                </ul>
+            </div>
+            <form id="delete-account-form">
+                <p>To confirm, please enter your password and 2FA code (if enabled).</p>
+                <div class="form-group">
+                    <label for="delete-password">Current Password</label>
+                    <input type="password" id="delete-password" required autocomplete="current-password">
+                </div>
+                <div class="form-group" id="delete-2fa-group">
+                    <label for="delete-2fa-code">2FA Code (Optional)</label>
+                    <input type="text" id="delete-2fa-code" maxlength="8" placeholder="000000">
+                </div>
+                <div class="error-message" id="delete-account-error"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="submit" class="btn btn-danger">Confirm Deletion</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <!-- Edit Modal -->
 <div id="edit-modal" class="modal hidden">
     <div class="modal-overlay"></div>
