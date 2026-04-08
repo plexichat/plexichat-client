@@ -9,6 +9,9 @@ stages:
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   PYTHONUNBUFFERED: "1"
+  # Use Dependency Proxy to cache base images from Docker Hub
+  PYTHON_IMAGE: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/python:3.11-bullseye
+  NODE_IMAGE: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/node:20-slim
 
 cache:
   key: ${CI_COMMIT_REF_SLUG}
@@ -18,12 +21,11 @@ cache:
     - node_modules/
 
 default:
-  image: python:3.11-bullseye
+  image: ${PYTHON_IMAGE}
   before_script:
     - apt-get update && apt-get install -y git nodejs npm
-    - python -m venv venv
+    - test -d venv || python -m venv venv
     - . venv/bin/activate
-    - pip install --upgrade pip
     - pip install -r requirements.txt
     - git submodule update --init --recursive
 
@@ -84,7 +86,7 @@ dependency_scanning:
 npm_audit:
   stage: security
   timeout: 20m
-  image: node:20-slim
+  image: ${NODE_IMAGE}
   before_script:
     - npm ci
   script:
