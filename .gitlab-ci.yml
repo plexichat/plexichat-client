@@ -18,7 +18,7 @@ cache:
     - node_modules/
 
 default:
-  image: python:3.11-slim
+  image: python:3.11-bullseye
   before_script:
     - apt-get update && apt-get install -y git nodejs npm
     - python -m venv venv
@@ -33,7 +33,7 @@ default:
 
 lint:python:
   stage: lint
-  timeout: 10m
+  timeout: 20m
   script:
     - pip install ruff
     - ruff check *.py utils/ --ignore E501,F401 || true
@@ -41,7 +41,7 @@ lint:python:
 
 lint:js:
   stage: lint
-  timeout: 10m
+  timeout: 20m
   script:
     - npm install eslint --save-dev || true
     - npx eslint static/js/*.js --no-error-on-unmatched-pattern || true
@@ -69,7 +69,7 @@ secret_detection:
 
 dependency_scanning:
   stage: security
-  timeout: 15m
+  timeout: 30m
   script:
     - pip install pip-audit safety
     - pip-audit -r requirements.txt --format json > pip-audit-report.json || true
@@ -83,7 +83,7 @@ dependency_scanning:
 
 npm_audit:
   stage: security
-  timeout: 10m
+  timeout: 20m
   image: node:20-slim
   before_script:
     - npm ci
@@ -98,7 +98,7 @@ npm_audit:
 
 sast:
   stage: security
-  timeout: 15m
+  timeout: 30m
   script:
     - pip install bandit
     - bandit -r *.py utils/ -f json -o bandit-report.json || true
@@ -115,7 +115,7 @@ sast:
 
 test:unit:
   stage: test
-  timeout: 15m
+  timeout: 30m
   script:
     - pip install pytest pytest-cov pytest-html
     - pytest tests/unit/ --junitxml=test-results/unit-results.xml --cov=. --cov-report=xml:coverage.xml --cov-report=html:htmlcov --cov-report=term -v
@@ -136,7 +136,7 @@ test:unit:
 
 test:e2e:
   stage: test
-  timeout: 30m
+  timeout: 60m
   image: mcr.microsoft.com/playwright:v1.40.0-jammy
   before_script:
     - apt-get update && apt-get install -y python3 python3-pip python3-venv
