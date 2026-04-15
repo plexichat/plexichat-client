@@ -14,11 +14,17 @@
     "playwright:install": "npx playwright install",
     "audit": "npm audit --audit-level=moderate"
   },
-  "keywords": ["plexichat", "chat", "client", "flask"],
+  "keywords": [
+    "plexichat",
+    "chat",
+    "client",
+    "flask"
+  ],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@playwright/test": "^1.57.0"
+    "@playwright/test": "^1.57.0",
+    "eslint": "^10.2.0"
   }
 }
