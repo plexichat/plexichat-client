@@ -8,6 +8,7 @@ Provides:
 """
 
 import base64
+import hashlib
 import ipaddress
 import secrets
 from typing import Dict, Any, List
@@ -35,6 +36,77 @@ def get_csp_nonce() -> str:
     if not hasattr(g, "csp_nonce"):
         g.csp_nonce = generate_csp_nonce()
     return g.csp_nonce
+
+
+def generate_sha256_hash(content: str) -> str:
+    """
+    Generate SHA256 hash of content for CSP.
+
+    Args:
+        content: Content to hash
+
+    Returns:
+        SHA256 hash in CSP format (e.g., 'sha256-...')
+    """
+    hash_bytes = hashlib.sha256(content.encode('utf-8')).digest()
+    hash_b64 = base64.b64encode(hash_bytes).decode('utf-8')
+    return f"'sha256-{hash_b64}'"
+
+
+def register_script_hash(hash_value: str) -> None:
+    """
+    Register a script hash for the current request.
+
+    Args:
+        hash_value: SHA256 hash value (with or without 'sha256-' prefix)
+    """
+    if not hasattr(g, "csp_script_hashes"):
+        g.csp_script_hashes = set()
+    # Normalize hash format
+    if hash_value.startswith("'sha256-"):
+        g.csp_script_hashes.add(hash_value)
+    elif hash_value.startswith("sha256-"):
+        g.csp_script_hashes.add(f"'{hash_value}'")
+    else:
+        g.csp_script_hashes.add(f"'sha256-{hash_value}'")
+
+
+def register_style_hash(hash_value: str) -> None:
+    """
+    Register a style hash for the current request.
+
+    Args:
+        hash_value: SHA256 hash value (with or without 'sha256-' prefix)
+    """
+    if not hasattr(g, "csp_style_hashes"):
+        g.csp_style_hashes = set()
+    # Normalize hash format
+    if hash_value.startswith("'sha256-"):
+        g.csp_style_hashes.add(hash_value)
+    elif hash_value.startswith("sha256-"):
+        g.csp_style_hashes.add(f"'{hash_value}'")
+    else:
+        g.csp_style_hashes.add(f"'sha256-{hash_value}'")
+
+
+def get_registered_script_hashes() -> List[str]:
+    """
+    Get all registered script hashes for the current request.
+
+    Returns:
+        List of registered script hashes
+    """
+    return list(getattr(g, "csp_script_hashes", []))
+
+
+def get_registered_style_hashes() -> List[str]:
+    """
+    Get all registered style hashes for the current request.
+
+    Returns:
+        List of registered style hashes
+    """
+    return list(getattr(g, "csp_style_hashes", []))
 
 
 def build_csp_header(
@@ -68,17 +140,8 @@ def build_csp_header(
     script_sources: List[str] = list(script_src)
     script_sources.append(f"'nonce-{nonce}'")
     
-    # Cloudflare Rocket Loader hashes
-    rocket_loader_hashes = [
-        "'sha256-bgZYOLOh0sKh6Pgk+5oQZl3RKRqT3t+6dTqkU2b65jw='",
-        "'sha256-hnWE3WofFW8UMWqQvZFihHR1sa+WpLGea+HmB2qeP4g='",
-        "'sha256-3kWInKV1NWyyINbpKlWdC0o1uPOkJT7zHWYz9rcAZQI='",
-        "'sha256-DpvQpqxMsQ9dxQmUBfh92+eS2vb2nzmYx2PUKwfAqxY='",
-        "'sha256-XvgJG+4R71vk2ZPfa+0OPY3pNChhaO9uQYIemAZ/pKc='",
-        "'sha256-EZdt3wP5XxIqTEBv6JTSzrGhY1TeDsJSqEDXZVx1n5c='",
-        "'sha256-JexDxYSM1AOxTYcYs4zyAXVA2WPwl8QHCkX/2baj4V0='",
-    ]
-    for h in rocket_loader_hashes:
+    # Add dynamically registered script hashes
+    for h in get_registered_script_hashes():
         if h not in script_sources:
             script_sources.append(h)
 
@@ -91,7 +154,8 @@ def build_csp_header(
     if script_src_elem:
         script_elem_sources: List[str] = list(script_src_elem)
         script_elem_sources.append(f"'nonce-{nonce}'")
-        for h in rocket_loader_hashes:
+        # Add dynamically registered script hashes
+        for h in get_registered_script_hashes():
             if h not in script_elem_sources:
                 script_elem_sources.append(h)
         if csp_config.get("strict_dynamic", True):
@@ -109,7 +173,23 @@ def build_csp_header(
     # Allow nonce for inline styles if needed
     if csp_config.get("style_nonce", False):
         style_sources.append(f"'nonce-{nonce}'")
+    # Add dynamically registered style hashes
+    for h in get_registered_style_hashes():
+        if h not in style_sources:
+            style_sources.append(h)
     directives.append(f"style-src {' '.join(style_sources)}")
+
+    # style-src-elem - for inline <style> elements
+    style_src_elem: List[str] = csp_config.get("style_src_elem", [])
+    if style_src_elem:
+        style_elem_sources: List[str] = list(style_src_elem)
+        if csp_config.get("style_nonce", False):
+            style_elem_sources.append(f"'nonce-{nonce}'")
+        # Add dynamically registered style hashes
+        for h in get_registered_style_hashes():
+            if h not in style_elem_sources:
+                style_elem_sources.append(h)
+        directives.append(f"style-src-elem {' '.join(style_elem_sources)}")
 
     # style-src-attr - for inline style attributes
     style_src_attr: List[str] = csp_config.get("style_src_attr", [])
@@ -238,7 +318,7 @@ def apply_security_headers(
     try:
         is_loopback_host = ipaddress.ip_address(request_host).is_loopback
     except ValueError:
-        is_loopback_host = request_host in {"localhost", "0.0.0.0"}
+        is_loopback_host = request_host in {"localhost", "0.0.0.0"}  # nosec: B104
 
     request_is_secure = (
         request.is_secure or request.headers.get("X-Forwarded-Proto", "http") == "https"
@@ -362,6 +442,10 @@ def get_default_security_config() -> Dict[str, Any]:
                 ],
                 "script_src_attr": ["'none'"],
                 "style_src": [
+                    "'self'",
+                    "https://fonts.googleapis.com",
+                ],
+                "style_src_elem": [
                     "'self'",
                     "https://fonts.googleapis.com",
                 ],

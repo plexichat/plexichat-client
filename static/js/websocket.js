@@ -161,6 +161,12 @@ var WebSocketManager = window.WebSocketManager || {
                 }
                 break;
 
+            case WS_OPCODES.VOICE_SDP_OFFER:
+                if (typeof VoiceManager !== 'undefined') {
+                    VoiceManager.handleSDPOffer(d);
+                }
+                break;
+
             case WS_OPCODES.VOICE_ICE_CANDIDATE:
                 if (typeof VoiceManager !== 'undefined') {
                     VoiceManager.handleICECandidate(d);

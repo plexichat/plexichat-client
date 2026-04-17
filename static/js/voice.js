@@ -1,14 +1,15 @@
 /**
  * Plexichat Voice/Video/Screen Share Module
- * WebRTC-based real-time communication
+ * Multi-peer (mesh) WebRTC using the gateway for signaling.
  */
 
 var VoiceManager = window.VoiceManager || {
     // Connection state
-    peerConnection: null,
+    peerConnections: new Map(), // peerUserId(string) -> RTCPeerConnection
+    remoteStreams: new Map(),   // peerUserId(string) -> MediaStream
     localStream: null,
+    localVideoStream: null,
     screenStream: null,
-    remoteStreams: new Map(),
 
     // Voice state
     currentChannelId: null,
@@ -26,6 +27,9 @@ var VoiceManager = window.VoiceManager || {
         { urls: 'stun:stun3.l.google.com:19302' }
     ],
     iceServersFetched: false,
+
+    // Peers currently in-channel (strings)
+    peers: new Set(),
 
     // Audio analysis for speaking detection
     audioContext: null,
@@ -108,7 +112,25 @@ var VoiceManager = window.VoiceManager || {
 
         try {
             // Fetch ICE servers from server (includes TURN credentials)
-            await this._fetchIceServers(channelId);
+            try {
+                const apiUrl = window.PLEXICHAT_API_URL || '';
+                const iceResponse = await fetch(`${apiUrl}/voice/ice-servers`, {
+                    headers: {
+                        'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
+                    }
+                });
+                if (iceResponse.ok) {
+                    const iceData = await iceResponse.json();
+                    if (iceData.ice_servers && iceData.ice_servers.length > 0) {
+                        this.iceServers = iceData.ice_servers;
+                        this.iceServersFetched = true;
+                        console.log('Fetched ICE servers from server:', this.iceServers.length);
+                    }
+                }
+            } catch (iceErr) {
+                console.warn('Failed to fetch ICE servers, using fallback:', iceErr);
+                // Keep fallback ICE servers
+            }
 
             // Request microphone access
             this.localStream = await navigator.mediaDevices.getUserMedia({
@@ -122,26 +144,9 @@ var VoiceManager = window.VoiceManager || {
 
             this.currentChannelId = channelId;
 
-            // Create peer connection with fetched ICE servers
-            await this._createPeerConnection();
-
-            // Add local audio track
-            this.localStream.getAudioTracks().forEach(track => {
-                this.peerConnection.addTrack(track, this.localStream);
-            });
-
             // Send voice connect to server
             this._sendVoiceMessage(this.OPCODES.VOICE_CONNECT, {
                 channel_id: channelId
-            });
-
-            // Create and send SDP offer
-            const offer = await this.peerConnection.createOffer();
-            await this.peerConnection.setLocalDescription(offer);
-
-            this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
-                channel_id: channelId,
-                sdp: offer.sdp
             });
 
             // Setup speaking detection
@@ -232,13 +237,18 @@ var VoiceManager = window.VoiceManager || {
         try {
             if (this.isVideoEnabled) {
                 // Stop video
-                if (this.localStream) {
-                    this.localStream.getVideoTracks().forEach(track => {
-                        track.stop();
-                        this.peerConnection?.removeTrack(
-                            this.peerConnection.getSenders().find(s => s.track === track)
-                        );
+                const tracksToRemove = this.localVideoStream ? this.localVideoStream.getTracks() : [];
+                // Remove senders from all peer connections (only camera tracks)
+                this.peerConnections.forEach((pc) => {
+                    pc.getSenders().forEach(sender => {
+                        if (sender.track && tracksToRemove.includes(sender.track)) {
+                            try { pc.removeTrack(sender); } catch (e) { }
+                        }
                     });
+                });
+                if (this.localVideoStream) {
+                    this.localVideoStream.getTracks().forEach(track => track.stop());
+                    this.localVideoStream = null;
                 }
                 this.isVideoEnabled = false;
             } else {
@@ -251,9 +261,10 @@ var VoiceManager = window.VoiceManager || {
                     }
                 });
 
+                this.localVideoStream = videoStream;
                 videoStream.getVideoTracks().forEach(track => {
-                    this.localStream.addTrack(track);
-                    this.peerConnection?.addTrack(track, this.localStream);
+                    // Add to all peer connections
+                    this.peerConnections.forEach((pc) => pc.addTrack(track, videoStream));
                 });
 
                 this.isVideoEnabled = true;
@@ -285,10 +296,12 @@ var VoiceManager = window.VoiceManager || {
                 if (this.screenStream) {
                     this.screenStream.getTracks().forEach(track => {
                         track.stop();
-                        const sender = this.peerConnection?.getSenders().find(s => s.track === track);
-                        if (sender) {
-                            this.peerConnection.removeTrack(sender);
-                        }
+                        this.peerConnections.forEach((pc) => {
+                            const sender = pc.getSenders().find(s => s.track === track);
+                            if (sender) {
+                                try { pc.removeTrack(sender); } catch (e) { }
+                            }
+                        });
                     });
                     this.screenStream = null;
                 }
@@ -310,7 +323,7 @@ var VoiceManager = window.VoiceManager || {
                 };
 
                 this.screenStream.getTracks().forEach(track => {
-                    this.peerConnection?.addTrack(track, this.screenStream);
+                    this.peerConnections.forEach((pc) => pc.addTrack(track, this.screenStream));
                 });
 
                 this.isScreenSharing = true;
@@ -334,38 +347,36 @@ var VoiceManager = window.VoiceManager || {
      * Fetch ICE servers (STUN/TURN) from the server
      * This includes TURN credentials for NAT traversal
      */
-    async _fetchIceServers(channelId) {
-        if (this.iceServersFetched) {
-            return; // Already fetched
-        }
-
-        try {
-            const response = await PlexiAPI.request('GET', `/voice/channels/${channelId}/info`);
-            if (response && response.ice_servers && response.ice_servers.length > 0) {
-                this.iceServers = response.ice_servers;
-                this.iceServersFetched = true;
-                console.log('Fetched ICE servers from server:', this.iceServers.length, 'servers');
-            }
-        } catch (err) {
-            console.warn('Failed to fetch ICE servers, using defaults:', err);
-            // Keep using default STUN servers
-        }
+    _getLocalUserId() {
+        return String(AppState.currentUser?.id || '');
     },
 
-    /**
-     * Create WebRTC peer connection
-     */
-    async _createPeerConnection() {
-        this.peerConnection = new RTCPeerConnection({
+    _isPoliteFor(peerUserId) {
+        // Perfect negotiation: arbitrarily pick "polite" side to resolve glare.
+        // Higher user_id becomes polite (will rollback on collision), lower becomes impolite.
+        const me = parseInt(this._getLocalUserId() || '0', 10);
+        const peer = parseInt(String(peerUserId) || '0', 10);
+        if (!me || !peer) return true;
+        return me > peer;
+    },
+
+    _ensurePeerConnection(peerUserId) {
+        const peerId = String(peerUserId);
+        if (!peerId || peerId === this._getLocalUserId()) return null;
+        if (this.peerConnections.has(peerId)) return this.peerConnections.get(peerId);
+
+        const pc = new RTCPeerConnection({
             iceServers: this.iceServers,
             iceCandidatePoolSize: 10
         });
 
-        // Handle ICE candidates
-        this.peerConnection.onicecandidate = (event) => {
+        pc.__makingOffer = false;
+
+        pc.onicecandidate = (event) => {
             if (event.candidate) {
                 this._sendVoiceMessage(this.OPCODES.VOICE_ICE_CANDIDATE, {
                     channel_id: this.currentChannelId,
+                    target_user_id: peerId,
                     candidate: event.candidate.candidate,
                     sdp_mid: event.candidate.sdpMid,
                     sdp_mline_index: event.candidate.sdpMLineIndex
@@ -373,70 +384,109 @@ var VoiceManager = window.VoiceManager || {
             }
         };
 
-        // Handle incoming tracks
-        this.peerConnection.ontrack = (event) => {
-            const stream = event.streams[0];
-            const peerId = stream.id;
-
+        pc.ontrack = (event) => {
+            const stream = event.streams && event.streams[0] ? event.streams[0] : new MediaStream([event.track]);
             this.remoteStreams.set(peerId, stream);
             this._addRemoteAudio(peerId, stream);
-
             if (event.track.kind === 'video') {
                 this._showRemoteVideo(peerId, stream);
             }
+            this._updateVoiceParticipants();
         };
 
-        // Handle connection state changes
-        this.peerConnection.onconnectionstatechange = () => {
-            const state = this.peerConnection.connectionState;
-            console.log('Voice connection state:', state);
-
-            // Update status display
-            const statusEl = document.getElementById('voice-connection-status');
-            if (statusEl) {
-                switch (state) {
-                    case 'connecting':
-                        statusEl.textContent = 'Connecting...';
-                        statusEl.className = 'voice-status connecting';
-                        break;
-                    case 'connected':
-                        statusEl.textContent = 'Voice Connected';
-                        statusEl.className = 'voice-status connected';
-                        break;
-                    case 'disconnected':
-                        statusEl.textContent = 'Disconnected';
-                        statusEl.className = 'voice-status disconnected';
-                        break;
-                    case 'failed':
-                        statusEl.textContent = 'Connection Failed';
-                        statusEl.className = 'voice-status failed';
-                        break;
-                    default:
-                        statusEl.textContent = state;
-                        statusEl.className = 'voice-status';
-                }
-            }
-
+        pc.onconnectionstatechange = () => {
+            const state = pc.connectionState;
+            console.log('Voice peer connection state:', peerId, state);
             if (state === 'failed' || state === 'disconnected') {
-                showToast('Voice connection lost. Reconnecting...', 'warning');
-                this._attemptReconnect();
+                // Let state updates handle peer removal; just refresh UI.
+                this._updateVoiceParticipants();
             }
         };
+
+        pc.onnegotiationneeded = async () => {
+            try {
+                pc.__makingOffer = true;
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
+                    channel_id: this.currentChannelId,
+                    target_user_id: peerId,
+                    type: offer.type,
+                    sdp: offer.sdp
+                });
+            } catch (e) {
+                console.warn('Negotiation failed for', peerId, e);
+            } finally {
+                pc.__makingOffer = false;
+            }
+        };
+
+        // Add local tracks (mic always, plus optional video/screen)
+        if (this.localStream) {
+            this.localStream.getAudioTracks().forEach(track => pc.addTrack(track, this.localStream));
+        }
+        if (this.localVideoStream) {
+            this.localVideoStream.getVideoTracks().forEach(track => pc.addTrack(track, this.localVideoStream));
+        }
+        if (this.screenStream) {
+            this.screenStream.getTracks().forEach(track => pc.addTrack(track, this.screenStream));
+        }
+
+        this.peerConnections.set(peerId, pc);
+        this.peers.add(peerId);
+        return pc;
     },
 
     /**
      * Handle incoming SDP answer from server
      */
-    async handleSDPAnswer(data) {
-        if (!this.peerConnection) return;
-
+    async handleSDPOffer(data) {
         try {
-            await this.peerConnection.setRemoteDescription(
-                new RTCSessionDescription({
-                    type: 'answer',
-                    sdp: data.sdp
-                })
-            );
+            const fromUserId = String(data.from_user_id || data.user_id || '');
+            if (!fromUserId) return;
+            const pc = this._ensurePeerConnection(fromUserId);
+            if (!pc) return;
+
+            const polite = this._isPoliteFor(fromUserId);
+            const offerCollision = pc.__makingOffer || pc.signalingState !== 'stable';
+            if (offerCollision) {
+                if (!polite) {
+                    // Impolite side ignores glare.
+                    return;
+                }
+                // Polite side rolls back and accepts remote offer.
+                await pc.setLocalDescription({ type: 'rollback' });
+            }
+
+            await pc.setRemoteDescription(new RTCSessionDescription({
+                type: data.type || 'offer',
+                sdp: data.sdp
+            }));
+
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+
+            this._sendVoiceMessage(this.OPCODES.VOICE_SDP_ANSWER, {
+                channel_id: this.currentChannelId,
+                target_user_id: fromUserId,
+                type: answer.type,
+                sdp: answer.sdp
+            });
+        } catch (err) {
+            console.error('Failed to handle SDP offer:', err);
+        }
+    },
+
+    async handleSDPAnswer(data) {
+        try {
+            const fromUserId = String(data.from_user_id || data.user_id || '');
+            if (!fromUserId) return;
+            const pc = this.peerConnections.get(fromUserId);
+            if (!pc) return;
+            await pc.setRemoteDescription(new RTCSessionDescription({
+                type: data.type || 'answer',
+                sdp: data.sdp
+            }));
         } catch (err) {
             console.error('Failed to set remote description:', err);
         }
@@ -446,10 +496,13 @@ var VoiceManager = window.VoiceManager || {
      * Handle incoming ICE candidate from server
      */
     async handleICECandidate(data) {
-        if (!this.peerConnection) return;
-
         try {
-            await this.peerConnection.addIceCandidate(
+            const fromUserId = String(data.from_user_id || data.user_id || '');
+            if (!fromUserId) return;
+            const pc = this.peerConnections.get(fromUserId) || this._ensurePeerConnection(fromUserId);
+            if (!pc) return;
+
+            await pc.addIceCandidate(
                 new RTCIceCandidate({
                     candidate: data.candidate,
                     sdpMid: data.sdp_mid,
@@ -468,13 +521,20 @@ var VoiceManager = window.VoiceManager || {
         const userId = data.user_id;
         const channelId = data.channel_id;
 
-        // Update voice participants UI
-        this._updateVoiceParticipants();
+        if (!this.currentChannelId) return;
 
-        // Handle user leaving
-        if (!channelId && this.remoteStreams.has(userId)) {
-            this._removeRemoteStream(userId);
+        // Someone left the channel we were in.
+        if (!channelId) {
+            this._removePeer(String(userId));
+            return;
         }
+
+        // Someone joined our current channel: ensure peer connection.
+        if (String(channelId) === String(this.currentChannelId) && String(userId) !== this._getLocalUserId()) {
+            this._ensurePeerConnection(String(userId));
+        }
+
+        this._updateVoiceParticipants();
     },
 
     /**
@@ -494,6 +554,11 @@ var VoiceManager = window.VoiceManager || {
         if (data.session_id) {
             this.voiceSessionId = data.session_id;
         }
+
+        // Connect to all existing peers (mesh).
+        const peers = Array.isArray(data.peers) ? data.peers : [];
+        peers.forEach((peerId) => this._ensurePeerConnection(String(peerId)));
+        this._updateVoiceParticipants();
 
         // Update connection status
         const statusEl = document.getElementById('voice-connection-status');
@@ -687,7 +752,7 @@ var VoiceManager = window.VoiceManager || {
      * Remove remote stream
      */
     _removeRemoteStream(peerId) {
-        this.remoteStreams.delete(peerId);
+        this.remoteStreams.delete(String(peerId));
         const safePeerId = this._sanitizePeerId(peerId);
 
         const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
@@ -703,6 +768,17 @@ var VoiceManager = window.VoiceManager || {
         }
 
         this._updateVoiceParticipants();
+    },
+
+    _removePeer(peerUserId) {
+        const peerId = String(peerUserId);
+        const pc = this.peerConnections.get(peerId);
+        if (pc) {
+            try { pc.close(); } catch (e) { }
+        }
+        this.peerConnections.delete(peerId);
+        this.peers.delete(peerId);
+        this._removeRemoteStream(peerId);
     },
 
     /**
@@ -997,16 +1073,22 @@ var VoiceManager = window.VoiceManager || {
             this.localStream = null;
         }
 
+        if (this.localVideoStream) {
+            this.localVideoStream.getTracks().forEach(track => track.stop());
+            this.localVideoStream = null;
+        }
+
         if (this.screenStream) {
             this.screenStream.getTracks().forEach(track => track.stop());
             this.screenStream = null;
         }
 
-        // Close peer connection
-        if (this.peerConnection) {
-            this.peerConnection.close();
-            this.peerConnection = null;
-        }
+        // Close peer connections
+        this.peerConnections.forEach((pc) => {
+            try { pc.close(); } catch (e) { }
+        });
+        this.peerConnections.clear();
+        this.peers.clear();
 
         // Remove remote audio elements
         this.remoteStreams.forEach((stream, peerId) => {
