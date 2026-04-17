@@ -75,7 +75,7 @@ var PlexiAPI = window.PlexiAPI || {
         this.token = token;
         this.accessToken = null;
         this._getAccessToken();
-        this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-50';
+        this.clientVersion = window.PLEXICHAT_VERSION || 'a.1.0-51';
 
         // Clear in-memory cache when API is re-initialized
         this._cache.clear();
