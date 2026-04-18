@@ -38,8 +38,7 @@ lint:python:
   timeout: 20m
   script:
     - pip install ruff
-    - ruff check *.py utils/ --ignore E501,F401 || true
-  allow_failure: true
+    - ruff check *.py utils/ --ignore E501,F401
 
 lint:js:
   stage: lint
@@ -74,14 +73,15 @@ dependency_scanning:
   timeout: 30m
   script:
     - pip install pip-audit safety
-    - pip-audit -r requirements.txt --format json > pip-audit-report.json || true
-    - safety check -r requirements.txt --json > safety-report.json || true
+    - pip-audit -r requirements.txt --format json > pip-audit-report.json
+    - pip-audit -r requirements.txt
+    - safety check -r requirements.txt --json > safety-report.json
+    - safety check -r requirements.txt
   artifacts:
     paths:
       - pip-audit-report.json
       - safety-report.json
     expire_in: 30 days
-  allow_failure: true
 
 npm_audit:
   stage: security
@@ -90,21 +90,20 @@ npm_audit:
   before_script:
     - npm ci
   script:
-    - npm audit --audit-level=moderate --json > npm-audit-report.json || true
-    - npm audit --audit-level=moderate || echo "Vulnerabilities found (see report)"
+    - npm audit --audit-level=moderate --json > npm-audit-report.json
+    - npm audit --audit-level=moderate
   artifacts:
     paths:
       - npm-audit-report.json
     expire_in: 30 days
-  allow_failure: true
 
 sast:
   stage: security
   timeout: 30m
   script:
     - pip install bandit
-    - bandit -r *.py utils/ -f json -o bandit-report.json || true
-    - bandit -r *.py utils/ || echo "Security issues found (see report)"
+    - bandit -r *.py utils/ -c .bandit -f json -o bandit-report.json
+    - bandit -r *.py utils/ -c .bandit
   artifacts:
     paths:
       - bandit-report.json
