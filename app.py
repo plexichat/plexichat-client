@@ -174,9 +174,10 @@ def _normalize_server_address(raw_value: str) -> Optional[str]:
     allow_private = bool(getattr(config, "ALLOW_PRIVATE_SERVER_ADDRESS", False))
     if not allow_private:
         import socket
+
         if host in {"localhost", "::1"} or host.endswith(".local"):
             return None
-        
+
         # SECURITY: Resolve hostname to IP to prevent DNS rebinding and private IP access via domain
         try:
             # Check if host is already an IP
@@ -241,11 +242,11 @@ def _validate_backend_url(url: str) -> bool:
         parsed = urllib.parse.urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             return False
-        
+
         # Ensure we're not allowing anything that looks like a file or local scheme
         if parsed.scheme == "file":
             return False
-            
+
         return True
     except Exception:
         return False
@@ -258,38 +259,41 @@ def _get_safe_backend_request_url(url: str) -> Tuple[str, str]:
     """
     parsed = urllib.parse.urlparse(url)
     hostname = (parsed.hostname or "").strip().lower()
-    
+
     if not hostname:
         raise ValueError("Invalid URL: missing hostname")
-        
+
     # Standard normalization and security check
     # This also enforces ALLOWED_SERVER_HOSTS and private IP blocking
     normalized_base = _normalize_server_address(f"{parsed.scheme}://{parsed.netloc}")
     if not normalized_base:
         raise ValueError(f"Forbidden backend server address: {hostname}")
-        
+
     # Resolve IP now to prevent TOCTOU DNS rebinding
     import socket
+
     try:
         # Get the first IPv4 address
         resolved_ip = socket.gethostbyname(hostname)
     except Exception as e:
         raise ValueError(f"DNS resolution failed for {hostname}: {e}")
-        
+
     # Reconstruct URL using IP instead of hostname
     netloc = resolved_ip
     if parsed.port:
         netloc = f"{resolved_ip}:{parsed.port}"
-        
-    safe_url = urllib.parse.urlunparse((
-        parsed.scheme,
-        netloc,
-        parsed.path,
-        parsed.params,
-        parsed.query,
-        parsed.fragment
-    ))
-    
+
+    safe_url = urllib.parse.urlunparse(
+        (
+            parsed.scheme,
+            netloc,
+            parsed.path,
+            parsed.params,
+            parsed.query,
+            parsed.fragment,
+        )
+    )
+
     return safe_url, hostname
 
 
@@ -450,7 +454,7 @@ def oauth_login(provider: str) -> Response:
     """Redirect to OAuth provider."""
     api_server = _get_session_server_address()
     api_url = f"{api_server.rstrip('/')}/api/v1"
-  # nosec B310
+    # nosec B310
     # Callback URL for the provider to return to (this Flask app)
     callback_url = _build_external_url("oauth_callback", provider=provider)
 
@@ -458,10 +462,10 @@ def oauth_login(provider: str) -> Response:
     try:
         query = urllib.parse.urlencode({"redirect_uri": callback_url})
         backend_url = f"{api_url}/auth/oauth/{provider}/login?{query}"
-        
+
         # SECURITY: Get safe URL with resolved IP and original hostname
         safe_url, original_host = _get_safe_backend_request_url(backend_url)
-        
+
         # Manually set Host header to match the original hostname for the target server
         req = urllib.request.Request(safe_url)
         req.add_header("Host", original_host)
@@ -513,17 +517,14 @@ def oauth_callback(provider: str) -> Response:
             payload["code_verifier"] = verifier
 
         backend_url = f"{api_url}/auth/oauth/{provider}/callback"
-        
+
         # SECURITY: Get safe URL with resolved IP and original hostname
         safe_url, original_host = _get_safe_backend_request_url(backend_url)
 
         req = urllib.request.Request(
             safe_url,
             data=json.dumps(payload).encode(),
-            headers={
-                "Content-Type": "application/json",
-                "Host": original_host
-            },
+            headers={"Content-Type": "application/json", "Host": original_host},
         )
 
         with urllib.request.urlopen(req) as response:
@@ -682,12 +683,14 @@ def bundle_assets(type: str) -> Response:
     # SECURITY: Limit the number of files in a single bundle to prevent DoS
     MAX_BUNDLE_FILES = 50
     if len(files) > MAX_BUNDLE_FILES:
-        return jsonify({
-            "error": {
-                "code": 400,
-                "message": f"Too many files in bundle (max {MAX_BUNDLE_FILES})"
+        return jsonify(
+            {
+                "error": {
+                    "code": 400,
+                    "message": f"Too many files in bundle (max {MAX_BUNDLE_FILES})",
+                }
             }
-        }), 400
+        ), 400
 
     # Check cache first if not in debug mode
     cache_version = request.args.get("v", "")

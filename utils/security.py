@@ -48,8 +48,8 @@ def generate_sha256_hash(content: str) -> str:
     Returns:
         SHA256 hash in CSP format (e.g., 'sha256-...')
     """
-    hash_bytes = hashlib.sha256(content.encode('utf-8')).digest()
-    hash_b64 = base64.b64encode(hash_bytes).decode('utf-8')
+    hash_bytes = hashlib.sha256(content.encode("utf-8")).digest()
+    hash_b64 = base64.b64encode(hash_bytes).decode("utf-8")
     return f"'sha256-{hash_b64}'"
 
 
@@ -139,7 +139,7 @@ def build_csp_header(
     script_src: List[str] = csp_config.get("script_src", ["'self'"])
     script_sources: List[str] = list(script_src)
     script_sources.append(f"'nonce-{nonce}'")
-    
+
     # Add dynamically registered script hashes
     for h in get_registered_script_hashes():
         if h not in script_sources:

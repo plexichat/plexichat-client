@@ -159,7 +159,9 @@ class TestSessionTokenSecurity:
         assert response.status_code == 400
         assert response.json["error"] == "Invalid user payload"
 
-    def test_session_login_accepts_same_origin_fetch_metadata_without_origin(self, client):
+    def test_session_login_accepts_same_origin_fetch_metadata_without_origin(
+        self, client
+    ):
         """Allow same-origin browser fetch metadata when Origin/Referer are omitted."""
         response = client.post(
             "/session/login",
@@ -175,7 +177,9 @@ class TestSessionTokenSecurity:
         assert response.status_code == 200
         assert response.json["success"] is True
 
-    def test_session_login_rejects_cross_site_fetch_metadata_without_origin(self, client):
+    def test_session_login_rejects_cross_site_fetch_metadata_without_origin(
+        self, client
+    ):
         """Reject cross-site fetch metadata when Origin/Referer are omitted."""
         response = client.post(
             "/session/login",
@@ -191,7 +195,9 @@ class TestSessionTokenSecurity:
         assert response.status_code == 403
         assert response.json["error"] == "CSRF validation failed"
 
-    def test_session_login_accepts_request_origin_when_public_origin_differs(self, client):
+    def test_session_login_accepts_request_origin_when_public_origin_differs(
+        self, client
+    ):
         """Allow the active request origin alongside a configured public origin."""
         original_public_origin = flask_app.config.CLIENT_PUBLIC_ORIGIN
         flask_app.config.CLIENT_PUBLIC_ORIGIN = "http://localhost:5000"
@@ -389,9 +395,7 @@ class TestServerAddressSecurity:
 
     def test_set_server_strips_trailing_slash(self, client):
         """Test server address strips trailing slash to prevent injection."""
-        client.post(
-            "/session/server", json={"server_address": "https://example.com/"}
-        )
+        client.post("/session/server", json={"server_address": "https://example.com/"})
 
         with client.session_transaction() as sess:
             assert sess["server_address"] == "https://example.com"

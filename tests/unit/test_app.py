@@ -140,7 +140,6 @@ class TestPageRoutes:
         assert b'id="shutdown-message"' in response.data
         assert b'id="shutdown-details"' in response.data
 
-
     def test_app_page_with_server_and_channel(self, authenticated_client):
         """Test app page with server and channel parameters."""
         response = authenticated_client.get(
@@ -183,7 +182,9 @@ class TestSessionManagement:
             "user": {"id": "user789", "username": "newuser"},
             "server_address": "https://example.com",
         }
-        response = client.post("/session/login", json=data, headers=same_origin_headers())
+        response = client.post(
+            "/session/login", json=data, headers=same_origin_headers()
+        )
         assert response.status_code == 200
         assert response.json["success"] is True
 

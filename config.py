@@ -136,10 +136,21 @@ def _strip_script_exceptions(sources: list[str]) -> list[str]:
 
 def _build_img_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = [default_origin] if default_origin and default_origin.startswith("http://") else []
+    insecure_default = (
+        [default_origin]
+        if default_origin and default_origin.startswith("http://")
+        else []
+    )
     dev_sources = ["http:"] if DEBUG else []
     return _unique_sources(
-        ["'self'", "data:", "blob:", "https:", "https://cdn.jsdelivr.net", "https://*.supabase.co"],
+        [
+            "'self'",
+            "data:",
+            "blob:",
+            "https:",
+            "https://cdn.jsdelivr.net",
+            "https://*.supabase.co",
+        ],
         insecure_default,
         dev_sources,
     )
@@ -163,13 +174,18 @@ def _build_connect_sources() -> list[str]:
 
 def _build_media_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = [default_origin] if default_origin and default_origin.startswith("http://") else []
+    insecure_default = (
+        [default_origin]
+        if default_origin and default_origin.startswith("http://")
+        else []
+    )
     dev_sources = ["http:"] if DEBUG else []
     return _unique_sources(
         ["'self'", "blob:", "data:", "https:", "https://*.supabase.co"],
         insecure_default,
         dev_sources,
     )
+
 
 # Security configuration
 SECURITY_CONFIG: Dict[str, Any] = {
@@ -345,13 +361,17 @@ _csp = SECURITY_CONFIG["content_security_policy"]
 _csp["script_src"] = _strip_script_exceptions(_csp["script_src"])
 _csp["script_src_elem"] = _strip_script_exceptions(_csp["script_src_elem"])
 _csp["script_src_attr"] = ["'none'"]
-_csp["style_src"] = [source for source in _csp["style_src"] if source != "'unsafe-inline'"]
+_csp["style_src"] = [
+    source for source in _csp["style_src"] if source != "'unsafe-inline'"
+]
 _csp["style_src_attr"] = ["'unsafe-inline'"]
 _csp["img_src"] = _build_img_sources()
 _csp["connect_src"] = _build_connect_sources()
 _csp["media_src"] = _build_media_sources()
 _csp["upgrade_insecure_requests"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https://"))
-_csp["block_mixed_content"] = not DEBUG and not DEFAULT_SERVER_ADDRESS.startswith("http://")
+_csp["block_mixed_content"] = not DEBUG and not DEFAULT_SERVER_ADDRESS.startswith(
+    "http://"
+)
 SECURITY_CONFIG["hsts"]["enabled"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https://"))
 
 COOKIE_CONFIG: Dict[str, Any] = {
