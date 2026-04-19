@@ -28,7 +28,7 @@
                 <small class="hint">API server URL (e.g., {{ default_server }})</small>
             </div>
             {% else %}
-            <input type="hidden" id="server-address" name="server_address" value="{{ default_server }}">
+            <input type="hidden" id="server-address-hidden" name="server_address" value="{{ default_server }}">
             {% endif %}
 
             <div class="form-group hidden" id="access-token-group">
