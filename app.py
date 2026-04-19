@@ -6,7 +6,9 @@ import urllib.parse
 import os
 import re
 import ipaddress
-from flask import (
+import socket
+import time
+from flask import (  # type: ignore
     Flask,
     render_template,
     request,
@@ -19,7 +21,7 @@ from flask import (
     make_response,
     send_from_directory,
 )
-from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.middleware.proxy_fix import ProxyFix  # type: ignore
 from functools import wraps
 from typing import Callable, Any, Optional, Dict, Union, Tuple
 import config
@@ -34,8 +36,41 @@ if getattr(config, "TRUSTED_HOSTS", None):
 # Cache for bundled assets
 _bundle_cache = {}
 
+# DNS resolution cache with TTL (5 minutes)
+_dns_cache: Dict[str, Tuple[str, float]] = {}
+_DNS_CACHE_TTL = 300  # 5 minutes in seconds
+
+
+def _resolve_hostname_with_cache(hostname: str) -> str:
+    """
+    Resolve hostname to IP address with caching.
+
+    Args:
+        hostname: The hostname to resolve
+
+    Returns:
+        The resolved IP address
+    """
+    now = time.time()
+
+    # Check cache
+    if hostname in _dns_cache:
+        ip, timestamp = _dns_cache[hostname]
+        if now - timestamp < _DNS_CACHE_TTL:
+            return ip
+
+    # Resolve and cache
+    try:
+        ip = socket.gethostbyname(hostname)
+        _dns_cache[hostname] = (ip, now)
+        return ip
+    except socket.gaierror:
+        # Return hostname if resolution fails
+        return hostname
+
+
 # Initialize common-utils logger
-logger.setup(
+logger.setup(  # type: ignore
     log_dir="logs",
     level="DEBUG" if config.DEBUG else "INFO",
 )
@@ -269,12 +304,10 @@ def _get_safe_backend_request_url(url: str) -> Tuple[str, str]:
     if not normalized_base:
         raise ValueError(f"Forbidden backend server address: {hostname}")
 
-    # Resolve IP now to prevent TOCTOU DNS rebinding
-    import socket
-
+    # Resolve IP now to prevent TOCTOU DNS rebinding (with caching)
     try:
-        # Get the first IPv4 address
-        resolved_ip = socket.gethostbyname(hostname)
+        # Use cached DNS resolution
+        resolved_ip = _resolve_hostname_with_cache(hostname)
     except Exception as e:
         raise ValueError(f"DNS resolution failed for {hostname}: {e}")
 
@@ -496,7 +529,7 @@ def oauth_callback(provider: str) -> Response:
     # Verify state
     saved_state = session.pop(f"oauth_state_{provider}", None)
     if not state or state != saved_state:
-        logger.warning(
+        logger.warning(  # type: ignore
             f"OAuth state mismatch for {provider}. Expected {saved_state}, got {state}"
         )
         return redirect(
@@ -592,7 +625,7 @@ def session_login() -> Union[Tuple[Response, int], Response]:
         return jsonify({"success": False, "error": "Invalid server address"}), 400
     session.clear()
     session.permanent = True
-    session["token"] = token.strip()
+    session["token"] = token.strip() if token else token
     session["user"] = user
     session["server_address"] = normalized_server
     session.modified = True
@@ -606,7 +639,7 @@ def session_login() -> Union[Tuple[Response, int], Response]:
     )
     response.set_cookie(
         "plexichat_token",
-        token.strip(),
+        token.strip() if token else "",
         httponly=True,
         secure=is_secure,
         samesite="Lax",  # SECURITY: Changed from 'None' if secure to 'Lax' to mitigate CSRF risks.
@@ -718,7 +751,7 @@ def bundle_assets(type: str) -> Response:
 
         # Double check that the resolved path is still within the base_dir
         if not os.path.abspath(file_path).startswith(os.path.abspath(base_dir)):
-            logger.warning(f"Bundle: Traversal attempt blocked: {file_path}")
+            logger.warning(f"Bundle: Traversal attempt blocked: {file_path}")  # type: ignore
             continue
         if os.path.exists(file_path):
             with open(file_path, "r", encoding="utf-8") as f:
@@ -766,7 +799,7 @@ def bundle_assets(type: str) -> Response:
                 content.append(file_content)
                 content.append("\n")
         else:
-            logger.warning(f"Bundle: File not found: {file_path}")
+            logger.warning(f"Bundle: File not found: {file_path}")  # type: ignore
 
     combined = "".join(content)
     response = make_response(combined)
