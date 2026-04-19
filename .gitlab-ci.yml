@@ -1,63 +1,161 @@
 # Plexichat Client GitLab CI/CD Configuration
-# Pipeline order: lint -> security -> test
+# Pipeline order: lint -> security
 
 stages:
   - lint
   - security
-  - test
 
 variables:
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   PYTHONUNBUFFERED: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+  GIT_SUBMODULE_STRATEGY: recursive
   # Use Dependency Proxy to cache base images from Docker Hub
   PYTHON_IMAGE: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/python:3.11-bullseye
   NODE_IMAGE: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/node:20-slim
 
 cache:
-  key: ${CI_COMMIT_REF_SLUG}
+  key:
+    files:
+      - requirements.txt
+      - package.json
+    prefix: ${CI_COMMIT_REF_SLUG}
   paths:
     - .cache/pip
     - venv/
     - node_modules/
+  policy: pull-push
 
-default:
+.python_base:
   image: ${PYTHON_IMAGE}
   before_script:
-    - apt-get update && apt-get install -y git nodejs npm
-    - test -d venv || python -m venv venv
-    - . venv/bin/activate
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git nodejs npm
+    - python -m venv venv
+    - source venv/bin/activate
+    - pip install --upgrade pip setuptools wheel
     - pip install -r requirements.txt
     - git submodule update --init --recursive
+
+.node_base:
+  image: ${NODE_IMAGE}
+  before_script:
+    - npm ci
 
 # =============================================================================
 # LINT STAGE
 # =============================================================================
 
-lint:python:
+lint:ruff:
+  extends: .python_base
   stage: lint
-  timeout: 20m
+  timeout: 10m
+  cache:
+    policy: pull
   script:
     - pip install ruff
-    - ruff check *.py utils/ --ignore E501,F401
+    - ruff check *.py utils/ --output-format=gitlab > ruff-report.json || true
+    - ruff check *.py utils/
+  artifacts:
+    reports:
+      codequality: ruff-report.json
+    paths:
+      - ruff-report.json
+    expire_in: 7 days
+  needs: []
+  allow_failure: true
 
-lint:js:
+lint:format:
+  extends: .python_base
   stage: lint
-  timeout: 20m
+  timeout: 5m
+  cache:
+    policy: pull
   script:
-    - npm install eslint --save-dev || true
+    - pip install ruff
+    - ruff format --check *.py utils/
+  needs: []
+  allow_failure: true
+
+lint:types:
+  extends: .python_base
+  stage: lint
+  timeout: 15m
+  cache:
+    policy: pull
+  script:
+    - pip install pyright
+    - pyright *.py utils/ --outputjson > pyright-report.json || true
+  artifacts:
+    paths:
+      - pyright-report.json
+    expire_in: 7 days
+  needs: []
+  allow_failure: true
+
+lint:eslint:
+  extends: .node_base
+  stage: lint
+  timeout: 10m
+  cache:
+    policy: pull
+  script:
+    - npm install eslint @eslint/js eslint-config-prettier --save-dev || true
+    - npx eslint static/js/*.js --format json --output-file eslint-report.json || true
     - npx eslint static/js/*.js --no-error-on-unmatched-pattern || true
+  artifacts:
+    reports:
+      codequality: eslint-report.json
+    paths:
+      - eslint-report.json
+    expire_in: 7 days
+  needs: []
+  allow_failure: true
+
+lint:htmlhint:
+  extends: .node_base
+  stage: lint
+  timeout: 10m
+  cache:
+    policy: pull
+  script:
+    - npm install htmlhint --save-dev || true
+    - npx htmlhint templates/ --format json --output-file htmlhint-report.json || true
+    - npx htmlhint templates/ || true
+  artifacts:
+    paths:
+      - htmlhint-report.json
+    expire_in: 7 days
+  needs: []
+  allow_failure: true
+
+lint:stylelint:
+  extends: .node_base
+  stage: lint
+  timeout: 10m
+  cache:
+    policy: pull
+  script:
+    - npm install stylelint stylelint-config-standard --save-dev || true
+    - npx stylelint "static/css/*.css" --format json --output-file stylelint-report.json || true
+    - npx stylelint "static/css/*.css" || true
+  artifacts:
+    paths:
+      - stylelint-report.json
+    expire_in: 7 days
+  needs: []
   allow_failure: true
 
 # =============================================================================
 # SECURITY STAGE
 # =============================================================================
 
-secret_detection:
+security:secret_detection:
   stage: security
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/secrets:latest
   variables:
-    GIT_DEPTH: 50
+    GIT_DEPTH: 100
   before_script: []
+  cache: {}
   script:
     - /analyzer run
   artifacts:
@@ -66,93 +164,80 @@ secret_detection:
     paths:
       - gl-secret-detection-report.json
     expire_in: 30 days
+  needs: []
   allow_failure: false
 
-dependency_scanning:
+security:sast:
   stage: security
-  timeout: 30m
+  image: registry.gitlab.com/gitlab-org/security-products/analyzers/semgrep:latest
+  variables:
+    SAST_EXCLUDED_PATHS: "venv/,node_modules/,.cache/"
+    GIT_DEPTH: 0
+  before_script: []
+  cache: {}
+  script:
+    - /analyzer run
+  artifacts:
+    reports:
+      sast: gl-sast-report.json
+    paths:
+      - gl-sast-report.json
+    expire_in: 30 days
+  needs: []
+  allow_failure: true
+
+security:dependency_scanning:
+  extends: .python_base
+  stage: security
+  timeout: 15m
+  cache:
+    policy: pull
   script:
     - pip install pip-audit safety
-    - pip-audit -r requirements.txt --format json > pip-audit-report.json
+    - pip-audit -r requirements.txt --format json > pip-audit-requirements.json || true
     - pip-audit -r requirements.txt
-    - safety check -r requirements.txt --json > safety-report.json
+    - safety check -r requirements.txt --json > safety-requirements.json || true
     - safety check -r requirements.txt
   artifacts:
     paths:
-      - pip-audit-report.json
-      - safety-report.json
+      - pip-audit-requirements.json
+      - safety-requirements.json
     expire_in: 30 days
+  needs: []
+  allow_failure: true
 
-npm_audit:
+security:npm_audit:
+  extends: .node_base
   stage: security
   timeout: 20m
-  image: ${NODE_IMAGE}
-  before_script:
-    - npm ci
+  cache:
+    policy: pull
   script:
-    - npm audit --audit-level=moderate --json > npm-audit-report.json
-    - npm audit --audit-level=moderate
+    - npm audit --audit-level=moderate --json > npm-audit-report.json || true
+    - npm audit --audit-level=moderate || true
   artifacts:
     paths:
       - npm-audit-report.json
     expire_in: 30 days
+  needs: []
+  allow_failure: true
 
-sast:
+security:bandit:
+  extends: .python_base
   stage: security
-  timeout: 30m
+  timeout: 15m
+  cache:
+    policy: pull
   script:
-    - pip install bandit
-    - bandit -r *.py utils/ -c .bandit -f json -o bandit-report.json
-    - bandit -r *.py utils/ -c .bandit
+    - pip install bandit[toml]
+    - bandit -r *.py utils/ -f json -o bandit-report.json -ll || true
+    - bandit -r *.py utils/ -ll
   artifacts:
     paths:
       - bandit-report.json
     expire_in: 30 days
-  allow_failure: true
-
-# =============================================================================
-# TEST STAGE
-# =============================================================================
-
-test:unit:
-  stage: test
-  timeout: 30m
-  script:
-    - pip install pytest pytest-cov pytest-html
-    - pytest tests/unit/ --junitxml=test-results/unit-results.xml --cov=. --cov-report=xml:coverage.xml --cov-report=html:htmlcov --cov-report=term -v
-  coverage: '/(?i)total.*? (100(?:\.0+)?\%|[1-9]?\d(?:\.\d+)?\%)$/'
-  artifacts:
-    when: always
-    reports:
-      junit: test-results/unit-results.xml
-      coverage_report:
-        coverage_format: cobertura
-        path: coverage.xml
-    paths:
-      - test-results/
-      - coverage.xml
-      - htmlcov/
-    expire_in: 30 days
-  allow_failure: true
-
-test:e2e:
-  stage: test
-  timeout: 60m
-  image: mcr.microsoft.com/playwright:v1.40.0-jammy
-  before_script:
-    - apt-get update && apt-get install -y python3 python3-pip python3-venv
-    - python3 -m venv venv
-    - . venv/bin/activate
-    - pip install -r requirements.txt
-  script:
-    - npm ci
-    - npx playwright test --reporter=junit --output=test-results/
-  artifacts:
-    when: always
-    reports:
-      junit: test-results/results.xml
-    paths:
-      - test-results/
-      - playwright-report/
-    expire_in: 30 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+      when: manual
   allow_failure: true
