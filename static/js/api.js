@@ -1531,6 +1531,183 @@ var PlexiAPI = window.PlexiAPI || {
         if (blobUrl && blobUrl.startsWith('blob:')) {
             URL.revokeObjectURL(blobUrl);
         }
+    },
+
+    // ==================== Bookmarks ====================
+
+    async addBookmark(messageId, conversationId, label = null) {
+        const data = { message_id: messageId, conversation_id: conversationId };
+        if (label) data.label = label;
+        return this.request('POST', '/bookmarks', data);
+    },
+
+    async removeBookmark(messageId) {
+        return this.request('DELETE', `/bookmarks/${messageId}`);
+    },
+
+    async listBookmarks(conversationId = null, limit = 50) {
+        let url = `/bookmarks?limit=${limit}`;
+        if (conversationId) url += `&conversation_id=${conversationId}`;
+        return this.request('GET', url);
+    },
+
+    // ==================== Scheduled Messages ====================
+
+    async createScheduledMessage(conversationId, content, scheduledAt) {
+        return this.request('POST', '/scheduled-messages', {
+            conversation_id: conversationId,
+            content,
+            scheduled_at: scheduledAt,
+        });
+    },
+
+    async listScheduledMessages(conversationId = null, status = null, limit = 50) {
+        let url = `/scheduled-messages?limit=${limit}`;
+        if (conversationId) url += `&conversation_id=${conversationId}`;
+        if (status) url += `&status=${status}`;
+        return this.request('GET', url);
+    },
+
+    async cancelScheduledMessage(scheduledId) {
+        return this.request('DELETE', `/scheduled-messages/${scheduledId}`);
+    },
+
+    // ==================== Message Forwarding ====================
+
+    async forwardMessage(messageId, targetConversationId) {
+        return this.request('POST', '/forward', {
+            message_id: messageId,
+            target_conversation_id: targetConversationId,
+        });
+    },
+
+    // ==================== Voice Messages ====================
+
+    async sendVoiceMessage(conversationId, durationMs, filename, contentType, size, url, waveform = null) {
+        const data = {
+            conversation_id: conversationId,
+            duration_ms: durationMs,
+            filename,
+            content_type: contentType,
+            size,
+            url,
+        };
+        if (waveform) data.waveform = waveform;
+        return this.request('POST', '/voice-messages', data);
+    },
+
+    // Upload voice message via multipart/form-data (for actual audio file uploads)
+    async uploadVoiceMessage(conversationId, durationMs, audioBlob, waveform = null) {
+        const formData = new FormData();
+        formData.append('conversation_id', conversationId);
+        formData.append('duration_ms', durationMs);
+        formData.append('audio', audioBlob, `voice_${Date.now()}.webm`);
+        if (waveform) formData.append('waveform', waveform);
+
+        const headers = {};
+        if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+        const accessToken = this._getAccessToken();
+        if (accessToken) headers['X-API-Access-Token'] = accessToken;
+
+        try {
+            const response = await fetch(this.baseUrl + '/voice-messages/upload', {
+                method: 'POST',
+                headers,
+                body: formData,
+                credentials: 'include',
+            });
+            const text = await response.text();
+            try { return JSON.parse(text); }
+            catch { return { raw: text }; }
+        } catch (err) {
+            return { error: { code: 0, message: err.message || 'Network error' } };
+        }
+    },
+
+    // ==================== User Profiles ====================
+
+    async getUserProfile(userId) {
+        return this.request('GET', `/users/${userId}/profile`);
+    },
+
+    async updateMyProfile(data) {
+        return this.request('PATCH', '/users/@me/profile', data);
+    },
+
+    // ==================== Push Tokens ====================
+
+    async registerPushToken(token, platform, deviceId = null, appVersion = null) {
+        const data = { token, platform };
+        if (deviceId) data.device_id = deviceId;
+        if (appVersion) data.app_version = appVersion;
+        return this.request('POST', '/push/tokens', data);
+    },
+
+    async unregisterPushToken(tokenId) {
+        return this.request('DELETE', `/push/tokens/${tokenId}`);
+    },
+
+    // ==================== Last Chat ====================
+
+    async saveLastChat(conversationId, lastMessageId = null, scrollPosition = null) {
+        const data = { conversation_id: conversationId };
+        if (lastMessageId) data.last_message_id = lastMessageId;
+        if (scrollPosition != null) data.scroll_position = scrollPosition;
+        return this.request('PUT', '/users/@me/last-chat', data);
+    },
+
+    async getLastChat() {
+        return this.request('GET', '/users/@me/last-chat');
+    },
+
+    async getRecentChats(limit = 10) {
+        return this.request('GET', `/users/@me/recent-chats?limit=${limit}`);
+    },
+
+    // ==================== Thread Slowmode ====================
+
+    async setThreadSlowmode(threadId, intervalMs) {
+        return this.request('PUT', `/threads/${threadId}/slowmode`, { interval_ms: intervalMs });
+    },
+
+    async getThreadSlowmode(threadId) {
+        return this.request('GET', `/threads/${threadId}/slowmode`);
+    },
+
+    // ==================== User Audit Logs ====================
+
+    async getUserAuditLogs(serverId = null, action = null, limit = 25) {
+        let url = `/users/@me/audit-logs?limit=${limit}`;
+        if (serverId) url += `&server_id=${serverId}`;
+        if (action) url += `&action=${encodeURIComponent(action)}`;
+        return this.request('GET', url);
+    },
+
+    // ==================== Enhanced Reports ====================
+
+    async submitEnhancedReport(data) {
+        return this.request('POST', '/reports/enhanced', data);
+    },
+
+    async updateReportStatus(reportId, data) {
+        return this.request('PATCH', `/reports/${reportId}/status`, data);
+    },
+
+    async getReportDetails(reportId) {
+        return this.request('GET', `/reports/${reportId}`);
+    },
+
+    // ==================== Onboarding Presets ====================
+
+    async listOnboardingPresets() {
+        return this.request('GET', '/onboarding/presets');
+    },
+
+    async applyOnboardingPreset(serverId, preset) {
+        return this.request('POST', '/onboarding/apply-preset', {
+            server_id: serverId,
+            preset,
+        });
     }
 };
 

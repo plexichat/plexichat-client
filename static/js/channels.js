@@ -8,6 +8,7 @@ function showChannelContextMenu(e, channel) {
     const items = [
         { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
         { label: 'Create Invite', action: 'invite', handler: () => createChannelInvite(channel.id) },
+        { label: 'Slowmode', action: 'slowmode', handler: () => { if (typeof window.showSlowmodeDialog === 'function') window.showSlowmodeDialog(channel.id); } },
         { separator: true },
         { label: 'Delete Channel', action: 'delete', danger: true, handler: () => deleteChannel(channel.id) }
     ];

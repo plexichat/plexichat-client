@@ -1454,6 +1454,7 @@ function openServerSettings(server) {
                             <button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
                             <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
                             <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
+                            <button class="settings-tab" data-tab="onboarding" title="Set up onboarding for new members">Onboarding</button>
                             <div class="settings-divider"></div>
                             <button class="settings-tab danger" data-tab="delete" title="Delete this server">Delete Server</button>
                         </nav>
@@ -1979,6 +1980,17 @@ function openServerSettings(server) {
                                 <div class="loading">Loading audit log...</div>
                             </div>
                         </div>
+                        <div class="settings-panel" id="panel-onboarding">
+                            <h2>Onboarding</h2>
+                            <p class="settings-description">Set up onboarding steps for new members joining your server.</p>
+                            <div id="onboarding-panel-content">
+                                <div class="settings-card">
+                                    <h3>Quick Setup</h3>
+                                    <p class="settings-hint">Choose a preset to quickly configure onboarding for your server type.</p>
+                                    <div id="onboarding-presets-container" class="feature-presets-grid"></div>
+                                </div>
+                            </div>
+                        </div>
                         <div class="settings-panel" id="panel-delete">
                             <h2>Delete Server</h2>
                             <div class="danger-zone">
@@ -2032,6 +2044,8 @@ function openServerSettings(server) {
                     loadServerBans(serverId);
                 } else if (tab.dataset.tab === 'audit-log') {
                     loadServerAuditLog(serverId);
+                } else if (tab.dataset.tab === 'onboarding') {
+                    loadOnboardingPresets(serverId);
                 }
             });
         });
@@ -2210,6 +2224,7 @@ function openServerSettings(server) {
         'automod': isOwner || hasPermission(serverId, 'server.automod') || hasPermission(serverId, 'server.manage'),
         'moderation': isOwner || hasPermission(serverId, 'members.kick') || hasPermission(serverId, 'members.ban'),
         'audit-log': isOwner || hasPermission(serverId, 'server.view_audit_log'),
+        'onboarding': isOwner || hasPermission(serverId, 'server.manage') || hasPermission(serverId, 'onboarding.manage'),
         'delete': isOwner
     };
     
@@ -3158,6 +3173,57 @@ async function loadServerAuditLog(serverId) {
             <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
         </div>
     `).join('');
+}
+
+
+async function loadOnboardingPresets(serverId) {
+    const container = document.getElementById('onboarding-presets-container');
+    if (!container) return;
+
+    const presets = [
+        { id: 'community', name: 'Community', icon: '\u{1F465}', desc: 'Welcome channel, rules, roles setup for new members' },
+        { id: 'gaming', name: 'Gaming', icon: '\u{1F3AE}', desc: 'Game roles, LFG channel, voice channels setup' },
+        { id: 'education', name: 'Education', icon: '\u{1F4DA}', desc: 'Course channels, study groups, resources' },
+        { id: 'business', name: 'Business', icon: '\u{1F4BC}', desc: 'Announcements, departments, project channels' },
+        { id: 'open_source', name: 'Open Source', icon: '\u{1F4BB}', desc: 'Contributing guide, issues channel, dev roles' },
+    ];
+
+    container.innerHTML = presets.map(p => `
+        <div class="feature-preset-card" data-preset="${p.id}">
+            <div class="feature-preset-icon">${p.icon}</div>
+            <div class="feature-preset-info">
+                <h4>${escapeHtml(p.name)}</h4>
+                <p>${escapeHtml(p.desc)}</p>
+            </div>
+            <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}">Apply</button>
+        </div>
+    `).join('');
+
+    // Attach click handlers
+    container.querySelectorAll('.apply-preset-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const presetId = btn.dataset.presetId;
+            btn.disabled = true;
+            btn.textContent = 'Applying...';
+            try {
+                const result = await PlexiAPI.applyOnboardingPreset(serverId, presetId);
+                if (result.error) {
+                    showToast('Failed to apply preset: ' + result.error.message, 'error');
+                    btn.textContent = 'Apply';
+                    btn.disabled = false;
+                    return;
+                }
+                showToast(`${presets.find(p => p.id === presetId)?.name || 'Preset'} onboarding applied!`, 'success');
+                btn.textContent = 'Applied \u2713';
+                btn.classList.remove('btn-secondary');
+                btn.classList.add('btn-primary');
+            } catch (err) {
+                showToast('Failed to apply preset', 'error');
+                btn.textContent = 'Apply';
+                btn.disabled = false;
+            }
+        });
+    });
 }
 
 function formatAuditAction(action) {

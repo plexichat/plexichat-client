@@ -531,8 +531,6 @@ body.compact-mode .message-avatar {
   opacity: 1;
   transform: scale(1.1);
 }
-  gap: 4px;
-}
 
 /* ==================== Input Area Attachment Previews ==================== */
 .attachment-preview-container {
