@@ -1,0 +1,26 @@
+{
+  "include": [
+    "app.py",
+    "config.py",
+    "run.py",
+    "utils",
+    "common-utils"
+  ],
+  "exclude": [
+    "tests",
+    "common-utils/tests",
+    "conftest.py",
+    "common-utils/conftest.py",
+    "venv",
+    ".venv"
+  ],
+  "extraPaths": [
+    "common-utils",
+    "utils"
+  ],
+  "pythonVersion": "3.13",
+  "typeCheckingMode": "standard",
+  "reportMissingImports": "warning",
+  "reportOptionalMemberAccess": "warning",
+  "reportOptionalSubscript": "warning"
+}
