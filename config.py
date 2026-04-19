@@ -147,7 +147,6 @@ def _build_img_sources() -> list[str]:
             "'self'",
             "data:",
             "blob:",
-            "https:",
             "https://cdn.jsdelivr.net",
             "https://*.supabase.co",
         ],
@@ -166,7 +165,7 @@ def _build_connect_sources() -> list[str]:
     ]
     dev_sources = ["ws:", "http:"] if DEBUG else []
     return _unique_sources(
-        ["'self'", "wss:", "https:", "https://*.supabase.co"],
+        ["'self'", "wss:", "https://*.supabase.co"],
         insecure_default,
         dev_sources,
     )
@@ -181,7 +180,7 @@ def _build_media_sources() -> list[str]:
     )
     dev_sources = ["http:"] if DEBUG else []
     return _unique_sources(
-        ["'self'", "blob:", "data:", "https:", "https://*.supabase.co"],
+        ["'self'", "blob:", "data:", "https://*.supabase.co"],
         insecure_default,
         dev_sources,
     )
@@ -372,7 +371,8 @@ _csp["upgrade_insecure_requests"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https:
 _csp["block_mixed_content"] = not DEBUG and not DEFAULT_SERVER_ADDRESS.startswith(
     "http://"
 )
-SECURITY_CONFIG["hsts"]["enabled"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https://"))
+# Always enable HSTS in production (when DEBUG is False)
+SECURITY_CONFIG["hsts"]["enabled"] = not DEBUG
 
 COOKIE_CONFIG: Dict[str, Any] = {
     "secure": True,
