@@ -11,8 +11,18 @@ import base64
 import hashlib
 import ipaddress
 import secrets
-from typing import Dict, Any, List
-from flask import Flask, Response, g, request
+from typing import Dict, Any, List, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from flask import Flask, Response, g, request
+else:
+    try:
+        from flask import Flask, Response, g, request
+    except ImportError:
+        Flask = None  # type: ignore
+        Response = None  # type: ignore
+        g = None  # type: ignore
+        request = None  # type: ignore
 
 
 def generate_csp_nonce() -> str:
