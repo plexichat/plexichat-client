@@ -171,7 +171,7 @@
 <script nonce="{{ csp_nonce }}">
     var registerForm = document.getElementById('register-form');
     var errorMessage = document.getElementById('error-message');
-    var serverAddressInput = document.getElementById('server-address');
+    var serverAddressInput = document.getElementById('server-address') || document.getElementById('server-address-hidden');
     var passwordInput = document.getElementById('password');
     var accessTokenInput = document.getElementById('access-token');
     var accessTokenGroup = document.getElementById('access-token-group');

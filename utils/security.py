@@ -465,12 +465,14 @@ def get_default_security_config() -> Dict[str, Any]:
                     "'self'",
                     "data:",
                     "blob:",
+                    "https:",
                     "https://cdn.jsdelivr.net",
                     "https://*.supabase.co",
                 ],
                 "connect_src": [
                     "'self'",
                     "wss:",
+                    "https:",  # Broad fallback — production config.py uses specific origins
                     "https://*.supabase.co",
                 ],
                 "media_src": [

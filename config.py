@@ -136,11 +136,8 @@ def _strip_script_exceptions(sources: list[str]) -> list[str]:
 
 def _build_img_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = (
-        [default_origin]
-        if default_origin and default_origin.startswith("http://")
-        else []
-    )
+    # Include the API server origin for avatar/media URLs served from the API
+    api_img = [default_origin] if default_origin else []
     dev_sources = ["http:"] if DEBUG else []
     return _unique_sources(
         [
@@ -150,7 +147,7 @@ def _build_img_sources() -> list[str]:
             "https://cdn.jsdelivr.net",
             "https://*.supabase.co",
         ],
-        insecure_default,
+        api_img,
         dev_sources,
     )
 
@@ -158,30 +155,29 @@ def _build_img_sources() -> list[str]:
 def _build_connect_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
     websocket_origin = _get_websocket_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = [
+    # Include the API server origin (both secure and insecure) so cross-origin
+    # fetch/XHR to the API server is not blocked by CSP connect-src.
+    api_origins = [
         source
         for source in [default_origin, websocket_origin]
-        if source and (source.startswith("http://") or source.startswith("ws://"))
+        if source
     ]
     dev_sources = ["ws:", "http:"] if DEBUG else []
     return _unique_sources(
         ["'self'", "wss:", "https://*.supabase.co"],
-        insecure_default,
+        api_origins,
         dev_sources,
     )
 
 
 def _build_media_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = (
-        [default_origin]
-        if default_origin and default_origin.startswith("http://")
-        else []
-    )
+    # Include the API server origin for media URLs served from the API
+    api_media = [default_origin] if default_origin else []
     dev_sources = ["http:"] if DEBUG else []
     return _unique_sources(
         ["'self'", "blob:", "data:", "https://*.supabase.co"],
-        insecure_default,
+        api_media,
         dev_sources,
     )
 
@@ -297,6 +293,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         ],
         "script_src_attr": ["'none'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
+        "style_src_elem": ["'self'", "https://fonts.googleapis.com"],
         "font_src": ["'self'", "https://fonts.gstatic.com"],
         "img_src": [
             "'self'",
@@ -362,6 +359,10 @@ _csp["script_src_elem"] = _strip_script_exceptions(_csp["script_src_elem"])
 _csp["script_src_attr"] = ["'none'"]
 _csp["style_src"] = [
     source for source in _csp["style_src"] if source != "'unsafe-inline'"
+]
+_csp["style_src_elem"] = [
+    source for source in _csp.get("style_src_elem", [])
+    if source != "'unsafe-inline'"
 ]
 _csp["style_src_attr"] = ["'unsafe-inline'"]
 _csp["img_src"] = _build_img_sources()

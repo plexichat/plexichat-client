@@ -136,7 +136,7 @@
     var twofaForm = document.getElementById('twofa-form');
     var errorMessage = document.getElementById('error-message');
     var twofaError = document.getElementById('twofa-error');
-    var serverAddressInput = document.getElementById('server-address');
+    var serverAddressInput = document.getElementById('server-address') || document.getElementById('server-address-hidden');
     var accessTokenInput = document.getElementById('access-token');
     var accessTokenGroup = document.getElementById('access-token-group');
     var statusMessage = document.getElementById('status-message');
