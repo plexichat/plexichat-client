@@ -36,9 +36,11 @@ if getattr(config, "TRUSTED_HOSTS", None):
 # Cache for bundled assets
 _bundle_cache = {}
 
-# DNS resolution cache with TTL (5 minutes)
+# DNS resolution cache with TTL (30 seconds — short to mitigate DNS rebinding SSRF)
+# A shorter TTL reduces the window for TOCTOU attacks where a domain resolves
+# to a public IP on first check but to a private IP on subsequent requests.
 _dns_cache: Dict[str, Tuple[str, float]] = {}
-_DNS_CACHE_TTL = 300  # 5 minutes in seconds
+_DNS_CACHE_TTL = 30  # 30 seconds — short TTL to mitigate DNS rebinding attacks
 
 
 def _resolve_hostname_with_cache(hostname: str) -> str:
