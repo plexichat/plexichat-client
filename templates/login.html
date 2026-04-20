@@ -158,7 +158,7 @@
     // Load saved server address
     {% if not hide_server_field %}
     var savedServerAddress = localStorage.getItem('plexichat_server_address');
-    if (savedServerAddress) {
+    if (savedServerAddress && serverAddressInput) {
         serverAddressInput.value = savedServerAddress;
     }
     {% endif %}
@@ -237,7 +237,7 @@
         e.preventDefault();
         errorMessage.textContent = '';
         
-        currentServerAddress = normalizeServerAddress(serverAddressInput.value);
+        currentServerAddress = normalizeServerAddress(serverAddressInput ? serverAddressInput.value : '');
         var username = document.getElementById('username').value;
         var password = document.getElementById('password').value;
         var accessToken = getAccessTokenValue();
@@ -351,16 +351,18 @@
 
     // Re-initialize API when server address changes
     {% if not hide_server_field %}
-    serverAddressInput.addEventListener('change', function() {
-        currentServerAddress = normalizeServerAddress(serverAddressInput.value);
-        localStorage.setItem('plexichat_server_address', currentServerAddress);
-        loadAccessTokenRequirement(currentServerAddress);
-    });
-    
-    // Also handle input event for immediate feedback
-    serverAddressInput.addEventListener('input', function() {
-        currentServerAddress = normalizeServerAddress(serverAddressInput.value);
-    });
+    if (serverAddressInput) {
+        serverAddressInput.addEventListener('change', function() {
+            currentServerAddress = normalizeServerAddress(serverAddressInput.value);
+            localStorage.setItem('plexichat_server_address', currentServerAddress);
+            loadAccessTokenRequirement(currentServerAddress);
+        });
+        
+        // Also handle input event for immediate feedback
+        serverAddressInput.addEventListener('input', function() {
+            currentServerAddress = normalizeServerAddress(serverAddressInput.value);
+        });
+    }
     {% endif %}
 
     // Test server connection
@@ -370,7 +372,7 @@
         var testStatus = testServerBtn.querySelector('.test-status');
         
         async function testServerConnection() {
-            var serverAddress = normalizeServerAddress(serverAddressInput.value);
+            var serverAddress = normalizeServerAddress(serverAddressInput ? serverAddressInput.value : '');
             if (!serverAddress) {
                 testIcon.textContent = '❌';
                 testStatus.textContent = 'No URL';
@@ -416,6 +418,8 @@
         setTimeout(testServerConnection, 500);
     }
     
-    loadAccessTokenRequirement(normalizeServerAddress(serverAddressInput.value));
+    if (serverAddressInput) {
+        loadAccessTokenRequirement(normalizeServerAddress(serverAddressInput.value));
+    }
 </script>
 {% endblock %}
