@@ -816,7 +816,7 @@ def bundle_assets(type: str) -> Response:
     return response
 
 
-@app.route('/static/<path:filename>')
+@app.route("/static/<path:filename>")
 def serve_static(filename):
     """Serve static files with proper caching headers for production."""
     response = send_from_directory(app.static_folder, filename)
@@ -824,12 +824,18 @@ def serve_static(filename):
     # Add cache headers for static assets in production
     if not config.DEBUG:
         # Cache JS, CSS, SVG, and font files for 7 days
-        if any(filename.endswith(ext) for ext in ['.js', '.css', '.svg', '.woff', '.woff2', '.ttf', '.otf']):
-            response.headers['Cache-Control'] = 'public, max-age=604800, immutable'
-            response.headers['Expires'] = 'Thu, 31 Dec 2025 23:59:59 GMT'
+        if any(
+            filename.endswith(ext)
+            for ext in [".js", ".css", ".svg", ".woff", ".woff2", ".ttf", ".otf"]
+        ):
+            response.headers["Cache-Control"] = "public, max-age=604800, immutable"
+            response.headers["Expires"] = "Thu, 31 Dec 2025 23:59:59 GMT"
         # Cache images for 1 day
-        elif any(filename.endswith(ext) for ext in ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico']):
-            response.headers['Cache-Control'] = 'public, max-age=86400'
+        elif any(
+            filename.endswith(ext)
+            for ext in [".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico"]
+        ):
+            response.headers["Cache-Control"] = "public, max-age=86400"
 
     return response
 
