@@ -124,8 +124,9 @@ async function cacheMessages(channelId, messages) {
         let encryptedMsg = { ...msg, channel_id: channelId };
         if (window.PlexiCrypto && PlexiCrypto.isReady()) {
             try {
+                // Store encrypted content separately but KEEP original content
+                // This ensures messages display correctly even if crypto fails later
                 encryptedMsg._encrypted_content = await PlexiCrypto.encrypt(msg.content);
-                encryptedMsg.content = '[encrypted]';
             } catch (e) {
                 console.warn('Failed to encrypt message for cache:', e);
             }
@@ -152,14 +153,27 @@ async function getCachedMessages(channelId, limit = 50) {
             let messages = request.result || [];
 
             // Decrypt messages if encrypted
+            // Initialize crypto if needed before decrypting
+            if (window.PlexiCrypto && !PlexiCrypto.isReady() && AppState.currentUser && window.PLEXICHAT_API_READY) {
+                try {
+                    await PlexiCrypto.init(AppState.currentUser.id, window.PLEXICHAT_API_READY.token);
+                } catch (e) {
+                    console.warn('Failed to init crypto for cache decryption:', e);
+                }
+            }
+
             if (window.PlexiCrypto && PlexiCrypto.isReady() && messages.length > 0) {
                 const decryptionPromises = messages.map(async (msg) => {
                     if (msg._encrypted_content) {
                         try {
-                            const content = await PlexiCrypto.decrypt(msg._encrypted_content);
-                            return { ...msg, content: content || msg.content };
+                            const decrypted = await PlexiCrypto.decrypt(msg._encrypted_content);
+                            // Only use decrypted content if it's valid
+                            if (decrypted && decrypted !== '[encrypted]' && decrypted !== 'null') {
+                                return { ...msg, content: decrypted };
+                            }
                         } catch (e) {
-                            return msg;
+                            // Decryption failed, but original content is still intact
+                            console.warn('Failed to decrypt message cache, using original:', e);
                         }
                     }
                     return msg;

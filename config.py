@@ -157,11 +157,7 @@ def _build_connect_sources() -> list[str]:
     websocket_origin = _get_websocket_origin(DEFAULT_SERVER_ADDRESS)
     # Include the API server origin (both secure and insecure) so cross-origin
     # fetch/XHR to the API server is not blocked by CSP connect-src.
-    api_origins = [
-        source
-        for source in [default_origin, websocket_origin]
-        if source
-    ]
+    api_origins = [source for source in [default_origin, websocket_origin] if source]
     dev_sources = ["ws:", "http:"] if DEBUG else []
     return _unique_sources(
         ["'self'", "wss:", "https://*.supabase.co"],
@@ -333,7 +329,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "block_mixed_content": False,
         "strict_dynamic": True,
         "style_nonce": True,
-        "report_uri": f"{DEFAULT_SERVER_ADDRESS}/api/v1/telemetry/csp-report",
+        "report_uri": None,  # Disable CSP reporting to reduce latency and noise
     },
     "hsts": {
         "enabled": True,
@@ -361,8 +357,7 @@ _csp["style_src"] = [
     source for source in _csp["style_src"] if source != "'unsafe-inline'"
 ]
 _csp["style_src_elem"] = [
-    source for source in _csp.get("style_src_elem", [])
-    if source != "'unsafe-inline'"
+    source for source in _csp.get("style_src_elem", []) if source != "'unsafe-inline'"
 ]
 _csp["style_src_attr"] = ["'unsafe-inline'"]
 _csp["img_src"] = _build_img_sources()

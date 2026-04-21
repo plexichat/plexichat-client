@@ -99,9 +99,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
-    font-size: 20px;
+    width: 36px;
+    height: 36px;
+    font-size: 24px;
     border-radius: var(--radius);
     cursor: pointer;
     transition: var(--transition);
@@ -113,23 +113,24 @@
 }
 
 .emoji-item.custom-emoji img {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     object-fit: contain;
 }
 
 /* ==================== Custom Emoji ==================== */
 .custom-emoji {
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
     object-fit: contain;
     vertical-align: middle;
+    display: inline-block;
 }
 
 .custom-emoji.inline {
-    width: 1.375em;
-    height: 1.375em;
-    margin: -0.2em 0.05em;
+    width: 1.5em;
+    height: 1.5em;
+    margin: -0.15em 0.05em;
 }
 
 .custom-emoji.animated:hover {

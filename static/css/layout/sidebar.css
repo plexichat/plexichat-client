@@ -209,15 +209,15 @@
 .channel-item {
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    padding: 8px 12px;
-    border-radius: var(--radius);
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
     cursor: pointer;
     color: var(--text-secondary);
-    transition: var(--transition);
-    /* Plexichat unique - subtle left border indicator */
-    border-left: 2px solid transparent;
-    margin-left: 2px;
+    transition: var(--transition-fast);
+    border-left: 3px solid transparent;
+    margin: 2px 4px;
+    font-size: 14px;
 }
 
 .channel-item:hover {
