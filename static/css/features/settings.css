@@ -302,6 +302,22 @@
     width: 14px;
 }
 
+.requirement.satisfied .req-icon::before {
+    content: '\2713';
+}
+
+.requirement:not(.satisfied) .req-icon::before {
+    content: '\2717';
+}
+
+.requirement .req-icon {
+    font-size: 0;
+}
+
+.requirement .req-icon::before {
+    font-size: 0.85rem;
+}
+
 
 /* ==================== Layout Mode Options ==================== */
 .layout-mode-options {
