@@ -19,9 +19,9 @@ class TestValidatorImport:
             "utils",
         )
 
-        assert any(expected_path in p for p in sys.path), (
-            "Validator path not in sys.path"
-        )
+        assert any(
+            expected_path in p for p in sys.path
+        ), "Validator path not in sys.path"
 
     def test_validator_imports_available(self):
         """Test validator functions are importable."""

@@ -454,10 +454,12 @@ def get_default_security_config() -> Dict[str, Any]:
                 "style_src": [
                     "'self'",
                     "https://fonts.googleapis.com",
+                    "'unsafe-inline'",
                 ],
                 "style_src_elem": [
                     "'self'",
                     "https://fonts.googleapis.com",
+                    "'unsafe-inline'",
                 ],
                 "style_src_attr": ["'unsafe-inline'"],
                 "font_src": ["'self'", "https://fonts.gstatic.com"],
@@ -489,7 +491,7 @@ def get_default_security_config() -> Dict[str, Any]:
                 "upgrade_insecure_requests": True,
                 "block_mixed_content": True,
                 "strict_dynamic": True,
-                "style_nonce": True,
+                "style_nonce": False,
             },
             "hsts": {
                 "enabled": True,
