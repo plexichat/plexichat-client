@@ -93,7 +93,7 @@
 }
 
 .notification-item.unread {
-    background: rgba(var(--accent-rgb), 0.12);
+    background: rgb(var(--accent-rgb), 0.12);
 }
 
 .notification-avatar {

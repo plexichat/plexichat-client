@@ -31,6 +31,12 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px rgb(255, 255, 255, 0.04);
+}
+
+/* Round variant used in chat context */
+.message-avatar.round {
+    border-radius: 50%;
 }
 
 .message-avatar img {
@@ -38,6 +44,7 @@
     height: 100%;
     object-fit: cover;
     display: block;
+    border-radius: inherit;
 }
 
 /* ==================== Avatar Initials ==================== */
@@ -98,14 +105,11 @@
 
 .avatar-crop-circle {
     position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     border: 3px solid var(--accent);
     border-radius: 50%;
     pointer-events: none;
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 0 0 9999px rgb(0, 0, 0, 0.5);
 }
 
 .avatar-controls {
@@ -203,20 +207,7 @@
     border: 2px solid var(--border);
 }
 
-/* ==================== Message Avatar ==================== */
-.message-avatar {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--accent);
-    flex-shrink: 0;
-    background-size: cover;
-    background-position: center;
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
+
 
 .message-avatar .presence-dot {
     position: absolute;
@@ -235,7 +226,7 @@
 
 .clickable-avatar:hover {
     transform: scale(1.1);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 2px 8px rgb(0, 0, 0, 0.3);
 }
 
 /* ==================== Member Avatar ==================== */

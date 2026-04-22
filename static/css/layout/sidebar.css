@@ -76,6 +76,7 @@
     flex-direction: column;
     transition: width 0.3s ease, transform 0.3s ease;
     flex-shrink: 0;
+
     /* Plexichat unique styling - subtle gradient background */
     background: linear-gradient(180deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--bg-secondary) 95%, var(--accent) 5%) 100%);
     border-right: 1px solid var(--border);
@@ -169,6 +170,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+
     /* Plexichat unique - subtle accent tint on header */
     background: color-mix(in srgb, var(--bg-secondary) 97%, var(--accent) 3%);
 }
@@ -176,6 +178,7 @@
 .channel-header h2 {
     font-size: var(--text-base);
     font-weight: 600;
+
     /* Plexichat unique - truncate long server names with ellipsis */
     white-space: nowrap;
     overflow: hidden;
@@ -229,6 +232,7 @@
 .channel-item.active {
     background: var(--bg-tertiary);
     color: var(--text-primary);
+
     /* Plexichat unique - accent border on active channel */
     border-left-color: var(--accent);
 }
@@ -251,7 +255,7 @@
 
 .channel-item.voice-channel.connected {
     color: var(--success);
-    background: rgba(74, 222, 128, 0.15);
+    background: rgb(74, 222, 128, 0.15);
     opacity: 1;
     border-left: 3px solid var(--success);
     padding-left: 9px;
@@ -272,7 +276,7 @@
     min-width: 150px;
     max-width: 250px;
     z-index: 100;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 4px 12px rgb(0, 0, 0, 0.3);
 }
 
 .channel-item.voice-channel:hover .voice-channel-participants {
@@ -451,7 +455,7 @@
 }
 
 .settings-nav a.danger:hover {
-    background: rgba(239, 68, 68, 0.1);
+    background: rgb(239, 68, 68, 0.1);
 }
 
 .nav-divider {
@@ -533,7 +537,7 @@
 }
 
 .server-settings-nav .settings-tab.danger:hover {
-    background: rgba(239, 68, 68, 0.1);
+    background: rgb(239, 68, 68, 0.1);
 }
 
 .server-settings-nav .settings-divider {

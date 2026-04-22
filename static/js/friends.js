@@ -169,9 +169,9 @@ const QRScanner = {
     handleQRCode(data) {
         const statusEl = document.getElementById('qr-scanner-status');
         const errorEl = document.getElementById('qr-scanner-error');
-        
+
         console.log('QR Code detected:', data);
-        
+
         let userId = null;
         try {
             const candidate = String(data || '').trim();
@@ -182,12 +182,11 @@ const QRScanner = {
                 ? parsed.pathname.match(/^\/add-friend\/(\d+)\/?$/)
                 : null;
             userId = friendMatch ? friendMatch[1] : null;
-        } catch (_error) {
-            userId = null;
+        } catch (_err) {
+            // Keep userId as-is on parse error
         }
 
         if (userId) {
-            
             // Check if trying to add self
             if (String(userId) === String(AppState.currentUser?.id)) {
                 errorEl.textContent = "You can't add yourself as a friend!";
@@ -195,13 +194,13 @@ const QRScanner = {
                 this.stop();
                 return;
             }
-            
+
             statusEl.innerHTML = '<span class="status-text">✓ QR Code detected! Sending friend request...</span>';
             statusEl.classList.add('success');
-            
+
             // Stop scanning
             this.stop();
-            
+
             // Send friend request
             sendFriendRequest(userId).then(() => {
                 // Close modal after successful request
@@ -210,7 +209,7 @@ const QRScanner = {
         } else {
             errorEl.textContent = 'Invalid QR code. Please scan a Plexichat friend QR code.';
             statusEl.classList.add('error');
-            
+
             // Continue scanning after a brief pause
             setTimeout(() => {
                 errorEl.textContent = '';

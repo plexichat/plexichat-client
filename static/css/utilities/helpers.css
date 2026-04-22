@@ -32,7 +32,6 @@
 }
 
 .text-wrap {
-    word-wrap: break-word;
     overflow-wrap: break-word;
 }
 
@@ -65,7 +64,7 @@
 }
 
 .status-message.success {
-    background: rgba(var(--accent-rgb), 0.1);
+    background: rgb(var(--accent-rgb), 0.1);
     color: var(--accent);
     border: 1px solid var(--accent-soft);
 }

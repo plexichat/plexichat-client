@@ -10,7 +10,7 @@
 
 /* ==================== Highlight Animation ==================== */
 @keyframes highlightPulse {
-    0% { background: rgba(233, 69, 96, 0.3); }
+    0% { background: rgb(233, 69, 96, 0.3); }
     100% { background: transparent; }
 }
 

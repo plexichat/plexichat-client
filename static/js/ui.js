@@ -284,12 +284,11 @@ const EmojiPicker = {
         const tabsContainer = document.getElementById('emoji-category-tabs');
         if (!tabsContainer) return;
 
-        let html = '';
         const categories = [];
         if (this.serverEmojis.length > 0) categories.push('Server');
         categories.push(...Object.keys(this.unicodeEmojis));
 
-        html = categories.map(cat =>
+        const html = categories.map(cat =>
             `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
         ).join('');
 
@@ -583,7 +582,7 @@ const StickerPicker = {
             return;
         }
 
-        let html = this.serverPacks.map(pack => 
+        const html = this.serverPacks.map(pack => 
             `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}">📦</div>`
         ).join('');
 

@@ -65,7 +65,7 @@
     display: inline;
     padding: 0 4px;
     border-radius: 4px;
-    background: rgba(88, 101, 242, 0.3);
+    background: rgb(88, 101, 242, 0.3);
     color: var(--accent);
     font-weight: 500;
     cursor: pointer;
@@ -73,22 +73,22 @@
 }
 
 .mention:hover {
-    background: rgba(88, 101, 242, 0.5);
+    background: rgb(88, 101, 242, 0.5);
     text-decoration: underline;
 }
 
 /* Highlight when you're mentioned */
 .mention.mention-me {
-    background: rgba(88, 101, 242, 0.5);
+    background: rgb(88, 101, 242, 0.5);
     color: white;
 }
 
 .mention.mention-me:hover {
-    background: rgba(88, 101, 242, 0.7);
+    background: rgb(88, 101, 242, 0.7);
 }
 
 /* Message containing a mention of current user */
 .message.has-mention {
-    background: rgba(88, 101, 242, 0.08);
+    background: rgb(88, 101, 242, 0.08);
     border-left: 3px solid var(--accent);
 }

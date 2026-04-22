@@ -37,7 +37,7 @@
 }
 
 .context-menu-item.danger:hover {
-    background: rgba(239, 68, 68, 0.1);
+    background: rgb(239, 68, 68, 0.1);
 }
 
 /* ==================== Context Menu Separator ==================== */

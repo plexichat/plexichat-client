@@ -183,7 +183,7 @@ var WebSocketManager = window.WebSocketManager || {
 
     handleDispatch(eventType, data) {
         switch (eventType) {
-            case 'READY':
+            case 'READY': {
                 this.sessionId = data.session_id;
                 if (data.user) {
                     AppState.currentUser = data.user;
@@ -204,8 +204,9 @@ var WebSocketManager = window.WebSocketManager || {
 
                 AppState.currentUserStatus = status;
                 break;
+            }
 
-            case 'MESSAGE_CREATE':
+            case 'MESSAGE_CREATE': {
                 handleNewMessage(data);
                 // Mark server activity indicator
                 if (data.guild_id && typeof markServerActivity === 'function') {
@@ -220,6 +221,7 @@ var WebSocketManager = window.WebSocketManager || {
                     NotificationManager.onNewMessage(data);
                 }
                 break;
+            }
 
             case 'MESSAGE_UPDATE':
                 handleMessageUpdate(data);
@@ -247,7 +249,7 @@ var WebSocketManager = window.WebSocketManager || {
                 }
                 break;
 
-            case 'MESSAGE_REACTION_ADD':
+            case 'MESSAGE_REACTION_ADD': {
                 if (window.MessageState && typeof window.MessageState.handleReactionAdd === 'function') {
                     window.MessageState.handleReactionAdd(data, (messageOrId) => {
                         const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
@@ -257,8 +259,9 @@ var WebSocketManager = window.WebSocketManager || {
                     });
                 }
                 break;
+            }
 
-            case 'MESSAGE_REACTION_REMOVE':
+            case 'MESSAGE_REACTION_REMOVE': {
                 if (window.MessageState && typeof window.MessageState.handleReactionRemove === 'function') {
                     window.MessageState.handleReactionRemove(data, (messageOrId) => {
                         const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
@@ -268,6 +271,7 @@ var WebSocketManager = window.WebSocketManager || {
                     });
                 }
                 break;
+            }
 
             case 'GUILD_CREATE':
                 handleServerCreate(data);

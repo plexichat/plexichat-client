@@ -92,7 +92,7 @@ var VoiceManager = window.VoiceManager || {
 
             if (window.location.protocol === 'https:') {
                 showToast('Voice chat requires accepting the server certificate first.', 'warning');
-                this._showCertificateInstructions(serverHost);
+                this._showCertificateInstructions(apiUrl ? new URL(apiUrl).origin : window.location.origin);
             } else {
                 showToast('Voice chat is not available. Your browser may not support WebRTC.', 'error');
             }

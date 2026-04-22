@@ -68,7 +68,7 @@
 
 /* ==================== Voice Panel ==================== */
 .voice-panel {
-    background: linear-gradient(180deg, rgba(74, 222, 128, 0.1), var(--bg-secondary));
+    background: linear-gradient(180deg, rgb(74, 222, 128, 0.1), var(--bg-secondary));
     border-top: 2px solid var(--success);
     padding: 12px;
 }
@@ -136,7 +136,7 @@
 }
 
 .voice-participant.speaking {
-    background: rgba(74, 222, 128, 0.15);
+    background: rgb(74, 222, 128, 0.15);
 }
 
 .voice-participant.speaking .voice-participant-avatar {
@@ -208,12 +208,9 @@
 /* Fullscreen video mode */
 .voice-video-container.fullscreen {
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    inset: 0;
     max-width: none;
-    background: rgba(0, 0, 0, 0.9);
+    background: rgb(0, 0, 0, 0.9);
     padding: 20px;
     justify-content: center;
     align-items: center;
@@ -288,11 +285,8 @@
 .mobile-overlay {
     display: none;
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.6);
+    inset: 0;
+    background: rgb(0, 0, 0, 0.6);
     z-index: 99;
     opacity: 0;
     transition: opacity 0.3s ease;

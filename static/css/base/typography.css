@@ -63,7 +63,6 @@ h4 { font-size: var(--text-base); }
 }
 
 .break-word {
-    word-wrap: break-word;
     overflow-wrap: break-word;
 }
 

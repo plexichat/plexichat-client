@@ -159,7 +159,7 @@
 .emoji-upload-zone:hover,
 .emoji-upload-zone.dragover {
     border-color: var(--accent);
-    background: rgba(233, 69, 96, 0.1);
+    background: rgb(233, 69, 96, 0.1);
 }
 
 .emoji-list {

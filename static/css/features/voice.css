@@ -3,6 +3,7 @@
  */
 
 /* Voice panel styles are in layout/user-panel.css */
+
 /* This file contains additional voice-specific styles */
 
 /* ==================== Search Modal ==================== */
@@ -104,7 +105,7 @@
     font-size: 13px;
     color: var(--text-secondary);
     margin-bottom: 10px;
-    word-wrap: break-word;
+    overflow-wrap: break-word;
 }
 
 .pinned-actions {

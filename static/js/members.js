@@ -125,7 +125,7 @@ function renderMembersList(serverId) {
     list.innerHTML = '';
     
     // Track rendered count for lazy loading
-    let renderedCount = 0;
+    const renderedCount = 0;
     const maxInitialRender = MEMBERS_INITIAL_RENDER;
     
     // Group online members by hoisted role

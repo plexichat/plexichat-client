@@ -3,6 +3,7 @@
  */
 
 /* Server styles are primarily in layout/sidebar.css */
+
 /* This file contains server-specific feature styles */
 
 /* ==================== Server Icon Upload ==================== */
@@ -288,7 +289,7 @@
 .form-select:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
 }
 
 /* ==================== Role Modal Permissions ==================== */
@@ -323,7 +324,7 @@
 .permissions-toolbar input:focus {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.2);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
 }
 
 .perm-actions {

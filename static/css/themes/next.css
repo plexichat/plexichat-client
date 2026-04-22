@@ -34,8 +34,7 @@ body.theme-next .server-sidebar {
     align-items: center;
     padding: 8px 16px;
     gap: 12px;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: auto hidden;
     z-index: var(--z-sticky);
     background: var(--bg-primary);
     border-bottom: 1px solid var(--border);
@@ -371,7 +370,7 @@ body.theme-next .voice-indicator-topbar {
     align-items: center;
     gap: 8px;
     padding: 6px 12px;
-    background: rgba(74, 222, 128, 0.15);
+    background: rgb(74, 222, 128, 0.15);
     border: 1px solid var(--success);
     border-radius: var(--radius);
     margin-left: auto;
@@ -381,7 +380,7 @@ body.theme-next .voice-indicator-topbar {
 }
 
 body.theme-next .voice-indicator-topbar:hover {
-    background: rgba(74, 222, 128, 0.25);
+    background: rgb(74, 222, 128, 0.25);
 }
 
 body.theme-next .voice-indicator-topbar .voice-indicator-icon {
@@ -407,6 +406,7 @@ body.theme-next .voice-indicator-topbar.hidden {
 }
 
 /* ==================== Settings - Inherit from base ==================== */
+
 /* Settings pages should work exactly like Classic - no overrides needed */
 
 /* Mobile styles removed - mobile will be a separate theme */

@@ -30,7 +30,7 @@
 }
 
 .modal-profile .close-btn {
-    background: rgba(0, 0, 0, 0.5);
+    background: rgb(0, 0, 0, 0.5);
     border-radius: 50%;
     width: 32px;
     height: 32px;
@@ -43,7 +43,7 @@
 }
 
 .modal-profile .close-btn:hover {
-    background: rgba(0, 0, 0, 0.7);
+    background: rgb(0, 0, 0, 0.7);
 }
 
 /* ==================== Profile Content ==================== */
@@ -84,7 +84,7 @@
     font-weight: 700;
     color: white;
     text-transform: uppercase;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 4px 12px rgb(0, 0, 0, 0.2);
 }
 
 .profile-avatar .avatar-initials {
@@ -122,8 +122,8 @@
     font-size: 22px;
     font-weight: 700;
     color: var(--text-primary);
-    margin: 0 0 4px 0;
-    word-break: break-word;
+    margin: 0 0 4px;
+    word-break: break-all;
 }
 
 .profile-user-id {
@@ -176,6 +176,7 @@
 
 .profile-badge:hover {
     background: var(--bg-hover);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--badge-color, #6b7280) 30%, transparent);
     transform: translateY(-1px);
 }
 
@@ -189,8 +190,8 @@
 
 /* Alpha Tester Badge - Special styling */
 .profile-badge[title*="Alpha"] {
-    background: linear-gradient(135deg, rgba(168, 85, 247, 0.2), rgba(236, 72, 153, 0.2));
-    border: 1px solid rgba(168, 85, 247, 0.3);
+    background: linear-gradient(135deg, rgb(168, 85, 247, 0.2), rgb(236, 72, 153, 0.2));
+    border: 1px solid rgb(168, 85, 247, 0.3);
 }
 
 .profile-badge[title*="Alpha"] .badge-icon {
@@ -212,8 +213,8 @@
 
 /* Staff Badge */
 .profile-badge[title*="Staff"] {
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(249, 115, 22, 0.2));
-    border: 1px solid rgba(239, 68, 68, 0.3);
+    background: linear-gradient(135deg, rgb(239, 68, 68, 0.2), rgb(249, 115, 22, 0.2));
+    border: 1px solid rgb(239, 68, 68, 0.3);
 }
 
 .profile-badge[title*="Staff"] .badge-name {
@@ -223,8 +224,8 @@
 
 /* Verified Badge */
 .profile-badge[title*="Verified"] {
-    background: linear-gradient(135deg, rgba(59, 130, 246, 0.2), rgba(6, 182, 212, 0.2));
-    border: 1px solid rgba(59, 130, 246, 0.3);
+    background: linear-gradient(135deg, rgb(59, 130, 246, 0.2), rgb(6, 182, 212, 0.2));
+    border: 1px solid rgb(59, 130, 246, 0.3);
 }
 
 .profile-badge[title*="Verified"] .badge-name {
@@ -287,19 +288,8 @@
 
 
 /* ==================== Enhanced Badge Styling ==================== */
-/* Dynamic badge color from data attribute */
-.profile-badge {
-    cursor: pointer;
-    position: relative;
-    border: 1px solid color-mix(in srgb, var(--badge-color, #6b7280) 30%, transparent);
-    background: color-mix(in srgb, var(--badge-color, #6b7280) 15%, var(--bg-tertiary));
-}
 
-.profile-badge:hover {
-    background: color-mix(in srgb, var(--badge-color, #6b7280) 25%, var(--bg-tertiary));
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--badge-color, #6b7280) 30%, transparent);
-}
-
+/* Dynamic badge color from data attribute - extends base .profile-badge */
 .profile-badge .badge-name {
     color: color-mix(in srgb, var(--badge-color, #6b7280) 80%, var(--text-primary));
 }
@@ -314,7 +304,7 @@
     padding: 0;
     min-width: 240px;
     max-width: 300px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: 0 8px 24px rgb(0, 0, 0, 0.4);
     opacity: 0;
     transform: translateY(-4px);
     transition: opacity 0.15s ease, transform 0.15s ease;

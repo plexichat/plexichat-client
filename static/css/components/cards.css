@@ -112,7 +112,7 @@
 
 /* ==================== Danger Zone ==================== */
 .danger-zone {
-    background: rgba(239, 68, 68, 0.1);
+    background: rgb(239, 68, 68, 0.1);
     border: 1px solid var(--error);
     border-radius: var(--radius-lg);
     padding: 20px;
@@ -204,7 +204,7 @@
 .oauth-btn:hover {
     background: var(--bg-hover);
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 4px 12px rgb(0, 0, 0, 0.15);
 }
 
 .oauth-btn:active {

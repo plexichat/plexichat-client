@@ -91,7 +91,7 @@ window.MessageUI = window.MessageUI || (function () {
             const readCount = message.read_by?.length || message.read_count || 0;
             const deliveryCount = message.delivery_count || 0;
 
-            let iconHtml = '';
+            let iconHtml;
             if (readCount > 0) {
                 iconHtml = '<span class="status-icon read">✓✓</span>';
             } else if (deliveryCount > 0) {
@@ -609,7 +609,7 @@ window.MessageUI = window.MessageUI || (function () {
             const thumbnailHtml = thumbnailUrl
                 ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="Server icon" class="server-invite-icon" data-fallback-initials="${serverInitials}" data-fallback-color="${fallbackColor}"></div>`
                 : `<div class="embed-thumbnail embed-thumbnail-fallback" style="background: ${fallbackColor}"><span>${serverInitials}</span></div>`;
-            let actionButton = '';
+            let actionButton;
             if (isOwn) actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
             else if (isJoined) actionButton = `<button class="btn btn-success btn-sm open-server-btn" type="button" data-server-id="${escapeAttribute(serverId)}">Already Joined</button>`;
             else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${escapeAttribute(inviteCode)}">Join Server</button>`;

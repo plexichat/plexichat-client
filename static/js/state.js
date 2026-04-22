@@ -121,7 +121,7 @@ async function cacheMessages(channelId, messages) {
     const preparedMessages = [];
     // Encrypt all messages BEFORE starting the transaction
     for (const msg of messages) {
-        let encryptedMsg = { ...msg, channel_id: channelId };
+        const encryptedMsg = { ...msg, channel_id: channelId };
         if (window.PlexiCrypto && PlexiCrypto.isReady()) {
             try {
                 // Store encrypted content separately but KEEP original content
