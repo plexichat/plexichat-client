@@ -178,6 +178,44 @@
                     </form>
                 </div>
             </div>
+
+            <!-- Passkey (WebAuthn) Management -->
+            <div class="settings-card">
+                <h3>Passkeys</h3>
+                <p id="passkey-status">Manage your passkeys for passwordless authentication.</p>
+                <div id="passkey-list" class="passkey-list">
+                    <p>Loading passkeys...</p>
+                </div>
+                <div id="passkey-actions" class="passkey-actions">
+                    <button class="btn btn-secondary" id="add-passkey-btn" style="display: none;">
+                        <svg viewBox="0 0 24 24" width="16" height="16" style="vertical-align: middle; margin-right: 6px;">
+                            <path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"/>
+                        </svg>
+                        Add Passkey
+                    </button>
+                    <p id="passkey-unsupported" class="setting-description" style="display: none; color: var(--text-muted);">
+                        Your browser doesn't support passkeys. Use a modern browser like Chrome, Edge, or Safari.
+                    </p>
+                </div>
+                <!-- Add Passkey Modal -->
+                <div id="add-passkey-modal" class="modal hidden">
+                    <div class="modal-content">
+                        <h4>Add a Passkey</h4>
+                        <p>Create a passkey to sign in without a password using your device's security features.</p>
+                        <form id="add-passkey-form">
+                            <div class="form-group">
+                                <label for="passkey-device-name">Device Name</label>
+                                <input type="text" id="passkey-device-name" placeholder="e.g., My MacBook, iPhone, YubiKey" required>
+                            </div>
+                            <div class="error-message" id="add-passkey-error"></div>
+                            <div class="modal-actions">
+                                <button type="button" class="btn btn-secondary" id="cancel-add-passkey-btn">Cancel</button>
+                                <button type="submit" class="btn btn-primary">Continue</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
         </section>
 
         <!-- Sessions Section -->

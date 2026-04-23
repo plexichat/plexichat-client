@@ -1810,5 +1810,256 @@ function setupSessionSettings() {
     }
 }
 
-// Initialize session settings when DOM is ready
+// Initialize session settings when DOM ready
 document.addEventListener('DOMContentLoaded', setupSessionSettings);
+
+// === Passkey (WebAuthn) Management ===
+
+let currentPasskeys = [];
+
+function base64urlToBuffer(base64url) {
+    const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '=');
+    const binary = atob(padded);
+    const buffer = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        buffer[i] = binary.charCodeAt(i);
+    }
+    return buffer.buffer;
+}
+
+function bufferToBase64url(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    const base64 = btoa(binary);
+    return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+async function loadPasskeys() {
+    const passkeyList = document.getElementById('passkey-list');
+    const addPasskeyBtn = document.getElementById('add-passkey-btn');
+    const passkeyUnsupported = document.getElementById('passkey-unsupported');
+
+    // Check WebAuthn support
+    if (!window.PublicKeyCredential) {
+        passkeyList.innerHTML = '<p class="text-muted">Passkeys are not supported in this browser.</p>';
+        if (passkeyUnsupported) passkeyUnsupported.style.display = 'block';
+        return;
+    }
+
+    try {
+        const passkeys = await PlexiAPI.listPasskeys();
+        currentPasskeys = passkeys || [];
+
+        if (currentPasskeys.length === 0) {
+            passkeyList.innerHTML = '<p class="text-muted">No passkeys registered yet.</p>';
+        } else {
+            passkeyList.innerHTML = currentPasskeys.map(pk => `
+                <div class="passkey-item" data-id="${pk.id}">
+                    <div class="passkey-info">
+                        <div class="passkey-icon">
+                            <svg viewBox="0 0 24 24" width="20" height="20">
+                                <path fill="currentColor" d="M12 1C8.13 1 5 4.13 5 8c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-3.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/>
+                            </svg>
+                        </div>
+                        <div class="passkey-details">
+                            <span class="passkey-name">${settingsEscapeHtml(pk.device_name || 'Unknown Device')}</span>
+                            <span class="passkey-meta">${pk.device_type || 'Passkey'} • Added ${new Date(pk.created_at * 1000).toLocaleDateString()}</span>
+                        </div>
+                    </div>
+                    <div class="passkey-actions">
+                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${pk.id}">
+                            <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                        </button>
+                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${pk.id}">
+                            <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            // Add event listeners
+            document.querySelectorAll('.revoke-passkey-btn').forEach(btn => {
+                btn.addEventListener('click', () => revokePasskey(btn.dataset.id));
+            });
+            document.querySelectorAll('.rename-passkey-btn').forEach(btn => {
+                btn.addEventListener('click', () => renamePasskey(btn.dataset.id));
+            });
+        }
+
+        if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
+    } catch (err) {
+        console.error('Failed to load passkeys:', err);
+        passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+    }
+}
+
+function showAddPasskeyModal() {
+    const modal = document.getElementById('add-passkey-modal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        document.getElementById('passkey-device-name').value = '';
+        document.getElementById('add-passkey-error').textContent = '';
+        document.getElementById('passkey-device-name').focus();
+    }
+}
+
+function hideAddPasskeyModal() {
+    const modal = document.getElementById('add-passkey-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function handleAddPasskey(e) {
+    e.preventDefault();
+    const deviceName = document.getElementById('passkey-device-name').value.trim();
+    const errorDiv = document.getElementById('add-passkey-error');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+
+    if (!deviceName) {
+        errorDiv.textContent = 'Please enter a device name.';
+        return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Registering...';
+
+    try {
+        // Step 1: Get registration options from server
+        const optionsResult = await PlexiAPI.getPasskeyRegisterOptions(deviceName);
+
+        if (optionsResult.error) {
+            throw new Error(optionsResult.error.message || 'Failed to get registration options');
+        }
+
+        const { challenge_id, options } = optionsResult;
+
+        // Step 2: Convert options for WebAuthn API
+        const regOptions = {
+            ...options,
+            challenge: base64urlToBuffer(options.challenge),
+            user: {
+                ...options.user,
+                id: base64urlToBuffer(options.user.id)
+            },
+            excludeCredentials: options.excludeCredentials ? options.excludeCredentials.map(cred => ({
+                ...cred,
+                id: base64urlToBuffer(cred.id)
+            })) : undefined
+        };
+
+        // Step 3: Call WebAuthn API
+        const credential = await navigator.credentials.create({ publicKey: regOptions });
+
+        // Step 4: Prepare credential for server
+        const credentialForServer = {
+            id: credential.id,
+            rawId: bufferToBase64url(credential.rawId),
+            type: credential.type,
+            response: {
+                clientDataJSON: bufferToBase64url(credential.response.clientDataJSON),
+                attestationObject: bufferToBase64url(credential.response.attestationObject)
+            }
+        };
+
+        // Step 5: Complete registration
+        const regResult = await PlexiAPI.registerPasskey(challenge_id, credentialForServer);
+
+        if (regResult.error) {
+            throw new Error(regResult.error.message || 'Registration failed');
+        }
+
+        hideAddPasskeyModal();
+        await loadPasskeys();
+        showToast('Passkey added successfully!', 'success');
+
+    } catch (err) {
+        console.error('Passkey registration error:', err);
+        if (err.name === 'NotAllowedError') {
+            errorDiv.textContent = 'Registration was cancelled or timed out.';
+        } else if (err.name === 'SecurityError') {
+            errorDiv.textContent = 'Security error. Ensure you are using HTTPS or localhost.';
+        } else {
+            errorDiv.textContent = err.message || 'Failed to add passkey';
+        }
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Continue';
+    }
+}
+
+async function revokePasskey(passkeyId) {
+    if (!confirm('Are you sure you want to remove this passkey? You will no longer be able to sign in with it.')) {
+        return;
+    }
+
+    try {
+        const result = await PlexiAPI.revokePasskey(passkeyId);
+        if (result.error) {
+            throw new Error(result.error.message);
+        }
+        await loadPasskeys();
+        showToast('Passkey removed successfully', 'success');
+    } catch (err) {
+        console.error('Failed to revoke passkey:', err);
+        showToast('Failed to remove passkey: ' + err.message, 'error');
+    }
+}
+
+async function renamePasskey(passkeyId) {
+    const passkey = currentPasskeys.find(pk => pk.id == passkeyId);
+    if (!passkey) return;
+
+    const newName = prompt('Enter a new name for this passkey:', passkey.device_name);
+    if (!newName || newName.trim() === passkey.device_name) return;
+
+    try {
+        const result = await PlexiAPI.renamePasskey(passkeyId, newName.trim());
+        if (result.error) {
+            throw new Error(result.error.message);
+        }
+        await loadPasskeys();
+        showToast('Passkey renamed successfully', 'success');
+    } catch (err) {
+        console.error('Failed to rename passkey:', err);
+        showToast('Failed to rename passkey: ' + err.message, 'error');
+    }
+}
+
+// Setup passkey management when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    const addPasskeyBtn = document.getElementById('add-passkey-btn');
+    const cancelAddPasskeyBtn = document.getElementById('cancel-add-passkey-btn');
+    const addPasskeyForm = document.getElementById('add-passkey-form');
+
+    if (addPasskeyBtn) {
+        // Show button only if WebAuthn is supported
+        if (window.PublicKeyCredential) {
+            addPasskeyBtn.style.display = 'inline-flex';
+            addPasskeyBtn.addEventListener('click', showAddPasskeyModal);
+        }
+    }
+
+    if (cancelAddPasskeyBtn) {
+        cancelAddPasskeyBtn.addEventListener('click', hideAddPasskeyModal);
+    }
+
+    if (addPasskeyForm) {
+        addPasskeyForm.addEventListener('submit', handleAddPasskey);
+    }
+
+    // Load passkeys when security section is shown
+    const securityLink = document.querySelector('a[href="#security"]');
+    if (securityLink) {
+        securityLink.addEventListener('click', () => {
+            setTimeout(loadPasskeys, 100);
+        });
+    }
+
+    // Load passkeys on initial load if security is active
+    if (window.location.hash === '#security') {
+        loadPasskeys();
+    }
+});

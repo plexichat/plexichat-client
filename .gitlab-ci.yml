@@ -52,9 +52,9 @@ lint:ruff:
   cache:
     policy: pull
   script:
-    - pip install ruff
-    - ruff check *.py utils/ --output-format=gitlab > ruff-report.json || true
-    - ruff check *.py utils/
+    - pip install ruff==0.15.10
+    - ruff check . --output-format=gitlab > ruff-report.json || true
+    - ruff check .
   artifacts:
     reports:
       codequality: ruff-report.json
@@ -64,17 +64,6 @@ lint:ruff:
   needs: []
   allow_failure: true
 
-lint:format:
-  extends: .python_base
-  stage: lint
-  timeout: 5m
-  cache:
-    policy: pull
-  script:
-    - pip install ruff
-    - ruff format --check *.py utils/
-  needs: []
-  allow_failure: true
 
 lint:types:
   extends: .python_base

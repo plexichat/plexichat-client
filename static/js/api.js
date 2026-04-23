@@ -612,6 +612,72 @@ var PlexiAPI = window.PlexiAPI || {
         }
     },
 
+    // === Passkey (WebAuthn/FIDO2) Methods ===
+
+    /**
+     * Check if WebAuthn is supported in this browser
+     */
+    isPasskeySupported() {
+        return typeof window !== 'undefined' &&
+               window.PublicKeyCredential !== undefined &&
+               typeof window.PublicKeyCredential === 'function';
+    },
+
+    /**
+     * Get passkey registration options from server
+     */
+    async getPasskeyRegisterOptions(deviceName) {
+        return this.request('POST', '/auth/passkeys/options/register', { device_name: deviceName });
+    },
+
+    /**
+     * Complete passkey registration with credential from authenticator
+     */
+    async registerPasskey(challengeId, credential) {
+        return this.request('POST', '/auth/passkeys/register', {
+            challenge_id: challengeId,
+            credential: credential
+        });
+    },
+
+    /**
+     * Get passkey authentication options from server
+     */
+    async getPasskeyAuthenticateOptions(username) {
+        return this.request('POST', '/auth/passkeys/options/authenticate', { username });
+    },
+
+    /**
+     * Complete passkey authentication
+     */
+    async authenticateWithPasskey(challengeId, credential) {
+        return this.request('POST', '/auth/passkeys/authenticate', {
+            challenge_id: challengeId,
+            credential: credential
+        });
+    },
+
+    /**
+     * List all registered passkeys for current user
+     */
+    async listPasskeys() {
+        return this.request('GET', '/auth/passkeys');
+    },
+
+    /**
+     * Revoke (delete) a passkey
+     */
+    async revokePasskey(passkeyId) {
+        return this.request('DELETE', `/auth/passkeys/${passkeyId}`);
+    },
+
+    /**
+     * Rename a passkey
+     */
+    async renamePasskey(passkeyId, name) {
+        return this.request('PATCH', `/auth/passkeys/${passkeyId}`, { name });
+    },
+
     // Users
     async getMe(useCache = true) {
         return this.request('GET', '/users/@me', null, useCache);
