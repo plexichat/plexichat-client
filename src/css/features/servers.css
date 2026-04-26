@@ -1,0 +1,433 @@
+/**
+ * Plexichat Servers Feature Styles
+ */
+
+/* Server styles are primarily in layout/sidebar.css */
+
+/* This file contains server-specific feature styles */
+
+/* ==================== Server Icon Upload ==================== */
+.server-icon-upload {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+}
+
+.server-icon-preview {
+    width: 80px;
+    height: 80px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    color: var(--text-muted);
+    background-size: cover;
+    background-position: center;
+}
+
+/* ==================== Server Settings Tabs ==================== */
+.server-settings-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: var(--space-sm);
+}
+
+.server-settings-tabs button {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    padding: 8px 16px;
+    cursor: pointer;
+    border-radius: var(--radius) var(--radius) 0 0;
+    transition: var(--transition);
+}
+
+.server-settings-tabs button:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.server-settings-tabs button.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+/* ==================== Settings Tabs ==================== */
+.settings-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 12px;
+}
+
+.settings-tab {
+    padding: 8px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+.settings-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.settings-tab.active {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.settings-panel {
+    display: none;
+}
+
+.settings-panel.active {
+    display: block;
+}
+
+/* ==================== Audit Log ==================== */
+.audit-log-list {
+    max-height: 500px;
+    overflow-y: auto;
+}
+
+.audit-entry {
+    display: flex;
+    gap: 12px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.audit-entry:last-child {
+    border-bottom: none;
+}
+
+.audit-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--bg-tertiary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.audit-info {
+    flex: 1;
+}
+
+.audit-action,
+.audit-user {
+    font-weight: 500;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+
+.audit-details {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.audit-time {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+/* ==================== Form Actions ==================== */
+.form-actions {
+    margin-top: 20px;
+}
+
+/* ==================== Server Join Modal Tabs ==================== */
+.server-join-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: var(--space-md);
+    background: var(--bg-tertiary);
+    padding: 4px;
+    border-radius: var(--radius);
+}
+
+.server-join-tab {
+    flex: 1;
+    padding: 10px 16px;
+    background: transparent;
+    border: none;
+    border-radius: calc(var(--radius) - 2px);
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    transition: var(--transition);
+}
+
+.server-join-tab:hover {
+    color: var(--text-primary);
+    background: var(--bg-hover);
+}
+
+.server-join-tab.active {
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.server-join-tab-content {
+    display: none;
+}
+
+.server-join-tab-content.active {
+    display: block;
+}
+
+
+/* ==================== Server Emoji Management ==================== */
+.emoji-upload-section {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    margin-bottom: var(--space-lg);
+}
+
+.emoji-limit-hint {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+}
+
+#server-emoji-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: var(--space-md);
+}
+
+#server-emoji-list .emoji-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    background: var(--bg-secondary);
+    border-radius: var(--radius);
+    transition: var(--transition);
+}
+
+#server-emoji-list .emoji-item:hover {
+    background: var(--bg-hover);
+}
+
+#server-emoji-list .emoji-preview {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    border-radius: var(--radius);
+}
+
+#server-emoji-list .emoji-info {
+    flex: 1;
+    min-width: 0;
+}
+
+#server-emoji-list .emoji-name {
+    display: block;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#server-emoji-list .emoji-uploader {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+#server-emoji-list .emoji-actions {
+    display: flex;
+    gap: 4px;
+    opacity: 0;
+    transition: var(--transition);
+}
+
+#server-emoji-list .emoji-item:hover .emoji-actions {
+    opacity: 1;
+}
+
+/* ==================== Channel Settings ==================== */
+.settings-hint {
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    margin-bottom: var(--space-sm);
+}
+
+.form-select {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.form-select:hover {
+    border-color: var(--accent);
+}
+
+.form-select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
+}
+
+/* ==================== Role Modal Permissions ==================== */
+.permissions-section {
+    margin-top: var(--space-lg);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-md);
+}
+
+.permissions-section h3 {
+    font-size: var(--text-base);
+    margin-bottom: var(--space-md);
+}
+
+.permissions-toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-md);
+}
+
+.permissions-toolbar input {
+    flex: 1;
+    padding: 8px 10px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.permissions-toolbar input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.2);
+}
+
+.perm-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.permissions-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-sm);
+}
+
+.perm-item {
+    display: flex;
+    align-items: center;
+}
+
+.perm-item.hidden {
+    display: none;
+}
+
+.checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: var(--text-sm);
+}
+
+.btn-small {
+    padding: 6px 10px;
+    font-size: var(--text-xs);
+}
+
+.input-hint {
+    margin-top: 6px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+/* ==================== Webhooks ==================== */
+.webhooks-list {
+    display: grid;
+    gap: var(--space-sm);
+}
+
+.webhook-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-secondary);
+}
+
+.webhook-item-avatar,
+.webhook-item-avatar-fallback {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--bg-tertiary);
+}
+
+.webhook-item-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.webhook-item-avatar-fallback {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    padding: 8px;
+}
+
+.webhook-item-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.webhook-item-name {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.webhook-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+.webhook-item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: flex-end;
+}

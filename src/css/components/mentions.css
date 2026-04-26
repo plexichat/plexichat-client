@@ -1,0 +1,94 @@
+/**
+ * Plexichat Mentions Styles
+ */
+
+/* ==================== Mention Autocomplete Dropdown ==================== */
+.mention-autocomplete {
+    position: fixed;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-elevated);
+    max-height: 300px;
+    overflow-y: auto;
+    z-index: var(--z-dropdown);
+    padding: 6px;
+}
+
+.mention-autocomplete.hidden {
+    display: none;
+}
+
+.mention-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.mention-item:hover,
+.mention-item.selected {
+    background: var(--bg-hover);
+}
+
+.mention-item.selected {
+    background: var(--accent);
+    color: white;
+}
+
+.mention-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background-size: cover;
+    background-position: center;
+}
+
+.mention-username {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.mention-empty {
+    padding: 12px 16px;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* ==================== Rendered Mentions in Messages ==================== */
+.mention {
+    display: inline;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: rgb(88, 101, 242, 0.3);
+    color: var(--accent);
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.mention:hover {
+    background: rgb(88, 101, 242, 0.5);
+    text-decoration: underline;
+}
+
+/* Highlight when you're mentioned */
+.mention.mention-me {
+    background: rgb(88, 101, 242, 0.5);
+    color: white;
+}
+
+.mention.mention-me:hover {
+    background: rgb(88, 101, 242, 0.7);
+}
+
+/* Message containing a mention of current user */
+.message.has-mention {
+    background: rgb(88, 101, 242, 0.08);
+    border-left: 3px solid var(--accent);
+}

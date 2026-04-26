@@ -1,0 +1,22 @@
+// Main entry point for shared utilities
+// This file imports all modules that need to be available globally
+
+import './api';
+import './telemetry';
+import './crypto';
+import './state';
+import './ui';
+import './websocket';
+import './servers';
+import './channels';
+import './friends';
+import './members';
+import './voice';
+import './notifications';
+import './mentions';
+import './mobile';
+import './modules/messages/message-state';
+import './modules/messages/message-ui';
+import './modules/messages/message-scroller';
+import './messages';
+import './features';
