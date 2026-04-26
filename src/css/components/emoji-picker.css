@@ -1,0 +1,213 @@
+/**
+ * Plexichat Emoji Picker Components
+ */
+
+/* ==================== Emoji Picker ==================== */
+.emoji-picker {
+    position: fixed;
+    width: 320px;
+    max-height: 350px;
+    background: var(--bg-secondary);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-elevated);
+    z-index: var(--z-context-menu);
+    overflow: hidden;
+}
+
+.emoji-picker.hidden {
+    display: none;
+}
+
+/* ==================== Emoji Picker Tabs ==================== */
+.emoji-picker-header {
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border);
+    padding: 0 4px;
+}
+
+.emoji-picker-tabs {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.emoji-picker-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.emoji-tab {
+    flex: 0 0 32px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 18px;
+    border-bottom: 2px solid transparent;
+    transition: var(--transition);
+    opacity: 0.7;
+}
+
+.emoji-tab:hover {
+    background: var(--bg-hover);
+    opacity: 1;
+}
+
+.emoji-tab.active {
+    border-bottom-color: var(--accent);
+    opacity: 1;
+    background: var(--bg-secondary);
+}
+
+/* ==================== Emoji Grid ==================== */
+#emoji-grid {
+    max-height: 300px;
+    overflow-y: auto;
+    padding: var(--space-sm);
+}
+
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+/* ==================== Emoji Category ==================== */
+.emoji-category {
+    margin-bottom: 12px;
+}
+
+.emoji-category-title {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    padding: 4px 8px;
+    margin-bottom: 4px;
+}
+
+.emoji-category-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+}
+
+/* ==================== Emoji Item ==================== */
+.emoji-item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    font-size: 24px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.emoji-item:hover {
+    background: var(--bg-hover);
+    transform: scale(1.1);
+}
+
+.emoji-item.custom-emoji img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+/* ==================== Custom Emoji ==================== */
+.custom-emoji {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+    vertical-align: middle;
+    display: inline-block;
+}
+
+.custom-emoji.inline {
+    width: 1.5em;
+    height: 1.5em;
+    margin: -0.15em 0.05em;
+}
+
+.custom-emoji.animated:hover {
+    animation: emoji-bounce 0.3s ease;
+}
+
+@keyframes emoji-bounce {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.2); }
+}
+
+/* ==================== Emoji Management ==================== */
+.emoji-management {
+    padding: var(--space-md);
+}
+
+.emoji-upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius-lg);
+    padding: 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.emoji-upload-zone:hover,
+.emoji-upload-zone.dragover {
+    border-color: var(--accent);
+    background: rgb(233, 69, 96, 0.1);
+}
+
+.emoji-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 12px;
+    margin-top: var(--space-md);
+}
+
+.emoji-list-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    background: var(--bg-tertiary);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.emoji-list-item:hover {
+    background: var(--bg-hover);
+}
+
+.emoji-list-item img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    margin-bottom: var(--space-sm);
+}
+
+.emoji-list-item .emoji-name {
+    font-size: 11px;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+/* ==================== Sticker Picker Overrides ==================== */
+.sticker-grid-layout {
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8px !important;
+    padding: 8px;
+}
+
+.sticker-item:hover {
+    background: var(--bg-hover);
+    border-radius: var(--radius);
+}

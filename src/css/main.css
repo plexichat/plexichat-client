@@ -1,0 +1,58 @@
+/**
+ * Plexichat Web Client - Main CSS
+ * 
+ * This file imports all modular CSS files in the correct order.
+ * The CSS architecture is organized as follows:
+ * 
+ * 1. Base - Reset, variables, typography
+ * 2. Components - Reusable UI components
+ * 3. Layout - Page structure and containers
+ * 4. Features - Feature-specific styles
+ * 5. Themes - Layout mode overrides (Classic/Next)
+ * 6. Utilities - Helper classes and responsive styles
+ */
+
+/* ==================== Base ==================== */
+@import url('./base/reset.css');
+@import url('./base/variables.css');
+@import url('./base/typography.css');
+
+/* ==================== Components ==================== */
+@import url('./components/buttons.css');
+@import url('./components/inputs.css');
+@import url('./components/modals.css');
+@import url('./components/cards.css');
+@import url('./components/avatars.css');
+@import url('./components/badges.css');
+@import url('./components/tooltips.css');
+@import url('./components/context-menu.css');
+@import url('./components/emoji-picker.css');
+@import url('./components/toast.css');
+@import url('./components/mentions.css');
+
+/* ==================== Layout ==================== */
+@import url('./layout/grid.css');
+@import url('./layout/sidebar.css');
+@import url('./layout/header.css');
+@import url('./layout/main-content.css');
+@import url('./layout/user-panel.css');
+
+/* ==================== Features ==================== */
+@import url('./features/messages.css');
+@import url('./features/channels.css');
+@import url('./features/servers.css');
+@import url('./features/members.css');
+@import url('./features/friends.css');
+@import url('./features/voice.css');
+@import url('./features/settings.css');
+@import url('./features/profile.css');
+@import url('./features/feature-expansion.css');
+
+/* ==================== Themes ==================== */
+@import url('./themes/classic.css');
+@import url('./themes/next.css');
+
+/* ==================== Utilities ==================== */
+@import url('./utilities/animations.css');
+@import url('./utilities/helpers.css');
+@import url('./utilities/responsive.css');

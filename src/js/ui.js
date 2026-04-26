@@ -1,0 +1,1262 @@
+/**
+ * Plexichat UI Utilities - Toast, Modals, Context Menu
+ */
+
+function showToast(message, type = 'info') {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
+
+function openModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (modal) {
+        modal.classList.remove('hidden');
+        const firstInput = modal.querySelector('input:not([type="hidden"])');
+        if (firstInput) firstInput.focus();
+    }
+}
+
+function escapeCssSelector(value) {
+    const rawValue = String(value ?? '');
+    if (window.CSS?.escape) {
+        return window.CSS.escape(rawValue);
+    }
+    return rawValue.replace(/[^a-zA-Z0-9_-]/g, (char) => `\\${char}`);
+}
+
+function closeModal(modalId) {
+    const modal = document.getElementById(modalId);
+    if (modal) {
+        modal.classList.add('hidden');
+        const form = modal.querySelector('form');
+        if (form) form.reset();
+        const errors = modal.querySelectorAll('.error-message');
+        errors.forEach(e => e.textContent = '');
+        if (modalId === 'create-channel-modal' && typeof window.resetCreateChannelModal === 'function') {
+            window.resetCreateChannelModal();
+        }
+    }
+}
+
+function closeAllModals() {
+    document.querySelectorAll('.modal[id]').forEach((modal) => closeModal(modal.id));
+}
+
+function setupModalCloseHandlers() {
+    document.querySelectorAll('.modal').forEach(modal => {
+        const overlay = modal.querySelector('.modal-overlay');
+        if (overlay) {
+            overlay.addEventListener('click', () => {
+                if (modal.dataset.persistent !== 'true') {
+                    closeModal(modal.id);
+                }
+            });
+        }
+
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                if (modal.dataset.persistent !== 'true') {
+                    closeModal(modal.id);
+                }
+            });
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            document.querySelectorAll('.modal:not(.hidden)').forEach(modal => {
+                if (modal.dataset.persistent !== 'true') {
+                    closeModal(modal.id);
+                }
+            });
+        }
+    });
+}
+
+window.escapeCssSelector = escapeCssSelector;
+
+function showForceUsernameChangeModal() {
+    const modalId = 'force-username-change-modal';
+    let modal = document.getElementById(modalId);
+
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.className = 'modal';
+        modal.setAttribute('data-persistent', 'true');
+
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-warning">
+                <div class="modal-header">
+                    <h2>Username Change Required</h2>
+                </div>
+                <div class="modal-body">
+                    <p>Your username has been flagged for a change (likely due to policy violation). Please choose a new username to continue.</p>
+                    <div class="form-group">
+                        <label for="new-forced-username">New Username</label>
+                        <input type="text" id="new-forced-username" class="form-control" placeholder="Enter new username">
+                        <div id="forced-username-error" class="error-message"></div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-primary" id="btn-submit-forced-username">Update Username</button>
+                    <button class="btn btn-secondary" id="btn-logout-forced-username" type="button">Logout</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        const submitBtn = modal.querySelector('#btn-submit-forced-username');
+        const input = modal.querySelector('#new-forced-username');
+        const errorDiv = modal.querySelector('#forced-username-error');
+
+        const submit = async () => {
+            const newUsername = input.value.trim();
+            if (!newUsername) {
+                errorDiv.textContent = 'Username is required';
+                return;
+            }
+
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Updating...';
+            errorDiv.textContent = '';
+
+            try {
+                // Call API to update username
+                const result = await PlexiAPI.updateMe({ username: newUsername });
+
+                if (result.error) {
+                    throw new Error(result.error.message);
+                }
+
+                // If success, reload to refresh state and remove flag
+                window.location.reload();
+            } catch (err) {
+                errorDiv.textContent = err.message || 'Failed to update username';
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Update Username';
+            }
+        };
+
+        submitBtn.addEventListener('click', submit);
+        modal.querySelector('#btn-logout-forced-username')?.addEventListener('click', () => PlexiAPI.logout());
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') submit();
+        });
+    }
+
+    modal.classList.remove('hidden');
+}
+
+function showAccountSuspendedModal(reason = 'Your account has been suspended by an administrator.') {
+    const modalId = 'account-suspended-modal';
+    let modal = document.getElementById(modalId);
+
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.className = 'modal';
+        modal.setAttribute('data-persistent', 'true');
+
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-danger">
+                <div class="modal-header">
+                    <h2>Account Suspended</h2>
+                </div>
+                <div class="modal-body">
+                    <p id="suspension-reason"></p>
+                    <p style="margin-top: 1rem; font-size: 0.875rem; color: var(--text-dim);">If you believe this is a mistake, please contact support.</p>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" id="btn-logout-suspended" type="button">Logout</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('#btn-logout-suspended')?.addEventListener('click', () => PlexiAPI.logout());
+    } else {
+        document.getElementById('suspension-reason').textContent = reason;
+    }
+
+    document.getElementById('suspension-reason').textContent = reason;
+
+    modal.classList.remove('hidden');
+}
+
+var ContextMenu = window.ContextMenu || {
+    element: null,
+
+    init() {
+        this.element = document.getElementById('context-menu');
+        document.addEventListener('click', () => this.hide());
+        document.addEventListener('contextmenu', (e) => {
+            if (!e.target.closest('.message') && !e.target.closest('.member-item') &&
+                !e.target.closest('.channel-item') && !e.target.closest('.server-item')) {
+                this.hide();
+            }
+        });
+    },
+
+    show(x, y, items) {
+        if (!this.element) return;
+
+        const itemsContainer = this.element.querySelector('.context-menu-items');
+        itemsContainer.innerHTML = items.map(item => {
+            if (item.separator) {
+                return '<div class="context-menu-separator"></div>';
+            }
+            const dangerClass = item.danger ? 'danger' : '';
+            return `<div class="context-menu-item ${dangerClass}" data-action="${escapeAttribute(item.action)}">${escapeHtml(item.label)}</div>`;
+        }).join('');
+
+        itemsContainer.querySelectorAll('.context-menu-item').forEach(el => {
+            el.addEventListener('click', () => {
+                const action = el.dataset.action;
+                const item = items.find(i => i.action === action);
+                if (item && item.handler) item.handler();
+                this.hide();
+            });
+        });
+
+        this.element.style.left = `${Math.min(x, window.innerWidth - 200)}px`;
+        this.element.style.top = `${Math.min(y, window.innerHeight - 300)}px`;
+        this.element.classList.remove('hidden');
+    },
+
+    hide() {
+        if (this.element) this.element.classList.add('hidden');
+    }
+};
+
+const EmojiPicker = {
+    element: null,
+    callback: null,
+    serverEmojis: [],
+    currentServerId: null,
+    currentCategory: 'Smileys',
+    unicodeEmojis: {
+        'Smileys': ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨', '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '🤥', '😌', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠', '🥳', '😎', '🤓', '🧐', '😕', '😟', '🙁', '😮', '😯', '😲', '😳', '🥺', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👹', '👺', '👻', '👽', '👾', '🤖'],
+        'Gestures': ['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤏', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '🖕', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '🙏', '✍️', '💅', '🤳', '💪', '🦾', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🦷', '🦴', '👀', '👁️', '👅', '👄'],
+        'People': ['👶', '👧', '🧒', '👦', '👩', '🧑', '👨', '👩‍🦱', '🧑‍🦱', '👨‍🦱', '👩‍🦰', '🧑‍🦰', '👨‍🦰', '👱‍♀️', '👱', '👱‍♂️', '👩‍🦳', '🧑‍🦲', '👨‍🦳', '👵', '🧓', '👴', '👲', '👳‍♀️', '👳', '👳‍♂️', '🧕', '👮‍♀️', '👮', '👮‍♂️', '👷‍♀️', '👷', '👷‍♂️', '💂‍♀️', '💂', '💂‍♂️', '🕵️‍♀️', '🕵️', '🕵️‍♂️', '👩‍⚕️', '🧑‍⚕️', '👨‍⚕️', '👩‍🌾', '🧑‍🌾', '👨‍🌾', '👩‍🍳', '🧑‍🍳', '👨‍🍳', '👩‍🎓', '🧑‍🎓', '👨‍🎓', '👩‍🎤', '🧑‍🎤', '👨‍🎤', '👩‍🏫', '🧑‍🏫', '👨‍🏫', '👩‍🏭', '🧑‍🏭', '👨‍🏭', '👩‍💻', '🧑‍💻', '👨‍💻', '👩‍💼', '🧑‍💼', '👨‍💼', '👩‍🔧', '🧑‍🔧', '👨‍🔧', '👩‍🔬', '🧑‍🔬', '👨‍🔬', '👩‍🎨', '🧑‍🎨', '👨‍🎨', '👩‍🚒', '🧑‍🚒', '👨‍🚒', '👩‍✈️', '🧑‍✈️', '👨‍✈️', '👩‍🚀', '🧑‍🚀', '👨‍🚀', '👩‍⚖️', '🧑‍⚖️', '👨‍⚖️', '👰', '🤵', '👸', '🤴', '🥷', '🦸‍♀️', '🦸', '🦸‍♂️', '🦹‍♀️', '🦹', '🦹‍♂️', '🤶', '🎅', '🧙‍♀️', '🧙', '🧙‍♂️', '🧝‍♀️', '🧝', '🧝‍♂️', '🧛‍♀️', '🧛', '🧛‍♂️', '🧟‍♀️', '🧟', '🧟‍♂️', '🧞‍♀️', '漏', '🧞‍♂️', '🧜‍♀️', '🧜', '🧜‍♂️', '🧚‍♀️', '🧚', '🧚‍♂️', '👼', '🤰', '🤱', '👩‍🍼', '🧑‍🍼', '👨‍🍼'],
+        'Nature': ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐻‍❄️', '🐨', '🐯', '🦁', '🐮', '🐷', '🐽', '🐸', '🐵', '🙈', '🙉', '🙊', '🐒', '🐔', '🐧', '🐦', '🐤', '🐣', '🐥', '🦆', '🦅', '🦉', '🦇', '🐺', '🐗', '🐴', '🦄', '🐝', '🪱', '🐛', '🦋', '🐌', '🐞', '🐜', '🦟', '🪲', '🪳', '🕷️', '🕸️', '🦂', '🐢', '🐍', '🦎', '🦖', '🦖', '🦕', '🐙', '🦑', '🦐', '🦞', '🦀', '🐡', '🐠', '🐟', '🐬', '🐳', '🐋', '🦈', '🐊', '🐅', '🐆', '🦓', '🦍', '🦧', '🐘', '🦛', '🦏', '🐪', '🐫', '🦒', '🦘', '🦬', '🐃', '🐂', '🐄', '🐎', '🐖', '🐏', '🐑', '🦙', '🐐', '🦌', '🐕', '🐩', '🦮', '🐕‍🦺', '🐈', '🐈‍⬛', '🐓', '🦃', '🦚', '🦜', '🦢', '🦩', '🕊️', '🐇', '🦝', '🦨', '🦡', '🦫', '🦦', '🦥', '🦘', '🐁', '🐀', '🐿️', '🦔', '🐾', '🐉', '🐲', '🌵', '🎄', '🌲', '🌳', '🌴', '🌱', '🌿', '☘️', '🍀', '🎍', '🪴', '🎋', '🍃', '🍂', '🍁', '🍄', '🐚', '🪨', '🌾', '💐', '🌷', '🌹', '🥀', '🌺', '🌸', '🌼', '🌻', '🌞', '🌝', '🌛', '🌜', '🌚', '🌕', '🌖', '🌗', '🌘', '🌑', '🌒', '🌓', '🌔', '🌙', '🌎', '🌍', '🌏', '🪐', '💫', '⭐️', '🌟', '✨', '⚡️', '☄️', '💥', '🔥', '🌪️', '🌈', '☀️', '🌤️', '⛅️', '🌥️', '☁️', '🌦️', '🌧️', '⛈️', '🌩️', '🌨️', '❄️', '☃️', '⛄️', '🌬️', '💨', '💧', '💦', '☔️', '☂️', '🌊', '🌫️'],
+        'Food': ['🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🥦', '🥬', '🥒', '🌶️', '🫑', '🌽', '🥕', '🫒', '🧄', '🧅', '🍄', '🥜', '🫘', '🌰', '🍞', '🥐', '🥖', '🫓', '🥨', '🥯', '🥞', '🧇', '🧀', '🍖', '🍗', '🥩', '🥓', '🍔', '🍟', '🍕', '🌭', '🥪', '🌮', '🌯', '🫔', '🥙', '🧆', '🥚', '🍳', '🥘', '🍲', '🫕', '🥣', '🥗', '🍿', '🧈', '🧂', '🥫', '🍱', '🍘', '🍙', '🍚', '🍛', '🍜', '🍝', '🍠', '🍢', '🍣', '🍤', '🍥', '🥮', '🍡', '🥟', '🥠', '🥡', '🦀', '🦞', '🦐', '🦑', '🍦', '🍧', '🍨', '🍩', '🍪', '🎂', '🍰', '🧁', '🥧', '🍫', '🍬', '🍭', '🍮', '🍯', '🍼', '🥛', '☕️', '🫖', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂', '🥃', '🥤', '🧋', '🧃', '🧉', '🧊', '🥢', '🍽️', '🍴', '🥄', '🫙'],
+        'Activities': ['🎃', '🎄', '🎆', '🎇', '🧨', '✨', '🎈', '🎉', '🎊', '🎋', '🎍', '🎎', '🎏', '🎐', '🎑', '🧧', '🎀', '🎁', '🎗️', '🎟️', '🎫', '🎖️', '🏆', '🏅', '🥇', '🥈', '🥉', '⚽️', '⚾️', '🥎', '🏀', '🏐', '🏈', '🏉', '🎾', '🎾', '🏸', '🏒', '🏑', '🏏', '🥍', '🏹', '🎣', '🤿', '🥊', '🥋', '⛸️', '🎿', '🛷', '🥌', '🎯', '🪀', '🪁', '🎮', '🕹️', '🎰', '🎲', '🧩', '🧸', '🪅', '🪩', '🪆', '🎨', '🖼️', '🧵', '🪡', '🧶', '🎹', '🥁', '🪘', '🎷', '🎺', '🎸', '🪕', '🎻', '🪗', '🎬', '🎤', '🎧', '📻', '🎷', '🎸', '🎹', '🎺', '🎻', '🎲', '♟️', '🎯', '🎳', '🎮', '🎰'],
+        'Travel': ['🚗', '🚕', '🚙', '🚌', '🚎', '🏎️', '🚓', '🚑', '🚒', '🚐', '🛻', '🚚', '🚛', '🚜', '🛵', '🏍️', '🛺', '🚲', '🛴', '🛹', '🛼', '⛽️', '🚨', '🚥', '🚦', '🛑', '🚧', '⚓️', '⛵️', '🚤', '🛳️', '⛴️', '🚢', '✈️', '🛩️', '🛫', '🛬', '🪂', '💺', '🚁', '🚟', '🚠', '🚡', '🚀', '🛸', '🛰️', '🪐', '🌠', '🌌', '☀️', '🌤️', '⛅️', '🌥️', '☁️', '🌦️', '🌧️', '⛈️', '🌩️', '🌨️', '❄️', '☃️', '⛄️', '🌬️', '💨', '💧', '💦', '☔️', '☂️', '🌊', '🌫️', '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🥦', '🥬', '🥒', '🌶️', '🫑', '🌽', '🥕', '🫒', '🧄', '🧅', '🍄', '🥜', '🫘', '🌰', '🍞', '🥐', '🥖', '🫓', '🥨', '🥯', '🥞', '🧇', '🧀', '🍖', '🍗', '🥩', '🥓', '🍔', '🍟', '🍕', '🌭', '🥪', '🌮', '🌯', '🫔', '🥙', '🧆', '🥚', '🍳', '🥘', '🍲', '🫕', '🥣', '🥗', ' popcorn', '🧈', '🧂', '🥫', '🍱', '🍘', '🍙', '🍚', '🍛', '🍜', '🍝', '🍠', '🍢', '🍣', '🍤', '🍥', '🥮', '🍡', '🥟', '🥠', '🥡', '🦀', '🦞', '🦐', '🦑', '🍦', '🍧', '🍨', '🍩', '🍪', '🎂', '🍰', '🧁', '🥧', '🍫', '🍬', '🍭', '🍮', '🍯', '🍼', '🥛', '☕️', '🫖', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂', '🥃', '🥤', '🧋', '🧃', '🧉', '🧊', '🥢', '🍽️', '🍴', '🥄', '🫙'],
+        'Objects': ['⌚️', '📱', '📲', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '🖲️', '🕹️', '🗜️', '💽', '💾', '💿', '📀', '📼', '📷', '📸', '📹', '🎥', '📽️', '🎞️', '📞', '☎️', '📟', '📠', '📺', '📻', '🎙️', '🎚️', '🎛️', '🧭', '⏱️', '⏲️', '⏰', '🕰️', '⌛️', '⏳', '📡', '🔋', '🔌', '💡', '🔦', '🕯️', '🪔', '🧯', '🛢️', '💸', '💵', '💴', '💶', '💷', '🪙', '💰', '💳', '💎', '⚖️', '🪜', '🧰', '🪛', '🔧', '🔨', '⚒️', '🛠️', '⛏️', '🪚', '🔩', '⚙️', '🪝', '🧱', '⛓️', '🧲', '🔫', '💣', '🧨', '🪓', '🔪', '🗡️', '⚔️', '🛡️', '🚬', '⚰️', '🪦', '⚱️', '🏺', '🔮', '📿', '🧿', '💈', '⚗️', '🔭', '🔬', '🕳️', '🩹', '🩺', '💊', '💉', '🩸', '🧬', '🦠', '🧫', '🧪', '🌡️', '🧹', '🪠', '🧺', '🧻', '🚽', '🚰', '🚿', '🛁', '🛀', '🧼', '🪥', '🪒', '🧽', '🪣', '🧴', '🛎️', '🔑', '🗝️', '🚪', '🪑', '🛋️', '🛏️', '🛌', '🧸', '🪆', '🖼️', '🪞', '🪟', '🛍️', '🛒', '🎁', '🎈', '🎏', '🎀', '🪄', '🪅', '🎊', '🎉', '🎎', '🏮', '🎐', '🧧', '✉️', '📩', '📨', '📧', '💌', '📥', '📤', '📦', '🏷️', '🪧', '📪', '📫', '📬', '📭', '📮', '📯', '📜', '📃', '📄', '📑', '📊', '📈', '📉', '🗒️', '🗓️', '📆', '📅', '🗑️', '📇', '🗃️', '🗳️', '🗄️', '📋', '📁', '📂', '🗂️', '🗞️', '📰', '📓', '📔', '📒', '📕', '📗', '📘', '📙', '📚', '📖', '🔖', '🧷', '🔗', '📎', '🖇️', '📐', '📏', '🧮', '📌', '📍', '🚩', '🎌', '🏳️', '🏴', '🏴‍☠️', '🔐', '🔒', '🔓', '🔏', '🖊️', '🖋️', '✒️', '📝', '✏️', '🖍️', '🖌️', '🔍', '🔎'],
+        'Symbols': ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '☮️', '✝️', '☪️', '🕉️', '☸️', '✡️', '🔯', '🕎', '☯️', '☦️', '🛐', '⛎', '♈️', '♉️', '♊️', '♋️', '♌️', '♍️', '♎️', '♏️', '♐️', '♑️', '♒️', '♓️', '🆔', '⚛️', '🉑', '☢️', '☣️', '📴', '📳', '🈶', '🈚️', '🈸', '🈺', '🈷️', '✴️', '🆚', '💮', '🉐', '㊙️', '㊗️', '🈴', '🈵', '🈹', '🈲', '🅰️', '🅱️', '🆎', '🆑', '🅾️', '🆘', '❌', '⭕️', '🛑', '⛔️', '📛', '🚫', '💯', '💢', '♨️', '🚷', '🚯', '🚳', '🚱', '🔞', '📵', '🚭', '❗️', '❕', '❓', '❔', '‼️', '⁉️', '🔅', '🔆', '〽️', '⚠️', '🚸', '🔱', '⚜️', '🔰', '♻️', '✅', '🈯️', '💹', '❇️', '✳️', '❎', '🌐', '💠', 'Ⓜ️', '🌀', '💤', '🏧', '🚾', '♿️', '🅿️', '🛗', '🈳', '🈂️', '🛂', '🛃', '🛄', '🛅', '🚹', '🚺', '🚼', '⚧️', '🚻', '🚮', ' cinema', '🈁', '📶', '🈹', '🈲', '🈴', '🈵', '鑑', '🉐', '㊙️', '㊗️', '🈸', '🈺', '🈷️', '🅰️', '🅱️', '🆎', '🆑', '🅾️', '🆘', '❌', '⭕️', '🛑', '⛔️', '📛', '🚫', '💯', '💢', '♨️', '🚷', '🚯', '🚳', '🚱', '🔞', '📵', '🚭', '❗️', '❕', '❓', '❔', '‼️', '⁉️', '🔅', '🔆', '〽️', '⚠️', '🚸', '🔱', '⚜️', '🔰', '♻️', '✅', '🈯️', '💹', '❇️', '✳️', '❎', '🌐', '💠', 'Ⓜ️', '🌀', '💤', '🏧', '🚾', '♿️', '🅿️', '🛗', '🈳', '🈂️', '🛂', '🛃', '🛄', '🛅', '🚹', '🚺', '🚼', '⚧️', '🚻', '🚮', '🎦', '📶', '🈁', '🔣', 'ℹ️', '🔤', '🔡', '🔠', '🆖', '🆗', '🆙', '🆒', '🆕', '🆓', '0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟', '🔢', '#️⃣', '*️⃣', '⏏️', '▶️', '⏸️', '⏯️', '⏹️', '⏺️', '⏭️', '⏮️', '⏩', '⏪', '⏫', '⏬', '◀️', '🔼', '🔽', '➡️', '⬅️', '⬆️', '⬇️', '↗️', '↘️', '↙️', '↖️', '↕️', '↔️', '↪️', '↩️', '⤴️', '⤵️', '🔀', '🔁', '🔂', '🔄', '🔃', '🎵', '🎶', '➕', '➖', '➗', '✖️', '♾️', '💲', '💱', '™️', '©️', '®️', '👁‍🗨', '🔚', '🔙', '🔛', '🔝', '🔜', '〰️', '➰', '➿', '✔️', '☑️', '🔘', '🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '⚫️', '⚪️', '🟤', '🔺', '🔻', '🔸', '🔹', '🔶', '🔷', '🔳', '🔲', '▪️', '▫️', '◾️', '◽️', '◼️', '◻️', '🟫', '🟪', '🟥', '🟧', '🟨', '🟩', '🟦']
+    },
+
+    init() {
+        this.element = document.getElementById('emoji-picker');
+        if (!this.element) return;
+
+        // Ensure proper HTML structure
+        this.element.innerHTML = `
+            <div class="emoji-picker-header">
+                <div class="emoji-picker-tabs" id="emoji-category-tabs"></div>
+            </div>
+            <div id="emoji-grid" class="emoji-grid"></div>
+        `;
+
+        this._renderTabs();
+        this._renderPicker();
+        this._setupEventListeners();
+    },
+
+    _renderTabs() {
+        const tabsContainer = document.getElementById('emoji-category-tabs');
+        if (!tabsContainer) return;
+
+        const categories = [];
+        if (this.serverEmojis.length > 0) categories.push('Server');
+        categories.push(...Object.keys(this.unicodeEmojis));
+
+        const html = categories.map(cat =>
+            `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
+        ).join('');
+
+        tabsContainer.innerHTML = html;
+    },
+
+    _getCategoryIcon(cat) {
+        switch (cat) {
+            case 'Server': return '🏠';
+            case 'Smileys': return '😀';
+            case 'Gestures': return '👍';
+            case 'People': return '🙋';
+            case 'Nature': return '🌲';
+            case 'Food': return '🍎';
+            case 'Activities': return '⚽️';
+            case 'Travel': return '🚗';
+            case 'Objects': return '💡';
+            case 'Symbols': return '❤️';
+            default: return '❓';
+        }
+    },
+
+    _renderPicker() {
+        const grid = document.getElementById('emoji-grid');
+        if (!grid) return;
+
+        let html = '';
+
+        if (this.currentCategory === 'Server') {
+            html += '<div class="emoji-category"><div class="emoji-category-title">Server Emojis</div><div class="emoji-category-grid">';
+            if (this.serverEmojis.length === 0) {
+                html += '<div class="emoji-empty">No server emojis available</div>';
+            } else {
+                html += this.serverEmojis.map(e =>
+                    `<div class="emoji-item custom-emoji" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
+                        <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" loading="lazy">
+                    </div>`
+                ).join('');
+            }
+            html += '</div></div>';
+        } else {
+            const emojis = this.unicodeEmojis[this.currentCategory] || [];
+            html += `<div class="emoji-category"><div class="emoji-category-title">${this.currentCategory}</div><div class="emoji-category-grid">`;
+            html += emojis.map(e =>
+                `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
+            ).join('');
+            html += '</div></div>';
+        }
+
+        grid.innerHTML = html;
+    },
+
+    _setupEventListeners() {
+        this.element.addEventListener('click', (e) => {
+            // Stop propagation to prevent document-level hide handler from firing
+            e.stopPropagation();
+
+            // Handle tab clicks
+            const tab = e.target.closest('.emoji-tab');
+            if (tab) {
+                this.currentCategory = tab.dataset.category;
+                this._renderTabs();
+                this._renderPicker();
+                return;
+            }
+
+            // Handle emoji clicks
+            const item = e.target.closest('.emoji-item');
+            if (item && this.callback) {
+                this.callback(item.dataset.emoji);
+                this.hide();
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (this.element && !this.element.classList.contains('hidden')) {
+                if (!e.target.closest('.emoji-picker') && !e.target.closest('.emoji-btn') && !e.target.closest('#status-emoji-btn')) {
+                    this.hide();
+                }
+            }
+        }, true); // Use capture phase to catch clicks before they trigger other things
+    },
+
+    async loadServerEmojis(serverId) {
+        if (!serverId) {
+            this.serverEmojis = [];
+            this._renderTabs();
+            this._renderPicker();
+            return;
+        }
+
+        if (this.currentServerId === serverId && this.serverEmojis.length > 0) {
+            return;
+        }
+
+        this.currentServerId = serverId;
+
+        if (typeof PlexiAPI === 'undefined') {
+            this.serverEmojis = [];
+            this._renderTabs();
+            this._renderPicker();
+            return;
+        }
+
+        try {
+            const result = await PlexiAPI.getServerEmojis(serverId);
+            if (result && !result.error && Array.isArray(result)) {
+                this.serverEmojis = result.filter(e => e.available && e.url);
+                if (this.serverEmojis.length > 0 && this.currentCategory === 'Smileys') {
+                    this.currentCategory = 'Server';
+                }
+            } else {
+                this.serverEmojis = [];
+            }
+        } catch (err) {
+            console.warn('Failed to load server emojis:', err);
+            this.serverEmojis = [];
+        }
+
+        this._renderTabs();
+        this._renderPicker();
+    },
+
+    updateServerEmojis(serverId, emojis = []) {
+        const normalized = Array.isArray(emojis)
+            ? emojis.filter(e => e?.available && e?.url)
+            : [];
+
+        if (serverId && typeof PlexiAPI !== 'undefined') {
+            PlexiAPI.warmCache?.(`/servers/${serverId}/emojis`, normalized);
+        }
+
+        if (String(this.currentServerId) !== String(serverId)) {
+            return;
+        }
+
+        this.serverEmojis = normalized;
+        if (this.currentCategory === 'Server' && normalized.length === 0) {
+            this.currentCategory = 'Smileys';
+        } else if (normalized.length > 0 && this.currentCategory === 'Smileys') {
+            this.currentCategory = 'Server';
+        }
+
+        this._renderTabs();
+        this._renderPicker();
+    },
+
+    show(x, y, callback, serverId = null) {
+        if (!this.element) {
+            this.init();
+        }
+        if (!this.element) return;
+
+        this.callback = callback;
+
+        // Load server emojis if server changed
+        if (serverId) {
+            this.loadServerEmojis(serverId);
+        } else {
+            this.serverEmojis = [];
+            if (this.currentCategory === 'Server') this.currentCategory = 'Smileys';
+            this._renderTabs();
+            this._renderPicker();
+        }
+
+        // Use requestAnimationFrame to ensure rendering is complete before measuring
+        requestAnimationFrame(() => {
+            const pickerWidth = 320;
+            const pickerHeight = 350;
+
+            let left = x;
+            let top = y - pickerHeight - 10; // Default: above the button
+
+            // If off-screen top, show below the button instead
+            if (top < 10) {
+                top = y + 20; // 20px offset for the button itself
+            }
+
+            // If off-screen right, shift left
+            if (left + pickerWidth > window.innerWidth - 10) {
+                left = window.innerWidth - pickerWidth - 10;
+            }
+
+            // If off-screen bottom (after shift), shift up
+            if (top + pickerHeight > window.innerHeight - 10) {
+                top = window.innerHeight - pickerHeight - 10;
+            }
+
+            // Ensure we don't go off the top/left edge at all
+            left = Math.max(10, left);
+            top = Math.max(10, top);
+
+            this.element.style.left = `${left}px`;
+            this.element.style.top = `${top}px`;
+            this.element.classList.remove('hidden');
+        });
+    },
+
+    hide() {
+        if (this.element) this.element.classList.add('hidden');
+        this.callback = null;
+    },
+
+    clearCache(serverId = null) {
+        if (serverId && String(this.currentServerId) !== String(serverId)) {
+            return;
+        }
+        this.serverEmojis = [];
+        this.currentServerId = null;
+        if (this.currentCategory === 'Server') {
+            this.currentCategory = 'Smileys';
+        }
+    }
+};
+
+const StickerPicker = {
+    element: null,
+    callback: null,
+    serverPacks: [],
+    currentServerId: null,
+    currentPackId: null,
+
+    init() {
+        this.element = document.getElementById('sticker-picker');
+        if (!this.element) {
+             const container = document.createElement('div');
+             container.id = 'sticker-picker';
+             container.className = 'emoji-picker hidden'; 
+             document.body.appendChild(container);
+             this.element = container;
+        }
+
+        this.element.innerHTML = `
+            <div class="emoji-picker-header">
+                <div class="emoji-picker-tabs" id="sticker-pack-tabs"></div>
+            </div>
+            <div id="sticker-grid" class="emoji-grid"></div>
+        `;
+
+        this._setupEventListeners();
+    },
+
+    async loadServerStickers(serverId) {
+        if (!serverId) {
+            this.serverPacks = [];
+            this._render();
+            return;
+        }
+
+        if (this.currentServerId === serverId && this.serverPacks.length > 0) {
+            return;
+        }
+
+        this.currentServerId = serverId;
+
+        if (typeof PlexiAPI === 'undefined') {
+            this.serverPacks = [];
+            this._render();
+            return;
+        }
+
+        try {
+            const result = await PlexiAPI.getServerStickers(serverId);
+            if (result && !result.error && Array.isArray(result)) {
+                this.serverPacks = result;
+                if (this.serverPacks.length > 0) {
+                    this.currentPackId = this.serverPacks[0].id;
+                }
+            } else {
+                this.serverPacks = [];
+            }
+        } catch (err) {
+            console.warn('Failed to load server stickers:', err);
+            this.serverPacks = [];
+        }
+
+        this._render();
+    },
+
+    _render() {
+        this._renderTabs();
+        this._renderPicker();
+    },
+
+    _renderTabs() {
+        const tabsContainer = document.getElementById('sticker-pack-tabs');
+        if (!tabsContainer) return;
+
+        if (this.serverPacks.length === 0) {
+            tabsContainer.innerHTML = '<div class="emoji-tab active">🚫</div>';
+            return;
+        }
+
+        const html = this.serverPacks.map(pack => 
+            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}">📦</div>`
+        ).join('');
+
+        tabsContainer.innerHTML = html;
+    },
+
+    _renderPicker() {
+        const grid = document.getElementById('sticker-grid');
+        if (!grid) return;
+
+        if (this.serverPacks.length === 0) {
+            grid.innerHTML = '<div class="emoji-empty">No stickers available</div>';
+            return;
+        }
+
+        const currentPack = this.serverPacks.find(p => p.id === this.currentPackId) || this.serverPacks[0];
+        
+        let html = `<div class="emoji-category"><div class="emoji-category-title">${escapeHtml(currentPack.name)}</div><div class="emoji-category-grid sticker-grid-layout">`; 
+        
+        if (currentPack.stickers.length === 0) {
+             html += '<div class="emoji-empty">Pack is empty</div>';
+        } else {
+            html += currentPack.stickers.map(s => 
+                `<div class="sticker-item" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
+                    <img src="${sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                </div>`
+            ).join('');
+        }
+        
+        html += '</div></div>';
+        grid.innerHTML = html;
+    },
+
+    _setupEventListeners() {
+        this.element.addEventListener('click', (e) => {
+            e.stopPropagation();
+
+            const tab = e.target.closest('.emoji-tab');
+            if (tab && tab.dataset.packId) {
+                this.currentPackId = tab.dataset.packId;
+                this._render();
+                return;
+            }
+
+            const item = e.target.closest('.sticker-item');
+            if (item && this.callback) {
+                this.callback(item.dataset.stickerId);
+                this.hide();
+            }
+        });
+
+        document.addEventListener('click', (e) => {
+            if (this.element && !this.element.classList.contains('hidden')) {
+                if (!e.target.closest('.emoji-picker') && !e.target.closest('.sticker-btn')) {
+                    this.hide();
+                }
+            }
+        }, true);
+    },
+
+    show(x, y, callback, serverId = null) {
+        if (!this.element) {
+            this.init();
+        }
+        if (!this.element) return;
+
+        this.callback = callback;
+
+        if (serverId) {
+            this.loadServerStickers(serverId);
+        } else {
+            this.serverPacks = [];
+            this._render();
+        }
+
+        requestAnimationFrame(() => {
+            const pickerWidth = 320;
+            const pickerHeight = 350;
+            let left = x;
+            let top = y - pickerHeight - 10;
+
+            if (top < 10) top = y + 20;
+            if (left + pickerWidth > window.innerWidth - 10) left = window.innerWidth - pickerWidth - 10;
+            if (top + pickerHeight > window.innerHeight - 10) top = window.innerHeight - pickerHeight - 10;
+
+            left = Math.max(10, left);
+            top = Math.max(10, top);
+
+            this.element.style.left = `${left}px`;
+            this.element.style.top = `${top}px`;
+            this.element.classList.remove('hidden');
+        });
+    },
+
+    hide() {
+        if (this.element) this.element.classList.add('hidden');
+        this.callback = null;
+    }
+};
+
+// Expose to window
+window.EmojiPicker = EmojiPicker;
+window.StickerPicker = StickerPicker;
+
+/**
+ * Global application constants loaded from server
+ */
+window.PLEXICHAT_CAPABILITIES = {
+    avatars: {
+        default_colors: ['#e94560', '#4ade80', '#fbbf24', '#60a5fa', '#a78bfa', '#f472b6']
+    }
+};
+
+function getAvatarColor(id) {
+    const colors = window.PLEXICHAT_CAPABILITIES.avatars.default_colors;
+    const index = parseInt(String(id).slice(-2), 16) % colors.length;
+    return colors[index];
+}
+
+async function loadServerCapabilities() {
+    if (typeof PlexiAPI === 'undefined') return;
+
+    try {
+        const caps = await PlexiAPI.getCapabilities();
+        if (caps && !caps.error) {
+            window.PLEXICHAT_CAPABILITIES = caps;
+            console.log('Server capabilities loaded');
+        }
+    } catch (err) {
+        console.warn('Failed to load server capabilities:', err);
+    }
+}
+
+function formatTimestamp(timestamp, short = false, allowFuture = false) {
+    if (!timestamp) return '';
+    // Standardize to milliseconds if it's in seconds
+    const normalizedTimestamp = timestamp < 10000000000 ? timestamp * 1000 : timestamp;
+    const date = new Date(normalizedTimestamp);
+
+    if (short) {
+        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
+    const now = new Date();
+    const diff = now - date;
+
+    if (diff < 0) {
+        const absDiff = Math.abs(diff);
+        if (!allowFuture) {
+            if (absDiff < 300000) return 'Just now';
+            return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+        }
+        if (absDiff < 60000) return 'In less than a minute';
+        if (absDiff < 3600000) return `In ${Math.floor(absDiff / 60000)}m`;
+        if (absDiff < 86400000) return `In ${Math.floor(absDiff / 3600000)}h`;
+        return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+
+    if (diff < 60000) return 'Just now';
+    if (diff < 3600000) return `${Math.floor(diff / 60000)}m ago`;
+    if (diff < 86400000) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (diff < 604800000) return date.toLocaleDateString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function escapeAttribute(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function sanitizeUrl(value, allowedSchemes = ['http:', 'https:', 'blob:', 'data:']) {
+    if (!value) return '';
+
+    try {
+        const url = new URL(String(value), window.location.origin);
+        return allowedSchemes.includes(url.protocol) ? url.toString() : '';
+    } catch (error) {
+        return '';
+    }
+}
+
+function sanitizeCssColor(value, fallback = '#6b7280') {
+    const color = String(value ?? '').trim();
+    if (/^#[0-9a-fA-F]{3,8}$/.test(color)) return color;
+    if (/^rgba?\(([0-9., %]+)\)$/.test(color)) return color;
+    if (/^hsla?\(([0-9., %]+)\)$/.test(color)) return color;
+    if (/^[a-zA-Z-]+$/.test(color)) return color;
+    return fallback;
+}
+
+window.escapeHtml = escapeHtml;
+window.escapeAttribute = escapeAttribute;
+window.escapeCssSelector = escapeCssSelector;
+window.sanitizeUrl = sanitizeUrl;
+window.sanitizeCssColor = sanitizeCssColor;
+
+function renderMarkdown(text) {
+    if (!text) return "";
+
+    // ALWAYS escape raw text first to prevent XSS and ensure consistency.
+    // The resulting string is HTML.
+    let html = escapeHtml(text);
+
+    // If marked is available, use it for full markdown support
+    if (typeof marked !== 'undefined') {
+        try {
+            // Tell marked NOT to escape, because we already did it for security.
+            // Note: Older versions of marked use 'sanitize: true', newer use hooks.
+            // We'll use the most compatible way to just parse the already-escaped string.
+            return marked.parse(html);
+        } catch (e) {
+            console.error('Markdown parsing failed:', e);
+        }
+    }
+
+    // Fallback basic markdown support
+    // Bold: **text**
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    // Italics: *text*
+    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    // Underline: __text__
+    html = html.replace(/__(.*?)__/g, '<u>$1</u>');
+    // Inline code: `text`
+    html = html.replace(/`(.*?)`/g, '<code>$1</code>');
+    // Newlines
+    html = html.replace(/\n/g, '<br>');
+
+    return html;
+}
+
+/**
+ * Add auth token to media URLs and ensure absolute URL for API endpoints
+ */
+function getAuthenticatedMediaUrl(url) {
+    if (!url) return url;
+
+    // If it's a relative API URL, make it absolute using the API base URL
+    if (url.startsWith('/api/v1/')) {
+        const baseUrl = (window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '').replace(/\/$/, '');
+        // baseUrl already ends with /api/v1, so remove that prefix from url
+        const endpoint = url.replace('/api/v1', '');
+        url = baseUrl + endpoint;
+    }
+
+    // SECURITY: Do NOT add token to URL query parameters
+    // Tokens in URLs are leaked via Referer headers, browser history, and server logs.
+    // Use Authorization header with fetch/Blob URLs instead.
+
+    return url;
+}
+
+/**
+ * Get avatar URL by user ID
+ * Avatars are stored in DB and served at /api/v1/avatars/users/{user_id}
+ */
+function getAvatarUrl(userId, cacheBust = null) {
+    if (!userId) return null;
+    const baseUrl = window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '';
+    let url = `${baseUrl.replace(/\/$/, '')}/avatars/users/${userId}`;
+
+    // Only use cache bust if explicitly provided or globally set (e.g. after upload)
+    // We do NOT default to Date.now() to allow browser caching across reloads
+    const v = cacheBust || window.AVATAR_CACHE_BUST;
+    if (v) {
+        url += `?v=${v}`;
+    }
+
+    return url;
+}
+
+/**
+ * Get server icon URL by server ID
+ * Server icons are stored in DB and served at /api/v1/avatars/servers/{server_id}
+ */
+function getServerIconUrl(serverId, cacheBust = null) {
+    if (!serverId) return null;
+    const baseUrl = window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || '';
+    let url = `${baseUrl.replace(/\/$/, '')}/avatars/servers/${serverId}`;
+
+    const v = cacheBust || window.AVATAR_CACHE_BUST;
+    if (v) {
+        url += `?v=${v}`;
+    }
+
+    return url;
+}
+
+/**
+ * Force refresh all avatar URLs by updating the cache bust value
+ * Call this after uploading a new avatar
+ */
+function refreshAvatarCache() {
+    window.AVATAR_CACHE_BUST = Date.now();
+}
+
+/**
+ * Get initials from a username (first 1-2 characters)
+ */
+function getAvatarInitials(username) {
+    if (!username) return '?';
+    const name = username.trim();
+    if (name.length === 0) return '?';
+    // Return first 2 characters, or just 1 if username is 1 char
+    return name.substring(0, Math.min(2, name.length)).toUpperCase();
+}
+
+/**
+ * Render avatar with image or initials fallback
+ * Always tries to load avatar by user ID, falls back to initials on error
+ */
+function renderAvatar(element, user, showInitials = true) {
+    if (!element || !user) return;
+
+    const userId = user.id || user.user_id;
+    const username = user.username || user.display_name || 'User';
+    const initials = getAvatarInitials(username);
+
+    // Clear element
+    element.textContent = '';
+    element.style.backgroundImage = 'none';
+    element.style.background = getAvatarColor(userId);
+
+    // Add initials as fallback (always present, hidden when image loads)
+    if (showInitials) {
+        const initialsEl = document.createElement('span');
+        initialsEl.className = 'avatar-initials';
+        initialsEl.textContent = initials;
+        element.appendChild(initialsEl);
+    }
+
+    // Try to load avatar image
+    if (userId) {
+        const avatarUrl = getAvatarUrl(userId);
+        const img = new Image();
+        img.onload = () => {
+            element.style.backgroundImage = `url(${avatarUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+            // Hide initials when image loads
+            const initEl = element.querySelector('.avatar-initials');
+            if (initEl) initEl.style.display = 'none';
+        };
+        // On error, initials remain visible (already set)
+        img.src = avatarUrl;
+    }
+}
+
+/**
+ * Render avatar with initials for profile modal (larger size)
+ */
+function renderProfileAvatar(element, user) {
+    renderAvatar(element, user, true);
+}
+
+/**
+ * Load avatar by user ID into an element
+ * Shows initials as fallback if avatar doesn't exist
+ * Supports both background-image (div) and src (img)
+ */
+const _avatarLoadCache = new Map(); // Cache for loaded avatar URLs to avoid flickering/re-loading
+
+function loadAvatarByUserId(element, userId, cacheBust = null) {
+    if (!element || !userId) return;
+
+    const avatarUrl = getAvatarUrl(userId, cacheBust);
+    if (!avatarUrl) return;
+
+    // Check cache first - if already loaded, apply immediately
+    if (_avatarLoadCache.has(avatarUrl)) {
+        const isImg = element.tagName.toLowerCase() === 'img';
+        if (isImg) {
+            element.src = avatarUrl;
+        } else {
+            element.style.backgroundImage = `url(${avatarUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+        }
+        const initEl = element.querySelector('.avatar-initials');
+        if (initEl) initEl.style.display = 'none';
+        return;
+    }
+
+    const isImg = element.tagName.toLowerCase() === 'img';
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
+    img.onload = () => {
+        _avatarLoadCache.set(avatarUrl, true);
+        if (isImg) {
+            element.src = avatarUrl;
+        } else {
+            element.style.backgroundImage = `url(${avatarUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+        }
+        // Hide initials when image loads
+        const initEl = element.querySelector('.avatar-initials');
+        if (initEl) initEl.style.display = 'none';
+    };
+    // On error, initials remain visible (already set in HTML)
+    img.src = avatarUrl;
+}
+
+function applyTheme(theme, syncToCloud = false) {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('plexichat-theme', theme);
+
+    // Sync to cloud if requested (debounced in caller)
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('theme', theme).catch(err => {
+            console.warn('Failed to sync theme to cloud:', err);
+        });
+    }
+}
+
+function applyLayoutMode(mode, syncToCloud = false) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.applyLayoutClass === 'function') {
+        window.PlexiTheme.applyLayoutClass(document.body, mode);
+    } else {
+        document.body.classList.remove('theme-classic', 'theme-next', 'theme-mobile');
+        document.body.classList.add('theme-' + mode);
+        document.body.dataset.layoutMode = mode;
+    }
+
+    document.documentElement.setAttribute('data-layout-mode', mode);
+    localStorage.setItem('plexichat-layout-mode', mode);
+    setupSidebarToggle();
+    document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
+
+    // Sync to cloud if requested
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('layout_mode', mode).catch(err => {
+            console.warn('Failed to sync layout mode to cloud:', err);
+        });
+    }
+}
+
+function applyAccentColor(color, syncToCloud = false) {
+    const normalized = window.PlexiTheme && typeof window.PlexiTheme.applyAccentVariables === 'function'
+        ? window.PlexiTheme.applyAccentVariables(color)
+        : color;
+    localStorage.setItem('plexichat-accent', normalized);
+
+    // Sync to cloud if requested
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('accent_color', normalized).catch(err => {
+            console.warn('Failed to sync accent color to cloud:', err);
+        });
+    }
+}
+
+function loadSavedTheme() {
+    // Load from localStorage first for instant display
+    // Default to ocean theme with green accent
+    const theme = localStorage.getItem('plexichat-theme') || 'ocean';
+    const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
+
+    applyTheme(theme);
+    applyAccentColor(accent);
+    applyLayoutMode(layoutMode);
+
+    // Load timestamp visibility setting
+    const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
+    document.body.classList.toggle('hide-timestamps', hideTimestamps);
+
+    // Load compact mode
+    const isCompact = localStorage.getItem('plexichat-compact') === 'true';
+    document.body.classList.toggle('compact-mode', isCompact);
+
+    // Setup sidebar toggle if enabled
+    setupSidebarToggle();
+}
+
+/**
+ * Setup collapsible sidebar toggle button
+ */
+function setupSidebarToggle() {
+    const toggleBtn = document.getElementById('sidebar-toggle-btn');
+    const channelSidebar = document.querySelector('.channel-sidebar');
+
+    if (!toggleBtn || !channelSidebar) return;
+
+    const isMobileLayout = document.body.classList.contains('mobile-layout') || document.body.dataset.layoutMode === 'mobile';
+    if (isMobileLayout) {
+        toggleBtn.classList.add('hidden');
+        toggleBtn.classList.remove('collapsed');
+        channelSidebar.classList.remove('compact');
+        return;
+    }
+
+    const collapsibleEnabled = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
+
+    if (collapsibleEnabled) {
+        toggleBtn.classList.remove('hidden');
+
+        // Load saved collapsed state
+        const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
+        if (isCollapsed) {
+            channelSidebar.classList.add('compact');
+            toggleBtn.classList.add('collapsed');
+        }
+
+        // Toggle handler - use compact mode
+        toggleBtn.onclick = () => {
+            const isCompact = channelSidebar.classList.toggle('compact');
+            toggleBtn.classList.toggle('collapsed', isCompact);
+            localStorage.setItem('plexichat-sidebar-collapsed', isCompact.toString());
+            syncSettingToCloud('sidebar_collapsed', isCompact.toString());
+        };
+    } else {
+        toggleBtn.classList.add('hidden');
+        channelSidebar.classList.remove('compact');
+        toggleBtn.classList.remove('collapsed');
+    }
+}
+
+async function loadCloudSettings() {
+    // Load settings from cloud and apply if different from local
+    if (typeof PlexiAPI === 'undefined') return;
+
+    // Fire off both requests in parallel
+    const settingsPromise = PlexiAPI.getSettings();
+    const messagingPromise = PlexiAPI.getMessagingSettings();
+
+    try {
+        const result = await settingsPromise;
+        if (!result.error) {
+            const settings = result.settings || {};
+
+            // Apply cloud theme if different from local
+            if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
+                applyTheme(settings.theme);
+                localStorage.setItem('plexichat-theme', settings.theme);
+            }
+
+            // Apply cloud accent color if different from local
+            if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
+                applyAccentColor(settings.accent_color);
+                localStorage.setItem('plexichat-accent', settings.accent_color);
+            }
+
+            // Apply cloud font size if different from local
+            if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
+                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
+                localStorage.setItem('plexichat-font-size', settings.font_size);
+            }
+
+            // Apply cloud compact mode if different from local
+            if (settings.compact_mode !== undefined) {
+                const isCompact = settings.compact_mode === 'true';
+                if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
+                    document.body.classList.toggle('compact-mode', isCompact);
+                    localStorage.setItem('plexichat-compact', isCompact);
+                }
+            }
+
+            // Apply cloud timestamp visibility
+            if (settings.always_show_timestamps !== undefined) {
+                const showTimestamps = settings.always_show_timestamps === 'true';
+                document.body.classList.toggle('hide-timestamps', !showTimestamps);
+                localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+            }
+
+            // Apply cloud collapsible sidebar setting
+            if (settings.collapsible_sidebar !== undefined) {
+                localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
+                setupSidebarToggle();
+            }
+
+            // Apply cloud layout mode
+            if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
+                applyLayoutMode(settings.layout_mode);
+                localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
+            }
+
+            // Store any other settings for later use
+            if (settings.sidebar_collapsed) {
+                localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
+            }
+
+            // Apply cloud DM behavior
+            if (settings.default_dm_behavior) {
+                localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+            }
+            if (settings.fixed_dm_id) {
+                localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            }
+            if (settings.last_dm_id) {
+                localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
+            }
+            if (settings.last_channel_id) {
+                localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
+            }
+
+            console.log('Cloud settings loaded');
+        }
+    } catch (err) {
+        console.warn('Failed to load cloud settings:', err);
+    }
+
+    try {
+        const msgResult = await messagingPromise;
+        if (!msgResult.error) {
+            AppState.messagingSettings = {
+                read_receipts_enabled: msgResult.read_receipts_enabled ?? true,
+                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true,
+                compact_messages_enabled: msgResult.compact_messages_enabled ?? true
+            };
+            console.log('Messaging settings loaded');
+        }
+    } catch (err) {
+        console.warn('Failed to load messaging settings:', err);
+    }
+}
+
+// Debounced setting sync to avoid too many API calls
+const _settingSyncTimers = {};
+function syncSettingToCloud(key, value, delay = 1000) {
+    if (_settingSyncTimers[key]) {
+        clearTimeout(_settingSyncTimers[key]);
+    }
+    _settingSyncTimers[key] = setTimeout(() => {
+        if (typeof PlexiAPI !== 'undefined') {
+            // Special handling for messaging settings that have their own structured API
+            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled' || key === 'compact_messages_enabled') {
+                const data = {};
+                data[key] = value === 'true';
+                PlexiAPI.updateMessagingSettings(data).catch(err => {
+                    console.warn(`Failed to sync messaging setting ${key}:`, err);
+                });
+            } else {
+                // Default to generic key-value store
+                PlexiAPI.setSetting(key, value).catch(err => {
+                    console.warn(`Failed to sync ${key} to cloud:`, err);
+                });
+            }
+        }
+    }, delay);
+}
+
+/**
+ * Load server icon by server ID into an element
+ * Supports both background-image (div) and src (img)
+ */
+function loadServerIconByServerId(element, serverId, cacheBust = null) {
+    if (!element || !serverId) return;
+
+    const iconUrl = getServerIconUrl(serverId, cacheBust);
+    if (!iconUrl) return;
+
+    const isImg = element.tagName.toLowerCase() === 'img';
+
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // Enable CORS to prevent OpaqueResponseBlocking
+    img.onload = () => {
+        if (isImg) {
+            element.src = iconUrl;
+        } else {
+            element.style.backgroundImage = `url(${iconUrl})`;
+            element.style.backgroundSize = 'cover';
+            element.style.backgroundPosition = 'center';
+            element.textContent = '';
+        }
+    };
+    img.src = iconUrl;
+}
