@@ -11,8 +11,18 @@ import base64
 import hashlib
 import ipaddress
 import secrets
-from typing import Dict, Any, List
-from flask import Flask, Response, g, request
+from typing import Dict, Any, List, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from flask import Flask, Response, g, request
+else:
+    try:
+        from flask import Flask, Response, g, request
+    except ImportError:
+        Flask = None  # type: ignore
+        Response = None  # type: ignore
+        g = None  # type: ignore
+        request = None  # type: ignore
 
 
 def generate_csp_nonce() -> str:
@@ -48,8 +58,8 @@ def generate_sha256_hash(content: str) -> str:
     Returns:
         SHA256 hash in CSP format (e.g., 'sha256-...')
     """
-    hash_bytes = hashlib.sha256(content.encode('utf-8')).digest()
-    hash_b64 = base64.b64encode(hash_bytes).decode('utf-8')
+    hash_bytes = hashlib.sha256(content.encode("utf-8")).digest()
+    hash_b64 = base64.b64encode(hash_bytes).decode("utf-8")
     return f"'sha256-{hash_b64}'"
 
 
@@ -139,7 +149,7 @@ def build_csp_header(
     script_src: List[str] = csp_config.get("script_src", ["'self'"])
     script_sources: List[str] = list(script_src)
     script_sources.append(f"'nonce-{nonce}'")
-    
+
     # Add dynamically registered script hashes
     for h in get_registered_script_hashes():
         if h not in script_sources:
@@ -444,10 +454,12 @@ def get_default_security_config() -> Dict[str, Any]:
                 "style_src": [
                     "'self'",
                     "https://fonts.googleapis.com",
+                    "'unsafe-inline'",
                 ],
                 "style_src_elem": [
                     "'self'",
                     "https://fonts.googleapis.com",
+                    "'unsafe-inline'",
                 ],
                 "style_src_attr": ["'unsafe-inline'"],
                 "font_src": ["'self'", "https://fonts.gstatic.com"],
@@ -462,14 +474,13 @@ def get_default_security_config() -> Dict[str, Any]:
                 "connect_src": [
                     "'self'",
                     "wss:",
-                    "https:",
+                    "https:",  # Broad fallback — production config.py uses specific origins
                     "https://*.supabase.co",
                 ],
                 "media_src": [
                     "'self'",
                     "blob:",
                     "data:",
-                    "https:",
                     "https://*.supabase.co",
                 ],
                 "object_src": ["'none'"],
@@ -480,7 +491,7 @@ def get_default_security_config() -> Dict[str, Any]:
                 "upgrade_insecure_requests": True,
                 "block_mixed_content": True,
                 "strict_dynamic": True,
-                "style_nonce": True,
+                "style_nonce": False,
             },
             "hsts": {
                 "enabled": True,

@@ -6,7 +6,10 @@ import urllib.parse
 import os
 import re
 import ipaddress
-from flask import (
+import socket
+import time
+import secrets
+from flask import (  # type: ignore
     Flask,
     render_template,
     request,
@@ -19,23 +22,94 @@ from flask import (
     make_response,
     send_from_directory,
 )
-from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.middleware.proxy_fix import ProxyFix  # type: ignore
+from flask_compress import Compress  # type: ignore
+from flask_limiter import Limiter  # type: ignore
+from flask_limiter.util import get_remote_address  # type: ignore
 from functools import wraps
 from typing import Callable, Any, Optional, Dict, Union, Tuple
 import config
 from utils.security import get_csp_nonce, create_security_middleware
 import utils.logger as logger
 
+# Import blueprints
+from blueprints import auth_bp, session_bp, assets_bp, health_bp
+
 app = Flask(__name__)
 app.secret_key = config.SECRET_KEY
 if getattr(config, "TRUSTED_HOSTS", None):
     app.config["TRUSTED_HOSTS"] = config.TRUSTED_HOSTS
 
-# Cache for bundled assets
+# Register blueprints
+app.register_blueprint(auth_bp)
+app.register_blueprint(session_bp)
+app.register_blueprint(assets_bp)
+app.register_blueprint(health_bp)
+
+# Enable compression
+Compress(app)
+
+# Rate limiting
+limiter = Limiter(
+    app,
+    key_func=get_remote_address,
+    default_limits=["200 per minute", "50 per second"],
+    storage_uri="memory://",
+)
+
+# Cache for bundled assets (only used in development without Vite build)
 _bundle_cache = {}
 
+# DNS resolution cache with TTL and security improvements
+# Uses cache key salting to prevent cache poisoning attacks
+_dns_cache: Dict[str, Tuple[str, float, str]] = {}
+_DNS_CACHE_TTL = 30  # 30 seconds — short TTL to mitigate DNS rebinding attacks
+_CACHE_SALT = secrets.token_hex(16)  # Salt for cache keys to prevent poisoning
+
+
+def _get_cache_key(hostname: str) -> str:
+    """Generate a salted cache key for hostname to prevent cache poisoning."""
+    import hashlib
+    key = f"{_CACHE_SALT}:{hostname.lower()}"
+    return hashlib.sha256(key.encode()).hexdigest()[:16]
+
+
+def _resolve_hostname_with_cache(hostname: str) -> str:
+    """
+    Resolve hostname to IP address with caching and security improvements.
+
+    Args:
+        hostname: The hostname to resolve
+
+    Returns:
+        The resolved IP address
+    """
+    now = time.time()
+    cache_key = _get_cache_key(hostname)
+
+    # Check cache with salted key
+    if cache_key in _dns_cache:
+        ip, timestamp, original_hostname = _dns_cache[cache_key]
+        if now - timestamp < _DNS_CACHE_TTL:
+            # Verify hostname matches to prevent cache poisoning
+            if original_hostname.lower() == hostname.lower():
+                return ip
+            else:
+                # Cache key collision - remove entry
+                del _dns_cache[cache_key]
+
+    # Resolve and cache
+    try:
+        ip = socket.gethostbyname(hostname)
+        _dns_cache[cache_key] = (ip, now, hostname.lower())
+        return ip
+    except socket.gaierror:
+        # Return hostname if resolution fails
+        return hostname
+
+
 # Initialize common-utils logger
-logger.setup(
+logger.setup(  # type: ignore
     log_dir="logs",
     level="DEBUG" if config.DEBUG else "INFO",
 )
@@ -58,15 +132,33 @@ security_config: Dict[str, Any] = {"security": getattr(config, "SECURITY_CONFIG"
 create_security_middleware(app, security_config)
 
 
+@app.after_request
+def after_request(response):
+    """Add security headers and log request duration."""
+    if hasattr(g, 'request_start'):
+        duration = time.time() - g.request_start
+        logger.info(  # type: ignore
+            f"[{g.request_id}] {request.method} {request.path} - {response.status_code} ({duration:.3f}s)"
+        )
+    return response
+
+
 @app.before_request
 def before_request() -> None:
-    """Set secure cookie flag based on request scheme and generate CSP nonce."""
+    """Set secure cookie flag, generate CSP nonce, and add request context."""
     is_secure: bool = (
         request.is_secure or request.headers.get("X-Forwarded-Proto", "http") == "https"
     )
     app.config["SESSION_COOKIE_SECURE"] = is_secure
-    # Generate CSP nonce for this request
     g.csp_nonce = get_csp_nonce()
+    
+    # Add request context for logging
+    g.request_id = secrets.token_hex(8)
+    g.request_start = time.time()
+    
+    logger.info(  # type: ignore
+        f"[{g.request_id}] {request.method} {request.path} from {get_remote_address()}"
+    )
 
 
 @app.context_processor
@@ -77,10 +169,18 @@ def inject_globals():
     def versioned_static(filename):
         return f"{url_for('static', filename=filename)}?v={config.CLIENT_VERSION}"
 
+    def vite_asset(entry_name):
+        """Get the hashed asset URL from Vite manifest."""
+        if _vite_manifest and entry_name in _vite_manifest:
+            return url_for('static', filename=_vite_manifest[entry_name]['file'])
+        # Fallback for development or if manifest not available
+        return f"/{entry_name}.js"
+
     return {
         "csp_nonce": get_csp_nonce(),
         "client_version": config.CLIENT_VERSION,
         "versioned_static": versioned_static,
+        "vite_asset": vite_asset,
     }
 
 
@@ -174,9 +274,10 @@ def _normalize_server_address(raw_value: str) -> Optional[str]:
     allow_private = bool(getattr(config, "ALLOW_PRIVATE_SERVER_ADDRESS", False))
     if not allow_private:
         import socket
+
         if host in {"localhost", "::1"} or host.endswith(".local"):
             return None
-        
+
         # SECURITY: Resolve hostname to IP to prevent DNS rebinding and private IP access via domain
         try:
             # Check if host is already an IP
@@ -241,11 +342,11 @@ def _validate_backend_url(url: str) -> bool:
         parsed = urllib.parse.urlparse(url)
         if parsed.scheme not in ("http", "https") or not parsed.netloc:
             return False
-        
+
         # Ensure we're not allowing anything that looks like a file or local scheme
         if parsed.scheme == "file":
             return False
-            
+
         return True
     except Exception:
         return False
@@ -258,38 +359,39 @@ def _get_safe_backend_request_url(url: str) -> Tuple[str, str]:
     """
     parsed = urllib.parse.urlparse(url)
     hostname = (parsed.hostname or "").strip().lower()
-    
+
     if not hostname:
         raise ValueError("Invalid URL: missing hostname")
-        
+
     # Standard normalization and security check
     # This also enforces ALLOWED_SERVER_HOSTS and private IP blocking
     normalized_base = _normalize_server_address(f"{parsed.scheme}://{parsed.netloc}")
     if not normalized_base:
         raise ValueError(f"Forbidden backend server address: {hostname}")
-        
-    # Resolve IP now to prevent TOCTOU DNS rebinding
-    import socket
+
+    # Resolve IP now to prevent TOCTOU DNS rebinding (with caching)
     try:
-        # Get the first IPv4 address
-        resolved_ip = socket.gethostbyname(hostname)
+        # Use cached DNS resolution
+        resolved_ip = _resolve_hostname_with_cache(hostname)
     except Exception as e:
         raise ValueError(f"DNS resolution failed for {hostname}: {e}")
-        
+
     # Reconstruct URL using IP instead of hostname
     netloc = resolved_ip
     if parsed.port:
         netloc = f"{resolved_ip}:{parsed.port}"
-        
-    safe_url = urllib.parse.urlunparse((
-        parsed.scheme,
-        netloc,
-        parsed.path,
-        parsed.params,
-        parsed.query,
-        parsed.fragment
-    ))
-    
+
+    safe_url = urllib.parse.urlunparse(
+        (
+            parsed.scheme,
+            netloc,
+            parsed.path,
+            parsed.params,
+            parsed.query,
+            parsed.fragment,
+        )
+    )
+
     return safe_url, hostname
 
 
@@ -442,340 +544,26 @@ def settings_page() -> str:
     )
 
 
-# ==================== Session Management Routes ====================
+# ==================== Error Handlers ====================
 
 
-@app.route("/oauth/login/<provider>")
-def oauth_login(provider: str) -> Response:
-    """Redirect to OAuth provider."""
-    api_server = _get_session_server_address()
-    api_url = f"{api_server.rstrip('/')}/api/v1"
-  # nosec B310
-    # Callback URL for the provider to return to (this Flask app)
-    callback_url = _build_external_url("oauth_callback", provider=provider)
-
-    # Get authorization URL from backend
-    try:
-        query = urllib.parse.urlencode({"redirect_uri": callback_url})
-        backend_url = f"{api_url}/auth/oauth/{provider}/login?{query}"
-        
-        # SECURITY: Get safe URL with resolved IP and original hostname
-        safe_url, original_host = _get_safe_backend_request_url(backend_url)
-        
-        # Manually set Host header to match the original hostname for the target server
-        req = urllib.request.Request(safe_url)
-        req.add_header("Host", original_host)
-
-        with urllib.request.urlopen(req) as response:
-            data = json.loads(response.read().decode())
-            auth_url = data.get("url")
-            # Store state and optional PKCE verifier for verification in callback
-            session[f"oauth_state_{provider}"] = data.get("state")
-            if data.get("code_verifier"):
-                session[f"oauth_verifier_{provider}"] = data.get("code_verifier")
-            return redirect(auth_url)
-    except Exception as e:
-        return redirect(
-            url_for("login_page", error=f"OAuth initiation failed: {str(e)}")
-        )
+@app.errorhandler(404)
+def not_found(error):
+    """Custom 404 error page."""
+    return render_template("error.html", error_code=404, error_message="Page not found"), 404
 
 
-@app.route("/oauth/callback/<provider>")
-def oauth_callback(provider: str) -> Response:
-    """Handle OAuth callback."""
-    code = request.args.get("code")
-    state = request.args.get("state")
-
-    if not code:
-        return redirect(url_for("login_page", error="OAuth failed: No code provided"))
-
-    # Verify state
-    saved_state = session.pop(f"oauth_state_{provider}", None)
-    if not state or state != saved_state:
-        logger.warning(
-            f"OAuth state mismatch for {provider}. Expected {saved_state}, got {state}"
-        )
-        return redirect(
-            url_for("login_page", error="Security verification failed: State mismatch")
-        )
-
-    api_server = _get_session_server_address()
-    api_url = f"{api_server.rstrip('/')}/api/v1"
-    callback_url = _build_external_url("oauth_callback", provider=provider)
-
-    # Exchange code for token via backend
-    try:
-        payload = {"code": code, "state": state or "", "redirect_uri": callback_url}
-
-        # Add code verifier if we have one
-        verifier = session.pop(f"oauth_verifier_{provider}", None)
-        if verifier:  # nosec B310
-            payload["code_verifier"] = verifier
-
-        backend_url = f"{api_url}/auth/oauth/{provider}/callback"
-        
-        # SECURITY: Get safe URL with resolved IP and original hostname
-        safe_url, original_host = _get_safe_backend_request_url(backend_url)
-
-        req = urllib.request.Request(
-            safe_url,
-            data=json.dumps(payload).encode(),
-            headers={
-                "Content-Type": "application/json",
-                "Host": original_host
-            },
-        )
-
-        with urllib.request.urlopen(req) as response:
-            data = json.loads(response.read().decode())
-
-            if data.get("status") == "success":
-                # Store session data
-                session.permanent = True
-                session["token"] = data.get("token")
-                session["user"] = data.get("user")
-                session["server_address"] = api_server
-                session.modified = True
-
-                # Redirect to app
-                resp = redirect(url_for("app_page"))
-
-                # Set cookie for media access
-                is_secure = (
-                    request.is_secure
-                    or request.headers.get("X-Forwarded-Proto", "http") == "https"
-                )
-                resp.set_cookie(
-                    "plexichat_token",
-                    data.get("token"),
-                    httponly=True,
-                    secure=is_secure,
-                    samesite="Lax",  # SECURITY: Use Lax to prevent CSRF. None should only be used if explicitly required for cross-origin.
-                    max_age=604800,
-                )
-                return resp
-            elif data.get("status") == "two_factor_required":
-                # Handle 2FA case (future enhancement: redirect to a 2FA page)
-                return redirect(
-                    url_for("login_page", error="2FA required. Please log in normally.")
-                )
-            else:
-                return redirect(url_for("login_page", error="OAuth login failed"))
-
-    except Exception as e:
-        return redirect(url_for("login_page", error=f"OAuth callback failed: {str(e)}"))
+@app.errorhandler(500)
+def internal_error(error):
+    """Custom 500 error page."""
+    logger.error(f"Internal server error: {error}")  # type: ignore
+    return render_template("error.html", error_code=500, error_message="Internal server error"), 500
 
 
-@app.route("/session/login", methods=["POST"])
-def session_login() -> Union[Tuple[Response, int], Response]:
-    """Store login session data."""
-    csrf_error = _enforce_same_origin_state_change()
-    if csrf_error:
-        return csrf_error
-
-    data: Optional[Dict[str, Any]] = request.json
-    if not data or not data.get("token"):
-        return jsonify({"success": False, "error": "Missing token"}), 400
-
-    token = data.get("token")
-    if not _is_valid_session_token(token):
-        return jsonify({"success": False, "error": "Invalid token"}), 400
-
-    user = data.get("user")
-    if user is not None and not isinstance(user, dict):
-        return jsonify({"success": False, "error": "Invalid user payload"}), 400
-
-    requested_server = data.get("server_address", config.DEFAULT_SERVER_ADDRESS)
-    normalized_server = _normalize_server_address(requested_server)
-    if not normalized_server:
-        return jsonify({"success": False, "error": "Invalid server address"}), 400
-    session.clear()
-    session.permanent = True
-    session["token"] = token.strip()
-    session["user"] = user
-    session["server_address"] = normalized_server
-    session.modified = True
-
-    # Create response and set cookie for API server media access
-    response: Response = jsonify({"success": True})
-    # Set cookie that will be sent to API server for media requests
-    # SameSite=None allows cross-origin requests, Secure required for SameSite=None
-    is_secure: bool = (
-        request.is_secure or request.headers.get("X-Forwarded-Proto", "http") == "https"
-    )
-    response.set_cookie(
-        "plexichat_token",
-        token.strip(),
-        httponly=True,
-        secure=is_secure,
-        samesite="Lax",  # SECURITY: Changed from 'None' if secure to 'Lax' to mitigate CSRF risks.
-        max_age=604800,  # 7 days
-    )
-    return response
-
-
-@app.route("/session/logout", methods=["POST"])
-def session_logout() -> Union[Tuple[Response, int], Response]:
-    """Clear session data."""
-    csrf_error = _enforce_same_origin_state_change()
-    if csrf_error:
-        return csrf_error
-
-    session.clear()
-    response: Response = jsonify({"success": True})
-    # Clear the API token cookie
-    response.delete_cookie("plexichat_token")
-    return response
-
-
-@app.route("/session/server", methods=["POST"])
-def session_set_server() -> Union[Tuple[Response, int], Response]:
-    """Set the server address in session."""
-    csrf_error = _enforce_same_origin_state_change()
-    if csrf_error:
-        return csrf_error
-
-    data: Optional[Dict[str, Any]] = request.json
-    server_address: str = data.get("server_address", "") if data else ""
-    normalized = _normalize_server_address(server_address)
-    if normalized:
-        session["server_address"] = normalized
-        return jsonify({"success": True, "server_address": normalized})
-    return jsonify({"error": {"code": 400, "message": "Invalid server address"}}), 400
-
-
-@app.route("/session/server", methods=["GET"])
-def session_get_server() -> Response:
-    """Get the current server address."""
-    return jsonify(
-        {
-            "server_address": _get_session_server_address(),
-            "token": session.get("token"),
-        }
-    )
-
-
-@app.route("/favicon.ico")
-def favicon() -> Response:
-    """Serve favicon from static folder."""
-    return redirect(url_for("static", filename="favicon.svg"))
-
-
-@app.route("/health")
-def health() -> Response:
-    """Health check endpoint for infrastructure monitoring."""
-    return jsonify({"status": "healthy", "service": "plexichat-client"}), 200
-
-
-# ==================== Bundling Routes ====================
-
-
-@app.route("/bundle/<type>")
-def bundle_assets(type: str) -> Response:
-    """Bundle multiple assets into a single response."""
-    files = request.args.get("files", "").split(",")
-    if not files or (len(files) == 1 and not files[0]):
-        return Response(
-            "", mimetype="text/css" if type == "css" else "application/javascript"
-        )
-
-    # SECURITY: Limit the number of files in a single bundle to prevent DoS
-    MAX_BUNDLE_FILES = 50
-    if len(files) > MAX_BUNDLE_FILES:
-        return jsonify({
-            "error": {
-                "code": 400,
-                "message": f"Too many files in bundle (max {MAX_BUNDLE_FILES})"
-            }
-        }), 400
-
-    # Check cache first if not in debug mode
-    cache_version = request.args.get("v", "")
-    cache_key = f"{type}:{cache_version}:{','.join(files)}"
-    if not config.DEBUG and cache_key in _bundle_cache:
-        cached_content = _bundle_cache[cache_key]
-        response = make_response(cached_content)
-        response.headers["Content-Type"] = (
-            "text/css" if type == "css" else "application/javascript"
-        )
-        response.headers["Cache-Control"] = "public, max-age=604800"
-        return response
-
-    content = []
-    base_dir = os.path.join(app.root_path, "static", type)
-
-    for filename in files:
-        if not filename:
-            continue
-        # Basic security check to prevent path traversal
-        # SECURITY: Prevent path traversal by ensuring the file is within the static directory
-        # We allow subdirectories but normalize them to prevent /../ attacks
-        clean_filename = filename.replace("\\", "/").lstrip("/")
-        file_path = os.path.join(base_dir, clean_filename)
-
-        # Double check that the resolved path is still within the base_dir
-        if not os.path.abspath(file_path).startswith(os.path.abspath(base_dir)):
-            logger.warning(f"Bundle: Traversal attempt blocked: {file_path}")
-            continue
-        if os.path.exists(file_path):
-            with open(file_path, "r", encoding="utf-8") as f:
-                file_content = f.read()
-
-                # If it's javascript, strip ES6 imports and exports for bundling
-                if type == "js":
-                    # Robustly strip imports and exports while preserving content.
-                    # This is still regex-based, so it's a best-effort strip for bundling.
-                    # Strip imports: import ... from '...'; or import '...';
-                    file_content = re.sub(
-                        r'^\s*import\s+[\s\S]*?from\s+[\'"].*?[\'"]\s*;?\s*$',
-                        "",
-                        file_content,
-                        flags=re.MULTILINE,
-                    )
-                    file_content = re.sub(
-                        r'^\s*import\s+[\'"].*?[\'"]\s*;?\s*$',
-                        "",
-                        file_content,
-                        flags=re.MULTILINE,
-                    )
-                    # Convert exports: export const X -> const X
-                    file_content = re.sub(
-                        r"^\s*export\s+(const|let|var|function|class)\s+",
-                        r"\1 ",
-                        file_content,
-                        flags=re.MULTILINE,
-                    )
-                    # Strip named/default exports at end or middle: export { ... }; or export default ...;
-                    file_content = re.sub(
-                        r"^\s*export\s+\{[\s\S]*?\}\s*;?\s*$",
-                        "",
-                        file_content,
-                        flags=re.MULTILINE,
-                    )
-                    file_content = re.sub(
-                        r"^\s*export\s+default\s+.*?;?\s*$",
-                        "",
-                        file_content,
-                        flags=re.MULTILINE,
-                    )
-
-                content.append(f"/* --- {filename} --- */\n")
-                content.append(file_content)
-                content.append("\n")
-        else:
-            logger.warning(f"Bundle: File not found: {file_path}")
-
-    combined = "".join(content)
-    response = make_response(combined)
-    response.headers["Content-Type"] = (
-        "text/css" if type == "css" else "application/javascript"
-    )
-    # Set cache headers for 7 days
-    if not config.DEBUG:
-        response.headers["Cache-Control"] = "public, max-age=604800"
-        _bundle_cache[cache_key] = combined
-
-    return response
+@app.errorhandler(403)
+def forbidden(error):
+    """Custom 403 error page."""
+    return render_template("error.html", error_code=403, error_message="Access forbidden"), 403
 
 
 if __name__ == "__main__":

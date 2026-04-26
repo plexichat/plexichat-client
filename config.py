@@ -136,11 +136,18 @@ def _strip_script_exceptions(sources: list[str]) -> list[str]:
 
 def _build_img_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = [default_origin] if default_origin and default_origin.startswith("http://") else []
+    # Include the API server origin for avatar/media URLs served from the API
+    api_img = [default_origin] if default_origin else []
     dev_sources = ["http:"] if DEBUG else []
     return _unique_sources(
-        ["'self'", "data:", "blob:", "https:", "https://cdn.jsdelivr.net", "https://*.supabase.co"],
-        insecure_default,
+        [
+            "'self'",
+            "data:",
+            "blob:",
+            "https://cdn.jsdelivr.net",
+            "https://*.supabase.co",
+        ],
+        api_img,
         dev_sources,
     )
 
@@ -148,28 +155,28 @@ def _build_img_sources() -> list[str]:
 def _build_connect_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
     websocket_origin = _get_websocket_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = [
-        source
-        for source in [default_origin, websocket_origin]
-        if source and (source.startswith("http://") or source.startswith("ws://"))
-    ]
+    # Include the API server origin (both secure and insecure) so cross-origin
+    # fetch/XHR to the API server is not blocked by CSP connect-src.
+    api_origins = [source for source in [default_origin, websocket_origin] if source]
     dev_sources = ["ws:", "http:"] if DEBUG else []
     return _unique_sources(
-        ["'self'", "wss:", "https:", "https://*.supabase.co"],
-        insecure_default,
+        ["'self'", "wss:", "https://*.supabase.co"],
+        api_origins,
         dev_sources,
     )
 
 
 def _build_media_sources() -> list[str]:
     default_origin = _get_origin(DEFAULT_SERVER_ADDRESS)
-    insecure_default = [default_origin] if default_origin and default_origin.startswith("http://") else []
+    # Include the API server origin for media URLs served from the API
+    api_media = [default_origin] if default_origin else []
     dev_sources = ["http:"] if DEBUG else []
     return _unique_sources(
-        ["'self'", "blob:", "data:", "https:", "https://*.supabase.co"],
-        insecure_default,
+        ["'self'", "blob:", "data:", "https://*.supabase.co"],
+        api_media,
         dev_sources,
     )
+
 
 # Security configuration
 SECURITY_CONFIG: Dict[str, Any] = {
@@ -282,6 +289,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         ],
         "script_src_attr": ["'none'"],
         "style_src": ["'self'", "https://fonts.googleapis.com", "'unsafe-inline'"],
+        "style_src_elem": ["'self'", "https://fonts.googleapis.com"],
         "font_src": ["'self'", "https://fonts.gstatic.com"],
         "img_src": [
             "'self'",
@@ -321,7 +329,7 @@ SECURITY_CONFIG: Dict[str, Any] = {
         "block_mixed_content": False,
         "strict_dynamic": True,
         "style_nonce": True,
-        "report_uri": f"{DEFAULT_SERVER_ADDRESS}/api/v1/telemetry/csp-report",
+        "report_uri": None,  # Disable CSP reporting to reduce latency and noise
     },
     "hsts": {
         "enabled": True,
@@ -345,14 +353,22 @@ _csp = SECURITY_CONFIG["content_security_policy"]
 _csp["script_src"] = _strip_script_exceptions(_csp["script_src"])
 _csp["script_src_elem"] = _strip_script_exceptions(_csp["script_src_elem"])
 _csp["script_src_attr"] = ["'none'"]
-_csp["style_src"] = [source for source in _csp["style_src"] if source != "'unsafe-inline'"]
+_csp["style_src"] = [
+    source for source in _csp["style_src"] if source != "'unsafe-inline'"
+]
+_csp["style_src_elem"] = [
+    source for source in _csp.get("style_src_elem", []) if source != "'unsafe-inline'"
+]
 _csp["style_src_attr"] = ["'unsafe-inline'"]
 _csp["img_src"] = _build_img_sources()
 _csp["connect_src"] = _build_connect_sources()
 _csp["media_src"] = _build_media_sources()
 _csp["upgrade_insecure_requests"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https://"))
-_csp["block_mixed_content"] = not DEBUG and not DEFAULT_SERVER_ADDRESS.startswith("http://")
-SECURITY_CONFIG["hsts"]["enabled"] = bool(CLIENT_PUBLIC_ORIGIN.startswith("https://"))
+_csp["block_mixed_content"] = not DEBUG and not DEFAULT_SERVER_ADDRESS.startswith(
+    "http://"
+)
+# Always enable HSTS in production (when DEBUG is False)
+SECURITY_CONFIG["hsts"]["enabled"] = not DEBUG
 
 COOKIE_CONFIG: Dict[str, Any] = {
     "secure": True,
