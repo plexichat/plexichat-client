@@ -780,11 +780,11 @@
     window.PLEXICHAT_API_URL = "{{ api_url }}";
     window.PLEXICHAT_DEFAULT_SERVER = "{{ default_server }}";
     window.PLEXICHAT_SCRIPT_FALLBACK = [
-        "{{ url_for('static', filename='js/api.js') }}?v={{ client_version }}",
-        "{{ url_for('static', filename='js/ui.js') }}?v={{ client_version }}",
-        "{{ url_for('static', filename='js/telemetry.js') }}?v={{ client_version }}",
-        "{{ url_for('static', filename='js/mobile.js') }}?v={{ client_version }}",
-        "{{ url_for('static', filename='js/settings.js') }}?v={{ client_version }}"
+        "{{ vite_asset('main-js') }}",
+        "{{ vite_asset('main-js') }}",
+        "{{ vite_asset('main-js') }}",
+        "{{ vite_asset('main-js') }}",
+        "{{ vite_asset('settings') }}"
     ];
     window.PLEXICHAT_LOAD_SCRIPTS = function (urls, done) {
         var index = 0;
@@ -819,7 +819,7 @@
 </script>
 <!-- Bundle essential JS files for performance -->
 <script nonce="{{ csp_nonce }}"
-    src="{{ url_for('bundle_assets', type='js', files='api.js,ui.js,telemetry.js,mobile.js,settings.js', v=client_version) }}"></script>
+    src="{{ vite_asset('settings') }}"></script>
 <script nonce="{{ csp_nonce }}">
     if (typeof PlexiAPI !== 'undefined') {
         window.PLEXICHAT_INIT();

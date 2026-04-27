@@ -524,33 +524,8 @@
 <!-- Cache-busting via ?cb={{ range(1, 99999) | random }} -->
 {% set cb = range(1, 99999) | random %}
 
-<!-- Global Scripts -->
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/api.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/telemetry.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/crypto.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/state.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/ui.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/websocket.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/servers.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/channels.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/friends.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/members.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/voice.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/notifications.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/mentions.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/mobile.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-
-<!-- Functional Modules -->
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/modules/messages/message-state.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/modules/messages/message-ui.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/modules/messages/message-scroller.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/messages.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-
-<!-- Feature Expansion -->
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/features.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
-
-<!-- App Entry -->
-<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ url_for('static', filename='js/app.js') }}?v={{ client_version }}&cb={{ cb }}"></script>
+<!-- Main App - Vite bundled -->
+<script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}" src="{{ vite_asset('app') }}"></script>
 
 <script nonce="{{ g.csp_nonce if g and g.csp_nonce else csp_nonce }}">
     document.addEventListener('DOMContentLoaded', function() {
