@@ -7,22 +7,24 @@ Documentation for the Plexichat web client.
 | File | Description |
 |------|-------------|
 | `api_reference.md` | Client-side API reference |
+| `client-configuration.md` | Build and runtime configuration |
+| `deployment.md` | Production deployment guide (Nginx + Releases) |
 | `README.md` | This file |
 
 ## Architecture
 
-The Plexichat client is a Flask-based web application that serves a JavaScript frontend.
+The Plexichat client is a Vite-built static web application served via Nginx.
 
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                      Browser                             │
 ├─────────────────────────────────────────────────────────┤
-│  JavaScript Frontend                                     │
+│  JavaScript Frontend (HTML/JS/CSS)                       │
 │    ├── api.js (REST Client) ──────► Plexichat Server    │
 │    ├── websocket.js (WS Client) ──► WebSocket Gateway   │
 │    └── Feature Modules                                  │
 ├─────────────────────────────────────────────────────────┤
-│  Flask Backend (serves static files and templates)      │
+│  Nginx (serves static assets)                            │
 └─────────────────────────────────────────────────────────┘
 ```
 
@@ -34,14 +36,30 @@ The Plexichat client is a Flask-based web application that serves a JavaScript f
 - Friend system
 - Voice/video chat (WebRTC)
 - Custom themes
-- Cloud-synced settings
+- Cloud-synced settings (IndexedDB + localStorage)
 - Mobile responsive
+- Fast static asset delivery via Nginx
+
+## Build Process
+
+The client is built using Vite:
+
+1. `npm run build` - Compile TypeScript/JavaScript, bundle modules, optimize assets
+2. Output: `dist/` directory with hashed static files
+3. Deploy `dist/` to Nginx
+
+## Development
+
+For local development with hot reload:
+
+```bash
+npm run dev  # Starts Vite dev server at http://localhost:5173
+```
 
 ## Related Documentation
 
 - [Server API Documentation](../../plexichat/docs/index.md)
 - [Server Features](../../plexichat/docs/features.md)
-- [Static Assets](../static/README.md)
-- [JavaScript Modules](../static/js/README.md)
-- [CSS Architecture](../static/css/README.md)
-- [Templates](../templates/README.md)
+- [JavaScript Modules](../src/js/)
+- [CSS Architecture](../src/css/)
+- [HTML Templates](../src/)

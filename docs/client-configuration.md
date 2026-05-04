@@ -1,73 +1,74 @@
 # Client Configuration
 
-The Plexichat client uses Python's `dotenv` library for configuration, which loads environment variables from a `.env` file. This is different from the server's YAML-based configuration with interpolation, but provides similar functionality.
+The Plexichat client is a Vite-built static site served by Nginx. Configuration is handled at build time via environment variables and at runtime via Nginx headers and JavaScript configuration.
 
-## Configuration File
+## Build-Time Configuration
 
-The client configuration is defined in `config.py` and loads environment variables from a `.env` file in the project root.
+Environment variables used during `npm run build`:
 
 ### Example .env File
 
 ```bash
-# Flask Configuration
-SECRET_KEY=your-secret-key-here
-CLIENT_HOST=127.0.0.1
-CLIENT_PORT=5000
-DEBUG=false
-
-# Server Configuration
+# Server Configuration (used at build time)
 DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
-ALLOW_PRIVATE_SERVER_ADDRESS=true
-ALLOWED_SERVER_HOSTS=
-CLIENT_PUBLIC_ORIGIN=https://your-client-origin.com
-
-# UI Configuration
 HIDE_SERVER_ADDRESS_FIELD=true
-
-# OAuth Configuration
-OAUTH_GOOGLE_ENABLED=false
-OAUTH_GITHUB_ENABLED=false
-OAUTH_MICROSOFT_ENABLED=false
 ```
 
-## Configuration Options
+## Build-Time Configuration Options
 
-### Flask Configuration
+- **DEFAULT_SERVER_ADDRESS**: Default Plexichat server URL to use on login page (default: https://api.plexichat.com)
+- **HIDE_SERVER_ADDRESS_FIELD**: Hide the server address input field for single-server deployments (default: true)
 
-- **SECRET_KEY**: Secret key for session encryption. Generate a secure key for production.
-- **CLIENT_HOST**: Host to bind the Flask server (default: 127.0.0.1)
-- **CLIENT_PORT**: Port to bind the Flask server (default: 5000)
-- **DEBUG**: Enable debug mode (default: false)
+## Runtime Configuration
 
-### Server Configuration
+Runtime configuration is handled through:
 
-- **DEFAULT_SERVER_ADDRESS**: Default Plexichat server URL
-- **ALLOW_PRIVATE_SERVER_ADDRESS**: Allow users to specify private server addresses
-- **ALLOWED_SERVER_HOSTS**: Comma-separated list of allowed server hosts (empty = any)
-- **CLIENT_PUBLIC_ORIGIN**: Public origin of the client (for CSP configuration)
+### Nginx Headers
 
-### UI Configuration
+Nginx can pass configuration via HTTP headers:
 
-- **HIDE_SERVER_ADDRESS_FIELD**: Hide the server address input field (for single-server deployments)
+```nginx
+# Example header-based configuration
+add_header X-Default-Server-Address "https://api.plexichat.com" always;
+```
 
-### OAuth Configuration
+### API Proxy Configuration
 
-- **OAUTH_GOOGLE_ENABLED**: Enable Google OAuth login
-- **OAUTH_GITHUB_ENABLED**: Enable GitHub OAuth login
-- **OAUTH_MICROSOFT_ENABLED**: Enable Microsoft OAuth login
+Configure API proxying in Nginx:
+
+```nginx
+location /api/ {
+    proxy_pass https://api.example.com/api/;
+    # Forward headers for proper CORS and origin detection
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+location /ws/ {
+    proxy_pass https://api.example.com/ws/;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
 
 ## Security Notes
 
-- **SECRET_KEY**: Must be set to a secure random value in production. The client will generate a temporary key if not set, but sessions will be invalidated on restart.
 - **HTTPS**: Use HTTPS in production to secure all communications.
-- **CORS**: Configure ALLOWED_SERVER_HOSTS to restrict which servers the client can connect to.
+- **CSP Headers**: Configure Content Security Policy in Nginx to control where resources can be loaded from.
+- **CORS**: If the API is on a different domain, ensure CORS is properly configured on the backend.
+- **Static Asset Caching**: Use cache-control headers for static assets to improve performance.
 
 ## Differences from Server Configuration
 
-The server uses YAML configuration with `${VAR}` interpolation syntax, while the client uses Python's `dotenv` library with `os.getenv()`. Both approaches:
+The server uses YAML configuration with `${VAR}` interpolation syntax and environment variables. The client uses:
 
-- Keep secrets out of version control
-- Support environment-specific configuration
-- Provide default values for optional settings
-
-The client's approach is appropriate for a Flask application, while the server's approach is better suited for complex hierarchical configuration.
+- Build-time environment variables (injected during `npm run build`)
+- Runtime Nginx headers and proxy configuration
+- Client-side localStorage for user preferences

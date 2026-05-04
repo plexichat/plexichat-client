@@ -11,7 +11,7 @@ If you discover a security vulnerability in Plexichat Client, please report it p
 
 ## Architecture Overview
 
-Plexichat Client is a Flask-based web frontend that serves HTML templates and manages user sessions. JavaScript in the browser makes direct API calls to the Plexichat server via REST and WebSocket.
+Plexichat Client is a static web frontend built with Vite and served via Nginx. JavaScript in the browser makes direct API calls to the Plexichat server via REST and WebSocket. Session management and authentication are handled entirely client-side (localStorage, cookies).
 
 ### Trust Boundaries
 
@@ -48,13 +48,13 @@ Plexichat Client is a Flask-based web frontend that serves HTML templates and ma
 ## Configuration Hardening
 
 ### Production Checklist
-- [ ] Set SECRET_KEY environment variable (persistent, cryptographically random)
-- [ ] Set CLIENT_PUBLIC_ORIGIN to the public URL of the client
-- [ ] Configure ALLOWED_SERVER_HOSTS to restrict which backends can be used
-- [ ] Set ALLOW_PRIVATE_SERVER_ADDRESS=false (default) unless needed for development
-- [ ] Enable TLS termination
-- [ ] Set DEBUG=false
-- [ ] Review CSP connect-src origins in config.py
+- [ ] Enable TLS termination in Nginx
+- [ ] Configure Nginx to serve static assets with appropriate cache headers
+- [ ] Set secure CSP headers in Nginx configuration
+- [ ] Enable HSTS header in Nginx
+- [ ] Configure CORS properly if API is on a different domain
+- [ ] Use environment variables during build time for DEFAULT_SERVER_ADDRESS
+- [ ] Review and customize Nginx security headers (see nginx.conf.example)
 
 ## Known Limitations
 

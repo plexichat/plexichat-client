@@ -1,40 +1,25 @@
 # Plexichat Client GitLab CI/CD Configuration
-# Pipeline order: lint -> security
+# Pipeline order: lint -> security -> build -> release
 
 stages:
   - lint
   - security
+  - build
+  - release
 
 variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
-  PYTHONUNBUFFERED: "1"
-  PYTHONDONTWRITEBYTECODE: "1"
   GIT_SUBMODULE_STRATEGY: recursive
   # Use Dependency Proxy to cache base images from Docker Hub
-  PYTHON_IMAGE: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/python:3.11-bullseye
   NODE_IMAGE: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/node:20-slim
 
 cache:
   key:
     files:
-      - requirements.txt
       - package.json
     prefix: ${CI_COMMIT_REF_SLUG}
   paths:
-    - .cache/pip
-    - venv/
     - node_modules/
   policy: pull-push
-
-.python_base:
-  image: ${PYTHON_IMAGE}
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git nodejs npm
-    - python -m venv venv
-    - source venv/bin/activate
-    - pip install --upgrade pip setuptools wheel
-    - pip install -r requirements.txt
-    - git submodule update --init --recursive
 
 .node_base:
   image: ${NODE_IMAGE}
@@ -45,42 +30,6 @@ cache:
 # LINT STAGE
 # =============================================================================
 
-lint:ruff:
-  extends: .python_base
-  stage: lint
-  timeout: 10m
-  cache:
-    policy: pull
-  script:
-    - pip install ruff==0.15.10
-    - ruff check . --output-format=gitlab > ruff-report.json || true
-    - ruff check .
-  artifacts:
-    reports:
-      codequality: ruff-report.json
-    paths:
-      - ruff-report.json
-    expire_in: 7 days
-  needs: []
-  allow_failure: true
-
-
-lint:types:
-  extends: .python_base
-  stage: lint
-  timeout: 15m
-  cache:
-    policy: pull
-  script:
-    - pip install pyright
-    - pyright *.py utils/ --outputjson > pyright-report.json || true
-  artifacts:
-    paths:
-      - pyright-report.json
-    expire_in: 7 days
-  needs: []
-  allow_failure: true
-
 lint:eslint:
   extends: .node_base
   stage: lint
@@ -89,8 +38,8 @@ lint:eslint:
     policy: pull
   script:
     - npm install eslint @eslint/js eslint-config-prettier --save-dev || true
-    - npx eslint static/js/*.js --format json --output-file eslint-report.json || true
-    - npx eslint static/js/*.js --no-error-on-unmatched-pattern || true
+    - npx eslint "src/js/**/*.js" --format json --output-file eslint-report.json || true
+    - npx eslint "src/js/**/*.js" --no-error-on-unmatched-pattern || true
   artifacts:
     reports:
       codequality: eslint-report.json
@@ -108,8 +57,8 @@ lint:htmlhint:
     policy: pull
   script:
     - npm install htmlhint --save-dev || true
-    - npx htmlhint templates/ --format json --output-file htmlhint-report.json || true
-    - npx htmlhint templates/ || true
+    - npx htmlhint "src/*.html" --format json --output-file htmlhint-report.json || true
+    - npx htmlhint "src/*.html" || true
   artifacts:
     paths:
       - htmlhint-report.json
@@ -125,8 +74,8 @@ lint:stylelint:
     policy: pull
   script:
     - npm install stylelint stylelint-config-standard --save-dev || true
-    - npx stylelint "static/css/*.css" --format json --output-file stylelint-report.json || true
-    - npx stylelint "static/css/*.css" || true
+    - npx stylelint "src/css/**/*.css" --format json --output-file stylelint-report.json || true
+    - npx stylelint "src/css/**/*.css" || true
   artifacts:
     paths:
       - stylelint-report.json
@@ -175,26 +124,6 @@ security:sast:
   needs: []
   allow_failure: true
 
-security:dependency_scanning:
-  extends: .python_base
-  stage: security
-  timeout: 15m
-  cache:
-    policy: pull
-  script:
-    - pip install pip-audit safety
-    - pip-audit -r requirements.txt --format json > pip-audit-requirements.json || true
-    - pip-audit -r requirements.txt
-    - safety check -r requirements.txt --json > safety-requirements.json || true
-    - safety check -r requirements.txt
-  artifacts:
-    paths:
-      - pip-audit-requirements.json
-      - safety-requirements.json
-    expire_in: 30 days
-  needs: []
-  allow_failure: true
-
 security:npm_audit:
   extends: .node_base
   stage: security
@@ -211,22 +140,50 @@ security:npm_audit:
   needs: []
   allow_failure: true
 
-security:bandit:
-  extends: .python_base
-  stage: security
-  timeout: 15m
+# =============================================================================
+# BUILD STAGE (triggered on version tags only)
+# =============================================================================
+
+build:vite:
+  extends: .node_base
+  stage: build
+  timeout: 30m
   cache:
     policy: pull
+  rules:
+    # Only run on version tags matching pattern a.X.Y-Z (e.g., a.1.0-52)
+    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
-    - pip install bandit[toml]
-    - bandit -r *.py utils/ -f json -o bandit-report.json -ll || true
-    - bandit -r *.py utils/ -ll
+    - npm run build
   artifacts:
     paths:
-      - bandit-report.json
-    expire_in: 30 days
+      - dist/
+    expire_in: 90 days
+  needs: []
+  allow_failure: false
+
+# =============================================================================
+# RELEASE STAGE (triggered on version tags only)
+# =============================================================================
+
+release:create_release:
+  stage: release
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
   rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-    - if: $CI_PIPELINE_SOURCE == "web"
-      when: manual
-  allow_failure: true
+    # Only run on version tags matching pattern a.X.Y-Z (e.g., a.1.0-52)
+    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
+  script:
+    - echo "Creating release for version $CI_COMMIT_TAG"
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: "Plexichat Client $CI_COMMIT_TAG"
+    description: "**Assets**: `dist.zip` contains the compiled Vite build.\n\n**Installation**: Extract to your Nginx document root and restart Nginx.\n\nSee [Deployment Guide](../../blob/master/README.md#production-mode) for details."
+    assets:
+      links:
+        - name: "dist.zip"
+          url: "${CI_PROJECT_URL}/-/jobs/${CI_JOB_ID}/artifacts/download?file_type=archive"
+          filepath: /dist
+          link_type: package
+  needs:
+    - build:vite
+  allow_failure: false

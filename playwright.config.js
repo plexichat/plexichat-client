@@ -1,15 +1,8 @@
 // @ts-check
 const { defineConfig, devices } = require('@playwright/test');
 
-const defaultPort = process.env.START_SERVER
-    ? (process.env.PLAYWRIGHT_TEST_PORT || '5410')
-    : (process.env.PLAYWRIGHT_TEST_PORT || '5000');
+const defaultPort = process.env.PLAYWRIGHT_TEST_PORT || '5173';
 const baseURL = process.env.TEST_BASE_URL || `http://127.0.0.1:${defaultPort}`;
-const parsedBaseURL = new URL(baseURL);
-const pythonCommand = process.env.PLAYWRIGHT_PYTHON || 'python';
-const serverCommand = `"${pythonCommand}" run.py`;
-const serverPort = parsedBaseURL.port || (parsedBaseURL.protocol === 'https:' ? '443' : '80');
-const serverHost = parsedBaseURL.hostname;
 const projects = [
     {
         name: 'chromium',
@@ -52,20 +45,8 @@ module.exports = defineConfig({
 
     projects,
 
-    // Run local dev server before tests if needed
-    webServer: process.env.START_SERVER ? {
-        command: serverCommand,
-        url: baseURL,
-        reuseExistingServer: !process.env.CI,
-        timeout: 120 * 1000,
-        env: {
-            ...process.env,
-            CLIENT_HOST: serverHost,
-            CLIENT_PORT: serverPort,
-            CLIENT_PUBLIC_ORIGIN: `${parsedBaseURL.protocol}//${parsedBaseURL.host}`,
-            DEFAULT_SERVER_ADDRESS: process.env.DEFAULT_SERVER_ADDRESS || 'https://example.com',
-            ALLOW_PRIVATE_SERVER_ADDRESS: 'true',
-            DEBUG: process.env.DEBUG || 'true',
-        },
-    } : undefined,
+    // Use running Vite dev server (start with: npm run dev)
+    // Or point to production build preview (start with: npm run preview)
+    // Override with TEST_BASE_URL environment variable
+}
 });
