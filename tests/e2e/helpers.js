@@ -239,7 +239,7 @@ async function authenticateWithMocks(page, options = {}) {
 }
 
 /**
- * Create a logged-in Flask session for browser tests.
+ * Create a logged-in session for browser tests.
  *
  * By default this talks directly to the client-side `/session/login` route
  * after navigating to `/login`, which is more reliable across desktop and

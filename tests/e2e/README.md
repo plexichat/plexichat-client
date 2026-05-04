@@ -12,6 +12,6 @@ Fast Playwright smoke coverage for the Plexichat client.
 ## Running
 
 - Default fast run: `npx playwright test --project=chromium`
-- Start the Flask app automatically: set `START_SERVER=1`
-- Use the MS Store Python for the server: set `PLAYWRIGHT_PYTHON=%LOCALAPPDATA%\\Microsoft\\WindowsApps\\python3.12.exe`
+- Start Vite dev server in another terminal: `npm run dev`
 - Opt into the broader browser matrix: set `PLAYWRIGHT_ALL_PROJECTS=1`
+- Point to a different server: `TEST_BASE_URL=http://localhost:3000 npx playwright test`

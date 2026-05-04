@@ -1,0 +1,228 @@
+# =============================================================================
+# Plexichat Static Web Client — Nginx Reference Configuration
+# =============================================================================
+#
+# This file is a reference/example. Copy it to your Nginx sites-available
+# directory, fill in the bracketed placeholders, and symlink to sites-enabled.
+#
+# Assumptions:
+#   - The Vite build output is in /var/www/plexichat-client/dist/
+#   - SSL is handled by Let's Encrypt (certbot)
+#   - The FastAPI backend (API server) is separate and handles its own CORS.
+#     Do NOT configure CORS here at the Nginx level.
+#   - Domain for this static client: chat.plexichat.com
+#     Domain for the API server: api.plexichat.com (separate Nginx/server)
+#
+# Prerequisites:
+#   - nginx >= 1.14
+#   - certbot with nginx plugin: `certbot --nginx -d chat.plexichat.com`
+#
+# After editing, test and reload:
+#   nginx -t && systemctl reload nginx
+# =============================================================================
+
+# Redirect all HTTP traffic to HTTPS
+server {
+    listen 80;
+    listen [::]:80;
+    server_name chat.plexichat.com;  # <-- Replace with your domain
+
+    # Let's Encrypt ACME challenge (used during certificate issuance/renewal)
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;  # or the webroot configured with certbot
+        allow all;
+    }
+
+    # Redirect everything else to HTTPS
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# Main HTTPS server block — serves the static Plexichat web client
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name chat.plexichat.com;  # <-- Replace with your domain
+
+    # ---------------------------------------------------------------------------
+    # SSL/TLS — Let's Encrypt certificates (managed by certbot)
+    # ---------------------------------------------------------------------------
+    ssl_certificate     /etc/letsencrypt/live/chat.plexichat.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/chat.plexichat.com/privkey.pem;
+
+    # Modern TLS settings
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    # HSTS — tell browsers to always use HTTPS (6 months)
+    add_header Strict-Transport-Security "max-age=15768000; includeSubDomains" always;
+
+    # ---------------------------------------------------------------------------
+    # Document root — Vite build output
+    # ---------------------------------------------------------------------------
+    root /var/www/plexichat-client/dist;  # <-- Path to your `npm run build` output
+    index index.html;
+
+    # ---------------------------------------------------------------------------
+    # Gzip compression
+    # ---------------------------------------------------------------------------
+    gzip on;
+    gzip_vary on;
+    gzip_proxied any;
+    gzip_comp_level 6;
+    gzip_min_length 256;
+    gzip_types
+        application/javascript
+        application/json
+        application/wasm
+        image/svg+xml
+        text/css
+        text/html
+        text/plain
+        text/xml;
+
+    # ---------------------------------------------------------------------------
+    # Security headers
+    #
+    # These apply to every response from this server block.
+    # ---------------------------------------------------------------------------
+
+    # Prevent clickjacking
+    add_header X-Frame-Options "SAMEORIGIN" always;
+
+    # Prevent MIME-type sniffing
+    add_header X-Content-Type-Options "nosniff" always;
+
+    # Control referrer information sent to third parties
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    # Permissions policy — restrict access to browser features we don't use
+    add_header Permissions-Policy "geolocation=(), microphone=(self), camera=()" always;
+
+    # Content Security Policy
+    # - script-src 'self'           : Only load scripts from this origin (no inline scripts, no CDN)
+    #                                 Note: jsQR is loaded from CDN in app.html.
+    #                                 If you wish to keep it, add the CDN host here, e.g.:
+    #                                 script-src 'self' https://cdn.jsdelivr.net
+    # - style-src 'self' fonts.googleapis.com : CSS from self and Google Fonts
+    # - font-src fonts.gstatic.com  : Google Fonts assets
+    # - connect-src 'self' https://api.plexichat.com wss://api.plexichat.com :
+    #                                 XHR/fetch/WebSocket to the API origin
+    #                                 Replace api.plexichat.com with your API domain.
+    # - img-src 'self' data: blob:  : Images from self, data URIs (avatars), blobs (voice)
+    # - media-src 'self' blob:      : Audio/video from self and blobs
+    # - worker-src blob:            : Web workers from blobs
+    # - frame-ancestors 'none'      : Deny embedding in iframes (additional clickjack protection)
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.plexichat.com wss://api.plexichat.com; img-src 'self' data: blob:; media-src 'self' blob:; worker-src blob:; manifest-src 'self'; frame-ancestors 'none';" always;
+
+    # ---------------------------------------------------------------------------
+    # Cache policy
+    #
+    # Vite hashes all asset filenames (JS, CSS, images) — so they can be cached
+    # forever. HTML files are NOT hashed and must be re-fetched every time.
+    # ---------------------------------------------------------------------------
+
+    # Long-lived cache for all hashed Vite assets (JS bundles, CSS, images, fonts)
+    location /assets/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable" always;
+
+        # Re-apply security headers (location blocks inherit from server block
+        # only if the parent doesn't set them — safer to be explicit here)
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    # No-cache for HTML files — ensures users always receive the latest build
+    location ~* \.html$ {
+        expires -1;
+        add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate" always;
+        add_header Pragma "no-cache" always;
+    }
+
+    # favicon and robots.txt — short cache
+    location = /favicon.svg {
+        expires 7d;
+        add_header Cache-Control "public" always;
+    }
+    location = /robots.txt {
+        expires 7d;
+        add_header Cache-Control "public" always;
+        log_not_found off;
+    }
+
+    # ---------------------------------------------------------------------------
+    # Route mappings
+    #
+    # Serve the correct HTML file for each logical route.
+    # Users may bookmark /app, /settings, etc. — these must resolve correctly.
+    # ---------------------------------------------------------------------------
+
+    # Login / home page
+    location = / {
+        try_files /index.html =404;
+    }
+
+    # App page
+    location ~ ^/app(/.*)?$ {
+        try_files /app.html =404;
+    }
+
+    # Settings page
+    location ~ ^/settings(/.*)?$ {
+        try_files /settings.html =404;
+    }
+
+    # Register page
+    location ~ ^/register(/.*)?$ {
+        try_files /register.html =404;
+    }
+
+    # Forgot / Reset password
+    location ~ ^/forgot-password(/.*)?$ {
+        try_files /forgot-password.html =404;
+    }
+    location ~ ^/reset-password(/.*)?$ {
+        try_files /reset-password.html =404;
+    }
+
+    # OAuth callback
+    location ~ ^/oauth-callback(/.*)?$ {
+        try_files /oauth-callback.html =404;
+    }
+
+    # Invite links — redirect to app (JS handles the invite code in the URL hash/query)
+    location ~ ^/invite/(.+)$ {
+        return 302 /app.html?invite=$1;
+    }
+
+    # ---------------------------------------------------------------------------
+    # Default fallback
+    #
+    # For any unrecognised path (e.g. a route the JS router handles), try the
+    # requested file first, then fall back to the index. Unknown static paths
+    # that don't exist serve the error page.
+    # ---------------------------------------------------------------------------
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # ---------------------------------------------------------------------------
+    # Deny access to hidden files and sensitive paths
+    # ---------------------------------------------------------------------------
+    location ~ /\. {
+        deny all;
+        access_log off;
+        log_not_found off;
+    }
+
+    # ---------------------------------------------------------------------------
+    # Logging
+    # ---------------------------------------------------------------------------
+    access_log /var/log/nginx/plexichat-client.access.log;
+    error_log  /var/log/nginx/plexichat-client.error.log warn;
+}

@@ -76,6 +76,42 @@
     align-items: stretch;
 }
 
+/* Inline server reachability indicator next to the label */
+.server-status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted, #555);
+    margin-left: 6px;
+    vertical-align: middle;
+    transition: background 0.3s ease;
+}
+
+.server-status-dot.checking {
+    background: var(--text-muted, #888);
+    animation: pulse-dot 1s infinite;
+}
+
+.server-status-dot.ok {
+    background: var(--success, #22c55e);
+}
+
+.server-status-dot.err {
+    background: var(--error, #ef4444);
+}
+
+@keyframes pulse-dot {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.3;
+    }
+}
+
 .server-input-wrapper input {
     flex: 1;
 }
@@ -103,7 +139,7 @@
 }
 
 .toggle-slider::after {
-    content: '';
+    content: "";
     position: absolute;
     width: 18px;
     height: 18px;
@@ -207,7 +243,8 @@ input[type="range"]::-moz-range-thumb {
     box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.1);
 }
 
-.emoji-trigger-btn, .sticker-trigger-btn {
+.emoji-trigger-btn,
+.sticker-trigger-btn {
     opacity: 0.7;
     font-size: 20px;
     width: 36px;
@@ -222,7 +259,8 @@ input[type="range"]::-moz-range-thumb {
     flex-shrink: 0;
 }
 
-.emoji-trigger-btn:hover, .sticker-trigger-btn:hover {
+.emoji-trigger-btn:hover,
+.sticker-trigger-btn:hover {
     opacity: 1;
     background: var(--bg-hover);
 }

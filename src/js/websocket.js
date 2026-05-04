@@ -730,3 +730,7 @@ var WebSocketManager = window.WebSocketManager || {
         }
     }
 };
+
+// Expose to window for cross-chunk access (Vite ESM isolation)
+window.WS_OPCODES = WS_OPCODES;
+window.WebSocketManager = WebSocketManager;
