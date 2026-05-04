@@ -1121,3 +1121,6 @@ if (document.readyState === 'loading') {
 } else {
     VoiceManager.init();
 }
+
+// Expose to window for cross-chunk access (Vite ESM isolation)
+window.VoiceManager = VoiceManager;

@@ -418,7 +418,7 @@ window.MessageUI = window.MessageUI || (function () {
         },
 
         async loadSecureMedia(id, url, type, retryCount = 0) {
-            let el = document.getElementById(id);
+            const el = document.getElementById(id);
             if (!el) {
                 // If the element isn't in the DOM yet, retry a few times (helps with async rendering/Join)
                 if (retryCount < 10) {
@@ -470,7 +470,7 @@ window.MessageUI = window.MessageUI || (function () {
             const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
             const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
             const pdfExts = ["pdf"];
-            let resolvedUrl = this._normalizeMediaUrl(url);
+            const resolvedUrl = this._normalizeMediaUrl(url);
 
             const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
             const attrUrl = resolvedUrl.replace(/"/g, '&quot;');
@@ -728,7 +728,7 @@ window.MessageUI = window.MessageUI || (function () {
                 inputContainer?.parentNode?.insertBefore(indicator, inputContainer);
             }
             const names = typingUsers.map(u => u.username);
-            let text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
+            const text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
             indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`;
         },
 

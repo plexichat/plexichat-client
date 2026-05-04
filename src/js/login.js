@@ -1,8 +1,298 @@
-// Login page entry point
-import './api';
-import './state';
+/**
+ * Login page logic for the static Plexichat client.
+ *
+ * Responsibilities:
+ *  - Restore saved server URL from localStorage and auto-probe capabilities
+ *  - Show/hide access-token field, OAuth buttons based on server capabilities
+ *  - Handle login form (username + password → cookie)
+ *  - Handle 2FA challenge flow
+ *  - Redirect to /app.html if already authenticated
+ */
+import "./api";
+import "./state";
 
-// Login-specific initialization
-document.addEventListener('DOMContentLoaded', () => {
-  console.log('Login page loaded');
-});
+document.addEventListener("DOMContentLoaded", initLoginPage);
+
+// ─── state ────────────────────────────────────────────────────────────────────
+let _challengeToken = null;
+let _capabilityDebounce = null;
+
+// ─── init ─────────────────────────────────────────────────────────────────────
+async function initLoginPage() {
+  const serverInput = document.getElementById("server-address");
+  const serverGroup = document.getElementById("server-address-group");
+
+  // Read runtime config (public/config.js, served by Nginx, no rebuild needed)
+  const cfg = window.PLEXICHAT_CONFIG || {};
+  const configuredUrl = (cfg.serverUrl || "").trim();
+  const hideField = cfg.hideServerField === true;
+
+  // Priority: config.js serverUrl > localStorage saved value
+  const saved = localStorage.getItem("plexichat_server_url") || "";
+  const initial = configuredUrl || saved;
+
+  if (serverInput) serverInput.value = initial;
+
+  // When a server URL is locked in config, save it and hide the field
+  if (configuredUrl) {
+    localStorage.setItem("plexichat_server_url", configuredUrl);
+  }
+  if (serverGroup && hideField) {
+    serverGroup.style.display = "none";
+  }
+
+  // Wire form handlers
+  document.getElementById("login-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleLoginSubmit();
+  });
+  document.getElementById("twofa-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleTwoFaSubmit();
+  });
+  document.getElementById("twofa-back-btn")?.addEventListener("click", () => {
+    showSection("login-section");
+  });
+
+  // Auto-probe on server URL change (debounced)
+  if (serverInput) {
+    serverInput.addEventListener("input", () => {
+      clearTimeout(_capabilityDebounce);
+      setServerDot("checking");
+      _capabilityDebounce = setTimeout(
+        () => probeServer(serverInput.value.trim()),
+        600,
+      );
+    });
+  }
+
+  // Probe immediately if we have a saved URL
+  const initialUrl = serverInput?.value.trim() || "";
+  if (initialUrl) {
+    setServerDot("checking");
+    await probeServer(initialUrl);
+  }
+
+  // Check if already logged in (after we've pointed PlexiAPI at the right server)
+  if (initialUrl) {
+    try {
+      const authed = await window.PlexiAPI.isAuthenticated();
+      if (authed) {
+        window.location.href = "/app.html";
+        return;
+      }
+    } catch (_) {
+      /* not logged in */
+    }
+  }
+}
+
+// ─── server capability probe ──────────────────────────────────────────────────
+async function probeServer(url) {
+  if (!url) {
+    setServerDot(""); // neutral
+    return;
+  }
+
+  // Normalise URL
+  let base = url.replace(/\/$/, "");
+  if (!base.startsWith("http")) base = "https://" + base;
+
+  window.PlexiAPI.init(base, null);
+
+  try {
+    // Hit the lightweight capabilities endpoint — no auth required
+    const caps = await window.PlexiAPI.request(
+      "GET",
+      "/capabilities",
+      null,
+      false,
+    );
+
+    if (caps && !caps.error) {
+      setServerDot("ok", caps.server_version || "");
+
+      // Access-token field
+      const needsToken = caps.requires_access_token === true;
+      const tokenGroup = document.getElementById("access-token-group");
+      if (tokenGroup) tokenGroup.classList.toggle("hidden", !needsToken);
+
+      // OAuth buttons
+      const oauthProviders = caps.oauth_providers || {};
+      showOAuthButtons(oauthProviders, base);
+    } else {
+      setServerDot("err", "unreachable");
+    }
+  } catch (_) {
+    setServerDot("err", "unreachable");
+  }
+}
+
+function setServerDot(state, tooltip = "") {
+  const dot = document.getElementById("server-status-dot");
+  if (!dot) return;
+  dot.className = "server-status-dot" + (state ? " " + state : "");
+  dot.title = tooltip;
+}
+
+function showOAuthButtons(providers, base) {
+  const oauthContainer = document.getElementById("oauth-container");
+  const oauthSep = document.getElementById("oauth-separator");
+  let anyVisible = false;
+
+  ["google", "github", "microsoft"].forEach((provider) => {
+    const btn = document.getElementById("oauth-" + provider);
+    if (!btn) return;
+    const enabled = providers[provider] === true;
+    btn.style.display = enabled ? "" : "none";
+    if (enabled) {
+      anyVisible = true;
+      btn.onclick = (e) => {
+        e.preventDefault();
+        startOAuth(provider, base);
+      };
+    }
+  });
+
+  if (oauthContainer) oauthContainer.style.display = anyVisible ? "" : "none";
+  if (oauthSep) oauthSep.style.display = anyVisible ? "" : "none";
+}
+
+async function startOAuth(provider, base) {
+  const redirectUri = window.location.origin + "/oauth-callback.html";
+  localStorage.setItem("plexichat_oauth_provider", provider);
+  localStorage.setItem("plexichat_oauth_redirect_uri", redirectUri);
+
+  const result = await window.PlexiAPI.request(
+    "GET",
+    `/auth/oauth/${provider}/login?redirect_uri=${encodeURIComponent(redirectUri)}`,
+    null,
+    false,
+  );
+
+  if (result.error) {
+    showStatus(result.error.message || "OAuth init failed");
+    return;
+  }
+  if (result.pkce_verifier)
+    localStorage.setItem("plexichat_oauth_code_verifier", result.pkce_verifier);
+  if (result.auth_url) window.location.href = result.auth_url;
+}
+
+// ─── login form ───────────────────────────────────────────────────────────────
+async function handleLoginSubmit() {
+  const serverInput = document.getElementById("server-address");
+  const url = (serverInput?.value || "").trim();
+
+  if (!url) {
+    showStatus("Please enter a server address");
+    return;
+  }
+
+  let base = url.replace(/\/$/, "");
+  if (!base.startsWith("http")) base = "https://" + base;
+
+  window.PlexiAPI.init(base, null);
+  localStorage.setItem("plexichat_server_url", base);
+
+  const username = document.getElementById("username")?.value?.trim();
+  const password = document.getElementById("password")?.value;
+  const accessToken = document.getElementById("access-token")?.value?.trim();
+
+  if (!username || !password) {
+    showStatus("Username and password are required");
+    return;
+  }
+
+  setSubmitLoading(true, "login-form", "Signing in…");
+
+  try {
+    const result = await window.PlexiAPI.request(
+      "POST",
+      "/auth/login",
+      {
+        username,
+        password,
+        ...(accessToken ? { access_token: accessToken } : {}),
+      },
+      false,
+    );
+
+    if (result.error) {
+      showStatus(result.error.message || "Login failed");
+      return;
+    }
+
+    if (result.status === "two_factor_required") {
+      _challengeToken = result.challenge_token;
+      showSection("twofa-section");
+      document.getElementById("twofa-code")?.focus();
+      return;
+    }
+
+    // Cookie set by server — go to app
+    window.location.href = "/app.html";
+  } catch (err) {
+    showStatus("Network error: " + (err.message || err));
+  } finally {
+    setSubmitLoading(false, "login-form", "Sign In");
+  }
+}
+
+// ─── 2FA form ─────────────────────────────────────────────────────────────────
+async function handleTwoFaSubmit() {
+  const code = document.getElementById("twofa-code")?.value?.trim();
+  if (!code) {
+    showStatus("Enter your 2FA code");
+    return;
+  }
+
+  setSubmitLoading(true, "twofa-form", "Verifying…");
+
+  try {
+    const result = await window.PlexiAPI.request(
+      "POST",
+      "/auth/2fa",
+      {
+        code,
+        challenge_token: _challengeToken,
+      },
+      false,
+    );
+
+    if (result.error) {
+      showStatus(result.error.message || "2FA failed");
+      return;
+    }
+    window.location.href = "/app.html";
+  } catch (err) {
+    showStatus("Network error: " + (err.message || err));
+  } finally {
+    setSubmitLoading(false, "twofa-form", "Verify");
+  }
+}
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+function showStatus(message, type = "error") {
+  const el = document.getElementById("status-message");
+  if (!el) return;
+  el.textContent = message;
+  el.className = "status-message " + type;
+  el.classList.remove("hidden");
+}
+
+function showSection(id) {
+  ["login-section", "twofa-section"].forEach((s) => {
+    const el = document.getElementById(s);
+    if (el) el.classList.toggle("hidden", s !== id);
+  });
+}
+
+function setSubmitLoading(loading, formId, label) {
+  const btn = document.querySelector(`#${formId} [type="submit"]`);
+  if (!btn) return;
+  btn.disabled = loading;
+  if (label) btn.textContent = label;
+}
+
+window.PlexiLogin = { initLoginPage, handleLoginSubmit, handleTwoFaSubmit };

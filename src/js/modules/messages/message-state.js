@@ -462,7 +462,7 @@ window.MessageState = window.MessageState || (function() {
             if (!username) username = "Someone";
 
             let stateChanged = false;
-            let updatedMessages = [];
+            const updatedMessages = [];
 
             AppState.messages[channel_id].forEach((m) => {
                 const msgId = BigInt(m.id);

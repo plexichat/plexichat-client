@@ -1260,3 +1260,6 @@ function loadServerIconByServerId(element, serverId, cacheBust = null) {
     };
     img.src = iconUrl;
 }
+
+// Expose to window for cross-chunk access (Vite ESM isolation)
+window.ContextMenu = ContextMenu;

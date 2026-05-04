@@ -173,3 +173,6 @@ if (typeof PlexiAPI !== 'undefined') {
     PlexiTelemetry.init();
     PlexiTelemetry.wrapApiRequest();
 }
+
+// Expose to window for cross-chunk access (Vite ESM isolation)
+window.PlexiTelemetry = PlexiTelemetry;
