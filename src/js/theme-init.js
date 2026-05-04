@@ -1,0 +1,71 @@
+/**
+ * Theme and layout initialization — runs before page render.
+ * Must be loaded as early as possible (first script tag) to prevent
+ * flash of incorrect theme or layout.
+ */
+(function () {
+    function normalizeHexColor(color) {
+        if (typeof color !== 'string') return '#4ade80';
+        var normalized = color.trim();
+        if (/^#[0-9a-fA-F]{6}$/.test(normalized)) return normalized;
+        if (/^#[0-9a-fA-F]{3}$/.test(normalized)) {
+            return '#' + normalized.slice(1).split('').map(function (ch) { return ch + ch; }).join('');
+        }
+        return '#4ade80';
+    }
+    function hexToRgb(color) {
+        var normalized = normalizeHexColor(color);
+        return [
+            parseInt(normalized.slice(1, 3), 16),
+            parseInt(normalized.slice(3, 5), 16),
+            parseInt(normalized.slice(5, 7), 16)
+        ];
+    }
+    function getHoverColor(color) {
+        return hexToRgb(color).map(function (value) {
+            return Math.min(255, value + 30).toString(16).padStart(2, '0');
+        }).reduce(function (result, part) { return result + part; }, '#');
+    }
+    function getLayoutMode() {
+        return localStorage.getItem('plexichat-layout-mode') || 'next';
+    }
+    function applyAccentVariables(color, target) {
+        var root = target || document.documentElement;
+        var normalized = normalizeHexColor(color);
+        var rgb = hexToRgb(normalized);
+        root.style.setProperty('--accent', normalized);
+        root.style.setProperty('--accent-rgb', rgb.join(', '));
+        root.style.setProperty('--accent-hover', getHoverColor(normalized));
+        root.style.setProperty('--accent-soft', 'rgba(' + rgb.join(', ') + ', 0.16)');
+        return normalized;
+    }
+    function applyLayoutClass(target, layoutMode) {
+        if (!target) return layoutMode;
+        target.classList.remove('theme-classic', 'theme-next', 'theme-mobile');
+        target.classList.add('theme-' + layoutMode);
+        target.dataset.layoutMode = layoutMode;
+        return layoutMode;
+    }
+    window.PlexiTheme = Object.assign(window.PlexiTheme || {}, {
+        normalizeHexColor: normalizeHexColor,
+        applyAccentVariables: applyAccentVariables,
+        getHoverColor: getHoverColor,
+        getLayoutMode: getLayoutMode,
+        applyLayoutClass: applyLayoutClass
+    });
+    var theme = localStorage.getItem('plexichat-theme') || 'ocean';
+    var accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+    var layoutMode = getLayoutMode();
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-layout-mode', layoutMode);
+    applyAccentVariables(accent);
+    window.PLEXICHAT_LAYOUT_MODE = layoutMode;
+    // Apply layout class to body when it's available
+    if (document.body) {
+        applyLayoutClass(document.body, layoutMode);
+    } else {
+        document.addEventListener('DOMContentLoaded', function () {
+            applyLayoutClass(document.body, layoutMode);
+        });
+    }
+})();
