@@ -1,15 +1,17 @@
 # Plexichat Web Client
 
-A modern web client for the Plexichat server. The client makes direct API calls to the Plexichat server - Flask only serves the frontend and manages sessions.
+A modern web client for the Plexichat server built with Vite and served via Nginx. The client makes direct API calls to the Plexichat server.
+
+> **Quick Deploy**: No build needed! Download pre-built releases from the [Releases page](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases) and extract to Nginx. See [Deployment Guide](docs/deployment.md) for step-by-step instructions.
 
 ## Architecture
 
 ```
-Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
-         HTML/JS                          Direct API calls from JS
+Browser <---> Nginx (Static Assets) <---> Plexichat API Server
+         HTML/JS/CSS (built)          Direct API calls from JS
 ```
 
-- Flask serves HTML templates and manages login sessions
+- Nginx serves static HTML, JavaScript, and CSS assets
 - JavaScript makes direct API calls to the Plexichat server
 - WebSocket connects directly to the Plexichat gateway
 - IndexedDB caching for instant UI rendering on page load
@@ -44,53 +46,177 @@ Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
 - Dynamic file upload limits based on user tier
 - Visual message editing mode indicator
 
+## Build System
+
+This project uses [Vite](https://vitejs.dev/) as its build tool for fast development and optimized production builds.
+
+### Why Vite?
+
+- Lightning-fast Hot Module Replacement (HMR)
+- Optimized production builds with Rollup
+- Native ES modules support
+- Built-in TypeScript support
+- Efficient code splitting
+
+### Development Workflow
+
+Start the development server with hot reload:
+
+```bash
+npm run dev
+```
+
+The development server will start at `http://localhost:5173` (default Vite port).
+
+### Production Build
+
+Build for production:
+
+```bash
+npm run build
+```
+
+This creates an optimized build in the `dist/` directory with:
+- Minified JavaScript and CSS
+- Code splitting for optimal loading
+- Asset optimization and hashing
+- Source maps for debugging
+
+### Preview Production Build
+
+Preview the production build locally:
+
+```bash
+npm run preview
+```
+
+### Build Configuration
+
+Vite configuration is in `vite.config.js`. Key settings:
+
+- **Entry Points**: Multiple entry points for different pages (login, main app, settings)
+- **Output Directory**: `dist/`
+- **Asset Handling**: Automatic optimization for images, fonts, and other assets
+- **CSS Processing**: PostCSS with autoprefixer
+- **Code Splitting**: Automatic chunking for optimal loading
+
+### Build Scripts
+
+Available npm scripts:
+
+- `npm run dev` - Start development server with HMR
+- `npm run build` - Create production build
+- `npm run preview` - Preview production build locally
+- `npm run test` - Run Playwright tests on Chromium
+- `npm run test:mobile` - Run mobile-responsive tests
+- `npm run test:ui` - Run tests with Playwright UI
+- `npm run test:headed` - Run tests in headed mode
+- `npm run test:debug` - Debug tests with Playwright inspector
+
 ## Installation
 
 ```bash
 # Clone the repository
 git clone https://gitlab.plexichat.com/plexichat/plexichat-client.git
 
-# Install Python dependencies for the Flask client
-pip install -r requirements.txt
-
-# Install Node dependencies if you want to run Playwright tests
+# Install Node dependencies
 npm install
 ```
 
 ## Configuration
 
-Create a `.env` file (optional):
+Configuration is handled via environment variables when building and at runtime via Nginx configuration.
+
+For development, create a `.env` file (optional):
 
 ```env
-SECRET_KEY=your-secret-key-here
-CLIENT_HOST=127.0.0.1
-CLIENT_PORT=5000
-DEBUG=false
 DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
-CLIENT_PUBLIC_ORIGIN=https://chat.plexichat.example
+HIDE_SERVER_ADDRESS_FIELD=true
 ```
+
+### Runtime Configuration
+
+Configure via Nginx:
+
+```nginx
+# Nginx header for server address hint (optional)
+add_header X-Default-Server-Address "https://api.plexichat.com" always;
+
+# CORS and API proxy configuration in Nginx
+location /api/ {
+    proxy_pass https://api.plexichat.com;
+    # Add CORS headers as needed
+}
+```
+
+### Build-time Variables
+
+Available during `npm run build`:
 
 | Variable                 | Default                 | Description                                               |
 | ------------------------ | ----------------------- | --------------------------------------------------------- |
-| `SECRET_KEY`             | `dev-secret-key...`     | Flask session encryption key. **Set this in production!** |
-| `CLIENT_HOST`            | `127.0.0.1`             | Client bind address                                       |
-| `CLIENT_PORT`            | `5000`                  | Client port                                               |
-| `DEBUG`                  | `false`                 | Flask debug mode                                          |
 | `DEFAULT_SERVER_ADDRESS` | `https://api.plexichat.com` | Pre-filled server address on login page                   |
-| `CLIENT_PUBLIC_ORIGIN`   | empty                   | Public browser origin used for OAuth callback URLs and CSRF origin checks behind a reverse proxy |
-| `ALLOW_PRIVATE_SERVER_ADDRESS` | `false` in production, `true` in debug | Allow local/private API server addresses in the login form |
 | `HIDE_SERVER_ADDRESS_FIELD` | `true`               | Hide the server address field for single-server deployments |
-
-By default the server address field is hidden for single-server deployments. If `HIDE_SERVER_ADDRESS_FIELD=false`, users can change the server address on the auth pages and the choice is stored in the browser.
-Set `CLIENT_PUBLIC_ORIGIN` in production so OAuth callbacks and same-origin checks use your public URL instead of forwarded request headers.
 
 ## Running
 
+### Development Mode
+
+Start the Vite development server with hot module replacement:
+
 ```bash
-python run.py
+npm run dev
 ```
 
-The client will be available at `http://127.0.0.1:5000`
+The Vite dev server will be available at `http://localhost:5173`
+
+### Production Mode
+
+For production deployment, build the static assets:
+
+```bash
+npm run build
+```
+
+This creates an optimized build in the `dist/` directory. Serve these static files with Nginx:
+
+```nginx
+server {
+    listen 80;
+    server_name chat.example.com;
+    root /path/to/plexichat-client/dist;
+
+    location / {
+        try_files $uri /index.html;
+    }
+
+    location ~\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+}
+```
+
+### Automated Releases
+
+When you tag a commit with a version number (e.g., `a.1.0-52`), GitLab CI automatically:
+
+1. Builds the production assets with Vite
+2. Creates a GitLab Release with the `dist/` archive as a downloadable artifact
+3. Makes the build available on the [Releases page](../../releases)
+
+**To deploy from a release:**
+
+```bash
+# Download the dist.zip artifact from GitLab Releases
+# Extract to your Nginx root
+unzip dist.zip -d /path/to/nginx/root
+
+# Restart Nginx
+sudo systemctl restart nginx
+```
+
+No local build required—just download the pre-built artifacts!
 
 ## Browser Testing
 
@@ -110,54 +236,59 @@ npm test
 npm run test:mobile
 ```
 
-To let Playwright start the Flask client automatically, set `START_SERVER=1` and optionally override the port or base URL:
+Playwright tests point to a running Vite dev server or production build. Configure via environment variables:
 
-```powershell
-$env:START_SERVER = '1'
-$env:PLAYWRIGHT_TEST_PORT = '5410'
-npx playwright test --project=mobile-chrome
+```bash
+# Use custom base URL (default: http://127.0.0.1:5173 for dev, http://127.0.0.1:5000 for preview)
+export TEST_BASE_URL=http://localhost:3000
+npm test
 ```
 
 Notes:
 
-- `test:mobile` now runs against the default `mobile-chrome` and `mobile-safari` projects declared in `playwright.config.js`.
-- The E2E helpers create browser sessions by calling the client's `/session/login` route directly after loading `/login`, which keeps mocked app-shell tests stable across desktop and mobile viewports.
-- `TEST_BASE_URL` can point Playwright at an already-running client instead of starting one through `webServer`.
-- HTTPS upgrade and HSTS headers are only enabled when `CLIENT_PUBLIC_ORIGIN` is an `https://` origin, so local HTTP dev/Playwright runs stay compatible with WebKit-based mobile tests.
+- `test:mobile` runs against the default `mobile-chrome` and `mobile-safari` projects declared in `playwright.config.js`.
+- `TEST_BASE_URL` points Playwright at a running client (dev server or preview build).
+- For local development, start `npm run dev` in one terminal and `npm test` in another.
 
 ## Project Structure
 
 ```
 plexichat-client/
-├── app.py              # Flask app (frontend only)
-├── config.py           # Configuration
-├── run.py              # Entry point
-├── requirements.txt    # Dependencies
-├── templates/          # HTML templates
-│   ├── base.html
-│   ├── login.html
-│   ├── register.html
-│   ├── forgot_password.html
-│   ├── reset_password.html
-│   ├── app.html
-│   └── settings.html
-└── static/
-    ├── css/main.css    # Modular styles entry point
-    └── js/
-        ├── api.js      # Direct API client
-        ├── websocket.js # WebSocket handler
-        ├── state.js    # App state & IndexedDB cache
-        ├── app.js      # Main app logic
-        ├── servers.js  # Server/channel management
-        ├── messages.js # Message handling
-        ├── friends.js  # Friend/relationship management
-        ├── members.js  # Server member management
-        ├── channels.js # Channel operations
-        ├── ui.js       # UI utilities (toast, modals, themes)
-        ├── settings.js # Settings page
-        ├── notifications.js # Browser & in-app notifications
-        ├── mobile.js   # Mobile-specific interactions
-        └── voice.js    # Voice/video/screen share (WebRTC)
+├── vite.config.js      # Vite build configuration
+├── package.json        # Node dependencies and scripts
+├── playwright.config.js # E2E test configuration
+├── dist/               # Production build output (generated by Vite)
+├── src/                # Source files
+│   ├── index.html      # Login page entry
+│   ├── app.html        # Main app entry
+│   ├── register.html   # Registration page
+│   ├── settings.html   # Settings page
+│   ├── forgot-password.html
+│   ├── reset-password.html
+│   ├── error.html
+│   ├── oauth-callback.html
+│   ├── css/            # Stylesheets
+│   └── js/             # JavaScript modules
+│       ├── api.js      # Direct API client
+│       ├── websocket.js # WebSocket handler
+│       ├── state.js    # App state & IndexedDB cache
+│       ├── app.js      # Main app logic
+│       ├── servers.js  # Server/channel management
+│       ├── messages.js # Message handling
+│       ├── friends.js  # Friend/relationship management
+│       ├── members.js  # Server member management
+│       ├── channels.js # Channel operations
+│       ├── ui.js       # UI utilities (toast, modals, themes)
+│       ├── settings.js # Settings page
+│       ├── notifications.js # Browser & in-app notifications
+│       ├── mobile.js   # Mobile-specific interactions
+│       └── voice.js    # Voice/video/screen share (WebRTC)
+├── public/             # Static assets (copied to dist root)
+│   ├── favicon.svg
+│   └── robots.txt
+├── tests/              # Test suites
+│   └── e2e/            # Playwright end-to-end tests
+└── nginx.conf.example  # Example Nginx configuration
 ```
 
 ## Themes
@@ -176,6 +307,6 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Application version: `a.1.0-51` (Alpha)
+Application version: `a.1.0-52` (Alpha)
 
 `package.json` is present for Node-based tooling such as Playwright and uses its own package version.
