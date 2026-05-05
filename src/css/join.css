@@ -23,7 +23,7 @@
     justify-content: center;
     font-size: 8px;
     color: white;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 2px 4px rgb(0, 0, 0, 0.2);
 }
 
 .Join-badge::before {
@@ -35,14 +35,14 @@
     display: inline-flex;
     align-items: center;
     padding: 2px 6px;
-    background: rgba(0, 184, 148, 0.15);
+    background: rgb(0, 184, 148, 0.15);
     color: #00b894;
     font-size: 10px;
     font-weight: 600;
     text-transform: uppercase;
     border-radius: 4px;
     margin-left: 8px;
-    border: 1px solid rgba(0, 184, 148, 0.3);
+    border: 1px solid rgb(0, 184, 148, 0.3);
 }
 
 /* Join Header Icon */
@@ -51,16 +51,17 @@
     align-items: center;
     gap: 4px;
     padding: 6px 12px;
-    background: rgba(0, 184, 148, 0.1);
+    background: rgb(0, 184, 148, 0.1);
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.2s ease;
-    border: 1px solid rgba(0, 184, 148, 0.2);
+    border: 1px solid rgb(0, 184, 148, 0.2);
 }
 
 .Join-header-icon:hover {
-    background: rgba(0, 184, 148, 0.2);
-    border-color: rgba(0, 184, 148, 0.4);
+    background: rgb(0, 184, 148, 0.2);
+    border-color: rgb(0, 184, 148, 0.4);
+    animation: pulse 1s ease infinite;
 }
 
 .Join-header-icon i {
@@ -103,7 +104,7 @@
 
 .Joined-members-section .count {
     margin-left: auto;
-    background: rgba(0, 184, 148, 0.2);
+    background: rgb(0, 184, 148, 0.2);
     color: #00b894;
     padding: 2px 8px;
     border-radius: 10px;
@@ -163,7 +164,7 @@
     right: 20px;
     width: 60px;
     height: 60px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgb(255, 255, 255, 0.1);
     border-radius: 50%;
     backdrop-filter: blur(10px);
 }
@@ -209,8 +210,8 @@
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    background: rgba(0, 184, 148, 0.1);
-    border: 1px solid rgba(0, 184, 148, 0.3);
+    background: rgb(0, 184, 148, 0.1);
+    border: 1px solid rgb(0, 184, 148, 0.3);
     border-radius: 8px;
     color: #00b894;
     font-size: 13px;
@@ -273,7 +274,7 @@
 }
 
 .Join-status.active {
-    background: rgba(0, 184, 148, 0.15);
+    background: rgb(0, 184, 148, 0.15);
     color: #00b894;
 }
 
@@ -286,12 +287,12 @@
 }
 
 .Join-status.pending {
-    background: rgba(250, 166, 26, 0.15);
+    background: rgb(250, 166, 26, 0.15);
     color: #faa61a;
 }
 
 .Join-status.broken {
-    background: rgba(240, 71, 71, 0.15);
+    background: rgb(240, 71, 71, 0.15);
     color: #f04747;
 }
 
@@ -323,8 +324,8 @@
     padding: 20px;
     background: var(--background-floating);
     border-radius: 16px;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    border: 1px solid rgba(0, 184, 148, 0.3);
+    box-shadow: 0 8px 32px rgb(0, 0, 0, 0.3);
+    border: 1px solid rgb(0, 184, 148, 0.3);
 }
 
 .Join-request-notification .notification-icon {
@@ -343,7 +344,7 @@
 }
 
 .Join-request-notification .notification-text h4 {
-    margin: 0 0 4px 0;
+    margin: 0 0 4px;
     color: var(--text-normal);
     font-size: 16px;
 }
@@ -374,8 +375,8 @@
     display: inline-flex;
     align-items: center;
     padding: 2px 6px;
-    background: rgba(0, 184, 148, 0.1);
-    border: 1px solid rgba(0, 184, 148, 0.3);
+    background: rgb(0, 184, 148, 0.1);
+    border: 1px solid rgb(0, 184, 148, 0.3);
     border-radius: 4px;
     font-size: 10px;
     color: #00b894;
@@ -394,6 +395,7 @@
         transform: translateX(100%);
         opacity: 0;
     }
+
     to {
         transform: translateX(0);
         opacity: 1;
@@ -402,15 +404,12 @@
 
 @keyframes pulse {
     0%, 100% {
-        box-shadow: 0 0 0 0 rgba(0, 184, 148, 0.4);
+        box-shadow: 0 0 0 0 rgb(0, 184, 148, 0.4);
     }
-    50% {
-        box-shadow: 0 0 0 10px rgba(0, 184, 148, 0);
-    }
-}
 
-.Join-header-icon:hover {
-    animation: pulse 1s ease infinite;
+    50% {
+        box-shadow: 0 0 0 10px rgb(0, 184, 148, 0);
+    }
 }
 
 /* Dark Theme Adjustments */
@@ -427,7 +426,7 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
+@media (width <= 768px) {
     .Join-header-icon {
         padding: 4px 8px;
     }
@@ -437,10 +436,7 @@
     }
     
     .Join-request-notification {
-        left: 16px;
-        right: 16px;
-        top: auto;
-        bottom: 20px;
+        inset: auto 16px 20px;
     }
     
     .Join-request-notification .notification-content {
