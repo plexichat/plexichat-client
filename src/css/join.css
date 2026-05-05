@@ -1,15 +1,15 @@
 /**
- * Bond System Styles
+ * Join System Styles
  * 
- * Styling for Bond UI components including:
- * - Bond badges and indicators
+ * Styling for Join UI components including:
+ * - Join badges and indicators
  * - Remote user styling
- * - Bond panel and modals
- * - Bond notifications
+ * - Join panel and modals
+ * - Join notifications
  */
 
-/* Bond Badge */
-.bond-badge {
+/* Join Badge */
+.Join-badge {
     position: absolute;
     bottom: -2px;
     right: -2px;
@@ -26,12 +26,12 @@
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
-.bond-badge::before {
+.Join-badge::before {
     content: '∞';
     font-weight: bold;
 }
 
-.bond-badge-small {
+.Join-badge-small {
     display: inline-flex;
     align-items: center;
     padding: 2px 6px;
@@ -45,8 +45,8 @@
     border: 1px solid rgba(0, 184, 148, 0.3);
 }
 
-/* Bond Header Icon */
-.bond-header-icon {
+/* Join Header Icon */
+.Join-header-icon {
     display: flex;
     align-items: center;
     gap: 4px;
@@ -58,17 +58,17 @@
     border: 1px solid rgba(0, 184, 148, 0.2);
 }
 
-.bond-header-icon:hover {
+.Join-header-icon:hover {
     background: rgba(0, 184, 148, 0.2);
     border-color: rgba(0, 184, 148, 0.4);
 }
 
-.bond-header-icon i {
+.Join-header-icon i {
     color: #00b894;
     font-size: 16px;
 }
 
-.bond-count {
+.Join-count {
     background: #00b894;
     color: white;
     font-size: 11px;
@@ -79,14 +79,14 @@
     text-align: center;
 }
 
-/* Bonded Members Section */
-.bonded-members-section {
+/* Joined Members Section */
+.Joined-members-section {
     margin-top: 16px;
     padding-top: 16px;
     border-top: 1px solid var(--background-modifier-accent);
 }
 
-.bonded-members-section .member-category {
+.Joined-members-section .member-category {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -97,11 +97,11 @@
     text-transform: uppercase;
 }
 
-.bonded-members-section .member-category i {
+.Joined-members-section .member-category i {
     font-size: 14px;
 }
 
-.bonded-members-section .count {
+.Joined-members-section .count {
     margin-left: auto;
     background: rgba(0, 184, 148, 0.2);
     color: #00b894;
@@ -119,7 +119,7 @@
     position: relative;
 }
 
-.bond-indicator {
+.Join-indicator {
     position: absolute;
     bottom: 0;
     right: 0;
@@ -130,7 +130,7 @@
     border: 2px solid var(--background-primary);
 }
 
-.bond-indicator::before {
+.Join-indicator::before {
     content: '∞';
     font-size: 8px;
     color: white;
@@ -156,7 +156,7 @@
     position: relative;
 }
 
-.remote-user-profile .user-banner.bonded::after {
+.remote-user-profile .user-banner.Joined::after {
     content: '';
     position: absolute;
     bottom: -30px;
@@ -185,7 +185,7 @@
     object-fit: cover;
 }
 
-.bond-badge-overlay {
+.Join-badge-overlay {
     position: absolute;
     bottom: 4px;
     right: 4px;
@@ -199,7 +199,7 @@
     border: 2px solid var(--background-primary);
 }
 
-.bond-badge-overlay i {
+.Join-badge-overlay i {
     color: white;
     font-size: 12px;
 }
@@ -221,21 +221,21 @@
     font-size: 14px;
 }
 
-/* Bond Panel */
-.bond-panel .modal-content {
+/* Join Panel */
+.Join-panel .modal-content {
     max-width: 500px;
     max-height: 80vh;
     overflow-y: auto;
 }
 
-.bond-list {
+.Join-list {
     display: flex;
     flex-direction: column;
     gap: 12px;
     padding: 16px;
 }
 
-.bond-item {
+.Join-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -245,23 +245,23 @@
     border: 1px solid var(--background-modifier-accent);
 }
 
-.bond-info {
+.Join-info {
     flex: 1;
 }
 
-.bond-instance {
+.Join-instance {
     font-weight: 600;
     color: var(--text-normal);
     margin-bottom: 4px;
 }
 
-.bond-url {
+.Join-url {
     font-size: 12px;
     color: var(--text-muted);
     margin-bottom: 8px;
 }
 
-.bond-status {
+.Join-status {
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -272,12 +272,12 @@
     text-transform: uppercase;
 }
 
-.bond-status.active {
+.Join-status.active {
     background: rgba(0, 184, 148, 0.15);
     color: #00b894;
 }
 
-.bond-status.active::before {
+.Join-status.active::before {
     content: '';
     width: 6px;
     height: 6px;
@@ -285,30 +285,30 @@
     border-radius: 50%;
 }
 
-.bond-status.pending {
+.Join-status.pending {
     background: rgba(250, 166, 26, 0.15);
     color: #faa61a;
 }
 
-.bond-status.broken {
+.Join-status.broken {
     background: rgba(240, 71, 71, 0.15);
     color: #f04747;
 }
 
-.bond-actions {
+.Join-actions {
     display: flex;
     gap: 8px;
 }
 
-.bond-actions-footer {
+.Join-actions-footer {
     padding: 16px;
     border-top: 1px solid var(--background-modifier-accent);
     display: flex;
     justify-content: center;
 }
 
-/* Bond Request Notification */
-.bond-request-notification {
+/* Join Request Notification */
+.Join-request-notification {
     position: fixed;
     top: 20px;
     right: 20px;
@@ -316,7 +316,7 @@
     animation: slideIn 0.3s ease;
 }
 
-.bond-request-notification .notification-content {
+.Join-request-notification .notification-content {
     display: flex;
     align-items: center;
     gap: 16px;
@@ -327,7 +327,7 @@
     border: 1px solid rgba(0, 184, 148, 0.3);
 }
 
-.bond-request-notification .notification-icon {
+.Join-request-notification .notification-icon {
     width: 48px;
     height: 48px;
     background: linear-gradient(135deg, #00b894 0%, #00a085 100%);
@@ -337,24 +337,24 @@
     justify-content: center;
 }
 
-.bond-request-notification .notification-icon i {
+.Join-request-notification .notification-icon i {
     color: white;
     font-size: 24px;
 }
 
-.bond-request-notification .notification-text h4 {
+.Join-request-notification .notification-text h4 {
     margin: 0 0 4px 0;
     color: var(--text-normal);
     font-size: 16px;
 }
 
-.bond-request-notification .notification-text p {
+.Join-request-notification .notification-text p {
     margin: 0;
     color: var(--text-muted);
     font-size: 13px;
 }
 
-.bond-request-notification .notification-actions {
+.Join-request-notification .notification-actions {
     display: flex;
     gap: 8px;
 }
@@ -409,48 +409,49 @@
     }
 }
 
-.bond-header-icon:hover {
+.Join-header-icon:hover {
     animation: pulse 1s ease infinite;
 }
 
 /* Dark Theme Adjustments */
-[data-theme="dark"] .bond-badge {
+[data-theme="dark"] .Join-badge {
     border-color: var(--background-primary);
 }
 
-[data-theme="dark"] .bond-indicator {
+[data-theme="dark"] .Join-indicator {
     border-color: var(--background-primary);
 }
 
-[data-theme="dark"] .bond-badge-overlay {
+[data-theme="dark"] .Join-badge-overlay {
     border-color: var(--background-primary);
 }
 
 /* Responsive */
 @media (max-width: 768px) {
-    .bond-header-icon {
+    .Join-header-icon {
         padding: 4px 8px;
     }
     
-    .bond-header-icon .bond-count {
+    .Join-header-icon .Join-count {
         display: none;
     }
     
-    .bond-request-notification {
+    .Join-request-notification {
         left: 16px;
         right: 16px;
         top: auto;
         bottom: 20px;
     }
     
-    .bond-request-notification .notification-content {
+    .Join-request-notification .notification-content {
         flex-direction: column;
         text-align: center;
     }
     
-    .bond-panel .modal-content {
+    .Join-panel .modal-content {
         max-width: 100%;
         max-height: 100vh;
         border-radius: 0;
     }
 }
+

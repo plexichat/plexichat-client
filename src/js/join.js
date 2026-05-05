@@ -1,16 +1,16 @@
 /**
- * Plexichat Bond System - Client Support
+ * Plexichat Join System - Client Support
  * 
- * This module provides client-side support for the Bond system:
- * - Display bonded server indicators
+ * This module provides client-side support for the Join system:
+ * - Display Joined server indicators
  * - Show remote users in member lists
  * - Handle cross-instance messaging UI
- * - Bond indicator badges
+ * - Join indicator badges
  */
 
-var PlexiBond = window.PlexiBond || {
-    // Active bonds cache
-    activeBonds: new Map(),
+var PlexiJoin = window.PlexiJoin || {
+    // Active Joins cache
+    activeJoins: new Map(),
     
     // Remote user cache (instance_id:user_id -> user_data)
     remoteUsers: new Map(),
@@ -19,89 +19,89 @@ var PlexiBond = window.PlexiBond || {
     initialized: false,
     
     /**
-     * Initialize Bond client support
+     * Initialize Join client support
      */
     init() {
         if (this.initialized) return;
         
-        console.log('[Bond] Initializing client support');
+        console.log('[Join] Initializing client support');
         
-        // Load active bonds
-        this.loadBonds();
+        // Load active Joins
+        this.loadJoins();
         
-        // Set up WebSocket listener for bond events
+        // Set up WebSocket listener for Join events
         this.setupWebSocketListener();
         
-        // Add bond indicators to existing UI
-        this.addBondIndicators();
+        // Add Join indicators to existing UI
+        this.addJoinIndicators();
         
         this.initialized = true;
     },
     
     /**
-     * Load active bonds from API
+     * Load active Joins from API
      */
-    async loadBonds() {
+    async loadJoins() {
         try {
-            const response = await PlexiAPI.request('/bond/list');
-            if (response && response.bonds) {
-                response.bonds.forEach(bond => {
-                    if (bond.status === 'active') {
-                        this.activeBonds.set(bond.bond_id, bond);
+            const response = await PlexiAPI.request('/Join/list');
+            if (response && response.Joins) {
+                response.Joins.forEach(Join => {
+                    if (Join.status === 'active') {
+                        this.activeJoins.set(Join.Join_id, Join);
                     }
                 });
-                console.log(`[Bond] Loaded ${this.activeBonds.size} active bonds`);
+                console.log(`[Join] Loaded ${this.activeJoins.size} active Joins`);
             }
         } catch (err) {
-            console.log('[Bond] No bonds loaded (may not be licensed)');
+            console.log('[Join] No Joins loaded (may not be licensed)');
         }
     },
     
     /**
-     * Set up WebSocket listener for bond events
+     * Set up WebSocket listener for Join events
      */
     setupWebSocketListener() {
-        // Listen for bond-related WebSocket events
+        // Listen for Join-related WebSocket events
         if (window.PlexiWebSocket && window.PlexiWebSocket.addEventListener) {
-            window.PlexiWebSocket.addEventListener('bond_status', (event) => {
-                this.handleBondStatusUpdate(event.detail);
+            window.PlexiWebSocket.addEventListener('Join_status', (event) => {
+                this.handleJoinStatusUpdate(event.detail);
             });
             
-            window.PlexiWebSocket.addEventListener('bond_message', (event) => {
-                this.handleBondMessage(event.detail);
+            window.PlexiWebSocket.addEventListener('Join_message', (event) => {
+                this.handleJoinMessage(event.detail);
             });
         }
     },
     
     /**
-     * Handle bond status update from WebSocket
+     * Handle Join status update from WebSocket
      */
-    handleBondStatusUpdate(data) {
-        console.log('[Bond] Status update:', data);
+    handleJoinStatusUpdate(data) {
+        console.log('[Join] Status update:', data);
         
         switch (data.type) {
-            case 'bond_created':
-                this.activeBonds.set(data.bond_id, data);
-                this.showBondNotification(`Bond established with ${data.remote_instance_id}`);
+            case 'Join_created':
+                this.activeJoins.set(data.Join_id, data);
+                this.showJoinNotification(`Join established with ${data.remote_instance_id}`);
                 break;
-            case 'bond_broken':
-                this.activeBonds.delete(data.bond_id);
-                this.showBondNotification(`Bond with ${data.remote_instance_id} has been broken`);
+            case 'Join_broken':
+                this.activeJoins.delete(data.Join_id);
+                this.showJoinNotification(`Join with ${data.remote_instance_id} has been broken`);
                 break;
-            case 'bond_request':
-                this.showBondRequestNotification(data);
+            case 'Join_request':
+                this.showJoinRequestNotification(data);
                 break;
         }
         
         // Refresh UI
-        this.addBondIndicators();
+        this.addJoinIndicators();
     },
     
     /**
-     * Handle bond message from WebSocket
+     * Handle Join message from WebSocket
      */
-    handleBondMessage(data) {
-        console.log('[Bond] Message received:', data);
+    handleJoinMessage(data) {
+        console.log('[Join] Message received:', data);
         
         switch (data.message_type) {
             case 'channel_message':
@@ -154,7 +154,7 @@ var PlexiBond = window.PlexiBond || {
         const { author, content, instance_id } = data.payload;
         
         // Show notification
-        this.showBondNotification(`New message from ${author.username} (remote)`);
+        this.showJoinNotification(`New message from ${author.username} (remote)`);
         
         // Update DM list
         if (window.PlexiFriends) {
@@ -219,45 +219,45 @@ var PlexiBond = window.PlexiBond || {
             instance_id,
             display_name: `${user.username}@${instance_id.slice(0, 8)}...`,
             badge: {
-                type: 'bond',
-                text: 'Bond',
+                type: 'Join',
+                text: 'Join',
                 color: '#00b894'
             }
         };
     },
     
     /**
-     * Add bond indicators to UI
+     * Add Join indicators to UI
      */
-    addBondIndicators() {
-        if (this.activeBonds.size === 0) return;
+    addJoinIndicators() {
+        if (this.activeJoins.size === 0) return;
         
-        // Add bond badge to server list
-        this.addBondServerBadges();
+        // Add Join badge to server list
+        this.addJoinServerBadges();
         
-        // Add bond indicator to channel member lists
-        this.addBondMemberIndicators();
+        // Add Join indicator to channel member lists
+        this.addJoinMemberIndicators();
         
-        // Add bond icon to header
-        this.addBondHeaderIcon();
+        // Add Join icon to header
+        this.addJoinHeaderIcon();
     },
     
     /**
-     * Add bond badges to servers in the server list
+     * Add Join badges to servers in the server list
      */
-    addBondServerBadges() {
-        // Find bonded servers and add bond badge
+    addJoinServerBadges() {
+        // Find Joined servers and add Join badge
         document.querySelectorAll('.server-item').forEach(serverEl => {
             const serverId = serverEl.dataset.serverId;
             
-            // Check if this server has active bonds
-            this.activeBonds.forEach(bond => {
+            // Check if this server has active Joins
+            this.activeJoins.forEach(Join => {
                 // This would check server mappings in a full implementation
-                if (!serverEl.querySelector('.bond-badge')) {
+                if (!serverEl.querySelector('.Join-badge')) {
                     const badge = document.createElement('div');
-                    badge.className = 'bond-badge';
-                    badge.innerHTML = '<i class="icon-bond"></i>';
-                    badge.title = `Bonded with ${bond.remote_instance_id}`;
+                    badge.className = 'Join-badge';
+                    badge.innerHTML = '<i class="icon-Join"></i>';
+                    badge.title = `Joined with ${Join.remote_instance_id}`;
                     serverEl.appendChild(badge);
                 }
             });
@@ -265,34 +265,34 @@ var PlexiBond = window.PlexiBond || {
     },
     
     /**
-     * Add bond indicators to member list
+     * Add Join indicators to member list
      */
-    addBondMemberIndicators() {
-        // Add 'Bonded Members' section to member list
+    addJoinMemberIndicators() {
+        // Add 'Joined Members' section to member list
         const memberList = document.querySelector('.member-list');
         if (!memberList) return;
         
-        // Check if bonded section already exists
-        if (memberList.querySelector('.bonded-members-section')) return;
+        // Check if Joined section already exists
+        if (memberList.querySelector('.Joined-members-section')) return;
         
-        // Add bonded members section
-        const bondedSection = document.createElement('div');
-        bondedSection.className = 'bonded-members-section';
-        bondedSection.innerHTML = `
+        // Add Joined members section
+        const JoinedSection = document.createElement('div');
+        JoinedSection.className = 'Joined-members-section';
+        JoinedSection.innerHTML = `
             <h3 class="member-category">
-                <i class="icon-bond"></i> Bonded Members
+                <i class="icon-Join"></i> Joined Members
                 <span class="count">${this.remoteUsers.size}</span>
             </h3>
-            <div class="bonded-members-list"></div>
+            <div class="Joined-members-list"></div>
         `;
         
-        memberList.appendChild(bondedSection);
+        memberList.appendChild(JoinedSection);
         
-        // Populate bonded members
-        const bondedList = bondedSection.querySelector('.bonded-members-list');
+        // Populate Joined members
+        const JoinedList = JoinedSection.querySelector('.Joined-members-list');
         this.remoteUsers.forEach((user, key) => {
             const memberEl = this.createRemoteMemberElement(user);
-            bondedList.appendChild(memberEl);
+            JoinedList.appendChild(memberEl);
         });
     },
     
@@ -309,12 +309,12 @@ var PlexiBond = window.PlexiBond || {
             <div class="member-avatar">
                 <img src="${user.avatar_url || '/static/img/default-avatar.png'}" alt="">
                 <div class="status-indicator ${user.presence || 'offline'}"></div>
-                <div class="bond-indicator" title="Remote user via Bond"></div>
+                <div class="Join-indicator" title="Remote user via Join"></div>
             </div>
             <div class="member-info">
                 <div class="member-name">
                     ${user.username}
-                    <span class="bond-badge-small">BOND</span>
+                    <span class="Join-badge-small">Join</span>
                 </div>
                 <div class="member-status">${user.custom_status || 'Remote User'}</div>
             </div>
@@ -353,11 +353,11 @@ var PlexiBond = window.PlexiBond || {
             <div class="modal-backdrop"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <div class="user-banner bonded"></div>
+                    <div class="user-banner Joined"></div>
                     <div class="user-avatar-large">
                         <img src="${user.avatar_url || '/static/img/default-avatar.png'}" alt="">
-                        <div class="bond-badge-overlay" title="Bonded User">
-                            <i class="icon-bond"></i>
+                        <div class="Join-badge-overlay" title="Joined User">
+                            <i class="icon-Join"></i>
                         </div>
                     </div>
                     <button class="modal-close">&times;</button>
@@ -365,10 +365,10 @@ var PlexiBond = window.PlexiBond || {
                 <div class="modal-body">
                     <h2>${user.username}</h2>
                     <div class="remote-badge">
-                        <i class="icon-bond"></i> Bonded User from ${user.instance_id.slice(0, 12)}...
+                        <i class="icon-Join"></i> Joined User from ${user.instance_id.slice(0, 12)}...
                     </div>
                     <div class="user-actions">
-                        <button class="btn btn-primary" onclick="PlexiBond.startRemoteDM('${user.id}', '${user.instance_id}')">
+                        <button class="btn btn-primary" onclick="PlexiJoin.startRemoteDM('${user.id}', '${user.instance_id}')">
                             <i class="icon-message"></i> Send Message
                         </button>
                     </div>
@@ -392,18 +392,18 @@ var PlexiBond = window.PlexiBond || {
      * Start DM with remote user
      */
     async startRemoteDM(userId, instanceId) {
-        console.log(`[Bond] Starting DM with remote user ${userId}@${instanceId}`);
+        console.log(`[Join] Starting DM with remote user ${userId}@${instanceId}`);
         
-        // Find the bond for this instance
-        let targetBond = null;
-        this.activeBonds.forEach(bond => {
-            if (bond.remote_instance_id === instanceId) {
-                targetBond = bond;
+        // Find the Join for this instance
+        let targetJoin = null;
+        this.activeJoins.forEach(Join => {
+            if (Join.remote_instance_id === instanceId) {
+                targetJoin = Join;
             }
         });
         
-        if (!targetBond) {
-            alert('No active bond found for this user\'s instance');
+        if (!targetJoin) {
+            alert('No active Join found for this user\'s instance');
             return;
         }
         
@@ -412,18 +412,18 @@ var PlexiBond = window.PlexiBond || {
             window.PlexiFriends.openOrCreateDM({
                 user_id: userId,
                 instance_id: instanceId,
-                bond_id: targetBond.bond_id,
+                Join_id: targetJoin.Join_id,
                 is_remote: true
             });
         }
     },
     
     /**
-     * Send message through bond
+     * Send message through Join
      */
-    async sendBondMessage(bondId, channelId, content) {
+    async sendJoinMessage(JoinId, channelId, content) {
         try {
-            const response = await PlexiAPI.request(`/bond/${bondId}/message`, {
+            const response = await PlexiAPI.request(`/Join/${JoinId}/message`, {
                 method: 'POST',
                 body: JSON.stringify({
                     message_type: 'channel_message',
@@ -437,47 +437,47 @@ var PlexiBond = window.PlexiBond || {
             
             return response;
         } catch (err) {
-            console.error('[Bond] Failed to send message:', err);
+            console.error('[Join] Failed to send message:', err);
             throw err;
         }
     },
     
     /**
-     * Show bond notification
+     * Show Join notification
      */
-    showBondNotification(message) {
+    showJoinNotification(message) {
         if (window.PlexiNotifications) {
             window.PlexiNotifications.show({
-                title: 'Bond',
+                title: 'Join',
                 message: message,
                 type: 'info',
-                icon: 'bond'
+                icon: 'Join'
             });
         } else {
-            console.log('[Bond] Notification:', message);
+            console.log('[Join] Notification:', message);
         }
     },
     
     /**
-     * Show bond request notification
+     * Show Join request notification
      */
-    showBondRequestNotification(data) {
+    showJoinRequestNotification(data) {
         const notification = document.createElement('div');
-        notification.className = 'bond-request-notification';
+        notification.className = 'Join-request-notification';
         notification.innerHTML = `
             <div class="notification-content">
                 <div class="notification-icon">
-                    <i class="icon-bond"></i>
+                    <i class="icon-Join"></i>
                 </div>
                 <div class="notification-text">
-                    <h4>Bond Request</h4>
-                    <p>${data.remote_instance_id} wants to establish a bond</p>
+                    <h4>Join Request</h4>
+                    <p>${data.remote_instance_id} wants to establish a Join</p>
                 </div>
                 <div class="notification-actions">
-                    <button class="btn btn-success" onclick="PlexiBond.approveRequest('${data.request_id}')">
+                    <button class="btn btn-success" onclick="PlexiJoin.approveRequest('${data.request_id}')">
                         Approve
                     </button>
-                    <button class="btn btn-danger" onclick="PlexiBond.rejectRequest('${data.request_id}')">
+                    <button class="btn btn-danger" onclick="PlexiJoin.rejectRequest('${data.request_id}')">
                         Reject
                     </button>
                 </div>
@@ -491,77 +491,77 @@ var PlexiBond = window.PlexiBond || {
     },
     
     /**
-     * Approve bond request
+     * Approve Join request
      */
     async approveRequest(requestId) {
         try {
-            await PlexiAPI.request(`/bond/${requestId}/approve`, {
+            await PlexiAPI.request(`/Join/${requestId}/approve`, {
                 method: 'POST',
                 body: JSON.stringify({
                     selected_servers: [] // Would be populated from UI
                 })
             });
             
-            this.showBondNotification('Bond request approved');
-            this.loadBonds(); // Reload bonds
+            this.showJoinNotification('Join request approved');
+            this.loadJoins(); // Reload Joins
         } catch (err) {
-            console.error('[Bond] Failed to approve request:', err);
-            alert('Failed to approve bond request');
+            console.error('[Join] Failed to approve request:', err);
+            alert('Failed to approve Join request');
         }
     },
     
     /**
-     * Reject bond request
+     * Reject Join request
      */
     async rejectRequest(requestId) {
         try {
-            await PlexiAPI.request(`/bond/${requestId}/reject`, {
+            await PlexiAPI.request(`/Join/${requestId}/reject`, {
                 method: 'POST'
             });
             
-            this.showBondNotification('Bond request rejected');
+            this.showJoinNotification('Join request rejected');
         } catch (err) {
-            console.error('[Bond] Failed to reject request:', err);
+            console.error('[Join] Failed to reject request:', err);
         }
     },
     
     /**
-     * Add bond header icon
+     * Add Join header icon
      */
-    addBondHeaderIcon() {
+    addJoinHeaderIcon() {
         const header = document.querySelector('.app-header');
-        if (!header || header.querySelector('.bond-header-icon')) return;
+        if (!header || header.querySelector('.Join-header-icon')) return;
         
         const icon = document.createElement('div');
-        icon.className = 'bond-header-icon';
+        icon.className = 'Join-header-icon';
         icon.innerHTML = `
-            <i class="icon-bond" title="${this.activeBonds.size} active bonds"></i>
-            <span class="bond-count">${this.activeBonds.size}</span>
+            <i class="icon-Join" title="${this.activeJoins.size} active Joins"></i>
+            <span class="Join-count">${this.activeJoins.size}</span>
         `;
-        icon.addEventListener('click', () => this.showBondPanel());
+        icon.addEventListener('click', () => this.showJoinPanel());
         
         header.appendChild(icon);
     },
     
     /**
-     * Show bond panel
+     * Show Join panel
      */
-    showBondPanel() {
+    showJoinPanel() {
         const panel = document.createElement('div');
-        panel.className = 'modal bond-panel';
+        panel.className = 'modal Join-panel';
         
-        let bondsHtml = '';
-        this.activeBonds.forEach(bond => {
-            bondsHtml += `
-                <div class="bond-item">
-                    <div class="bond-info">
-                        <div class="bond-instance">${bond.remote_instance_id}</div>
-                        <div class="bond-url">${bond.remote_url}</div>
-                        <div class="bond-status ${bond.status}">${bond.status}</div>
+        let JoinsHtml = '';
+        this.activeJoins.forEach(Join => {
+            JoinsHtml += `
+                <div class="Join-item">
+                    <div class="Join-info">
+                        <div class="Join-instance">${Join.remote_instance_id}</div>
+                        <div class="Join-url">${Join.remote_url}</div>
+                        <div class="Join-status ${Join.status}">${Join.status}</div>
                     </div>
-                    <div class="bond-actions">
-                        <button class="btn btn-sm btn-danger" onclick="PlexiBond.breakBond('${bond.bond_id}')">
-                            Break Bond
+                    <div class="Join-actions">
+                        <button class="btn btn-sm btn-danger" onclick="PlexiJoin.breakJoin('${Join.Join_id}')">
+                            Break Join
                         </button>
                     </div>
                 </div>
@@ -572,16 +572,16 @@ var PlexiBond = window.PlexiBond || {
             <div class="modal-backdrop"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2><i class="icon-bond"></i> Bond Connections</h2>
+                    <h2><i class="icon-Join"></i> Join Connections</h2>
                     <button class="modal-close">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <div class="bond-list">
-                        ${bondsHtml || '<p class="empty">No active bonds</p>'}
+                    <div class="Join-list">
+                        ${JoinsHtml || '<p class="empty">No active Joins</p>'}
                     </div>
-                    <div class="bond-actions-footer">
-                        <button class="btn btn-primary" onclick="PlexiBond.showCreateBondDialog()">
-                            <i class="icon-add"></i> Add Bond
+                    <div class="Join-actions-footer">
+                        <button class="btn btn-primary" onclick="PlexiJoin.showCreateJoinDialog()">
+                            <i class="icon-add"></i> Add Join
                         </button>
                     </div>
                 </div>
@@ -595,59 +595,60 @@ var PlexiBond = window.PlexiBond || {
     },
     
     /**
-     * Show create bond dialog
+     * Show create Join dialog
      */
-    showCreateBondDialog() {
+    showCreateJoinDialog() {
         const url = prompt('Enter remote instance URL:');
         if (!url) return;
         
-        this.createBond(url);
+        this.createJoin(url);
     },
     
     /**
-     * Create bond request
+     * Create Join request
      */
-    async createBond(remoteUrl) {
+    async createJoin(remoteUrl) {
         try {
-            const response = await PlexiAPI.request('/bond/request', {
+            const response = await PlexiAPI.request('/Join/request', {
                 method: 'POST',
                 body: JSON.stringify({ remote_url: remoteUrl })
             });
             
-            this.showBondNotification(`Bond request sent to ${remoteUrl}`);
+            this.showJoinNotification(`Join request sent to ${remoteUrl}`);
         } catch (err) {
-            console.error('[Bond] Failed to create bond:', err);
-            alert('Failed to create bond: ' + err.message);
+            console.error('[Join] Failed to create Join:', err);
+            alert('Failed to create Join: ' + err.message);
         }
     },
     
     /**
-     * Break bond
+     * Break Join
      */
-    async breakBond(bondId) {
-        if (!confirm('Are you sure you want to break this bond?')) return;
+    async breakJoin(JoinId) {
+        if (!confirm('Are you sure you want to break this Join?')) return;
         
         try {
-            await PlexiAPI.request(`/bond/${bondId}/break`, {
+            await PlexiAPI.request(`/Join/${JoinId}/break`, {
                 method: 'POST'
             });
             
-            this.activeBonds.delete(bondId);
-            this.showBondNotification('Bond broken');
-            this.addBondIndicators(); // Refresh UI
+            this.activeJoins.delete(JoinId);
+            this.showJoinNotification('Join broken');
+            this.addJoinIndicators(); // Refresh UI
         } catch (err) {
-            console.error('[Bond] Failed to break bond:', err);
-            alert('Failed to break bond');
+            console.error('[Join] Failed to break Join:', err);
+            alert('Failed to break Join');
         }
     }
 };
 
 // Initialize when DOM is ready
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => PlexiBond.init());
+    document.addEventListener('DOMContentLoaded', () => PlexiJoin.init());
 } else {
-    PlexiBond.init();
+    PlexiJoin.init();
 }
 
 // Export for global access
-window.PlexiBond = PlexiBond;
+window.PlexiJoin = PlexiJoin;
+
