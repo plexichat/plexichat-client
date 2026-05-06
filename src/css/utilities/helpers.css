@@ -69,3 +69,127 @@
     border: 1px solid var(--accent-soft);
 }
 
+.success-message {
+    color: var(--good, #10b981);
+    background: rgb(var(--good-rgb, 16, 185, 129) / 0.12);
+    padding: 10px;
+    border-radius: 4px;
+    margin-bottom: 15px;
+    font-size: 0.9em;
+    display: none;
+}
+
+.success-message:not(:empty) {
+    display: block;
+}
+
+.error-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 2rem;
+    text-align: center;
+}
+
+.error-code {
+    font-size: 8rem;
+    font-weight: bold;
+    color: var(--accent, #6366f1);
+    text-shadow: 0 0 20px rgb(99 102 241 / 0.3);
+    margin-bottom: 1rem;
+}
+
+.error-title {
+    font-size: 1.5rem;
+    color: var(--text-color, #e2e8f0);
+    margin-bottom: 2rem;
+}
+
+.error-description {
+    color: var(--text-muted, #94a3b8);
+    max-width: 500px;
+    margin-bottom: 2rem;
+}
+
+.error-actions {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.error-actions .btn {
+    padding: 0.75rem 1.5rem;
+    border-radius: 0.5rem;
+    text-decoration: none;
+    font-weight: 500;
+    transition: all 0.2s;
+}
+
+@media (width <= 640px) {
+    .error-code {
+        font-size: 5rem;
+    }
+
+    .error-title {
+        font-size: 1.25rem;
+    }
+}
+
+.password-requirements {
+    margin-top: 8px;
+    font-size: 0.85em;
+}
+
+.requirement {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    color: var(--error, #ef4444);
+    transition: color 0.2s ease;
+}
+
+.requirement.satisfied {
+    color: var(--good, var(--success, #10b981));
+}
+
+.requirement .req-icon {
+    font-weight: bold;
+    width: 14px;
+    font-size: 0;
+}
+
+.requirement .req-icon::before {
+    font-size: 0.85rem;
+}
+
+.requirement.satisfied .req-icon::before {
+    content: "\2713";
+}
+
+.requirement:not(.satisfied) .req-icon::before {
+    content: "\2717";
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 5px;
+}
+
+.checkbox-group input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+.checkbox-group label {
+    margin-bottom: 0;
+    cursor: pointer;
+    font-weight: normal;
+}
+

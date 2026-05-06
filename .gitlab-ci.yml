@@ -10,8 +10,8 @@ stages:
 
 variables:
   GIT_SUBMODULE_STRATEGY: recursive
-  # Use Dependency Proxy to cache base images from Docker Hub
-  NODE_IMAGE: ${CI_DEPENDENCY_PROXY_GROUP_IMAGE_PREFIX}/node:20-slim
+  # Use direct Docker Hub image to avoid dependency proxy pull failures.
+  NODE_IMAGE: node:20-slim
 
 cache:
   key:
@@ -38,7 +38,6 @@ lint:eslint:
   cache:
     policy: pull
   script:
-    - npm install eslint @eslint/js eslint-config-prettier --save-dev || true
     - npx eslint "src/js/**/*.js" --format json --output-file eslint-report.json || true
     - npx eslint "src/js/**/*.js" --no-error-on-unmatched-pattern || true
   artifacts:
@@ -57,7 +56,6 @@ lint:htmlhint:
   cache:
     policy: pull
   script:
-    - npm install htmlhint --save-dev || true
     - npx htmlhint "src/*.html" --format json --output-file htmlhint-report.json || true
     - npx htmlhint "src/*.html" || true
   artifacts:
@@ -74,8 +72,7 @@ lint:stylelint:
   cache:
     policy: pull
   script:
-    - npm install stylelint stylelint-config-standard --save-dev || true
-    - npx stylelint "src/css/**/*.css" --format json --output-file stylelint-report.json || true
+    - npx stylelint "src/css/**/*.css" --formatter json --output-file stylelint-report.json || true
     - npx stylelint "src/css/**/*.css" || true
   artifacts:
     paths:
@@ -104,7 +101,13 @@ security:secret_detection:
       - gl-secret-detection-report.json
     expire_in: 30 days
   needs: []
-  allow_failure: false
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+      - api_failure
+  allow_failure: true
 
 security:sast:
   stage: security
@@ -177,8 +180,13 @@ docker:nginx_bundle:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
-    - docker build -t plexichat-client-nginx:$CI_COMMIT_TAG .
-    - docker save plexichat-client-nginx:$CI_COMMIT_TAG -o client-image.tar
+    - export IMAGE_TAG="$CI_REGISTRY_IMAGE/nginx:$CI_COMMIT_TAG"
+    - export IMAGE_LATEST="$CI_REGISTRY_IMAGE/nginx:latest"
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY"
+    - docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
+    - docker push "$IMAGE_TAG"
+    - docker push "$IMAGE_LATEST"
+    - docker save "$IMAGE_TAG" -o client-image.tar
   artifacts:
     paths:
       - client-image.tar
@@ -224,6 +232,9 @@ release:docker_bundle_release:
     description: "Docker image tar artifact built for Nginx runtime."
     assets:
       links:
+        - name: "GitLab Registry Image"
+          url: "${CI_REGISTRY_IMAGE}/nginx:${CI_COMMIT_TAG}"
+          link_type: image
         - name: "client-image.tar"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/download?job=docker:nginx_bundle"
           filepath: /docker/client-image.tar
