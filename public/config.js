@@ -26,7 +26,7 @@
  *                              Default: "ocean"
  */
 window.PLEXICHAT_CONFIG = {
-  serverUrl:       '',
-  hideServerField: false,
+  serverUrl:       'https://api.plexichat.com',
+  hideServerField: true,
   defaultTheme:    'ocean',
 };

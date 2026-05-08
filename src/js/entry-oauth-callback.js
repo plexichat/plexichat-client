@@ -14,7 +14,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
 
-    const apiUrl = localStorage.getItem('plexichat_server_url') || localStorage.getItem('plexichat_server_address') || '';
+    const apiUrl = (window.PLEXICHAT_CONFIG?.serverUrl || '').trim() || window.PLEXICHAT_DEFAULT_SERVER || localStorage.getItem('plexichat_server_url') || localStorage.getItem('plexichat_server_address') || '';
     if (window.PlexiAPI) {
         window.PlexiAPI.init(apiUrl, null);
     }

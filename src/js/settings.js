@@ -613,30 +613,45 @@ function loadServerConfig() {
     const serverAddressInput = document.getElementById('server-address');
     if (!serverAddressInput) return;
 
+    const cfg = window.PLEXICHAT_CONFIG || {};
+    const configuredUrl = (cfg.serverUrl || '').trim();
+    const hideField = cfg.hideServerField === true;
     const savedAddress = localStorage.getItem('plexichat-server-address');
     const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
 
-    // Set placeholder to current configured URL
     serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
+    serverAddressInput.value = configuredUrl || savedAddress || '';
 
-    if (savedAddress) {
-        serverAddressInput.value = savedAddress;
+    if (configuredUrl) {
+        localStorage.setItem('plexichat_server_url', configuredUrl);
+    }
+
+    if (hideField) {
+        serverAddressInput.disabled = true;
+        const form = document.getElementById('server-config-form');
+        const submitBtn = form?.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.style.display = 'none';
     }
 }
 
 document.getElementById('server-config-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+
+    const cfg = window.PLEXICHAT_CONFIG || {};
+    const configuredUrl = (cfg.serverUrl || '').trim();
+    const hideField = cfg.hideServerField === true;
+    if (hideField && configuredUrl) {
+        return;
+    }
+
     let address = document.getElementById('server-address').value.trim();
 
     if (address) {
-        // Normalize the address
         if (!address.startsWith('http://') && !address.startsWith('https://')) {
             address = 'https://' + address;
         }
-        // Remove trailing slash
         address = address.replace(/\/+$/, '');
 
-        // Test if HTTPS works when HTTP is entered
         if (address.startsWith('http://')) {
             const httpsAddress = address.replace('http://', 'https://');
             showToast('Testing HTTPS connection...', 'info');
@@ -652,7 +667,6 @@ document.getElementById('server-config-form')?.addEventListener('submit', async 
                     showToast('HTTPS available, using secure connection', 'success');
                 }
             } catch (e) {
-                // HTTPS not available, keep HTTP
                 showToast('HTTPS not available, using HTTP (insecure)', 'warning');
             }
         }

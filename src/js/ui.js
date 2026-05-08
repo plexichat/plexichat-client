@@ -1261,5 +1261,26 @@ function loadServerIconByServerId(element, serverId, cacheBust = null) {
     img.src = iconUrl;
 }
 
-// Expose to window for cross-chunk access (Vite ESM isolation)
-window.ContextMenu = ContextMenu;
+Object.assign(window, {
+    showToast,
+    openModal,
+    closeModal,
+    closeAllModals,
+    setupModalCloseHandlers,
+    showForceUsernameChangeModal,
+    showAccountSuspendedModal,
+    loadServerCapabilities,
+    formatTimestamp,
+    renderMarkdown,
+    refreshAvatarCache,
+    renderProfileAvatar,
+    loadAvatarByUserId,
+    applyTheme,
+    applyAccentColor,
+    applyLayoutMode,
+    loadSavedTheme,
+    loadCloudSettings,
+    syncSettingToCloud,
+    loadServerIconByServerId,
+    ContextMenu,
+});

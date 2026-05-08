@@ -11,7 +11,7 @@
             rel="stylesheet"
         />
         <link rel="stylesheet" href="/css/entry-main.css" />
-        <script src="/config.js"></script>
+        <script src="/config.js?v=a.1.0-53-cfg1"></script>
         <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="auth-page">
@@ -275,10 +275,26 @@
                         "Create an account to get started";
                 }
 
-                var saved = localStorage.getItem("plexichat_server_address");
-                if (saved) {
-                    var serverInput = document.getElementById("server-address");
-                    if (serverInput) serverInput.value = saved;
+                var cfg = window.PLEXICHAT_CONFIG || {};
+                var configuredUrl = (cfg.serverUrl || "").trim();
+                var hideField = cfg.hideServerField === true;
+                var serverInput = document.getElementById("server-address");
+                var serverGroup = document.getElementById("server-address-group");
+
+                if (serverInput) {
+                    serverInput.value =
+                        configuredUrl ||
+                        localStorage.getItem("plexichat_server_url") ||
+                        localStorage.getItem("plexichat_server_address") ||
+                        "";
+                }
+
+                if (configuredUrl) {
+                    localStorage.setItem("plexichat_server_url", configuredUrl);
+                }
+
+                if (serverGroup && hideField) {
+                    serverGroup.style.display = "none";
                 }
             })();
         </script>
