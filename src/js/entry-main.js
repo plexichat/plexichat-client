@@ -18,5 +18,6 @@ import './mobile';
 import './modules/messages/message-state';
 import './modules/messages/message-ui';
 import './modules/messages/message-scroller';
+import './bot-interaction';
 import './messages';
 import './features';

@@ -285,12 +285,7 @@ async function createSession(page, overrides = {}) {
         const sessionStatus = sessionResponse.status();
 
         if (sessionStatus !== 200) {
-            let responseBody = { success: false };
-            try {
-                responseBody = await sessionResponse.json();
-            } catch (error) {
-                responseBody = { success: false, error: error.message };
-            }
+            const responseBody = await sessionResponse.json().catch(error => ({ success: false, error: error.message }));
 
             return {
                 status: sessionStatus,
@@ -334,12 +329,7 @@ async function createSession(page, overrides = {}) {
             data: sessionPayload,
         });
 
-        let body = { success: false };
-        try {
-            body = await response.json();
-        } catch (error) {
-            body = { success: false, error: error.message };
-        }
+        const body = await response.json().catch(error => ({ success: false, error: error.message }));
 
         if (response.status() === 200) {
             const storageState = await apiContext.storageState();

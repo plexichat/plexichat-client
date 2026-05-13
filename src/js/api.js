@@ -82,7 +82,7 @@ var PlexiAPI = window.PlexiAPI || {
     this.token = token || null;
     this.accessToken = null;
     this._getAccessToken();
-    this.clientVersion = window.PLEXICHAT_VERSION || "a.1.0-53";
+    this.clientVersion = window.PLEXICHAT_VERSION || "a.1.0-56";
 
     // Clear in-memory cache when API is re-initialized
     this._cache.clear();
@@ -533,7 +533,7 @@ var PlexiAPI = window.PlexiAPI || {
               headers: { "X-Plexichat-Request": "1" },
               credentials: "include",
             }).finally(() => {
-              const loginPage = "/login.html";
+              const loginPage = "/";
               if (window.location.pathname !== loginPage) {
                 window.location.href = loginPage;
               }
@@ -678,7 +678,7 @@ var PlexiAPI = window.PlexiAPI || {
       localStorage.removeItem("plexichat_api_cache");
       sessionStorage.removeItem("plexichat_api_access_token");
       localStorage.removeItem("plexichat_api_access_token");
-      const loginPage = "/login.html";
+      const loginPage = "/";
       if (window.location.pathname !== loginPage) {
         window.location.href = loginPage;
       }
@@ -1065,6 +1065,97 @@ var PlexiAPI = window.PlexiAPI || {
 
   async blockUser(userId) {
     return this.request("POST", "/relationships/block", { user_id: userId });
+  },
+
+  // Bots & Applications
+  async getApprovedBots(serverId) {
+    return this.request("GET", `/bots/servers/${serverId}/approved`);
+  },
+
+  async approveBot(serverId, applicationId, permissions = "0", botName = null) {
+    const data = { application_id: applicationId, permissions };
+    if (botName) data.bot_name = botName;
+    return this.request("POST", `/bots/servers/${serverId}/approve`, data);
+  },
+
+  async removeApprovedBot(serverId, applicationId) {
+    return this.request("DELETE", `/bots/servers/${serverId}/approved/${applicationId}`);
+  },
+
+  async getBotRequests(serverId, statusFilter = null) {
+    let url = `/bots/servers/${serverId}/requests`;
+    if (statusFilter) url += `?status_filter=${statusFilter}`;
+    return this.request("GET", url);
+  },
+
+  async requestBot(serverId, applicationId, reason = null) {
+    const data = { application_id: applicationId };
+    if (reason) data.reason = reason;
+    return this.request("POST", `/bots/servers/${serverId}/request`, data);
+  },
+
+  async reviewBotRequest(serverId, requestId, approve, reviewReason = null) {
+    const data = { approve };
+    if (reviewReason) data.review_reason = reviewReason;
+    return this.request("PUT", `/bots/servers/${serverId}/requests/${requestId}`, data);
+  },
+
+  async getBotProfile(applicationId) {
+    return this.request("GET", `/bots/profiles/${applicationId}`);
+  },
+
+  async updateBotProfile(applicationId, data) {
+    return this.request("PUT", `/bots/profiles/${applicationId}`, data);
+  },
+
+  async getBotDirectory(serverId = null, limit = 50, offset = 0) {
+    let url = `/bots/directory?limit=${limit}&offset=${offset}`;
+    if (serverId) url += `&server_id=${serverId}`;
+    return this.request("GET", url);
+  },
+
+  async getAuthorizedApps() {
+    return this.request("GET", "/bots/authorized-apps");
+  },
+
+  async revokeAuthorizedApp(tokenId) {
+    return this.request("DELETE", `/bots/authorized-apps/${tokenId}`);
+  },
+
+  async getMyApplications() {
+    return this.request("GET", "/applications");
+  },
+
+  async createApplication(data) {
+    return this.request("POST", "/applications", data);
+  },
+
+  async updateApplication(applicationId, data) {
+    return this.request("PUT", `/applications/${applicationId}`, data);
+  },
+
+  async deleteApplication(applicationId) {
+    return this.request("DELETE", `/applications/${applicationId}`);
+  },
+
+  async getApplication(applicationId) {
+    return this.request("GET", `/applications/${applicationId}`);
+  },
+
+  async getBotToken(applicationId) {
+    return this.request("POST", `/applications/${applicationId}/bot`);
+  },
+
+  async regenerateBotToken(applicationId) {
+    return this.request("POST", `/applications/${applicationId}/regenerate-secret`);
+  },
+
+  async regenerateClientSecret(applicationId) {
+    return this.request("POST", `/applications/${applicationId}/regenerate-secret`);
+  },
+
+  async respondToInteraction(interactionToken, data) {
+    return this.request("POST", `/applications/interactions/${interactionToken}/callback`, data);
   },
 
   // Webhooks

@@ -5,8 +5,18 @@ export default [
   js.configs.recommended,
   prettier,
   {
+    // Global settings for all files
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "commonjs",
+    },
+    rules: {
+      "no-undef": "off",
+    },
+  },
+  {
     // Target the Vite source tree (ES modules with import/export)
-    files: ["src/js/**/*.js"],
+    files: ["src/js/**/*.js", "vite.config.js", "**/*.mjs"],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: "module",
@@ -176,6 +186,12 @@ export default [
     },
   },
   {
-    ignores: ["node_modules/", "test-results/", "playwright-report/", "dist/"],
+    ignores: [
+      "node_modules/",
+      "test-results/",
+      "playwright-report/",
+      "dist/",
+      "playwright.config.js",
+    ],
   },
 ];

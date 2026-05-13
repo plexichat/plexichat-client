@@ -53,7 +53,7 @@
         getLayoutMode: getLayoutMode,
         applyLayoutClass: applyLayoutClass
     });
-    var theme = localStorage.getItem('plexichat-theme') || 'ocean';
+    var theme = localStorage.getItem('plexichat-theme') || 'abyss';
     var accent = localStorage.getItem('plexichat-accent') || '#4ade80';
     var layoutMode = getLayoutMode();
     document.documentElement.setAttribute('data-theme', theme);

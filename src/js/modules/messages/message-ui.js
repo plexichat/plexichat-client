@@ -161,6 +161,10 @@ window.MessageUI = window.MessageUI || (function () {
             }
 
             let reactions = "";
+            let components = "";
+            if (message.components && message.components.length > 0 && typeof BotInteractionHandler !== 'undefined') {
+                components = BotInteractionHandler.renderComponents(message.components);
+            }
             if (message.reactions && message.reactions.length > 0) {
                 reactions = `<div class="message-reactions">
                 ${message.reactions.map(r => `
@@ -231,6 +235,7 @@ window.MessageUI = window.MessageUI || (function () {
                     ${this.renderPoll(message)}
                     ${this.renderEmbeds(message.embeds, isOwn)}
                     ${reactions}
+                    ${components}
                 </div>
                 <div class="message-actions">
                     <button class="icon-btn emoji-btn" title="Add Reaction">😀</button>

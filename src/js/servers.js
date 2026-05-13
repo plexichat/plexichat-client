@@ -1449,9 +1449,9 @@ function openServerSettings(server) {
                             <button class="settings-tab" data-tab="roles" title="Manage server roles">Roles</button>
                             <button class="settings-tab" data-tab="emoji" title="Manage custom emoji">Emoji</button>
                             <button class="settings-tab" data-tab="stickers" title="Manage stickers">Stickers</button>
-                            <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button>
-                            <button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks">Webhooks</button>
-                            <button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
+                            <button class="settings-tab" data-tab="invites" title="View and manage invites">Invites</button><button class="settings-tab" data-tab="webhooks" title="Manage incoming webhooks">Webhooks</button>
+<button class="settings-tab" data-tab="bots" title="Manage bots and applications">Bots</button>
+<button class="settings-tab" data-tab="automod" title="Automatic moderation">AutoMod</button>
                             <button class="settings-tab" data-tab="moderation" title="Moderation settings">Moderation</button>
                             <button class="settings-tab" data-tab="audit-log" title="View server audit log">Audit Log</button>
                             <button class="settings-tab" data-tab="onboarding" title="Set up onboarding for new members">Onboarding</button>
@@ -1639,6 +1639,45 @@ function openServerSettings(server) {
                                 </div>
                                 <div class="form-actions">
                                     <button type="button" class="btn btn-secondary" id="send-webhook-test-btn">Send Test Message</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="settings-panel" id="panel-bots">
+                            <h2>Bots</h2>
+                            <p class="settings-description">Manage bots and applications approved for this server.</p>
+
+                            <div class="settings-card">
+                                <h3>Approved Bots</h3>
+                                <div id="server-bots-list" class="bots-list">
+                                    <div class="loading">Loading bots...</div>
+                                </div>
+                            </div>
+
+                            <div class="settings-card">
+                                <h3>Request a Bot</h3>
+                                <p class="settings-hint">Request an admin to approve a new bot for this server.</p>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label for="bot-request-app-select">Application</label>
+                                        <select id="bot-request-app-select" class="form-select">
+                                            <option value="">Select an application...</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="bot-request-reason">Reason (optional)</label>
+                                        <input id="bot-request-reason" type="text" class="form-input" maxlength="500" placeholder="Why should this bot be added?">
+                                    </div>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-primary" id="request-bot-btn">Request Bot</button>
+                                </div>
+                                <div id="bot-request-result" class="settings-hint"></div>
+                            </div>
+
+                            <div class="settings-card">
+                                <h3>Pending Requests</h3>
+                                <div id="server-bot-requests-list" class="bots-list">
+                                    <div class="empty-state">No pending requests.</div>
                                 </div>
                             </div>
                         </div>
@@ -2038,6 +2077,8 @@ function openServerSettings(server) {
                     loadServerInvites(serverId);
                 } else if (tab.dataset.tab === 'webhooks') {
                     loadServerWebhooks(serverId);
+                } else if (tab.dataset.tab === 'bots') {
+                    loadServerBots(serverId);
                 } else if (tab.dataset.tab === 'automod') {
                     loadServerAutomod(serverId);
                 } else if (tab.dataset.tab === 'moderation') {
@@ -4125,3 +4166,172 @@ async function loadServerStickersForSettings(serverId) {
         list.appendChild(item);
     });
 }
+
+/**
+ * Plexichat Web Client - Server Bot Management Tab
+ * Functions for managing bots in server settings.
+ */
+
+async function loadServerBots(serverId) {
+    const list = document.getElementById("server-bots-list");
+    const requestsList = document.getElementById("server-bot-requests-list");
+    const appSelect = document.getElementById("bot-request-app-select");
+    if (!list) return;
+
+    list.innerHTML = '<div class="loading">Loading bots...</div>';
+
+    const result = await PlexiAPI.getApprovedBots(serverId);
+    if (result && !result.error) {
+        renderServerBotsList(serverId, Array.isArray(result) ? result : []);
+    } else {
+        list.innerHTML = '<div class="error">Failed to load bots</div>';
+    }
+
+    if (requestsList) {
+        const requestsResult = await PlexiAPI.getBotRequests(serverId);
+        if (requestsResult && !requestsResult.error) {
+            renderBotRequestsList(serverId, Array.isArray(requestsResult) ? requestsResult : []);
+        }
+    }
+
+    if (appSelect) {
+        const dirResult = await PlexiAPI.getBotDirectory();
+        if (dirResult && !dirResult.error && dirResult.bots) {
+            appSelect.innerHTML = '<option value="">Select an application...</option>' +
+                dirResult.bots.map(function(bot) {
+                    return '<option value="' + String(bot.id) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
+                }).join('');
+        }
+    }
+}
+
+function renderServerBotsList(serverId, bots) {
+    const list = document.getElementById("server-bots-list");
+    if (!list) return;
+
+    if (!bots.length) {
+        list.innerHTML = '<div class="empty-state">No bots approved for this server.</div>';
+        return;
+    }
+
+    list.innerHTML = bots.map(function(bot) {
+        return '<div class="bot-item" data-app-id="' + String(bot.application_id) + '">' +
+            '<div class="bot-info">' +
+                '<span class="bot-name">' + escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
+                '<span class="bot-status">' + escapeHtml(bot.status || 'unknown') + '</span>' +
+            '</div>' +
+            '<div class="bot-actions">' +
+                '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +
+            '</div>' +
+        '</div>';
+    }).join('');
+
+    list.querySelectorAll('.remove-bot-btn').forEach(function(btn) {
+        btn.addEventListener('click', async function() {
+            const appId = btn.closest('.bot-item').dataset.appId;
+            if (confirm('Remove this bot from the server?')) {
+                const result = await PlexiAPI.removeApprovedBot(serverId, appId);
+                if (result && result.error) {
+                    showToast('Failed to remove bot', 'error');
+                } else {
+                    showToast('Bot removed', 'success');
+                    loadServerBots(serverId);
+                }
+            }
+        });
+    });
+}
+
+function renderBotRequestsList(serverId, requests) {
+    const list = document.getElementById("server-bot-requests-list");
+    if (!list) return;
+
+    if (!requests.length) {
+        list.innerHTML = '<div class="empty-state">No pending requests.</div>';
+        return;
+    }
+
+    list.innerHTML = requests.map(function(req) {
+        return '<div class="bot-request-item" data-req-id="' + String(req.id) + '">' +
+            '<div class="request-info">' +
+                '<span class="request-app-name">' + escapeHtml(String(req.application_id)) + '</span>' +
+                '<span class="request-reason">' + (req.reason ? escapeHtml(req.reason) : 'No reason') + '</span>' +
+                '<span class="request-status">' + escapeHtml(req.status || 'pending') + '</span>' +
+            '</div>' +
+            '<div class="request-actions">' +
+                '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
+                '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
+            '</div>' +
+        '</div>';
+    }).join('');
+
+    list.querySelectorAll('.approve-request-btn').forEach(function(btn) {
+        btn.addEventListener('click', async function() {
+            const reqId = btn.closest('.bot-request-item').dataset.reqId;
+            const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
+            if (result && result.error) {
+                showToast('Failed to approve request', 'error');
+            } else {
+                showToast('Request approved', 'success');
+                loadServerBots(serverId);
+            }
+        });
+    });
+
+    list.querySelectorAll('.deny-request-btn').forEach(function(btn) {
+        btn.addEventListener('click', async function() {
+            const reqId = btn.closest('.bot-request-item').dataset.reqId;
+            const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
+            if (result && result.error) {
+                showToast('Failed to deny request', 'error');
+            } else {
+                showToast('Request denied', 'success');
+                loadServerBots(serverId);
+            }
+        });
+    });
+}
+// === Bot Request Button Handler ===
+
+document.addEventListener('click', async function(e) {
+    var btn = e.target.closest('#request-bot-btn');
+    if (!btn) return;
+
+    var appSelect = document.getElementById('bot-request-app-select');
+    var reasonInput = document.getElementById('bot-request-reason');
+    var resultDiv = document.getElementById('bot-request-result');
+
+    if (!appSelect || !appSelect.value) {
+        if (resultDiv) resultDiv.textContent = 'Please select an application.';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Requesting...';
+
+    try {
+        var serverId = AppState.currentServer ? AppState.currentServer.id : null;
+        if (!serverId) {
+            if (resultDiv) resultDiv.textContent = 'Could not determine server.';
+            btn.disabled = false;
+            btn.textContent = 'Request Bot';
+            return;
+        }
+
+        var result = await PlexiAPI.createBotRequest(serverId, appSelect.value, reasonInput ? reasonInput.value : '');
+        if (result && result.error) {
+            if (resultDiv) resultDiv.textContent = 'Error: ' + (result.error.message || 'Failed to create request');
+        } else {
+            if (resultDiv) resultDiv.textContent = 'Request submitted successfully!';
+            if (reasonInput) reasonInput.value = '';
+            if (typeof loadServerBots === 'function') {
+                loadServerBots(serverId);
+            }
+        }
+    } catch (err) {
+        if (resultDiv) resultDiv.textContent = 'Error: ' + err.message;
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Request Bot';
+    }
+});

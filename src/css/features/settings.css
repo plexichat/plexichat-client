@@ -68,6 +68,24 @@
     background: linear-gradient(135deg, #2e3440 50%, #3b4252 50%);
 }
 
+.theme-preview.abyss {
+    position: relative;
+    background: linear-gradient(135deg, #070A13 50%, #0D1120 50%);
+    border: 1px solid rgb(0, 255, 198, 0.2);
+}
+
+.theme-preview.abyss::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #00FFC6;
+    box-shadow: 0 0 8px #00FFC6;
+    bottom: 6px;
+    right: 6px;
+}
+
 
 /* ==================== Accent Options ==================== */
 .accent-options {
@@ -103,12 +121,12 @@
 }
 
 .accent-chip[data-accent="green"] { background: #4ade80; }
-.accent-chip[data-accent="teal"] { background: #14b8a6; }
+.accent-chip[data-accent="teal"] { background: #00FFC6; }
 .accent-chip[data-accent="cyan"] { background: #64ffda; }
 .accent-chip[data-accent="sky"] { background: #38bdf8; }
 .accent-chip[data-accent="blue"] { background: #60a5fa; }
 .accent-chip[data-accent="indigo"] { background: #6366f1; }
-.accent-chip[data-accent="violet"] { background: #a78bfa; }
+.accent-chip[data-accent="violet"] { background: #8B5CF6; }
 .accent-chip[data-accent="fuchsia"] { background: #d946ef; }
 .accent-chip[data-accent="pink"] { background: #f472b6; }
 .accent-chip[data-accent="red"] { background: #e94560; }

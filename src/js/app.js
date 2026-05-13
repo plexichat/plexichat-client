@@ -90,7 +90,7 @@ async function init() {
   // If not authenticated, bounce to login immediately.
   const authed = await PlexiAPI.isAuthenticated();
   if (!authed) {
-    const loginPage = "/login.html";
+    const loginPage = "/";
     if (window.location.pathname !== loginPage) {
       window.location.href = loginPage;
     }
@@ -200,6 +200,13 @@ async function init() {
       showToast("Polls are not supported in notes", "error");
       return;
     }
+
+    // Transform slash commands
+    if (content.startsWith('/')) {
+      var transformed = SlashCommands.executeCommand(content);
+      if (transformed !== false) { content = transformed; }
+    }
+
     if (pollError) pollError.textContent = "";
     const message = document.getElementById("poll-message")?.value.trim() || "";
     const question =
@@ -1168,7 +1175,7 @@ function setupEventListeners() {
 
   messageForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const content = messageInput.value.trim();
+    var content = messageInput.value.trim();
     const hasAttachments =
       AppState.pendingAttachments && AppState.pendingAttachments.length > 0;
 
@@ -1264,7 +1271,162 @@ function setupEventListeners() {
     handleMentionInput(e.target);
   });
 
+
+
+  // === Slash Command Autocomplete ===
+
+  const SlashCommands = {
+    commands: [
+      { name: '/giphy', description: 'Search and share GIFs', category: 'fun' },
+      { name: '/tenor', description: 'Search and share GIFs via Tenor', category: 'fun' },
+      { name: '/spoiler', description: 'Send a message as a spoiler', category: 'formatting' },
+      { name: '/me', description: 'Write in third person (emote action)', category: 'formatting' },
+      { name: '/shrug', description: 'Send a shrug emoticon', category: 'fun' },
+      { name: '/tableflip', description: 'Send a tableflip emoticon', category: 'fun' },
+      { name: '/unflip', description: 'Send an unflip emoticon', category: 'fun' },
+      { name: '/poll', description: 'Create a poll', category: 'interactive' },
+      { name: '/request-bot', description: 'Request a bot be added to this server', category: 'bots' },
+      { name: '/help', description: 'Show available commands', category: 'info' }
+    ],
+    isVisible: false,
+    selectedIndex: -1,
+    results: [],
+
+    getFiltered(input) {
+      if (!input || !input.startsWith('/')) return [];
+      const query = input.slice(1).toLowerCase();
+      return this.commands.filter(c => c.name.slice(1).startsWith(query)).slice(0, 8);
+    },
+
+    show(input, inputEl) {
+      this.results = this.getFiltered(input);
+      if (this.results.length === 0) { this.hide(); return; }
+
+      let menu = document.getElementById('slash-command-menu');
+      if (!menu) {
+        menu = document.createElement('div');
+        menu.id = 'slash-command-menu';
+        menu.className = 'autocomplete-menu slash-command-menu';
+        inputEl.parentElement.appendChild(menu);
+      }
+
+      this.isVisible = true;
+      this.selectedIndex = 0;
+
+      menu.innerHTML = this.results.map((cmd, i) =>
+        '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '" data-index="' + i + '">' +
+          '<span class="slash-command-name">' + escapeHtml(cmd.name) + '</span>' +
+          '<span class="slash-command-desc">' + escapeHtml(cmd.description) + '</span>' +
+        '</div>'
+      ).join('');
+
+      menu.style.position = 'absolute';
+      menu.style.bottom = '100%';
+      menu.style.left = '0';
+      menu.style.right = '0';
+      menu.style.marginBottom = '4px';
+      menu.classList.remove('hidden');
+
+      menu.querySelectorAll('.autocomplete-item').forEach(function(item) {
+        item.addEventListener('click', function() {
+          var idx = parseInt(this.dataset.index);
+          SlashCommands.confirmSelection(inputEl, idx);
+        });
+      });
+    },
+
+    hide() {
+      this.isVisible = false;
+      this.selectedIndex = -1;
+      this.results = [];
+      var menu = document.getElementById('slash-command-menu');
+      if (menu) menu.classList.add('hidden');
+    },
+
+    selectNext() {
+      if (this.results.length === 0) return;
+      this.selectedIndex = (this.selectedIndex + 1) % this.results.length;
+      this.updateSelection();
+    },
+
+    selectPrev() {
+      if (this.results.length === 0) return;
+      this.selectedIndex = (this.selectedIndex - 1 + this.results.length) % this.results.length;
+      this.updateSelection();
+    },
+
+    updateSelection() {
+      var menu = document.getElementById('slash-command-menu');
+      if (!menu) return;
+      menu.querySelectorAll('.autocomplete-item').forEach(function(item, i) {
+        item.classList.toggle('selected', i === SlashCommands.selectedIndex);
+      });
+    },
+
+    hasSelection() { return this.selectedIndex >= 0 && this.selectedIndex < this.results.length; },
+
+    confirmSelection(inputEl, index) {
+      var idx = (index !== undefined && index !== null) ? index : this.selectedIndex;
+      if (idx < 0 || idx >= this.results.length) return;
+      var cmd = this.results[idx];
+      this.hide();
+
+      if (cmd.name === '/poll') {
+        document.getElementById('create-poll-btn')?.click();
+        inputEl.value = '';
+        return;
+      }
+      if (cmd.name === '/help') {
+        var helpMsg = 'Available commands:\n' +
+          SlashCommands.commands.map(function(c) { return '  ' + c.name + ' - ' + c.description; }).join('\n');
+        showToast(helpMsg, 'info');
+        inputEl.value = '';
+        return;
+      }
+      if (cmd.name === '/request-bot') {
+        if (AppState.currentServer) {
+          openServerSettings(AppState.currentServer);
+          var botTab = document.querySelector('[data-tab="bots"]');
+          if (botTab) botTab.click();
+        } else {
+          showToast('You must be in a server to use this command', 'warning');
+        }
+        inputEl.value = '';
+        return;
+      }
+
+      inputEl.value = cmd.name + ' ';
+      inputEl.focus();
+    },
+
+    executeCommand(input) {
+      var parts = input.split(' ');
+      var cmdName = parts[0].toLowerCase();
+      var cmd = this.commands.find(function(c) { return c.name === cmdName; });
+      if (!cmd) return false;
+
+      if (cmd.name === '/shrug') return '¯\\_(ツ)_/¯';
+      if (cmd.name === '/tableflip') return '(╯°□°)╯︵ ┻━┻';
+      if (cmd.name === '/unflip') return '┬─┬ノ( º□ºノ)';
+      return false;
+    }
+  };
+
+  // Add slash command menu CSS
+  var style = document.createElement('style');
+  style.textContent = '.slash-command-menu { position: absolute; bottom: 100%; left: 0; right: 0; background: var(--surface-2); border: 1px solid var(--border-color); border-radius: 8px; max-height: 240px; overflow-y: auto; z-index: 100; margin-bottom: 4px; } .slash-command-menu .autocomplete-item { display: flex; flex-direction: column; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color); } .slash-command-menu .autocomplete-item:last-child { border: none; } .slash-command-menu .autocomplete-item.selected { background: var(--accent); color: white; } .slash-command-menu .slash-command-name { font-weight: 600; font-size: .95em; } .slash-command-menu .slash-command-desc { font-size: .8em; opacity: .7; }';
+  document.head.appendChild(style);
+
   messageInput?.addEventListener("keydown", (e) => {
+    // Handle slash command autocomplete navigation
+    if (SlashCommands.isVisible) {
+      if (e.key === "ArrowDown") { e.preventDefault(); SlashCommands.selectNext(); return; }
+      if (e.key === "ArrowUp") { e.preventDefault(); SlashCommands.selectPrev(); return; }
+      if (e.key === "Tab" || e.key === "Enter") {
+        if (SlashCommands.hasSelection()) { e.preventDefault(); SlashCommands.confirmSelection(messageInput); return; }
+      }
+      if (e.key === "Escape") { SlashCommands.hide(); return; }
+    }
     // Handle mention autocomplete navigation
     if (MentionAutocomplete.isVisible) {
       if (e.key === "ArrowDown") {

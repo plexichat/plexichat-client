@@ -18,5 +18,5 @@
     "selector-not-notation": null,
     "annotation-no-unknown": null
   },
-  "ignoreFiles": ["node_modules/**", "test-results/**"]
+  "ignoreFiles": ["node_modules/**", "test-results/**", "dist/**"]
 }

@@ -561,12 +561,12 @@ function handleAuthFailure(reason = "Authentication failed") {
     // Redirect to login to clear session
     // Use replace() to avoid back-button issues into a broken session
     console.log("Redirecting to login...");
-    // In the static architecture, login lives at /login.html or /index.html
-    window.location.replace("/index.html");
+    // In the static architecture, login lives at the site root.
+    window.location.replace("/");
 
     // Final fallback after 2 seconds if replace() failed
     setTimeout(() => {
-      window.location.href = "/login.html";
+      window.location.href = "/";
     }, 2000);
   }, 300);
 }

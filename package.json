@@ -1,6 +1,6 @@
 {
   "name": "plexichat-client",
-  "version": "a.1.0-55",
+  "version": "a.1.0-56",
   "description": "A modern web client for the Plexichat server.",
   "main": "index.js",
   "scripts": {
@@ -15,7 +15,8 @@
     "test:debug": "npx playwright test --debug",
     "test:report": "npx playwright show-report test-results/html-report",
     "playwright:install": "npx playwright install",
-    "audit": "npm audit --audit-level=moderate"
+    "audit": "npm audit --audit-level=moderate",
+    "lint": "eslint . && stylelint \"**/*.css\" && htmlhint \"**/*.html\""
   },
   "keywords": [
     "plexichat",

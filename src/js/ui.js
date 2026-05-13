@@ -783,6 +783,7 @@ function sanitizeCssColor(value, fallback = '#6b7280') {
     return fallback;
 }
 
+window.showToast = showToast;
 window.escapeHtml = escapeHtml;
 window.escapeAttribute = escapeAttribute;
 window.escapeCssSelector = escapeCssSelector;

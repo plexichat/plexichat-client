@@ -108,6 +108,16 @@ async function init() {
     }
 
     try {
+        // Check if applications section should be loaded
+        const appsSection = document.getElementById('applications-section');
+        if (appsSection && appsSection.classList.contains('active') && typeof loadApplications === 'function') {
+            loadApplications();
+        }
+    } catch (e) {
+        console.error('Error loading applications:', e);
+    }
+
+    try {
         await loadSessions();
     } catch (e) {
         console.error('Error loading sessions:', e);
@@ -287,7 +297,7 @@ async function loadCloudSettingsForSettingsPage() {
 }
 
 function loadSavedTheme() {
-    const theme = localStorage.getItem('plexichat-theme') || 'ocean';
+    const theme = localStorage.getItem('plexichat-theme') || 'abyss';
     const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
     const compact = localStorage.getItem('plexichat-compact') === 'true';

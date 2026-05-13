@@ -382,6 +382,18 @@ var WebSocketManager = window.WebSocketManager || {
                 }
                 break;
 
+            case 'INTERACTION_CREATE':
+                if (typeof BotInteractionHandler !== 'undefined') {
+                    BotInteractionHandler.handleInteraction(data.d || data);
+                }
+                break;
+
+            case 'INTERACTION_RESPONSE':
+                if (typeof BotInteractionHandler !== 'undefined') {
+                    BotInteractionHandler.handleResponse(data.d || data);
+                }
+                break;
+
             case 'SECURITY_LOGOUT':
                 this.handleSecurityLogout(data);
                 break;

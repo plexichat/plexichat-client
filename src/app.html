@@ -11,13 +11,19 @@
             rel="stylesheet"
         />
         <link rel="stylesheet" href="/css/entry-main.css" />
-        <script src="/config.js?v=a.1.0-53-cfg1"></script>
+        <script src="/config.js?v=a.1.0-56-cfg1"></script>
         <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="app-page">
+        <!-- Ambient background effects for Next theme -->
+        <div class="ambient-bg" aria-hidden="true"></div>
+        <div class="ambient-grid" aria-hidden="true"></div>
+        <div class="ambient-arc ambient-arc-1" aria-hidden="true"></div>
+        <div class="ambient-arc ambient-arc-2" aria-hidden="true"></div>
+
         <script>
             window.PLEXICHAT_DEFAULT_SERVER = "";
-            window.PLEXICHAT_VERSION = "a.1.0-53";
+            window.PLEXICHAT_VERSION = "a.1.0-56";
             if (window.PLEXICHAT_LAYOUT_MODE) {
                 if (
                     window.PlexiTheme &&
@@ -952,7 +958,7 @@
             data-api-url=""
             data-ws-url=""
             data-default-server=""
-            data-version="a.1.0-53"
+            data-version="a.1.0-56"
             data-token=""
             data-initial-route="{}"
             hidden
@@ -964,5 +970,33 @@
         <!-- Main App — Vite bundled -->
         <script type="module" src="/js/entry-main.js"></script>
         <script type="module" src="/js/app.js"></script>
+    
+        <!-- OAuth Consent Modal -->
+        <div id="oauth-consent-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Authorize Application</h2>
+                    <button class="icon-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="oauth-app-icon" id="oauth-app-icon">🤖</div>
+                    <div class="oauth-app-name" id="oauth-app-name">Application</div>
+                    <div class="oauth-app-desc" id="oauth-app-desc">This application is requesting access to your account.</div>
+                    <div id="oauth-app-details" style="display:none;">
+                        <p style="font-size:13px;color:var(--text-muted);margin:12px 0 4px;">By authorizing, you allow this app to:</p>
+                        <div class="oauth-scopes" id="oauth-scopes-list"></div>
+                    </div>
+                    <p id="oauth-not-you" style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:12px;">
+                        Not you? <a href="/settings" style="color:var(--accent);">Switch account</a>
+                    </p>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" id="oauth-deny-btn" type="button">Deny</button>
+                    <button class="btn btn-primary" id="oauth-authorize-btn" type="button">Authorize</button>
+                </div>
+            </div>
+        </div>
+
     </body>
 </html>

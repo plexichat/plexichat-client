@@ -159,6 +159,20 @@
     --accent-hover: #4fd1c5;
 }
 
+/* Abyss Theme — Deep teal/violet aesthetic, default for Next layout */
+[data-theme="abyss"] {
+    --bg-primary: #070A13;
+    --bg-secondary: #0D1120;
+    --bg-tertiary: #131827;
+    --bg-hover: #1a1f32;
+    --text-primary: #E2E8F0;
+    --text-secondary: #94A3B8;
+    --text-muted: #64748B;
+    --border: #1e2233;
+    --accent: #00FFC6;
+    --accent-hover: #00E6B3;
+}
+
 /* Sunset Theme */
 [data-theme="sunset"] {
     --bg-primary: #1a1423;
