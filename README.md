@@ -125,38 +125,31 @@ npm install
 
 ## Configuration
 
-Configuration is handled via environment variables when building and at runtime via Nginx configuration.
+Plexichat Client is a static application. Configuration is loaded dynamically at runtime from `/config.js` (populating `window.PLEXICHAT_CONFIG`), which allows changing settings without rebuilding the client.
 
-For development, create a `.env` file (optional):
+### Runtime Configuration (`config.js`)
 
-```env
-DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
-HIDE_SERVER_ADDRESS_FIELD=true
+The configuration file `/config.js` is served from the Nginx document root and contains:
+
+```javascript
+window.PLEXICHAT_CONFIG = {
+  serverUrl: 'https://api.plexichat.com', // Pre-filled server URL
+  hideServerField: true,                  // Hide server address input for single-server setups
+  defaultTheme: 'ocean'                   // Default visual theme
+};
 ```
 
-### Runtime Configuration
+During Docker deployments, this file can be mounted dynamically as a volume (e.g., `./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro`).
 
-Configure via Nginx:
+### API Proxy Configuration in Nginx
+
+To route API and Gateway WebSocket connections on a single domain setup:
 
 ```nginx
-# Nginx header for server address hint (optional)
-add_header X-Default-Server-Address "https://api.plexichat.com" always;
-
-# CORS and API proxy configuration in Nginx
 location /api/ {
     proxy_pass https://api.plexichat.com;
-    # Add CORS headers as needed
 }
 ```
-
-### Build-time Variables
-
-Available during `npm run build`:
-
-| Variable                 | Default                 | Description                                               |
-| ------------------------ | ----------------------- | --------------------------------------------------------- |
-| `DEFAULT_SERVER_ADDRESS` | `https://api.plexichat.com` | Pre-filled server address on login page                   |
-| `HIDE_SERVER_ADDRESS_FIELD` | `true`               | Hide the server address field for single-server deployments |
 
 ## Running
 
@@ -199,7 +192,7 @@ server {
 
 ### Automated Releases
 
-When you tag a commit with a version number (e.g., `a.1.0-56`), GitLab CI automatically:
+When you tag a commit with a version number (e.g., `a.1.0-57`), GitLab CI automatically:
 
 1. Builds the production assets with Vite
 2. Creates a GitLab Release with the `dist/` archive as a downloadable artifact
@@ -307,6 +300,6 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Application version: `a.1.0-56` (Alpha)
+Application version: `a.1.0-57` (Alpha)
 
 `package.json` is present for Node-based tooling such as Playwright and uses its own package version.

@@ -4,10 +4,13 @@ Fast Playwright smoke coverage for the Plexichat client.
 
 ## Files
 
-- `auth.spec.js` - login/register page rendering and auth-page redirects
-- `navigation.spec.js` - protected-route redirects and authenticated deep links
-- `security.spec.js` - response headers, CSP nonce presence, same-origin enforcement
-- `session-security.spec.js` - session creation, server normalization, logout
+- `app-shell.spec.js` - UI integrity, channels sidebar presence, server nav, theme loading checks
+- `auth.spec.js` - login/register page rendering, invalid credentials, and login-gated page redirects
+- `helpers.js` - E2E test mock responses, local storage injectors, and page setup fixtures
+- `navigation.spec.js` - deep link auth verification and protected-route redirect assertions
+- `security.spec.js` - CORS response headers, CSP nonce presence, and same-origin policy checks
+- `session-security.spec.js` - auth token generation, capabilities-based UI toggles, and logout cleanup
+- `settings.spec.js` - visual settings, password modifications, 2FA toggles, and theme persistence sync
 
 ## Running
 

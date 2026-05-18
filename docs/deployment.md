@@ -194,24 +194,27 @@ sudo systemctl reload nginx
 
 ## Configuration
 
-### Build-Time Variables
-
-If you need to customize the build before deployment, rebuild locally with environment variables:
-
-```bash
-DEFAULT_SERVER_ADDRESS=https://api.example.com HIDE_SERVER_ADDRESS_FIELD=true npm run build
-```
-
-Then deploy the new `dist/` directory.
-
 ### Runtime Configuration
 
-The client automatically:
-- Loads the server address from `localStorage.plexichat_server_address` (user-configurable from login page)
-- Falls back to `window.PLEXICHAT_DEFAULT_SERVER` if set during build
-- Detects API endpoints from the server address
+Plexichat Client reads its configuration dynamically at runtime from `/config.js` (defining `window.PLEXICHAT_CONFIG`). This completely removes the need to rebuild static files or Docker images to change settings.
 
-No additional Nginx configuration is needed for most setups.
+To configure the client, edit the `/config.js` file served in the root directory:
+
+```javascript
+window.PLEXICHAT_CONFIG = {
+  serverUrl: 'https://api.plexichat.com', // Pre-filled default server URL
+  hideServerField: true,                  // Hide server address input for single-server setups
+  defaultTheme: 'ocean'                   // Default visual theme
+};
+```
+
+During Docker deployments, you can dynamically mount your configuration file (e.g. `./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro`).
+
+The client also:
+- Caches and restores the active connected server URL in `localStorage.plexichat_server_url`.
+- Detects backend API capability structures dynamically at runtime.
+
+No additional Nginx headers or environment variables are needed.
 
 ## Updates
 

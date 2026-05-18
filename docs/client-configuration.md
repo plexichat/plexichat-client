@@ -1,38 +1,30 @@
 # Client Configuration
 
-The Plexichat client is a Vite-built static site served by Nginx. Configuration is handled at build time via environment variables and at runtime via Nginx headers and JavaScript configuration.
+The Plexichat client is a Vite-built static site served by Nginx. Configuration is loaded dynamically at runtime via `/config.js` (populating `window.PLEXICHAT_CONFIG`). This ensures you can change configurations without rebuilding the static assets or Docker containers.
 
-## Build-Time Configuration
+## Runtime Configuration Options (`config.js`)
 
-Environment variables used during `npm run build`:
+The `/config.js` file is served from the Nginx document root and contains the configuration object:
 
-### Example .env File
-
-```bash
-# Server Configuration (used at build time)
-DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
-HIDE_SERVER_ADDRESS_FIELD=true
+```javascript
+window.PLEXICHAT_CONFIG = {
+  serverUrl: 'https://api.plexichat.com', // Default server URL pre-filled on the login page
+  hideServerField: true,                  // Hide the server input field (useful for single-server setups)
+  defaultTheme: 'ocean'                   // Default visual theme applied on first load
+};
 ```
 
-## Build-Time Configuration Options
+These parameters allow absolute flexibility:
+- **serverUrl**: Specifies the target backend server. If provided, the value is cached in `localStorage` and automatically connected on page load.
+- **hideServerField**: Hides the server address input to provide a branded single-server experience.
+- **defaultTheme**: Customizes the landing look and feel before user options sync from the server.
 
-- **DEFAULT_SERVER_ADDRESS**: Default Plexichat server URL to use on login page (default: https://api.plexichat.com)
-- **HIDE_SERVER_ADDRESS_FIELD**: Hide the server address input field for single-server deployments (default: true)
+### LocalStorage Preferences
 
-## Runtime Configuration
+At runtime, user-specific choices override defaults and are persisted locally:
+- **plexichat_server_url**: Caches the active connected backend URL.
 
-Runtime configuration is handled through:
-
-### Nginx Headers
-
-Nginx can pass configuration via HTTP headers:
-
-```nginx
-# Example header-based configuration
-add_header X-Default-Server-Address "https://api.plexichat.com" always;
-```
-
-### API Proxy Configuration
+## API Proxy Configuration
 
 Configure API proxying in Nginx:
 
@@ -69,6 +61,5 @@ location /ws/ {
 
 The server uses YAML configuration with `${VAR}` interpolation syntax and environment variables. The client uses:
 
-- Build-time environment variables (injected during `npm run build`)
-- Runtime Nginx headers and proxy configuration
-- Client-side localStorage for user preferences
+- Dynamic runtime configuration via the served `/config.js` script.
+- Client-side `localStorage` for user preferences and session caching.

@@ -22,22 +22,33 @@ src/
 │   └── entry-main.css     # Main CSS entry point
 └── js/
     ├── api.js             # REST API client
-    ├── app.js             # Main application entry point
-    ├── channels.js        # Channel management
-    ├── friends.js         # Friends/relationships
-    ├── members.js         # Server member management
-    ├── messages.js        # Message handling
-    ├── servers.js         # Server management
-    ├── settings.js        # Settings page logic
-    ├── state.js           # Application state management
-    ├── ui.js              # UI utilities (toasts, modals, themes)
-    ├── websocket.js       # WebSocket gateway client
-    ├── theme-init.js      # Theme/layout init — loaded FIRST in <head>
-    ├── entry-main.js      # Shared utilities entry point
-    ├── entry-login.js     # Login page entry point
-    ├── entry-register.js  # Register page entry point
-    ├── entry-settings.js  # Settings page entry point
-    └── entry-oauth-callback.js  # OAuth callback entry point
+    ├── app.js             # Main application logic
+    ├── bot-interaction.js # Bot interaction UI handlers
+    ├── channels.js        # Channel CRUD operations
+    ├── crypto.js          # Cryptography and blind indices helpers
+    ├── entry-login.js     # Login HTML page entry script
+    ├── entry-main.js      # Main application page HTML entry script
+    ├── entry-oauth-callback.js # OAuth login redirect script
+    ├── entry-register.js  # Register HTML page entry script
+    ├── entry-settings.js  # Settings HTML page entry script
+    ├── features.js        # Core capabilities detection
+    ├── friends.js         # Friends & relationships manager
+    ├── join.js            # Server invites and join handlers
+    ├── login.js           # Core login controller logic
+    ├── members.js         # Server members interface
+    ├── mentions.js        # Mentions & highlighting parsing
+    ├── messages.js        # Chat message formatting & handling
+    ├── mobile.js          # Mobile layout and touch mechanics
+    ├── notifications.js   # Browser & in-app notifications
+    ├── servers.js         # Server (guilds) list and operations
+    ├── settings-bots.js   # Bot settings configuration
+    ├── settings.js        # Account settings controller
+    ├── state.js           # Application state & IndexedDB caching
+    ├── telemetry.js       # Client telemetry metrics logging
+    ├── theme-init.js      # Early theme/layout stylesheet variables injector
+    ├── ui.js              # Shared UI components (toasts, modals, themes)
+    ├── voice.js           # Voice, video & screen share (WebRTC gateway)
+    └── websocket.js       # Real-time WebSocket connection gateway
 ```
 
 ## Vite Build
