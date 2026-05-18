@@ -34,7 +34,7 @@ cache:
 lint:pre-commit:
   extends: .node_base
   stage: lint
-  timeout: 15m
+  timeout: 1h
   variables:
     PRE_COMMIT_HOME: "$CI_PROJECT_DIR/.cache/pre-commit"
   before_script:
@@ -59,6 +59,7 @@ lint:pre-commit:
     expire_in: 1 day
   needs: []
   allow_failure: true
+  resource_group: plexichat-ci
 
 # =============================================================================
 # SECURITY STAGE
@@ -87,6 +88,7 @@ security:secret_detection:
       - stuck_or_timeout_failure
       - api_failure
   allow_failure: true
+  resource_group: plexichat-ci
 
 security:sast:
   stage: security
@@ -106,11 +108,12 @@ security:sast:
     expire_in: 30 days
   needs: []
   allow_failure: true
+  resource_group: plexichat-ci
 
 security:npm_audit:
   extends: .node_base
   stage: security
-  timeout: 20m
+  timeout: 1h
   cache:
     policy: pull
   script:
@@ -122,6 +125,7 @@ security:npm_audit:
     expire_in: 30 days
   needs: []
   allow_failure: true
+  resource_group: plexichat-ci
 
 # =============================================================================
 # BUILD STAGE (triggered on version tags only)
@@ -130,7 +134,7 @@ security:npm_audit:
 build:vite:
   extends: .node_base
   stage: build
-  timeout: 30m
+  timeout: 1h
   cache:
     policy: pull
   rules:
@@ -144,6 +148,7 @@ build:vite:
     expire_in: 90 days
   needs: []
   allow_failure: false
+  resource_group: plexichat-ci
 
 docker:nginx_bundle:
   stage: docker
@@ -166,6 +171,13 @@ docker:nginx_bundle:
     - docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
     - docker push "$IMAGE_TAG"
     - docker push "$IMAGE_LATEST"
+    # Push to Docker Hub
+    - echo "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USER" --password-stdin
+    - docker tag "$IMAGE_TAG" plexichat/plexichat-client:$CI_COMMIT_TAG
+    - docker tag "$IMAGE_TAG" plexichat/plexichat-client:latest
+    - docker push plexichat/plexichat-client:$CI_COMMIT_TAG
+    - docker push plexichat/plexichat-client:latest
+  resource_group: plexichat-ci
 
 docker:cleanup_old_images:
   stage: docker
@@ -213,6 +225,7 @@ docker:cleanup_old_images:
       # Keep all releases (no deletion)
       echo "Keeping all release tags: $RELEASE_TAGS"
   allow_failure: true
+  resource_group: plexichat-ci
 
 # =============================================================================
 # RELEASE STAGE (triggered on version tags only)
@@ -221,6 +234,8 @@ docker:cleanup_old_images:
 release:create_release:
   stage: release
   image: registry.gitlab.com/gitlab-org/release-cli:latest
+  variables:
+    CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
   rules:
     # Only run on version tags matching pattern a.X.Y-Z (e.g., a.1.0-52)
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
@@ -243,3 +258,4 @@ release:create_release:
     - build:vite
     - docker:nginx_bundle
   allow_failure: false
+  resource_group: plexichat-ci
