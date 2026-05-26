@@ -9,7 +9,6 @@ stages:
   - release
 
 variables:
-  GIT_SUBMODULE_STRATEGY: recursive
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
   NODE_IMAGE: node:20-slim
 
