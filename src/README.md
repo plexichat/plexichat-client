@@ -6,49 +6,49 @@ This directory contains all source files for the Plexichat web client, processed
 
 ```
 src/
-├── index.html             # Login page (Vite HTML entry)
-├── app.html               # Main application (Vite HTML entry)
-├── register.html          # Registration page (Vite HTML entry)
-├── settings.html          # User settings page (Vite HTML entry)
-├── forgot-password.html   # Password reset request (Vite HTML entry)
-├── reset-password.html    # Password reset confirm (Vite HTML entry)
-├── error.html             # Generic error page (Vite HTML entry)
-├── oauth-callback.html    # OAuth redirect handler (Vite HTML entry)
-├── favicon.svg            # Source favicon (also copied to public/)
-├── robots.txt             # Source robots.txt (also copied to public/)
-├── css/
-│   ├── themes/            # Theme definitions
-│   ├── utilities/         # Utility classes
-│   └── entry-main.css     # Main CSS entry point
-└── js/
-    ├── api.js             # REST API client
-    ├── app.js             # Main application logic
-    ├── bot-interaction.js # Bot interaction UI handlers
-    ├── channels.js        # Channel CRUD operations
-    ├── crypto.js          # Cryptography and blind indices helpers
-    ├── entry-login.js     # Login HTML page entry script
-    ├── entry-main.js      # Main application page HTML entry script
-    ├── entry-oauth-callback.js # OAuth login redirect script
-    ├── entry-register.js  # Register HTML page entry script
-    ├── entry-settings.js  # Settings HTML page entry script
-    ├── features.js        # Core capabilities detection
-    ├── friends.js         # Friends & relationships manager
-    ├── join.js            # Server invites and join handlers
-    ├── login.js           # Core login controller logic
-    ├── members.js         # Server members interface
-    ├── mentions.js        # Mentions & highlighting parsing
-    ├── messages.js        # Chat message formatting & handling
-    ├── mobile.js          # Mobile layout and touch mechanics
-    ├── notifications.js   # Browser & in-app notifications
-    ├── servers.js         # Server (guilds) list and operations
-    ├── settings-bots.js   # Bot settings configuration
-    ├── settings.js        # Account settings controller
-    ├── state.js           # Application state & IndexedDB caching
-    ├── telemetry.js       # Client telemetry metrics logging
-    ├── theme-init.js      # Early theme/layout stylesheet variables injector
-    ├── ui.js              # Shared UI components (toasts, modals, themes)
-    ├── voice.js           # Voice, video & screen share (WebRTC gateway)
-    └── websocket.js       # Real-time WebSocket connection gateway
++-- index.html             # Login page (Vite HTML entry)
++-- app.html               # Main application (Vite HTML entry)
++-- register.html          # Registration page (Vite HTML entry)
++-- settings.html          # User settings page (Vite HTML entry)
++-- forgot-password.html   # Password reset request (Vite HTML entry)
++-- reset-password.html    # Password reset confirm (Vite HTML entry)
++-- error.html             # Generic error page (Vite HTML entry)
++-- oauth-callback.html    # OAuth redirect handler (Vite HTML entry)
++-- favicon.svg            # Source favicon (also copied to public/)
++-- robots.txt             # Source robots.txt (also copied to public/)
++-- css/
+|   +-- themes/            # Theme definitions
+|   +-- utilities/         # Utility classes
+|   +-- entry-main.css     # Main CSS entry point
++-- js/
+    +-- api.js             # REST API client
+    +-- app.js             # Main application logic
+    +-- bot-interaction.js # Bot interaction UI handlers
+    +-- channels.js        # Channel CRUD operations
+    +-- crypto.js          # Cryptography and blind indices helpers
+    +-- entry-login.js     # Login HTML page entry script
+    +-- entry-main.js      # Main application page HTML entry script
+    +-- entry-oauth-callback.js # OAuth login redirect script
+    +-- entry-register.js  # Register HTML page entry script
+    +-- entry-settings.js  # Settings HTML page entry script
+    +-- features.js        # Core capabilities detection
+    +-- friends.js         # Friends & relationships manager
+    +-- join.js            # Server invites and join handlers
+    +-- login.js           # Core login controller logic
+    +-- members.js         # Server members interface
+    +-- mentions.js        # Mentions & highlighting parsing
+    +-- messages.js        # Chat message formatting & handling
+    +-- mobile.js          # Mobile layout and touch mechanics
+    +-- notifications.js   # Browser & in-app notifications
+    +-- servers.js         # Server (guilds) list and operations
+    +-- settings-bots.js   # Bot settings configuration
+    +-- settings.js        # Account settings controller
+    +-- state.js           # Application state & IndexedDB caching
+    +-- telemetry.js       # Client telemetry metrics logging
+    +-- theme-init.js      # Early theme/layout stylesheet variables injector
+    +-- ui.js              # Shared UI components (toasts, modals, themes)
+    +-- voice.js           # Voice, video & screen share (WebRTC gateway)
+    +-- websocket.js       # Real-time WebSocket connection gateway
 ```
 
 ## Vite Build
@@ -68,11 +68,11 @@ They were converted from the old `templates/` Jinja2 files as part of the migrat
 static Vite + Nginx-hosted architecture.
 
 Key patterns in each HTML file:
-- `<script type="module" src="/js/theme-init.js"></script>` — **first** script in `<head>`,
+- `<script type="module" src="/js/theme-init.js"></script>` -- **first** script in `<head>`,
   applies theme and layout before render to prevent flash of wrong theme.
-- `<script>window.PLEXICHAT_DEFAULT_SERVER = '';</script>` — plain script at top of `<body>`,
+- `<script>window.PLEXICHAT_DEFAULT_SERVER = '';</script>` -- plain script at top of `<body>`,
   sets the default API server URL (overridden by `localStorage.plexichat_server_address`).
-- `<link rel="stylesheet" href="/css/entry-main.css">` — main stylesheet.
+- `<link rel="stylesheet" href="/css/entry-main.css">` -- main stylesheet.
 - Page-specific `<script type="module" src="/js/entry-*.js">` at the bottom of `<body>`.
 
 ## Theme Initialisation
@@ -91,7 +91,7 @@ deferred until after the main JS bundle loaded.
 `public/favicon.svg` and `public/robots.txt` are copied verbatim to `dist/` without any
 processing. They are served at `/favicon.svg` and `/robots.txt` by Nginx.
 
-The originals also live in `src/` — `public/` contains copies used by Vite's `publicDir`.
+The originals also live in `src/` -- `public/` contains copies used by Vite's `publicDir`.
 
 ## Theming
 

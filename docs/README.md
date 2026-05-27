@@ -16,16 +16,16 @@ Documentation for the Plexichat web client.
 The Plexichat client is a Vite-built static web application served via Nginx.
 
 ```
-┌─────────────────────────────────────────────────────────┐
-│                      Browser                             │
-├─────────────────────────────────────────────────────────┤
-│  JavaScript Frontend (HTML/JS/CSS)                       │
-│    ├── api.js (REST Client) ──────► Plexichat Server    │
-│    ├── websocket.js (WS Client) ──► WebSocket Gateway   │
-│    └── Feature Modules                                  │
-├─────────────────────────────────────────────────────────┤
-│  Nginx (serves static assets)                            │
-└─────────────────────────────────────────────────────────┘
++---------------------------------------------------------+
+|                      Browser                             |
++---------------------------------------------------------+
+|  JavaScript Frontend (HTML/JS/CSS)                       |
+|    +-- api.js (REST Client) ------> Plexichat Server    |
+|    +-- websocket.js (WS Client) --> WebSocket Gateway   |
+|    +-- Feature Modules                                  |
++---------------------------------------------------------+
+|  Nginx (serves static assets)                            |
++---------------------------------------------------------+
 ```
 
 ## Key Features

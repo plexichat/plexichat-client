@@ -6,43 +6,43 @@ This directory contains the modular CSS architecture for the Plexichat web clien
 
 ```
 css/
-├── main.css              # Main entry point - imports all modules
-├── base/                 # Foundation styles
-│   ├── reset.css         # CSS reset/normalize
-│   ├── variables.css     # CSS custom properties
-│   └── typography.css    # Font and text styles
-├── components/           # Reusable UI components
-│   ├── buttons.css       # Button styles
-│   ├── inputs.css        # Form inputs
-│   ├── modals.css        # Modal dialogs
-│   ├── cards.css         # Card components
-│   ├── avatars.css       # Avatar styles
-│   ├── badges.css        # Badges and indicators
-│   ├── tooltips.css      # Tooltip styles
-│   ├── context-menu.css  # Right-click menus
-│   ├── emoji-picker.css  # Emoji picker
-│   └── toast.css         # Toast notifications
-├── layout/               # Page structure
-│   ├── grid.css          # Grid utilities
-│   ├── sidebar.css       # Sidebar layouts
-│   ├── header.css        # Header styles
-│   ├── main-content.css  # Main content area
-│   └── user-panel.css    # User panel and voice
-├── features/             # Feature-specific styles
-│   ├── messages.css      # Message display
-│   ├── channels.css      # Channel list
-│   ├── servers.css       # Server list
-│   ├── members.css       # Member list
-│   ├── friends.css       # Friends list
-│   ├── voice.css         # Voice/video
-│   └── settings.css      # Settings page
-├── themes/               # Layout mode themes
-│   ├── classic.css       # Gaming-focused layout
-│   └── next.css          # Professional layout
-└── utilities/            # Helper styles
-    ├── animations.css    # Keyframes
-    ├── helpers.css       # Utility classes
-    └── responsive.css    # Media queries
++-- main.css              # Main entry point - imports all modules
++-- base/                 # Foundation styles
+|   +-- reset.css         # CSS reset/normalize
+|   +-- variables.css     # CSS custom properties
+|   +-- typography.css    # Font and text styles
++-- components/           # Reusable UI components
+|   +-- buttons.css       # Button styles
+|   +-- inputs.css        # Form inputs
+|   +-- modals.css        # Modal dialogs
+|   +-- cards.css         # Card components
+|   +-- avatars.css       # Avatar styles
+|   +-- badges.css        # Badges and indicators
+|   +-- tooltips.css      # Tooltip styles
+|   +-- context-menu.css  # Right-click menus
+|   +-- emoji-picker.css  # Emoji picker
+|   +-- toast.css         # Toast notifications
++-- layout/               # Page structure
+|   +-- grid.css          # Grid utilities
+|   +-- sidebar.css       # Sidebar layouts
+|   +-- header.css        # Header styles
+|   +-- main-content.css  # Main content area
+|   +-- user-panel.css    # User panel and voice
++-- features/             # Feature-specific styles
+|   +-- messages.css      # Message display
+|   +-- channels.css      # Channel list
+|   +-- servers.css       # Server list
+|   +-- members.css       # Member list
+|   +-- friends.css       # Friends list
+|   +-- voice.css         # Voice/video
+|   +-- settings.css      # Settings page
++-- themes/               # Layout mode themes
+|   +-- classic.css       # Gaming-focused layout
+|   +-- next.css          # Professional layout
++-- utilities/            # Helper styles
+    +-- animations.css    # Keyframes
+    +-- helpers.css       # Utility classes
+    +-- responsive.css    # Media queries
 ```
 
 ## Theme System

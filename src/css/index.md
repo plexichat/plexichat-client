@@ -10,13 +10,13 @@ The CSS is organized into themes and utilities for maintainable, scalable stylin
 
 ```
 css/
-├── themes/          # Theme files
-│   ├── classic.css  # Classic theme
-│   └── next.css     # Next-gen theme
-└── utilities/       # Utility classes
-    ├── animations.css
-    ├── helpers.css
-    └── responsive.css
++-- themes/          # Theme files
+|   +-- classic.css  # Classic theme
+|   +-- next.css     # Next-gen theme
++-- utilities/       # Utility classes
+    +-- animations.css
+    +-- helpers.css
+    +-- responsive.css
 ```
 
 ## Themes

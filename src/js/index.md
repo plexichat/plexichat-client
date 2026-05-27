@@ -10,23 +10,23 @@ The JavaScript codebase is organized into entry points and feature modules.
 
 ```
 js/
-├── entry-login.js      # Login page entry
-├── entry-main.js       # Main app entry
-├── entry-register.js   # Registration entry
-├── entry-settings.js   # Settings entry
-├── crypto.js           # Cryptography utilities
-├── friends.js          # Friends management
-├── login.js            # Login logic
-├── mobile.js           # Mobile optimizations
-├── notifications.js    # Notification system
-├── register.js         # Registration logic
-├── servers.js          # Server management
-├── settings.js         # Settings management
-├── state.js            # State management
-├── telemetry.js        # Analytics
-├── ui.js               # UI utilities
-├── voice.js            # Voice chat
-└── websocket.js        # WebSocket client
++-- entry-login.js      # Login page entry
++-- entry-main.js       # Main app entry
++-- entry-register.js   # Registration entry
++-- entry-settings.js   # Settings entry
++-- crypto.js           # Cryptography utilities
++-- friends.js          # Friends management
++-- login.js            # Login logic
++-- mobile.js           # Mobile optimizations
++-- notifications.js    # Notification system
++-- register.js         # Registration logic
++-- servers.js          # Server management
++-- settings.js         # Settings management
++-- state.js            # State management
++-- telemetry.js        # Analytics
++-- ui.js               # UI utilities
++-- voice.js            # Voice chat
++-- websocket.js        # WebSocket client
 ```
 
 ## Entry Points

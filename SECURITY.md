@@ -1,4 +1,4 @@
-# Security Policy — Plexichat Client
+# Security Policy -- Plexichat Client
 
 **Last updated:** 2025-01
 

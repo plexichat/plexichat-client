@@ -6,7 +6,7 @@ This directory contains end-to-end tests for the Plexichat client application.
 
 ```
 tests/
-└── e2e/   # Playwright end-to-end tests
++-- e2e/   # Playwright end-to-end tests
 ```
 
 ## Running tests

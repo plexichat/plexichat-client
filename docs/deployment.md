@@ -1,4 +1,4 @@
-# Deployment Guide — Plexichat Client
+# Deployment Guide -- Plexichat Client
 
 This guide explains how to deploy the Plexichat client using pre-built artifacts from GitLab Releases.
 
@@ -78,9 +78,9 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # Proxy WebSocket connections
-    location /ws/ {
-        proxy_pass https://api.example.com/ws/;
+    # Proxy WebSocket connections to server gateway
+    location /gateway {
+        proxy_pass https://api.example.com/gateway;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -254,11 +254,11 @@ location / {
 
 ### WebSocket Connection Failing
 
-Ensure WebSocket proxying is configured:
+Ensure WebSocket proxying is configured. The Plexichat server exposes its WebSocket gateway at `/gateway`:
 
 ```nginx
-location /ws/ {
-    proxy_pass https://api.example.com/ws/;
+location /gateway {
+    proxy_pass https://api.example.com/gateway;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
