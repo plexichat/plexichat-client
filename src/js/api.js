@@ -803,6 +803,86 @@ var PlexiAPI = window.PlexiAPI || {
     return this.request("DELETE", "/users/@me", { password, code });
   },
 
+  // Data export (DSAR - GDPR Article 20 Right to Portability)
+  async requestDataExport(password, format = "json") {
+    return this.request("POST", "/users/@me/data-export", { password, format });
+  },
+
+  async getDataExports() {
+    return this.request("GET", "/users/@me/data-export");
+  },
+
+  async getDataExportStatus(requestId) {
+    return this.request("GET", `/users/@me/data-export/${requestId}`);
+  },
+
+  async cancelDataExport(requestId) {
+    return this.request("DELETE", `/users/@me/data-export/${requestId}`);
+  },
+
+  /**
+   * Download a ready data export as a Blob.
+   * Returns { blob, filename, checksum, size, format } on success or
+   *         { error: { code, message } } on failure.
+   */
+  async downloadDataExport(requestId) {
+    const url = `/users/@me/data-export/${requestId}/download`;
+    const headers = { Accept: "*/*" };
+
+    if (this.token) {
+      headers["Authorization"] = `Bearer ${this.token}`;
+    }
+    const accessToken = this._getAccessToken();
+    if (accessToken) {
+      headers["X-API-Access-Token"] = accessToken;
+    }
+
+    try {
+      const response = await fetch(this.baseUrl + url, {
+        method: "GET",
+        headers,
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        let errMsg = `Download failed (${response.status})`;
+        try {
+          const errBody = await response.json();
+          errMsg = errBody.error?.message || errMsg;
+        } catch (_) {
+          // body wasn't JSON
+        }
+        return {
+          error: {
+            code: response.status,
+            message: errMsg,
+          },
+        };
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") || "";
+      const filenameMatch = disposition.match(/filename="?([^";]+)"?/i);
+      const filename = filenameMatch
+        ? filenameMatch[1]
+        : `dsar_export_${requestId}.bin`;
+
+      return {
+        blob,
+        filename,
+        checksum: response.headers.get("X-DSAR-Checksum") || "",
+        size: Number(response.headers.get("Content-Length") || blob.size || 0),
+        format:
+          (response.headers.get("Content-Type") || "")
+            .includes("zip")
+            ? "zip"
+            : "json",
+      };
+    } catch (error) {
+      return { error: { code: 0, message: error.message } };
+    }
+  },
+
   async getUser(userId) {
     return this.request("GET", `/users/${userId}`);
   },

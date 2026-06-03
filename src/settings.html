@@ -169,6 +169,35 @@
                         </button>
                     </div>
 
+                    <div class="settings-card">
+                        <h3>Your Data</h3>
+                        <p>
+                            Request a downloadable copy of everything we have
+                            stored about you (messages, profile, settings,
+                            etc.). This is your right under GDPR Article 20
+                            (Right to Data Portability).
+                        </p>
+                        <div class="data-export-actions">
+                            <button
+                                class="btn btn-primary"
+                                id="request-data-export-btn"
+                            >
+                                Request Data Export
+                            </button>
+                            <button
+                                class="btn btn-secondary"
+                                id="refresh-data-export-btn"
+                            >
+                                Refresh
+                            </button>
+                        </div>
+                        <div id="data-export-rate-limit-info" class="data-export-hint"></div>
+                        <div
+                            id="data-export-list"
+                            class="data-export-list"
+                        ></div>
+                    </div>
+
                     <div class="settings-card danger-zone">
                         <h3>Danger Zone</h3>
                         <p>
@@ -1566,6 +1595,78 @@
                             </button>
                             <button type="submit" class="btn btn-danger">
                                 Confirm Deletion
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Export Modal -->
+        <div id="data-export-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Request Data Export</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        <strong>How it works:</strong>
+                        <ul>
+                            <li>You can request one export every 24 hours.</li>
+                            <li>
+                                The export is generated in the background and
+                                usually takes a few minutes.
+                            </li>
+                            <li>
+                                You'll be notified when the file is ready to
+                                download. Download links expire after 7 days.
+                            </li>
+                            <li>
+                                We will email you (or you can refresh this page)
+                                when the file is ready.
+                            </li>
+                        </ul>
+                    </div>
+                    <form id="data-export-form">
+                        <div class="form-group">
+                            <label for="data-export-format">Format</label>
+                            <select id="data-export-format">
+                                <option value="json">
+                                    JSON (single file, all categories)
+                                </option>
+                                <option value="zip">
+                                    ZIP (one file per category, plus manifest)
+                                </option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="data-export-password"
+                                >Current Password</label
+                            >
+                            <input
+                                type="password"
+                                id="data-export-password"
+                                required
+                                autocomplete="current-password"
+                                placeholder="Confirm your password to continue"
+                            />
+                        </div>
+                        <div
+                            class="error-message"
+                            id="data-export-error"
+                        ></div>
+                        <div class="modal-actions">
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                data-close
+                            >
+                                Cancel
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                Submit Request
                             </button>
                         </div>
                     </form>
