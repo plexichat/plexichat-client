@@ -149,8 +149,8 @@ build:vite:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends zip
     - (cd dist && zip -r ../dist.zip .)
     - sha256sum dist.zip | awk '{print $1}' > dist.zip.sha256
-    - echo "dist.zip size: $(stat -c%s dist.zip) bytes"
-    - echo "dist.zip sha256: $(cat dist.zip.sha256)"
+    - 'echo "dist.zip size: $(stat -c%s dist.zip) bytes"'
+    - 'echo "dist.zip sha256: $(cat dist.zip.sha256)"'
   artifacts:
     paths:
       - dist/
