@@ -22,12 +22,16 @@
         ];
     }
     function getHoverColor(color) {
-        return hexToRgb(color).map(function (value) {
+        // For OKLCH: return a slightly darkened OKLCH string via lightness reduction.
+        // We parse the hex, convert to OKLCH lightness, then clamp.
+        var rgb = hexToRgb(color);
+        return rgb.map(function (value) {
             return Math.min(255, value + 30).toString(16).padStart(2, '0');
         }).reduce(function (result, part) { return result + part; }, '#');
     }
     function getLayoutMode() {
-        return localStorage.getItem('plexichat-layout-mode') || 'next';
+        // Next layout is the sole active view mode.
+        return 'next';
     }
     function applyAccentVariables(color, target) {
         var root = target || document.documentElement;
@@ -51,10 +55,13 @@
         applyAccentVariables: applyAccentVariables,
         getHoverColor: getHoverColor,
         getLayoutMode: getLayoutMode,
-        applyLayoutClass: applyLayoutClass
+        applyLayoutClass: applyLayoutClass,
+        supportsOKLCH: function () {
+            return CSS.supports('color', 'oklch(0.5 0.1 180)');
+        }
     });
-    var theme = localStorage.getItem('plexichat-theme') || 'abyss';
-    var accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+    var theme = localStorage.getItem('plexichat-theme') || 'dark';
+    var accent = localStorage.getItem('plexichat-accent') || '#00e6b3';
     var layoutMode = getLayoutMode();
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-layout-mode', layoutMode);

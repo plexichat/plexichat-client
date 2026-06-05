@@ -1,7 +1,7 @@
 /**
- * Plexichat Next Theme
- * Clean, modern layout with horizontal server bar.
- * Teal/violet aesthetic with glassmorphism and animated backgrounds.
+ * Plexichat Next Theme — Sole layout mode.
+ * Glassmorphic, high-fidelity panels with OKLCH color space.
+ * Matching server settings/admin panel design language.
  */
 
 body.theme-next {
@@ -39,7 +39,9 @@ body.theme-next .server-sidebar {
     gap: 12px;
     overflow: auto hidden;
     z-index: var(--z-sticky);
-    background: var(--bg-primary);
+    background: color-mix(in oklch, var(--bg-primary) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border);
     border-right: none;
 }
@@ -60,11 +62,14 @@ body.theme-next .server-item {
     min-width: 40px;
     border-radius: 10px;
     flex-shrink: 0;
+    transition: border-radius 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
 body.theme-next .server-item:hover,
 body.theme-next .server-item.active {
     border-radius: 12px;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 16px rgb(0, 0, 0, 0.25);
 }
 
 body.theme-next .server-item.active::before {
@@ -94,10 +99,11 @@ body.theme-next .channel-sidebar {
     flex-shrink: 0;
     position: relative;
     z-index: 1;
+    transition: background 0.3s ease;
 }
 
 body.theme-next .channel-sidebar:hover {
-    background: color-mix(in srgb, var(--bg-secondary) 98%, var(--accent));
+    background: color-mix(in oklch, var(--bg-secondary) 98%, var(--accent));
 }
 
 /* ==================== Main Content ==================== */
@@ -114,9 +120,9 @@ body.theme-next .main-content {
 
 body.theme-next .channel-header {
     padding: 16px;
-    background: color-mix(in srgb, var(--bg-secondary) 95%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: color-mix(in oklch, var(--bg-secondary) 95%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border);
 }
 
@@ -135,6 +141,7 @@ body.theme-next .channel-item {
     padding: 10px 12px;
     border-radius: 6px;
     margin-bottom: 2px;
+    transition: background 0.15s ease, color 0.15s ease;
 }
 
 body.theme-next .channel-item:hover {
@@ -142,8 +149,8 @@ body.theme-next .channel-item:hover {
 }
 
 body.theme-next .channel-item.active {
-    background: linear-gradient(135deg, rgb(0, 255, 198, 0.15), rgb(139, 92, 246, 0.08));
-    border: 1px solid rgb(0, 255, 198, 0.15);
+    background: color-mix(in oklch, var(--accent) 12%, transparent);
+    border: 1px solid color-mix(in oklch, var(--accent) 18%, transparent);
     color: var(--accent);
     font-weight: 500;
 }
@@ -174,9 +181,9 @@ body.theme-next .channel-category {
 /* ==================== User Panel ==================== */
 body.theme-next .user-panel {
     padding: 12px;
-    background: color-mix(in srgb, var(--bg-tertiary) 95%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: color-mix(in oklch, var(--bg-tertiary) 95%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border-top: 1px solid var(--border);
 }
 
@@ -187,6 +194,7 @@ body.theme-next .user-avatar {
     display: flex;
     align-items: center;
     justify-content: center;
+    transition: border-radius 0.2s ease;
 }
 
 body.theme-next .user-name {
@@ -201,9 +209,9 @@ body.theme-next .user-status-text {
 /* ==================== Content Header ==================== */
 body.theme-next .content-header {
     padding: 14px 20px;
-    background: color-mix(in srgb, var(--bg-tertiary) 90%, transparent);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: color-mix(in oklch, var(--bg-tertiary) 90%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     position: relative;
@@ -216,7 +224,7 @@ body.theme-next .content-header h3 {
 }
 
 body.theme-next .content-header-title .content-subtitle {
-    color: rgb(0, 255, 198, 0.6);
+    color: color-mix(in oklch, var(--accent) 60%, transparent);
 }
 
 /* ==================== Messages ==================== */
@@ -242,7 +250,7 @@ body.theme-next .message {
 }
 
 body.theme-next .message:hover {
-    background: rgb(255, 255, 255, 0.02);
+    background: color-mix(in oklch, var(--bg-hover) 30%, transparent);
 }
 
 body.theme-next .message .message-author {
@@ -260,9 +268,9 @@ body.theme-next .message-avatar {
 body.theme-next .message-actions {
     opacity: 0;
     transition: opacity 0.15s ease, transform 0.15s ease;
-    background: color-mix(in srgb, var(--bg-secondary) 85%, transparent);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border-radius: 8px;
     padding: 4px;
     border: 1px solid var(--border);
@@ -286,11 +294,11 @@ body.theme-next .message .edited-indicator {
     font-style: italic;
 }
 
-/* ==================== Members Sidebar ====================
+/* ==================== Members Sidebar ==================== */
 body.theme-next .members-sidebar {
     width: var(--next-members-width);
     height: 100%;
-    background: color-mix(in srgb, var(--bg-secondary) 95%, transparent);
+    background: color-mix(in oklch, var(--bg-secondary) 95%, transparent);
     border-left: 1px solid var(--border);
     padding: 12px;
     overflow-y: auto;
@@ -315,11 +323,11 @@ body.theme-next .member-item {
     padding: 8px 10px;
     border-radius: 8px;
     margin-bottom: 2px;
-    transition: background 0.15s;
+    transition: background 0.15s ease;
 }
 
 body.theme-next .member-item:hover {
-    background: rgba(255, 255, 255, 0.04);
+    background: color-mix(in oklch, var(--bg-hover) 50%, transparent);
 }
 
 body.theme-next .member-avatar {
@@ -329,7 +337,7 @@ body.theme-next .member-avatar {
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 2px 6px rgb(0, 0, 0, 0.2);
 }
 
 body.theme-next .member-name {
@@ -341,20 +349,21 @@ body.theme-next .member-status {
     color: var(--text-muted);
     font-size: 12px;
 }
+
 /* ==================== Friends View ==================== */
 body.theme-next .friend-item {
     padding: 10px 14px;
     border-radius: var(--next-radius);
     margin-bottom: 4px;
-    background: color-mix(in srgb, var(--bg-secondary) 85%, transparent);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border: 1px solid var(--border);
-    transition: background 0.2s, transform 0.15s, box-shadow 0.2s;
+    transition: background 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
 }
 
 body.theme-next .friend-item:hover {
-    background: color-mix(in srgb, var(--bg-hover) 85%, transparent);
+    background: color-mix(in oklch, var(--bg-hover) 85%, transparent);
     transform: translateY(-1px);
     box-shadow: 0 4px 16px rgb(0, 0, 0, 0.2);
 }
@@ -373,13 +382,13 @@ body.theme-next .modal-content {
     border-radius: 16px;
     padding: 28px;
     border: 1px solid var(--border);
-    background: color-mix(in srgb, var(--bg-secondary) 85%, transparent);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
+    background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
+    backdrop-filter: blur(32px);
+    -webkit-backdrop-filter: blur(32px);
     box-shadow:
-        0 0 0 1px rgb(255, 255, 255, 0.04) inset,
+        0 0 0 1px color-mix(in oklch, var(--accent) 4%, transparent) inset,
         0 32px 80px rgb(0, 0, 0, 0.5),
-        0 0 40px rgb(139, 92, 246, 0.06);
+        0 0 40px color-mix(in oklch, var(--accent) 8%, transparent);
 }
 
 body.theme-next .modal-header {
@@ -404,7 +413,7 @@ body.theme-next .btn {
     border-radius: 8px;
     padding: 10px 18px;
     font-weight: 500;
-    transition: transform 0.15s, box-shadow 0.2s, background 0.2s;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
 }
 
 body.theme-next .btn:hover:not(:disabled) {
@@ -416,15 +425,15 @@ body.theme-next .btn:active:not(:disabled) {
 }
 
 body.theme-next .btn-primary {
-    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 80%, #8B5CF6));
-    box-shadow: 0 4px 20px rgb(0, 255, 198, 0.25);
-    color: #060910;
+    background: var(--accent);
+    color: var(--bg-primary);
     font-weight: 600;
+    box-shadow: 0 4px 20px color-mix(in oklch, var(--accent) 25%, transparent);
 }
 
 body.theme-next .btn-primary:hover:not(:disabled) {
-    box-shadow: 0 8px 28px rgb(0, 255, 198, 0.35);
-    background: linear-gradient(135deg, var(--accent-hover), color-mix(in srgb, var(--accent-hover) 80%, #7C3AED));
+    background: var(--accent-hover);
+    box-shadow: 0 8px 28px color-mix(in oklch, var(--accent) 40%, transparent);
 }
 
 /* ==================== Presence Dots ==================== */
@@ -470,7 +479,7 @@ body.theme-next .welcome-screen h2 {
     font-size: 24px;
     font-weight: 700;
     margin-bottom: 8px;
-    background: linear-gradient(135deg, var(--text-primary) 40%, color-mix(in srgb, var(--accent) 70%, var(--text-primary)));
+    background: linear-gradient(135deg, var(--text-primary) 40%, color-mix(in oklch, var(--accent) 70%, var(--text-primary)));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -488,17 +497,17 @@ body.theme-next .voice-indicator-topbar {
     align-items: center;
     gap: 8px;
     padding: 6px 12px;
-    background: rgb(0, 255, 198, 0.10);
-    border: 1px solid rgb(0, 255, 198, 0.25);
+    background: color-mix(in oklch, var(--accent) 10%, transparent);
+    border: 1px solid color-mix(in oklch, var(--accent) 25%, transparent);
     border-radius: var(--radius);
     margin-left: auto;
     margin-right: 12px;
     cursor: pointer;
-    transition: all 0.2s;
+    transition: all 0.2s ease;
 }
 
 body.theme-next .voice-indicator-topbar:hover {
-    background: rgb(0, 255, 198, 0.18);
+    background: color-mix(in oklch, var(--accent) 18%, transparent);
 }
 
 body.theme-next .voice-indicator-topbar .voice-indicator-icon {
@@ -530,12 +539,17 @@ body.theme-next .settings-main {
 }
 
 body.theme-next .settings-card {
-    background: color-mix(in srgb, var(--bg-secondary) 85%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--border);
+    border-radius: 12px;
+    transition: box-shadow 0.2s ease;
 }
 
+body.theme-next .settings-card:hover {
+    box-shadow: 0 4px 16px rgb(0, 0, 0, 0.2);
+}
 
 /* ==================== Report Modals ==================== */
 body.theme-next #report-message-modal .modal-content,
@@ -572,16 +586,16 @@ body.theme-next .message-input-container {
 body.theme-next .input-wrapper {
     border-radius: 12px;
     padding: 8px 14px;
-    background: color-mix(in srgb, var(--bg-secondary) 85%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
     border: 1px solid var(--border);
-    transition: border-color 0.2s, box-shadow 0.2s;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 body.theme-next .input-wrapper:focus-within {
-    border-color: rgb(0, 255, 198, 0.4);
-    box-shadow: 0 0 0 3px rgb(0, 255, 198, 0.08);
+    border-color: color-mix(in oklch, var(--accent) 40%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklch, var(--accent) 8%, transparent);
 }
 
 body.theme-next .input-wrapper input {
@@ -593,10 +607,51 @@ body.theme-next .input-wrapper .send-btn {
     width: 34px;
     height: 34px;
     border-radius: 8px;
-    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 80%, #8B5CF6));
-    box-shadow: 0 2px 8px rgb(0, 255, 198, 0.2);
+    background: var(--accent);
+    color: var(--bg-primary);
+    box-shadow: 0 2px 8px color-mix(in oklch, var(--accent) 25%, transparent);
+    transition: box-shadow 0.2s ease;
 }
 
 body.theme-next .input-wrapper .send-btn:hover {
-    box-shadow: 0 4px 16px rgb(0, 255, 198, 0.35);
+    box-shadow: 0 4px 16px color-mix(in oklch, var(--accent) 40%, transparent);
+}
+
+/* ==================== Input Fields ==================== */
+body.theme-next .form-input,
+body.theme-next input[type="text"],
+body.theme-next input[type="password"],
+body.theme-next input[type="email"],
+body.theme-next input[type="number"],
+body.theme-next input[type="search"],
+body.theme-next select,
+body.theme-next textarea {
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+body.theme-next .form-input:focus,
+body.theme-next input:focus,
+body.theme-next select:focus,
+body.theme-next textarea:focus {
+    outline: none;
+    border-color: var(--ring);
+    box-shadow: 0 0 0 2px color-mix(in oklch, var(--ring) 20%, transparent);
+}
+
+/* ==================== Cards & Surfaces ==================== */
+body.theme-next .card {
+    background: color-mix(in oklch, var(--bg-secondary) 85%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    transition: box-shadow 0.2s ease;
+}
+
+body.theme-next .card:hover {
+    box-shadow: 0 4px 16px rgb(0, 0, 0, 0.25);
 }

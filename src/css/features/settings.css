@@ -635,9 +635,9 @@
     justify-content: space-between;
     gap: var(--space-md);
     padding: var(--space-sm) var(--space-md);
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
     border-radius: var(--radius, 8px);
-    background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
+    background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
     flex-wrap: wrap;
 }
 
@@ -669,15 +669,15 @@
     letter-spacing: 0.04em;
 }
 
-.data-export-status.pending { background: rgba(255, 193, 7, 0.15); color: #ffc107; }
-.data-export-status.approved { background: rgba(0, 123, 255, 0.15); color: #4da3ff; }
-.data-export-status.generating { background: rgba(0, 123, 255, 0.18); color: #4da3ff; }
-.data-export-status.ready { background: rgba(40, 167, 69, 0.18); color: #5fdd7d; }
-.data-export-status.downloaded { background: rgba(40, 167, 69, 0.12); color: #8ee0a1; }
-.data-export-status.failed { background: rgba(220, 53, 69, 0.18); color: #ff7a85; }
-.data-export-status.cancelled { background: rgba(108, 117, 125, 0.18); color: #adb5bd; }
-.data-export-status.denied { background: rgba(220, 53, 69, 0.12); color: #ff7a85; }
-.data-export-status.expired { background: rgba(108, 117, 125, 0.12); color: #adb5bd; }
+.data-export-status.pending { background: rgb(255, 193, 7, 0.15); color: #ffc107; }
+.data-export-status.approved { background: rgb(0, 123, 255, 0.15); color: #4da3ff; }
+.data-export-status.generating { background: rgb(0, 123, 255, 0.18); color: #4da3ff; }
+.data-export-status.ready { background: rgb(40, 167, 69, 0.18); color: #5fdd7d; }
+.data-export-status.downloaded { background: rgb(40, 167, 69, 0.12); color: #8ee0a1; }
+.data-export-status.failed { background: rgb(220, 53, 69, 0.18); color: #ff7a85; }
+.data-export-status.cancelled { background: rgb(108, 117, 125, 0.18); color: #adb5bd; }
+.data-export-status.denied { background: rgb(220, 53, 69, 0.12); color: #ff7a85; }
+.data-export-status.expired { background: rgb(108, 117, 125, 0.12); color: #adb5bd; }
 
 .data-export-item-actions {
     display: flex;

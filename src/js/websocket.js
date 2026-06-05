@@ -29,7 +29,9 @@ var WS_OPCODES = window.WS_OPCODES || {
     INTERACTION_RESPONSE: 31,
     // Typing indicator opcodes
     TYPING_START: 40,
-    TYPING_STOP: 41
+    TYPING_STOP: 41,
+    // Channel ratchet (server-managed message encryption)
+    RATCHET_UPDATE: 50
 };
 
 var WebSocketManager = window.WebSocketManager || {
@@ -240,6 +242,20 @@ var WebSocketManager = window.WebSocketManager || {
                     }
                 });
                 break;
+
+            case 'RATCHET_UPDATE': {
+                if (window.PlexiRatchet && typeof window.PlexiRatchet === 'function' && data && data.channel_id !== undefined) {
+                    try {
+                        const inst = window.__plexiRatchetInstance;
+                        if (inst && typeof inst.invalidate === 'function') {
+                            inst.invalidate(data.channel_id);
+                        }
+                    } catch (err) {
+                        void err;
+                    }
+                }
+                break;
+            }
 
             case 'MESSAGE_ACK':
                 if (typeof handleMessageAck === 'function') {

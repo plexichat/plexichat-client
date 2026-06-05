@@ -1,0 +1,311 @@
+/**
+ * Message Renderer Module
+ * Direct DOM placement, message items, time-grouping, attachments, embeds, and polls.
+ * Extracted from message-ui.js
+ */
+
+const MessageRenderer = {
+    /**
+     * Render compact messages with time-grouping into the messages list.
+     */
+    renderMessages(channelId, handlers) {
+        const now = Date.now();
+        if (now - (this._lastRenderTime || 0) < (this.RENDER_THROTTLE_MS || 500)) return;
+        this._lastRenderTime = now;
+
+        const list = document.getElementById("messages-list");
+        if (!list) return;
+
+        const messages = AppState.messages[channelId] || [];
+        if (messages.length === 0) {
+            list.innerHTML = '<div class="no-messages">No messages yet. Start the conversation!</div>';
+            return;
+        }
+
+        const INITIAL_RENDER_COUNT = 100;
+        const totalCount = messages.length;
+        const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
+        const fragment = document.createDocumentFragment();
+
+        if (startIndex > 0) {
+            const placeholder = document.createElement("div");
+            placeholder.className = "messages-load-more-placeholder";
+            placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
+            placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers);
+            fragment.appendChild(placeholder);
+        }
+
+        messages.slice(startIndex).forEach((msg, i) => {
+            const el = this.createMessageElement(msg, messages, startIndex + i, handlers);
+            fragment.appendChild(el);
+        });
+
+        list.innerHTML = "";
+        list.appendChild(fragment);
+    },
+
+    /**
+     * Render the full conversation with compact message support.
+     */
+    renderFullConversation(channelId, handlers) {
+        const now = Date.now();
+        if (now - (this._lastRenderTime || 0) < (this.RENDER_THROTTLE_MS || 500)) return;
+        this._lastRenderTime = now;
+
+        const list = document.getElementById("messages-list");
+        const messages = AppState.messages[channelId] || [];
+        if (!list || messages.length === 0) return;
+
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+        const COMPACT_THRESHOLD = 5 * 60 * 1000;
+
+        list.innerHTML = messages.map((msg, i) => {
+            let shouldCompact = false;
+            if (compactEnabled && i > 0) {
+                const prev = messages[i - 1];
+                const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+                if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+                    shouldCompact = true;
+                }
+            }
+            return this.createMessageHTML(msg, shouldCompact);
+        }).join("");
+
+        const messageById = new Map(messages.map((m) => [String(m.id), m]));
+        list.querySelectorAll(".message").forEach((el) => {
+            const msgId = el.dataset.messageId;
+            const msg = messageById.get(String(msgId));
+            if (msg && handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+                handlers.setupMessageEventHandlers(el, msg);
+            }
+            const avatarEl = el.querySelector('.message-avatar');
+            if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
+                loadAvatarByUserId(avatarEl, msg.author_id);
+            }
+        });
+    },
+
+    /**
+     * Create a DOM element for a single message.
+     */
+    createMessageElement(msg, messages, globalIndex, handlers) {
+        const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+        let shouldCompact = false;
+        const COMPACT_THRESHOLD = 5 * 60 * 1000;
+        if (compactEnabled && globalIndex > 0) {
+            const prev = messages[globalIndex - 1];
+            const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+            if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+                shouldCompact = true;
+            }
+        }
+
+        const temp = document.createElement("div");
+        temp.innerHTML = this.createMessageHTML(msg, shouldCompact);
+        const el = temp.firstElementChild;
+
+        if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+            handlers.setupMessageEventHandlers(el, msg);
+        }
+
+        const avatarEl = el.querySelector('.message-avatar');
+        if (avatarEl && typeof loadAvatarByUserId === 'function') {
+            loadAvatarByUserId(avatarEl, msg.author_id);
+        }
+        return el;
+    },
+
+    /**
+     * Generate HTML for a single message.
+     */
+    createMessageHTML(message, shouldCompact = false) {
+        const isOwn = String(message.author_id) === String(AppState.currentUser?.id || AppState.currentUser?.user_id);
+        const edited = message.edited_at ? '<span class="message-edited">(edited)</span>' : "";
+
+        let replyRef = "";
+        if (message.reply_to_id) {
+            const channelId = message.channel_id || AppState.currentChannel?.id;
+            const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
+            if (replyMsg) {
+                replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                <span class="reply-author">${escapeHtml(replyMsg.author_username || "Unknown")}</span>
+                <span class="reply-preview">${escapeHtml((replyMsg.content || "").substring(0, 50))}${replyMsg.content?.length > 50 ? "..." : ""}</span>
+            </div>`;
+            } else {
+                replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                <span class="reply-preview reply-not-loaded">Click to load original message</span>
+            </div>`;
+            }
+        }
+
+        let reactions = "";
+        let components = "";
+        if (message.components && message.components.length > 0 && typeof BotInteractionHandler !== 'undefined') {
+            components = BotInteractionHandler.renderComponents(message.components);
+        }
+        if (message.reactions && message.reactions.length > 0) {
+            reactions = `<div class="message-reactions">
+                ${message.reactions.map(r => `
+                    <div class="reaction${r.me ? " me" : ""}" data-emoji="${r.emoji}">
+                        <span class="reaction-emoji">${this.renderEmoji(r.emoji, r.url)}</span>
+                        <span class="reaction-count">${r.count}</span>
+                    </div>
+                `).join("")}
+            </div>`;
+        }
+
+        const authorName = message.author_username || "Unknown User";
+        const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
+        const displayAuthorId = isOwn ? (AppState.currentUser?.id || AppState.currentUser?.user_id || message.author_id) : message.author_id;
+        const avatarColor = getAvatarColor(displayAuthorId);
+        const authorPresence = typeof window.getAuthorPresence === 'function' ? window.getAuthorPresence(displayAuthorId) : "offline";
+        const presenceClass = authorPresence || "offline";
+        const isSystem = String(message.author_id) === "0";
+        const actuallyCompact = shouldCompact && !isSystem;
+        const compactClass = actuallyCompact ? " message-compact" : "";
+        const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp">${formatTimestamp(message.created_at, true)}</span></div>`;
+
+        return `
+            <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${message.author_id}">
+                ${!actuallyCompact ? `
+                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${message.author_id}">
+                    <span class="avatar-initials">${initials}</span>
+                    <span class="presence-dot ${presenceClass}"></span>
+                </div>
+                ` : hoverTimestampHtml}
+                <div class="message-content">
+                    ${replyRef}
+                    ${!actuallyCompact ? `
+                    <div class="message-header">
+                        <span class="message-author clickable-author" data-user-id="${message.author_id}">${escapeHtml(message.author_username || "Unknown User")}</span>
+                        ${message.webhook_id || message.bot ? '<span class="bot-tag">BOT</span>' : ""}
+                        <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                        ${(() => {
+                        if (!isOwn || isSystem) return "";
+                        if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
+                        const readCount = message.read_by?.length || message.read_count || 0;
+                        const deliveryCount = message.delivery_count || 0;
+                        if (readCount > 0) return '<span class="status-icon read">✓✓</span>';
+                        if (deliveryCount > 0) return '<span class="status-icon delivered">✓✓</span>';
+                        return '<span class="status-icon sent">✓</span>';
+                    })()}</div>
+                    ` : ""}
+                    <div class="message-text">${this.renderMessageContent(message.content)}${edited}</div>
+                    ${(() => {
+                    if (!message.attachments || message.attachments.length === 0) return "";
+                    const content = message.content || "";
+                    const rendered = message.attachments
+                        .filter(att => !content.includes(att.url))
+                        .map(att => this.renderAttachment(att.filename, att.url, att.hash))
+                        .join("");
+                    return rendered ? `<div class="message-attachments">${rendered}</div>` : "";
+                })()}
+                    ${this.renderPoll(message)}
+                    ${this.renderEmbeds(message.embeds, isOwn)}
+                    ${reactions}
+                    ${components}
+                </div>
+                <div class="message-actions">
+                    <button class="icon-btn emoji-btn" title="Add Reaction">😀</button>
+                    <button class="icon-btn reply-btn" title="Reply">↩</button>
+                    ${isOwn ? '<button class="icon-btn edit-btn" title="Edit">✏️</button>' : ""}
+                    ${isOwn ? '<button class="icon-btn delete-btn" title="Delete">🗑️</button>' : ""}
+                </div>
+            </div>
+        `;
+    },
+
+    /**
+     * Render attachments (images, video, audio, text, PDF, files).
+     */
+    renderAttachment(filename, url, hash = null) {
+        const ext = filename.split(".").pop().toLowerCase();
+        const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
+        const videoExts = ["mp4", "webm", "mov", "avi"];
+        const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
+        const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
+        const pdfExts = ["pdf"];
+        const resolvedUrl = this._normalizeMediaUrl(url);
+        const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
+        const safeFilename = escapeHtml(filename);
+        const uniqueId = "media-" + Math.random().toString(36).substr(2, 9);
+
+        if (imageExts.includes(ext)) {
+            setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'img'); }, 0);
+            return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${safeFilename}" data-attachment-hash="${hash || ''}">
+                <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
+                <div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
+            </div>`;
+        } else if (videoExts.includes(ext)) {
+            setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'video'); }, 0);
+            return `<div class="attachment attachment-video"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+        } else if (audioExts.includes(ext)) {
+            setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'); }, 0);
+            return `<div class="attachment attachment-audio"><div class="audio-preview-container"><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a></div></div>`;
+        } else if (pdfExts.includes(ext)) {
+            return `<div class="attachment attachment-pdf"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">📄 ${safeFilename}</a></div>`;
+        } else {
+            return `<div class="attachment attachment-file"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download"><svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span></a></div>`;
+        }
+    },
+
+    _normalizeMediaUrl(url) {
+        if (!url) return url;
+        const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
+        let resolvedUrl = url;
+        if (apiBase && resolvedUrl.includes("tail79f345.ts.net")) {
+            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch (err) { return url; }
+        }
+        if (apiBase && (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/"))) {
+            resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+        }
+        return resolvedUrl;
+    },
+
+    // Delegate to MessageParser for content rendering
+    renderMessageContent(content) {
+        if (typeof MessageParser !== 'undefined' && MessageParser.renderMessageContent) {
+            return MessageParser.renderMessageContent(content);
+        }
+        if (!content) return "";
+        return escapeHtml(content);
+    },
+
+    // Delegate to MessageParser for emoji rendering
+    renderEmoji(emojiStr, url = null) {
+        if (typeof MessageParser !== 'undefined' && MessageParser.renderEmoji) {
+            return MessageParser.renderEmoji(emojiStr, url);
+        }
+        return emojiStr;
+    },
+
+    // Delegate poll rendering to MessageParser
+    renderPoll(message) {
+        if (typeof MessageParser !== 'undefined' && MessageParser.renderPoll) {
+            return MessageParser.renderPoll(message);
+        }
+        return '';
+    },
+
+    // Delegate embed rendering to MessageParser
+    renderEmbeds(embeds, isOwn = false) {
+        if (typeof MessageParser !== 'undefined' && MessageParser.renderEmbeds) {
+            return MessageParser.renderEmbeds(embeds, isOwn);
+        }
+        return '';
+    },
+
+    // Delegate secure media to MessageParser
+    loadSecureMedia(id, url, type, retryCount = 0) {
+        if (typeof MessageParser !== 'undefined' && MessageParser.loadSecureMedia) {
+            return MessageParser.loadSecureMedia(id, url, type, retryCount);
+        }
+    }
+};
+
+// Attach to window
+window.MessageRenderer = MessageRenderer;
+
+export { MessageRenderer };

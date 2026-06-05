@@ -978,6 +978,11 @@ var PlexiAPI = window.PlexiAPI || {
     return this.request("DELETE", `/channels/${channelId}`);
   },
 
+  // Channel ratchet (server-managed message encryption)
+  async getChannelRatchet(channelId) {
+    return this.request("GET", `/channels/${channelId}/ratchet`);
+  },
+
   // Stickers
   async getServerStickers(serverId) {
     return this.request("GET", `/servers/${serverId}/stickers`);

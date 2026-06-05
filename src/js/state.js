@@ -586,5 +586,40 @@ window.deleteCachedChannel = deleteCachedChannel;
 window.clearCache = clearCache;
 window.handleAuthFailure = handleAuthFailure;
 
+// Channel ratchet interval cache. The ratchet is a server-managed
+// at-rest encryption layer; the client only needs the interval
+// metadata to confirm a feature flag is on, and to forget cached
+// state when a RATCHET_UPDATE websocket event arrives.
+const ratchetIntervalCache = {
+  _store: new Map(),
+
+  set(channelId, interval) {
+    if (!channelId || !interval) return;
+    this._store.set(String(channelId), interval);
+  },
+
+  get(channelId) {
+    if (!channelId) return null;
+    return this._store.get(String(channelId)) || null;
+  },
+
+  delete(channelId) {
+    if (!channelId) return;
+    this._store.delete(String(channelId));
+  },
+
+  clear() {
+    this._store.clear();
+  },
+};
+
+window.RatchetIntervalCache = ratchetIntervalCache;
+window.cacheChannelRatchetInterval = (channelId, interval) =>
+  ratchetIntervalCache.set(channelId, interval);
+window.getCachedChannelRatchetInterval = (channelId) =>
+  ratchetIntervalCache.get(channelId);
+window.invalidateChannelRatchetInterval = (channelId) =>
+  ratchetIntervalCache.delete(channelId);
+
 // Expose to window for cross-chunk access (Vite ESM isolation)
 window.AppState = AppState;

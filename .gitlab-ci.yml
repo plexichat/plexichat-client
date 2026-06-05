@@ -145,9 +145,17 @@ build:vite:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
     - npm run build
+    # Bundle the dist into a single zip that the backend can fetch
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends zip
+    - (cd dist && zip -r ../dist.zip .)
+    - sha256sum dist.zip | awk '{print $1}' > dist.zip.sha256
+    - echo "dist.zip size: $(stat -c%s dist.zip) bytes"
+    - echo "dist.zip sha256: $(cat dist.zip.sha256)"
   artifacts:
     paths:
       - dist/
+      - dist.zip
+      - dist.zip.sha256
     expire_in: 90 days
   needs: []
   allow_failure: false
@@ -174,12 +182,18 @@ docker:nginx_bundle:
     - docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
     - docker push "$IMAGE_TAG"
     - docker push "$IMAGE_LATEST"
-    # Push to Docker Hub
-    - echo "$DOCKER_HUB_TOKEN" | docker login -u "$DOCKER_HUB_USER" --password-stdin
-    - docker tag "$IMAGE_TAG" plexichat/plexichat-client:$CI_COMMIT_TAG
-    - docker tag "$IMAGE_TAG" plexichat/plexichat-client:latest
-    - docker push plexichat/plexichat-client:$CI_COMMIT_TAG
-    - docker push plexichat/plexichat-client:latest
+    # Push to Docker Hub (best-effort: do not fail the job if creds missing)
+    - |
+      if [ -n "$DOCKER_HUB_TOKEN" ] && [ -n "$DOCKER_HUB_USER" ]; then
+        echo "Pushing to Docker Hub as $DOCKER_HUB_USER"
+        echo "$DOCKER_HUB_TOKEN" | docker login --username "$DOCKER_HUB_USER" --password-stdin
+        docker tag "$IMAGE_TAG" plexichat/plexichat-client:$CI_COMMIT_TAG
+        docker tag "$IMAGE_TAG" plexichat/plexichat-client:latest
+        docker push plexichat/plexichat-client:$CI_COMMIT_TAG || echo "WARN: docker push $CI_COMMIT_TAG failed"
+        docker push plexichat/plexichat-client:latest || echo "WARN: docker push latest failed"
+      else
+        echo "Skipping Docker Hub push: DOCKER_HUB_TOKEN or DOCKER_HUB_USER not set"
+      fi
   resource_group: plexichat-ci
 
 docker:cleanup_old_images:
@@ -252,8 +266,10 @@ release:create_release:
       links:
         - name: "dist.zip"
           url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist/dist.zip?job=build:vite"
-          filepath: /dist
-          link_type: package
+          link_type: other
+        - name: "dist.zip.sha256"
+          url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist/dist.zip.sha256?job=build:vite"
+          link_type: other
         - name: "GitLab Registry Image"
           url: "${CI_REGISTRY_IMAGE}/nginx:${CI_COMMIT_TAG}"
           link_type: image

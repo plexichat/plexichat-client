@@ -22,6 +22,7 @@ The client is a browser-side application that:
 | `state.js` | `AppState` and IndexedDB caching helpers |
 | `ui.js` | Shared UI helpers such as toasts, modals, context menus, and escaping helpers |
 | `websocket.js` | Real-time gateway connection and event dispatch |
+| `channel-ratchet.js` | `PlexiRatchet`: Web Crypto HKDF + AES-GCM implementation of the server-managed v3 message ratchet |
 
 ### Feature-focused modules
 
@@ -36,6 +37,7 @@ The client is a browser-side application that:
 | `notifications.js` | Browser and in-app notification helpers |
 | `voice.js` | Voice, video, and screen-share support |
 | `mobile.js` | Mobile-specific interactions |
+| `features.js` | Feature expansion UI including the `channel_ratchet_encryption` license gate |
 | `crypto.js`, `mentions.js`, `telemetry.js` | Support modules used by the app |
 
 ## `api.js`

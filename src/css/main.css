@@ -49,7 +49,6 @@
 @import url('./features/feature-expansion.css');
 
 /* ==================== Themes ==================== */
-@import url('./themes/classic.css');
 @import url('./themes/next.css');
 
 /* ==================== Utilities ==================== */

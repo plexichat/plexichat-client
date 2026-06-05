@@ -1,6 +1,6 @@
 /**
  * Plexichat CSS Variables
- * Design system tokens for consistent styling
+ * Design system tokens — OKLCH color space matching server admin panel.
  */
 
 :root {
@@ -71,134 +71,157 @@
     --message-padding-left: 16px;
     --message-padding-right: 16px;
 
-    /* ==================== Default Colors (Dark Theme Base) ==================== */
-    --bg-primary: #1a1a2e;
-    --bg-secondary: #16213e;
-    --bg-tertiary: #0f3460;
-    --bg-hover: #1f4068;
-    --text-primary: #eaeaea;
-    --text-secondary: #a0a0a0;
-    --text-muted: #6a6a6a;
-    --accent: #e94560;
-    --accent-rgb: 233, 69, 96;
-    --accent-hover: #ff6b6b;
-    --accent-soft: rgb(233, 69, 96, 0.16);
-    --success: #4ade80;
-    --good: #4ade80;
-    --good-rgb: 74, 222, 128;
-    --warning: #fbbf24;
-    --error: #ef4444;
-    --danger: #ef4444;
-    --border: #2a2a4a;
+    /* ==================== OKLCH Color Palette (Dark Default — matches admin panel) ==================== */
+
+    /* Background hierarchy */
+    --bg-primary: oklch(9.8% 0.005 240deg);
+    --bg-secondary: oklch(13% 0.005 240deg);
+    --bg-tertiary: oklch(16% 0.005 240deg);
+    --bg-hover: oklch(20% 0.005 240deg);
+
+    /* Text hierarchy */
+    --text-primary: oklch(95% 0 0deg);
+    --text-secondary: oklch(75% 0 0deg);
+    --text-muted: oklch(55% 0 0deg);
+
+    /* Primary accent — teal/emerald */
+    --accent: oklch(75% 0.18 165deg);
+    --accent-rgb: 0, 230, 179;
+    --accent-hover: oklch(70% 0.18 165deg);
+    --accent-soft: color-mix(in oklch, oklch(75% 0.18 165deg) 16%, transparent);
+
+    /* Semantic colors */
+    --success: oklch(70% 0.2 145deg);
+    --good: oklch(70% 0.2 145deg);
+    --good-rgb: 64, 230, 128;
+    --warning: oklch(75% 0.18 75deg);
+    --error: oklch(60% 0.22 25deg);
+    --danger: oklch(60% 0.22 25deg);
+
+    /* Borders */
+    --border: oklch(22% 0.005 240deg);
+
+    /* Ring / focus */
+    --ring: oklch(75% 0.18 165deg);
 }
 
-/* ==================== Color Themes ==================== */
+/* ==================== Color Themes (OKLCH-based) ==================== */
 
-/* Dark Theme (Default) */
+/* Dark Theme (Default — admin panel match) */
 [data-theme="dark"] {
-    --bg-primary: #1a1a2e;
-    --bg-secondary: #16213e;
-    --bg-tertiary: #0f3460;
-    --bg-hover: #1f4068;
-    --text-primary: #eaeaea;
-    --text-secondary: #a0a0a0;
-    --text-muted: #6a6a6a;
-    --border: #2a2a4a;
+    --bg-primary: oklch(9.8% 0.005 240deg);
+    --bg-secondary: oklch(13% 0.005 240deg);
+    --bg-tertiary: oklch(16% 0.005 240deg);
+    --bg-hover: oklch(20% 0.005 240deg);
+    --text-primary: oklch(95% 0 0deg);
+    --text-secondary: oklch(75% 0 0deg);
+    --text-muted: oklch(55% 0 0deg);
+    --border: oklch(22% 0.005 240deg);
 }
 
 /* Light Theme */
 [data-theme="light"] {
-    --bg-primary: #f5f5f5;
-    --bg-secondary: #fff;
-    --bg-tertiary: #e8e8e8;
-    --bg-hover: #d0d0d0;
-    --text-primary: #1a1a1a;
-    --text-secondary: #555;
-    --text-muted: #888;
-    --border: #d0d0d0;
-    --shadow: rgb(0, 0, 0, 0.1);
+    --bg-primary: oklch(97% 0 0deg);
+    --bg-secondary: oklch(100% 0 0deg);
+    --bg-tertiary: oklch(93% 0 0deg);
+    --bg-hover: oklch(88% 0 0deg);
+    --text-primary: oklch(15% 0 0deg);
+    --text-secondary: oklch(40% 0 0deg);
+    --text-muted: oklch(55% 0 0deg);
+    --border: oklch(85% 0 0deg);
+    --shadow-color: rgb(0, 0, 0, 0.08);
 }
 
-/* Midnight Theme */
+/* Midnight Theme — deep ink */
 [data-theme="midnight"] {
-    --bg-primary: #0d1117;
-    --bg-secondary: #161b22;
-    --bg-tertiary: #21262d;
-    --bg-hover: #30363d;
-    --text-primary: #c9d1d9;
-    --text-secondary: #8b949e;
-    --text-muted: #6e7681;
-    --border: #30363d;
+    --bg-primary: oklch(6% 0.005 240deg);
+    --bg-secondary: oklch(9% 0.005 240deg);
+    --bg-tertiary: oklch(12% 0.005 240deg);
+    --bg-hover: oklch(16% 0.005 240deg);
+    --text-primary: oklch(90% 0 0deg);
+    --text-secondary: oklch(65% 0 0deg);
+    --text-muted: oklch(45% 0 0deg);
+    --border: oklch(17% 0.005 240deg);
+}
+
+/* Abyss Theme — deep teal/violet accent */
+[data-theme="abyss"] {
+    --bg-primary: oklch(6% 0.01 260deg);
+    --bg-secondary: oklch(9% 0.01 260deg);
+    --bg-tertiary: oklch(12% 0.01 260deg);
+    --bg-hover: oklch(16% 0.01 260deg);
+    --text-primary: oklch(92% 0 0deg);
+    --text-secondary: oklch(70% 0 0deg);
+    --text-muted: oklch(50% 0 0deg);
+    --border: oklch(18% 0.01 260deg);
+    --accent: oklch(78% 0.2 160deg);
+    --accent-rgb: 0, 245, 200;
+    --accent-hover: oklch(73% 0.2 160deg);
+    --accent-soft: color-mix(in oklch, oklch(78% 0.2 160deg) 16%, transparent);
 }
 
 /* Forest Theme */
 [data-theme="forest"] {
-    --bg-primary: #1a2e1a;
-    --bg-secondary: #162e16;
-    --bg-tertiary: #0f3e0f;
-    --bg-hover: #1f4f1f;
-    --text-primary: #eaeaea;
-    --text-secondary: #a0c0a0;
-    --text-muted: #6a8a6a;
-    --border: #2a4a2a;
-    --accent: #4ade80;
-    --accent-hover: #6aee9a;
+    --bg-primary: oklch(10% 0.015 150deg);
+    --bg-secondary: oklch(13% 0.015 150deg);
+    --bg-tertiary: oklch(16% 0.015 150deg);
+    --bg-hover: oklch(20% 0.015 150deg);
+    --text-primary: oklch(92% 0.01 150deg);
+    --text-secondary: oklch(72% 0.01 150deg);
+    --text-muted: oklch(52% 0.01 150deg);
+    --border: oklch(22% 0.015 150deg);
+    --accent: oklch(70% 0.2 145deg);
+    --accent-rgb: 64, 230, 128;
+    --accent-hover: oklch(65% 0.2 145deg);
+    --accent-soft: color-mix(in oklch, oklch(70% 0.2 145deg) 16%, transparent);
 }
 
 /* Ocean Theme */
 [data-theme="ocean"] {
-    --bg-primary: #0a192f;
-    --bg-secondary: #112240;
-    --bg-tertiary: #1d3557;
-    --bg-hover: #233554;
-    --text-primary: #ccd6f6;
-    --text-secondary: #8892b0;
-    --text-muted: #495670;
-    --border: #233554;
-    --accent: #64ffda;
-    --accent-hover: #4fd1c5;
-}
-
-/* Abyss Theme — Deep teal/violet aesthetic, default for Next layout */
-[data-theme="abyss"] {
-    --bg-primary: #070A13;
-    --bg-secondary: #0D1120;
-    --bg-tertiary: #131827;
-    --bg-hover: #1a1f32;
-    --text-primary: #E2E8F0;
-    --text-secondary: #94A3B8;
-    --text-muted: #64748B;
-    --border: #1e2233;
-    --accent: #00FFC6;
-    --accent-hover: #00E6B3;
+    --bg-primary: oklch(8% 0.02 250deg);
+    --bg-secondary: oklch(11% 0.02 250deg);
+    --bg-tertiary: oklch(14% 0.02 250deg);
+    --bg-hover: oklch(18% 0.02 250deg);
+    --text-primary: oklch(90% 0.01 250deg);
+    --text-secondary: oklch(68% 0.01 250deg);
+    --text-muted: oklch(48% 0.01 250deg);
+    --border: oklch(20% 0.02 250deg);
+    --accent: oklch(72% 0.18 200deg);
+    --accent-rgb: 77, 208, 225;
+    --accent-hover: oklch(67% 0.18 200deg);
+    --accent-soft: color-mix(in oklch, oklch(72% 0.18 200deg) 16%, transparent);
 }
 
 /* Sunset Theme */
 [data-theme="sunset"] {
-    --bg-primary: #1a1423;
-    --bg-secondary: #2d1f3d;
-    --bg-tertiary: #432e54;
-    --bg-hover: #553c68;
-    --text-primary: #f5e6d3;
-    --text-secondary: #c9b8a8;
-    --text-muted: #8a7a6a;
-    --border: #4a3a5a;
-    --accent: #ff6b6b;
-    --accent-hover: #ff8585;
+    --bg-primary: oklch(10% 0.02 320deg);
+    --bg-secondary: oklch(14% 0.02 320deg);
+    --bg-tertiary: oklch(18% 0.02 320deg);
+    --bg-hover: oklch(22% 0.02 320deg);
+    --text-primary: oklch(92% 0.01 320deg);
+    --text-secondary: oklch(70% 0.01 320deg);
+    --text-muted: oklch(50% 0.01 320deg);
+    --border: oklch(24% 0.02 320deg);
+    --accent: oklch(65% 0.2 25deg);
+    --accent-rgb: 255, 107, 107;
+    --accent-hover: oklch(60% 0.2 25deg);
+    --accent-soft: color-mix(in oklch, oklch(65% 0.2 25deg) 16%, transparent);
 }
 
 /* Nord Theme */
 [data-theme="nord"] {
-    --bg-primary: #2e3440;
-    --bg-secondary: #3b4252;
-    --bg-tertiary: #434c5e;
-    --bg-hover: #4c566a;
-    --text-primary: #eceff4;
-    --text-secondary: #d8dee9;
-    --text-muted: #7b88a1;
-    --border: #4c566a;
-    --accent: #88c0d0;
-    --accent-hover: #8fbcbb;
+    --bg-primary: oklch(25% 0.01 250deg);
+    --bg-secondary: oklch(30% 0.01 250deg);
+    --bg-tertiary: oklch(35% 0.01 250deg);
+    --bg-hover: oklch(40% 0.01 250deg);
+    --text-primary: oklch(95% 0.01 250deg);
+    --text-secondary: oklch(82% 0.01 250deg);
+    --text-muted: oklch(58% 0.01 250deg);
+    --border: oklch(40% 0.01 250deg);
+    --accent: oklch(72% 0.1 210deg);
+    --accent-rgb: 136, 192, 208;
+    --accent-hover: oklch(68% 0.1 210deg);
+    --accent-soft: color-mix(in oklch, oklch(72% 0.1 210deg) 16%, transparent);
 }
 
 /* ==================== Font Size Variable Support ==================== */
