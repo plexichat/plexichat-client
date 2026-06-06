@@ -205,12 +205,25 @@ docker:cleanup_old_images:
   variables:
     DOCKER_TLS_CERTDIR: ""
     DOCKER_HOST: tcp://docker:2375
+    DOCKER_BUILDKIT: "1"
   rules:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
     - echo "Cleaning up old Docker images based on retention policy"
     - export REGISTRY_HOST="${CI_REGISTRY}:80"
     - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE/$CI_REGISTRY/$REGISTRY_HOST}"
+    - |
+      # Configure Docker daemon to allow insecure (HTTP) registry on port 80
+      mkdir -p /etc/docker
+      cat > /etc/docker/daemon.json <<EOF
+      {
+        "insecure-registries": ["${REGISTRY_HOST}"]
+      }
+      EOF
+      # Restart dockerd to pick up new config
+      kill $(pidof dockerd) 2>/dev/null || true
+      sleep 3
+      until docker info >/dev/null 2>&1; do sleep 1; done
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$REGISTRY_HOST"
     - |
       # Get all tags for nginx image
@@ -250,7 +263,7 @@ docker:cleanup_old_images:
 
 release:create_release:
   stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  image: curlimages/curl:latest
   variables:
     CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
   rules:
@@ -258,21 +271,59 @@ release:create_release:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
     - echo "Creating release for version $CI_COMMIT_TAG"
-  release:
-    tag_name: $CI_COMMIT_TAG
-    name: "Plexichat Client $CI_COMMIT_TAG"
-    description: "**Assets**: `dist.zip` contains the compiled Vite build.\n\n**Installation**: Extract to your Nginx document root and restart Nginx.\n\nSee [Deployment Guide](../../blob/master/README.md#production-mode) for details."
-    assets:
-      links:
-        - name: "dist.zip"
-          url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist/dist.zip?job=build:vite"
-          link_type: other
-        - name: "dist.zip.sha256"
-          url: "${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist/dist.zip.sha256?job=build:vite"
-          link_type: other
-        - name: "GitLab Registry Image"
-          url: "${CI_REGISTRY_IMAGE}/nginx:${CI_COMMIT_TAG}"
-          link_type: image
+    - |
+      PROJECT_ID="${CI_PROJECT_ID}"
+      TAG_NAME="${CI_COMMIT_TAG}"
+      NAME="Plexichat Client ${TAG_NAME}"
+      DESCRIPTION=$(cat <<'EOF'
+      **Assets**: `dist.zip` contains the compiled Vite build.
+
+      **Installation**: Extract to your Nginx document root and restart Nginx.
+
+      **Download links**:
+      - [dist.zip](${CI_PROJECT_URL}/-/jobs/artifacts/${TAG_NAME}/raw/dist/dist.zip?job=build:vite)
+      - [dist.zip.sha256](${CI_PROJECT_URL}/-/jobs/artifacts/${TAG_NAME}/raw/dist/dist.zip.sha256?job=build:vite)
+      - [GitLab Registry Image](${CI_REGISTRY_IMAGE}/nginx:${TAG_NAME})
+
+      See [Deployment Guide](../../blob/master/README.md#production-mode) for details.
+      EOF
+      )
+      # URL-encode the JSON payload using python (available in curl image)
+      PAYLOAD=$(python3 -c "
+      import json, os, sys
+      payload = {
+          'tag_name': os.environ['TAG_NAME'],
+          'name': os.environ['NAME'],
+          'description': os.environ['DESCRIPTION'],
+          'assets': {
+              'links': [
+                  {
+                      'name': 'dist.zip',
+                      'url': '${CI_PROJECT_URL}/-/jobs/artifacts/${TAG_NAME}/raw/dist/dist.zip?job=build:vite',
+                      'link_type': 'other',
+                  },
+                  {
+                      'name': 'dist.zip.sha256',
+                      'url': '${CI_PROJECT_URL}/-/jobs/artifacts/${TAG_NAME}/raw/dist/dist.zip.sha256?job=build:vite',
+                      'link_type': 'other',
+                  },
+                  {
+                      'name': 'GitLab Registry Image',
+                      'url': '${CI_REGISTRY_IMAGE}/nginx:${TAG_NAME}',
+                      'link_type': 'image',
+                  },
+              ],
+          },
+      }
+      print(json.dumps(payload))
+      ")
+      echo "Creating release at ${CI_API_V4_URL}/projects/${PROJECT_ID}/releases"
+      curl --fail-with-body --show-error -X POST \
+        -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        -H "Content-Type: application/json" \
+        --data "${PAYLOAD}" \
+        "${CI_API_V4_URL}/projects/${PROJECT_ID}/releases"
+      echo "Release created successfully"
   needs:
     - build:vite
     - docker:nginx_bundle
