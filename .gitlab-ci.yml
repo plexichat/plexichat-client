@@ -167,6 +167,7 @@ docker:nginx_bundle:
   services:
     - name: docker:27-dind
       alias: docker
+      command: ["--insecure-registry=registry.plexichat.com:80"]
   variables:
     DOCKER_TLS_CERTDIR: ""
     DOCKER_HOST: tcp://docker:2375
@@ -176,18 +177,6 @@ docker:nginx_bundle:
   script:
     - export REGISTRY_HOST="${CI_REGISTRY}:80"
     - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE/$CI_REGISTRY/$REGISTRY_HOST}"
-    - |
-      # Configure Docker daemon to allow insecure (HTTP) registry on port 80
-      mkdir -p /etc/docker
-      cat > /etc/docker/daemon.json <<EOF
-      {
-        "insecure-registries": ["${REGISTRY_HOST}"]
-      }
-      EOF
-      # Restart dockerd to pick up new config
-      kill $(pidof dockerd) 2>/dev/null || true
-      sleep 3
-      until docker info >/dev/null 2>&1; do sleep 1; done
     - export IMAGE_TAG="$REGISTRY_IMAGE/nginx:$CI_COMMIT_TAG"
     - export IMAGE_LATEST="$REGISTRY_IMAGE/nginx:latest"
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$REGISTRY_HOST"
@@ -214,6 +203,7 @@ docker:cleanup_old_images:
   services:
     - name: docker:27-dind
       alias: docker
+      command: ["--insecure-registry=registry.plexichat.com:80"]
   variables:
     DOCKER_TLS_CERTDIR: ""
     DOCKER_HOST: tcp://docker:2375
@@ -224,18 +214,6 @@ docker:cleanup_old_images:
     - echo "Cleaning up old Docker images based on retention policy"
     - export REGISTRY_HOST="${CI_REGISTRY}:80"
     - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE/$CI_REGISTRY/$REGISTRY_HOST}"
-    - |
-      # Configure Docker daemon to allow insecure (HTTP) registry on port 80
-      mkdir -p /etc/docker
-      cat > /etc/docker/daemon.json <<EOF
-      {
-        "insecure-registries": ["${REGISTRY_HOST}"]
-      }
-      EOF
-      # Restart dockerd to pick up new config
-      kill $(pidof dockerd) 2>/dev/null || true
-      sleep 3
-      until docker info >/dev/null 2>&1; do sleep 1; done
     - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$REGISTRY_HOST"
     - |
       # Get all tags for nginx image
