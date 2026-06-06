@@ -259,19 +259,40 @@ release:create_release:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
     - |
-      DESC_TEXT="**Assets**: \`dist.zip\` contains the compiled Vite build.\n\n**Installation**: Extract to your Nginx document root and restart Nginx.\n\n**Download links**:\n- [dist.zip](${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist.zip?job=build:vite)\n- [dist.zip.sha256](${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist.zip.sha256?job=build:vite)\n- [GitLab Registry Image](http://${CI_REGISTRY_IMAGE}/nginx:${CI_COMMIT_TAG})\n\nSee [Deployment Guide](../../blob/master/README.md#production-mode) for details."
-      PAYLOAD=$(printf '{\n  "tag_name": "%s",\n  "name": "Plexichat Client %s",\n  "description": "%s",\n  "assets": {\n    "links": [\n      { "name": "dist.zip", "url": "%s/-/jobs/artifacts/%s/raw/dist.zip?job=build:vite", "link_type": "other" },\n      { "name": "dist.zip.sha256", "url": "%s/-/jobs/artifacts/%s/raw/dist.zip.sha256?job=build:vite", "link_type": "other" },\n      { "name": "GitLab Registry Image", "url": "http://%s/nginx:%s", "link_type": "image" }\n    ]\n  }\n}\n' \
+      # The GitLab container registry serves a useful web UI at
+      # http://${CI_REGISTRY}/${CI_PROJECT_PATH}/container_registry
+      # but a direct image link like http://${CI_REGISTRY_IMAGE}/nginx:tag
+      # is a v2 API path that 404s in a browser. Use the project packages
+      # page URL instead so the link is actually clickable.
+      REGISTRY_PKG_URL="http://${CI_REGISTRY}/${CI_PROJECT_PATH}/-/packages"
+      DESC_TEXT="**Assets**: \`dist.zip\` contains the compiled Vite build.\n\n**Installation**: Extract to your Nginx document root and restart Nginx.\n\n**Download links**:\n- [dist.zip](${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist.zip?job=build:vite)\n- [dist.zip.sha256](${CI_PROJECT_URL}/-/jobs/artifacts/${CI_COMMIT_TAG}/raw/dist.zip.sha256?job=build:vite)\n- [Container Registry Packages](${REGISTRY_PKG_URL})\n\nSee [Deployment Guide](../../blob/master/README.md#production-mode) for details."
+      PAYLOAD=$(printf '{\n  "tag_name": "%s",\n  "name": "Plexichat Client %s",\n  "description": "%s",\n  "assets": {\n    "links": [\n      { "name": "dist.zip", "url": "%s/-/jobs/artifacts/%s/raw/dist.zip?job=build:vite", "link_type": "other" },\n      { "name": "dist.zip.sha256", "url": "%s/-/jobs/artifacts/%s/raw/dist.zip.sha256?job=build:vite", "link_type": "other" },\n      { "name": "Container Registry", "url": "%s", "link_type": "other" }\n    ]\n  }\n}\n' \
         "${CI_COMMIT_TAG}" \
         "${CI_COMMIT_TAG}" \
         "${DESC_TEXT}" \
         "${CI_PROJECT_URL}" "${CI_COMMIT_TAG}" \
         "${CI_PROJECT_URL}" "${CI_COMMIT_TAG}" \
-        "${CI_REGISTRY_IMAGE}" "${CI_COMMIT_TAG}")
-      curl --fail-with-body --show-error -X POST \
+        "${REGISTRY_PKG_URL}")
+      # POST creates the release; if it already exists from a prior pipeline
+      # run (we re-tag a.1.0-60 each time), the API returns 409. PUT updates
+      # the existing release. Try POST first, fall back to PUT on 409.
+      HTTP_CODE=$(curl --silent --output /tmp/release_resp --write-out "%{http_code}" -X POST \
         -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
         -H "Content-Type: application/json" \
         --data "${PAYLOAD}" \
-        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases")
+      if [ "${HTTP_CODE}" = "409" ]; then
+        curl --fail-with-body --show-error -X PUT \
+          -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+          -H "Content-Type: application/json" \
+          --data "${PAYLOAD}" \
+          "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/${CI_COMMIT_TAG}"
+      else
+        cat /tmp/release_resp
+        if [ "${HTTP_CODE}" != "201" ]; then
+          exit 1
+        fi
+      fi
   needs:
     - build:vite
     - docker:nginx_bundle
