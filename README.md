@@ -192,7 +192,7 @@ server {
 
 ### Automated Releases
 
-When you tag a commit with a version number (e.g., `a.1.0-59`), GitLab CI automatically:
+When you tag a commit with a version number (e.g., `a.1.0-60`), GitLab CI automatically:
 
 1. Builds the production assets with Vite
 2. Creates a GitLab Release with the `dist/` archive as a downloadable artifact
@@ -300,6 +300,6 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Application version: `a.1.0-59` (Alpha)
+Application version: `a.1.0-60` (Alpha)
 
 `package.json` is present for Node-based tooling such as Playwright and uses its own package version.
