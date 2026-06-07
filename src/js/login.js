@@ -112,12 +112,19 @@ async function probeServer(url) {
     if (caps && !caps.error) {
       setServerDot("ok", caps.server_version || "");
 
-      // Access-token field
-      const needsToken = caps.requires_access_token === true;
+      // Access-token field (capability key is access_token_required)
+      const needsToken = caps.access_token_required === true;
       const tokenGroup = document.getElementById("access-token-group");
       if (tokenGroup) tokenGroup.classList.toggle("hidden", !needsToken);
 
-      // OAuth buttons
+      // Passkey button — only show when the server reports it as enabled
+      const passkeyEnabled = caps.passkey_enabled === true;
+      const passkeyBtn = document.getElementById("passkey-login-btn");
+      const passkeySep = document.getElementById("passkey-separator");
+      if (passkeyBtn) passkeyBtn.style.display = passkeyEnabled ? "" : "none";
+      if (passkeySep) passkeySep.style.display = passkeyEnabled ? "" : "none";
+
+      // OAuth buttons — only the providers explicitly enabled are shown
       const oauthProviders = caps.oauth_providers || {};
       showOAuthButtons(oauthProviders, base);
     } else {

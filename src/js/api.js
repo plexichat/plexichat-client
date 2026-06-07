@@ -643,12 +643,17 @@ var PlexiAPI = window.PlexiAPI || {
   },
 
   // Auth
-  async register(username, email, password) {
-    return this.request("POST", "/auth/register", {
-      username,
-      email,
-      password,
-    });
+  async register(
+    username,
+    email,
+    password,
+    options = {},
+  ) {
+    const body = { username, email, password };
+    if (options.access_token) body.access_token = options.access_token;
+    if (options.age_verified === true) body.age_verified = true;
+    if (options.dob) body.dob = options.dob;
+    return this.request("POST", "/auth/register", body);
   },
 
   async login(username, password) {

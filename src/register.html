@@ -11,12 +11,14 @@
             rel="stylesheet"
         />
         <link rel="stylesheet" href="/css/entry-main.css" />
-        <script src="/config.js?v=a.1.0-60-cfg1"></script>
+        <script src="/config.js?v=a.1.0-61-cfg1"></script>
         <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="auth-page">
         <script>
-            window.PLEXICHAT_DEFAULT_SERVER = "";
+            var _pcCfg = window.PLEXICHAT_CONFIG || {};
+            window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl || "";
+            window.PLEXICHAT_VERSION = _pcCfg.version || window.PLEXICHAT_VERSION || "";
             if (window.PLEXICHAT_LAYOUT_MODE) {
                 if (
                     window.PlexiTheme &&
@@ -174,7 +176,7 @@
                         </div>
                     </div>
 
-                    <div class="form-group">
+                    <div class="form-group" id="confirm-password-group">
                         <label for="confirm-password">Confirm Password</label>
                         <div class="password-input-wrapper">
                             <input
@@ -216,6 +218,7 @@
                                 </svg>
                             </button>
                         </div>
+                        <span class="hint">Re-enter the password to confirm</span>
                     </div>
 
                     <!-- Age gate — shown/hidden by JS based on server requirements -->
@@ -257,7 +260,7 @@
         </div>
 
         <!-- Version Badge -->
-        <div class="version-badge">a.1.0-57</div>
+        <div class="version-badge" data-version=""></div>
 
         <script type="module" src="/js/entry-register.js"></script>
 

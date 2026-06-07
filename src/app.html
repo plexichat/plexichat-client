@@ -11,7 +11,7 @@
             rel="stylesheet"
         />
         <link rel="stylesheet" href="/css/entry-main.css" />
-        <script src="/config.js?v=a.1.0-60-cfg1"></script>
+        <script src="/config.js?v=a.1.0-61-cfg1"></script>
         <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="app-page">
@@ -22,8 +22,9 @@
         <div class="ambient-arc ambient-arc-2" aria-hidden="true"></div>
 
         <script>
-            window.PLEXICHAT_DEFAULT_SERVER = "";
-            window.PLEXICHAT_VERSION = "a.1.0-57";
+            var _pcCfg = window.PLEXICHAT_CONFIG || {};
+            window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl || "";
+            window.PLEXICHAT_VERSION = _pcCfg.version || window.PLEXICHAT_VERSION || "";
             if (window.PLEXICHAT_LAYOUT_MODE) {
                 if (
                     window.PlexiTheme &&
@@ -958,7 +959,7 @@
             data-api-url=""
             data-ws-url=""
             data-default-server=""
-            data-version="a.1.0-57"
+            data-version=""
             data-token=""
             data-initial-route="{}"
             hidden

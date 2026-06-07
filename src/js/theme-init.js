@@ -75,4 +75,28 @@
             applyLayoutClass(document.body, layoutMode);
         });
     }
+
+    // Propagate the runtime version from PLEXICHAT_CONFIG into the page
+    // (the injected config.js sets PLEXICHAT_CONFIG.version, but most
+    // pages also have a .version-badge or data-version attribute that
+    // needs the live value). Runs both on first paint and on DOM ready.
+    function applyRuntimeVersion() {
+        try {
+            var cfg = window.PLEXICHAT_CONFIG || {};
+            var version = (cfg.version || '').toString();
+            if (version) {
+                window.PLEXICHAT_VERSION = version;
+                document.querySelectorAll('.version-badge').forEach(function (el) {
+                    if (!el.textContent || el.textContent.indexOf('1.0-') === -1) {
+                        el.textContent = version;
+                    }
+                });
+                document.querySelectorAll('[data-version]').forEach(function (el) {
+                    el.setAttribute('data-version', version);
+                });
+            }
+        } catch (_) { /* no-op */ }
+    }
+    applyRuntimeVersion();
+    document.addEventListener('DOMContentLoaded', applyRuntimeVersion);
 })();
