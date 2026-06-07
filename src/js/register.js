@@ -281,7 +281,10 @@ async function handleRegisterSubmit() {
       return;
     }
 
-    // Server sets the session cookie via Set-Cookie. Redirect to app.
+    // Store the session token from the response and redirect to app.
+    if (result.token) {
+      window.PlexiAPI._setAccessToken(result.token);
+    }
     window.location.href = "/app.html";
   } catch (err) {
     showStatus("Network error: " + (err.message || err));
