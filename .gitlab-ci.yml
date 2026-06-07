@@ -273,26 +273,18 @@ release:create_release:
         "${CI_PROJECT_URL}" "${CI_COMMIT_TAG}" \
         "${CI_PROJECT_URL}" "${CI_COMMIT_TAG}" \
         "${REGISTRY_PKG_URL}")
-      # POST creates the release; if it already exists from a prior pipeline
-      # run (we re-tag a.1.0-60 each time), the API returns 409. PUT updates
-      # the existing release. Try POST first, fall back to PUT on 409.
-      HTTP_CODE=$(curl --silent --output /tmp/release_resp --write-out "%{http_code}" -X POST \
+      # DELETE any prior release for this tag (404 is fine), then POST fresh.
+      # PUT /releases/:tag updates name/description but does NOT update
+      # assets.links (that's a separate sub-resource per link), so we
+      # recreate the whole release to guarantee the asset URLs are correct.
+      curl --silent --output /dev/null -X DELETE \
+        -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/${CI_COMMIT_TAG}"
+      curl --fail-with-body --show-error -X POST \
         -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
         -H "Content-Type: application/json" \
         --data "${PAYLOAD}" \
-        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases")
-      if [ "${HTTP_CODE}" = "409" ]; then
-        curl --fail-with-body --show-error -X PUT \
-          -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
-          -H "Content-Type: application/json" \
-          --data "${PAYLOAD}" \
-          "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/${CI_COMMIT_TAG}"
-      else
-        cat /tmp/release_resp
-        if [ "${HTTP_CODE}" != "201" ]; then
-          exit 1
-        fi
-      fi
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases"
   needs:
     - build:vite
     - docker:nginx_bundle
