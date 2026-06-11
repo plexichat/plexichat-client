@@ -182,7 +182,7 @@ const QRScanner = {
                 ? parsed.pathname.match(/^\/add-friend\/(\d+)\/?$/)
                 : null;
             userId = friendMatch ? friendMatch[1] : null;
-        } catch (_err) {
+        } catch {
             // Keep userId as-is on parse error
         }
 
@@ -874,7 +874,7 @@ function createBlockedItem(rel) {
                 avatarEl.style.backgroundImage = `url("${resolved.href.replace(/"/g, '%22')}")`;
                 avatarEl.style.backgroundSize = 'cover';
             }
-        } catch (_) {}
+        } catch {}
     }
     
     item.querySelector('.unblock-btn').addEventListener('click', (e) => {
@@ -1028,7 +1028,8 @@ async function submitUserReport(modal) {
 
     const submitBtn = document.getElementById("submit-user-report-btn");
     submitBtn.disabled = true;
-    submitBtn.textContent = "Submitting...";
+    submitBtn.dataset.originalText = "Submit Report";
+    submitBtn.innerHTML = renderSpinner('sm') + " Submitting...";
 
     try {
         const result = await PlexiAPI.reportUser(
@@ -1045,7 +1046,7 @@ async function submitUserReport(modal) {
             showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
             modal.classList.add("hidden");
         }
-    } catch (error) {
+    } catch {
         showToast("Failed to submit report", "error");
     } finally {
         submitBtn.disabled = false;
@@ -1196,7 +1197,7 @@ async function showUserProfile(userId) {
     const actionsEl = document.getElementById('profile-actions');
     
     // Reset to loading state
-    if (usernameEl) usernameEl.textContent = 'Loading...';
+    if (usernameEl) usernameEl.innerHTML = renderInlineLoading('Loading profile...');
     if (userIdEl) userIdEl.textContent = '';
     if (statusEl) statusEl.textContent = '';
     if (createdAtEl) createdAtEl.textContent = '';
@@ -1505,3 +1506,9 @@ function updateFriendPresence(userId, status) {
         }
     }
 }
+
+window.sendPersonalNote = sendPersonalNote;
+window.handleRelationshipAdd = handleRelationshipAdd;
+window.handleRelationshipRemove = handleRelationshipRemove;
+window.handlePresenceUpdate = handlePresenceUpdate;
+window.updateFriendPresence = updateFriendPresence;

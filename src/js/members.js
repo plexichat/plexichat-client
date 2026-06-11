@@ -103,10 +103,6 @@ async function loadRolesForMembers(serverId) {
     AppState.roles[serverId] = Array.isArray(result) ? result : [];
 }
 
-// Lazy loading configuration for large member lists
-const MEMBERS_INITIAL_RENDER = 50;
-const MEMBERS_LOAD_MORE = 30;
-
 function renderMembersList(serverId) {
     const list = document.getElementById('members-list');
     if (!list) return;
@@ -123,10 +119,6 @@ function renderMembersList(serverId) {
     const offline = members.filter(m => !m.presence || m.presence.status === 'offline' || m.presence.status === 'invisible');
     
     list.innerHTML = '';
-    
-    // Track rendered count for lazy loading
-    const renderedCount = 0;
-    const maxInitialRender = MEMBERS_INITIAL_RENDER;
     
     // Group online members by hoisted role
     if (hoistedRoles.length > 0 && online.length > 0) {
@@ -211,7 +203,6 @@ function createMemberItem(member) {
     
     // Build avatar
     const userId = member.user_id || member.id;
-    const memberId = member.member_id || member.memberId || member.id || userId;
     const displayName = member.nickname || member.username || 'Unknown';
     const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
     
@@ -326,8 +317,6 @@ async function openMemberRolesModal(member) {
     const serverId = AppState.currentServer?.id;
     if (!serverId) return;
 
-    const userId = member.user_id || member.id;
-    
     // Load latest roles for the server
     await loadRolesForMembers(serverId);
     const serverRoles = AppState.roles[serverId] || [];
@@ -351,7 +340,7 @@ async function openMemberRolesModal(member) {
                     <span id="role-modal-username"></span>
                 </div>
                 <div class="roles-selection-list" id="member-roles-list">
-                    <div class="loading">Loading roles...</div>
+                    ${renderMenuLoading('Loading roles...')}
                 </div>
                 <div class="modal-actions">
                     <button class="btn btn-primary" data-close>Done</button>
@@ -388,8 +377,10 @@ async function openMemberRolesModal(member) {
                 const checkbox = item.querySelector('input');
                 const isAdding = !checkbox.checked;
                 
-                item.style.opacity = '0.5';
-                item.style.pointerEvents = 'none';
+                // Show spinner while updating
+                const origContent = item.innerHTML;
+                const spinnerLabel = isAdding ? 'Adding role…' : 'Removing role…';
+                item.innerHTML = '<span class="inline-loading">' + renderSpinner('sm') + '<span style="margin-left:6px;font-size:12px">' + spinnerLabel + '</span></span>';
 
                 let result;
                 if (isAdding) {
@@ -398,8 +389,7 @@ async function openMemberRolesModal(member) {
                     result = await PlexiAPI.removeRole(serverId, memberId, roleId);
                 }
 
-                item.style.opacity = '1';
-                item.style.pointerEvents = 'auto';
+                item.innerHTML = origContent;
 
                 if (!result.error) {
                     checkbox.checked = isAdding;
@@ -817,3 +807,10 @@ function hideTierLimitsTooltip() {
         tooltip.remove();
     }
 }
+
+window.handleMembersChunk = handleMembersChunk;
+window.unbanMember = unbanMember;
+window.viewBanList = viewBanList;
+window.handleMemberAdd = handleMemberAdd;
+window.handleMemberUpdate = handleMemberUpdate;
+window.handleMemberRemove = handleMemberRemove;

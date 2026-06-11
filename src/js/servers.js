@@ -573,15 +573,24 @@ async function selectServer(serverId, autoSelectDefault = true) {
 }
 
 async function loadChannels(serverId, autoSelect = true) {
+    const list = document.getElementById('channel-list');
     const cached = await getCachedChannels(serverId);
     if (cached.length > 0) {
         AppState.channels[serverId] = cached;
         renderChannelList(serverId);
+    } else {
+        // Show skeleton while loading
+        if (list && typeof renderSkeletonChannels === 'function') {
+            list.innerHTML = renderSkeletonChannels(5);
+        }
     }
     
     const result = await PlexiAPI.getServerChannels(serverId);
     if (result.error) {
         showToast('Failed to load channels: ' + result.error.message, 'error');
+        if (list) {
+            list.innerHTML = `<div class="loading">Failed to load channels</div>`;
+        }
         return;
     }
     
@@ -1013,7 +1022,7 @@ function showServerMenu(x, y, server) {
 /**
  * Open server profile modal (for non-admins to see their profile in this server)
  */
-function openServerProfile(server) {
+function openServerProfile() {
     const currentUserId = AppState.currentUser?.id;
     if (!currentUserId) {
         showToast('Unable to open profile: user not loaded', 'error');
@@ -1027,95 +1036,6 @@ function openServerProfile(server) {
     }
 
     showToast('Profile viewer is unavailable right now', 'error');
-}
-
-// Server template definitions
-const SERVER_TEMPLATES = {
-    blank: {
-        channels: []
-    },
-    gaming: {
-        channels: [
-            { name: 'general', channel_type: 'text', topic: 'General chat' },
-            { name: 'looking-for-group', channel_type: 'text', topic: 'Find teammates' },
-            { name: 'clips', channel_type: 'text', topic: 'Share your best moments' },
-            { name: 'voice-chat', channel_type: 'voice' },
-            { name: 'game-night', channel_type: 'voice' }
-        ]
-    },
-    study: {
-        channels: [
-            { name: 'general', channel_type: 'text', topic: 'General discussion' },
-            { name: 'resources', channel_type: 'text', topic: 'Share study materials' },
-            { name: 'questions', channel_type: 'text', topic: 'Ask for help' },
-            { name: 'study-room', channel_type: 'voice' },
-            { name: 'quiet-focus', channel_type: 'voice' }
-        ]
-    },
-    team: {
-        channels: [
-            { name: 'announcements', channel_type: 'text', topic: 'Important updates' },
-            { name: 'general', channel_type: 'text', topic: 'Team chat' },
-            { name: 'projects', channel_type: 'text', topic: 'Project discussions' },
-            { name: 'random', channel_type: 'text', topic: 'Off-topic chat' },
-            { name: 'meeting-room', channel_type: 'voice' },
-            { name: 'standup', channel_type: 'voice' }
-        ]
-    },
-    community: {
-        channels: [
-            { name: 'welcome', channel_type: 'text', topic: 'Say hello!' },
-            { name: 'rules', channel_type: 'text', topic: 'Community guidelines' },
-            { name: 'general', channel_type: 'text', topic: 'Main chat' },
-            { name: 'introductions', channel_type: 'text', topic: 'Introduce yourself' },
-            { name: 'off-topic', channel_type: 'text', topic: 'Random discussions' },
-            { name: 'lounge', channel_type: 'voice' }
-        ]
-    },
-    friends: {
-        channels: [
-            { name: 'general', channel_type: 'text', topic: 'Hang out' },
-            { name: 'memes', channel_type: 'text', topic: 'Share funny stuff' },
-            { name: 'plans', channel_type: 'text', topic: 'Make plans' },
-            { name: 'hangout', channel_type: 'voice' }
-        ]
-    }
-};
-
-async function createServer(name, description, template = 'blank') {
-    const result = await PlexiAPI.createServer(name, description);
-    if (result.error) {
-        showToast('Failed to create server: ' + result.error.message, 'error');
-        return null;
-    }
-    
-    // Apply template channels if not blank
-    const templateDef = SERVER_TEMPLATES[template];
-    if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
-        showToast('Creating channels from template...', 'info');
-        for (const ch of templateDef.channels) {
-            await PlexiAPI.createChannel(result.id, {
-                name: ch.name,
-                channel_type: ch.channel_type,
-                topic: ch.topic || null
-            });
-        }
-    }
-    
-    showToast('Server created!', 'success');
-    await loadServers();
-    
-    // Force re-render to be sure the new server element exists in DOM
-    if (typeof renderServerList === 'function') {
-        await renderServerList();
-    }
-    
-    // Explicitly select the new server after loading
-    setTimeout(() => {
-        selectServer(result.id);
-    }, 200);
-    
-    return result;
 }
 
 async function deleteServer(serverId) {
@@ -1251,45 +1171,45 @@ function setupInviteModalTabs(serverId) {
 async function loadFriendsForInvite(serverId) {
     const list = document.getElementById('friends-invite-list');
     if (!list) return;
-    
-    list.innerHTML = '<div class="loading">Loading friends...</div>';
-    
+
+    showElementLoading(list, 'Loading friends...');
+
     // Get friends from relationships
     const friends = AppState.relationships.filter(r => r.status === 'friend');
-    
+
     if (friends.length === 0) {
         list.innerHTML = '<div class="empty-state"><p>No friends to invite. Add some friends first!</p></div>';
         return;
     }
-    
+
     list.innerHTML = '';
-    
+
     friends.forEach(friend => {
         const item = document.createElement('div');
         item.className = 'friend-invite-item';
         item.dataset.userId = friend.user_id;
-        
+
         const displayName = friend.username || 'User ' + String(friend.user_id).slice(-4);
-        
+
         item.innerHTML = `
             <div class="friend-invite-avatar" style="background: ${getAvatarColor(friend.user_id)}"></div>
             <span class="friend-invite-name">${escapeHtml(displayName)}</span>
             <button class="btn btn-primary btn-sm invite-friend-btn">Invite</button>
         `;
-        
+
         if (friend.avatar_url) {
             const avatarEl = item.querySelector('.friend-invite-avatar');
             avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(friend.avatar_url)})`;
             avatarEl.style.backgroundSize = 'cover';
         }
-        
+
         item.querySelector('.invite-friend-btn').addEventListener('click', async (e) => {
             e.stopPropagation();
             await sendInviteToFriend(friend.user_id, displayName, serverId);
             e.target.textContent = 'Sent!';
             e.target.disabled = true;
         });
-        
+
         list.appendChild(item);
     });
 }
@@ -1384,48 +1304,6 @@ async function joinServer(inviteCode) {
     await loadServers();
     if (result.server_id) selectServer(result.server_id);
     return result;
-}
-
-/**
- * Handle an invite code from a URL or other source
- * @param {string} code - The invite code to handle
- */
-async function handleInviteCode(code) {
-    if (!code) return;
-    
-    // Clean code if it's a full URL
-    const inviteCode = code.replace(/.*\/invite\//, '').trim();
-    
-    try {
-        // Fetch invite info first to show preview
-        const invite = await PlexiAPI.getInvite(inviteCode);
-        
-        if (invite.error) {
-            let msg = 'Invalid or expired invite code';
-            if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
-            if (invite.error.message && invite.error.message.includes('maximum uses')) msg = 'This invite has reached maximum uses';
-            
-            showToast(msg, 'error');
-            return;
-        }
-        
-        // Check if already in server
-        const isJoined = invite.server_id && AppState.servers.some(s => String(s.id) === String(invite.server_id));
-        if (isJoined) {
-            showToast(`You are already a member of ${invite.server_name || 'this server'}!`, 'info');
-            if (invite.server_id) selectServer(invite.server_id);
-            return;
-        }
-        
-        // Show join confirmation
-        const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
-        if (confirmJoin) {
-            await joinServer(inviteCode);
-        }
-    } catch (err) {
-        console.error('Error handling invite:', err);
-        showToast('Failed to process invite', 'error');
-    }
 }
 
 function openServerSettings(server) {
@@ -1560,7 +1438,7 @@ function openServerSettings(server) {
                                 <span class="emoji-limit-hint" id="emoji-limit-hint">0 / 50 slots used</span>
                             </div>
                             <div class="emoji-list" id="server-emoji-list">
-                                <div class="loading">Loading emoji...</div>
+                                ${renderMenuLoading('Loading emoji...')}
                             </div>
                         </div>
                         <div class="settings-panel" id="panel-stickers">
@@ -1575,14 +1453,14 @@ function openServerSettings(server) {
                                 <span class="emoji-limit-hint" id="sticker-limit-hint">0 / 50 slots used</span>
                             </div>
                             <div class="emoji-list" id="server-sticker-list">
-                                <div class="loading">Loading stickers...</div>
+                                ${renderMenuLoading('Loading stickers...')}
                             </div>
                         </div>
                         <div class="settings-panel" id="panel-invites">
                             <h2>Invites</h2>
                             <p class="settings-description">Manage active invites to your server.</p>
                             <div class="invites-list" id="server-invites-list">
-                                <div class="loading">Loading invites...</div>
+                                ${renderMenuLoading('Loading invites...')}
                             </div>
                         </div>
                         <div class="settings-panel" id="panel-webhooks">
@@ -1616,7 +1494,7 @@ function openServerSettings(server) {
                             <div class="settings-card">
                                 <h3>Existing Webhooks</h3>
                                 <div id="server-webhooks-list" class="webhooks-list">
-                                    <div class="loading">Loading webhooks...</div>
+                                    ${renderMenuLoading('Loading webhooks...')}
                                 </div>
                             </div>
 
@@ -1649,7 +1527,7 @@ function openServerSettings(server) {
                             <div class="settings-card">
                                 <h3>Approved Bots</h3>
                                 <div id="server-bots-list" class="bots-list">
-                                    <div class="loading">Loading bots...</div>
+                                    ${renderMenuLoading('Loading bots...')}
                                 </div>
                             </div>
 
@@ -1692,7 +1570,7 @@ function openServerSettings(server) {
                             <div class="settings-card">
                                 <h3>Active Rules</h3>
                                 <div class="automod-rules-list" id="automod-rules-list">
-                                    <div class="loading">Loading rules...</div>
+                                    ${renderMenuLoading('Loading rules...')}
                                 </div>
                             </div>
 
@@ -2008,7 +1886,7 @@ function openServerSettings(server) {
                                 <h3>Banned Users</h3>
                                 <p class="settings-description">View and manage banned users.</p>
                                 <div class="bans-list" id="bans-list">
-                                    <div class="loading">Loading bans...</div>
+                                    ${renderMenuLoading('Loading bans...')}
                                 </div>
                             </div>
                         </div>
@@ -2016,7 +1894,7 @@ function openServerSettings(server) {
                             <h2>Audit Log</h2>
                             <p class="settings-description">View recent actions taken in your server.</p>
                             <div class="audit-log-list" id="audit-log-list">
-                                <div class="loading">Loading audit log...</div>
+                                ${renderMenuLoading('Loading audit log...')}
                             </div>
                         </div>
                         <div class="settings-panel" id="panel-onboarding">
@@ -2166,7 +2044,6 @@ function openServerSettings(server) {
         modal.querySelector('#save-channel-settings-btn')?.addEventListener('click', async () => {
             const serverId = modal.dataset.serverId;
             const defaultChannelId = document.getElementById('default-channel-select')?.value || null;
-            const systemChannelId = document.getElementById('system-channel-select')?.value || null;
             
             const result = await updateServer(serverId, { 
                 default_channel_id: defaultChannelId ? String(defaultChannelId) : null
@@ -2331,19 +2208,19 @@ function openServerSettings(server) {
 async function loadServerRoles(serverId) {
     const rolesList = document.getElementById('roles-list');
     if (!rolesList) return;
-    
-    rolesList.innerHTML = '<div class="loading">Loading roles...</div>';
-    
+
+    showElementLoading(rolesList, 'Loading roles...');
+
     const result = await PlexiAPI.getRoles(serverId);
     if (result.error) {
         rolesList.innerHTML = '<div class="error">Failed to load roles</div>';
         return;
     }
-    
+
     const roles = Array.isArray(result) ? result : [];
     AppState.roles = AppState.roles || {};
     AppState.roles[serverId] = roles;
-    
+
     renderRolesList(serverId, roles);
 }
 
@@ -2739,22 +2616,22 @@ async function loadServerEmoji(serverId) {
     const list = document.getElementById('server-emoji-list');
     const limitHint = document.getElementById('emoji-limit-hint');
     if (!list) return;
-    
-    list.innerHTML = '<div class="loading">Loading emoji...</div>';
-    
+
+    showElementLoading(list, 'Loading emoji...');
+
     const result = await PlexiAPI.getServerEmojis(serverId);
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load emoji</div>';
         return;
     }
-    
+
     const emoji = Array.isArray(result) ? result : [];
-    
+
     // Update limit hint
     if (limitHint) {
         limitHint.textContent = `${emoji.length} / 50 slots used`;
     }
-    
+
     if (emoji.length === 0) {
         list.innerHTML = '<div class="empty">No custom emoji yet. Upload some!</div>';
         return;
@@ -2806,17 +2683,17 @@ async function loadServerEmoji(serverId) {
 async function loadServerInvites(serverId) {
     const list = document.getElementById('server-invites-list');
     if (!list) return;
-    
-    list.innerHTML = '<div class="loading">Loading invites...</div>';
-    
+
+    showElementLoading(list, 'Loading invites...');
+
     const result = await PlexiAPI.getServerInvites(serverId);
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load invites</div>';
         return;
     }
-    
+
     const invites = Array.isArray(result) ? result : [];
-    
+
     if (invites.length === 0) {
         list.innerHTML = '<div class="empty-state">No active invites</div>';
         return;
@@ -2840,7 +2717,8 @@ async function loadServerInvites(serverId) {
             
             // Disable button and show loading state
             btn.disabled = true;
-            btn.textContent = 'Deleting...';
+            btn.dataset.originalText = 'Delete';
+            btn.innerHTML = renderSpinner('xs') + ' Deleting...';
             
             const result = await PlexiAPI.deleteInvite(code);
             if (result.error) {
@@ -2865,7 +2743,7 @@ async function loadServerWebhooks(serverId) {
     const channelSelect = document.getElementById('webhook-channel-select');
     if (!list || !channelSelect) return;
 
-    list.innerHTML = '<div class="loading">Loading webhooks...</div>';
+    showElementLoading(list, 'Loading webhooks...');
 
     const channels = AppState.channels?.[serverId] || [];
     const textChannels = channels.filter(ch => (ch.channel_type || '').toLowerCase() === 'text');
@@ -2927,7 +2805,7 @@ function openWebhookSecretModal(webhookUrl) {
             try {
                 await navigator.clipboard.writeText(tokenInput.value);
                 showToast('Webhook token copied', 'success');
-            } catch (_) {
+                         } catch {
                 showToast('Failed to copy webhook token', 'error');
             }
         });
@@ -2938,7 +2816,7 @@ function openWebhookSecretModal(webhookUrl) {
             try {
                 await navigator.clipboard.writeText(urlInput.value);
                 showToast('Webhook URL copied', 'success');
-            } catch (_) {
+            } catch {
                 showToast('Failed to copy webhook URL', 'error');
             }
         });
@@ -3000,7 +2878,7 @@ function renderServerWebhooksList(serverId, webhooks) {
             try {
                 await navigator.clipboard.writeText(webhookUrl);
                 showToast('Webhook URL copied', 'success');
-            } catch (_) {
+            } catch {
                 showToast('Failed to copy webhook URL', 'error');
             }
         });
@@ -3145,17 +3023,17 @@ async function sendWebhookTestMessage() {
 async function loadServerBans(serverId) {
     const list = document.getElementById('bans-list');
     if (!list) return;
-    
-    list.innerHTML = '<div class="loading">Loading bans...</div>';
-    
+
+    showElementLoading(list, 'Loading bans...');
+
     const result = await PlexiAPI.getBans(serverId);
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load bans</div>';
         return;
     }
-    
+
     const bans = Array.isArray(result) ? result : [];
-    
+
     if (bans.length === 0) {
         list.innerHTML = '<div class="empty-state">No banned users</div>';
         return;
@@ -3188,17 +3066,17 @@ async function loadServerBans(serverId) {
 async function loadServerAuditLog(serverId) {
     const list = document.getElementById('audit-log-list');
     if (!list) return;
-    
-    list.innerHTML = '<div class="loading">Loading audit log...</div>';
-    
+
+    showElementLoading(list, 'Loading audit log...');
+
     const result = await PlexiAPI.getAuditLog(serverId, 50);
     if (result.error) {
         list.innerHTML = '<div class="error">Failed to load audit log</div>';
         return;
     }
-    
+
     const entries = Array.isArray(result) ? result : (result.entries || []);
-    
+
     if (entries.length === 0) {
         list.innerHTML = '<div class="empty-state">No audit log entries</div>';
         return;
@@ -3245,7 +3123,8 @@ async function loadOnboardingPresets(serverId) {
         btn.addEventListener('click', async () => {
             const presetId = btn.dataset.presetId;
             btn.disabled = true;
-            btn.textContent = 'Applying...';
+            btn.dataset.originalText = 'Apply';
+            btn.innerHTML = renderSpinner('xs') + ' Applying...';
             try {
                 const result = await PlexiAPI.applyOnboardingPreset(serverId, presetId);
                 if (result.error) {
@@ -3258,7 +3137,7 @@ async function loadOnboardingPresets(serverId) {
                 btn.textContent = 'Applied \u2713';
                 btn.classList.remove('btn-secondary');
                 btn.classList.add('btn-primary');
-            } catch (err) {
+            } catch {
                 showToast('Failed to apply preset', 'error');
                 btn.textContent = 'Apply';
                 btn.disabled = false;
@@ -3431,8 +3310,8 @@ let currentEditingRuleId = null;
 async function loadServerAutomod(serverId) {
     const rulesList = document.getElementById('automod-rules-list');
     if (!rulesList) return;
-    
-    rulesList.innerHTML = '<div class="loading">Loading rules...</div>';
+
+    showElementLoading(rulesList, 'Loading rules...');
     resetAutomodEditor();
 
     // Ensure roles are loaded for the selector
@@ -3443,15 +3322,15 @@ async function loadServerAutomod(serverId) {
             AppState.roles[serverId] = rolesResult;
         }
     }
-    
+
     populateAutomodRoleSelector(serverId);
-    
+
     const result = await PlexiAPI.getServerAutomodRules(serverId);
     if (result.error) {
         rulesList.innerHTML = '<div class="error">Failed to load automod rules</div>';
         return;
     }
-    
+
     renderAutomodRules(serverId, Array.isArray(result) ? result : []);
 }
 
@@ -3806,16 +3685,6 @@ async function saveAutomodRule(serverId) {
     }
     
     const config = {};
-    const parseOptionalInt = (value) => {
-        if (value === '' || value === null || value === undefined) return null;
-        const parsed = parseInt(value, 10);
-        return Number.isFinite(parsed) ? parsed : null;
-    };
-    const parseOptionalFloat = (value) => {
-        if (value === '' || value === null || value === undefined) return null;
-        const parsed = parseFloat(value);
-        return Number.isFinite(parsed) ? parsed : null;
-    };
     const getOptionalInt = (value, label, min) => {
         if (value === '' || value === null || value === undefined) return null;
         const parsed = parseInt(value, 10);
@@ -4108,9 +3977,9 @@ async function loadServerStickersForSettings(serverId) {
     const list = document.getElementById('server-sticker-list');
     const limitHint = document.getElementById('sticker-limit-hint');
     if (!list) return;
-    
-    list.innerHTML = '<div class="loading">Loading stickers...</div>';
-    
+
+    showElementLoading(list, 'Loading stickers...');
+
     const result = await PlexiAPI.getServerStickers(serverId);
     if (result.error) {
         list.innerHTML = '<div class="error-message">Failed to load stickers</div>';
@@ -4178,7 +4047,7 @@ async function loadServerBots(serverId) {
     const appSelect = document.getElementById("bot-request-app-select");
     if (!list) return;
 
-    list.innerHTML = '<div class="loading">Loading bots...</div>';
+    showElementLoading(list, 'Loading bots...');
 
     const result = await PlexiAPI.getApprovedBots(serverId);
     if (result && !result.error) {
@@ -4307,7 +4176,8 @@ document.addEventListener('click', async function(e) {
     }
 
     btn.disabled = true;
-    btn.textContent = 'Requesting...';
+    btn.dataset.originalText = 'Request Bot';
+    btn.innerHTML = renderSpinner('xs') + ' Requesting...';
 
     try {
         var serverId = AppState.currentServer ? AppState.currentServer.id : null;
@@ -4335,3 +4205,9 @@ document.addEventListener('click', async function(e) {
         btn.textContent = 'Request Bot';
     }
 });
+
+window.showServerHeaderMenu = showServerHeaderMenu;
+window.showHomeHeaderMenu = showHomeHeaderMenu;
+window.handleServerCreate = handleServerCreate;
+window.handleServerUpdate = handleServerUpdate;
+window.handleServerDelete = handleServerDelete;

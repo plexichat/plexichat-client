@@ -344,3 +344,6 @@ function renderMentions(content) {
         return `<span class="mention ${isMe ? 'mention-me' : ''}" data-user-id="${userId}">@${escapeHtml(displayName)}</span>`;
     });
 }
+
+window.handleMentionInput = handleMentionInput;
+window.renderMentions = renderMentions;

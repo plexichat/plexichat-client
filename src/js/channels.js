@@ -189,3 +189,10 @@ function handleChannelDelete(data) {
         document.getElementById('content-title').textContent = 'Welcome';
     }
 }
+
+window.showChannelContextMenu = showChannelContextMenu;
+window.createChannel = createChannel;
+window.updateChannel = updateChannel;
+window.handleChannelCreate = handleChannelCreate;
+window.handleChannelUpdate = handleChannelUpdate;
+window.handleChannelDelete = handleChannelDelete;

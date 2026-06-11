@@ -3,8 +3,6 @@
  */
 
 let currentUser = null;
-let twoFASecret = null;
-let twoFABackupCodes = null;
 
 const settingsEscapeHtml = typeof escapeHtml === 'function'
     ? escapeHtml
@@ -65,8 +63,11 @@ async function init() {
         console.error('Error loading theme:', e);
     }
 
-    // Wait for PlexiAPI to be initialized
-    if (window.PLEXICHAT_API_READY) {
+    // Wait for PlexiAPI to be initialized. PLEXICHAT_API_READY may be
+    // a promise (new behaviour) or `undefined` (legacy / not yet
+    // initialised). Awaiting `undefined` is a no-op so the existing
+    // behaviour is preserved.
+    if (window.PLEXICHAT_API_READY && typeof window.PLEXICHAT_API_READY.then === 'function') {
         try {
             await window.PLEXICHAT_API_READY;
             console.log('API ready');
@@ -298,8 +299,13 @@ async function loadCloudSettingsForSettingsPage() {
 }
 
 function loadSavedTheme() {
-    const theme = localStorage.getItem('plexichat-theme') || 'abyss';
-    const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
+    // Defaults come from theme-init.js (single source of truth).
+    const fallbackTheme =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultTheme && window.PlexiTheme.getDefaultTheme()) || 'ocean';
+    const fallbackAccent =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#4ade80';
+    const theme = localStorage.getItem('plexichat-theme') || fallbackTheme;
+    const accent = localStorage.getItem('plexichat-accent') || fallbackAccent;
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
     const compact = localStorage.getItem('plexichat-compact') === 'true';
 
@@ -387,8 +393,9 @@ function updateAccountDisplay() {
 }
 
 async function load2FAStatus() {
-    const result = await PlexiAPI.get2FAStatus();
     const status2fa = document.getElementById('2fa-status');
+    if (status2fa) status2fa.innerHTML = renderInlineLoading('Loading 2FA status...');
+    const result = await PlexiAPI.get2FAStatus();
     const setupBtn = document.getElementById('setup-2fa-btn');
 
     if (result.error) {
@@ -450,11 +457,9 @@ async function doEnable2FA(password) {
 
     if (result.secret) {
         document.getElementById('2fa-secret').textContent = result.secret;
-        twoFASecret = result.secret;
     }
 
     if (result.backup_codes && result.backup_codes.length > 0) {
-        twoFABackupCodes = result.backup_codes;
         const backupSection = document.getElementById('backup-codes-section');
         const backupList = document.getElementById('backup-codes-list');
         backupSection.classList.remove('hidden');
@@ -497,8 +502,6 @@ document.getElementById('cancel-2fa-btn')?.addEventListener('click', () => {
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
     document.getElementById('2fa-error').textContent = '';
-    twoFASecret = null;
-    twoFABackupCodes = null;
 });
 
 function showDisable2FA() {
@@ -597,14 +600,21 @@ async function loadSessions() {
 async function revokeSession(sessionId) {
     if (!confirm('Revoke this session? The device will be logged out.')) return;
 
-    const result = await PlexiAPI.revokeSession(sessionId);
-    if (result.error) {
-        showToast('Failed to revoke session: ' + result.error.message, 'error');
-        return;
-    }
+    const btn = document.querySelector(`[data-session-id="${sessionId}"]`);
+    if (btn) { btn.disabled = true; btn.innerHTML = renderSpinner('sm'); }
 
-    showToast('Session revoked successfully.', 'success');
-    await loadSessions();
+    try {
+        const result = await PlexiAPI.revokeSession(sessionId);
+        if (result.error) {
+            showToast('Failed to revoke session: ' + result.error.message, 'error');
+            return;
+        }
+
+        showToast('Session revoked successfully.', 'success');
+        await loadSessions();
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalText || 'Revoke'; }
+    }
 }
 
 document.getElementById('revoke-all-sessions-btn')?.addEventListener('click', async () => {
@@ -677,7 +687,7 @@ document.getElementById('server-config-form')?.addEventListener('submit', async 
                     address = httpsAddress;
                     showToast('HTTPS available, using secure connection', 'success');
                 }
-            } catch (e) {
+            } catch {
                 showToast('HTTPS not available, using HTTP (insecure)', 'warning');
             }
         }
@@ -745,7 +755,7 @@ async function checkConnection() {
                         const versionData = await versionResp.json();
                         versionStr = versionData.version?.string || versionData.version || 'unknown';
                     }
-                } catch (e) { }
+                } catch { }
             } else {
                 const versionResult = await PlexiAPI.getVersion();
                 versionStr = versionResult.version?.string || versionResult.version || 'unknown';
@@ -772,7 +782,7 @@ function setupNavigation() {
         return;
     }
 
-    navLinks.forEach((link, idx) => {
+    navLinks.forEach((link) => {
         console.log('Adding handler to:', link.dataset.section);
         link.addEventListener('click', (e) => {
             e.preventDefault();
@@ -863,7 +873,8 @@ function setupDeleteAccount() {
         const submitBtn = form.querySelector('button[type="submit"]');
 
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Scheduling Deletion...';
+        submitBtn.dataset.originalText = 'Confirm Deletion';
+        submitBtn.innerHTML = renderSpinner('sm') + ' Scheduling Deletion...';
         error.textContent = '';
 
         try {
@@ -886,7 +897,7 @@ function setupDeleteAccount() {
                     window.location.replace('/login?deleted=1');
                 }, 2000);
             }
-        } catch (err) {
+        } catch {
             error.textContent = 'Failed to schedule deletion. Please try again.';
             submitBtn.disabled = false;
             submitBtn.textContent = 'Confirm Deletion';
@@ -918,7 +929,7 @@ function dataExportFormatDate(unixSeconds) {
     if (!unixSeconds) return '—';
     try {
         return new Date(unixSeconds * 1000).toLocaleString();
-    } catch (_) {
+    } catch {
         return '—';
     }
 }
@@ -949,7 +960,7 @@ async function setupDataExport() {
 
     async function refreshList() {
         if (!list) return;
-        list.innerHTML = '<div class="data-export-hint">Loading…</div>';
+        list.innerHTML = `<div class="data-export-hint">${renderMenuLoading('Loading exports...')}</div>`;
         try {
             const result = await PlexiAPI.getDataExports();
             if (result?.error) {
@@ -1133,7 +1144,8 @@ async function setupDataExport() {
         const format = document.getElementById('data-export-format').value || 'json';
         const submitBtn = form.querySelector('button[type="submit"]');
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Submitting…';
+        submitBtn.dataset.originalText = 'Submit Request';
+        submitBtn.innerHTML = renderSpinner('sm') + ' Submitting…';
         if (error) error.textContent = '';
 
         try {
@@ -1159,7 +1171,7 @@ async function setupDataExport() {
             }
             modal.classList.add('hidden');
             await refreshList();
-        } catch (err) {
+        } catch {
             if (error) error.textContent = 'Failed to submit request';
             submitBtn.disabled = false;
             submitBtn.textContent = 'Submit Request';
@@ -1579,7 +1591,8 @@ function showAvatarPreviewModal(file) {
     // Upload handler
     uploadBtn.onclick = async () => {
         uploadBtn.disabled = true;
-        uploadBtn.textContent = 'Uploading...';
+        uploadBtn.dataset.originalText = 'Upload Avatar';
+        uploadBtn.innerHTML = renderSpinner('sm') + ' Uploading...';
         error.textContent = '';
 
         try {
@@ -1615,7 +1628,7 @@ function showAvatarPreviewModal(file) {
             } else {
                 await loadUser();
             }
-        } catch (err) {
+        } catch {
             error.textContent = 'Failed to upload avatar. Please try again.';
         } finally {
             uploadBtn.disabled = false;
@@ -1904,7 +1917,6 @@ function setupFeedbackForm() {
 
         const submitBtn = document.getElementById('submit-feedback-btn');
         const error = document.getElementById('feedback-error');
-        const status = document.getElementById('feedback-status');
 
         const feedbackContent = content.value.trim();
         const category = document.getElementById('feedback-category').value;
@@ -1916,7 +1928,8 @@ function setupFeedbackForm() {
         }
 
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Submitting...';
+        submitBtn.dataset.originalText = 'Submit Feedback';
+        submitBtn.innerHTML = renderSpinner('sm') + ' Submitting...';
         error.textContent = '';
 
         try {
@@ -1938,7 +1951,7 @@ function setupFeedbackForm() {
                 // Update status
                 loadFeedbackStatus();
             }
-        } catch (err) {
+        } catch {
             error.textContent = 'Failed to submit feedback. Please try again.';
         } finally {
             submitBtn.disabled = false;
@@ -1958,7 +1971,7 @@ async function loadFeedbackStatus() {
     if (window.PLEXICHAT_API_READY) {
         try {
             await window.PLEXICHAT_API_READY;
-        } catch (e) {
+        } catch {
             return;
         }
     }
@@ -2242,7 +2255,8 @@ async function handleAddPasskey(e) {
     }
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Registering...';
+    submitBtn.dataset.originalText = 'Continue';
+    submitBtn.innerHTML = renderSpinner('sm') + ' Registering...';
 
     try {
         // Step 1: Get registration options from server
