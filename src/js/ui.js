@@ -22,6 +22,141 @@ function showToast(message, type = 'info') {
     }, 3000);
 }
 
+const PCX_LOADING_MESSAGES = [
+    { msg: 'Spinning our rust...', weight: 5 },
+    { msg: 'Booting the floppies...', weight: 5 },
+    { msg: 'Rewriting in Zig...', weight: 3 },
+    { msg: 'Making the paperclips...', weight: 5 },
+    { msg: 'Spinning the spinners...', weight: 4 },
+    { msg: 'Rifling through the archives...', weight: 4 },
+    { msg: 'Calibrating the quantum...', weight: 2 },
+    { msg: 'Polishing the pixels...', weight: 4 },
+    { msg: 'Herding the electrons...', weight: 3 },
+    { msg: 'Aligning the duct tape...', weight: 3 },
+    { msg: 'Loading more RAM...', weight: 4 },
+    { msg: 'Counting the beans...', weight: 3 },
+    { msg: 'Sharpening the pencils...', weight: 2 },
+    { msg: 'Asking the oracle...', weight: 2 },
+    { msg: 'Compiling the compiler...', weight: 2 },
+    { msg: 'Wrangling the WebSockets...', weight: 4 },
+    { msg: 'Negotiating with Redis...', weight: 3 },
+    { msg: 'Bribing the load balancer...', weight: 2 },
+];
+
+function getLoadingMessage(fallback = 'Loading...') {
+    if (fallback && fallback !== 'Loading...') return fallback;
+    const total = PCX_LOADING_MESSAGES.reduce((sum, item) => sum + item.weight, 0);
+    let value = Math.random() * total;
+    for (const item of PCX_LOADING_MESSAGES) {
+        value -= item.weight;
+        if (value <= 0) return item.msg;
+    }
+    return fallback;
+}
+
+function renderSpinner(size = 'md', variant = 'orbital') {
+    const normalizedSize = ['sm', 'md', 'lg'].includes(size) ? size : 'md';
+    if (variant === 'dots') {
+        return `<span class="pcx-dots pcx-dots--${normalizedSize}" aria-hidden="true"><span></span><span></span><span></span></span>`;
+    }
+    if (variant === 'morph') {
+        return `<span class="pcx-morph pcx-morph--${normalizedSize}" aria-hidden="true"></span>`;
+    }
+    if (variant === 'sweep') {
+        const px = normalizedSize === 'sm' ? 18 : normalizedSize === 'lg' ? 40 : 28;
+        const stroke = normalizedSize === 'lg' ? 2 : 2.5;
+        return `<span class="pcx-sweep pcx-sweep--${normalizedSize}" aria-hidden="true"><svg width="${px}" height="${px}" viewBox="0 0 28 28"><circle cx="14" cy="14" r="11" stroke="var(--border)" stroke-width="${stroke}" fill="none"/><circle cx="14" cy="14" r="11" fill="none" stroke="var(--pcx-loader-teal)" stroke-width="${stroke}" stroke-linecap="round" class="trail"/><circle cx="14" cy="14" r="11" fill="none" stroke="var(--pcx-loader-purple)" stroke-width="${stroke}" stroke-linecap="round" class="trail-2"/></svg></span>`;
+    }
+
+    const px = normalizedSize === 'sm' ? 18 : normalizedSize === 'lg' ? 40 : 28;
+    const stroke = normalizedSize === 'lg' ? 1.8 : 2.2;
+    return `<span class="pcx-spinner pcx-orbital pcx-spinner-${normalizedSize}" aria-hidden="true"><svg width="${px}" height="${px}" viewBox="0 0 28 28"><g class="arc-group"><path d="M7 9 C10.5 4.5 17.5 4.5 21 9" stroke="var(--pcx-loader-teal)" stroke-width="${stroke}" fill="none" stroke-linecap="round"/><path d="M21 19 C17.5 23.5 10.5 23.5 7 19" stroke="var(--pcx-loader-teal)" stroke-width="${stroke}" fill="none" stroke-linecap="round"/><g class="node-l"><circle cx="7" cy="14" r="2.5" fill="var(--pcx-loader-purple)"/></g><g class="node-r"><circle cx="21" cy="14" r="2.5" fill="var(--pcx-loader-purple)"/></g></g><circle class="core" cx="14" cy="14" r="3.5" fill="var(--pcx-loader-core)"/></svg></span>`;
+}
+
+function renderLoadingBlock(message = 'Loading...', options = {}) {
+    const variant = options.variant || 'orbital';
+    const size = options.size || 'md';
+    const text = getLoadingMessage(message);
+    return `<div class="skeleton-loading-overlay pcx-loading-overlay">${renderSpinner(size, variant)}<span class="pcx-loading-message">${escapeHtml(text)}</span></div>`;
+}
+
+function renderInlineLoading(message = 'Loading...', variant = 'dots') {
+    return `<span class="inline-loading">${renderSpinner('sm', variant)}<span class="pcx-loading-message">${escapeHtml(message)}</span></span>`;
+}
+
+function renderMenuLoading(message = 'Loading...') {
+    return `<div class="pcx-loading-bar pcx-menu-loading">${renderSpinner('sm', 'morph')}<span class="pcx-loading-message">${escapeHtml(message)}</span></div>`;
+}
+
+function showElementLoading(container, message = 'Loading...') {
+    if (!container) return;
+    container.innerHTML = '';
+    container.setAttribute('data-loading', 'true');
+
+    const el = document.createElement('div');
+    el.className = 'skeleton-loading-overlay pcx-loading-overlay';
+    el.innerHTML = `${renderSpinner('md', 'orbital')}<span class="pcx-loading-message">${escapeHtml(getLoadingMessage(message))}</span>`;
+    container.appendChild(el);
+}
+
+function hideElementLoading(container) {
+    if (container) container.removeAttribute('data-loading');
+}
+
+function renderSkeletonChannels(count = 5) {
+    const html = [];
+    for (let i = 0; i < count; i++) {
+        const variant = i % 3 === 0 ? 'short' : i % 3 === 1 ? 'medium' : 'long';
+        const widthClass = `skeleton-channel-${variant}`;
+        html.push(`<div class="skeleton-channel-row ${widthClass}"></div>`);
+    }
+    return html.join('');
+}
+
+function renderSkeletonMessages(count = 8) {
+    const html = [];
+    for (let i = 0; i < count; i++) {
+        const isMine = i % 4 === 0;
+        const rowStyle = isMine ? 'flex-row-reverse' : '';
+        html.push(`
+            <div class="skeleton-message-row ${rowStyle}">
+                <div class="skeleton-avatar"></div>
+                <div class="skeleton-message-body">
+                    <div class="skeleton skeleton-text skeleton-line" style="width: ${60 + Math.random() * 20}%;"></div>
+                    <div class="skeleton skeleton-text skeleton-line" style="width: ${40 + Math.random() * 30}%;"></div>
+                    <div class="skeleton skeleton-text skeleton-line" style="width: ${30 + Math.random() * 25}%;"></div>
+                </div>
+            </div>
+        `);
+    }
+    return html.join('');
+}
+
+function renderSkeletonMembers(count = 8) {
+    const html = [];
+    for (let i = 0; i < count; i++) {
+        html.push(`
+            <div class="skeleton-member-row">
+                <div class="skeleton-avatar" style="width: 32px; height: 32px;"></div>
+                <div class="skeleton skeleton-text" style="width: 100px; height: 12px;"></div>
+            </div>
+        `);
+    }
+    return html.join('');
+}
+
+function renderSkeletonUserPanel() {
+    return `
+        <div class="skeleton-user-panel">
+            <div class="skeleton-avatar" style="width: 32px; height: 32px;"></div>
+            <div style="flex: 1; min-width: 0;">
+                <div class="skeleton skeleton-text" style="width: 70%; height: 12px; margin-bottom: 4px;"></div>
+                <div class="skeleton skeleton-text" style="width: 45%; height: 10px;"></div>
+            </div>
+        </div>
+    `;
+}
+
 function openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
@@ -222,11 +357,14 @@ var ContextMenu = window.ContextMenu || {
             if (item.separator) {
                 return '<div class="context-menu-separator"></div>';
             }
+            if (item.loading) {
+                return `<div class="context-menu-item loading-item">${renderMenuLoading(item.label || 'Loading...')}</div>`;
+            }
             const dangerClass = item.danger ? 'danger' : '';
             return `<div class="context-menu-item ${dangerClass}" data-action="${escapeAttribute(item.action)}">${escapeHtml(item.label)}</div>`;
         }).join('');
 
-        itemsContainer.querySelectorAll('.context-menu-item').forEach(el => {
+        itemsContainer.querySelectorAll('.context-menu-item:not(.loading-item)').forEach(el => {
             el.addEventListener('click', () => {
                 const action = el.dataset.action;
                 const item = items.find(i => i.action === action);
@@ -240,6 +378,10 @@ var ContextMenu = window.ContextMenu || {
         this.element.classList.remove('hidden');
     },
 
+    showLoading(x, y, message = 'Loading...') {
+        this.show(x, y, [{ loading: true, label: message, action: 'loading' }]);
+    },
+
     hide() {
         if (this.element) this.element.classList.add('hidden');
     }
@@ -251,16 +393,17 @@ const EmojiPicker = {
     serverEmojis: [],
     currentServerId: null,
     currentCategory: 'Smileys',
+    loadingServerEmojis: false,
     unicodeEmojis: {
         'Smileys': ['😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '🙃', '😉', '😊', '😇', '🥰', '😍', '🤩', '😘', '😗', '😚', '😙', '😋', '😛', '😜', '🤪', '😝', '🤑', '🤗', '🤭', '🤫', '🤔', '🤐', '🤨', '😐', '😑', '😶', '😏', '😒', '🙄', '😬', '🤥', '😌', '😔', '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🤧', '🥵', '🥶', '🥴', '😵', '🤯', '🤠', '🥳', '😎', '🤓', '🧐', '😕', '😟', '🙁', '😮', '😯', '😲', '😳', '🥺', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱', '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈', '👿', '💀', '☠️', '💩', '🤡', '👹', '👺', '👻', '👽', '👾', '🤖'],
         'Gestures': ['👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤏', '✌️', '🤞', '🤟', '🤘', '🤙', '👈', '👉', '👆', '🖕', '👇', '☝️', '👍', '👎', '✊', '👊', '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '🙏', '✍️', '💅', '🤳', '💪', '🦾', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🦷', '🦴', '👀', '👁️', '👅', '👄'],
-        'People': ['👶', '👧', '🧒', '👦', '👩', '🧑', '👨', '👩‍🦱', '🧑‍🦱', '👨‍🦱', '👩‍🦰', '🧑‍🦰', '👨‍🦰', '👱‍♀️', '👱', '👱‍♂️', '👩‍🦳', '🧑‍🦲', '👨‍🦳', '👵', '🧓', '👴', '👲', '👳‍♀️', '👳', '👳‍♂️', '🧕', '👮‍♀️', '👮', '👮‍♂️', '👷‍♀️', '👷', '👷‍♂️', '💂‍♀️', '💂', '💂‍♂️', '🕵️‍♀️', '🕵️', '🕵️‍♂️', '👩‍⚕️', '🧑‍⚕️', '👨‍⚕️', '👩‍🌾', '🧑‍🌾', '👨‍🌾', '👩‍🍳', '🧑‍🍳', '👨‍🍳', '👩‍🎓', '🧑‍🎓', '👨‍🎓', '👩‍🎤', '🧑‍🎤', '👨‍🎤', '👩‍🏫', '🧑‍🏫', '👨‍🏫', '👩‍🏭', '🧑‍🏭', '👨‍🏭', '👩‍💻', '🧑‍💻', '👨‍💻', '👩‍💼', '🧑‍💼', '👨‍💼', '👩‍🔧', '🧑‍🔧', '👨‍🔧', '👩‍🔬', '🧑‍🔬', '👨‍🔬', '👩‍🎨', '🧑‍🎨', '👨‍🎨', '👩‍🚒', '🧑‍🚒', '👨‍🚒', '👩‍✈️', '🧑‍✈️', '👨‍✈️', '👩‍🚀', '🧑‍🚀', '👨‍🚀', '👩‍⚖️', '🧑‍⚖️', '👨‍⚖️', '👰', '🤵', '👸', '🤴', '🥷', '🦸‍♀️', '🦸', '🦸‍♂️', '🦹‍♀️', '🦹', '🦹‍♂️', '🤶', '🎅', '🧙‍♀️', '🧙', '🧙‍♂️', '🧝‍♀️', '🧝', '🧝‍♂️', '🧛‍♀️', '🧛', '🧛‍♂️', '🧟‍♀️', '🧟', '🧟‍♂️', '🧞‍♀️', '漏', '🧞‍♂️', '🧜‍♀️', '🧜', '🧜‍♂️', '🧚‍♀️', '🧚', '🧚‍♂️', '👼', '🤰', '🤱', '👩‍🍼', '🧑‍🍼', '👨‍🍼'],
-        'Nature': ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐻‍❄️', '🐨', '🐯', '🦁', '🐮', '🐷', '🐽', '🐸', '🐵', '🙈', '🙉', '🙊', '🐒', '🐔', '🐧', '🐦', '🐤', '🐣', '🐥', '🦆', '🦅', '🦉', '🦇', '🐺', '🐗', '🐴', '🦄', '🐝', '🪱', '🐛', '🦋', '🐌', '🐞', '🐜', '🦟', '🪲', '🪳', '🕷️', '🕸️', '🦂', '🐢', '🐍', '🦎', '🦖', '🦖', '🦕', '🐙', '🦑', '🦐', '🦞', '🦀', '🐡', '🐠', '🐟', '🐬', '🐳', '🐋', '🦈', '🐊', '🐅', '🐆', '🦓', '🦍', '🦧', '🐘', '🦛', '🦏', '🐪', '🐫', '🦒', '🦘', '🦬', '🐃', '🐂', '🐄', '🐎', '🐖', '🐏', '🐑', '🦙', '🐐', '🦌', '🐕', '🐩', '🦮', '🐕‍🦺', '🐈', '🐈‍⬛', '🐓', '🦃', '🦚', '🦜', '🦢', '🦩', '🕊️', '🐇', '🦝', '🦨', '🦡', '🦫', '🦦', '🦥', '🦘', '🐁', '🐀', '🐿️', '🦔', '🐾', '🐉', '🐲', '🌵', '🎄', '🌲', '🌳', '🌴', '🌱', '🌿', '☘️', '🍀', '🎍', '🪴', '🎋', '🍃', '🍂', '🍁', '🍄', '🐚', '🪨', '🌾', '💐', '🌷', '🌹', '🥀', '🌺', '🌸', '🌼', '🌻', '🌞', '🌝', '🌛', '🌜', '🌚', '🌕', '🌖', '🌗', '🌘', '🌑', '🌒', '🌓', '🌔', '🌙', '🌎', '🌍', '🌏', '🪐', '💫', '⭐️', '🌟', '✨', '⚡️', '☄️', '💥', '🔥', '🌪️', '🌈', '☀️', '🌤️', '⛅️', '🌥️', '☁️', '🌦️', '🌧️', '⛈️', '🌩️', '🌨️', '❄️', '☃️', '⛄️', '🌬️', '💨', '💧', '💦', '☔️', '☂️', '🌊', '🌫️'],
-        'Food': ['🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🥦', '🥬', '🥒', '🌶️', '🫑', '🌽', '🥕', '🫒', '🧄', '🧅', '🍄', '🥜', '🫘', '🌰', '🍞', '🥐', '🥖', '🫓', '🥨', '🥯', '🥞', '🧇', '🧀', '🍖', '🍗', '🥩', '🥓', '🍔', '🍟', '🍕', '🌭', '🥪', '🌮', '🌯', '🫔', '🥙', '🧆', '🥚', '🍳', '🥘', '🍲', '🫕', '🥣', '🥗', '🍿', '🧈', '🧂', '🥫', '🍱', '🍘', '🍙', '🍚', '🍛', '🍜', '🍝', '🍠', '🍢', '🍣', '🍤', '🍥', '🥮', '🍡', '🥟', '🥠', '🥡', '🦀', '🦞', '🦐', '🦑', '🍦', '🍧', '🍨', '🍩', '🍪', '🎂', '🍰', '🧁', '🥧', '🍫', '🍬', '🍭', '🍮', '🍯', '🍼', '🥛', '☕️', '🫖', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂', '🥃', '🥤', '🧋', '🧃', '🧉', '🧊', '🥢', '🍽️', '🍴', '🥄', '🫙'],
-        'Activities': ['🎃', '🎄', '🎆', '🎇', '🧨', '✨', '🎈', '🎉', '🎊', '🎋', '🎍', '🎎', '🎏', '🎐', '🎑', '🧧', '🎀', '🎁', '🎗️', '🎟️', '🎫', '🎖️', '🏆', '🏅', '🥇', '🥈', '🥉', '⚽️', '⚾️', '🥎', '🏀', '🏐', '🏈', '🏉', '🎾', '🎾', '🏸', '🏒', '🏑', '🏏', '🥍', '🏹', '🎣', '🤿', '🥊', '🥋', '⛸️', '🎿', '🛷', '🥌', '🎯', '🪀', '🪁', '🎮', '🕹️', '🎰', '🎲', '🧩', '🧸', '🪅', '🪩', '🪆', '🎨', '🖼️', '🧵', '🪡', '🧶', '🎹', '🥁', '🪘', '🎷', '🎺', '🎸', '🪕', '🎻', '🪗', '🎬', '🎤', '🎧', '📻', '🎷', '🎸', '🎹', '🎺', '🎻', '🎲', '♟️', '🎯', '🎳', '🎮', '🎰'],
-        'Travel': ['🚗', '🚕', '🚙', '🚌', '🚎', '🏎️', '🚓', '🚑', '🚒', '🚐', '🛻', '🚚', '🚛', '🚜', '🛵', '🏍️', '🛺', '🚲', '🛴', '🛹', '🛼', '⛽️', '🚨', '🚥', '🚦', '🛑', '🚧', '⚓️', '⛵️', '🚤', '🛳️', '⛴️', '🚢', '✈️', '🛩️', '🛫', '🛬', '🪂', '💺', '🚁', '🚟', '🚠', '🚡', '🚀', '🛸', '🛰️', '🪐', '🌠', '🌌', '☀️', '🌤️', '⛅️', '🌥️', '☁️', '🌦️', '🌧️', '⛈️', '🌩️', '🌨️', '❄️', '☃️', '⛄️', '🌬️', '💨', '💧', '💦', '☔️', '☂️', '🌊', '🌫️', '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🥦', '🥬', '🥒', '🌶️', '🫑', '🌽', '🥕', '🫒', '🧄', '🧅', '🍄', '🥜', '🫘', '🌰', '🍞', '🥐', '🥖', '🫓', '🥨', '🥯', '🥞', '🧇', '🧀', '🍖', '🍗', '🥩', '🥓', '🍔', '🍟', '🍕', '🌭', '🥪', '🌮', '🌯', '🫔', '🥙', '🧆', '🥚', '🍳', '🥘', '🍲', '🫕', '🥣', '🥗', ' popcorn', '🧈', '🧂', '🥫', '🍱', '🍘', '🍙', '🍚', '🍛', '🍜', '🍝', '🍠', '🍢', '🍣', '🍤', '🍥', '🥮', '🍡', '🥟', '🥠', '🥡', '🦀', '🦞', '🦐', '🦑', '🍦', '🍧', '🍨', '🍩', '🍪', '🎂', '🍰', '🧁', '🥧', '🍫', '🍬', '🍭', '🍮', '🍯', '🍼', '🥛', '☕️', '🫖', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂', '🥃', '🥤', '🧋', '🧃', '🧉', '🧊', '🥢', '🍽️', '🍴', '🥄', '🫙'],
-        'Objects': ['⌚️', '📱', '📲', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '🖲️', '🕹️', '🗜️', '💽', '💾', '💿', '📀', '📼', '📷', '📸', '📹', '🎥', '📽️', '🎞️', '📞', '☎️', '📟', '📠', '📺', '📻', '🎙️', '🎚️', '🎛️', '🧭', '⏱️', '⏲️', '⏰', '🕰️', '⌛️', '⏳', '📡', '🔋', '🔌', '💡', '🔦', '🕯️', '🪔', '🧯', '🛢️', '💸', '💵', '💴', '💶', '💷', '🪙', '💰', '💳', '💎', '⚖️', '🪜', '🧰', '🪛', '🔧', '🔨', '⚒️', '🛠️', '⛏️', '🪚', '🔩', '⚙️', '🪝', '🧱', '⛓️', '🧲', '🔫', '💣', '🧨', '🪓', '🔪', '🗡️', '⚔️', '🛡️', '🚬', '⚰️', '🪦', '⚱️', '🏺', '🔮', '📿', '🧿', '💈', '⚗️', '🔭', '🔬', '🕳️', '🩹', '🩺', '💊', '💉', '🩸', '🧬', '🦠', '🧫', '🧪', '🌡️', '🧹', '🪠', '🧺', '🧻', '🚽', '🚰', '🚿', '🛁', '🛀', '🧼', '🪥', '🪒', '🧽', '🪣', '🧴', '🛎️', '🔑', '🗝️', '🚪', '🪑', '🛋️', '🛏️', '🛌', '🧸', '🪆', '🖼️', '🪞', '🪟', '🛍️', '🛒', '🎁', '🎈', '🎏', '🎀', '🪄', '🪅', '🎊', '🎉', '🎎', '🏮', '🎐', '🧧', '✉️', '📩', '📨', '📧', '💌', '📥', '📤', '📦', '🏷️', '🪧', '📪', '📫', '📬', '📭', '📮', '📯', '📜', '📃', '📄', '📑', '📊', '📈', '📉', '🗒️', '🗓️', '📆', '📅', '🗑️', '📇', '🗃️', '🗳️', '🗄️', '📋', '📁', '📂', '🗂️', '🗞️', '📰', '📓', '📔', '📒', '📕', '📗', '📘', '📙', '📚', '📖', '🔖', '🧷', '🔗', '📎', '🖇️', '📐', '📏', '🧮', '📌', '📍', '🚩', '🎌', '🏳️', '🏴', '🏴‍☠️', '🔐', '🔒', '🔓', '🔏', '🖊️', '🖋️', '✒️', '📝', '✏️', '🖍️', '🖌️', '🔍', '🔎'],
-        'Symbols': ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '☮️', '✝️', '☪️', '🕉️', '☸️', '✡️', '🔯', '🕎', '☯️', '☦️', '🛐', '⛎', '♈️', '♉️', '♊️', '♋️', '♌️', '♍️', '♎️', '♏️', '♐️', '♑️', '♒️', '♓️', '🆔', '⚛️', '🉑', '☢️', '☣️', '📴', '📳', '🈶', '🈚️', '🈸', '🈺', '🈷️', '✴️', '🆚', '💮', '🉐', '㊙️', '㊗️', '🈴', '🈵', '🈹', '🈲', '🅰️', '🅱️', '🆎', '🆑', '🅾️', '🆘', '❌', '⭕️', '🛑', '⛔️', '📛', '🚫', '💯', '💢', '♨️', '🚷', '🚯', '🚳', '🚱', '🔞', '📵', '🚭', '❗️', '❕', '❓', '❔', '‼️', '⁉️', '🔅', '🔆', '〽️', '⚠️', '🚸', '🔱', '⚜️', '🔰', '♻️', '✅', '🈯️', '💹', '❇️', '✳️', '❎', '🌐', '💠', 'Ⓜ️', '🌀', '💤', '🏧', '🚾', '♿️', '🅿️', '🛗', '🈳', '🈂️', '🛂', '🛃', '🛄', '🛅', '🚹', '🚺', '🚼', '⚧️', '🚻', '🚮', ' cinema', '🈁', '📶', '🈹', '🈲', '🈴', '🈵', '鑑', '🉐', '㊙️', '㊗️', '🈸', '🈺', '🈷️', '🅰️', '🅱️', '🆎', '🆑', '🅾️', '🆘', '❌', '⭕️', '🛑', '⛔️', '📛', '🚫', '💯', '💢', '♨️', '🚷', '🚯', '🚳', '🚱', '🔞', '📵', '🚭', '❗️', '❕', '❓', '❔', '‼️', '⁉️', '🔅', '🔆', '〽️', '⚠️', '🚸', '🔱', '⚜️', '🔰', '♻️', '✅', '🈯️', '💹', '❇️', '✳️', '❎', '🌐', '💠', 'Ⓜ️', '🌀', '💤', '🏧', '🚾', '♿️', '🅿️', '🛗', '🈳', '🈂️', '🛂', '🛃', '🛄', '🛅', '🚹', '🚺', '🚼', '⚧️', '🚻', '🚮', '🎦', '📶', '🈁', '🔣', 'ℹ️', '🔤', '🔡', '🔠', '🆖', '🆗', '🆙', '🆒', '🆕', '🆓', '0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟', '🔢', '#️⃣', '*️⃣', '⏏️', '▶️', '⏸️', '⏯️', '⏹️', '⏺️', '⏭️', '⏮️', '⏩', '⏪', '⏫', '⏬', '◀️', '🔼', '🔽', '➡️', '⬅️', '⬆️', '⬇️', '↗️', '↘️', '↙️', '↖️', '↕️', '↔️', '↪️', '↩️', '⤴️', '⤵️', '🔀', '🔁', '🔂', '🔄', '🔃', '🎵', '🎶', '➕', '➖', '➗', '✖️', '♾️', '💲', '💱', '™️', '©️', '®️', '👁‍🗨', '🔚', '🔙', '🔛', '🔝', '🔜', '〰️', '➰', '➿', '✔️', '☑️', '🔘', '🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '⚫️', '⚪️', '🟤', '🔺', '🔻', '🔸', '🔹', '🔶', '🔷', '🔳', '🔲', '▪️', '▫️', '◾️', '◽️', '◼️', '◻️', '🟫', '🟪', '🟥', '🟧', '🟨', '🟩', '🟦']
+        'People': ['👶', '👧', '🧒', '👦', '👩', '🧑', '👨', '👩‍🦱', '🧑‍🦱', '👨‍🦱', '👩‍🦰', '🧑‍🦰', '👨‍🦰', '👱‍♀️', '👱', '👱‍♂️', '👩‍🦳', '🧑‍🦲', '👨‍🦳', '👵', '🧓', '👴', '👲', '👳‍♀️', '👳', '👳‍♂️', '🧕', '👮‍♀️', '👮', '👮‍♂️', '👷‍♀️', '👷', '👷‍♂️', '💂‍♀️', '💂', '💂‍♂️', '🕵️‍♀️', '🕵️', '🕵️‍♂️', '👩‍⚕️', '🧑‍⚕️', '👨‍⚕️', '👩‍🌾', '🧑‍🌾', '👨‍🌾', '👩‍🍳', '🧑‍🍳', '👨‍🍳', '👩‍🎓', '🧑‍🎓', '👨‍🎓', '👩‍🎤', '🧑‍🎤', '👨‍🎤', '👩‍🏫', '🧑‍🏫', '👨‍🏫', '👩‍🏭', '🧑‍🏭', '👨‍🏭', '👩‍💻', '🧑‍💻', '👨‍💻', '👩‍💼', '🧑‍💼', '👨‍💼', '👩‍🔧', '🧑‍🔧', '👨‍🔧', '👩‍🔬', '🧑‍🔬', '👨‍🔬', '👩‍🎨', '🧑‍🎨', '👨‍🎨', '👩‍🚒', '🧑‍🚒', '👨‍🚒', '👩‍✈️', '🧑‍✈️', '👨‍✈️', '👩‍🚀', '🧑‍🚀', '👨‍🚀', '👩‍⚖️', '🧑‍⚖️', '👨‍⚖️', '👰', '🤵', '👸', '🤴', '🥷', '🦸‍♀️', '🦸', '🦸‍♂️', '🦹‍♀️', '🦹', '🦹‍♂️', '🤶', '🎅', '🧙‍♀️', '🧙', '🧙‍♂️', '🧝‍♀️', '🧝', '🧝‍♂️', '🧛‍♀️', '🧛', '🧛‍♂️', '🧟‍♀️', '🧟', '🧟‍♂️', '🧞‍♀️', '🧞', '🧞‍♂️', '🧜‍♀️', '🧜', '🧜‍♂️', '🧚‍♀️', '🧚', '🧚‍♂️', '👼', '🤰', '🤱', '👩‍🍼', '🧑‍🍼', '👨‍🍼'],
+        'Nature': ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐻‍❄️', '🐨', '🐯', '🦁', '🐮', '🐷', '🐽', '🐸', '🐵', '🙈', '🙉', '🙊', '🐒', '🐔', '🐧', '🐦', '🐤', '🐣', '🐥', '🦆', '🦅', '🦉', '🦇', '🐺', '🐗', '🐴', '🦄', '🐝', '🪱', '🐛', '🦋', '🐌', '🐞', '🐜', '🦟', '🪲', '🪳', '🕷️', '🕸️', '🦂', '🐢', '🐍', '🦎', '🦖', '🦕', '🐙', '🦑', '🦐', '🦞', '🦀', '🐡', '🐠', '🐟', '🐬', '🐳', '🐋', '🦈', '🐊', '🐅', '🐆', '🦓', '🦍', '🦧', '🐘', '🦛', '🦏', '🐪', '🐫', '🦒', '🦘', '🦬', '🐃', '🐂', '🐄', '🐎', '🐖', '🐏', '🐑', '🦙', '🐐', '🦌', '🐕', '🐩', '🦮', '🐕‍🦺', '🐈', '🐈‍⬛', '🐓', '🦃', '🦚', '🦜', '🦢', '🦩', '🕊️', '🐇', '🦝', '🦨', '🦡', '🦫', '🦦', '🦥', '🐁', '🐀', '🐿️', '🦔', '🐾', '🐉', '🐲', '🌵', '🎄', '🌲', '🌳', '🌴', '🌱', '🌿', '☘️', '🍀', '🎍', '🪴', '🎋', '🍃', '🍂', '🍁', '🍄', '🐚', '🪨', '🌾', '💐', '🌷', '🌹', '🥀', '🌺', '🌸', '🌼', '🌻', '🌞', '🌝', '🌛', '🌜', '🌚', '🌕', '🌖', '🌗', '🌘', '🌑', '🌒', '🌓', '🌔', '🌙', '🌎', '🌍', '🌏', '🪐', '💫', '⭐', '🌟', '✨', '⚡', '☄️', '💥', '🔥', '🌪️', '🌈', '☀️', '🌤️', '⛅', '🌥️', '☁️', '🌦️', '🌧️', '⛈️', '🌩️', '🌨️', '❄️', '☃️', '⛄', '🌬️', '💨', '💧', '💦', '☔', '☂️', '🌊', '🌫️'],
+        'Food': ['🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈', '🍒', '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🥦', '🥬', '🥒', '🌶️', '🫑', '🌽', '🥕', '🫒', '🧄', '🧅', '🍄', '🥜', '🫘', '🌰', '🍞', '🥐', '🥖', '🫓', '🥨', '🥯', '🥞', '🧇', '🧀', '🍖', '🍗', '🥩', '🥓', '🍔', '🍟', '🍕', '🌭', '🥪', '🌮', '🌯', '🫔', '🥙', '🧆', '🥚', '🍳', '🥘', '🍲', '🫕', '🥣', '🥗', '🍿', '🧈', '🧂', '🥫', '🍱', '🍘', '🍙', '🍚', '🍛', '🍜', '🍝', '🍠', '🍢', '🍣', '🍤', '🍥', '🥮', '🍡', '🥟', '🥠', '🥡', '🦀', '🦞', '🦐', '🦑', '🍦', '🍧', '🍨', '🍩', '🍪', '🎂', '🍰', '🧁', '🥧', '🍫', '🍬', '🍭', '🍮', '🍯', '🍼', '🥛', '☕', '🫖', '🍵', '🍶', '🍾', '🍷', '🍸', '🍹', '🍺', '🍻', '🥂', '🥃', '🥤', '🧋', '🧃', '🧉', '🧊', '🥢', '🍽️', '🍴', '🥄', '🫙'],
+        'Activities': ['🎃', '🎄', '🎆', '🎇', '🧨', '✨', '🎈', '🎉', '🎊', '🎋', '🎍', '🎎', '🎏', '🎐', '🎑', '🧧', '🎀', '🎁', '🎗️', '🎟️', '🎫', '🎖️', '🏆', '🏅', '🥇', '🥈', '🥉', '⚽', '⚾', '🥎', '🏀', '🏐', '🏈', '🏉', '🎾', '🏸', '🏒', '🏑', '🏏', '🥍', '🏹', '🎣', '🤿', '🥊', '🥋', '⛸️', '🎿', '🛷', '🥌', '🎯', '🪀', '🪁', '🎮', '🕹️', '🎰', '🎲', '🧩', '🧸', '🪅', '🪩', '🪆', '🎨', '🖼️', '🧵', '🪡', '🧶', '🎹', '🥁', '🪘', '🎷', '🎺', '🎸', '🪕', '🎻', '🪗', '🎬', '🎤', '🎧', '📻', '♟️', '🎳'],
+        'Travel': ['🚗', '🚕', '🚙', '🚌', '🚎', '🏎️', '🚓', '🚑', '🚒', '🚐', '🛻', '🚚', '🚛', '🚜', '🛵', '🏍️', '🛺', '🚲', '🛴', '🛹', '🛼', '⛽', '🚨', '🚥', '🚦', '🛑', '🚧', '⚓', '⛵', '🚤', '🛳️', '⛴️', '🚢', '✈️', '🛩️', '🛫', '🛬', '🪂', '💺', '🚁', '🚟', '🚠', '🚡', '🚀', '🛸', '🛰️', '🌠', '🌌', '🗺️', '🗿', '🗽', '🗼', '🏰', '🏯', '🏟️', '🎡', '🎢', '🎠', '⛲', '🏖️', '🏝️', '🏜️', '🌋', '⛰️', '🏔️', '🛤️', '🛣️', '🗾', '🎑', '🏞️', '🌅', '🌄', '🌠', '🎇', '🎆', '🌇', '🌆', '🌃', '🌌', '🌉', '🌁'],
+        'Objects': ['⌚', '📱', '📲', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '🖲️', '🕹️', '🗜️', '💽', '💾', '💿', '📀', '📼', '📷', '📸', '📹', '🎥', '📽️', '🎞️', '📞', '☎️', '📟', '📠', '📺', '📻', '🎙️', '🎚️', '🎛️', '🧭', '⏱️', '⏲️', '⏰', '🕰️', '⌛', '⏳', '📡', '🔋', '🔌', '💡', '🔦', '🕯️', '🪔', '🧯', '🛢️', '💸', '💵', '💴', '💶', '💷', '🪙', '💰', '💳', '💎', '⚖️', '🪜', '🧰', '🪛', '🔧', '🔨', '⚒️', '🛠️', '⛏️', '🪚', '🔩', '⚙️', '🪝', '🧱', '⛓️', '🧲', '🔫', '💣', '🪓', '🔪', '🗡️', '⚔️', '🛡️', '⚰️', '🪦', '⚱️', '🏺', '🔮', '📿', '🧿', '💈', '⚗️', '🔭', '🔬', '🕳️', '🩹', '🩺', '💊', '💉', '🩸', '🧬', '🦠', '🧫', '🧪', '🌡️', '🧹', '🪠', '🧺', '🧻', '🚽', '🚰', '🚿', '🛁', '🛀', '🧼', '🪥', '🪒', '🧽', '🪣', '🧴', '🛎️', '🔑', '🗝️', '🚪', '🪑', '🛋️', '🛏️', '🛌', '🖼️', '🪞', '🪟', '🛍️', '🛒', '✉️', '📩', '📨', '📧', '💌', '📥', '📤', '📦', '🏷️', '🪧', '📪', '📫', '📬', '📭', '📮', '📯', '📜', '📃', '📄', '📑', '📊', '📈', '📉', '🗒️', '🗓️', '📆', '📅', '🗑️', '📇', '🗃️', '🗳️', '🗄️', '📋', '📁', '📂', '🗂️', '🗞️', '📰', '📓', '📔', '📒', '📕', '📗', '📘', '📙', '📚', '📖', '🔖', '🧷', '🔗', '📎', '🖇️', '📐', '📏', '🧮', '📌', '📍', '🚩', '🎌', '🏳️', '🏴', '🏴‍☠️', '🔐', '🔒', '🔓', '🔏', '🖊️', '🖋️', '✒️', '📝', '✏️', '🖍️', '🖌️', '🔍', '🔎'],
+        'Symbols': ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '☮️', '✝️', '☪️', '🕉️', '☸️', '✡️', '🔯', '🕎', '☯️', '☦️', '🛐', '⛎', '♈', '♉', '♊', '♋', '♌', '♍', '♎', '♏', '♐', '♑', '♒', '♓', '🆔', '⚛️', '🉑', '☢️', '☣️', '📴', '📳', '🈶', '🈚', '🈸', '🈺', '🈷️', '✴️', '🆚', '💮', '🉐', '㊙️', '㊗️', '🈴', '🈵', '🈹', '🈲', '🅰️', '🅱️', '🆎', '🆑', '🅾️', '🆘', '❌', '⭕', '📛', '🚫', '💯', '💢', '♨️', '🚷', '🚯', '🚳', '🚱', '🔞', '📵', '🚭', '❗', '❕', '❓', '❔', '‼️', '⁉️', '🔅', '🔆', '〽️', '⚠️', '🚸', '🔱', '⚜️', '🔰', '♻️', '✅', '🈯', '💹', '❇️', '✳️', '❎', '🌐', '💠', 'Ⓜ', '🌀', '💤', '🏧', '🚾', '♿', '🅿️', '🛗', '🈳', '🈂️', '🛂', '🛃', '🛄', '🛅', '🚹', '🚺', '🚼', '⚧️', '🚻', '🚮', '🎦', '📶', '🈁', '🔣', 'ℹ️', '🔤', '🔡', '🔠', '🆖', '🆗', '🆙', '🆒', '🆕', '🆓', '0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟', '🔢', '#️⃣', '*️⃣', '⏏️', '▶️', '⏸️', '⏯️', '⏹️', '⏺️', '⏭️', '⏮️', '⏩', '⏪', '⏫', '⏬', '◀️', '🔼', '🔽', '➡️', '⬅️', '⬆️', '⬇️', '↗️', '↘️', '↙️', '↖️', '↕️', '↔️', '↪️', '↩️', '⤴️', '⤵️', '🔀', '🔁', '🔂', '🔄', '🔃', '🎵', '🎶', '➕', '➖', '➗', '✖️', '♾️', '💲', '💱', '™️', '©️', '®️', '🔚', '🔙', '🔛', '🔝', '🔜', '〰️', '➰', '➿', '✔️', '☑️', '🔘', '🔴', '🟠', '🟡', '🟢', '🔵', '🟣', '⚫', '⚪', '🟤', '🔺', '🔻', '🔸', '🔹', '🔶', '🔷', '🔳', '🔲', '▪️', '▫️', '◾️', '◽️', '◼️', '◻️', '🟫', '🟪', '🟥', '🟧', '🟨', '🟩', '🟦']
     },
 
     init() {
@@ -319,7 +462,9 @@ const EmojiPicker = {
 
         if (this.currentCategory === 'Server') {
             html += '<div class="emoji-category"><div class="emoji-category-title">Server Emojis</div><div class="emoji-category-grid">';
-            if (this.serverEmojis.length === 0) {
+            if (this.loadingServerEmojis) {
+                html += renderMenuLoading('Loading server emoji...');
+            } else if (this.serverEmojis.length === 0) {
                 html += '<div class="emoji-empty">No server emojis available</div>';
             } else {
                 html += this.serverEmojis.map(e =>
@@ -385,9 +530,14 @@ const EmojiPicker = {
         }
 
         this.currentServerId = serverId;
+        this.loadingServerEmojis = true;
+        this.currentCategory = 'Server';
+        this._renderTabs();
+        this._renderPicker();
 
         if (typeof PlexiAPI === 'undefined') {
             this.serverEmojis = [];
+            this.loadingServerEmojis = false;
             this._renderTabs();
             this._renderPicker();
             return;
@@ -408,6 +558,7 @@ const EmojiPicker = {
             this.serverEmojis = [];
         }
 
+        this.loadingServerEmojis = false;
         this._renderTabs();
         this._renderPicker();
     },
@@ -510,6 +661,7 @@ const StickerPicker = {
     serverPacks: [],
     currentServerId: null,
     currentPackId: null,
+    loadingServerStickers: false,
 
     init() {
         this.element = document.getElementById('sticker-picker');
@@ -543,9 +695,12 @@ const StickerPicker = {
         }
 
         this.currentServerId = serverId;
+        this.loadingServerStickers = true;
+        this._render();
 
         if (typeof PlexiAPI === 'undefined') {
             this.serverPacks = [];
+            this.loadingServerStickers = false;
             this._render();
             return;
         }
@@ -565,6 +720,7 @@ const StickerPicker = {
             this.serverPacks = [];
         }
 
+        this.loadingServerStickers = false;
         this._render();
     },
 
@@ -576,6 +732,11 @@ const StickerPicker = {
     _renderTabs() {
         const tabsContainer = document.getElementById('sticker-pack-tabs');
         if (!tabsContainer) return;
+
+        if (this.loadingServerStickers) {
+            tabsContainer.innerHTML = '<div class="emoji-tab active">...</div>';
+            return;
+        }
 
         if (this.serverPacks.length === 0) {
             tabsContainer.innerHTML = '<div class="emoji-tab active">🚫</div>';
@@ -592,6 +753,11 @@ const StickerPicker = {
     _renderPicker() {
         const grid = document.getElementById('sticker-grid');
         if (!grid) return;
+
+        if (this.loadingServerStickers) {
+            grid.innerHTML = renderMenuLoading('Loading stickers...');
+            return;
+        }
 
         if (this.serverPacks.length === 0) {
             grid.innerHTML = '<div class="emoji-empty">No stickers available</div>';
@@ -769,7 +935,7 @@ function sanitizeUrl(value, allowedSchemes = ['http:', 'https:', 'blob:', 'data:
     try {
         const url = new URL(String(value), window.location.origin);
         return allowedSchemes.includes(url.protocol) ? url.toString() : '';
-    } catch (error) {
+    } catch {
         return '';
     }
 }
@@ -1046,11 +1212,18 @@ function applyAccentColor(color, syncToCloud = false) {
 }
 
 function loadSavedTheme() {
-    // Load from localStorage first for instant display
-    // Default to ocean theme with green accent
-    const theme = localStorage.getItem('plexichat-theme') || 'ocean';
-    const accent = localStorage.getItem('plexichat-accent') || '#4ade80';
-    const layoutMode = localStorage.getItem('plexichat-layout-mode') || 'next';
+    // Load from localStorage first for instant display. Defaults come
+    // from theme-init.js so the three sources of truth (theme-init.js,
+    // ui.js, settings.js) never drift apart again.
+    const fallbackTheme =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultTheme && window.PlexiTheme.getDefaultTheme()) || 'ocean';
+    const fallbackAccent =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#4ade80';
+    const fallbackLayout =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultLayoutMode && window.PlexiTheme.getDefaultLayoutMode()) || 'next';
+    const theme = localStorage.getItem('plexichat-theme') || fallbackTheme;
+    const accent = localStorage.getItem('plexichat-accent') || fallbackAccent;
+    const layoutMode = localStorage.getItem('plexichat-layout-mode') || fallbackLayout;
 
     applyTheme(theme);
     applyAccentColor(accent);
@@ -1284,4 +1457,14 @@ Object.assign(window, {
     syncSettingToCloud,
     loadServerIconByServerId,
     ContextMenu,
+    renderLoadingBlock,
+    renderSpinner,
+    renderInlineLoading,
+    renderMenuLoading,
+    showElementLoading,
+    hideElementLoading,
+    renderSkeletonChannels,
+    renderSkeletonMessages,
+    renderSkeletonMembers,
+    renderSkeletonUserPanel,
 });

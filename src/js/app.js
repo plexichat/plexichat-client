@@ -118,6 +118,17 @@ async function init() {
   if (window.NotificationManager) NotificationManager.init();
   setupEventListeners();
 
+  // Show skeleton loading states while waiting for data
+  const channelList = document.getElementById('channel-list');
+  const membersList = document.getElementById('members-list');
+  const messagesList = document.getElementById('messages-list');
+  const userPanel = document.getElementById('user-panel');
+
+  if (channelList) channelList.innerHTML = renderSkeletonChannels(5);
+  if (membersList) membersList.innerHTML = renderSkeletonMembers(8);
+  if (messagesList) messagesList.innerHTML = `<div class="welcome-screen" id="welcome-screen"><div class="welcome-icon">✨</div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
+  if (userPanel) userPanel.innerHTML = renderSkeletonUserPanel();
+
   // Wait for core infrastructure
   await Promise.all([dbPromise, apiInitPromise]);
 
@@ -301,34 +312,6 @@ async function init() {
     ];
     Promise.allSettled(backgroundTasks);
   });
-}
-
-function showVersionUpdateModal(versionResult) {
-  const modal = document.createElement("div");
-  modal.className = "modal";
-  const safeMessage = escapeHtml(
-    versionResult.message ||
-      "Your client version is outdated and no longer supported.",
-  );
-  modal.innerHTML = `
-        <div class="modal-overlay"></div>
-        <div class="modal-content modal-warning">
-            <div class="modal-header">
-                <h2>Update Required</h2>
-            </div>
-            <div class="modal-body">
-                <p>${safeMessage}</p>
-                <p>Please refresh the page or update your client to continue.</p>
-            </div>
-            <div class="modal-actions">
-                <button class="btn btn-primary" id="version-update-refresh-btn" type="button">Refresh Page</button>
-            </div>
-        </div>
-    `;
-  document.body.appendChild(modal);
-  modal
-    .querySelector("#version-update-refresh-btn")
-    ?.addEventListener("click", () => window.location.reload());
 }
 
 /**
@@ -553,7 +536,7 @@ async function autoOpenLastChat(onlyDMs = false) {
   if (dmBehavior === "fixed" && fixedDmId) {
     console.log("[autoOpenLastChat] Restoration fallback to fixed DM");
     await selectServer("home", false);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise(resolve => { setTimeout(resolve, 200); });
     await selectChannel(fixedDmId);
     return;
   }
@@ -589,14 +572,48 @@ function startStatusPolling() {
     return;
   }
 
+  // Don't burn requests while the tab is hidden — the WebSocket (if open)
+  // or a visibility-change handler will resume polling when we come back.
+  if (typeof document !== "undefined" && document.hidden) {
+    console.log("Tab hidden, deferring status polling");
+    return;
+  }
+
   pollServerStatus();
   statusPollInterval = setInterval(pollServerStatus, statusPollRate);
   window.statusPollInterval = statusPollInterval;
 }
 
 /**
+ * Stop the status poll loop and release its interval. Safe to call
+ * repeatedly (idempotent) and from anywhere — used by logout cleanup
+ * and the visibility-change handler.
+ */
+function stopStatusPolling() {
+  if (statusPollInterval) {
+    clearInterval(statusPollInterval);
+    statusPollInterval = null;
+    window.statusPollInterval = null;
+  }
+}
+
+// React to tab visibility: stop polling when hidden, resume when visible
+// (only if the WebSocket hasn't already taken over the real-time path).
+if (typeof document !== "undefined" && !window.__plexiStatusVisibilityBound) {
+  window.__plexiStatusVisibilityBound = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopStatusPolling();
+    } else if (!wsConnected) {
+      startStatusPolling();
+    }
+  });
+}
+
+/**
  * Called when WebSocket connects/disconnects to manage polling
  */
+window.onWebSocketStateChange = onWebSocketStateChange;
 function onWebSocketStateChange(connected) {
   wsConnected = connected;
   if (connected) {
@@ -745,7 +762,7 @@ async function loadCurrentUser() {
     // Update cache - store actual ID in _actualId field, use 'current' as cache key
     try {
       await cacheUser({ ...result, _actualId: result.id, id: "current" });
-    } catch (e) {}
+    } catch {}
 
     return result;
   } catch (err) {
@@ -966,7 +983,8 @@ function setupEventListeners() {
       // Prevent double-click/spam by disabling button
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = "Creating...";
+        submitBtn.dataset.originalText = 'Create';
+        submitBtn.innerHTML = renderSpinner('sm') + ' Creating...';
       }
 
       try {
@@ -980,7 +998,7 @@ function setupEventListeners() {
         // Re-enable button
         if (submitBtn) {
           submitBtn.disabled = false;
-          submitBtn.textContent = "Create";
+          submitBtn.innerHTML = submitBtn.dataset.originalText || 'Create';
         }
       }
     });
@@ -1211,16 +1229,21 @@ function setupEventListeners() {
               return null;
             }
             return { file, result };
-          } catch (err) {
+          } catch {
             showToast(`Upload error for ${file.name}`, "error");
             return null;
           }
         });
 
-        showToast(
-          `Uploading ${AppState.pendingAttachments.length} file(s)...`,
-          "info",
-        );
+        // Show inline loading indicator for uploads
+        const uploadStatus = document.getElementById('attachment-upload-status') || (() => {
+          const el = document.createElement('div');
+          el.id = 'attachment-upload-status';
+          el.className = 'inline-loading';
+          document.getElementById('attachment-preview-container')?.appendChild(el);
+          return el;
+        })();
+        if (uploadStatus) uploadStatus.innerHTML = renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
         const results = (await Promise.all(uploadPromises)).filter(
           (r) => r !== null,
         );
@@ -1835,116 +1858,6 @@ function setupEventListeners() {
 
 // Mobile handling functions moved to mobile.js
 // This ensures no conflicts with MobileManager
-
-function setupMobileTouchInteractions() {
-  // Long press on messages to show actions
-  let pressTimer = null;
-  let currentMessage = null;
-
-  document.addEventListener(
-    "touchstart",
-    (e) => {
-      const message = e.target.closest(".message");
-      if (message) {
-        currentMessage = message;
-        pressTimer = setTimeout(() => {
-          // Remove show-actions from all other messages
-          document.querySelectorAll(".message.show-actions").forEach((m) => {
-            if (m !== message) m.classList.remove("show-actions");
-          });
-          message.classList.add("show-actions");
-          // Haptic feedback if available
-          if (navigator.vibrate) navigator.vibrate(50);
-        }, 500);
-      }
-    },
-    { passive: true },
-  );
-
-  document.addEventListener(
-    "touchend",
-    () => {
-      if (pressTimer) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      }
-    },
-    { passive: true },
-  );
-
-  document.addEventListener(
-    "touchmove",
-    () => {
-      if (pressTimer) {
-        clearTimeout(pressTimer);
-        pressTimer = null;
-      }
-    },
-    { passive: true },
-  );
-
-  // Tap elsewhere to hide message actions
-  document.addEventListener("click", (e) => {
-    if (
-      !e.target.closest(".message") &&
-      !e.target.closest(".message-actions")
-    ) {
-      document.querySelectorAll(".message.show-actions").forEach((m) => {
-        m.classList.remove("show-actions");
-      });
-    }
-  });
-}
-
-function setupSwipeGestures() {
-  let touchStartX = 0;
-  let touchStartY = 0;
-  const minSwipeDistance = 50;
-
-  document.addEventListener(
-    "touchstart",
-    (e) => {
-      touchStartX = e.touches[0].clientX;
-      touchStartY = e.touches[0].clientY;
-    },
-    { passive: true },
-  );
-
-  document.addEventListener(
-    "touchend",
-    (e) => {
-      if (!e.changedTouches[0]) return;
-
-      const touchEndX = e.changedTouches[0].clientX;
-      const touchEndY = e.changedTouches[0].clientY;
-      const deltaX = touchEndX - touchStartX;
-      const deltaY = touchEndY - touchStartY;
-
-      // Only handle horizontal swipes
-      if (
-        Math.abs(deltaX) < minSwipeDistance ||
-        Math.abs(deltaY) > Math.abs(deltaX)
-      )
-        return;
-
-      const serverSidebar = document.querySelector(".server-sidebar");
-      const isMenuOpen = serverSidebar?.classList.contains("open");
-
-      // Swipe right to open menu (only from left edge)
-      if (deltaX > 0 && touchStartX < 30 && !isMenuOpen) {
-        serverSidebar?.classList.add("open");
-        document.querySelector(".channel-sidebar")?.classList.add("open");
-        document.querySelector(".mobile-overlay")?.classList.add("active");
-      }
-
-      // Swipe left to close menu
-      if (deltaX < 0 && isMenuOpen) {
-        closeMobileSidebars();
-      }
-    },
-    { passive: true },
-  );
-}
 
 window.updateUserPanel = updateUserPanel;
 

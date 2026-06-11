@@ -43,6 +43,13 @@ var PlexiAPI = window.PlexiAPI || {
   _retryQueue: [],
 
   init(apiUrl, token = null) {
+    // Return a promise that resolves once the API client is wired up
+    // (so callers can `await PlexiAPI.init(...)` and know it's safe to
+    // immediately make requests).
+    return this._initAsync(apiUrl, token);
+  },
+
+  async _initAsync(apiUrl, token = null) {
     // Ensure baseUrl includes /api/v1 prefix for all API calls
     // For production, if the current origin is :8443 (client),
     // we must ensure the API calls go to :443 (backend).
@@ -82,12 +89,58 @@ var PlexiAPI = window.PlexiAPI || {
     this.token = token || null;
     this.accessToken = null;
     this._getAccessToken();
-    this.clientVersion = window.PLEXICHAT_VERSION || "a.1.0-57";
+    this.clientVersion =
+      window.PLEXICHAT_VERSION ||
+      window.PLEXICHAT_CONFIG?.version ||
+      "a.1.0-62";
 
     // Clear in-memory cache when API is re-initialized
     this._cache.clear();
     // Load persistent cache from localStorage
     this._loadPersistentCache();
+
+    // If we're using cookie auth (no bearer token) the WebSocket
+    // gateway will refuse a connection that has no token. The server
+    // exposes a tiny endpoint that exchanges the HttpOnly session cookie
+    // for a short-lived WS auth ticket. Try to fetch it now so the
+    // WebSocket manager can call `identify()` with a valid token.
+    if (!this.token) {
+      try {
+        const ticket = await this.fetchWsTicket();
+        if (ticket && ticket.token) {
+          this.token = ticket.token;
+        }
+      } catch (e) {
+        // Endpoint not implemented on this server (404) or network
+        // error — fall through; WebSocket will surface a clearer error
+        // when it tries to identify.
+        void e;
+      }
+    }
+
+    return this;
+  },
+
+  /**
+   * Exchange the current HttpOnly session cookie for a short-lived
+   * WebSocket auth ticket. Returns { token, expires_at } on success.
+   * If the server doesn't implement the endpoint, returns null.
+   */
+  async fetchWsTicket() {
+    try {
+      const result = await this.request(
+        "POST",
+        "/auth/ws-ticket",
+        null,
+        false,
+      );
+      if (result && !result.error && result.token) {
+        return result;
+      }
+      return null;
+    } catch {
+      return null;
+    }
   },
 
   _getAccessToken() {
@@ -178,7 +231,7 @@ var PlexiAPI = window.PlexiAPI || {
         };
         localStorage.setItem("plexichat_api_cache", JSON.stringify(envelope));
       }
-    } catch (e) {}
+    } catch {}
   },
 
   /**
@@ -367,7 +420,7 @@ var PlexiAPI = window.PlexiAPI || {
     let expiredCount = 0;
     const now = Date.now();
 
-    for (const [key, value] of this._cache.entries()) {
+    for (const value of this._cache.values()) {
       totalSize++;
       if (value.expires < now) expiredCount++;
     }
@@ -622,7 +675,7 @@ var PlexiAPI = window.PlexiAPI || {
   },
 
   _sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    return new Promise(resolve => { setTimeout(resolve, ms); });
   },
 
   getRateLimitInfo(endpoint) {
@@ -677,12 +730,54 @@ var PlexiAPI = window.PlexiAPI || {
     } catch (e) {
       console.warn("Logout request failed:", e);
     } finally {
-      // Clear any local state
+      // Clear any local state. `token` must be nulled so subsequent
+      // in-tab API calls (e.g. via the WebSocket reconnect path) don't
+      // try to identify with a stale bearer. WebSocketManager is
+      // also asked to drop any cached session so resume() will go
+      // through the fresh identify() flow on the next login.
       this.token = null;
+      this.accessToken = null;
       this._cache.clear();
+      this._etagCache.clear();
+      this._pendingRequests.clear();
+      this._rateLimits.clear();
+      this._userBatchQueue = [];
+      this._ackQueue = {};
+      this._settingQueue = {};
+      if (this._userBatchTimeout) {
+        clearTimeout(this._userBatchTimeout);
+        this._userBatchTimeout = null;
+      }
+      // Stop the app-level status poll loop if the page exposed one.
+      if (typeof window.stopStatusPolling === "function") {
+        try { window.stopStatusPolling(); } catch { /* no-op */ }
+      }
+      if (this._ackTimeout) {
+        clearTimeout(this._ackTimeout);
+        this._ackTimeout = null;
+      }
+      if (this._settingTimeout) {
+        clearTimeout(this._settingTimeout);
+        this._settingTimeout = null;
+      }
+      if (this._saveTimeout) {
+        clearTimeout(this._saveTimeout);
+        this._saveTimeout = null;
+      }
       localStorage.removeItem("plexichat_api_cache");
       sessionStorage.removeItem("plexichat_api_access_token");
       localStorage.removeItem("plexichat_api_access_token");
+      if (
+        typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.disconnect === "function"
+      ) {
+        try {
+          window.WebSocketManager.disconnect();
+          window.WebSocketManager.sessionId = null;
+        } catch (e) {
+          void e;
+        }
+      }
       const loginPage = "/";
       if (window.location.pathname !== loginPage) {
         window.location.href = loginPage;
@@ -854,7 +949,7 @@ var PlexiAPI = window.PlexiAPI || {
         try {
           const errBody = await response.json();
           errMsg = errBody.error?.message || errMsg;
-        } catch (_) {
+        } catch {
           // body wasn't JSON
         }
         return {
@@ -1866,7 +1961,7 @@ var PlexiAPI = window.PlexiAPI || {
   },
 
   // Compute perceptual hash for an image (client-side approximation)
-  async computeImageHash(imageUrl) {
+  async computeImageHash() {
     // This is a simplified client-side hash - server will compute proper pHash
     // We just need to provide the SHA-256 hash which the server already has
     return null;
@@ -2243,11 +2338,14 @@ var PlexiAPI = window.PlexiAPI || {
   if (initialRouteRaw && !window.PLEXICHAT_INITIAL_ROUTE) {
     try {
       window.PLEXICHAT_INITIAL_ROUTE = JSON.parse(initialRouteRaw);
-    } catch (e) {}
+    } catch {}
   }
   // Initialize API if we have an apiUrl.
   // In the static architecture, token is no longer injected by the server;
   // cookie-auth sessions pass null and app.js handles further init.
+  // init() now returns a Promise that resolves once the API client has
+  // finished its async setup (e.g. WS ticket exchange) so callers can
+  // safely `await window.PLEXICHAT_API_READY`.
   if ((apiUrl || window.PLEXICHAT_API_URL) && !window.PLEXICHAT_API_READY) {
     window.PLEXICHAT_API_READY = PlexiAPI.init(
       window.PLEXICHAT_API_URL || apiUrl,

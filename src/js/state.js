@@ -33,6 +33,7 @@ const DB_NAME = "PlexichatCache";
 const DB_VERSION = 2;
 const DB_OPEN_TIMEOUT_MS = 1500;
 
+window.initDB = initDB;
 async function initDB() {
   return new Promise((resolve) => {
     let request;
@@ -159,7 +160,7 @@ async function cacheMessages(channelId, messages) {
 
 async function getCachedMessages(channelId, limit = 50) {
   if (!AppState.db) return [];
-  return new Promise(async (resolve) => {
+  return new Promise((resolve) => {
     const tx = AppState.db.transaction("messages", "readonly");
     const store = tx.objectStore("messages");
     const index = store.index("channel_id");
@@ -219,13 +220,6 @@ async function getCachedMessages(channelId, limit = 50) {
     };
     request.onerror = () => resolve([]);
   });
-}
-
-/**
- * Get all cached messages for a channel (for search)
- */
-async function getAllCachedMessages(channelId) {
-  return getCachedMessages(channelId, 1000);
 }
 
 async function clearChannelMessages(channelId) {
@@ -386,7 +380,7 @@ async function getCachedRelationships() {
   try {
     const stored = localStorage.getItem("plexichat_relationships");
     return stored ? JSON.parse(stored) : [];
-  } catch (e) {
+  } catch {
     return [];
   }
 }
@@ -417,7 +411,7 @@ async function clearCache() {
 
   // Delete the entire IndexedDB database
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise((resolve) => {
       const req = indexedDB.deleteDatabase(DB_NAME);
       req.onsuccess = () => {
         console.log("IndexedDB deleted successfully");
@@ -467,70 +461,6 @@ async function clearCache() {
 // ==================== URL Preview Cache ====================
 
 const URL_PREVIEW_CACHE_KEY = "plexichat_url_previews";
-const URL_PREVIEW_MAX_AGE = 86400000; // 24 hours
-
-/**
- * Get cached URL preview
- * @param {string} url - URL to get preview for
- * @returns {Object|null} - Cached preview data or null
- */
-function getCachedUrlPreview(url) {
-  try {
-    const cache = JSON.parse(
-      localStorage.getItem(URL_PREVIEW_CACHE_KEY) || "{}",
-    );
-    const entry = cache[url];
-    if (entry && Date.now() - entry.timestamp < URL_PREVIEW_MAX_AGE) {
-      return entry.data;
-    }
-    // Clean up expired entry
-    if (entry) {
-      delete cache[url];
-      localStorage.setItem(URL_PREVIEW_CACHE_KEY, JSON.stringify(cache));
-    }
-  } catch (e) {}
-  return null;
-}
-
-/**
- * Cache URL preview data
- * @param {string} url - URL to cache preview for
- * @param {Object} data - Preview data to cache
- */
-function cacheUrlPreview(url, data) {
-  try {
-    const cache = JSON.parse(
-      localStorage.getItem(URL_PREVIEW_CACHE_KEY) || "{}",
-    );
-
-    // Limit cache size to 100 entries
-    const keys = Object.keys(cache);
-    if (keys.length >= 100) {
-      // Remove oldest entries
-      const sorted = keys.sort(
-        (a, b) => cache[a].timestamp - cache[b].timestamp,
-      );
-      for (let i = 0; i < 20; i++) {
-        delete cache[sorted[i]];
-      }
-    }
-
-    cache[url] = {
-      data: data,
-      timestamp: Date.now(),
-    };
-    localStorage.setItem(URL_PREVIEW_CACHE_KEY, JSON.stringify(cache));
-  } catch (e) {}
-}
-
-/**
- * Clear URL preview cache
- */
-function clearUrlPreviewCache() {
-  try {
-    localStorage.removeItem(URL_PREVIEW_CACHE_KEY);
-  } catch (e) {}
-}
 
 /**
  * Handle authentication failure - clears all auth data and redirects to login
@@ -578,13 +508,61 @@ window.clearChannelMessages = clearChannelMessages;
 window.deleteCachedMessage = deleteCachedMessage;
 window.cacheServers = cacheServers;
 window.getCachedServers = getCachedServers;
+window.clearCachedServers = clearCachedServers;
 window.cacheChannels = cacheChannels;
 window.clearCachedChannels = clearCachedChannels;
 window.getCachedChannels = getCachedChannels;
 window.upsertCachedChannel = upsertCachedChannel;
 window.deleteCachedChannel = deleteCachedChannel;
+window.cacheRelationships = cacheRelationships;
+window.getCachedRelationships = getCachedRelationships;
+window.clearCachedRelationships = clearCachedRelationships;
+window.cacheUser = cacheUser;
+window.getCachedUser = getCachedUser;
+window.clearCachedUser = clearCachedUser;
 window.clearCache = clearCache;
 window.handleAuthFailure = handleAuthFailure;
+
+/**
+ * Clear all cached servers from the IndexedDB store.
+ * Safe to call when AppState.db is null (no-op).
+ */
+async function clearCachedServers() {
+  if (!AppState.db) return;
+  return new Promise((resolve) => {
+    const tx = AppState.db.transaction("servers", "readwrite");
+    const store = tx.objectStore("servers");
+    const req = store.clear();
+    req.onsuccess = () => resolve(true);
+    req.onerror = () => resolve(false);
+  });
+}
+
+/**
+ * Clear all cached relationships. Relationships are stored under
+ * the "users" object store with a `_is_relationship` flag, so the
+ * simplest approach is to clear the whole users store. Callers that
+ * want a narrower delete can iterate via getCachedUser.
+ */
+async function clearCachedRelationships() {
+  if (!AppState.db) return;
+  return new Promise((resolve) => {
+    const tx = AppState.db.transaction("users", "readwrite");
+    const store = tx.objectStore("users");
+    const req = store.openCursor();
+    req.onsuccess = (event) => {
+      const cursor = event.target.result;
+      if (cursor) {
+        if (cursor.value && cursor.value._is_relationship) {
+          cursor.delete();
+        }
+        cursor.continue();
+      }
+    };
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => resolve(false);
+  });
+}
 
 // Channel ratchet interval cache. The ratchet is a server-managed
 // at-rest encryption layer; the client only needs the interval
