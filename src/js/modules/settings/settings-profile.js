@@ -25,7 +25,7 @@ async function loadUser() {
 
         currentUser = result.user || result;
         updateAccountDisplay();
-    } catch (err) {
+    } catch {
         showToast('Network error loading user data', 'error');
     }
 }

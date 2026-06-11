@@ -50,7 +50,7 @@ const MessageParser = {
         const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
         let resolvedUrl = url;
         if (apiBase && resolvedUrl.includes("tail79f345.ts.net")) {
-            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch (err) { return url; }
+            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch { return url; }
         }
         if (apiBase && (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/"))) {
             resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;

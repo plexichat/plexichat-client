@@ -108,7 +108,7 @@ const MessageActions = {
             const r = await window.PlexiAPI?.reportMessage(mid, cid, reason, cat, det || null, sid);
             if (r?.error) { if (typeof showToast === 'function') showToast("Failed: " + r.error.message, "error"); }
             else { if (typeof showToast === 'function') showToast("Report submitted.", "success"); modal.classList.add("hidden"); }
-        } catch (e) { if (typeof showToast === 'function') showToast("Failed", "error"); }
+        } catch { if (typeof showToast === 'function') showToast("Failed", "error"); }
         finally { btn.disabled = false; btn.textContent = "Submit Report"; }
     },
 

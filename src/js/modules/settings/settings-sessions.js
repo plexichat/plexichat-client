@@ -180,7 +180,7 @@ async function loadPasskeys() {
         document.querySelectorAll('.rename-passkey-btn').forEach(btn => {
             btn.addEventListener('click', () => renamePasskey(btn.dataset.id));
         });
-    } catch (err) {
+    } catch {
         passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
     }
 }

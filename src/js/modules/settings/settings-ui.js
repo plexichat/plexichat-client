@@ -217,7 +217,7 @@ function setupDeleteAccount() {
                     window.location.replace('/login?deleted=1');
                 }, 2000);
             }
-        } catch (err) {
+        } catch {
             if (error) error.textContent = 'Failed to schedule deletion.';
             submitBtn.disabled = false;
             submitBtn.textContent = 'Confirm Deletion';
@@ -333,7 +333,7 @@ async function checkConnection() {
                     const versionUrl = testUrl.replace('/health', '/version');
                     const r = await fetch(versionUrl, { mode: 'cors', signal: AbortSignal.timeout(5000) });
                     if (r.ok) { const d = await r.json(); versionStr = d.version?.string || d.version || 'unknown'; }
-                } catch (e) {}
+                } catch {}
             } else {
                 const vr = await PlexiAPI.getVersion();
                 versionStr = vr.version?.string || vr.version || 'unknown';
@@ -363,7 +363,7 @@ function dataExportFormatBytes(bytes) {
 
 function dataExportFormatDate(unixSeconds) {
     if (!unixSeconds) return '\u2014';
-    try { return new Date(unixSeconds * 1000).toLocaleString(); } catch (_) { return '\u2014'; }
+    try { return new Date(unixSeconds * 1000).toLocaleString(); } catch { return '\u2014'; }
 }
 
 function dataExportSaveBlob(blob, filename) {
@@ -491,7 +491,7 @@ async function setupDataExport() {
                     dataExportSaveBlob(result.blob, filename);
                     showToast('Download started', 'success');
                     await refreshList();
-                } catch (err) { showToast('Download failed', 'error'); }
+                } catch { showToast('Download failed', 'error'); }
             });
             actions.appendChild(dl);
         }
@@ -507,7 +507,7 @@ async function setupDataExport() {
                     if (result?.error) { showToast(result.error.message || 'Failed to cancel', 'error'); return; }
                     showToast('Export cancelled', 'success');
                     await refreshList();
-                } catch (err) { showToast('Cancel failed', 'error'); }
+                } catch { showToast('Cancel failed', 'error'); }
             });
             actions.appendChild(cancel);
         }
@@ -545,7 +545,7 @@ async function setupDataExport() {
             showToast('Data export requested. We will let you know when it is ready.', 'success');
             modal.classList.add('hidden');
             await refreshList();
-        } catch (err) {
+        } catch {
             if (error) error.textContent = 'Failed to submit request';
             submitBtn.disabled = false;
             submitBtn.textContent = 'Submit Request';

@@ -38,7 +38,7 @@ const MessageReactions = {
                 this.removeReactionLocal(messageId, emoji);
                 showToast('Failed to add reaction', 'error');
             }
-        } catch (err) {
+        } catch {
             this.removeReactionLocal(messageId, emoji);
             showToast('Failed to add reaction', 'error');
         }
@@ -75,7 +75,7 @@ const MessageReactions = {
                 if (typeof MessageUI !== 'undefined') MessageUI.renderMessages(channelId, MessageUI._handlers);
                 showToast('Failed to remove reaction', 'error');
             }
-        } catch (err) {
+        } catch {
             showToast('Failed to remove reaction', 'error');
         }
     },

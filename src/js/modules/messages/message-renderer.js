@@ -225,7 +225,6 @@ const MessageRenderer = {
         const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
         const videoExts = ["mp4", "webm", "mov", "avi"];
         const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
-        const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
         const pdfExts = ["pdf"];
         const resolvedUrl = this._normalizeMediaUrl(url);
         const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
@@ -256,7 +255,7 @@ const MessageRenderer = {
         const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
         let resolvedUrl = url;
         if (apiBase && resolvedUrl.includes("tail79f345.ts.net")) {
-            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch (err) { return url; }
+            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch { return url; }
         }
         if (apiBase && (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/"))) {
             resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;

@@ -40,7 +40,7 @@ window.MessageState = window.MessageState || (function() {
                 if (cached.length > 0) {
                     AppState.messages[channelId] = cached;
                     renderCallback(channelId);
-                    
+
                     // Always setup scroll listener
                     this._setupScrollBack(channelId);
 
@@ -48,6 +48,12 @@ window.MessageState = window.MessageState || (function() {
                         scrollCallback(true);
                         this._isLoading[channelId] = false;
                         return;
+                    }
+                } else {
+                    // Show skeleton messages while loading fresh data
+                    const list = document.getElementById('messages-list');
+                    if (list && typeof renderSkeletonMessages === 'function') {
+                        list.innerHTML = renderSkeletonMessages(8);
                     }
                 }
 

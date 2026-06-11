@@ -297,7 +297,7 @@ window.MessageUI = window.MessageUI || (function () {
                 try {
                     const parsed = new URL(resolvedUrl);
                     resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`;
-                } catch (err) {
+                } catch {
                     return url;
                 }
             }
@@ -749,7 +749,7 @@ window.MessageUI = window.MessageUI || (function () {
                 if (preview.length > 5000) preview = preview.substring(0, 5000) + "\n... (truncated)";
                 else if (lines.length > 50) preview += "\n... (" + (lines.length - 50) + " more lines)";
                 element.innerHTML = "<code>" + escapeHtml(preview) + "</code>";
-            } catch (e) { element.innerHTML = '<code class="text-preview-error">Failed to load preview</code>'; }
+            } catch { element.innerHTML = '<code class="text-preview-error">Failed to load preview</code>'; }
         },
 
         openPdfPreview(url, filename) {
@@ -821,7 +821,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const r = await window.PlexiAPI?.reportMessage(mid, cid, reason, cat, det || null, sid);
                 if (r?.error) showToast("Failed to submit report: " + r.error.message, "error");
                 else { showToast("Report submitted successfully.", "success"); modal.classList.add("hidden"); }
-            } catch (e) { showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
+            } catch { showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
         },
 
         showReportContentModal(message, preselectedAttachmentIndex = null) {
@@ -854,7 +854,7 @@ window.MessageUI = window.MessageUI || (function () {
             modal.classList.remove("hidden");
         },
 
-        updateReportPreview(modal) {
+        updateReportPreview() {
             const sel = document.getElementById("report-attachment"), pre = document.getElementById("report-image-preview"), img = document.getElementById("report-preview-img");
             const url = sel.options[sel.selectedIndex]?.dataset?.url;
             if (url && this.isImageUrl(url)) { img.src = url; pre.style.display = "block"; } else pre.style.display = "none";
@@ -877,7 +877,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const r = await window.PlexiAPI?.reportContentHash(hash, reason, det || null, { uploaderId: message.author_id, messageId: message.id, attachmentUrl: att.url, blockUploader: block });
                 if (r?.error) showToast("Failed to submit report: " + r.error.message, "error");
                 else { showToast("Report submitted successfully.", "success"); modal.classList.add("hidden"); }
-            } catch (e) { showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
+            } catch { showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
         },
 
         showReadersList(message) {
