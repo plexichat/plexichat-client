@@ -11,7 +11,7 @@
             rel="stylesheet"
         />
         <link rel="stylesheet" href="/css/entry-main.css" />
-        <script src="/config.js?v=a.1.0-61-cfg1"></script>
+        <script src="/config.js?v=a.1.0-62-cfg1"></script>
         <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="app-page">
@@ -21,28 +21,7 @@
         <div class="ambient-arc ambient-arc-1" aria-hidden="true"></div>
         <div class="ambient-arc ambient-arc-2" aria-hidden="true"></div>
 
-        <script>
-            var _pcCfg = window.PLEXICHAT_CONFIG || {};
-            window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl || "";
-            window.PLEXICHAT_VERSION = _pcCfg.version || window.PLEXICHAT_VERSION || "";
-            if (window.PLEXICHAT_LAYOUT_MODE) {
-                if (
-                    window.PlexiTheme &&
-                    typeof window.PlexiTheme.applyLayoutClass === "function"
-                ) {
-                    window.PlexiTheme.applyLayoutClass(
-                        document.body,
-                        window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                } else {
-                    document.body.classList.add(
-                        "theme-" + window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                    document.body.dataset.layoutMode =
-                        window.PLEXICHAT_LAYOUT_MODE;
-                }
-            }
-        </script>
+        <!-- Layout / default-server / runtime-version bootstrap lives in /js/theme-init.js -->
 
         <div class="app-container">
             <!-- Server Sidebar -->
