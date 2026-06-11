@@ -36,7 +36,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                     }
                 }
             }
-        } catch (e) {
+        } catch {
             enabled = false;
         }
         this._ratchetFeatureCache = enabled;
@@ -65,7 +65,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 }
                 return result.interval;
             }
-        } catch (e) {
+        } catch {
             return null;
         }
         return null;
@@ -333,7 +333,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                     select.innerHTML += `<option value="${ch.id}">💬 ${escapeHtml(name)}</option>`;
                 });
             }
-        } catch (e) {}
+        } catch {}
 
         Object.entries(AppState.channels).forEach(([serverId, channels]) => {
             if (Array.isArray(channels) && channels.length > 0) {
@@ -482,7 +482,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                     });
                 }
             }
-        } catch (e) {}
+        } catch {}
 
         modal.classList.remove('hidden');
     },
@@ -843,7 +843,7 @@ var PlexiFeatures = window.PlexiFeatures || {
 
         try {
             await PlexiAPI.saveLastChat(channelId, lastMsgId || null, null);
-        } catch (e) {
+        } catch {
             // Silent - best effort
         }
     },
@@ -878,7 +878,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <div class="modal-body">
-                        <div id="push-settings-loading" class="loading">Loading settings...</div>
+                        <div id="push-settings-loading">${renderLoadingBlock('Loading settings...')}</div>
                         <div id="push-settings-content" class="hidden"></div>
                     </div>
                 </div>
@@ -913,10 +913,10 @@ var PlexiFeatures = window.PlexiFeatures || {
                 ${supported && permission === 'default' ? '<button class="btn btn-primary" id="request-push-perm-btn">Enable Notifications</button>' : ''}
                 ${supported && permission === 'granted' ? '<button class="btn btn-danger" id="disable-push-btn">Disable Push Notifications</button>' : ''}
             </div>
-            <div class="form-group">
-                <label>Registered Devices</label>
-                <div id="push-devices-list">Loading...</div>
-            </div>
+<div class="form-group">
+                        <label>Registered Devices</label>
+                        <div id="push-devices-list">${renderLoadingBlock('Loading devices...')}</div>
+                    </div>
         `;
 
         // Wire buttons
@@ -924,7 +924,8 @@ var PlexiFeatures = window.PlexiFeatures || {
         if (requestBtn) {
             requestBtn.addEventListener('click', async () => {
                 requestBtn.disabled = true;
-                requestBtn.textContent = 'Requesting...';
+                requestBtn.dataset.originalText = 'Enable Notifications';
+             requestBtn.innerHTML = renderSpinner('xs') + ' Requesting...';
                 try {
                     const perm = await Notification.requestPermission();
                     if (perm === 'granted') {
@@ -934,7 +935,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                     } else {
                         if (typeof showToast === 'function') showToast('Permission denied', 'error');
                     }
-                } catch (err) {
+                } catch {
                     if (typeof showToast === 'function') showToast('Failed to request permission', 'error');
                 }
             });
@@ -954,7 +955,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                     }
                     if (typeof showToast === 'function') showToast('Push notifications disabled', 'success');
                     this.showPushSettingsModal();
-                } catch (err) {
+                } catch {
                     if (typeof showToast === 'function') showToast('Failed to disable', 'error');
                 }
             });
@@ -982,7 +983,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                                 await PlexiAPI.unregisterPushToken(btn.dataset.token);
                                 if (typeof showToast === 'function') showToast('Device removed', 'success');
                                 this.showPushSettingsModal();
-                            } catch (err) {
+                            } catch {
                                 if (typeof showToast === 'function') showToast('Failed to remove device', 'error');
                             }
                         });
@@ -992,7 +993,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 // Profile doesn't include push_tokens — show no devices rather than error
                 devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';
             }
-        } catch (err) {
+        } catch {
             devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
         }
     },
@@ -1066,7 +1067,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 timerEl.textContent = `${min}:${sec.toString().padStart(2, '0')}`;
             }, 1000);
 
-        } catch (err) {
+        } catch {
             if (typeof showToast === 'function') showToast('Microphone access denied', 'error');
             recorder.classList.add('hidden');
             this._voiceStartTime = null;
@@ -1145,7 +1146,7 @@ var PlexiFeatures = window.PlexiFeatures || {
             } else {
                 if (typeof showToast === 'function') showToast('Voice message sent!', 'success');
             }
-        } catch (err) {
+        } catch {
             if (typeof showToast === 'function') showToast('Failed to send voice message', 'error');
         } finally {
             this._voiceChunks = [];

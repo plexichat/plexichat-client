@@ -83,12 +83,6 @@ var VoiceManager = window.VoiceManager || {
             // On HTTPS but mediaDevices not available - likely self-signed cert issue
             // or browser doesn't support WebRTC
             const apiUrl = window.PLEXICHAT_API_URL || '';
-            let serverHost = '';
-            try {
-                serverHost = apiUrl ? new URL(apiUrl).origin : '';
-            } catch (e) {
-                serverHost = apiUrl.replace(/\/api\/v1$/, '');
-            }
 
             if (window.location.protocol === 'https:') {
                 showToast('Voice chat requires accepting the server certificate first.', 'warning');
@@ -242,7 +236,7 @@ var VoiceManager = window.VoiceManager || {
                 this.peerConnections.forEach((pc) => {
                     pc.getSenders().forEach(sender => {
                         if (sender.track && tracksToRemove.includes(sender.track)) {
-                            try { pc.removeTrack(sender); } catch (e) { }
+                            try { pc.removeTrack(sender); } catch { }
                         }
                     });
                 });
@@ -299,7 +293,7 @@ var VoiceManager = window.VoiceManager || {
                         this.peerConnections.forEach((pc) => {
                             const sender = pc.getSenders().find(s => s.track === track);
                             if (sender) {
-                                try { pc.removeTrack(sender); } catch (e) { }
+                                try { pc.removeTrack(sender); } catch { }
                             }
                         });
                     });
@@ -597,7 +591,7 @@ var VoiceManager = window.VoiceManager || {
         if (this.audioContext) {
             try {
                 this.audioContext.close().catch(e => console.warn('Error closing AudioContext:', e));
-            } catch (e) { }
+            } catch { }
             this.audioContext = null;
         }
 
@@ -774,7 +768,7 @@ var VoiceManager = window.VoiceManager || {
         const peerId = String(peerUserId);
         const pc = this.peerConnections.get(peerId);
         if (pc) {
-            try { pc.close(); } catch (e) { }
+            try { pc.close(); } catch { }
         }
         this.peerConnections.delete(peerId);
         this.peers.delete(peerId);
@@ -1004,7 +998,7 @@ var VoiceManager = window.VoiceManager || {
         this._cleanup();
 
         // Wait a bit before reconnecting
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        await new Promise(resolve => { setTimeout(resolve, 2000); });
 
         if (channelId) {
             await this.joinChannel(channelId);
@@ -1085,7 +1079,7 @@ var VoiceManager = window.VoiceManager || {
 
         // Close peer connections
         this.peerConnections.forEach((pc) => {
-            try { pc.close(); } catch (e) { }
+            try { pc.close(); } catch { }
         });
         this.peerConnections.clear();
         this.peers.clear();

@@ -39,7 +39,7 @@ var BotInteractionHandler = window.BotInteractionHandler || {
 
         // Show loading on clicked button
         var btn = document.querySelector('[data-custom-id="' + String(customId).replace(/"/g, '&quot;') + '"]');
-        if (btn) { btn.disabled = true; btn.classList.add('loading'); }
+        if (btn) { btn.disabled = true; btn.dataset.originalText = btn.textContent; btn.innerHTML = renderSpinner('xs') + ' ' + btn.textContent; }
 
         // Respond with deferred update
         if (channelId && data.interaction_token) {
@@ -62,7 +62,7 @@ var BotInteractionHandler = window.BotInteractionHandler || {
         if (data.channel_id && typeof loadMessages === 'function') loadMessages(data.channel_id);
     },
 
-    handleAutocomplete(data) {},
+    handleAutocomplete() {},
 
     respondToInteraction(token, response) {
         return PlexiAPI.respondToInteraction(token, response);

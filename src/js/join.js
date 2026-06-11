@@ -52,7 +52,7 @@ var PlexiJoin = window.PlexiJoin || {
                 });
                 console.log(`[Join] Loaded ${this.activeJoins.size} active Joins`);
             }
-        } catch (err) {
+        } catch {
             console.log('[Join] No Joins loaded (may not be licensed)');
         }
     },
@@ -248,7 +248,6 @@ var PlexiJoin = window.PlexiJoin || {
     addJoinServerBadges() {
         // Find Joined servers and add Join badge
         document.querySelectorAll('.server-item').forEach(serverEl => {
-            const serverId = serverEl.dataset.serverId;
             
             // Check if this server has active Joins
             this.activeJoins.forEach(Join => {
@@ -290,7 +289,7 @@ var PlexiJoin = window.PlexiJoin || {
         
         // Populate Joined members
         const JoinedList = JoinedSection.querySelector('.Joined-members-list');
-        this.remoteUsers.forEach((user, key) => {
+        this.remoteUsers.forEach((user) => {
             const memberEl = this.createRemoteMemberElement(user);
             JoinedList.appendChild(memberEl);
         });
@@ -329,7 +328,6 @@ var PlexiJoin = window.PlexiJoin || {
      * Update remote user presence in UI
      */
     updateRemoteUserPresence(userId, instanceId, status) {
-        const userKey = `${instanceId}:${userId}`;
         const memberEl = document.querySelector(
             `.member-item[data-user-id="${userId}"][data-instance-id="${instanceId}"]`
         );
@@ -609,7 +607,7 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async createJoin(remoteUrl) {
         try {
-            const response = await PlexiAPI.request('/Join/request', {
+            await PlexiAPI.request('/Join/request', {
                 method: 'POST',
                 body: JSON.stringify({ remote_url: remoteUrl })
             });

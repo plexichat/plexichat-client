@@ -111,8 +111,6 @@ var MobileManager = window.MobileManager || {
             return;
         }
 
-        let lastHeight = vv.height;
-
         vv.addEventListener('resize', () => {
             if (!this.isMobile) return;
 
@@ -150,7 +148,6 @@ var MobileManager = window.MobileManager || {
      */
     _applyKeyboardAdjustments(keyboardHeight) {
         const container = document.querySelector('.app-container');
-        const mainContent = document.querySelector('.main-content');
         const inputContainer = document.getElementById('message-input-container');
         const mobileNav = document.querySelector('.mobile-nav');
 
@@ -577,7 +574,6 @@ var MobileManager = window.MobileManager || {
      */
     toggleChannelSidebar() {
         const channelSidebar = document.querySelector('.channel-sidebar');
-        const overlay = document.querySelector('.mobile-overlay');
 
         if (channelSidebar?.classList.contains('open')) {
             this.closeAllSidebars();

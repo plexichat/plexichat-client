@@ -81,7 +81,7 @@ async function initLoginPage() {
         window.location.href = "/app.html";
         return;
       }
-    } catch (_) {
+    } catch {
       /* not logged in */
     }
   }
@@ -130,7 +130,7 @@ async function probeServer(url) {
     } else {
       setServerDot("err", "unreachable");
     }
-  } catch (_) {
+  } catch {
     setServerDot("err", "unreachable");
   }
 }
@@ -165,7 +165,7 @@ function showOAuthButtons(providers, base) {
   if (oauthSep) oauthSep.style.display = anyVisible ? "" : "none";
 }
 
-async function startOAuth(provider, base) {
+async function startOAuth(provider) {
   const redirectUri = window.location.origin + "/oauth-callback.html";
   localStorage.setItem("plexichat_oauth_provider", provider);
   localStorage.setItem("plexichat_oauth_redirect_uri", redirectUri);
@@ -237,6 +237,14 @@ async function handleLoginSubmit() {
       return;
     }
 
+    // The server may return a bearer token (API/bot clients) in
+    // addition to setting the HttpOnly session cookie. Persist it so
+    // the WebSocket gateway can authenticate without an extra round-trip.
+    if (result.token) {
+      window.PlexiAPI.token = result.token;
+      window.PlexiAPI._setAccessToken(result.token);
+    }
+
     // Cookie set by server — go to app
     window.location.href = "/app.html";
   } catch (err) {
@@ -299,7 +307,12 @@ function setSubmitLoading(loading, formId, label) {
   const btn = document.querySelector(`#${formId} [type="submit"]`);
   if (!btn) return;
   btn.disabled = loading;
-  if (label) btn.textContent = label;
+  if (loading) {
+    btn.dataset.originalText = btn.textContent;
+    btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 28 28"><g style="transform-origin:14px 14px;animation:pcx-orbit 1.8s cubic-bezier(0.4,0,0.6,1) infinite"><path d="M7 9 C10.5 4.5 17.5 4.5 21 9" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M21 19 C17.5 23.5 10.5 23.5 7 19" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="7" cy="14" r="2" fill="currentColor" opacity=".7"/><circle cx="21" cy="14" r="2" fill="currentColor" opacity=".7"/></g><circle cx="14" cy="14" r="3" fill="currentColor" opacity=".5"/></svg></span> ' + (label || '');
+  } else {
+    btn.innerHTML = btn.dataset.originalText || label || 'Submit';
+  }
 }
 
 window.PlexiLogin = { initLoginPage, handleLoginSubmit, handleTwoFaSubmit };

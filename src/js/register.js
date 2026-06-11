@@ -208,7 +208,7 @@ async function probeServer(url) {
     } else {
       setServerDot("err", "unreachable");
     }
-  } catch (_) {
+  } catch {
     setServerDot("err", "unreachable");
   }
 }
@@ -283,6 +283,10 @@ async function handleRegisterSubmit() {
 
     // Store the session token from the response and redirect to app.
     if (result.token) {
+      // The server may return a bearer token for API/bot clients, and/or
+      // set an HttpOnly session cookie for browser use. Persist both so the
+      // WebSocket gateway can identify us without a cookie round-trip.
+      window.PlexiAPI.token = result.token;
       window.PlexiAPI._setAccessToken(result.token);
     }
     window.location.href = "/app.html";
@@ -305,7 +309,12 @@ function setSubmitLoading(loading, formId, label) {
   const btn = document.querySelector(`#${formId} [type="submit"]`);
   if (!btn) return;
   btn.disabled = loading;
-  if (label) btn.textContent = label;
+  if (loading) {
+    btn.dataset.originalText = btn.textContent;
+    btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 28 28"><g style="transform-origin:14px 14px;animation:pcx-orbit 1.8s cubic-bezier(0.4,0,0.6,1) infinite"><path d="M7 9 C10.5 4.5 17.5 4.5 21 9" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M21 19 C17.5 23.5 10.5 23.5 7 19" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="7" cy="14" r="2" fill="currentColor" opacity=".7"/><circle cx="21" cy="14" r="2" fill="currentColor" opacity=".7"/></g><circle cx="14" cy="14" r="3" fill="currentColor" opacity=".5"/></svg></span> ' + (label || '');
+  } else {
+    btn.innerHTML = btn.dataset.originalText || label || 'Submit';
+  }
 }
 
 window.PlexiRegister = { initRegisterPage, handleRegisterSubmit };

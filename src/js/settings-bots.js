@@ -10,7 +10,7 @@
     async function loadApplications() {
         const list = document.getElementById('applications-list');
         if (!list) return;
-        list.innerHTML = '<div class="loading">Loading applications...</div>';
+        list.innerHTML = renderLoadingBlock('Loading applications...');
 
         try {
             const result = await PlexiAPI.getMyApplications();
@@ -109,7 +109,7 @@
             } else {
                 showToast('Failed to load application', 'error');
             }
-        } catch (err) {
+        } catch {
             showToast('Failed to load application', 'error');
         }
     }
@@ -124,7 +124,7 @@
             } else {
                 showToast('Failed to delete application', 'error');
             }
-        } catch (err) {
+        } catch {
             showToast('Failed to delete application', 'error');
         }
     }
@@ -132,7 +132,7 @@
     async function showBotToken(appId) {
         var container = document.getElementById('app-token-container');
         var tokenDisplay = document.getElementById('bot-token-value');
-        tokenDisplay.textContent = 'Loading...';
+        tokenDisplay.innerHTML = renderInlineLoading('Loading...');
         container.classList.remove('hidden');
 
         try {
@@ -143,7 +143,7 @@
             } else {
                 tokenDisplay.textContent = 'Failed to load token';
             }
-        } catch (err) {
+        } catch {
             tokenDisplay.textContent = 'Failed to load token';
         }
     }
@@ -184,7 +184,8 @@
 
             var btn = document.getElementById('save-app-btn');
             btn.disabled = true;
-            btn.textContent = 'Saving...';
+            btn.dataset.originalText = 'Save';
+            btn.innerHTML = renderSpinner('sm') + ' Saving...';
             error.textContent = '';
 
             try {
@@ -203,11 +204,11 @@
                 } else {
                     error.textContent = result?.error?.message || 'Failed to save application';
                 }
-            } catch (err) {
+            } catch {
                 error.textContent = 'Failed to save application';
             } finally {
                 btn.disabled = false;
-                btn.textContent = 'Save';
+                btn.innerHTML = btn.dataset.originalText || 'Save';
             }
         });
 
@@ -248,7 +249,7 @@
                 } else {
                     showToast('Failed to regenerate token', 'error');
                 }
-            } catch (err) {
+            } catch {
                 showToast('Failed to regenerate token', 'error');
             }
         });

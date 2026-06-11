@@ -141,7 +141,7 @@ class PlexiRatchet {
     let snapshot;
     try {
       snapshot = await this.api.getChannelRatchet(key);
-    } catch (err) {
+    } catch {
       snapshot = null;
     }
     if (snapshot && snapshot.interval) {

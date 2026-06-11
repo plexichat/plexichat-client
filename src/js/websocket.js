@@ -532,21 +532,44 @@ var WebSocketManager = window.WebSocketManager || {
     },
 
     identify() {
-        // Get token from PlexiAPI (set during init) or fallback to window variable
+        // Get token from PlexiAPI (set during init from the bearer
+        // token returned by login/register, or from the cookie-based
+        // /auth/ws-ticket exchange). Fall back to the legacy window
+        // variable for compatibility with embedders.
         const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
         if (!token) {
             console.warn('No auth token available for WebSocket connection - attempting refresh');
-            if (typeof PlexiAPI !== 'undefined' && typeof PlexiAPI.refreshToken === 'function') {
-                PlexiAPI.refreshToken().then((result) => {
-                    if (result && !result.error && result.token) {
-                        console.log('Token refreshed successfully, identifying...');
-                        this.identify(); // Retry with new token
-                    } else {
-                        console.error('Token refresh failed - cannot connect WebSocket');
+            if (typeof PlexiAPI !== 'undefined') {
+                // Try the WS ticket exchange first (works in cookie-auth mode),
+                // then fall back to the legacy refresh endpoint.
+                const recover = async () => {
+                    try {
+                        if (typeof PlexiAPI.fetchWsTicket === 'function') {
+                            const ticket = await PlexiAPI.fetchWsTicket();
+                            if (ticket && ticket.token) {
+                                PlexiAPI.token = ticket.token;
+                                console.log('WS ticket obtained, identifying...');
+                                this.identify();
+                                return;
+                            }
+                        }
+                    } catch (e) {
+                        void e;
                     }
-                }).catch((e) => {
-                    console.error('Token refresh failed - cannot connect WebSocket:', e);
-                });
+                    if (typeof PlexiAPI.refreshToken === 'function') {
+                        PlexiAPI.refreshToken().then((result) => {
+                            if (result && !result.error && result.token) {
+                                console.log('Token refreshed successfully, identifying...');
+                                this.identify();
+                            } else {
+                                console.error('Token refresh failed - cannot connect WebSocket');
+                            }
+                        }).catch((e) => {
+                            console.error('Token refresh failed - cannot connect WebSocket:', e);
+                        });
+                    }
+                };
+                recover();
             }
             return;
         }

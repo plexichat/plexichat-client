@@ -50,23 +50,54 @@
         target.dataset.layoutMode = layoutMode;
         return layoutMode;
     }
+    // Single source of truth for default look & feel. Everything else
+    // (ui.js loadSavedTheme, settings.js loadSavedTheme, HTML inline
+    // scripts) reads from these helpers so the defaults stay in sync.
+    var DEFAULT_THEME = 'ocean';
+    var DEFAULT_ACCENT = '#4ade80';
+    var DEFAULT_LAYOUT_MODE = 'next';
+
+    function getDefaultTheme() {
+        return DEFAULT_THEME;
+    }
+    function getDefaultAccent() {
+        return DEFAULT_ACCENT;
+    }
+    function getDefaultLayoutMode() {
+        return DEFAULT_LAYOUT_MODE;
+    }
+
     window.PlexiTheme = Object.assign(window.PlexiTheme || {}, {
         normalizeHexColor: normalizeHexColor,
         applyAccentVariables: applyAccentVariables,
         getHoverColor: getHoverColor,
         getLayoutMode: getLayoutMode,
         applyLayoutClass: applyLayoutClass,
+        getDefaultTheme: getDefaultTheme,
+        getDefaultAccent: getDefaultAccent,
+        getDefaultLayoutMode: getDefaultLayoutMode,
         supportsOKLCH: function () {
             return CSS.supports('color', 'oklch(0.5 0.1 180)');
         }
     });
-    var theme = localStorage.getItem('plexichat-theme') || 'dark';
-    var accent = localStorage.getItem('plexichat-accent') || '#00e6b3';
-    var layoutMode = getLayoutMode();
+    var theme = localStorage.getItem('plexichat-theme') || DEFAULT_THEME;
+    var accent = localStorage.getItem('plexichat-accent') || DEFAULT_ACCENT;
+    var layoutMode = DEFAULT_LAYOUT_MODE;
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-layout-mode', layoutMode);
     applyAccentVariables(accent);
     window.PLEXICHAT_LAYOUT_MODE = layoutMode;
+    // Propagate the config-injected runtime values into the window globals
+    // every other module reads. Doing it here gives a single source of
+    // truth (previously these were set by per-page inline scripts, which
+    // could race with module-loaded consumers like app.js / api.js).
+    var _pcCfg = window.PLEXICHAT_CONFIG || {};
+    if (_pcCfg.serverUrl) {
+        window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl;
+    }
+    if (_pcCfg.version) {
+        window.PLEXICHAT_VERSION = _pcCfg.version;
+    }
     // Apply layout class to body when it's available
     if (document.body) {
         applyLayoutClass(document.body, layoutMode);
@@ -95,7 +126,7 @@
                     el.setAttribute('data-version', version);
                 });
             }
-        } catch (_) { /* no-op */ }
+        } catch { /* no-op */ }
     }
     applyRuntimeVersion();
     document.addEventListener('DOMContentLoaded', applyRuntimeVersion);
