@@ -1446,6 +1446,8 @@ Object.assign(window, {
     loadServerCapabilities,
     formatTimestamp,
     renderMarkdown,
+    renderAvatar,
+    getAvatarColor,
     refreshAvatarCache,
     renderProfileAvatar,
     loadAvatarByUserId,

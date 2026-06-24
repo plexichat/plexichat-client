@@ -69,7 +69,7 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async loadNotifications(shouldPlaySound = false) {
-        if (typeof PlexiAPI === 'undefined') return;
+        if (typeof PlexiAPI === 'undefined' || !PlexiAPI.baseUrl) return;
         
         try {
             const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=20');

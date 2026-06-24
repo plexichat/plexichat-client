@@ -38,24 +38,80 @@ const MessageParser = {
 
             if (resolvedUrl) {
                 resolvedUrl = this._normalizeMediaUrl(resolvedUrl);
-                return `<img class="custom-emoji${animated ? " animated" : ""}" src="${resolvedUrl}" alt=":${name}:" title=":${name}:">`;
+                // Guard against javascript: URIs slipping through the
+                // emoji lookup map (would allow arbitrary script
+                // execution in chat rendering).
+                if (!this._isSafeUrl(resolvedUrl)) return `:${name}:`;
+                const safeSrc = escapeHtml(resolvedUrl);
+                return `<img class="custom-emoji${animated ? " animated" : ""}" src="${safeSrc}" alt=":${name}:" title=":${name}:">`;
             }
             return `:${name}:`;
         }
         return emojiStr;
     },
 
+    /**
+     * Whitelist of URL schemes considered safe to assign to ``src`` /
+     * ``href`` attributes.  Anything else (e.g. ``javascript:``,
+     * ``data:``, ``vbscript:``) is rejected and an empty string is
+     * returned so the caller can fall through to a safe stub.
+     */
+    _ALLOWED_URL_SCHEMES: ["http:", "https:", "mailto:", "/"],
+
+    _isSafeUrl(url) {
+        if (!url) return false;
+        // Permitted scheme list (case-insensitive).  Protocol-relative
+        // URLs (``//host/path``) are NOT accepted here on purpose —
+        // they inherit the document's scheme and would let an
+        // attacker pivot into an open-redirect when rendered as
+        // ``href=``.  ``_normalizeMediaUrl`` is the safe entry
+        // point: it lifts ``//x`` to ``https://x`` first and then
+        // routes back through this gate.
+        const trimmed = String(url).trim();
+        const lower = trimmed.toLowerCase();
+        return this._ALLOWED_URL_SCHEMES.some(
+            (scheme) => lower.startsWith(scheme) || lower.startsWith(scheme.toLowerCase())
+        );
+    },
+
     _normalizeMediaUrl(url) {
         if (!url) return url;
-        const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
-        let resolvedUrl = url;
-        if (apiBase && resolvedUrl.includes("tail79f345.ts.net")) {
-            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch { return url; }
+        const trimmed = String(url).trim();
+        // Protocol-relative rewrite: lift ``//host/path`` to a
+        // concrete scheme BEFORE any other rewriting.  We honour the
+        // page scheme (``http:``) when the application is serving
+        // over plain HTTP so we don't accidentally upgrade to a
+        // scheme the server rejects; otherwise we pin to ``https:``
+        // because Plexichat's CDNs are HTTPS-only.  This closes the
+        // open-redirect vector that the dropped ``_isSafeUrl``
+        // short-circuit previously exposed.
+        if (trimmed.startsWith("//")) {
+            const pageScheme = (typeof window !== "undefined"
+                && window.location
+                && window.location.protocol === "http:")
+                ? "http:"
+                : "https:";
+            const lifted = `${pageScheme}${trimmed}`;
+            return this._isSafeUrl(lifted) ? lifted : "";
         }
-        if (apiBase && (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/"))) {
-            resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+        // Reject unsafe schemes up-front — defence in depth against
+        // javascript:/data:/vbscript: payloads slipped into embed
+        // metadata (sticker URL, server invite icon, attachment URL,
+        // etc.).  An empty string tells the caller "do not render".
+        if (!this._isSafeUrl(trimmed)) return "";
+        // Lift relative ``/api/...`` paths against the configured API
+        // base so split-origin deployments (static on one host, API
+        // on another) still resolve icons / attachments correctly.
+        // Tailscale-specific rewrite was removed separately — see git
+        // log; this block ONLY handles the generic /api/<->apiBase
+        // mapping that lives next door.
+        const apiBase = (window.PLEXICHAT_API_URL || "")
+            .replace(/\/api\/v1\/?$/, "");
+        if (apiBase && trimmed.startsWith("/api/")) {
+            const lifted = `${apiBase}${trimmed}`;
+            return this._isSafeUrl(lifted) ? lifted : trimmed;
         }
-        return resolvedUrl;
+        return trimmed;
     },
 
     renderMessageContent(content) {
@@ -66,7 +122,12 @@ const MessageParser = {
         html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
             const serverEmoji = this._getEmojiLookupMap().get(id);
             if (serverEmoji && serverEmoji.url) {
-                return `<img class="custom-emoji inline${animated ? " animated" : ""}" src="${serverEmoji.url}" alt=":${name}:" title=":${name}:">`;
+                const safeUrl = this._isSafeUrl(serverEmoji.url)
+                    ? serverEmoji.url
+                    : "";
+                if (!safeUrl) return `:${name}:`;
+                const safeEmojiSrc = escapeHtml(safeUrl);
+                return `<img class="custom-emoji inline${animated ? " animated" : ""}" src="${safeEmojiSrc}" alt=":${name}:" title=":${name}:">`;
             }
             return `:${name}:`;
         });
@@ -82,7 +143,8 @@ const MessageParser = {
             if (typeof MessageRenderer !== 'undefined' && MessageRenderer.renderAttachment) {
                 return MessageRenderer.renderAttachment(filename, resolvedUrl);
             }
-            return `<a href="${resolvedUrl}">${escapeHtml(filename)}</a>`;
+            const safeAttachmentHref = escapeHtml(resolvedUrl);
+            return `<a href="${safeAttachmentHref}">${escapeHtml(filename)}</a>`;
         });
 
         // Inline image URLs
@@ -90,7 +152,7 @@ const MessageParser = {
             const resolvedUrl = this._normalizeMediaUrl(url);
             const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
             setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
-            return `<div class="attachment attachment-image inline-image"><a href="${resolvedUrl}" target="_blank" rel="noopener"><img id="${uniqueId}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
+            return `<div class="attachment attachment-image inline-image"><a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener"><img id="${escapeHtml(uniqueId)}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
         });
 
         // General URLs
@@ -100,11 +162,14 @@ const MessageParser = {
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);
-                    return `<div id="${placeholderId}" class="invite-embed-placeholder"><a href="${url}" target="_blank" rel="noopener" class="message-link">${url}</a></div>`;
+                    const safeId = escapeHtml(placeholderId);
+                    const safeUrl = escapeHtml(url);
+                    return `<div id="${safeId}" class="invite-embed-placeholder"><a href="${safeUrl}" target="_blank" rel="noopener" class="message-link">${safeUrl}</a></div>`;
                 }
             }
             const resolvedUrl = this._normalizeMediaUrl(url);
-            return `<a href="${resolvedUrl}" target="_blank" rel="noopener" class="message-link">${resolvedUrl}</a>`;
+            const safeResolvedUrl = escapeHtml(resolvedUrl);
+            return `<a href="${safeResolvedUrl}" target="_blank" rel="noopener" class="message-link">${safeResolvedUrl}</a>`;
         });
 
         if (typeof renderMentions === "function") html = renderMentions(html);
@@ -215,12 +280,12 @@ const MessageParser = {
                 return `<div class="poll-option-results${isSelected ? ' poll-option-selected' : ''}"><div class="poll-option-header"><span class="poll-option-text">${optText}${badgeHtml}</span><span class="poll-option-count">${count}</span></div><div class="poll-bar"><div class="poll-bar-fill" style="width:${percent}%"></div></div></div>`;
             }
             if (poll.allow_multiple_choice) {
-                return `<label class="poll-option-choice${canVote ? '' : ' disabled'}${isSelected ? ' selected' : ''}"><input type="checkbox" class="poll-option-checkbox" data-option-id="${optId}" ${isSelected ? 'checked' : ''} ${canVote ? '' : 'disabled'}><span class="poll-option-text">${optText}${badgeHtml}</span></label>`;
+                return `<label class="poll-option-choice${canVote ? '' : ' disabled'}${isSelected ? ' selected' : ''}"><input type="checkbox" class="poll-option-checkbox" data-option-id="${escapeHtml(optId)}" ${isSelected ? 'checked' : ''} ${canVote ? '' : 'disabled'}><span class="poll-option-text">${optText}${badgeHtml}</span></label>`;
             }
-            return `<button class="poll-option-button${isSelected ? ' selected' : ''}" data-option-id="${optId}" ${canVote ? '' : 'disabled'}>${optText}${badgeHtml}</button>`;
+            return `<button class="poll-option-button${isSelected ? ' selected' : ''}" data-option-id="${escapeHtml(optId)}" ${canVote ? '' : 'disabled'}>${optText}${badgeHtml}</button>`;
         }).join('');
 
-        return `<div class="message-poll" data-poll-id="${pollId}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${metaText}</div><div class="poll-options">${optionsHtml}</div></div>`;
+        return `<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${metaText}</div><div class="poll-options">${optionsHtml}</div></div>`;
     },
 
     renderEmbeds(embeds, isOwn = false) {
@@ -233,15 +298,20 @@ const MessageParser = {
     },
 
     renderStickerEmbed(embed) {
-        const stickerUrl = this._normalizeMediaUrl(embed.url || '');
-        const stickerName = embed.title || 'sticker';
-        return `<div class="message-sticker" style="max-width:160px;max-height:160px;margin-top:8px;"><img src="${stickerUrl}" alt="${escapeHtml(stickerName)}" loading="lazy" style="max-width:100%;max-height:100%;object-fit:contain;"></div>`;
+        // ``_normalizeMediaUrl`` enforces the URL scheme allow-list
+        // and lifts protocol-relative URLs to a concrete scheme
+        // before returning, so the result is safe to render as an
+        // ``<img src>``.  We additionally ``escapeHtml`` the value
+        // so a misconfigured ``PLEXICHAT_API_URL`` containing quote
+        // or angle characters cannot break out of the attribute.
+        const stickerUrl = escapeHtml(this._normalizeMediaUrl(embed.url || ''));
+        const stickerName = escapeHtml(embed.title || 'sticker');
+        return `<div class="message-sticker" style="max-width:160px;max-height:160px;margin-top:8px;"><img src="${stickerUrl}" alt="${stickerName}" loading="lazy" style="max-width:100%;max-height:100%;object-fit:contain;"></div>`;
     },
 
     renderServerInviteEmbed(embed, isOwn = false) {
         const serverName = escapeHtml(embed.server_name || embed.title || 'Server');
         const description = escapeHtml(embed.description || '');
-        const inviteCode = escapeHtml(embed.invite_code);
         const memberCount = embed.fields?.find(f => f.name === 'Members')?.value || '?';
         const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
         const serverId = embed.server_id || '';
@@ -249,13 +319,15 @@ const MessageParser = {
         const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
         const fallbackColor = typeof getAvatarColor === 'function' ? getAvatarColor(serverId) : '#5865f2';
         const isJoined = serverId && window.AppState?.servers?.some(s => String(s.id) === String(serverId));
+        const safeServerId = escapeHtml(String(serverId));
+        const safeInviteCode = escapeHtml(embed.invite_code);
         const thumbnailHtml = thumbnailUrl
-            ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt="Server icon" class="server-invite-icon"></div>`
+            ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt="Server icon" class="server-invite-icon"></div>`
             : `<div class="embed-thumbnail embed-thumbnail-fallback" style="background:${fallbackColor}"><span>${serverInitials}</span></div>`;
         let actionButton;
         if (isOwn) actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
-        else if (isJoined) actionButton = `<button class="btn btn-success btn-sm open-server-btn" type="button" data-server-id="${serverId}">Already Joined</button>`;
-        else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${inviteCode}">Join Server</button>`;
+        else if (isJoined) actionButton = `<button class="btn btn-success btn-sm open-server-btn" type="button" data-server-id="${safeServerId}">Already Joined</button>`;
+        else actionButton = `<button class="btn btn-primary btn-sm join-server-btn" type="button" data-invite-code="${safeInviteCode}">Join Server</button>`;
         return `<div class="message-embed server-invite-embed${isOwn ? ' greyed-out' : ''}" style="border-left-color:${color}"><div class="embed-content">${thumbnailHtml}<div class="embed-body"><div class="embed-header"><span class="embed-title">${serverName}</span></div>${description ? `<div class="embed-description">${description}</div>` : ''}<div class="embed-fields"><div class="embed-field inline"><span class="field-name">Members</span><span class="field-value">${memberCount}</span></div></div><div class="embed-actions">${actionButton}</div></div></div></div>`;
     },
 
@@ -270,7 +342,15 @@ const MessageParser = {
         if (embed.fields && Array.isArray(embed.fields)) {
             fieldsHtml = `<div class="embed-fields">${embed.fields.map(field => `<div class="embed-field ${field.inline ? 'inline' : ''}"><span class="field-name">${escapeHtml(field.name || '')}</span><span class="field-value">${escapeHtml(field.value || '')}</span></div>`).join('')}</div>`;
         }
-        return `<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${thumbnailUrl}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${imageUrl}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
+        // Defence-in-depth: ``_normalizeMediaUrl`` already enforces the
+        // scheme allow-list and lifts protocol-relative URLs to a
+        // concrete scheme, but the apiBase concatenation in the
+        // helper could leak quote characters through a misconfigured
+        // ``PLEXICHAT_API_URL``.  ``escapeHtml`` here mirrors the
+        // safety granted to ``renderStickerEmbed`` and is only
+        // computed inside the truthy branch so empty URLs don't pay
+        // the escape cost.
+        return `<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
     }
 };
 

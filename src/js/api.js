@@ -94,6 +94,11 @@ var PlexiAPI = window.PlexiAPI || {
       window.PLEXICHAT_CONFIG?.version ||
       "a.1.0-62";
 
+    // If a stored access token exists, use it as the bearer token too
+    if (!this.token && this.accessToken) {
+      this.token = this.accessToken;
+    }
+
     // Clear in-memory cache when API is re-initialized
     this._cache.clear();
     // Load persistent cache from localStorage
@@ -111,7 +116,7 @@ var PlexiAPI = window.PlexiAPI || {
           this.token = ticket.token;
         }
       } catch (e) {
-        // Endpoint not implemented on this server (404) or network
+        // Endpoint not implemented on this server (405) or network
         // error — fall through; WebSocket will surface a clearer error
         // when it tries to identify.
         void e;
@@ -1039,14 +1044,14 @@ var PlexiAPI = window.PlexiAPI || {
 
   // Servers
   async getServers() {
-    return this.request("GET", "/servers");
+    return this.request("GET", "/servers/");
   },
 
   async createServer(name, description = null, iconUrl = null) {
     const data = { name };
     if (description) data.description = description;
     if (iconUrl) data.icon_url = iconUrl;
-    return this.request("POST", "/servers", data);
+    return this.request("POST", "/servers/", data);
   },
 
   async getServer(serverId) {

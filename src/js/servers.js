@@ -3298,7 +3298,118 @@ function updateTotalUnreadBadge() {
     }
 }
 
+// Server template definitions
+const SERVER_TEMPLATES = {
+    blank: { channels: [] },
+    gaming: {
+        channels: [
+            { name: 'general', channel_type: 'text', topic: 'General chat' },
+            { name: 'looking-for-group', channel_type: 'text', topic: 'Find teammates' },
+            { name: 'clips', channel_type: 'text', topic: 'Share your best moments' },
+            { name: 'voice-chat', channel_type: 'voice' },
+            { name: 'game-night', channel_type: 'voice' }
+        ]
+    },
+    study: {
+        channels: [
+            { name: 'general', channel_type: 'text', topic: 'General discussion' },
+            { name: 'resources', channel_type: 'text', topic: 'Share study materials' },
+            { name: 'questions', channel_type: 'text', topic: 'Ask for help' },
+            { name: 'study-room', channel_type: 'voice' },
+            { name: 'quiet-focus', channel_type: 'voice' }
+        ]
+    },
+    team: {
+        channels: [
+            { name: 'announcements', channel_type: 'text', topic: 'Important updates' },
+            { name: 'general', channel_type: 'text', topic: 'Team chat' },
+            { name: 'projects', channel_type: 'text', topic: 'Project discussions' },
+            { name: 'random', channel_type: 'text', topic: 'Off-topic chat' },
+            { name: 'meeting-room', channel_type: 'voice' },
+            { name: 'standup', channel_type: 'voice' }
+        ]
+    },
+    community: {
+        channels: [
+            { name: 'welcome', channel_type: 'text', topic: 'Say hello!' },
+            { name: 'rules', channel_type: 'text', topic: 'Community guidelines' },
+            { name: 'general', channel_type: 'text', topic: 'Main chat' },
+            { name: 'introductions', channel_type: 'text', topic: 'Introduce yourself' },
+            { name: 'off-topic', channel_type: 'text', topic: 'Random discussions' },
+            { name: 'lounge', channel_type: 'voice' }
+        ]
+    },
+    friends: {
+        channels: [
+            { name: 'general', channel_type: 'text', topic: 'Hang out' },
+            { name: 'memes', channel_type: 'text', topic: 'Share funny stuff' },
+            { name: 'plans', channel_type: 'text', topic: 'Make plans' },
+            { name: 'hangout', channel_type: 'voice' }
+        ]
+    }
+};
+
+async function createServer(name, description, template) {
+    const result = await PlexiAPI.createServer(name, description);
+    if (result.error) {
+        showToast('Failed to create server: ' + result.error.message, 'error');
+        return null;
+    }
+
+    const templateDef = SERVER_TEMPLATES[template || 'blank'];
+    if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
+        showToast('Creating channels from template...', 'info');
+        for (const ch of templateDef.channels) {
+            await PlexiAPI.createChannel(result.id, {
+                name: ch.name,
+                channel_type: ch.channel_type,
+                topic: ch.topic || null
+            });
+        }
+    }
+
+    showToast('Server created!', 'success');
+    await loadServers();
+    if (typeof renderServerList === 'function') await renderServerList();
+    setTimeout(() => selectServer(result.id), 200);
+    return result;
+}
+
+async function handleInviteCode(code) {
+    if (!code) return;
+    const inviteCode = code.replace(/.*\/invite\//, '').trim();
+    try {
+        const invite = await PlexiAPI.getInvite(inviteCode);
+        if (invite.error) {
+            let msg = 'Invalid or expired invite code';
+            if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
+            if (invite.error.message && invite.error.message.includes('maximum uses')) msg = 'This invite has reached maximum uses';
+            showToast(msg, 'error');
+            return;
+        }
+        const isJoined = invite.server_id && AppState.servers.some(s => String(s.id) === String(invite.server_id));
+        if (isJoined) {
+            showToast('You are already a member of ' + (invite.server_name || 'this server') + '!', 'info');
+            if (invite.server_id) selectServer(invite.server_id);
+            return;
+        }
+        const confirmJoin = confirm('Join "' + (invite.server_name || 'this server') + '"?');
+        if (confirmJoin) await joinServer(inviteCode);
+    } catch (err) {
+        console.error('Error handling invite:', err);
+        showToast('Failed to process invite', 'error');
+    }
+}
+
 // Export functions to window for access from app.js
+window.loadServers = loadServers;
+window.renderServerList = renderServerList;
+window.selectServer = selectServer;
+window.selectChannel = selectChannel;
+window.joinServer = joinServer;
+window.openServerSettings = openServerSettings;
+window.createServer = createServer;
+window.handleInviteCode = handleInviteCode;
 window.refreshUnreadCounts = refreshUnreadCounts;
 window.updateUnreadUI = updateUnreadUI;
 

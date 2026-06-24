@@ -1507,6 +1507,10 @@ function updateFriendPresence(userId, status) {
     }
 }
 
+window.loadRelationships = loadRelationships;
+window.loadFriendsList = loadFriendsList;
+window.sendFriendRequest = sendFriendRequest;
+window.renderFriendsList = renderFriendsList;
 window.sendPersonalNote = sendPersonalNote;
 window.handleRelationshipAdd = handleRelationshipAdd;
 window.handleRelationshipRemove = handleRelationshipRemove;

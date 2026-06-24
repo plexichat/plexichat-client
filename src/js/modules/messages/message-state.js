@@ -197,7 +197,7 @@ window.MessageState = window.MessageState || (function() {
             if (result.error && typeof showToast === 'function') showToast("Failed to remove reaction: " + result.error.message, "error");
         },
 
-        async toggleReaction(messageId, emoji) {
+        async toggleReaction(messageId, emoji, renderCallback = null) {
             if (!AppState.currentChannel) return;
             const channelId = AppState.currentChannel.id;
             const messages = AppState.messages[channelId] || [];
@@ -226,14 +226,22 @@ window.MessageState = window.MessageState || (function() {
                 }
             }
 
-            // Trigger immediate full re-render via callback to maintain grouping/integrity
-            if (typeof renderCallback === 'function') {
-                renderCallback(channelId);
+            // Resolve callback: caller-provided explicit parameter wins,
+            // otherwise fall back to the bound instance property, then to
+            // the global `renderMessages` shim.  Without this fallback
+            // chain the optimistic update silently fails to repaint the
+            // message row (the bug report from the audit).
+            const callback =
+                (typeof renderCallback === 'function' && renderCallback) ||
+                (typeof this.renderCallback === 'function' && this.renderCallback) ||
+                null;
+            if (callback) {
+                callback(channelId);
             } else if (typeof window.renderMessages === 'function') {
                 window.renderMessages(channelId);
             }
 
-            const result = isRemoving 
+            const result = isRemoving
                 ? await PlexiAPI.removeReaction(channelId, messageId, emoji)
                 : await PlexiAPI.addReaction(channelId, messageId, emoji);
 

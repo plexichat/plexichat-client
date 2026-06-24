@@ -3,6 +3,32 @@
  * Orchestrates all modules and handles initialization
  */
 
+// Console easter egg / branding banner
+console.log(
+  "%c██████╗ ██╗     ███████╗██╗  ██╗██╗ ██████╗██╗  ██╗ █████╗ ████████╗\n" +
+  "%c██╔══██╗██║     ██╔════╝╚██╗██╔╝██║██╔════╝██║  ██║██╔══██╗╚══██╔══╝\n" +
+  "%c██████╔╝██║     █████╗   ╚███╔╝ ██║██║     ███████║███████║   ██║   \n" +
+  "%c██╔═══╝ ██║     ██╔══╝   ██╔██╗ ██║██║     ██╔══██║██╔══██║   ██║   \n" +
+  "%c██║     ███████╗███████╗██╔╝ ██╗██║╚██████╗██║  ██║██║  ██║   ██║   \n" +
+  "%c╚═╝     ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝ ╚═════╝╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝   \n" +
+  "%c                                                                       \n" +
+  "%c  Plexichat " + (window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "unknown") + "\n" +
+  "%c  Website: https://plexichat.com                                        \n" +
+  "%c  Git Repo: https://gitlab.plexichat.com                                \n" +
+  "%c                                                              ",
+  "color: #4ade80; font-size: 12px; font-weight: bold;",
+  "color: #4ade80; font-size: 12px;",
+  "color: #4ade80; font-size: 12px; font-weight: bold;",
+  "color: #4ade80; font-size: 12px;",
+  "color: #4ade80; font-size: 12px; font-weight: bold;",
+  "color: #4ade80; font-size: 12px;",
+  "color: #4ade80; font-size: 6px;",
+  "color: #ffffff; font-size: 14px; font-weight: bold;",
+  "color: #8b8b8b; font-size: 11px;",
+  "color: #8b8b8b; font-size: 11px;",
+  "color: #4ade80; font-size: 6px;"
+);
+
 if (!window.PLEXICHAT_APP_READY) {
   window.PLEXICHAT_APP_READY = true;
   document.addEventListener("DOMContentLoaded", init);
@@ -268,7 +294,7 @@ async function init() {
 
   if (cachedRelationships && cachedRelationships.length > 0) {
     AppState.relationships = cachedRelationships;
-    if (typeof renderFriendList === "function") renderFriendList();
+    if (typeof renderFriendsList === "function") renderFriendsList();
   }
 
   // Connect WebSocket early in background - it handles its own auth
@@ -1947,3 +1973,4 @@ function formatFileSize(bytes) {
 
 window.removeAttachment = removeAttachment;
 window.clearAttachmentPreviews = clearAttachmentPreviews;
+window.autoOpenLastChat = autoOpenLastChat;

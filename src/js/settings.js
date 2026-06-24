@@ -30,6 +30,15 @@ document.addEventListener('DOMContentLoaded', init);
 async function init() {
     console.log('Settings init() starting...');
 
+    // Initialize PlexiAPI from saved server URL (same as app.js does)
+    const savedApiUrl =
+        localStorage.getItem("plexichat_server_url") ||
+        window.PLEXICHAT_DEFAULT_SERVER ||
+        "";
+    if (savedApiUrl && !window.PLEXICHAT_API_READY) {
+        PlexiAPI.init(savedApiUrl, null);
+    }
+
     // Load system capabilities early
     if (typeof loadServerCapabilities === 'function') {
         loadServerCapabilities();
