@@ -37,7 +37,7 @@ lint:pre-commit:
   variables:
     PRE_COMMIT_HOME: "$CI_PROJECT_DIR/.cache/pre-commit"
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-venv git
+    - apt-get update -qq && apt-get upgrade -y -qq && apt-get install -y -qq --no-install-recommends python3-venv git
     - npm ci
     - python3 -m venv .venv
     - source .venv/bin/activate
@@ -146,7 +146,7 @@ build:vite:
   script:
     - npm run build
     # Bundle the dist into a single zip that the backend can fetch
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends zip
+    - apt-get update -qq && apt-get upgrade -y -qq && apt-get install -y -qq --no-install-recommends zip
     - (cd dist && zip -r ../dist.zip .)
     - sha256sum dist.zip | awk '{print $1}' > dist.zip.sha256
     - 'echo "dist.zip size: $(stat -c%s dist.zip) bytes"'
