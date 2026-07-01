@@ -4176,9 +4176,12 @@ async function loadServerBots(serverId) {
 
     if (appSelect) {
         const dirResult = await PlexiAPI.getBotDirectory();
-        if (dirResult && !dirResult.error && dirResult.bots) {
+        const botList = dirResult && !dirResult.error
+            ? (dirResult.bot_list || dirResult.bots || [])
+            : [];
+        if (botList.length > 0) {
             appSelect.innerHTML = '<option value="">Select an application...</option>' +
-                dirResult.bots.map(function(bot) {
+                botList.map(function(bot) {
                     return '<option value="' + String(bot.id) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
                 }).join('');
         }
@@ -4195,10 +4198,12 @@ function renderServerBotsList(serverId, bots) {
     }
 
     list.innerHTML = bots.map(function(bot) {
+        const disabled = bot.status === 'disabled';
+        const statusClass = disabled ? 'status-disabled' : 'status-active';
         return '<div class="bot-item" data-app-id="' + String(bot.application_id) + '">' +
             '<div class="bot-info">' +
                 '<span class="bot-name">' + escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
-                '<span class="bot-status">' + escapeHtml(bot.status || 'unknown') + '</span>' +
+                '<span class="bot-status ' + statusClass + '">' + escapeHtml(bot.status || 'unknown') + '</span>' +
             '</div>' +
             '<div class="bot-actions">' +
                 '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +

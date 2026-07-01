@@ -1298,9 +1298,11 @@ var PlexiAPI = window.PlexiAPI || {
     return this.request("PUT", `/bots/profiles/${applicationId}`, data);
   },
 
-  async getBotDirectory(serverId = null, limit = 50, offset = 0) {
+  async getBotDirectory(serverId = null, query = null, tag = null, limit = 50, offset = 0) {
     let url = `/bots/directory?limit=${limit}&offset=${offset}`;
     if (serverId) url += `&server_id=${serverId}`;
+    if (query) url += `&q=${encodeURIComponent(query)}`;
+    if (tag) url += `&tag=${encodeURIComponent(tag)}`;
     return this.request("GET", url);
   },
 
@@ -1310,6 +1312,14 @@ var PlexiAPI = window.PlexiAPI || {
 
   async revokeAuthorizedApp(tokenId) {
     return this.request("DELETE", `/bots/authorized-apps/${tokenId}`);
+  },
+
+  async disableBot(botId) {
+    return this.request("POST", `/bots/${botId}/disable`);
+  },
+
+  async enableBot(botId) {
+    return this.request("POST", `/bots/${botId}/enable`);
   },
 
   async getMyApplications() {
