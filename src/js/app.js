@@ -102,7 +102,10 @@ async function init() {
   // localStorage and the FastAPI backend sets an HttpOnly cookie on login.
   // We no longer have Flask injecting a token; the cookie travels
   // automatically with every credentialed fetch.
-  const savedApiUrl =
+  // Priority: config.js serverUrl > localStorage > default
+  const cfg = window.PLEXICHAT_CONFIG || {};
+  const configUrl = (cfg.serverUrl || "").trim();
+  const savedApiUrl = configUrl ||
     localStorage.getItem("plexichat_server_url") ||
     window.PLEXICHAT_DEFAULT_SERVER ||
     "";
