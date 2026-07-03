@@ -313,7 +313,7 @@ async function renderServerList() {
         homeItem.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
         homeItem.dataset.server = 'home';
         homeItem.title = 'Home - Direct Messages & Friends';
-        homeItem.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
+        homeItem.innerHTML = '<i class="ph ph-house"></i>';
         homeItem.onclick = () => selectServer('home');
         list.prepend(homeItem);
     } else {
@@ -619,7 +619,7 @@ function renderChannelList(serverId) {
     addChannelBtn.innerHTML = `
         <span>Channels</span>
         <button class="add-channel-btn" title="Create Channel">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            <i class="ph ph-plus"></i>
         </button>
     `;
     addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
@@ -657,8 +657,8 @@ function createChannelItem(channel) {
     
     const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';
     const icon = isVoice 
-        ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.91-3c-.49 0-.9.36-.98.85C16.52 14.2 14.47 16 12 16s-4.52-1.8-4.93-4.15c-.08-.49-.49-.85-.98-.85-.61 0-1.09.54-1 1.14.49 3 2.89 5.35 5.91 5.78V20c0 .55.45 1 1 1s1-.45 1-1v-2.08c3.02-.43 5.42-2.78 5.91-5.78.1-.6-.39-1.14-1-1.14z"/></svg>'
-        : '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.41 21L6.12 17H2.12L2.47 15H6.47L7.53 9H3.53L3.88 7H7.88L8.59 3H10.59L9.88 7H15.88L16.59 3H18.59L17.88 7H21.88L21.53 9H17.53L16.47 15H20.47L20.12 17H16.12L15.41 21H13.41L14.12 17H8.12L7.41 21H5.41ZM9.47 9L8.47 15H14.47L15.47 9H9.47Z"/></svg>';
+        ? '<i class="ph ph-speaker-high"></i>'
+        : '<i class="ph ph-hash"></i>';
     
     const unreadCount = AppState.unreadCounts[channel.id] || 0;
     const badgeHtml = unreadCount > 0 
@@ -1337,7 +1337,7 @@ function openServerSettings(server) {
                             <button class="settings-tab danger" data-tab="delete" title="Delete this server">Delete Server</button>
                         </nav>
                         <button class="close-settings-btn" data-close title="Close settings">
-                            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                            <i class="ph ph-x"></i>
                             ESC
                         </button>
                     </aside>
@@ -1432,7 +1432,7 @@ function openServerSettings(server) {
                             <div class="emoji-upload-section">
                                 <input type="file" id="emoji-upload-input" accept="image/png,image/gif,image/jpeg,image/webp" hidden multiple>
                                 <button class="btn btn-primary" id="upload-emoji-btn">
-                                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                                    <i class="ph ph-plus"></i>
                                     Upload Emoji
                                 </button>
                                 <span class="emoji-limit-hint" id="emoji-limit-hint">0 / 50 slots used</span>
@@ -1447,7 +1447,7 @@ function openServerSettings(server) {
                             <div class="emoji-upload-section">
                                 <input type="file" id="sticker-upload-input" accept="image/png,image/gif,image/jpeg,image/webp" hidden multiple>
                                 <button class="btn btn-primary" id="upload-sticker-btn">
-                                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                                    <i class="ph ph-plus"></i>
                                     Upload Sticker
                                 </button>
                                 <span class="emoji-limit-hint" id="sticker-limit-hint">0 / 50 slots used</span>
@@ -2268,11 +2268,11 @@ function renderRolesList(serverId, roles) {
             </div>
             <div class="role-actions">
                 <button class="icon-btn edit-role-btn" title="Edit">
-                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                    <i class="ph ph-pencil-simple"></i>
                 </button>
                 ${!role.is_default ? `
                 <button class="icon-btn delete-role-btn" title="Delete">
-                    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                    <i class="ph ph-trash"></i>
                 </button>
                 ` : ''}
             </div>
@@ -2646,10 +2646,10 @@ async function loadServerEmoji(serverId) {
             </div>
             <div class="emoji-actions">
                 <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeAttribute(e.name)}:">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+                    <i class="ph ph-copy-simple"></i>
                 </button>
                 <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${escapeAttribute(e.id)}" data-emoji-name="${escapeAttribute(e.name)}">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                    <i class="ph ph-trash"></i>
                 </button>
             </div>
         </div>
@@ -2844,7 +2844,7 @@ function renderServerWebhooksList(serverId, webhooks) {
         const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
         const avatarHtml = avatarUrl 
             ? `<img src="${sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
-            : `<div class="webhook-item-avatar-fallback"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm-8 13c-2.67 0-8 1.34-8 4v1h16v-1c0-2.66-5.33-4-8-4zm0-9c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4z"/></svg></div>`;
+            : `<div class="webhook-item-avatar-fallback"><i class="ph ph-user"></i></div>`;
             
         return `
             <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}">
@@ -3100,11 +3100,11 @@ async function loadOnboardingPresets(serverId) {
     if (!container) return;
 
     const presets = [
-        { id: 'community', name: 'Community', icon: '\u{1F465}', desc: 'Welcome channel, rules, roles setup for new members' },
-        { id: 'gaming', name: 'Gaming', icon: '\u{1F3AE}', desc: 'Game roles, LFG channel, voice channels setup' },
-        { id: 'education', name: 'Education', icon: '\u{1F4DA}', desc: 'Course channels, study groups, resources' },
-        { id: 'business', name: 'Business', icon: '\u{1F4BC}', desc: 'Announcements, departments, project channels' },
-        { id: 'open_source', name: 'Open Source', icon: '\u{1F4BB}', desc: 'Contributing guide, issues channel, dev roles' },
+        { id: 'community', name: 'Community', icon: '<i class="ph ph-users"></i>', desc: 'Welcome channel, rules, roles setup for new members' },
+        { id: 'gaming', name: 'Gaming', icon: '<i class="ph ph-game-controller"></i>', desc: 'Game roles, LFG channel, voice channels setup' },
+        { id: 'education', name: 'Education', icon: '<i class="ph ph-book-open"></i>', desc: 'Course channels, study groups, resources' },
+        { id: 'business', name: 'Business', icon: '<i class="ph ph-briefcase"></i>', desc: 'Announcements, departments, project channels' },
+        { id: 'open_source', name: 'Open Source', icon: '<i class="ph ph-code"></i>', desc: 'Contributing guide, issues channel, dev roles' },
     ];
 
     container.innerHTML = presets.map(p => `
@@ -3134,7 +3134,7 @@ async function loadOnboardingPresets(serverId) {
                     return;
                 }
                 showToast(`${presets.find(p => p.id === presetId)?.name || 'Preset'} onboarding applied!`, 'success');
-                btn.textContent = 'Applied \u2713';
+                btn.innerHTML = '<i class="ph ph-check"></i> Applied';
                 btn.classList.remove('btn-secondary');
                 btn.classList.add('btn-primary');
             } catch {
@@ -4130,7 +4130,7 @@ async function loadServerStickersForSettings(serverId) {
         
         const deleteBtn = document.createElement('button');
         deleteBtn.className = 'delete-emoji-btn';
-        deleteBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+        deleteBtn.innerHTML = '<i class="ph ph-trash"></i>';
         deleteBtn.title = 'Delete Sticker';
         deleteBtn.onclick = async (e) => {
             e.stopPropagation();

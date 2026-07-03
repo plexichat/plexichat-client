@@ -128,13 +128,13 @@ const MessageRenderer = {
             const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
             if (replyMsg) {
                 replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
-                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                <i class="ph ph-arrow-bend-left-up"></i>
                 <span class="reply-author">${escapeHtml(replyMsg.author_username || "Unknown")}</span>
                 <span class="reply-preview">${escapeHtml((replyMsg.content || "").substring(0, 50))}${replyMsg.content?.length > 50 ? "..." : ""}</span>
             </div>`;
             } else {
                 replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
-                <svg class="reply-icon" viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M10 9V5l-7 7 7 7v-4.1c5 0 8.5 1.6 11 5.1-1-5-4-10-11-11z"/></svg>
+                <i class="ph ph-arrow-bend-left-up"></i>
                 <span class="reply-preview reply-not-loaded">Click to load original message</span>
             </div>`;
             }
@@ -208,10 +208,10 @@ const MessageRenderer = {
                     ${components}
                 </div>
                 <div class="message-actions">
-                    <button class="icon-btn emoji-btn" title="Add Reaction">😀</button>
-                    <button class="icon-btn reply-btn" title="Reply">↩</button>
-                    ${isOwn ? '<button class="icon-btn edit-btn" title="Edit">✏️</button>' : ""}
-                    ${isOwn ? '<button class="icon-btn delete-btn" title="Delete">🗑️</button>' : ""}
+                    <button class="icon-btn emoji-btn" title="Add Reaction"><i class="ph ph-smiley"></i></button>
+                    <button class="icon-btn reply-btn" title="Reply"><i class="ph ph-arrow-bend-left-up"></i></button>
+                    ${isOwn ? '<button class="icon-btn edit-btn" title="Edit"><i class="ph ph-pencil-simple"></i></button>' : ""}
+                    ${isOwn ? '<button class="icon-btn delete-btn" title="Delete"><i class="ph ph-trash"></i></button>' : ""}
                 </div>
             </div>
         `;
@@ -235,18 +235,18 @@ const MessageRenderer = {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'img'); }, 0);
             return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${safeFilename}" data-attachment-hash="${hash || ''}">
                 <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
-                <div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
+<div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div>
             </div>`;
         } else if (videoExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'video'); }, 0);
-            return `<div class="attachment attachment-video"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+            return `<div class="attachment attachment-video"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div></div>`;
         } else if (audioExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'); }, 0);
             return `<div class="attachment attachment-audio"><div class="audio-preview-container"><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a></div></div>`;
         } else if (pdfExts.includes(ext)) {
-            return `<div class="attachment attachment-pdf"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">📄 ${safeFilename}</a></div>`;
+            return `<div class="attachment attachment-pdf"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name"><i class="ph ph-file-text"></i> ${safeFilename}</a></div>`;
         } else {
-            return `<div class="attachment attachment-file"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download"><svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span></a></div>`;
+            return `<div class="attachment attachment-file"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download"><i class="ph ph-file-arrow-down"></i><span>${safeFilename}</span></a></div>`;
         }
     },
 

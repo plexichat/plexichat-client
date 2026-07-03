@@ -167,11 +167,13 @@
 }
 
 .requirement.satisfied .req-icon::before {
-    content: "\2713";
+    font-family: Phosphor, sans-serif;
+    content: "\f33e";
 }
 
 .requirement:not(.satisfied) .req-icon::before {
-    content: "\2717";
+    font-family: Phosphor, sans-serif;
+    content: "\f642";
 }
 
 .checkbox-group {

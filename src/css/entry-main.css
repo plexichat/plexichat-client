@@ -1,3 +1,6 @@
+/* Phosphor Icons */
+@import './phosphor.css';
+
 /* Main CSS entry point - imports all CSS modules */
 @import './base/reset.css';
 @import './base/variables.css';

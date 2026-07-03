@@ -255,7 +255,7 @@ var PlexiJoin = window.PlexiJoin || {
                 if (!serverEl.querySelector('.Join-badge')) {
                     const badge = document.createElement('div');
                     badge.className = 'Join-badge';
-                    badge.innerHTML = '<i class="icon-Join"></i>';
+                    badge.innerHTML = '<i class="ph ph-sign-in"></i>';
                     badge.title = `Joined with ${Join.remote_instance_id}`;
                     serverEl.appendChild(badge);
                 }
@@ -279,7 +279,7 @@ var PlexiJoin = window.PlexiJoin || {
         JoinedSection.className = 'Joined-members-section';
         JoinedSection.innerHTML = `
             <h3 class="member-category">
-                <i class="icon-Join"></i> Joined Members
+                <i class="ph ph-sign-in"></i> Joined Members
                 <span class="count">${this.remoteUsers.size}</span>
             </h3>
             <div class="Joined-members-list"></div>
@@ -355,7 +355,7 @@ var PlexiJoin = window.PlexiJoin || {
                     <div class="user-avatar-large">
                         <img src="${user.avatar_url || '/static/img/default-avatar.png'}" alt="">
                         <div class="Join-badge-overlay" title="Joined User">
-                            <i class="icon-Join"></i>
+                            <i class="ph ph-sign-in"></i>
                         </div>
                     </div>
                     <button class="modal-close">&times;</button>
@@ -363,11 +363,11 @@ var PlexiJoin = window.PlexiJoin || {
                 <div class="modal-body">
                     <h2>${user.username}</h2>
                     <div class="remote-badge">
-                        <i class="icon-Join"></i> Joined User from ${user.instance_id.slice(0, 12)}...
+                        <i class="ph ph-sign-in"></i> Joined User from ${user.instance_id.slice(0, 12)}...
                     </div>
                     <div class="user-actions">
                         <button class="btn btn-primary" onclick="PlexiJoin.startRemoteDM('${user.id}', '${user.instance_id}')">
-                            <i class="icon-message"></i> Send Message
+                            <i class="ph ph-chat-text"></i> Send Message
                         </button>
                     </div>
                 </div>
@@ -465,7 +465,7 @@ var PlexiJoin = window.PlexiJoin || {
         notification.innerHTML = `
             <div class="notification-content">
                 <div class="notification-icon">
-                    <i class="icon-Join"></i>
+                    <i class="ph ph-sign-in"></i>
                 </div>
                 <div class="notification-text">
                     <h4>Join Request</h4>
@@ -533,7 +533,7 @@ var PlexiJoin = window.PlexiJoin || {
         const icon = document.createElement('div');
         icon.className = 'Join-header-icon';
         icon.innerHTML = `
-            <i class="icon-Join" title="${this.activeJoins.size} active Joins"></i>
+            <i class="ph ph-sign-in" title="${this.activeJoins.size} active Joins"></i>
             <span class="Join-count">${this.activeJoins.size}</span>
         `;
         icon.addEventListener('click', () => this.showJoinPanel());
@@ -570,7 +570,7 @@ var PlexiJoin = window.PlexiJoin || {
             <div class="modal-backdrop"></div>
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2><i class="icon-Join"></i> Join Connections</h2>
+                    <h2><i class="ph ph-sign-in"></i> Join Connections</h2>
                     <button class="modal-close">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -579,7 +579,7 @@ var PlexiJoin = window.PlexiJoin || {
                     </div>
                     <div class="Join-actions-footer">
                         <button class="btn btn-primary" onclick="PlexiJoin.showCreateJoinDialog()">
-                            <i class="icon-add"></i> Add Join
+                            <i class="ph ph-plus-circle"></i> Add Join
                         </button>
                     </div>
                 </div>

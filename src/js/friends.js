@@ -306,7 +306,7 @@ function renderFriendsList() {
     const addFriendBtn = document.createElement('div');
     addFriendBtn.className = 'channel-item add-friend-btn';
     addFriendBtn.innerHTML = `
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm-9-2V7H4v3H1v2h3v3h2v-3h3v-2H6zm9 4c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+        <i class="ph ph-user-plus"></i>
         <span>Add Friend</span>
     `;
     addFriendBtn.title = 'Send a friend request';
@@ -389,8 +389,8 @@ function createFriendRequestItem(rel) {
             ${messageHtml}
         </div>
         <div class="friend-actions">
-            <button class="btn-accept" title="Accept">✓</button>
-            <button class="btn-decline" title="Decline">✕</button>
+            <button class="btn-accept" title="Accept"><i class="ph ph-check"></i></button>
+            <button class="btn-decline" title="Decline"><i class="ph ph-x"></i></button>
         </div>
     `;
     
@@ -433,7 +433,7 @@ function createOutgoingRequestItem(rel) {
             <span class="friend-status">Outgoing friend request</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn cancel-btn" title="Cancel Request">✕</button>
+            <button class="icon-btn cancel-btn" title="Cancel Request"><i class="ph ph-x"></i></button>
         </div>
     `;
     
@@ -480,7 +480,7 @@ function createFriendItem(rel) {
             <span class="friend-status">${escapeHtml(statusText)}</span>
         </div>
         <div class="friend-buttons">
-            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>' : '<button class="icon-btn dm-btn" title="Message"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg></button>'}
+            ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes"><i class="ph ph-pencil-simple"></i></button>' : '<button class="icon-btn dm-btn" title="Message"><i class="ph ph-chat-text"></i></button>'}
         </div>
     `;
     
@@ -538,7 +538,7 @@ function createSelfItem() {
             <span class="friend-status">Personal Notes</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn dm-btn" title="Personal Notes"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
+            <button class="icon-btn dm-btn" title="Personal Notes"><i class="ph ph-pencil-simple"></i></button>
         </div>
     `;
     
@@ -721,8 +721,8 @@ function createNoteHTML(note) {
                 <div class="message-text">${escapeHtml(note.content || '')}${edited}</div>
             </div>
             <div class="message-actions">
-                <button class="icon-btn edit-btn" title="Edit"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
-                <button class="icon-btn delete-btn" title="Delete"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
+                <button class="icon-btn edit-btn" title="Edit"><i class="ph ph-pencil-simple"></i></button>
+                <button class="icon-btn delete-btn" title="Delete"><i class="ph ph-trash"></i></button>
             </div>
         </div>
     `;
@@ -861,7 +861,7 @@ function createBlockedItem(rel) {
             <span class="friend-status">Blocked</span>
         </div>
         <div class="friend-buttons">
-            <button class="icon-btn unblock-btn" title="Unblock">🔓</button>
+            <button class="icon-btn unblock-btn" title="Unblock"><i class="ph ph-lock-open"></i></button>
         </div>
     `;
     

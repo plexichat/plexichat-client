@@ -1450,7 +1450,7 @@ function showAvatarPreviewModal(file) {
             <div class="modal-content">
                 <div class="modal-header">
                     <h2>Edit Avatar</h2>
-                    <button class="close-btn" data-close>&times;</button>
+                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
                 </div>
                 <div class="avatar-editor">
                     <div class="avatar-preview-area">
@@ -2201,9 +2201,7 @@ async function loadPasskeys() {
                 <div class="passkey-item" data-id="${pk.id}">
                     <div class="passkey-info">
                         <div class="passkey-icon">
-                            <svg viewBox="0 0 24 24" width="20" height="20">
-                                <path fill="currentColor" d="M12 1C8.13 1 5 4.13 5 8c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-3.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/>
-                            </svg>
+                            <i class="ph ph-lock"></i>
                         </div>
                         <div class="passkey-details">
                             <span class="passkey-name">${settingsEscapeHtml(pk.device_name || 'Unknown Device')}</span>
@@ -2212,10 +2210,10 @@ async function loadPasskeys() {
                     </div>
                     <div class="passkey-actions">
                         <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${pk.id}">
-                            <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+                            <i class="ph ph-pencil-simple"></i>
                         </button>
                         <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${pk.id}">
-                            <svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                            <i class="ph ph-trash"></i>
                         </button>
                     </div>
                 </div>

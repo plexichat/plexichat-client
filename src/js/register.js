@@ -142,7 +142,7 @@ function updatePasswordRequirements(value) {
     const met = !!checks[key];
     el.classList.toggle("satisfied", met);
     const icon = el.querySelector(".req-icon");
-    if (icon) icon.textContent = met ? "✓" : "•";
+    if (icon) icon.innerHTML = met ? '<i class="ph ph-check"></i>' : '<i class="ph ph-x"></i>';
   });
 }
 
