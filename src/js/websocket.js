@@ -51,13 +51,23 @@ var WebSocketManager = window.WebSocketManager || {
             return;
         }
 
-        // Use the URL from server config, or fallback to default
-        let host = window.location.host;
-        host = host.replace(':5000', ':8000');
+        this.url = window.PLEXICHAT_WS_URL;
 
-        this.url = window.PLEXICHAT_WS_URL ||
-            (window.location.protocol === 'https:' ? 'wss://' : 'ws://') +
-            host + '/gateway';
+        if (!this.url) {
+            const cfg = window.PLEXICHAT_CONFIG || {};
+            if (cfg.serverUrl) {
+                const protocol = cfg.serverUrl.startsWith('https') ? 'wss:' : 'ws:';
+                const host = new URL(cfg.serverUrl).host;
+                this.url = protocol + '//' + host + '/gateway';
+            }
+        }
+
+        if (!this.url) {
+            let host = window.location.host;
+            host = host.replace(':5000', ':8000');
+            this.url = (window.location.protocol === 'https:' ? 'wss://' : 'ws://') +
+                host + '/gateway';
+        }
 
         try {
             AppState.ws = new WebSocket(this.url);
