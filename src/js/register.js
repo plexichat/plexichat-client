@@ -140,8 +140,7 @@ function updatePasswordRequirements(value) {
   document.querySelectorAll("#password-requirements .requirement").forEach((el) => {
     const key = el.getAttribute("data-req");
     const met = !!checks[key];
-    el.classList.toggle("met", met);
-    el.classList.toggle("unmet", !met);
+    el.classList.toggle("satisfied", met);
     const icon = el.querySelector(".req-icon");
     if (icon) icon.textContent = met ? "✓" : "•";
   });
