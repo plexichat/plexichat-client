@@ -111,7 +111,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="feature-list-item" data-bookmark-id="${escapeAttribute(bm.id)}">
                     <div class="feature-item-icon">📑</div>
                     <div class="feature-item-content">
-                        <div class="feature-item-title">${escapeHtml(bm.label || 'Bookmark #' + bm.id)}</div>
+                        <div class="feature-item-title">${escapeHtml(bm.label || (bm.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
                         <div class="feature-item-preview">${escapeHtml((bm.message_content || '').substring(0, 120))}</div>
                         <div class="feature-item-meta">${formatTimestamp(bm.created_at)}</div>
                     </div>
@@ -964,7 +964,7 @@ var PlexiFeatures = window.PlexiFeatures || {
         // Load registered devices
         const devicesEl = contentEl.querySelector('#push-devices-list');
         try {
-            const result = await PlexiAPI.getMyProfile();
+            const result = await PlexiAPI.getMe(false);
             if (result && !result.error && result.push_tokens) {
                 const tokens = result.push_tokens || [];
                 if (tokens.length === 0) {

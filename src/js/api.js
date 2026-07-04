@@ -2302,7 +2302,7 @@ var PlexiAPI = window.PlexiAPI || {
   // ==================== User Audit Logs ====================
 
   async getUserAuditLogs(serverId = null, action = null, limit = 25) {
-    let url = `/users/@me/audit-logs?limit=${limit}`;
+    let url = `/features/users/@me/audit-logs?limit=${limit}`;
     if (serverId) url += `&server_id=${serverId}`;
     if (action) url += `&action=${encodeURIComponent(action)}`;
     return this.request("GET", url);

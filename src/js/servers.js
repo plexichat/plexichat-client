@@ -707,6 +707,15 @@ function createChannelItem(channel) {
     
     item.addEventListener('contextmenu', (e) => showChannelContextMenu(e, channel));
     
+    // Prefetch messages on hover for immediate channel switching
+    if (!isVoice) {
+        item.addEventListener('mouseenter', () => {
+            if (AppState.currentChannel?.id === channel.id) return;
+            if (AppState.messages[channel.id]?.length > 0) return;
+            _queuePrefetch([channel.id]);
+        });
+    }
+    
     return item;
 }
 
