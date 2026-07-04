@@ -2137,15 +2137,15 @@ var PlexiAPI = window.PlexiAPI || {
   async addBookmark(messageId, conversationId, label = null) {
     const data = { message_id: messageId, conversation_id: conversationId };
     if (label) data.label = label;
-    return this.request("POST", "/bookmarks", data);
+    return this.request("POST", "/features/bookmarks", data);
   },
 
   async removeBookmark(messageId) {
-    return this.request("DELETE", `/bookmarks/${messageId}`);
+    return this.request("DELETE", `/features/bookmarks/${messageId}`);
   },
 
   async listBookmarks(conversationId = null, limit = 50) {
-    let url = `/bookmarks?limit=${limit}`;
+    let url = `/features/bookmarks?limit=${limit}`;
     if (conversationId) url += `&conversation_id=${conversationId}`;
     return this.request("GET", url);
   },
@@ -2153,7 +2153,7 @@ var PlexiAPI = window.PlexiAPI || {
   // ==================== Scheduled Messages ====================
 
   async createScheduledMessage(conversationId, content, scheduledAt) {
-    return this.request("POST", "/scheduled-messages", {
+    return this.request("POST", "/features/scheduled-messages", {
       conversation_id: conversationId,
       content,
       scheduled_at: scheduledAt,
@@ -2165,14 +2165,14 @@ var PlexiAPI = window.PlexiAPI || {
     status = null,
     limit = 50,
   ) {
-    let url = `/scheduled-messages?limit=${limit}`;
+    let url = `/features/scheduled-messages?limit=${limit}`;
     if (conversationId) url += `&conversation_id=${conversationId}`;
     if (status) url += `&status=${status}`;
     return this.request("GET", url);
   },
 
   async cancelScheduledMessage(scheduledId) {
-    return this.request("DELETE", `/scheduled-messages/${scheduledId}`);
+    return this.request("DELETE", `/features/scheduled-messages/${scheduledId}`);
   },
 
   // ==================== Message Forwarding ====================
