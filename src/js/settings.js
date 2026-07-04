@@ -31,7 +31,10 @@ async function init() {
     console.log('Settings init() starting...');
 
     // Initialize PlexiAPI from saved server URL (same as app.js does)
+    const cfg = window.PLEXICHAT_CONFIG || {};
+    const configUrl = (cfg.serverUrl || "").trim();
     const savedApiUrl =
+        configUrl ||
         localStorage.getItem("plexichat_server_url") ||
         window.PLEXICHAT_DEFAULT_SERVER ||
         "";
