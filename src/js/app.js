@@ -156,7 +156,9 @@ async function init() {
   if (channelList) channelList.innerHTML = renderSkeletonChannels(5);
   if (membersList) membersList.innerHTML = renderSkeletonMembers(8);
   if (messagesList) messagesList.innerHTML = `<div class="welcome-screen" id="welcome-screen"><div class="welcome-icon">✨</div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
-  if (userPanel) userPanel.innerHTML = renderSkeletonUserPanel();
+  // Don't replace user-panel with skeleton — it destroys the child elements
+  // that updateUserPanel() needs (user-avatar, username-display, etc.).
+  // Just leave the original HTML in place (it already says "Loading...").
 
   // Wait for core infrastructure
   await Promise.all([dbPromise, apiInitPromise]);
