@@ -2259,11 +2259,15 @@ var PlexiAPI = window.PlexiAPI || {
     const data = { token, platform };
     if (deviceId) data.device_id = deviceId;
     if (appVersion) data.app_version = appVersion;
-    return this.request("POST", "/push/tokens", data);
+    return this.request("POST", "/features/push/tokens", data);
   },
 
   async unregisterPushToken(tokenId) {
-    return this.request("DELETE", `/push/tokens/${tokenId}`);
+    return this.request("DELETE", `/features/push/tokens/${tokenId}`);
+  },
+
+  async listPushTokens() {
+    return this.request("GET", "/features/push/tokens");
   },
 
   // ==================== Last Chat ====================

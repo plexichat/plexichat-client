@@ -964,9 +964,9 @@ var PlexiFeatures = window.PlexiFeatures || {
         // Load registered devices
         const devicesEl = contentEl.querySelector('#push-devices-list');
         try {
-            const result = await PlexiAPI.getMe(false);
-            if (result && !result.error && result.push_tokens) {
-                const tokens = result.push_tokens || [];
+            try {
+                const result = await PlexiAPI.listPushTokens();
+                const tokens = (result && result.tokens) || [];
                 if (tokens.length === 0) {
                     devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';
                 } else {
@@ -989,9 +989,8 @@ var PlexiFeatures = window.PlexiFeatures || {
                         });
                     });
                 }
-            } else {
-                // Profile doesn't include push_tokens — show no devices rather than error
-                devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';
+            } catch {
+                devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
             }
         } catch {
             devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
