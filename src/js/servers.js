@@ -710,7 +710,38 @@ function createChannelItem(channel) {
     return item;
 }
 
+// Eager prefetch queue: loads recent channels in background, 1 at a time
+const PREFETCH_QUEUE = [];
+let _prefetchRunning = false;
+
+async function _runPrefetchQueue() {
+    if (_prefetchRunning) return;
+    _prefetchRunning = true;
+    while (PREFETCH_QUEUE.length > 0) {
+        const cid = PREFETCH_QUEUE.shift();
+        if (window._lastSelectedChannel && String(cid) === String(window._lastSelectedChannel)) continue;
+        if (AppState.messages[cid]?.length > 0) continue;
+        try {
+            const result = await PlexiAPI.getMessages(cid, 50);
+            if (Array.isArray(result) && result.length > 0) {
+                result.sort((a, b) => a.created_at - b.created_at);
+                AppState.messages[cid] = result;
+            }
+        } catch (_) {}
+        await new Promise(r => setTimeout(r, 300));
+    }
+    _prefetchRunning = false;
+}
+
+function _queuePrefetch(channelIds) {
+    for (const cid of channelIds) {
+        if (!PREFETCH_QUEUE.includes(cid)) PREFETCH_QUEUE.push(cid);
+    }
+    _runPrefetchQueue();
+}
+
 async function selectChannel(channelId) {
+    window._lastSelectedChannel = channelId;
     console.log('[selectChannel] Selecting channel:', channelId);
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
     document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
@@ -859,7 +890,26 @@ async function selectChannel(channelId) {
         history.pushState({ server: 'home', channel: channelId }, '', `/app/dms/${channelId}`);
     }
     
-    await loadMessages(channelId);
+    // Track recent DMs for eager prefetching
+    if (isDM) {
+        let recent = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
+        recent = [channelId, ...recent.filter(id => String(id) !== String(channelId))].slice(0, 20);
+        localStorage.setItem('plexichat-recent-dms', JSON.stringify(recent));
+    }
+
+    // Debounce message loading: rapid channel switches only load the last one,
+    // then eagerly prefetch recent DMs in the background
+    if (window._selectChannelTimer) clearTimeout(window._selectChannelTimer);
+    window._selectChannelTimer = setTimeout(async () => {
+        window._selectChannelTimer = null;
+        await loadMessages(channelId);
+        // Eagerly prefetch the 5 most recent DMs after current channel loads
+        const recentDMs = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
+        const toPrefetch = recentDMs
+            .filter(id => String(id) !== String(channelId))
+            .slice(0, 5);
+        _queuePrefetch(toPrefetch);
+    }, 200);
     window.MobileManager?.updateActiveNav?.();
     
     // Mark messages as read when channel is selected (only for text channels, not voice)
