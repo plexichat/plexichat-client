@@ -107,8 +107,7 @@ var VoiceManager = window.VoiceManager || {
         try {
             // Fetch ICE servers from server (includes TURN credentials)
             try {
-                const apiUrl = window.PLEXICHAT_API_URL || '';
-                const iceResponse = await fetch(`${apiUrl}/voice/ice-servers`, {
+                const iceResponse = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
                     headers: {
                         'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
                     }
