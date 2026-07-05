@@ -111,6 +111,8 @@ var MobileManager = window.MobileManager || {
             return;
         }
 
+        let lastHeight = vv.height;
+
         vv.addEventListener('resize', () => {
             if (!this.isMobile) return;
 
@@ -586,6 +588,8 @@ var MobileManager = window.MobileManager || {
      * Open channel sidebar - on mobile this is a near-full-screen overlay
      */
     openChannelSidebar() {
+        this.closeAllSidebars();
+
         const serverSidebar = document.querySelector('.server-sidebar');
         const channelSidebar = document.querySelector('.channel-sidebar');
         const overlay = document.querySelector('.mobile-overlay');

@@ -387,107 +387,105 @@ body.mobile-layout .welcome-actions .btn {
 }
 
 /* ==================== Mobile Settings Layout ==================== */
-@media (width <= 1024px) {
-    body.settings-page.mobile-layout .settings-mobile-header {
-        display: flex;
-        align-items: center;
-        gap: var(--space-sm);
-        padding: var(--space-md);
-        border-bottom: 1px solid var(--border-color);
-        background: var(--bg-secondary);
-        position: sticky;
-        top: 0;
-        z-index: 100;
-    }
+body.settings-page.mobile-layout .settings-mobile-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-secondary);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
 
-    body.settings-page.mobile-layout .settings-mobile-header .icon-btn,
-    body.settings-page.mobile-layout .settings-mobile-header .hamburger {
-        width: 24px;
-        height: 24px;
-        cursor: pointer;
-    }
+body.settings-page.mobile-layout .settings-mobile-header .icon-btn,
+body.settings-page.mobile-layout .settings-mobile-header .hamburger {
+    width: 24px;
+    height: 24px;
+    cursor: pointer;
+}
 
-    body.settings-page.mobile-layout .settings-container {
-        flex-direction: column;
-        height: 100vh;
-    }
+body.settings-page.mobile-layout .settings-container {
+    flex-direction: column;
+    height: 100vh;
+}
 
-    body.settings-page.mobile-layout .settings-sidebar {
-        position: fixed;
-        top: 0;
-        left: 0;
-        bottom: 0;
-        width: 280px;
-        max-width: 85vw;
-        transform: translateX(-100%);
-        transition: transform 0.25s ease;
-        z-index: 1000;
-        background: var(--bg-secondary);
-        box-shadow: 2px 0 8px rgb(0, 0, 0, 0.3);
-        overflow-y: auto;
-    }
+body.settings-page.mobile-layout .settings-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 280px;
+    max-width: 85vw;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    z-index: 1000;
+    background: var(--bg-secondary);
+    box-shadow: 2px 0 8px rgb(0, 0, 0, 0.3);
+    overflow-y: auto;
+}
 
-    body.settings-page.mobile-layout .settings-sidebar.open {
-        transform: translateX(0);
-    }
+body.settings-page.mobile-layout .settings-sidebar.open {
+    transform: translateX(0);
+}
 
-    body.settings-page.mobile-layout .mobile-overlay {
-        display: none;
-        position: fixed;
-        inset: 0;
-        background: rgb(0, 0, 0, 0.5);
-        z-index: 900;
-        opacity: 0;
-        transition: opacity 0.25s ease;
-        pointer-events: none;
-    }
+body.settings-page.mobile-layout .mobile-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.5);
+    z-index: 900;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+}
 
-    body.settings-page.mobile-layout .mobile-overlay.active {
-        display: block;
-        opacity: 1;
-        pointer-events: auto;
-    }
+body.settings-page.mobile-layout .mobile-overlay.active {
+    display: block;
+    opacity: 1;
+    pointer-events: auto;
+}
 
-    body.settings-page.mobile-layout .settings-main {
-        flex: 1;
-        padding: var(--space-md);
-        overflow-y: auto;
-        width: 100%;
-    }
+body.settings-page.mobile-layout .settings-main {
+    flex: 1;
+    padding: var(--space-md);
+    overflow-y: auto;
+    width: 100%;
+}
 
-    body.settings-page.mobile-layout .settings-section {
-        max-width: 100%;
-    }
+body.settings-page.mobile-layout .settings-section {
+    max-width: 100%;
+}
 
-    /* Cards in settings become full-width stacked */
-    body.settings-page.mobile-layout .settings-card,
-    body.settings-page.mobile-layout .settings-option {
-        flex-direction: column;
-        align-items: stretch;
-        gap: var(--space-sm);
-    }
+/* Cards in settings become full-width stacked */
+body.settings-page.mobile-layout .settings-card,
+body.settings-page.mobile-layout .settings-option {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-sm);
+}
 
-    body.settings-page.mobile-layout .settings-card > div:last-child,
-    body.settings-page.mobile-layout .settings-option > div:last-child {
-        text-align: left;
-    }
+body.settings-page.mobile-layout .settings-card > div:last-child,
+body.settings-page.mobile-layout .settings-option > div:last-child {
+    text-align: left;
+}
 
-    /* Account/profile form inputs stack */
-    body.settings-page.mobile-layout .form-group + .form-group {
-        margin-top: var(--space-md);
-    }
+/* Account/profile form inputs stack */
+body.settings-page.mobile-layout .form-group + .form-group {
+    margin-top: var(--space-md);
+}
 
-    /* Theme/emoji/accent pickers wrap instead of clipping */
-    body.settings-page.mobile-layout .theme-options,
-    body.settings-page.mobile-layout .accent-chips,
-    body.settings-page.mobile-layout .accent-row {
-        flex-wrap: wrap;
-        gap: var(--space-sm);
-    }
+/* Theme/emoji/accent pickers wrap instead of clipping */
+body.settings-page.mobile-layout .theme-options,
+body.settings-page.mobile-layout .accent-chips,
+body.settings-page.mobile-layout .accent-row {
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+}
 
-    /* Two-column security lift becomes single column */
-    body.settings-page.mobile-layout .security-grid,
-    body.settings-page.mobile-layout .backup-codes-grid {
-        grid-template-columns: 1fr;
-    }
+/* Two-column security lift becomes single column */
+body.settings-page.mobile-layout .security-grid,
+body.settings-page.mobile-layout .backup-codes-grid {
+    grid-template-columns: 1fr;
 }

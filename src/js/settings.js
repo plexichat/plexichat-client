@@ -815,6 +815,14 @@ function setupNavigation() {
             } else {
                 console.error('Section not found:', `${section}-section`);
             }
+
+            // Close mobile sidebar after selecting a section
+            if (document.body.classList.contains('mobile-layout')) {
+                const sidebar = document.querySelector('.settings-sidebar');
+                const overlay = document.querySelector('.mobile-overlay');
+                if (sidebar) sidebar.classList.remove('open');
+                if (overlay) overlay.classList.remove('active');
+            }
         });
     });
 }
