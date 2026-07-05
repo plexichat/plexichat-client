@@ -431,7 +431,6 @@ body.mobile-layout .welcome-actions .btn {
         transform: translateX(0);
     }
 
-    body.settings-page.mobile-layout .mobile-overlay.active,
     body.settings-page.mobile-layout .mobile-overlay {
         display: none;
         position: fixed;

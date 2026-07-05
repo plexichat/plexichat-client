@@ -930,9 +930,10 @@ var PlexiFeatures = window.PlexiFeatures || {
                     const perm = await Notification.requestPermission();
                     if (perm === 'granted') {
                         if (typeof showToast === 'function') showToast('Notifications enabled!', 'success');
-                        // Re-open modal to refresh UI
                         this.showPushSettingsModal();
                     } else {
+                        requestBtn.disabled = false;
+                        requestBtn.innerHTML = 'Enable Notifications';
                         if (typeof showToast === 'function') showToast('Permission denied', 'error');
                     }
                 } catch {

@@ -344,3 +344,22 @@ input[type="range"]::-moz-range-thumb {
     width: auto;
     margin: 0;
 }
+
+/* ==================== Form Help ==================== */
+.form-help {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+}
+
+.forgot-password-link {
+    font-size: 13px;
+    color: var(--accent);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.forgot-password-link:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+}
