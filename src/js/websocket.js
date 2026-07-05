@@ -110,6 +110,10 @@ var WebSocketManager = window.WebSocketManager || {
         console.log('WebSocket connected');
         AppState.wsReconnectAttempts = 0;
         this.canResume = false; // Reset resume flag
+        this._certWarningShown = false; // Reset cert-warning flag after a successful connect
+        // Auto-close the certificate warning modal if it was showing
+        const certModal = document.getElementById('cert-warning-modal');
+        if (certModal) certModal.remove();
         // Notify app that WS is connected (stops redundant polling)
         if (typeof onWebSocketStateChange === 'function') {
             onWebSocketStateChange(true);
@@ -295,6 +299,69 @@ var WebSocketManager = window.WebSocketManager || {
                             window.renderMessages(channelId);
                         }
                     });
+                }
+                break;
+            }
+
+            case 'MESSAGE_BOOKMARK_ADD': {
+                // Live-update the bookmarks modal if it's open
+                const bmModal = document.getElementById('bookmarks-modal');
+                if (bmModal && !bmModal.classList.contains('hidden')) {
+                    const list = bmModal.querySelector('#bookmarks-list');
+                    if (list) {
+                        const empty = list.querySelector('.feature-empty');
+                        if (empty) empty.remove();
+                        const exists = list.querySelector(`[data-bookmark-id="${data.bookmark_id}"]`);
+                        if (!exists && data.message_id) {
+                            const item = document.createElement('div');
+                            item.className = 'feature-list-item';
+                            item.dataset.bookmarkId = data.bookmark_id || '';
+                            item.innerHTML = `
+                                <div class="feature-item-icon">📑</div>
+                                <div class="feature-item-content">
+                                    <div class="feature-item-title">${escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
+                                    <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
+                                    <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
+                                </div>
+                                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${data.message_id}" title="Remove bookmark">&times;</button>
+                            `;
+                            const removeBtn = item.querySelector('.feature-item-remove');
+                            if (removeBtn && typeof PlexiAPI !== 'undefined') {
+                                removeBtn.addEventListener('click', async (e) => {
+                                    e.stopPropagation();
+                                    const res = await PlexiAPI.removeBookmark(removeBtn.dataset.bookmarkMsgId);
+                                    if (!res.error) {
+                                        item.remove();
+                                        if (typeof showToast === 'function') showToast('Bookmark removed', 'success');
+                                    } else if (typeof showToast === 'function') {
+                                        showToast('Failed to remove bookmark', 'error');
+                                    }
+                                });
+                            }
+                            list.appendChild(item);
+                        }
+                    }
+                }
+                break;
+            }
+
+            case 'MESSAGE_BOOKMARK_REMOVE': {
+                const bmModal2 = document.getElementById('bookmarks-modal');
+                if (bmModal2 && !bmModal2.classList.contains('hidden')) {
+                    const list2 = bmModal2.querySelector('#bookmarks-list');
+                    if (list2) {
+                        // Remove by message_id (bookmarks are keyed by message_id in the route)
+                        const items = list2.querySelectorAll('.feature-item-remove');
+                        items.forEach(btn => {
+                            if (String(btn.dataset.bookmarkMsgId) === String(data.message_id)) {
+                                btn.closest('.feature-list-item')?.remove();
+                            }
+                        });
+                        // If list is now empty, show the empty state
+                        if (list2.children.length === 0) {
+                            list2.innerHTML = '<div class="feature-empty">No bookmarks yet. Right-click a message to bookmark it.</div>';
+                        }
+                    }
                 }
                 break;
             }
@@ -715,9 +782,18 @@ var WebSocketManager = window.WebSocketManager || {
 
         console.error('WebSocket error:', error);
 
-        // Check if this might be a certificate issue with HTTPS/WSS
-        if (this.url && this.url.startsWith('wss://') && AppState.wsReconnectAttempts === 0) {
-            // First connection attempt failed on WSS - likely certificate issue
+        // Only show the certificate warning modal after several consecutive failures.
+        // Firefox sometimes reports transient "can't establish connection" errors on
+        // the initial attempt that subsequently auto-reconnect successfully.  Showing
+        // a modal on the first failure is overly aggressive and confusing.
+        if (
+            this.url
+            && this.url.startsWith('wss://')
+            && AppState.wsReconnectAttempts >= 3
+            && !this.isConnected()
+            && !this._certWarningShown
+        ) {
+            this._certWarningShown = true;
             const serverUrl = this.url.replace('wss://', 'https://').replace('/gateway', '');
             this.showCertificateWarning(serverUrl);
         }
