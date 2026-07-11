@@ -1492,7 +1492,12 @@ function showTranscriptExportModal(channelId) {
                 document.getElementById('export-modal-actions').classList.remove('hidden');
             }
         } catch (err) {
-            document.getElementById('export-error').textContent = err.message || 'Export failed';
+            let message = err && err.message ? err.message : 'Export failed';
+            // Distinguish an aborted/timeout request from other errors
+            if (err && (err.name === 'AbortError' || message.toLowerCase().includes('abort'))) {
+                message = 'Export timed out. Try a smaller date range or fewer messages and retry.';
+            }
+            document.getElementById('export-error').textContent = message;
             document.getElementById('export-error').classList.remove('hidden');
             document.getElementById('export-progress').classList.add('hidden');
             document.getElementById('export-modal-actions').classList.remove('hidden');

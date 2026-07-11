@@ -456,6 +456,7 @@ var PlexiAPI = window.PlexiAPI || {
     data = null,
     useCache = true,
     retryCount = 0,
+    timeout = 30000,
   ) {
     const cacheKey = `${method}:${endpoint}`;
 
@@ -502,9 +503,9 @@ var PlexiAPI = window.PlexiAPI || {
     const options = { method, headers, credentials: "include" };
     if (data) options.body = JSON.stringify(data);
 
-    // Add 30s timeout to fetch to prevent infinite hangs
+    // Add timeout to fetch to prevent infinite hangs (configurable per call)
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    const timeoutId = setTimeout(() => controller.abort(), timeout);
     options.signal = controller.signal;
 
     const requestPromise = (async () => {
@@ -1651,15 +1652,12 @@ var PlexiAPI = window.PlexiAPI || {
   },
 
   async requestTranscriptExport(channelId, params) {
-    return this.request("POST", `/channels/${channelId}/messages/export`, params);
+    // Large exports (up to 10000 messages) may take longer than the default 30s
+    return this.request("POST", `/channels/${channelId}/messages/export`, params, true, 0, 120000);
   },
 
   async getExportStatus(channelId, exportId) {
     return this.request("GET", `/channels/${channelId}/messages/export/${exportId}`);
-  },
-
-  async downloadExport(channelId, exportId) {
-    return this.request("GET", `/channels/${channelId}/messages/export/${exportId}/download`);
   },
 
   async getMessagingSettings() {
