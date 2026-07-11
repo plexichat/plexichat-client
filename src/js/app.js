@@ -1883,6 +1883,12 @@ function setupEventListeners() {
           () => {},
         );
       }
+      // Also fetch last read for current channel
+      PlexiAPI.getLastRead(AppState.currentChannel.id).then(lr => {
+        if (!lr.error) {
+          AppState.lastRead[String(AppState.currentChannel.id)] = { messageId: lr.last_read_message_id, timestamp: lr.last_read_at };
+        }
+      }).catch(() => {});
     }
   });
 }

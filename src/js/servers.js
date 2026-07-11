@@ -1068,6 +1068,22 @@ function showServerMenu(x, y, server) {
     }
     
     items.push({ separator: true });
+    items.push({ label: 'Mark All as Read', action: 'mark-all-read', handler: () => {
+        PlexiAPI.markAllServerRead(serverObj.id).then(result => {
+            if (result.channels_marked > 0) {
+                // Refresh unread counts
+                PlexiAPI.getAllUnreadCounts().then(res => {
+                    if (!res.error && res.unread_counts) {
+                        AppState.unreadCounts = res.unread_counts;
+                        updateUnreadUI();
+                    }
+                });
+                if (typeof showToast === 'function') showToast(`Marked ${result.channels_marked} channels as read`, 'success');
+            }
+        }).catch(err => console.warn('Failed to mark all read:', err));
+    }});
+
+    items.push({ separator: true });
     
     if (isOwner) {
         items.push({ label: 'Delete Server', action: 'delete', danger: true, handler: () => deleteServer(serverObj.id) });
@@ -3271,6 +3287,16 @@ async function refreshUnreadCounts() {
     if (!result.error && result.unread_counts) {
         AppState.unreadCounts = result.unread_counts;
         updateUnreadUI();
+        // Also fetch last read positions for channels with unread
+        const channelIds = Object.keys(result.unread_counts).filter(k => result.unread_counts[k] > 0).slice(0, 20);
+        for (const cid of channelIds) {
+            try {
+                const lr = await PlexiAPI.getLastRead(cid);
+                if (!lr.error) {
+                    AppState.lastRead[cid] = { messageId: lr.last_read_message_id, timestamp: lr.last_read_at };
+                }
+            } catch {}
+        }
     }
 }
 

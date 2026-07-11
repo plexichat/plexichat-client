@@ -5,13 +5,40 @@
 function showChannelContextMenu(e, channel) {
     e.preventDefault();
     
+    const unreadCount = AppState.unreadCounts[String(channel.id)] || 0;
     const items = [
         { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
         { label: 'Create Invite', action: 'invite', handler: () => createChannelInvite(channel.id) },
         { label: 'Slowmode', action: 'slowmode', handler: () => { if (typeof window.showSlowmodeDialog === 'function') window.showSlowmodeDialog(channel.id); } },
-        { separator: true },
-        { label: 'Delete Channel', action: 'delete', danger: true, handler: () => deleteChannel(channel.id) }
     ];
+
+    if (unreadCount > 0) {
+        items.push({ label: 'Mark as Read', action: 'mark-read', handler: () => {
+            PlexiAPI.acknowledgeMessages(channel.id).catch(err => console.warn('Failed to mark as read:', err));
+            delete AppState.unreadCounts[String(channel.id)];
+            if (typeof updateUnreadUI === 'function') updateUnreadUI();
+        }});
+    } else {
+        items.push({ label: 'Mark as Unread', action: 'mark-unread', handler: () => {
+            PlexiAPI.markUnread(channel.id).then(count => {
+                AppState.unreadCounts[String(channel.id)] = count;
+                if (typeof updateUnreadUI === 'function') updateUnreadUI();
+            }).catch(err => console.warn('Failed to mark as unread:', err));
+        }});
+    }
+
+    if (channel.channel_type !== 'dm' && channel.channel_type !== 'group_dm') {
+        items.push({ label: 'Export Transcript', action: 'export', handler: () => {
+            if (typeof showTranscriptExportModal === 'function') {
+                showTranscriptExportModal(channel.id);
+            } else if (typeof window.showTranscriptExportModal === 'function') {
+                window.showTranscriptExportModal(channel.id);
+            }
+        }});
+    }
+
+    items.push({ separator: true });
+    items.push({ label: 'Delete Channel', action: 'delete', danger: true, handler: () => deleteChannel(channel.id) });
     
     ContextMenu.show(e.clientX, e.clientY, items);
 }

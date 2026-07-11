@@ -27,6 +27,13 @@ const MessageRenderer = {
         const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
         const fragment = document.createDocumentFragment();
 
+        // Find last read position for the last-read divider
+        const lastReadInfo = AppState.lastRead[String(channelId)];
+        let lastReadIndex = -1;
+        if (lastReadInfo && lastReadInfo.messageId) {
+            lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
+        }
+
         if (startIndex > 0) {
             const placeholder = document.createElement("div");
             placeholder.className = "messages-load-more-placeholder";
@@ -35,8 +42,18 @@ const MessageRenderer = {
             fragment.appendChild(placeholder);
         }
 
+        // Insert last-read divider
+        let dividerInserted = false;
         messages.slice(startIndex).forEach((msg, i) => {
-            const el = this.createMessageElement(msg, messages, startIndex + i, handlers);
+            const globalIndex = startIndex + i;
+            if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
+                const divider = document.createElement("div");
+                divider.className = "last-read-divider";
+                divider.innerHTML = '<span class="last-read-label">— New —</span>';
+                fragment.appendChild(divider);
+                dividerInserted = true;
+            }
+            const el = this.createMessageElement(msg, messages, globalIndex, handlers);
             fragment.appendChild(el);
         });
 
@@ -56,10 +73,21 @@ const MessageRenderer = {
         const messages = AppState.messages[channelId] || [];
         if (!list || messages.length === 0) return;
 
+        const lastReadInfo = AppState.lastRead[String(channelId)];
+        let lastReadIndex = -1;
+        if (lastReadInfo && lastReadInfo.messageId) {
+            lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
+        }
+
         const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
         const COMPACT_THRESHOLD = 5 * 60 * 1000;
 
-        list.innerHTML = messages.map((msg, i) => {
+        const html = [];
+        messages.forEach((msg, i) => {
+            // Insert last-read divider before the first unread message
+            if (lastReadIndex >= 0 && i === lastReadIndex + 1) {
+                html.push('<div class="last-read-divider"><span class="last-read-label">— New —</span></div>');
+            }
             let shouldCompact = false;
             if (compactEnabled && i > 0) {
                 const prev = messages[i - 1];
@@ -68,8 +96,9 @@ const MessageRenderer = {
                     shouldCompact = true;
                 }
             }
-            return this.createMessageHTML(msg, shouldCompact);
-        }).join("");
+            html.push(this.createMessageHTML(msg, shouldCompact));
+        });
+        list.innerHTML = html.join("");
 
         const messageById = new Map(messages.map((m) => [String(m.id), m]));
         list.querySelectorAll(".message").forEach((el) => {
@@ -187,7 +216,9 @@ const MessageRenderer = {
                         if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
                         const readCount = message.read_by?.length || message.read_count || 0;
                         const deliveryCount = message.delivery_count || 0;
-                        if (readCount > 0) return '<span class="status-icon read">✓✓</span>';
+                        const readerNames = (message.read_by || []).map(r => r.username || r.id).join(', ');
+                        const readerInfo = readerNames ? ` title="Read by: ${readerNames}"` : '';
+                        if (readCount > 0) return `<span class="status-icon read"${readerInfo}>✓✓</span>`;
                         if (deliveryCount > 0) return '<span class="status-icon delivered">✓✓</span>';
                         return '<span class="status-icon sent">✓</span>';
                     })()}</div>

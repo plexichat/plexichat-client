@@ -1638,6 +1638,30 @@ var PlexiAPI = window.PlexiAPI || {
     return this.request("GET", "/users/@me/unread");
   },
 
+  async getLastRead(channelId) {
+    return this.request("GET", `/channels/${channelId}/messages/last-read`);
+  },
+
+  async markUnread(channelId, messageId = null) {
+    return this.request("POST", `/channels/${channelId}/messages/mark-unread`, messageId ? { message_id: messageId } : {});
+  },
+
+  async markAllServerRead(serverId) {
+    return this.request("POST", `/servers/${serverId}/messages/read-all`);
+  },
+
+  async requestTranscriptExport(channelId, params) {
+    return this.request("POST", `/channels/${channelId}/messages/export`, params);
+  },
+
+  async getExportStatus(channelId, exportId) {
+    return this.request("GET", `/channels/${channelId}/messages/export/${exportId}`);
+  },
+
+  async downloadExport(channelId, exportId) {
+    return this.request("GET", `/channels/${channelId}/messages/export/${exportId}/download`);
+  },
+
   async getMessagingSettings() {
     return this.request("GET", "/users/@me/messaging-settings");
   },

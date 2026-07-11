@@ -1435,6 +1435,73 @@ function loadServerIconByServerId(element, serverId, cacheBust = null) {
     img.src = iconUrl;
 }
 
+/**
+ * Show the transcript export modal for a channel.
+ */
+function showTranscriptExportModal(channelId) {
+    const modal = document.getElementById('export-transcript-modal');
+    if (!modal) return;
+
+    // Reset UI
+    document.getElementById('export-progress')?.classList.add('hidden');
+    document.getElementById('export-error')?.classList.add('hidden');
+    document.getElementById('export-success')?.classList.add('hidden');
+    document.getElementById('export-modal-actions')?.classList.remove('hidden');
+    document.getElementById('export-format').value = 'html';
+    document.getElementById('export-from-date').value = '';
+    document.getElementById('export-to-date').value = '';
+
+    // Set up submit handler
+    const submitBtn = document.getElementById('export-submit-btn');
+    const newBtn = submitBtn.cloneNode(true);
+    submitBtn.parentNode.replaceChild(newBtn, submitBtn);
+    newBtn.addEventListener('click', async () => {
+        const format = document.getElementById('export-format').value;
+        const fromDate = document.getElementById('export-from-date').value || null;
+        const toDate = document.getElementById('export-to-date').value || null;
+
+        document.getElementById('export-progress').classList.remove('hidden');
+        document.getElementById('export-error').classList.add('hidden');
+        document.getElementById('export-success').classList.add('hidden');
+        document.getElementById('export-modal-actions').classList.add('hidden');
+
+        try {
+            const params = { format };
+            if (fromDate) params.from_date = new Date(fromDate).toISOString();
+            if (toDate) params.to_date = new Date(toDate + 'T23:59:59').toISOString();
+
+            const result = await PlexiAPI.requestTranscriptExport(channelId, params);
+            if (result.error) {
+                document.getElementById('export-error').textContent = result.error.message || 'Export failed';
+                document.getElementById('export-error').classList.remove('hidden');
+                document.getElementById('export-progress').classList.add('hidden');
+                document.getElementById('export-modal-actions').classList.remove('hidden');
+                return;
+            }
+
+            if (result.status === 'ready' && result.file_url) {
+                const downloadLink = document.getElementById('export-download-link');
+                downloadLink.href = PlexiAPI.baseUrl + result.file_url;
+                downloadLink.textContent = `Download (${result.message_count} messages)`;
+                document.getElementById('export-success').classList.remove('hidden');
+                document.getElementById('export-progress').classList.add('hidden');
+            } else if (result.status === 'failed') {
+                document.getElementById('export-error').textContent = result.error || 'Export generation failed';
+                document.getElementById('export-error').classList.remove('hidden');
+                document.getElementById('export-progress').classList.add('hidden');
+                document.getElementById('export-modal-actions').classList.remove('hidden');
+            }
+        } catch (err) {
+            document.getElementById('export-error').textContent = err.message || 'Export failed';
+            document.getElementById('export-error').classList.remove('hidden');
+            document.getElementById('export-progress').classList.add('hidden');
+            document.getElementById('export-modal-actions').classList.remove('hidden');
+        }
+    });
+
+    openModal('export-transcript-modal');
+}
+
 Object.assign(window, {
     showToast,
     openModal,
@@ -1443,6 +1510,7 @@ Object.assign(window, {
     setupModalCloseHandlers,
     showForceUsernameChangeModal,
     showAccountSuspendedModal,
+    showTranscriptExportModal,
     loadServerCapabilities,
     formatTimestamp,
     renderMarkdown,

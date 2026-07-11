@@ -21,6 +21,7 @@ var AppState = window.AppState || {
   currentInviteCode: null,
   currentInviteServerId: null,
   unreadCounts: {},
+  lastRead: {},
   currentUserStatus: "online",
   messagingSettings: {
     read_receipts_enabled: true,
