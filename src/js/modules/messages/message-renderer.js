@@ -216,7 +216,7 @@ const MessageRenderer = {
                         if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
                         const readCount = message.read_by?.length || message.read_count || 0;
                         const deliveryCount = message.delivery_count || 0;
-                        const readerNames = (message.read_by || []).map(r => r.username || r.id).join(', ');
+                        const readerNames = (message.read_by || []).map(r => escapeHtml(r.username || r.id)).join(', ');
                         const readerInfo = readerNames ? ` title="Read by: ${readerNames}"` : '';
                         if (readCount > 0) return `<span class="status-icon read"${readerInfo}>✓✓</span>`;
                         if (deliveryCount > 0) return '<span class="status-icon delivered">✓✓</span>';

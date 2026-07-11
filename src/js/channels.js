@@ -14,9 +14,10 @@ function showChannelContextMenu(e, channel) {
 
     if (unreadCount > 0) {
         items.push({ label: 'Mark as Read', action: 'mark-read', handler: () => {
-            PlexiAPI.acknowledgeMessages(channel.id).catch(err => console.warn('Failed to mark as read:', err));
-            delete AppState.unreadCounts[String(channel.id)];
-            if (typeof updateUnreadUI === 'function') updateUnreadUI();
+            PlexiAPI.acknowledgeMessages(channel.id).then(() => {
+                delete AppState.unreadCounts[String(channel.id)];
+                if (typeof updateUnreadUI === 'function') updateUnreadUI();
+            }).catch(err => console.warn('Failed to mark as read:', err));
         }});
     } else {
         items.push({ label: 'Mark as Unread', action: 'mark-unread', handler: () => {

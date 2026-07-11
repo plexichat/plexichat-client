@@ -3289,14 +3289,13 @@ async function refreshUnreadCounts() {
         updateUnreadUI();
         // Also fetch last read positions for channels with unread
         const channelIds = Object.keys(result.unread_counts).filter(k => result.unread_counts[k] > 0).slice(0, 20);
-        for (const cid of channelIds) {
-            try {
-                const lr = await PlexiAPI.getLastRead(cid);
-                if (!lr.error) {
-                    AppState.lastRead[cid] = { messageId: lr.last_read_message_id, timestamp: lr.last_read_at };
-                }
-            } catch {}
-        }
+        const results = await Promise.allSettled(channelIds.map(cid => PlexiAPI.getLastRead(cid)));
+        results.forEach((res, i) => {
+            if (res.status === 'fulfilled' && res.value && !res.value.error) {
+                const cid = channelIds[i];
+                AppState.lastRead[cid] = { messageId: res.value.last_read_message_id, timestamp: res.value.last_read_at };
+            }
+        });
     }
 }
 
