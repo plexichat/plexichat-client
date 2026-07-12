@@ -299,6 +299,67 @@ function showForceUsernameChangeModal() {
     modal.classList.remove('hidden');
 }
 
+let _rateLimitModalLastShown = 0;
+
+function showRateLimitModal(info = {}) {
+    const modalId = 'rate-limit-modal';
+    const now = Date.now();
+
+    // Debounce: avoid spamming the modal when many requests get limited at once.
+    if (now - _rateLimitModalLastShown < 4000) return;
+    _rateLimitModalLastShown = now;
+
+    const endpoint = String(info.endpoint || 'unknown endpoint');
+    const bucket = String(info.bucket || endpoint);
+    const retryAfter = info.retryAfter != null ? info.retryAfter : null;
+    const remaining = info.remaining != null ? info.remaining : 'n/a';
+    const reset = info.reset != null ? info.reset : null;
+
+    let resetText = 'n/a';
+    if (reset != null && !isNaN(parseInt(reset, 10))) {
+        const resetTs = parseInt(reset, 10) * 1000;
+        const diff = Math.max(0, Math.round((resetTs - Date.now()) / 1000));
+        resetText = `${diff}s`;
+    }
+
+    let modal = document.getElementById(modalId);
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.className = 'modal';
+        document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = `
+        <div class="modal-overlay"></div>
+        <div class="modal-content modal-warning">
+            <div class="modal-header">
+                <h2>Woah there, slow down</h2>
+                <button class="close-btn" data-close>&times;</button>
+            </div>
+            <div class="modal-body">
+                <p>You're sending requests a little too quickly, so the server is rate limiting you. We'll automatically back off and retry shortly.</p>
+                <dl class="rate-limit-details">
+                    <div><dt>Type</dt><dd>${endpoint}</dd></div>
+                    <div><dt>Bucket</dt><dd>${bucket}</dd></div>
+                    <div><dt>Retry after</dt><dd>${retryAfter != null ? retryAfter + 's' : 'n/a'}</dd></div>
+                    <div><dt>Remaining</dt><dd>${remaining}</dd></div>
+                    <div><dt>Resets in</dt><dd>${resetText}</dd></div>
+                </dl>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" data-close>Got it</button>
+            </div>
+        </div>
+    `;
+
+    const close = () => modal.classList.add('hidden');
+    modal.querySelector('.modal-overlay')?.addEventListener('click', close);
+    modal.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', close));
+
+    modal.classList.remove('hidden');
+}
+
 function showAccountSuspendedModal(reason = 'Your account has been suspended by an administrator.') {
     const modalId = 'account-suspended-modal';
     let modal = document.getElementById(modalId);

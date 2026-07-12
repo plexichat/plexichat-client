@@ -90,6 +90,35 @@
     color: var(--warning);
 }
 
+/* ==================== Rate Limit Details ==================== */
+.rate-limit-details {
+    margin: 0 0 var(--space-md);
+    display: grid;
+    gap: 8px;
+}
+
+.rate-limit-details > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 6px 10px;
+    background: var(--bg-tertiary, rgb(0, 0, 0, 0.15));
+    border-radius: 6px;
+}
+
+.rate-limit-details dt {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.rate-limit-details dd {
+    margin: 0;
+    font-size: var(--text-sm);
+    word-break: break-all;
+    text-align: right;
+}
+
 /* ==================== Modal Profile ==================== */
 .modal-profile .modal-content {
     max-width: 400px;

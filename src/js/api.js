@@ -540,6 +540,7 @@ var PlexiAPI = window.PlexiAPI || {
         if (response.status === 429) {
           const retryAfter = this._parseRetryAfter(response);
           this._updateRateLimitInfo(endpoint, response);
+          this._notifyRateLimit(endpoint, response, retryAfter);
 
           if (retryCount < 3 && retryAfter < 30) {
             console.log(
@@ -668,6 +669,15 @@ var PlexiAPI = window.PlexiAPI || {
     }
     // Default retry after 1 second
     return 1;
+  },
+
+  _notifyRateLimit(endpoint, response, retryAfter) {
+    const bucket = response.headers.get("X-RateLimit-Bucket") || endpoint;
+    const remaining = response.headers.get("X-RateLimit-Remaining");
+    const reset = response.headers.get("X-RateLimit-Reset");
+    if (typeof window.showRateLimitModal === "function") {
+      window.showRateLimitModal({ endpoint, bucket, retryAfter, remaining, reset });
+    }
   },
 
   _updateRateLimitInfo(endpoint, response) {
