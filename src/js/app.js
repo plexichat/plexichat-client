@@ -1313,6 +1313,11 @@ function setupEventListeners() {
   });
 
   messageInput?.addEventListener("input", (e) => {
+    // Auto-grow the textarea (Slack-style multi-line composer)
+    if (typeof messageInput.style !== "undefined") {
+      messageInput.style.height = "auto";
+      messageInput.style.height = Math.min(messageInput.scrollHeight, 220) + "px";
+    }
     // If input is empty, stop typing indicator
     if (!e.target.value.trim()) {
       if (typeof stopTypingIndicator === "function") {
@@ -1506,6 +1511,14 @@ function setupEventListeners() {
       }
     }
 
+    // Enter sends, Shift+Enter inserts a newline (Slack-style composer)
+    if (e.key === "Enter" && !e.shiftKey) {
+      if (SlashCommands.isVisible || MentionAutocomplete.isVisible) return;
+      e.preventDefault();
+      if (messageForm) messageForm.requestSubmit();
+      return;
+    }
+
     if (e.key === "Escape") {
       if (AppState.editingMessage) {
         AppState.editingMessage = null;
@@ -1567,6 +1580,69 @@ function setupEventListeners() {
     if (filesFound) {
       renderAttachmentPreviews();
     }
+  });
+
+  // === Composer formatting toolbar (Markdown-first, Slack-style) ===
+  document.querySelectorAll(".composer .fmt-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const input = messageInput;
+      if (!input) return;
+      const fmt = btn.dataset.fmt;
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      const selected = input.value.slice(start, end);
+      let before, after, placeholder;
+
+      switch (fmt) {
+        case "bold":
+          before = after = "**";
+          placeholder = "bold text";
+          break;
+        case "italic":
+          before = after = "*";
+          placeholder = "italic text";
+          break;
+        case "strike":
+          before = after = "~~";
+          placeholder = "strikethrough";
+          break;
+        case "code":
+          before = "```\n";
+          after = "\n```";
+          placeholder = "code";
+          break;
+        case "link": {
+          const url = prompt("Link URL:", "https://");
+          if (url === null) return;
+          const label = selected || "link text";
+          const insertion = `[${label}](${url})`;
+          input.setRangeText(insertion, start, end, "end");
+          input.focus();
+          return;
+        }
+        case "ol":
+        case "ul": {
+          const lines = (selected || "item").split("\n");
+          const marker = fmt === "ol" ? (i) => `${i + 1}. ` : () => "- ";
+          const prefixed = lines
+            .map((l, i) => marker(i) + (l || "item"))
+            .join("\n");
+          input.setRangeText(prefixed, start, end, "end");
+          input.focus();
+          return;
+        }
+        default:
+          return;
+      }
+
+      const text = selected || placeholder;
+      input.setRangeText(before + text + after, start, end, "end");
+      // Select the inner text so the user can type over it
+      const selStart = start + before.length;
+      const selEnd = selStart + text.length;
+      input.focus();
+      input.setSelectionRange(selStart, selEnd);
+    });
   });
 
   document.getElementById("copy-invite-btn")?.addEventListener("click", () => {

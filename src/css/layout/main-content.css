@@ -43,16 +43,20 @@
     color: var(--text-secondary);
 }
 
-.welcome-icon {
-    width: 72px;
-    height: 72px;
-    border-radius: 24px;
+.welcome-logo {
+    width: 112px;
+    height: 112px;
+    border-radius: 28px;
     display: grid;
     place-items: center;
-    font-size: 32px;
     margin-bottom: var(--space-md);
-    background: linear-gradient(135deg, rgb(var(--accent-rgb), 0.22), rgb(var(--accent-rgb), 0.08));
-    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb), 0.18);
+    background: linear-gradient(135deg, rgb(var(--accent-rgb), 0.18), rgb(var(--accent-rgb), 0.06));
+    box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb), 0.16);
+}
+
+.welcome-logo img {
+    width: 72px;
+    height: 72px;
 }
 
 .welcome-actions {

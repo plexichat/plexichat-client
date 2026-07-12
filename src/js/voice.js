@@ -872,12 +872,6 @@ var VoiceManager = window.VoiceManager || {
                 </div>
                 <div class="voice-participants" id="voice-participants"></div>
                 <div class="voice-controls">
-                    <button class="voice-btn" id="voice-mute-btn" title="Mute">
-                        <i class="ph ph-microphone"></i>
-                    </button>
-                    <button class="voice-btn" id="voice-deafen-btn" title="Deafen">
-                        <i class="ph ph-headphones"></i>
-                    </button>
                     <button class="voice-btn" id="voice-video-btn" title="Video">
                         <i class="ph ph-video-camera"></i>
                     </button>
@@ -896,8 +890,6 @@ var VoiceManager = window.VoiceManager || {
             }
 
             // Setup button handlers
-            document.getElementById('voice-mute-btn')?.addEventListener('click', () => this.toggleMute());
-            document.getElementById('voice-deafen-btn')?.addEventListener('click', () => this.toggleDeafen());
             document.getElementById('voice-video-btn')?.addEventListener('click', () => this.toggleVideo());
             document.getElementById('voice-screen-btn')?.addEventListener('click', () => this.toggleScreenShare());
             document.getElementById('voice-disconnect-btn')?.addEventListener('click', () => this.leaveChannel());

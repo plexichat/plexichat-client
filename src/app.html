@@ -231,7 +231,9 @@
                 </div>
                 <div class="messages-container" id="messages-container">
                     <section class="welcome-screen" id="welcome-screen">
-                        <div class="welcome-icon"><i class="ph ph-sparkle"></i></div>
+                        <div class="welcome-logo">
+                            <img src="/favicon.svg" alt="Plexichat" />
+                        </div>
                         <h2>Welcome to Plexichat</h2>
                         <p>
                             Pick up a DM, create a server, or invite friends to
@@ -261,23 +263,14 @@
                     id="message-input-container"
                 >
                     <form id="message-form">
-                        <div class="input-wrapper">
-                            <div class="special-create-wrap">
-                                <button
-                                    type="button"
-                                    class="icon-btn special-create-btn"
-                                    id="special-create-btn"
-                                    title="Create"
-                                >
-                                    <i class="ph ph-plus"></i>
-                                </button>
-                            </div>
+                        <div class="composer-rail">
                             <button
                                 type="button"
-                                class="icon-btn attach-btn hidden"
-                                id="attach-btn"
+                                class="icon-btn special-create-btn"
+                                id="special-create-btn"
+                                title="Create"
                             >
-                                <i class="ph ph-paperclip"></i>
+                                <i class="ph ph-plus"></i>
                             </button>
                             <button
                                 type="button"
@@ -288,31 +281,56 @@
                             >
                                 <i class="ph ph-microphone"></i>
                             </button>
-                            <input
-                                type="text"
+                        </div>
+                        <div class="composer">
+                            <textarea
                                 id="message-input"
+                                class="composer-input"
                                 placeholder="Type a message..."
+                                rows="1"
                                 autocomplete="off"
-                            />
-                            <button
-                                type="button"
-                                class="icon-btn emoji-trigger-btn"
-                                id="emoji-trigger-btn"
-                                title="Emojis"
-                            >
-                                <i class="ph ph-smiley"></i>
-                            </button>
-                            <button
-                                type="button"
-                                class="icon-btn sticker-trigger-btn"
-                                id="sticker-trigger-btn"
-                                title="Stickers"
-                            >
-                                <i class="ph ph-sticker"></i>
-                            </button>
-                            <button type="submit" class="icon-btn send-btn">
-                                <i class="ph ph-paper-plane-right"></i>
-                            </button>
+                            ></textarea>
+                            <div class="composer-toolbar">
+                                <div class="composer-tools-left">
+                                    <button
+                                        type="button"
+                                        class="icon-btn attach-btn hidden"
+                                        id="attach-btn"
+                                        title="Attach file"
+                                    >
+                                        <i class="ph ph-paperclip"></i>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="icon-btn emoji-trigger-btn"
+                                        id="emoji-trigger-btn"
+                                        title="Emojis"
+                                    >
+                                        <i class="ph ph-smiley"></i>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="icon-btn sticker-trigger-btn"
+                                        id="sticker-trigger-btn"
+                                        title="Stickers"
+                                    >
+                                        <i class="ph ph-sticker"></i>
+                                    </button>
+                                    <span class="composer-divider"></span>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="bold" title="Bold"><i class="ph ph-text-bolder"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="italic" title="Italic"><i class="ph ph-text-italic"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="strike" title="Strikethrough"><i class="ph ph-text-strikethrough"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="link" title="Link"><i class="ph ph-link"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="code" title="Code block"><i class="ph ph-code"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ol" title="Numbered list"><i class="ph ph-list-numbers"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ul" title="Bulleted list"><i class="ph ph-list"></i></button>
+                                </div>
+                                <div class="composer-tools-right">
+                                    <button type="submit" class="icon-btn send-btn" title="Send">
+                                        <i class="ph ph-paper-plane-right"></i>
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </form>
                 </div>
@@ -473,18 +491,51 @@
                                 />
                                 <div class="template-card">
                                     <span class="template-icon"><i class="ph ph-file"></i></span>
-                                    <span class="template-name">Blank</span>
+                                    <span class="template-name">Blank Slate</span>
                                 </div>
                             </label>
                             <label class="template-option">
                                 <input
                                     type="radio"
                                     name="server-template"
-                                    value="gaming"
+                                    value="business"
                                 />
                                 <div class="template-card">
-                                    <span class="template-icon"><i class="ph ph-game-controller"></i></span>
-                                    <span class="template-name">Gaming</span>
+                                    <span class="template-icon"><i class="ph ph-buildings"></i></span>
+                                    <span class="template-name">Standard Business</span>
+                                </div>
+                            </label>
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="engineering"
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-code"></i></span>
+                                    <span class="template-name">Engineering</span>
+                                </div>
+                            </label>
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="product"
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-rocket-launch"></i></span>
+                                    <span class="template-name">Product Launch</span>
+                                </div>
+                            </label>
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="sales"
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-megaphone"></i></span>
+                                    <span class="template-name">Sales & Marketing</span>
                                 </div>
                             </label>
                         </div>

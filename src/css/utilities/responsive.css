@@ -148,8 +148,8 @@ body.mobile-layout #message-input {
     font-size: 16px; /* Prevents iOS zoom on focus */
 }
 
-/* Make input wrapper buttons touch-friendly */
-body.mobile-layout .input-wrapper .icon-btn {
+/* Make composer buttons touch-friendly */
+body.mobile-layout .composer .icon-btn {
     min-width: 40px;
     min-height: 40px;
 }
