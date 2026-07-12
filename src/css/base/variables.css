@@ -182,10 +182,11 @@
     --bg-secondary: oklch(12% 0.018 250deg);
     --bg-tertiary: oklch(16% 0.02 250deg);
     --bg-hover: oklch(21% 0.022 250deg);
+    --bg-elevated: oklch(19% 0.02 250deg);
     --text-primary: oklch(82% 0.012 250deg);
     --text-secondary: oklch(64% 0.012 250deg);
-    --text-muted: oklch(48% 0.012 250deg);
-    --border: oklch(22% 0.018 250deg);
+    --text-muted: oklch(50% 0.012 250deg);
+    --border: oklch(25% 0.018 250deg);
     --accent: oklch(72% 0.18 200deg);
     --accent-rgb: 77, 208, 225;
     --accent-hover: oklch(67% 0.18 200deg);

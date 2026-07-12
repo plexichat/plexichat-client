@@ -181,15 +181,16 @@ var VoiceManager = window.VoiceManager || {
      * Toggle microphone mute
      */
     toggleMute() {
-        if (!this.localStream) return;
-
         this.isMuted = !this.isMuted;
-        this.localStream.getAudioTracks().forEach(track => {
-            track.enabled = !this.isMuted;
-        });
+        if (this.localStream) {
+            this.localStream.getAudioTracks().forEach(track => {
+                track.enabled = !this.isMuted;
+            });
+        }
 
         this._sendVoiceStateUpdate();
         this._updateVoiceUI();
+        this._emitVoiceState();
     },
 
     /**
@@ -219,6 +220,7 @@ var VoiceManager = window.VoiceManager || {
 
         this._sendVoiceStateUpdate();
         this._updateVoiceUI();
+        this._emitVoiceState();
     },
 
     /**
@@ -909,6 +911,18 @@ var VoiceManager = window.VoiceManager || {
             videoContainer.className = 'voice-video-container hidden';
             document.querySelector('.content-area')?.appendChild(videoContainer);
         }
+    },
+
+    /**
+    /**
+     * Notify the rest of the UI that voice mute/deafen state changed.
+     */
+    _emitVoiceState() {
+        try {
+            window.dispatchEvent(new CustomEvent('voice-state-changed', {
+                detail: { muted: this.isMuted, deafened: this.isDeafened }
+            }));
+        } catch { /* no-op */ }
     },
 
     /**

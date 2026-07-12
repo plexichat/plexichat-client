@@ -367,6 +367,7 @@
 .members-sidebar {
     width: var(--members-sidebar-width);
     background: var(--bg-secondary);
+    border-left: 1px solid var(--border);
     padding: var(--space-md);
     overflow-y: auto;
     flex-shrink: 0;

@@ -510,9 +510,9 @@ async function selectServer(serverId, autoSelectDefault = true) {
     
     document.getElementById('members-sidebar')?.classList.remove('hidden');
     mobileMembersBtn?.classList.remove('hidden');
-    if (contentSubtitle) contentSubtitle.textContent = `${server.name} server`;
+    if (contentSubtitle) contentSubtitle.textContent = server.description || '';
     const membersSubtitle = document.getElementById('members-sidebar-subtitle');
-    if (membersSubtitle) membersSubtitle.textContent = 'Server members';
+    if (membersSubtitle) membersSubtitle.textContent = '';
     const updateServerManagementControls = () => {
         const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
                           hasPermission(serverId, 'server.manage') ||
@@ -883,7 +883,7 @@ async function selectChannel(channelId) {
                 }
          else {
             contentTitle.textContent = '#' + AppState.currentChannel.name;
-            if (contentSubtitle) contentSubtitle.textContent = AppState.currentServer?.name || 'Server channel';
+            if (contentSubtitle) contentSubtitle.textContent = AppState.currentChannel?.topic || '';
             mobileMembersBtn?.classList.remove('hidden');
         }
     }

@@ -186,6 +186,13 @@ function renderMembersList(serverId) {
         
         offline.forEach(member => list.appendChild(createMemberItem(member)));
     }
+
+    // Update the sidebar header to a single, informative title (e.g. "Members — N")
+    const total = members.length;
+    const headerEl = document.querySelector('#members-sidebar .members-header h3');
+    if (headerEl) headerEl.textContent = `Members — ${total}`;
+    const subEl = document.getElementById('members-sidebar-subtitle');
+    if (subEl) subEl.textContent = '';
 }
 
 function createMemberItem(member) {

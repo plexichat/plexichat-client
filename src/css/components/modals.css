@@ -20,14 +20,17 @@
 .modal-overlay {
     position: absolute;
     inset: 0;
-    background: rgb(0, 0, 0, 0.7);
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     z-index: var(--z-modal-backdrop);
 }
 
 /* ==================== Modal Content ==================== */
 .modal-content {
     position: relative;
-    background: var(--bg-secondary);
+    background: var(--bg-elevated, var(--bg-tertiary));
+    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     padding: var(--space-lg);
     width: 90%;

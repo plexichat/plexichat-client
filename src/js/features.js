@@ -170,7 +170,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content modal-large">
                     <div class="modal-header">
-                        <h2>⏰ Scheduled Messages</h2>
+                        <h2><i class="ph ph-clock"></i> Scheduled Messages</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <div class="modal-body">
@@ -193,7 +193,7 @@ var PlexiFeatures = window.PlexiFeatures || {
         } else {
             list.innerHTML = messages.map(msg => `
                 <div class="feature-list-item" data-scheduled-id="${escapeAttribute(msg.id)}">
-                    <div class="feature-item-icon">⏰</div>
+                    <div class="feature-item-icon"><i class="ph ph-clock"></i></div>
                     <div class="feature-item-content">
                         <div class="feature-item-title">${escapeHtml((msg.content || '').substring(0, 80))}</div>
                         <div class="feature-item-meta">Scheduled for: ${formatTimestamp(msg.scheduled_at)}</div>
@@ -874,7 +874,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h2>🔔 Push Notifications</h2>
+                        <h2><i class="ph ph-bell"></i> Push Notifications</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <div class="modal-body">
@@ -911,7 +911,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                         : 'Your browser does not support push notifications.'}
                 </p>
                 ${supported && permission === 'default' ? '<button class="btn btn-primary" id="request-push-perm-btn">Enable Notifications</button>' : ''}
-                ${supported && permission === 'granted' ? '<button class="btn btn-danger" id="disable-push-btn">Disable Push Notifications</button>' : ''}
+                ${supported && permission === 'granted' ? '<button class="btn btn-secondary" id="disable-push-btn">Disable Push Notifications</button>' : ''}
             </div>
 <div class="form-group">
                         <label>Registered Devices</label>
@@ -1163,6 +1163,76 @@ var PlexiFeatures = window.PlexiFeatures || {
 
 window.PlexiFeatures = PlexiFeatures;
 
+// ==================== Profile bar: voice controls + tools menu ====================
+function wireVoiceControls() {
+    const micBtn = document.getElementById('mic-btn');
+    const deafenBtn = document.getElementById('deafen-btn');
+    const toolsBtn = document.getElementById('tools-btn');
+    const toolsMenu = document.getElementById('user-tools-menu');
+
+    const refreshVoiceUI = () => {
+        const vm = window.VoiceManager;
+        if (micBtn && vm) {
+            const muted = !!vm.isMuted;
+            micBtn.classList.toggle('active', muted);
+            const icon = micBtn.querySelector('i');
+            if (icon) icon.className = muted ? 'ph ph-microphone-slash' : 'ph ph-microphone';
+            micBtn.title = muted ? 'Unmute microphone' : 'Mute microphone';
+        }
+        if (deafenBtn && vm) {
+            const deaf = !!vm.isDeafened;
+            deafenBtn.classList.toggle('active', deaf);
+            const icon = deafenBtn.querySelector('i');
+            if (icon) icon.className = deaf ? 'ph ph-ear-slash' : 'ph ph-headphones';
+            deafenBtn.title = deaf ? 'Undeafen' : 'Deafen';
+        }
+    };
+
+    if (micBtn) {
+        micBtn.addEventListener('click', () => {
+            const vm = window.VoiceManager;
+            if (vm && typeof vm.toggleMute === 'function') vm.toggleMute();
+            refreshVoiceUI();
+        });
+    }
+    if (deafenBtn) {
+        deafenBtn.addEventListener('click', () => {
+            const vm = window.VoiceManager;
+            if (vm && typeof vm.toggleDeafen === 'function') vm.toggleDeafen();
+            refreshVoiceUI();
+        });
+    }
+
+    if (toolsBtn && toolsMenu) {
+        toolsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const open = !toolsMenu.classList.contains('hidden');
+            if (open) {
+                toolsMenu.classList.add('hidden');
+                toolsBtn.setAttribute('aria-expanded', 'false');
+            } else {
+                toolsMenu.classList.remove('hidden');
+                toolsBtn.setAttribute('aria-expanded', 'true');
+            }
+        });
+        toolsMenu.addEventListener('click', (e) => {
+            if (e.target.closest('.user-tools-item')) {
+                toolsMenu.classList.add('hidden');
+                toolsBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+        document.addEventListener('click', (e) => {
+            if (!toolsMenu.contains(e.target) && e.target !== toolsBtn && !toolsBtn.contains(e.target)) {
+                toolsMenu.classList.add('hidden');
+                toolsBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+    }
+
+    window.addEventListener('voice-state-changed', refreshVoiceUI);
+    refreshVoiceUI();
+}
+
 // ==================== Auto-init on DOMContentLoaded ====================
 document.addEventListener('DOMContentLoaded', () => {
     // Wire user panel feature buttons (CSP-safe: no inline onclick)
@@ -1180,6 +1250,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const voiceMsgBtn = document.getElementById('voice-msg-btn');
     if (voiceMsgBtn) voiceMsgBtn.addEventListener('click', () => PlexiFeatures.showVoiceRecorder());
+
+    wireVoiceControls();
 
     // Wire profile editing to avatar double-click (single-click is for status)
     const userAvatar = document.getElementById('user-avatar');

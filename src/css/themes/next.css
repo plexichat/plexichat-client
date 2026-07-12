@@ -55,6 +55,7 @@ body.theme-next .server-list {
     flex-direction: row;
     gap: 8px;
     align-items: center;
+    flex: 0 0 auto;
 }
 
 body.theme-next .server-item {

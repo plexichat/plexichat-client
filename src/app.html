@@ -102,35 +102,19 @@
                     <div class="user-actions">
                         <button
                             class="icon-btn"
-                            id="bookmarks-btn"
-                            title="Bookmarks"
-                            aria-label="Bookmarks"
+                            id="mic-btn"
+                            title="Mute microphone"
+                            aria-label="Mute microphone"
                         >
-                            <i class="ph ph-bookmark"></i>
+                            <i class="ph ph-microphone"></i>
                         </button>
                         <button
                             class="icon-btn"
-                            id="scheduled-btn"
-                            title="Scheduled Messages"
-                            aria-label="Scheduled Messages"
+                            id="deafen-btn"
+                            title="Deafen"
+                            aria-label="Deafen"
                         >
-                            <i class="ph ph-clock"></i>
-                        </button>
-                        <button
-                            class="icon-btn"
-                            id="push-settings-btn"
-                            title="Push Notifications"
-                            aria-label="Push Notification Settings"
-                        >
-                            <i class="ph ph-bell"></i>
-                        </button>
-                        <button
-                            class="icon-btn"
-                            id="user-audit-btn"
-                            title="My Audit Logs"
-                            aria-label="My Audit Logs"
-                        >
-                            <i class="ph ph-file-text"></i>
+                            <i class="ph ph-headphones"></i>
                         </button>
                         <button
                             class="icon-btn"
@@ -138,6 +122,30 @@
                             title="User Settings"
                         >
                             <i class="ph ph-gear-six"></i>
+                        </button>
+                        <button
+                            class="icon-btn"
+                            id="tools-btn"
+                            title="Tools"
+                            aria-label="Tools"
+                            aria-haspopup="true"
+                            aria-expanded="false"
+                        >
+                            <i class="ph ph-dots-three"></i>
+                        </button>
+                    </div>
+                    <div class="user-tools-menu hidden" id="user-tools-menu" role="menu">
+                        <button class="user-tools-item" id="bookmarks-btn" role="menuitem">
+                            <i class="ph ph-bookmark"></i> Bookmarks
+                        </button>
+                        <button class="user-tools-item" id="scheduled-btn" role="menuitem">
+                            <i class="ph ph-clock"></i> Scheduled Messages
+                        </button>
+                        <button class="user-tools-item" id="push-settings-btn" role="menuitem">
+                            <i class="ph ph-bell"></i> Notifications
+                        </button>
+                        <button class="user-tools-item" id="user-audit-btn" role="menuitem">
+                            <i class="ph ph-file-text"></i> Audit Logs
                         </button>
                     </div>
                 </div>

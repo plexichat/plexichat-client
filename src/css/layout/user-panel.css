@@ -12,7 +12,8 @@
     align-items: center;
     gap: 6px 10px;
     min-height: 56px;
-    overflow: hidden;
+    overflow: visible;
+    position: relative;
 }
 
 .user-avatar-wrapper {
@@ -76,6 +77,59 @@
 .user-actions .icon-btn svg {
     width: 20px;
     height: 20px;
+}
+
+.user-actions .icon-btn.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--border) 50%, var(--accent) 50%);
+}
+
+/* ==================== Tools (kebab) Menu ==================== */
+.user-tools-menu {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    right: 12px;
+    background: var(--bg-elevated, var(--bg-tertiary));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-elevated);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 210px;
+    z-index: var(--z-dropdown, 50);
+}
+
+.user-tools-menu.hidden {
+    display: none;
+}
+
+.user-tools-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 10px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius);
+    color: var(--text-secondary);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.user-tools-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.user-tools-item i {
+    font-size: 18px;
+    width: 18px;
+    text-align: center;
 }
 
 /* ==================== Voice Panel ==================== */

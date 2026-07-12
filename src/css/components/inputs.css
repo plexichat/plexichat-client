@@ -23,11 +23,16 @@
     width: 100%;
     padding: 12px;
     background: var(--bg-primary);
-    border: 1px solid var(--border);
+    border: 1px solid color-mix(in srgb, var(--border) 65%, var(--text-muted) 35%);
     border-radius: var(--radius);
     color: var(--text-primary);
     font-size: var(--text-sm);
     transition: var(--transition);
+}
+
+.form-group textarea {
+    resize: none;
+    min-height: 84px;
 }
 
 .form-group input:focus,
@@ -35,6 +40,7 @@
 .form-group select:focus {
     outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
 }
 
 .form-group input::placeholder,
@@ -271,7 +277,7 @@ input[type="range"]::-moz-range-thumb {
     border: none;
     color: var(--text-primary);
     font-size: 16px;
-    padding: 8px 4px;
+    padding: 8px 10px;
     min-width: 0;
 }
 
@@ -297,6 +303,7 @@ input[type="range"]::-moz-range-thumb {
     transition: var(--transition);
     flex-shrink: 0;
     border: none;
+    margin-left: 2px;
 }
 
 .input-wrapper .send-btn:hover {
