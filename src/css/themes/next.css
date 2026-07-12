@@ -36,7 +36,7 @@ body.theme-next .server-sidebar {
     flex-direction: row;
     align-items: center;
     padding: 8px 16px;
-    gap: 12px;
+    gap: 8px;
     overflow: auto hidden;
     z-index: var(--z-sticky);
     background: color-mix(in oklch, var(--bg-primary) 92%, transparent);
@@ -44,6 +44,7 @@ body.theme-next .server-sidebar {
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--border);
     border-right: none;
+    box-shadow: 0 4px 16px rgb(0, 0, 0, 0.28);
 }
 
 body.theme-next .server-sidebar::-webkit-scrollbar {
@@ -100,6 +101,7 @@ body.theme-next .channel-sidebar {
     position: relative;
     z-index: 1;
     transition: background 0.3s ease;
+    box-shadow: 1px 0 0 var(--border), 6px 0 20px rgb(0, 0, 0, 0.25);
 }
 
 body.theme-next .channel-sidebar:hover {
@@ -175,7 +177,7 @@ body.theme-next .channel-category {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: var(--text-muted);
+    color: var(--text-secondary);
 }
 
 /* ==================== User Panel ==================== */

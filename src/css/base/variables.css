@@ -179,13 +179,13 @@
 /* Ocean Theme */
 [data-theme="ocean"] {
     --bg-primary: oklch(8% 0.015 250deg);
-    --bg-secondary: oklch(11% 0.015 250deg);
-    --bg-tertiary: oklch(14% 0.015 250deg);
-    --bg-hover: oklch(18% 0.015 250deg);
-    --text-primary: oklch(80% 0.012 250deg);
-    --text-secondary: oklch(60% 0.012 250deg);
-    --text-muted: oklch(43% 0.012 250deg);
-    --border: oklch(19% 0.015 250deg);
+    --bg-secondary: oklch(12% 0.018 250deg);
+    --bg-tertiary: oklch(16% 0.02 250deg);
+    --bg-hover: oklch(21% 0.022 250deg);
+    --text-primary: oklch(82% 0.012 250deg);
+    --text-secondary: oklch(64% 0.012 250deg);
+    --text-muted: oklch(48% 0.012 250deg);
+    --border: oklch(22% 0.018 250deg);
     --accent: oklch(72% 0.18 200deg);
     --accent-rgb: 77, 208, 225;
     --accent-hover: oklch(67% 0.18 200deg);

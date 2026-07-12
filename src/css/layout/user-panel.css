@@ -4,19 +4,24 @@
 
 /* ==================== User Panel ==================== */
 .user-panel {
-    padding: 12px 14px;
+    padding: 10px 14px;
     background: var(--bg-primary);
     border-top: 1px solid var(--border);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     min-height: 56px;
     overflow: hidden;
 }
 
+.user-avatar-wrapper {
+    flex: 0 0 auto;
+}
+
 .user-info {
     flex: 1 1 0;
-    min-width: 64px;
+    min-width: 0;
 }
 
 .user-info .username {
@@ -41,21 +46,24 @@
 
 .user-actions {
     display: flex;
-    gap: 2px;
-    margin-left: auto;
-    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: 0 0 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+    padding-top: 2px;
 }
 
 .user-actions .icon-btn {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: var(--radius);
-    color: var(--text-muted);
-    background: transparent;
-    border: none;
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
     cursor: pointer;
     transition: var(--transition);
 }
