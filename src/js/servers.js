@@ -3464,6 +3464,15 @@ async function createServer(name, description, template) {
 
     showToast('Server created!', 'success');
     await loadServers();
+    // The GET /servers response can lag behind the just-created membership
+    // (backend cache/eventual consistency), so re-insert the new server if
+    // loadServers didn't already include it. This keeps it visible in the rail.
+    if (result && result.id) {
+        const present = (AppState.servers || []).some(s => String(s.id) === String(result.id));
+        if (!present) {
+            AppState.servers = [...(AppState.servers || []), result];
+        }
+    }
     if (typeof renderServerList === 'function') await renderServerList();
     setTimeout(() => selectServer(result.id), 200);
     return result;

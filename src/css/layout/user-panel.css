@@ -4,17 +4,18 @@
 
 /* ==================== User Panel ==================== */
 .user-panel {
-    padding: 14px 16px;
+    padding: 12px 14px;
     background: var(--bg-primary);
     border-top: 1px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     min-height: 56px;
+    overflow: hidden;
 }
 
 .user-info {
-    flex: 1;
+    flex: 1 1 0;
     min-width: 0;
 }
 
@@ -40,13 +41,14 @@
 
 .user-actions {
     display: flex;
-    gap: 4px;
+    gap: 2px;
     margin-left: auto;
+    flex: 0 0 auto;
 }
 
 .user-actions .icon-btn {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     display: flex;
     align-items: center;
     justify-content: center;

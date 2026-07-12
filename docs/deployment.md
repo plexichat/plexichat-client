@@ -21,7 +21,7 @@ This guide explains how to deploy the Plexichat client using pre-built artifacts
 
 Visit the [GitLab Releases page](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases) and download the `dist.zip` archive for your desired version.
 
-Example versions: `a.1.0-87`, `a.1.0-86`, etc.
+Example versions: `a.1.0-88`, `a.1.0-86`, etc.
 
 ### 2. Prepare Your Server
 
