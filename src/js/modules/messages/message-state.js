@@ -37,18 +37,11 @@ window.MessageState = window.MessageState || (function() {
                 const lastFetch = this.messagesFetchedAt[channelId] || 0;
                 const cacheIsFresh = now - lastFetch < this.MESSAGES_CACHE_TTL_MS;
 
+                // Instant render from cache (if any) so channel switches feel instant.
                 if (cached.length > 0) {
                     AppState.messages[channelId] = cached;
                     renderCallback(channelId);
-
-                    // Always setup scroll listener
                     this._setupScrollBack(channelId);
-
-                    if (cacheIsFresh) {
-                        scrollCallback(true);
-                        this._isLoading[channelId] = false;
-                        return;
-                    }
                 } else {
                     // Show skeleton messages while loading fresh data
                     const list = document.getElementById('messages-list');
@@ -57,6 +50,9 @@ window.MessageState = window.MessageState || (function() {
                     }
                 }
 
+                // Always fetch the selected channel fresh. Relying on a "fresh" cache
+                // caused the active channel to never re-fetch, leaving stale/empty
+                // messages on screen while only background prefetches hit the API.
                 const result = await PlexiAPI.getMessages(channelId, 50);
                 if (result.error) {
                     this._isLoading[channelId] = false;
