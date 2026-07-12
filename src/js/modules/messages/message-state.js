@@ -87,6 +87,41 @@ window.MessageState = window.MessageState || (function() {
             }
         },
 
+        // Speculative prefetch: warm the IndexedDB + memory cache on hover so
+        // that a subsequent click renders instantly from cache (see loadMessages).
+        async prefetchMessages(channelId) {
+            if (!channelId) return;
+            const cid = String(channelId);
+            if (this._isLoading[cid]) return;
+            const now = Date.now();
+            const lastFetch = this.messagesFetchedAt[cid] || 0;
+            if (now - lastFetch < this.MESSAGES_CACHE_TTL_MS) return;
+            if ((AppState.messages[cid] || []).length > 0) return;
+
+            this._isLoading[cid] = true;
+            try {
+                const result = await PlexiAPI.getMessages(cid, 50);
+                if (result && result.error) return;
+                const messages = Array.isArray(result) ? result : [];
+                if (messages.length === 0) return;
+                messages.sort((a, b) => a.created_at - b.created_at);
+
+                AppState.messages[cid] = messages;
+                this.messagesFetchedAt[cid] = now;
+
+                if (typeof window.clearChannelMessages === 'function') {
+                    await window.clearChannelMessages(cid);
+                }
+                if (typeof cacheMessages === 'function') {
+                    await cacheMessages(cid, messages);
+                }
+            } catch (err) {
+                // Prefetch failures are non-fatal; the real load on click will retry.
+            } finally {
+                this._isLoading[cid] = false;
+            }
+        },
+
         _setupScrollBack(channelId) {
             if (window.MessageScroller) {
                 const list = document.getElementById("messages-list");

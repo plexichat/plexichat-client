@@ -730,13 +730,19 @@ async function _runPrefetchQueue() {
         const cid = PREFETCH_QUEUE.shift();
         if (window._lastSelectedChannel && String(cid) === String(window._lastSelectedChannel)) continue;
         if (AppState.messages[cid]?.length > 0) continue;
-        try {
-            const result = await PlexiAPI.getMessages(cid, 50);
-            if (Array.isArray(result) && result.length > 0) {
-                result.sort((a, b) => a.created_at - b.created_at);
-                AppState.messages[cid] = result;
-            }
-        } catch (_) {}
+        // Delegate to MessageState so the IndexedDB cache + freshness are warmed,
+        // enabling instant render-from-cache on click.
+        if (typeof MessageState !== 'undefined' && typeof MessageState.prefetchMessages === 'function') {
+            try { await MessageState.prefetchMessages(cid); } catch (_) {}
+        } else {
+            try {
+                const result = await PlexiAPI.getMessages(cid, 50);
+                if (Array.isArray(result) && result.length > 0) {
+                    result.sort((a, b) => a.created_at - b.created_at);
+                    AppState.messages[cid] = result;
+                }
+            } catch (_) {}
+        }
         await new Promise(r => setTimeout(r, 300));
     }
     _prefetchRunning = false;

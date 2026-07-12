@@ -376,6 +376,16 @@ input[type="range"]::-moz-range-thumb {
     display: flex;
     align-items: flex-end;
     gap: 8px;
+    width: 100%;
+}
+
+.message-input-container #message-form {
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
 }
 
 .composer-rail {

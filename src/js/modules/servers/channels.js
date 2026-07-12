@@ -145,13 +145,13 @@ function createChannelItem(channel) {
         }
     });
 
-    // Prefetch messages on hover for immediate channel switching
+    // Prefetch messages on hover so channel switching renders from cache
     if (!isVoice) {
         item.addEventListener('mouseenter', () => {
             if (AppState.currentChannel?.id === channel.id) return;
             if (AppState.messages[channel.id]?.length > 0) return;
-            if (typeof _queuePrefetch === 'function') {
-                _queuePrefetch([channel.id]);
+            if (typeof MessageState !== 'undefined') {
+                MessageState.prefetchMessages(channel.id);
             }
         });
     }
