@@ -2226,7 +2226,7 @@ var PlexiAPI = window.PlexiAPI || {
       url,
     };
     if (waveform) data.waveform = waveform;
-    return this.request("POST", "/voice-messages", data);
+    return this.request("POST", "/features/voice-messages", data);
   },
 
   // Upload voice message via multipart/form-data (for actual audio file uploads)
@@ -2248,7 +2248,7 @@ var PlexiAPI = window.PlexiAPI || {
     if (accessToken) headers["X-API-Access-Token"] = accessToken;
 
     try {
-      const response = await fetch(this.baseUrl + "/voice-messages/upload", {
+      const response = await fetch(this.baseUrl + "/features/voice-messages/upload", {
         method: "POST",
         headers,
         body: formData,
