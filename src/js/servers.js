@@ -3440,6 +3440,16 @@ async function createServer(name, description, template) {
         return null;
     }
 
+    // Optimistically insert the new server so it appears in the rail
+    // immediately, without waiting for the GET /servers cache to refresh.
+    if (result && result.id) {
+        const exists = (AppState.servers || []).some(s => String(s.id) === String(result.id));
+        if (!exists) {
+            AppState.servers = [...(AppState.servers || []), result];
+            if (typeof renderServerList === 'function') await renderServerList();
+        }
+    }
+
     const templateDef = SERVER_TEMPLATES[template || 'blank'];
     if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
         showToast('Creating channels from template...', 'info');

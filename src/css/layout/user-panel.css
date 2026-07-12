@@ -24,7 +24,10 @@
     font-weight: 600;
     color: var(--text-primary);
     line-height: 1.4;
-    overflow-wrap: break-word;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
 }
 
 .user-info .status {

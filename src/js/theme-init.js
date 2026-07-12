@@ -54,7 +54,7 @@
     // (ui.js loadSavedTheme, settings.js loadSavedTheme, HTML inline
     // scripts) reads from these helpers so the defaults stay in sync.
     var DEFAULT_THEME = 'ocean';
-    var DEFAULT_ACCENT = '#4ade80';
+    var DEFAULT_ACCENT = '#54a98c';
     var DEFAULT_LAYOUT_MODE = 'next';
 
     function getDefaultTheme() {
