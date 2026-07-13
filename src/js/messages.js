@@ -109,6 +109,7 @@
 
     window.handleTypingStart = (data) => state.handleTypingStart(data);
     window.handleTypingStop = (data) => state.handleTypingStop(data);
+    window.updateTypingIndicator = () => ui.updateTypingIndicator();
 
     // UI Rendering Bridge
     window.renderMessages = (channelId, options) => ui.renderMessages(channelId, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
