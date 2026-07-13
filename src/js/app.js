@@ -797,11 +797,20 @@ async function loadCurrentUser() {
     const result = await PlexiAPI.getMe();
 
     if (result.error) {
-      // Auth failed - use global handler to clear all auth data and redirect
-      handleAuthFailure(
-        "Auth check failed: " + (result.error.message || "Unknown error"),
+      const code = result.error.code;
+      // Only real auth errors should sign the user out. Transient errors
+      // (429 rate limit, 5xx, network) must NOT clear the session or halt
+      // startup - continue with the cached user if we have one.
+      if (code === 401 || code === 403) {
+        handleAuthFailure(
+          "Auth check failed: " + (result.error.message || "Unknown error"),
+        );
+        return null;
+      }
+      console.warn(
+        `[loadCurrentUser] Non-auth error verifying session (code=${code}); continuing with cached user`,
       );
-      return null;
+      return AppState.currentUser || null;
     }
 
     AppState.currentUser = result;
