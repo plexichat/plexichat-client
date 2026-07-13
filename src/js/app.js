@@ -177,6 +177,7 @@ async function init() {
 
   if (cachedUser && cachedUser.username && cachedUser._actualId) {
     AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
+    reconcileUserScopedCache(cachedUser._actualId);
     updateUserPanel();
     // Init crypto if user was cached.
     // In cookie-auth sessions there is no bearer token, so we seed
@@ -489,6 +490,35 @@ async function handleInitialRoute() {
 }
 
 /**
+ * Clear browser-scoped conversation caches when a different user logs in on
+ * this browser. These keys are not synced from the server, so without this a
+ * new account inherits the previous user's channel IDs (e.g. their notes/DM
+ * channels) and prefetches them, causing spurious 404s.
+ * @param {string|number} userId - The authenticated user's ID
+ */
+function reconcileUserScopedCache(userId) {
+  if (userId == null) return;
+  try {
+    const key = "plexichat-active-user-id";
+    const previous = localStorage.getItem(key);
+    if (previous !== null && String(previous) !== String(userId)) {
+      [
+        "plexichat-recent-dms",
+        "plexichat-last-channel-id",
+        "plexichat-last-dm",
+        "plexichat-fixed-dm-id",
+      ].forEach((k) => localStorage.removeItem(k));
+      console.log(
+        "[reconcileUserScopedCache] User changed; cleared stale conversation caches",
+      );
+    }
+    localStorage.setItem(key, String(userId));
+  } catch (_) {
+    /* localStorage unavailable */
+  }
+}
+
+/**
  * Helper to auto-open last conversation or fixed DM based on settings
  * @param {boolean} onlyDMs - If true, only restore DM channels (used when clicking Home)
  */
@@ -775,6 +805,7 @@ async function loadCurrentUser() {
     }
 
     AppState.currentUser = result;
+    reconcileUserScopedCache(result.id);
     await updateUserPanel();
 
     // Show enforcement modals if needed
