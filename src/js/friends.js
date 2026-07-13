@@ -291,8 +291,19 @@ async function loadRelationships() {
 }
 
 async function loadFriendsList() {
-    await loadRelationships();
+    await Promise.all([loadRelationships(), loadDMChannels()]);
     renderFriendsList();
+}
+
+async function loadDMChannels() {
+    try {
+        const result = await PlexiAPI.getDMChannels();
+        if (Array.isArray(result)) {
+            AppState.dmChannels = result;
+        }
+    } catch {
+        // Non-fatal: sidebar still renders from relationships
+    }
 }
 
 function renderFriendsList() {
@@ -362,7 +373,25 @@ function renderFriendsList() {
         pendingOutgoing,
         typeof createOutgoingRequestItem !== 'undefined' ? createOutgoingRequestItem : createFriendItem
     );
-    appendSection('Direct Messages', friends, createFriendItem);
+    // Merge active DM conversations (may include non-friends) with friends.
+    const friendUserIds = new Set(friends.map(f => String(f.user_id)));
+    const dmOnly = [];
+    (AppState.dmChannels || []).forEach(ch => {
+        const rid = ch.recipient?.id || ch.recipient_id;
+        if (!rid) return;
+        const uid = String(rid);
+        if (uid === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return;
+        if (friendUserIds.has(uid)) return;
+        if (dmOnly.some(d => String(d.user_id) === uid)) return;
+        dmOnly.push({
+            user_id: rid,
+            username: ch.recipient?.username,
+            status: 'dm',
+            channel_id: ch.id,
+        });
+    });
+
+    appendSection('Direct Messages', [...friends, ...dmOnly], createFriendItem);
     appendSection(
         'Blocked',
         blocked,
@@ -1060,9 +1089,18 @@ async function sendFriendRequest(identifier, message = null) {
     
     // Support both user ID and username lookup
     if (!/^\d+$/.test(normalizedIdentifier)) {
-        // Username lookup not available - server only provides admin search
-        showToast('Username search not available. Please use the user ID instead.', 'error');
-        return;
+        // Resolve username -> user_id via the public search endpoint
+        const cleaned = normalizedIdentifier.replace(/^@/, '');
+        const lookup = await PlexiAPI.searchUserByUsername(cleaned);
+        if (lookup.error || !lookup.id) {
+            if (lookup.error && lookup.error.code === 404) {
+                showToast(`No user found with username "${cleaned}".`, 'error');
+            } else {
+                showToast('User not found.', 'error');
+            }
+            return;
+        }
+        userId = String(lookup.id);
     }
 
     userId = String(userId).trim();

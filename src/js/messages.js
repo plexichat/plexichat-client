@@ -107,6 +107,9 @@
         }
     });
 
+    window.handleTypingStart = (data) => state.handleTypingStart(data);
+    window.handleTypingStop = (data) => state.handleTypingStop(data);
+
     // UI Rendering Bridge
     window.renderMessages = (channelId, options) => ui.renderMessages(channelId, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
     window.renderMessage = (message, messages, index, options) => ui.createMessageElement(message, messages, index, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });

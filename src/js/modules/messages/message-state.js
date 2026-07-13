@@ -410,6 +410,18 @@ window.MessageState = window.MessageState || (function() {
                     }
                 }
                 if (typeof cacheMessages === 'function') cacheMessages(channelId, [data]);
+
+                // If this is a DM for a conversation not yet in the sidebar, refresh it
+                // so new DMs appear without a manual reload.
+                const myId2 = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
+                const isDM = !data.server_id || String(data.server_id) === "0";
+                if (isDM && String(data.author_id) !== myId2) {
+                    const known = (AppState.dmChannels || []).some(ch => String(ch.id) === String(channelId));
+                    if (!known && typeof window.loadFriendsList === 'function') {
+                        clearTimeout(this._dmRefreshTimer);
+                        this._dmRefreshTimer = setTimeout(() => window.loadFriendsList(), 500);
+                    }
+                }
             }
             if (AppState.typingUsers[channelId]?.[data.author_id]) {
                 const entry = AppState.typingUsers[channelId][data.author_id];

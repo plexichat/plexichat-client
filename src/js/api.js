@@ -1004,6 +1004,17 @@ var PlexiAPI = window.PlexiAPI || {
   },
 
   /**
+   * Resolve a username to a public user profile (id, username, avatar_url, ...).
+   * @param {string} username - Exact username to look up
+   */
+  async searchUserByUsername(username) {
+    return this.request(
+      "GET",
+      `/users/search?username=${encodeURIComponent(username)}`,
+    );
+  },
+
+  /**
    * Batch fetch multiple users - queues requests and fetches in batch
    * @param {Array} userIds - Array of user IDs to fetch
    * @returns {Promise<Object>} - Map of userId -> user data

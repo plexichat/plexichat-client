@@ -557,6 +557,16 @@ async function autoOpenLastChat(onlyDMs = false) {
           "[autoOpenLastChat] Channel not accessible or error:",
           channelResult?.error,
         );
+        // Stale/deleted channel - clear it so we don't keep retrying a dead target
+        const code = channelResult?.error?.code;
+        if (code === 404 || code === 403) {
+          if (String(localStorage.getItem("plexichat-last-channel-id")) === String(lastChannelId)) {
+            localStorage.removeItem("plexichat-last-channel-id");
+          }
+          if (String(localStorage.getItem("plexichat-last-dm")) === String(lastChannelId)) {
+            localStorage.removeItem("plexichat-last-dm");
+          }
+        }
       }
     } catch (err) {
       console.warn("[autoOpenLastChat] Failed to fetch channel info:", err);
