@@ -1,5 +1,25 @@
 import { defineConfig } from "vite";
 import { resolve } from "path";
+import { readFileSync } from "fs";
+
+// Cache-bust the runtime client config (config.js) so browsers actually pick
+// up a new config.js after a deploy. Without this the URL (config.js?v=...) is
+// baked into the build and never changes, so a corrected config.js is ignored.
+const pkgVersion = JSON.parse(
+  readFileSync(resolve(__dirname, "package.json"), "utf8"),
+).version;
+
+function configCacheBust() {
+  return {
+    name: "plexichat-config-cache-bust",
+    transformIndexHtml(html) {
+      return html.replace(
+        /config\.js\?v=[^"'>]+/g,
+        `config.js?v=${pkgVersion}-cfg1`,
+      );
+    },
+  };
+}
 
 export default defineConfig({
   // Source root — Vite serves and processes files from here
@@ -44,4 +64,6 @@ export default defineConfig({
       "@": resolve(__dirname, "src"),
     },
   },
+
+  plugins: [configCacheBust()],
 });
