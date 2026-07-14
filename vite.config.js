@@ -1,6 +1,7 @@
 import { defineConfig } from "vite";
-import { resolve } from "path";
-import { readFileSync } from "fs";
+import { resolve, sep } from "path";
+import { readdirSync, statSync, readFileSync, writeFileSync } from "fs";
+import crypto from "crypto";
 
 // Cache-bust the runtime client config (config.js) so browsers actually pick
 // up a new config.js after a deploy. Without this the URL (config.js?v=...) is
@@ -17,6 +18,66 @@ function configCacheBust() {
         /config\.js\?v=[^"'>]+/g,
         `config.js?v=${pkgVersion}-cfg1`,
       );
+    },
+  };
+}
+
+// Content-hash EVERY emitted file and append ?v=<hash> to all local references
+// in the HTML. This makes caching safe: the HTML/config are served no-cache by
+// nginx (entry points), while every other asset gets an immutable, versioned
+// URL that changes whenever the file changes — so deploys always bust cache.
+function hashFile(p) {
+  return crypto
+    .createHash("sha256")
+    .update(readFileSync(p))
+    .digest("hex")
+    .slice(0, 12);
+}
+
+function walk(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    if (name === "assets") continue; // already content-hashed by Vite
+    const full = resolve(dir, name);
+    if (statSync(full).isDirectory()) walk(full, out);
+    else out.push(full);
+  }
+  return out;
+}
+
+function fullCacheBust() {
+  return {
+    name: "plexichat-full-cache-bust",
+    apply: "build",
+    closeBundle() {
+      const dist = resolve(__dirname, "dist");
+      if (!statSync(dist, { throwIfNoExist: false })) return;
+      const files = walk(dist);
+      const hashes = {};
+      for (const f of files) {
+        const rel = "/" + f.slice(dist.length + 1).split(sep).join("/");
+        hashes[rel] = hashFile(f);
+      }
+      const transform = (url) => {
+        if (/^(https?:)?\/\//.test(url) || url.startsWith("data:")) return null;
+        // Strip any pre-existing version param, then apply the content hash.
+        const clean = url.split("#")[0].split("?")[0];
+        const key = clean.startsWith("/") ? clean : "/" + clean;
+        // Remove an existing trailing ?v=... / &v=... so we don't double up.
+        const stripped = url.replace(/[?&]v=[^&]+/, "");
+        return hashes[key]
+          ? `${stripped}${stripped.includes("?") ? "&" : "?"}v=${hashes[key]}`
+          : null;
+      };
+      const attrRe = /((?:src|href|content)\s*=\s*")([^"]+)(")/gi;
+      for (const f of files) {
+        if (!f.endsWith(".html") && !f.endsWith(".htm")) continue;
+        let html = readFileSync(f, "utf8");
+        html = html.replace(attrRe, (m, pre, url, post) => {
+          const t = transform(url);
+          return t ? pre + t + post : m;
+        });
+        writeFileSync(f, html);
+      }
     },
   };
 }
@@ -65,5 +126,5 @@ export default defineConfig({
     },
   },
 
-  plugins: [configCacheBust()],
+  plugins: [fullCacheBust()],
 });
