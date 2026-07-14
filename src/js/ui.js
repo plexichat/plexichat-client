@@ -422,7 +422,8 @@ var ContextMenu = window.ContextMenu || {
                 return `<div class="context-menu-item loading-item">${renderMenuLoading(item.label || 'Loading...')}</div>`;
             }
             const dangerClass = item.danger ? 'danger' : '';
-            return `<div class="context-menu-item ${dangerClass}" data-action="${escapeAttribute(item.action)}">${escapeHtml(item.label)}</div>`;
+            const iconHtml = item.icon ? `<i class="ph ph-${escapeHtml(item.icon)}"></i>` : '';
+            return `<div class="context-menu-item ${dangerClass}" data-action="${escapeAttribute(item.action)}">${iconHtml}<span class="context-menu-label">${escapeHtml(item.label)}</span></div>`;
         }).join('');
 
         itemsContainer.querySelectorAll('.context-menu-item:not(.loading-item)').forEach(el => {

@@ -85,30 +85,37 @@ window.MessageUI = window.MessageUI || (function () {
             const msgEl = document.querySelector(`[data-message-id="${messageId}"]`);
             if (!msgEl) return;
 
-            const statusContainer = msgEl.querySelector('.message-status');
-            if (!statusContainer) return;
+            const statusEl = msgEl.querySelector('.status-icon');
+            if (!statusEl) return;
 
             const readCount = message.read_by?.length || message.read_count || 0;
             const deliveryCount = message.delivery_count || 0;
 
-            let iconHtml;
+            let state, glyph;
             if (readCount > 0) {
-                iconHtml = '<span class="status-icon read">✓✓</span>';
+                state = 'read';
+                glyph = '✓✓';
             } else if (deliveryCount > 0) {
-                iconHtml = '<span class="status-icon delivered">✓✓</span>';
+                state = 'delivered';
+                glyph = '✓✓';
             } else {
-                iconHtml = '<span class="status-icon sent">✓</span>';
+                state = 'sent';
+                glyph = '✓';
             }
 
-            statusContainer.innerHTML = iconHtml;
+            const readerNames = (message.read_by || []).map(r => (r.username || r.id)).join(', ');
+            statusEl.className = `status-icon ${state}`;
+            statusEl.title = readerNames ? `Read by: ${readerNames}` : '';
+            statusEl.textContent = glyph;
 
-            // Re-attach listeners for the new status icon if needed
-            statusContainer.querySelector(".status-icon.read")?.addEventListener("click", (e) => {
-                e.stopPropagation();
-                if (typeof window.showReadersList === 'function') {
-                    window.showReadersList(message);
-                }
-            });
+            if (state === 'read') {
+                statusEl.onclick = (e) => {
+                    e.stopPropagation();
+                    if (typeof window.showReadersList === 'function') window.showReadersList(message);
+                };
+            } else {
+                statusEl.onclick = null;
+            }
         },
 
         createMessageElement(msg, messages, globalIndex, handlers) {

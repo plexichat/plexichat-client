@@ -9,7 +9,10 @@ var NotificationManager = window.NotificationManager || {
     browserEnabled: true,
     unreadCount: 0,
     notifications: [],
-    
+    _STORAGE_KEY: 'plexichat-notifications',
+    _initialized: false,
+    _lastCount: 0,
+
     // Sound files (base64 or URLs)
     sounds: {
         message: null,
@@ -18,6 +21,9 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async init() {
+        if (this._initialized) return;
+        this._initialized = true;
+
         // Load settings from localStorage
         this.soundEnabled = localStorage.getItem('plexichat-sound-enabled') !== 'false';
         this.browserEnabled = localStorage.getItem('plexichat-browser-notif') !== 'false';
@@ -69,26 +75,93 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async loadNotifications(shouldPlaySound = false) {
-        if (typeof PlexiAPI === 'undefined' || !PlexiAPI.baseUrl) return;
-        
-        try {
-            const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=20');
-            if (!result.error && result.notifications) {
-                const oldUnreadCount = this.unreadCount;
-                this.notifications = result.notifications;
-                this.unreadCount = result.unread_count || 0;
-                
-                this.renderNotifications();
-                this.updateBadge();
+        // Always load locally-cached event notifications first.
+        this._loadLocal();
 
-                // If count increased and sound requested, play mention sound
-                if (shouldPlaySound && this.unreadCount > oldUnreadCount) {
-                    this.playSound('mention');
+        // Best-effort: merge server notifications (mentions, etc.) if reachable.
+        if (typeof PlexiAPI !== 'undefined' && PlexiAPI.baseUrl) {
+            try {
+                const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=50');
+                if (!result.error && result.notifications) {
+                    const seen = new Set(this.notifications.map(n => n.id));
+                    result.notifications.forEach(n => {
+                        const id = 'srv-' + n.id;
+                        if (seen.has(id)) return;
+                        this.notifications.push({
+                            id,
+                            type: n.type || 'mention',
+                            title: n.title || 'New notification',
+                            content_preview: n.content_preview || n.content || '',
+                            sender_id: n.sender_id,
+                            channel_id: this._channelFromLink(n.link),
+                            message_id: this._messageFromLink(n.link),
+                            link: n.link,
+                            read: !!n.read,
+                            created_at: n.created_at || Date.now(),
+                            server: true
+                        });
+                    });
                 }
+            } catch (err) {
+                console.warn('Failed to load server notifications:', err);
             }
-        } catch (err) {
-            console.warn('Failed to load notifications:', err);
         }
+
+        this.notifications.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+        if (this.notifications.length > 100) this.notifications.length = 100;
+        this.unreadCount = this.notifications.filter(n => !n.read).length;
+        this.renderNotifications();
+        this.updateBadge();
+
+        if (shouldPlaySound && this.unreadCount > (this._lastCount || 0)) {
+            this.playSound('mention');
+        }
+        this._lastCount = this.unreadCount;
+    },
+
+    _loadLocal() {
+        try {
+            const raw = localStorage.getItem(this._STORAGE_KEY);
+            this.notifications = raw ? JSON.parse(raw) : [];
+            if (!Array.isArray(this.notifications)) this.notifications = [];
+        } catch (e) {
+            this.notifications = [];
+        }
+        this.unreadCount = this.notifications.filter(n => !n.read).length;
+    },
+
+    _saveLocal() {
+        try {
+            localStorage.setItem(this._STORAGE_KEY, JSON.stringify(this.notifications.slice(0, 100)));
+        } catch (e) { /* ignore quota errors */ }
+    },
+
+    _channelFromLink(link) {
+        if (!link) return null;
+        const m = link.match(/\/channels\/(?:@me)?\/([^/]+)/);
+        return m ? m[1] : null;
+    },
+
+    _messageFromLink(link) {
+        if (!link) return null;
+        const m = link.match(/\/([^/]+)$/);
+        return m ? m[1] : null;
+    },
+
+    addNotification(notif) {
+        if (!notif || !notif.id) return;
+        const idx = this.notifications.findIndex(n => n.id === notif.id);
+        if (idx >= 0) {
+            this.notifications[idx] = { ...this.notifications[idx], ...notif };
+        } else {
+            this.notifications.unshift(notif);
+        }
+        if (this.notifications.length > 100) this.notifications.length = 100;
+        this._saveLocal();
+        this.notifications.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+        this.unreadCount = this.notifications.filter(n => !n.read).length;
+        this.renderNotifications();
+        this.updateBadge();
     },
     
     renderNotifications() {
@@ -145,12 +218,15 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async markRead(notificationId) {
+        const notif = this.notifications.find(n => String(n.id) === String(notificationId));
         try {
-            await PlexiAPI.request('PUT', `/users/@me/notifications/${notificationId}/read`);
-            const notif = this.notifications.find(n => String(n.id) === String(notificationId));
+            if (notif && notif.server) {
+                await PlexiAPI.request('PUT', `/users/@me/notifications/${notificationId.replace(/^srv-/, '')}/read`);
+            }
             if (notif && !notif.read) {
                 notif.read = true;
                 this.unreadCount = Math.max(0, this.unreadCount - 1);
+                this._saveLocal();
                 this.updateBadge();
                 this.renderNotifications();
             }
@@ -164,6 +240,7 @@ var NotificationManager = window.NotificationManager || {
             await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
             this.notifications.forEach(n => n.read = true);
             this.unreadCount = 0;
+            this._saveLocal();
             this.updateBadge();
             this.renderNotifications();
             showToast('All notifications marked as read', 'success');
@@ -314,10 +391,19 @@ var NotificationManager = window.NotificationManager || {
             );
             this.playSound('message');
         }
-        
-        // Increment unread count
-        this.unreadCount++;
-        this.updateBadge();
+
+        // Add to in-app notification center.
+        this.addNotification({
+            id: 'msg-' + message.id,
+            type: isMentioned ? 'mention' : 'message',
+            title: isMentioned ? `${authorName} mentioned you` : `${authorName}${context}`,
+            content_preview: preview,
+            sender_id: message.author_id,
+            channel_id: message.channel_id,
+            message_id: message.id,
+            read: false,
+            created_at: message.created_at || Date.now()
+        });
     },
     
     // Handle friend request notification
@@ -333,6 +419,15 @@ var NotificationManager = window.NotificationManager || {
         );
         this.playSound('message');
         this.showInAppNotification(`${username} sent you a friend request`, 'info');
+        this.addNotification({
+            id: 'friend-' + data.user_id,
+            type: 'friend',
+            title: 'New Friend Request',
+            content_preview: `${username} sent you a friend request`,
+            sender_id: data.user_id,
+            read: false,
+            created_at: Date.now()
+        });
     },
     
     // Settings

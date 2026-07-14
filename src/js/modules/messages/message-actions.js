@@ -13,31 +13,31 @@ const MessageActions = {
         const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
         const isPinned = message.pinned;
         const items = [
-            { label: "Reply", action: "reply", handler: () => { if (typeof window.setReplyTo === 'function') window.setReplyTo(message); } },
-            { label: "Add Reaction", action: "react", handler: () => {
+            { label: "Reply", action: "reply", icon: "arrow-bend-up-left", handler: () => { if (typeof window.setReplyTo === 'function') window.setReplyTo(message); } },
+            { label: "Add Reaction", action: "react", icon: "smiley", handler: () => {
                 const serverId = AppState.currentServer?.id;
                 window.EmojiPicker?.show(e.clientX, e.clientY, (emoji) => {
                     if (typeof window.addReaction === 'function') window.addReaction(message.id, emoji);
                 }, serverId);
             }},
-            { label: "Copy Text", action: "copy", handler: () => { navigator.clipboard.writeText(message.content || ""); if (typeof showToast === 'function') showToast("Copied to clipboard", "success"); } },
-            { label: "Copy Message ID", action: "copy-id", handler: () => { navigator.clipboard.writeText(message.id); if (typeof showToast === 'function') showToast("Message ID copied", "success"); } },
+            { label: "Copy Text", action: "copy", icon: "copy", handler: () => { navigator.clipboard.writeText(message.content || ""); if (typeof showToast === 'function') showToast("Copied to clipboard", "success"); } },
+            { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { navigator.clipboard.writeText(message.id); if (typeof showToast === 'function') showToast("Message ID copied", "success"); } },
             { separator: true },
-            { label: isPinned ? "Unpin Message" : "Pin Message", action: "pin", handler: () => isPinned ? (typeof window.unpinMessage === 'function' ? window.unpinMessage(message.id) : null) : (typeof window.pinMessage === 'function' ? window.pinMessage(message.id) : null) },
+            { label: isPinned ? "Unpin Message" : "Pin Message", action: "pin", icon: "push-pin", handler: () => isPinned ? (typeof window.unpinMessage === 'function' ? window.unpinMessage(message.id) : null) : (typeof window.pinMessage === 'function' ? window.pinMessage(message.id) : null) },
         ];
 
         if (!isOwn) {
             items.push({ separator: true });
-            items.push({ label: "Report Message", action: "report-message", danger: true, handler: () => this.showReportMessageModal(message) });
+            items.push({ label: "Report Message", action: "report-message", danger: true, icon: "flag", handler: () => this.showReportMessageModal(message) });
             if (message.attachments && message.attachments.length > 0) {
-                items.push({ label: "Report Attachment", action: "report-attachment", danger: true, handler: () => this.showReportContentModal(message) });
+                items.push({ label: "Report Attachment", action: "report-attachment", danger: true, icon: "flag", handler: () => this.showReportContentModal(message) });
             }
         }
 
         if (isOwn) {
             items.push({ separator: true });
-            items.push({ label: "Edit", action: "edit", handler: () => { if (typeof window.startEditMessage === 'function') window.startEditMessage(message); } });
-            items.push({ label: "Delete", action: "delete", danger: true, handler: () => { if (typeof window.deleteMessage === 'function') window.deleteMessage(message.id); } });
+            items.push({ label: "Edit", action: "edit", icon: "pencil-simple", handler: () => { if (typeof window.startEditMessage === 'function') window.startEditMessage(message); } });
+            items.push({ label: "Delete", action: "delete", danger: true, icon: "trash", handler: () => { if (typeof window.deleteMessage === 'function') window.deleteMessage(message.id); } });
         }
 
         if (typeof window.ContextMenu !== 'undefined') {

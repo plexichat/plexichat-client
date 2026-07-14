@@ -852,10 +852,10 @@ var PlexiFeatures = window.PlexiFeatures || {
 
     getMessageContextMenuItems(message) {
         const items = [
-            { label: '📑 Bookmark', action: 'bookmark', handler: () => this.addBookmarkFromMessage(message) },
-            { label: '↗️ Forward', action: 'forward', handler: () => this.showForwardModal(message) },
+            { label: 'Bookmark', action: 'bookmark', icon: 'bookmark', handler: () => this.addBookmarkFromMessage(message) },
+            { label: 'Forward', action: 'forward', icon: 'share', handler: () => this.showForwardModal(message) },
             { separator: true },
-            { label: '🚨 Report', action: 'report-enhanced', handler: () => this.showEnhancedReportModal(message) },
+            { label: 'Report', action: 'report-enhanced', icon: 'flag', handler: () => this.showEnhancedReportModal(message) },
         ];
         return items;
     },
@@ -1155,8 +1155,8 @@ var PlexiFeatures = window.PlexiFeatures || {
 
     getServerSettingsTabItems(serverId) {
         return [
-            { label: '🎯 Onboarding', action: 'onboarding', handler: () => this.showOnboardingPresets(serverId) },
-            { label: '📋 My Audit Logs', action: 'user-audit-logs', handler: () => this.showUserAuditLogsModal(serverId) },
+            { label: 'Onboarding', action: 'onboarding', icon: 'sliders-horizontal', handler: () => this.showOnboardingPresets(serverId) },
+            { label: 'My Audit Logs', action: 'user-audit-logs', icon: 'list-checks', handler: () => this.showUserAuditLogsModal(serverId) },
         ];
     }
 };
@@ -1273,8 +1273,8 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const featureItems = PlexiFeatures.getMessageContextMenuItems(message);
             const standardItems = [
-                { label: '↩️ Reply', action: 'reply', handler: () => { if (typeof setReplyTo === 'function') setReplyTo(message); }},
-                { label: '📋 Copy Text', action: 'copy', handler: () => {
+                { label: 'Reply', action: 'reply', icon: 'arrow-bend-up-left', handler: () => { if (typeof setReplyTo === 'function') setReplyTo(message); }},
+                { label: 'Copy Text', action: 'copy', icon: 'copy', handler: () => {
                     navigator.clipboard.writeText(message.content || '');
                     if (typeof showToast === 'function') showToast('Copied to clipboard', 'success');
                 }},
