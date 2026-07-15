@@ -104,8 +104,8 @@ var PlexiTelemetry = window.PlexiTelemetry || {
     async flush() {
         if (!this.enabled || this.buffer.length === 0) return;
 
-        // Take current buffer and clear it
-        const entries = this.buffer.splice(0, this.buffer.length);
+        // Take at most maxBufferSize entries per request (server rejects >100)
+        const entries = this.buffer.splice(0, this.maxBufferSize);
 
         try {
             const headers = {
@@ -130,6 +130,9 @@ var PlexiTelemetry = window.PlexiTelemetry || {
                 if (remaining > 0) {
                     this.buffer.unshift(...entries.slice(0, remaining));
                 }
+            } else if (this.buffer.length >= this.maxBufferSize) {
+                // Drain any remaining overflow that accumulated past the cap
+                this.flush();
             }
         } catch (error) {
             // Silently fail - telemetry should not impact user experience

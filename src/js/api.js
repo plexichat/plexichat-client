@@ -2323,15 +2323,15 @@ var PlexiAPI = window.PlexiAPI || {
     const data = { conversation_id: conversationId };
     if (lastMessageId) data.last_message_id = lastMessageId;
     if (scrollPosition != null) data.scroll_position = scrollPosition;
-    return this.request("PUT", "/users/@me/last-chat", data);
+    return this.request("PUT", "/features/users/@me/last-chat", data);
   },
 
   async getLastChat() {
-    return this.request("GET", "/users/@me/last-chat");
+    return this.request("GET", "/features/users/@me/last-chat");
   },
 
   async getRecentChats(limit = 10) {
-    return this.request("GET", `/users/@me/recent-chats?limit=${limit}`);
+    return this.request("GET", `/features/users/@me/recent-chats?limit=${limit}`);
   },
 
   // ==================== Thread Slowmode ====================

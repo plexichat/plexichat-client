@@ -10,8 +10,13 @@ const MessageRenderer = {
      */
     renderMessages(channelId, handlers) {
         const now = Date.now();
-        if (now - (this._lastRenderTime || 0) < (this.RENDER_THROTTLE_MS || 500)) return;
+        // Only throttle repeated re-renders of the SAME channel. A channel switch
+        // must always paint immediately (otherwise the instant cache render for the
+        // newly-selected channel gets silently dropped and it looks like it hangs).
+        const sameChannel = String(channelId) === String(this._lastRenderedChannelId);
+        if (sameChannel && now - (this._lastRenderTime || 0) < (this.RENDER_THROTTLE_MS || 500)) return;
         this._lastRenderTime = now;
+        this._lastRenderedChannelId = String(channelId);
 
         const list = document.getElementById("messages-list");
         if (!list) return;

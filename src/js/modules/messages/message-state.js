@@ -26,84 +26,23 @@ window.MessageState = window.MessageState || (function() {
         },
 
         _isLoading: {},
+        _inflight: {},
 
-        async loadMessages(channelId, renderCallback, scrollCallback) {
-            if (this._isLoading[channelId]) return;
-            this._isLoading[channelId] = true;
-
-            try {
-                const cached = (typeof getCachedMessages === 'function') ? await getCachedMessages(channelId) : [];
-                const now = Date.now();
-                const lastFetch = this.messagesFetchedAt[channelId] || 0;
-                const cacheIsFresh = now - lastFetch < this.MESSAGES_CACHE_TTL_MS;
-
-                // Instant render from cache (if any) so channel switches feel instant.
-                if (cached.length > 0) {
-                    AppState.messages[channelId] = cached;
-                    renderCallback(channelId);
-                    this._setupScrollBack(channelId);
-                } else {
-                    // Show skeleton messages while loading fresh data
-                    const list = document.getElementById('messages-list');
-                    if (list && typeof renderSkeletonMessages === 'function') {
-                        list.innerHTML = renderSkeletonMessages(8);
-                    }
-                }
-
-                // Always fetch the selected channel fresh. Relying on a "fresh" cache
-                // caused the active channel to never re-fetch, leaving stale/empty
-                // messages on screen while only background prefetches hit the API.
-                const result = await PlexiAPI.getMessages(channelId, 50);
-                if (result.error) {
-                    this._isLoading[channelId] = false;
-                    return;
-                }
-                const messages = Array.isArray(result) ? result : [];
-                messages.sort((a, b) => a.created_at - b.created_at);
-                
-                // Update memory state
-                AppState.messages[channelId] = messages;
-                this.messagesFetchedAt[channelId] = Date.now();
-
-                // Update IndexedDB cache
-                if (typeof window.clearChannelMessages === 'function') {
-                    await window.clearChannelMessages(channelId);
-                }
-                if (typeof cacheMessages === 'function') {
-                    await cacheMessages(channelId, messages);
-                }
-
-                renderCallback(channelId);
-                scrollCallback(true);
-                
-                // Setup scroll listener
-                this._setupScrollBack(channelId);
-            } finally {
-                this._isLoading[channelId] = false;
-            }
-        },
-
-        // Speculative prefetch: warm the IndexedDB + memory cache on hover so
-        // that a subsequent click renders instantly from cache (see loadMessages).
-        async prefetchMessages(channelId) {
-            if (!channelId) return;
+        // Fetch messages from the network and store them in memory + IndexedDB.
+        // Deduped per-channel so a hover prefetch and a click share one request
+        // (returns the same promise instead of firing two API calls).
+        async _fetchAndStore(channelId) {
             const cid = String(channelId);
-            if (this._isLoading[cid]) return;
-            const now = Date.now();
-            const lastFetch = this.messagesFetchedAt[cid] || 0;
-            if (now - lastFetch < this.MESSAGES_CACHE_TTL_MS) return;
-            if ((AppState.messages[cid] || []).length > 0) return;
+            if (this._inflight[cid]) return this._inflight[cid];
 
-            this._isLoading[cid] = true;
-            try {
+            const p = (async () => {
                 const result = await PlexiAPI.getMessages(cid, 50);
-                if (result && result.error) return;
+                if (result && result.error) return null;
                 const messages = Array.isArray(result) ? result : [];
-                if (messages.length === 0) return;
                 messages.sort((a, b) => a.created_at - b.created_at);
 
                 AppState.messages[cid] = messages;
-                this.messagesFetchedAt[cid] = now;
+                this.messagesFetchedAt[cid] = Date.now();
 
                 if (typeof window.clearChannelMessages === 'function') {
                     await window.clearChannelMessages(cid);
@@ -111,10 +50,73 @@ window.MessageState = window.MessageState || (function() {
                 if (typeof cacheMessages === 'function') {
                     await cacheMessages(cid, messages);
                 }
+                return messages;
+            })();
+
+            this._inflight[cid] = p;
+            try {
+                return await p;
+            } finally {
+                delete this._inflight[cid];
+            }
+        },
+
+        async loadMessages(channelId, renderCallback, scrollCallback) {
+            const cid = String(channelId);
+
+            // 1) Instant paint. Prefer the in-memory copy warmed by prefetch, then
+            //    fall back to the IndexedDB cache. This makes channel switches feel
+            //    instant even while the fresh network fetch is still in flight.
+            let painted = false;
+            if ((AppState.messages[cid] || []).length > 0) {
+                renderCallback(cid);
+                this._setupScrollBack(cid);
+                if (typeof scrollCallback === 'function') scrollCallback(true);
+                painted = true;
+            } else if (typeof getCachedMessages === 'function') {
+                const cached = await getCachedMessages(cid);
+                if (cached.length > 0) {
+                    AppState.messages[cid] = cached;
+                    renderCallback(cid);
+                    this._setupScrollBack(cid);
+                    if (typeof scrollCallback === 'function') scrollCallback(true);
+                    painted = true;
+                }
+            }
+
+            if (!painted) {
+                // Nothing cached yet: show skeleton while we fetch.
+                const list = document.getElementById('messages-list');
+                if (list && typeof renderSkeletonMessages === 'function') {
+                    list.innerHTML = renderSkeletonMessages(8);
+                }
+            }
+
+            // 2) Always revalidate from the network (deduped with any in-flight
+            //    prefetch). Cache stays on screen if the fetch fails.
+            const messages = await this._fetchAndStore(cid);
+            if (messages === null) return;
+
+            renderCallback(cid);
+            if (typeof scrollCallback === 'function') scrollCallback(true);
+            this._setupScrollBack(cid);
+        },
+
+        // Speculative prefetch: warm the in-memory + IndexedDB cache on hover so
+        // that a subsequent click renders instantly from cache (see loadMessages).
+        async prefetchMessages(channelId) {
+            if (!channelId) return;
+            const cid = String(channelId);
+            if (this._inflight[cid]) return;
+            const now = Date.now();
+            const lastFetch = this.messagesFetchedAt[cid] || 0;
+            if (now - lastFetch < this.MESSAGES_CACHE_TTL_MS) return;
+            if ((AppState.messages[cid] || []).length > 0) return;
+
+            try {
+                await this._fetchAndStore(cid);
             } catch (err) {
                 // Prefetch failures are non-fatal; the real load on click will retry.
-            } finally {
-                this._isLoading[cid] = false;
             }
         },
 
