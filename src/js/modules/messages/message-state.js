@@ -97,7 +97,7 @@ window.MessageState = window.MessageState || (function() {
             const messages = await this._fetchAndStore(cid);
             if (messages === null) return;
 
-            renderCallback(cid);
+            renderCallback(cid, true);
             if (typeof scrollCallback === 'function') scrollCallback(true);
             this._setupScrollBack(cid);
         },
@@ -115,7 +115,7 @@ window.MessageState = window.MessageState || (function() {
 
             try {
                 await this._fetchAndStore(cid);
-            } catch (err) {
+            } catch {
                 // Prefetch failures are non-fatal; the real load on click will retry.
             }
         },

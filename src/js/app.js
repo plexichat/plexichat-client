@@ -151,7 +151,6 @@ async function init() {
   const channelList = document.getElementById('channel-list');
   const membersList = document.getElementById('members-list');
   const messagesList = document.getElementById('messages-list');
-  const userPanel = document.getElementById('user-panel');
 
   if (channelList) channelList.innerHTML = renderSkeletonChannels(5);
   if (membersList) membersList.innerHTML = renderSkeletonMembers(8);
@@ -513,7 +512,7 @@ function reconcileUserScopedCache(userId) {
       );
     }
     localStorage.setItem(key, String(userId));
-  } catch (_) {
+  } catch {
     /* localStorage unavailable */
   }
 }

@@ -111,8 +111,6 @@ var MobileManager = window.MobileManager || {
             return;
         }
 
-        let lastHeight = vv.height;
-
         vv.addEventListener('resize', () => {
             if (!this.isMobile) return;
 
@@ -132,7 +130,6 @@ var MobileManager = window.MobileManager || {
                     this._resetKeyboardAdjustments();
                 }
             }
-            lastHeight = currentHeight;
         });
 
         vv.addEventListener('scroll', () => {

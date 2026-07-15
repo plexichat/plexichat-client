@@ -124,7 +124,7 @@ var NotificationManager = window.NotificationManager || {
             const raw = localStorage.getItem(this._STORAGE_KEY);
             this.notifications = raw ? JSON.parse(raw) : [];
             if (!Array.isArray(this.notifications)) this.notifications = [];
-        } catch (e) {
+        } catch {
             this.notifications = [];
         }
         this.unreadCount = this.notifications.filter(n => !n.read).length;
@@ -133,7 +133,7 @@ var NotificationManager = window.NotificationManager || {
     _saveLocal() {
         try {
             localStorage.setItem(this._STORAGE_KEY, JSON.stringify(this.notifications.slice(0, 100)));
-        } catch (e) { /* ignore quota errors */ }
+        } catch { /* ignore quota errors */ }
     },
 
     _channelFromLink(link) {

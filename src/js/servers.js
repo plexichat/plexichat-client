@@ -733,7 +733,7 @@ async function _runPrefetchQueue() {
         // Delegate to MessageState so the IndexedDB cache + freshness are warmed,
         // enabling instant render-from-cache on click.
         if (typeof MessageState !== 'undefined' && typeof MessageState.prefetchMessages === 'function') {
-            try { await MessageState.prefetchMessages(cid); } catch (_) {}
+            try { await MessageState.prefetchMessages(cid); } catch { /* non-fatal */ }
         } else {
             try {
                 const result = await PlexiAPI.getMessages(cid, 50);
@@ -741,9 +741,9 @@ async function _runPrefetchQueue() {
                     result.sort((a, b) => a.created_at - b.created_at);
                     AppState.messages[cid] = result;
                 }
-            } catch (_) {}
+            } catch { /* non-fatal */ }
         }
-        await new Promise(r => setTimeout(r, 300));
+        await new Promise(r => { setTimeout(r, 300); });
     }
     _prefetchRunning = false;
 }
@@ -912,19 +912,20 @@ async function selectChannel(channelId) {
         localStorage.setItem('plexichat-recent-dms', JSON.stringify(recent));
     }
 
-    // Debounce message loading: rapid channel switches only load the last one,
-    // then eagerly prefetch recent DMs in the background
+    // Load immediately so cached/prefetched channels paint instantly (no debounce).
+    // loadMessages paints from the in-memory/IndexedDB cache first, then revalidates.
+    loadMessages(channelId);
+    // Eagerly prefetch the 5 most recent DMs in the background, debounced across
+    // rapid switches so we don't queue prefetches for channels we skip past.
     if (window._selectChannelTimer) clearTimeout(window._selectChannelTimer);
-    window._selectChannelTimer = setTimeout(async () => {
+    window._selectChannelTimer = setTimeout(() => {
         window._selectChannelTimer = null;
-        await loadMessages(channelId);
-        // Eagerly prefetch the 5 most recent DMs after current channel loads
         const recentDMs = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
         const toPrefetch = recentDMs
             .filter(id => String(id) !== String(channelId))
             .slice(0, 5);
         _queuePrefetch(toPrefetch);
-    }, 200);
+    }, 300);
     window.MobileManager?.updateActiveNav?.();
     
     // Mark messages as read when channel is selected (only for text channels, not voice)

@@ -8,10 +8,15 @@ window.MessageUI = window.MessageUI || (function () {
         _lastRenderTime: 0,
         RENDER_THROTTLE_MS: 500,
 
-        renderMessages(channelId, handlers) {
+        renderMessages(channelId, handlers, force) {
             const now = Date.now();
-            if (now - this._lastRenderTime < this.RENDER_THROTTLE_MS) return;
+            // Only throttle repeated re-renders of the SAME channel (e.g. rapid WS
+            // events). A channel switch, or a forced post-fetch render, must always
+            // paint so the instant cache render is never silently dropped.
+            const sameChannel = String(channelId) === String(this._lastRenderedChannelId);
+            if (!force && sameChannel && now - this._lastRenderTime < this.RENDER_THROTTLE_MS) return;
             this._lastRenderTime = now;
+            this._lastRenderedChannelId = String(channelId);
 
             const list = document.getElementById("messages-list");
             if (!list) return;

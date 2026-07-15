@@ -31,7 +31,7 @@
     // Core Message Loading Bridge
     window.loadMessages = (channelId) => state.loadMessages(
         channelId, 
-        (id) => ui.renderMessages(id, { setupMessageEventHandlers: window.setupMessageEventHandlers }),
+        (id, force) => ui.renderMessages(id, { setupMessageEventHandlers: window.setupMessageEventHandlers }, force),
         (force) => scroller.scrollToBottom(force)
     );
 

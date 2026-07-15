@@ -1703,6 +1703,7 @@ Object.assign(window, {
     setupModalCloseHandlers,
     showForceUsernameChangeModal,
     showAccountSuspendedModal,
+    showRateLimitModal,
     showTranscriptExportModal,
     loadServerCapabilities,
     formatTimestamp,
