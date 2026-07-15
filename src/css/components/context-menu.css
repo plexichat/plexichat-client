@@ -40,6 +40,12 @@
     color: var(--error);
 }
 
+/* ==================== Status Icon Colors ==================== */
+.context-menu-item i.ph.status-icon.online { color: var(--success); }
+.context-menu-item i.ph.status-icon.idle { color: var(--warning); }
+.context-menu-item i.ph.status-icon.dnd { color: var(--error); }
+.context-menu-item i.ph.status-icon.invisible { color: var(--text-muted); }
+
 .context-menu-label {
     flex: 1;
 }

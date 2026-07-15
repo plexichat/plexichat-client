@@ -317,7 +317,7 @@ var WebSocketManager = window.WebSocketManager || {
                             item.className = 'feature-list-item';
                             item.dataset.bookmarkId = data.bookmark_id || '';
                             item.innerHTML = `
-                                <div class="feature-item-icon">📑</div>
+                                <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                                 <div class="feature-item-content">
                                     <div class="feature-item-title">${escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
                                     <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
@@ -811,7 +811,7 @@ var WebSocketManager = window.WebSocketManager || {
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
                 <div class="modal-header">
-                    <h2>⚠️ Connection Issue</h2>
+                    <h2><i class="ph ph-warning"></i> Connection Issue</h2>
                 </div>
                 <div class="modal-body">
                     <p>Unable to establish a secure WebSocket connection.</p>

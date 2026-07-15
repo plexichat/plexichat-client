@@ -152,6 +152,21 @@ body.mobile-layout #message-input {
 body.mobile-layout .composer .icon-btn {
     min-width: 40px;
     min-height: 40px;
+    flex-shrink: 0;
+}
+
+/* On small screens the formatting toolbar holds more buttons than fit.
+   Let the left tool group scroll horizontally (buttons keep their
+   size) so every formatting button stays reachable, while the
+   send button (right group) remains visible. */
+body.mobile-layout .composer-tools-left {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+body.mobile-layout .composer-tools-left::-webkit-scrollbar {
+    display: none;
 }
 
 body.mobile-layout .content-subtitle {

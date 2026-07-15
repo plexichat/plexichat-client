@@ -90,7 +90,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content modal-large">
                     <div class="modal-header">
-                        <h2>📑 Bookmarks</h2>
+                        <h2><i class="ph ph-bookmark"></i> Bookmarks</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <div class="modal-body">
@@ -108,8 +108,8 @@ var PlexiFeatures = window.PlexiFeatures || {
             list.innerHTML = '<div class="feature-empty">No bookmarks yet. Right-click a message to bookmark it.</div>';
         } else {
             list.innerHTML = bookmarks.map(bm => `
-                <div class="feature-list-item" data-bookmark-id="${escapeAttribute(bm.id)}">
-                    <div class="feature-item-icon">📑</div>
+                <div class="feature-list-item" data-bookmark-id="${escapeAttribute(bm.id)}" data-bookmark-msg-id="${escapeAttribute(bm.message_id)}" data-bookmark-conv-id="${escapeAttribute(bm.conversation_id)}">
+                    <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                     <div class="feature-item-content">
                         <div class="feature-item-title">${escapeHtml(bm.label || (bm.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
                         <div class="feature-item-preview">${escapeHtml((bm.message_content || '').substring(0, 120))}</div>
@@ -129,6 +129,36 @@ var PlexiFeatures = window.PlexiFeatures || {
                         showToast('Bookmark removed', 'success');
                     } else {
                         showToast('Failed to remove bookmark', 'error');
+                    }
+                });
+            });
+
+            // Clicking a bookmark navigates to its message and highlights it.
+            list.querySelectorAll('.feature-list-item[data-bookmark-id]').forEach(row => {
+                row.addEventListener('click', async (e) => {
+                    // Ignore clicks that originate from the remove (×) button.
+                    if (e.target.closest('.feature-item-remove')) return;
+                    const msgId = row.dataset.bookmarkMsgId;
+                    const convId = row.dataset.bookmarkConvId;
+                    if (!msgId) return;
+                    modal.classList.add('hidden');
+                    const currentChannelId = AppState.currentChannel?.id;
+                    // If the bookmark lives in another channel/DM, switch to it
+                    // using the same navigation the sidebar uses, then wait for
+                    // the messages to load before scrolling/highlighting.
+                    if (convId && String(convId) !== String(currentChannelId)) {
+                        try {
+                            if (typeof window.selectChannel === 'function') {
+                                await window.selectChannel(convId);
+                            } else if (typeof selectChannel === 'function') {
+                                await selectChannel(convId);
+                            }
+                        } catch (err) {
+                            console.warn('Failed to switch channel for bookmark:', err);
+                        }
+                    }
+                    if (typeof window.scrollToMessage === 'function') {
+                        window.scrollToMessage(msgId);
                     }
                 });
             });
@@ -289,7 +319,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h2>↗️ Forward Message</h2>
+                        <h2><i class="ph ph-arrow-bend-up-right"></i> Forward Message</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <div class="modal-body">
@@ -330,7 +360,7 @@ var PlexiFeatures = window.PlexiFeatures || {
             if (!dmResult.error && Array.isArray(dmResult)) {
                 dmResult.forEach(ch => {
                     const name = ch.name || ch.recipient?.username || 'DM';
-                    select.innerHTML += `<option value="${ch.id}">💬 ${escapeHtml(name)}</option>`;
+                    select.innerHTML += `<option value="${ch.id}">${escapeHtml(name)}</option>`;
                 });
             }
         } catch {}
@@ -373,7 +403,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content modal-large">
                     <div class="modal-header">
-                        <h2>👤 Edit Profile</h2>
+                        <h2><i class="ph ph-user"></i> Edit Profile</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <form id="edit-profile-form">
@@ -499,7 +529,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h2>🚨 Report Content</h2>
+                        <h2><i class="ph ph-flag"></i> Report Content</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <form id="enhanced-report-form">
@@ -612,7 +642,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content modal-large">
                     <div class="modal-header">
-                        <h2>📋 Your Audit Logs</h2>
+                        <h2><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <div class="modal-body">
@@ -655,16 +685,16 @@ var PlexiFeatures = window.PlexiFeatures || {
         }
 
         const actionIcons = {
-            server_create: '🏗️', server_update: '✏️', server_delete: '🗑️',
-            channel_create: '📝', channel_update: '✏️', channel_delete: '🗑️',
-            role_create: '🛡️', role_update: '✏️', role_delete: '🗑️',
-            member_join: '👋', member_leave: '🚪', member_kick: '👢', member_ban: '🔨',
-            message_delete: '🗑️', invite_create: '🔗', invite_delete: '🔗',
+            server_create: '<i class="ph ph-buildings"></i>', server_update: '<i class="ph ph-pencil-simple"></i>', server_delete: '<i class="ph ph-trash"></i>',
+            channel_create: '<i class="ph ph-pencil-simple"></i>', channel_update: '<i class="ph ph-pencil-simple"></i>', channel_delete: '<i class="ph ph-trash"></i>',
+            role_create: '<i class="ph ph-shield"></i>', role_update: '<i class="ph ph-shield"></i>', role_delete: '<i class="ph ph-trash"></i>',
+            member_join: '<i class="ph ph-user-plus"></i>', member_leave: '<i class="ph ph-sign-out"></i>', member_kick: '<i class="ph ph-user-minus"></i>', member_ban: '<i class="ph ph-prohibit"></i>',
+            message_delete: '<i class="ph ph-trash"></i>', invite_create: '<i class="ph ph-link"></i>', invite_delete: '<i class="ph ph-link"></i>',
         };
 
         container.innerHTML = entries.map(entry => `
             <div class="feature-list-item">
-                <div class="feature-item-icon">${actionIcons[entry.action_type] || '📋'}</div>
+                <div class="feature-item-icon">${actionIcons[entry.action_type] || '<i class="ph ph-clipboard"></i>'}</div>
                 <div class="feature-item-content">
                     <div class="feature-item-title">${escapeHtml(entry.action_type || 'Action')}</div>
                     <div class="feature-item-meta">
@@ -695,7 +725,7 @@ var PlexiFeatures = window.PlexiFeatures || {
                 <div class="modal-overlay"></div>
                 <div class="modal-content modal-large">
                     <div class="modal-header">
-                        <h2>🎯 Onboarding Presets</h2>
+                        <h2><i class="ph ph-target"></i> Onboarding Presets</h2>
                         <button class="icon-btn" data-close>&times;</button>
                     </div>
                     <div class="modal-body">
@@ -710,14 +740,14 @@ var PlexiFeatures = window.PlexiFeatures || {
         }
 
         const presetIcons = {
-            community: '🏘️', gaming: '🎮', education: '📚',
-            business: '💼', open_source: '💻',
+            community: '<i class="ph ph-users"></i>', gaming: '<i class="ph ph-game-controller"></i>', education: '<i class="ph ph-book-open"></i>',
+            business: '<i class="ph ph-briefcase"></i>', open_source: '<i class="ph ph-code"></i>',
         };
 
         const grid = modal.querySelector('#onboarding-presets-grid');
         grid.innerHTML = presets.map(preset => `
             <div class="feature-preset-card" data-preset="${escapeAttribute(preset.key || preset)}">
-                <div class="feature-preset-icon">${presetIcons[preset.key || preset] || '🎯'}</div>
+                <div class="feature-preset-icon">${presetIcons[preset.key || preset] || '<i class="ph ph-target"></i>'}</div>
                 <div class="feature-preset-name">${escapeHtml(preset.name || preset.key || preset)}</div>
                 <div class="feature-preset-desc">${escapeHtml(preset.description || 'Quick setup for your server')}</div>
                 <button class="btn btn-primary btn-sm feature-apply-preset-btn" data-preset="${escapeAttribute(preset.key || preset)}">Apply</button>
@@ -772,7 +802,8 @@ var PlexiFeatures = window.PlexiFeatures || {
         ];
 
         const items = intervals.map(i => ({
-            label: `${i.ms === currentMs ? '✓ ' : ''}${i.label}`,
+            label: i.label,
+            icon: i.ms === currentMs ? 'check' : undefined,
             action: `slowmode_${i.ms}`,
             handler: async () => {
                 let result;

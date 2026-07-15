@@ -160,7 +160,8 @@
 }
 
 .voice-channel-name::before {
-    content: '🔊';
+    content: "\f59d";
+    font-family: Phosphor, sans-serif;
     font-size: 12px;
 }
 

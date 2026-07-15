@@ -218,9 +218,9 @@ const MessageRenderer = {
                         const deliveryCount = message.delivery_count || 0;
                         const readerNames = (message.read_by || []).map(r => escapeHtml(r.username || r.id)).join(', ');
                         const readerInfo = readerNames ? ` title="Read by: ${readerNames}"` : '';
-                        if (readCount > 0) return `<span class="status-icon read"${readerInfo}>✓✓</span>`;
-                        if (deliveryCount > 0) return '<span class="status-icon delivered">✓✓</span>';
-                        return '<span class="status-icon sent">✓</span>';
+                        if (readCount > 0) return `<span class="status-icon read"${readerInfo}><i class="ph ph-checks"></i></span>`;
+                        if (deliveryCount > 0) return '<span class="status-icon delivered"><i class="ph ph-checks"></i></span>';
+                        return '<span class="status-icon sent"><i class="ph ph-check"></i></span>';
                     })()}</div>
                     ` : ""}
                     <div class="message-text">${this.renderMessageContent(message.content)}${edited}</div>

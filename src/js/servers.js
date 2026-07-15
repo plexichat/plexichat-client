@@ -165,7 +165,7 @@ const ServerQRScanner = {
         if (inviteMatch) {
             const inviteCode = inviteMatch[1];
             
-            statusEl.innerHTML = '<span class="status-text">✓ QR Code detected! Joining server...</span>';
+            statusEl.innerHTML = '<span class="status-text"><i class="ph ph-check"></i> QR Code detected! Joining server...</span>';
             statusEl.classList.add('success');
             
             this.stop();

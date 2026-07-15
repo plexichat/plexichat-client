@@ -273,7 +273,7 @@ const MessageParser = {
             const optId = String(opt.id);
             const optText = escapeHtml(opt.text || "");
             const isSelected = userVotes.has(optId);
-            const badgeHtml = isSelected ? '<span class="poll-voted-badge">✓ You voted</span>' : '';
+            const badgeHtml = isSelected ? '<span class="poll-voted-badge"><i class="ph ph-check"></i> You voted</span>' : '';
             if (showResults) {
                 const count = resultsMap.get(optId)?.vote_count ?? 0;
                 const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;

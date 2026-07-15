@@ -155,7 +155,7 @@ async function init() {
 
   if (channelList) channelList.innerHTML = renderSkeletonChannels(5);
   if (membersList) membersList.innerHTML = renderSkeletonMembers(8);
-  if (messagesList) messagesList.innerHTML = `<div class="welcome-screen" id="welcome-screen"><div class="welcome-icon">✨</div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
+  if (messagesList) messagesList.innerHTML = `<div class="welcome-screen" id="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
   // Don't replace user-panel with skeleton — it destroys the child elements
   // that updateUserPanel() needs (user-avatar, username-display, etc.).
   // Just leave the original HTML in place (it already says "Loading...").
@@ -372,7 +372,7 @@ function showHttpWarningModal() {
         <div class="modal-overlay"></div>
         <div class="modal-content modal-warning">
             <div class="modal-header">
-                <h2>⚠️ Insecure Connection</h2>
+                <h2><i class="ph ph-warning"></i> Insecure Connection</h2>
             </div>
             <div class="modal-body">
                 <p class="http-warning-title">You are connected using HTTP</p>
@@ -910,20 +910,25 @@ function formatUserStatus(status) {
 function showStatusMenu(e) {
   const items = [
     {
-      label: "🟢 Online",
+      label: "Online",
+      icon: "circle-fill",
+      iconClass: "status-icon online",
       action: "online",
       handler: () => setUserStatus("online"),
     },
-    { label: "🟡 Away", action: "idle", handler: () => setUserStatus("idle") },
-    { label: "🔴 Busy", action: "dnd", handler: () => setUserStatus("dnd") },
+    { label: "Away", icon: "circle-fill", iconClass: "status-icon idle", action: "idle", handler: () => setUserStatus("idle") },
+    { label: "Busy", icon: "circle-fill", iconClass: "status-icon dnd", action: "dnd", handler: () => setUserStatus("dnd") },
     {
-      label: "⚫ Invisible",
+      label: "Invisible",
+      icon: "circle-fill",
+      iconClass: "status-icon invisible",
       action: "invisible",
       handler: () => setUserStatus("invisible"),
     },
     { separator: true },
     {
-      label: "⚙️ Settings",
+      label: "Settings",
+      icon: "gear",
       action: "settings",
       handler: () => (window.location.href = "/settings"),
     },
@@ -973,12 +978,14 @@ function setupEventListeners() {
       const rect = specialBtn.getBoundingClientRect();
       window.ContextMenu.show(rect.left, rect.top - 10, [
         {
-          label: "📊 Create Poll",
+          label: "Create Poll",
+          icon: "chart-bar",
           action: "poll",
           handler: () => openPollComposerGlobal(),
         },
         {
-          label: "📎 Attach File",
+          label: "Attach File",
+          icon: "paperclip",
           action: "attach",
           handler: () => document.getElementById("attach-btn")?.click(),
         },
@@ -1184,7 +1191,7 @@ function setupEventListeners() {
       }
     }
     if (namePrefix) {
-      namePrefix.textContent = isTextual ? "#" : "🔊";
+      namePrefix.innerHTML = isTextual ? '<i class="ph ph-hash"></i>' : '<i class="ph ph-speaker-high"></i>';
     }
     if (nameInput) {
       if (selectedType === "voice") {
@@ -1633,13 +1640,22 @@ function setupEventListeners() {
   });
 
   // === Composer formatting toolbar (Markdown-first, Slack-style) ===
-  document.querySelectorAll(".composer .fmt-btn").forEach((btn) => {
+  const composerFmtButtons = document.querySelectorAll(".composer .fmt-btn");
+  composerFmtButtons.forEach((btn) => {
+    // On mouse, prevent the button from stealing focus from the textarea
+    // so the caret/selection stays put (desktop).  We deliberately do
+    // NOT preventDefault on touch — that would suppress the synthesized
+    // click and break the button on mobile.  We re-focus below instead.
+    btn.addEventListener("mousedown", (e) => {
+      if (messageInput && e.cancelable) e.preventDefault();
+    });
+
     btn.addEventListener("click", () => {
       const input = messageInput;
       if (!input) return;
       const fmt = btn.dataset.fmt;
-      const start = input.selectionStart;
-      const end = input.selectionEnd;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
       const selected = input.value.slice(start, end);
       let before, after, placeholder;
 
@@ -1662,12 +1678,26 @@ function setupEventListeners() {
           placeholder = "code";
           break;
         case "link": {
-          const url = prompt("Link URL:", "https://");
-          if (url === null) return;
+          let url = null;
+          try {
+            if (typeof window.prompt === "function") url = window.prompt("Link URL:", "https://");
+          } catch {
+            url = null;
+          }
           const label = selected || "link text";
-          const insertion = `[${label}](${url})`;
-          input.setRangeText(insertion, start, end, "end");
+          if (url === null || url === "") {
+            // prompt() is unreliable/blocked on many mobile browsers —
+            // fall back to inserting a placeholder link with the URL
+            // pre-selected so the user can type over it.
+            const insertion = `[${label}](https://)`;
+            input.focus();
+            input.setRangeText(insertion, start, end, "end");
+            const urlStart = start + label.length + 3;
+            input.setSelectionRange(urlStart, urlStart + "https://".length);
+            return;
+          }
           input.focus();
+          input.setRangeText(`[${label}](${url})`, start, end, "end");
           return;
         }
         case "ol":
@@ -1677,8 +1707,8 @@ function setupEventListeners() {
           const prefixed = lines
             .map((l, i) => marker(i) + (l || "item"))
             .join("\n");
-          input.setRangeText(prefixed, start, end, "end");
           input.focus();
+          input.setRangeText(prefixed, start, end, "end");
           return;
         }
         default:
@@ -1686,11 +1716,11 @@ function setupEventListeners() {
       }
 
       const text = selected || placeholder;
+      input.focus();
       input.setRangeText(before + text + after, start, end, "end");
       // Select the inner text so the user can type over it
       const selStart = start + before.length;
       const selEnd = selStart + text.length;
-      input.focus();
       input.setSelectionRange(selStart, selEnd);
     });
   });

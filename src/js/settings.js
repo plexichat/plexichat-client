@@ -1476,10 +1476,10 @@ function showAvatarPreviewModal(file) {
                             <input type="range" id="avatar-zoom" min="1" max="3" step="0.1" value="1">
                         </div>
                         <div class="avatar-position-controls">
-                            <button type="button" class="avatar-position-btn" data-dir="up" title="Move up">↑</button>
-                            <button type="button" class="avatar-position-btn" data-dir="left" title="Move left">←</button>
-                            <button type="button" class="avatar-position-btn" data-dir="right" title="Move right">→</button>
-                            <button type="button" class="avatar-position-btn" data-dir="down" title="Move down">↓</button>
+                            <button type="button" class="avatar-position-btn" data-dir="up" title="Move up"><i class="ph ph-arrow-up"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="left" title="Move left"><i class="ph ph-arrow-left"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="right" title="Move right"><i class="ph ph-arrow-right"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="down" title="Move down"><i class="ph ph-arrow-down"></i></button>
                         </div>
                         <p class="avatar-position-hint">
                             Drag the image or use arrows to position

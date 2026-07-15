@@ -195,7 +195,7 @@ const QRScanner = {
                 return;
             }
 
-            statusEl.innerHTML = '<span class="status-text">✓ QR Code detected! Sending friend request...</span>';
+            statusEl.innerHTML = '<span class="status-text"><i class="ph ph-check"></i> QR Code detected! Sending friend request...</span>';
             statusEl.classList.add('success');
 
             // Stop scanning

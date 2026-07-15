@@ -466,14 +466,14 @@ async function showMemberProfile(member) {
     
     // Badge display mapping (sync with backend models.py)
     const BADGE_MAP = {
-        "alpha_tester": { display_name: "Alpha Tester", icon: "🧪", color: "#9333ea" },
-        "early_supporter": { display_name: "Early Supporter", icon: "💎", color: "#06b6d4" },
-        "staff": { display_name: "Staff", icon: "⚡", color: "#ef4444" },
-        "verified": { display_name: "Verified", icon: "✓", color: "#22c55e" },
-        "bug_hunter": { display_name: "Bug Hunter", icon: "🐛", color: "#84cc16" },
-        "contributor": { display_name: "Contributor", icon: "🔧", color: "#3b82f6" },
-        "moderator": { display_name: "Moderator", icon: "🛡️", color: "#8b5cf6" },
-        "partner": { display_name: "Partner", icon: "🤝", color: "#ec4899" }
+        "alpha_tester": { display_name: "Alpha Tester", icon: '<i class="ph ph-flask"></i>', color: "#9333ea" },
+        "early_supporter": { display_name: "Early Supporter", icon: '<i class="ph ph-diamond"></i>', color: "#06b6d4" },
+        "staff": { display_name: "Staff", icon: '<i class="ph ph-lightning"></i>', color: "#ef4444" },
+        "verified": { display_name: "Verified", icon: '<i class="ph ph-check"></i>', color: "#22c55e" },
+        "bug_hunter": { display_name: "Bug Hunter", icon: '<i class="ph ph-bug"></i>', color: "#84cc16" },
+        "contributor": { display_name: "Contributor", icon: '<i class="ph ph-wrench"></i>', color: "#3b82f6" },
+        "moderator": { display_name: "Moderator", icon: '<i class="ph ph-shield"></i>', color: "#8b5cf6" },
+        "partner": { display_name: "Partner", icon: '<i class="ph ph-handshake"></i>', color: "#ec4899" }
     };
 
     // Use the existing modal from app.html
@@ -543,7 +543,7 @@ async function showMemberProfile(member) {
                 const name = isString ? badge : (badge.name || badge);
                 const info = BADGE_MAP[name] || {
                     display_name: isString ? name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : (badge.display_name || name),
-                    icon: isString ? '🏷️' : (badge.icon || '🏷️'),
+                    icon: isString ? '<i class="ph ph-tag"></i>' : (badge.icon || '<i class="ph ph-tag"></i>'),
                     color: isString ? '#6b7280' : (badge.color || '#6b7280')
                 };
 
@@ -773,7 +773,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     
     tooltip.innerHTML = `
         <div class="tier-tooltip-header">
-            <span class="tier-tooltip-icon">⭐</span>
+            <span class="tier-tooltip-icon"><i class="ph ph-star"></i></span>
             <span class="tier-tooltip-name">${escapeHtml(tierName || 'Standard')} Tier</span>
         </div>
         <div class="tier-tooltip-subtitle">Rate Limits & Features</div>

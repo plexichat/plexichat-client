@@ -36,13 +36,14 @@
 }
 
 .emoji-tab {
-    flex: 0 0 32px;
-    height: 36px;
+    flex: 0 0 34px;
+    height: 38px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
     font-size: 18px;
+    color: var(--text-muted);
     border-bottom: 2px solid transparent;
     transition: var(--transition);
     opacity: 0.7;
@@ -50,11 +51,13 @@
 
 .emoji-tab:hover {
     background: var(--bg-hover);
+    color: var(--text-primary);
     opacity: 1;
 }
 
 .emoji-tab.active {
     border-bottom-color: var(--accent);
+    color: var(--accent);
     opacity: 1;
     background: var(--bg-secondary);
 }
@@ -76,22 +79,33 @@
 
 /* ==================== Emoji Category ==================== */
 .emoji-category {
-    margin-bottom: 12px;
+    margin-bottom: var(--space-md);
+}
+
+.emoji-category:last-child {
+    margin-bottom: 0;
 }
 
 .emoji-category-title {
+    position: sticky;
+    top: calc(-1 * var(--space-sm));
+    z-index: 1;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--text-muted);
-    padding: 4px 8px;
-    margin-bottom: 4px;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    padding: 6px 8px;
+    margin: 0 0 6px;
+    border-bottom: 1px solid var(--border);
 }
 
 .emoji-category-grid {
     display: grid;
     grid-template-columns: repeat(8, 1fr);
-    gap: 2px;
+    gap: 4px;
+    padding: 0 2px;
 }
 
 /* ==================== Emoji Item ==================== */

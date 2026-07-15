@@ -94,19 +94,19 @@ window.MessageUI = window.MessageUI || (function () {
             let state, glyph;
             if (readCount > 0) {
                 state = 'read';
-                glyph = '✓✓';
+                glyph = '<i class="ph ph-checks"></i>';
             } else if (deliveryCount > 0) {
                 state = 'delivered';
-                glyph = '✓✓';
+                glyph = '<i class="ph ph-checks"></i>';
             } else {
                 state = 'sent';
-                glyph = '✓';
+                glyph = '<i class="ph ph-check"></i>';
             }
 
             const readerNames = (message.read_by || []).map(r => (r.username || r.id)).join(', ');
             statusEl.className = `status-icon ${state}`;
             statusEl.title = readerNames ? `Read by: ${readerNames}` : '';
-            statusEl.textContent = glyph;
+            statusEl.innerHTML = glyph;
 
             if (state === 'read') {
                 statusEl.onclick = (e) => {
@@ -223,10 +223,10 @@ window.MessageUI = window.MessageUI || (function () {
                         const deliveryCount = message.delivery_count || 0;
 
                         if (readCount > 0) {
-                            return '<span class="status-icon read">✓✓</span>';
+                            return '<span class="status-icon read"><i class="ph ph-checks"></i></span>';
                         }
-                        if (deliveryCount > 0) return '<span class="status-icon delivered">✓✓</span>';
-                        return '<span class="status-icon sent">✓</span>';
+                        if (deliveryCount > 0) return '<span class="status-icon delivered"><i class="ph ph-checks"></i></span>';
+                        return '<span class="status-icon sent"><i class="ph ph-check"></i></span>';
                     })()}</div>
                     ` : ""}
                     <div class="message-text">${this.renderMessageContent(message.content)}${edited}</div>
@@ -245,10 +245,10 @@ window.MessageUI = window.MessageUI || (function () {
                     ${components}
                 </div>
                 <div class="message-actions">
-                    <button class="icon-btn emoji-btn" title="Add Reaction">😀</button>
-                    <button class="icon-btn reply-btn" title="Reply">↩</button>
-                    ${isOwn ? '<button class="icon-btn edit-btn" title="Edit">✏️</button>' : ""}
-                    ${isOwn ? '<button class="icon-btn delete-btn" title="Delete">🗑️</button>' : ""}
+                    <button class="icon-btn emoji-btn" title="Add Reaction"><i class="ph ph-smiley"></i></button>
+                    <button class="icon-btn reply-btn" title="Reply"><i class="ph ph-arrow-bend-left-up"></i></button>
+                    ${isOwn ? '<button class="icon-btn edit-btn" title="Edit"><i class="ph ph-pencil-simple"></i></button>' : ""}
+                    ${isOwn ? '<button class="icon-btn delete-btn" title="Delete"><i class="ph ph-trash"></i></button>' : ""}
                 </div>
             </div>
         `;
@@ -550,7 +550,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const optId = String(opt.id);
                 const optText = escapeHtml(opt.text || "");
                 const isSelected = userVotes.has(optId);
-                const badgeHtml = isSelected ? '<span class="poll-voted-badge">✓ You voted</span>' : '';
+                const badgeHtml = isSelected ? '<span class="poll-voted-badge"><i class="ph ph-check"></i> You voted</span>' : '';
 
                 if (showResults) {
                     const count = resultsMap.get(optId)?.vote_count ?? 0;

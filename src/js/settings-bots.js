@@ -21,7 +21,7 @@
                 } else {
                     list.innerHTML = apps.map(function(app) {
                         return '<div class="application-card" data-app-id="' + String(app.id) + '">' +
-                            '<div class="application-icon">' + (app.icon_emoji || '🤖') + '</div>' +
+                            '<div class="application-icon">' + (app.icon_emoji || '<i class="ph ph-robot"></i>') + '</div>' +
                             '<div class="application-info">' +
                                 '<div class="application-name">' + escapeHtml(app.name || 'Unnamed') + '</div>' +
                                 (app.description ? '<div class="application-description">' + escapeHtml(app.description) + '</div>' : '') +
