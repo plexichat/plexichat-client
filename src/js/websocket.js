@@ -521,6 +521,36 @@ var WebSocketManager = window.WebSocketManager || {
                     NotificationManager.loadNotifications();
                 }
                 break;
+
+            // --- New gateway live-update events (routed to window.LiveUpdate) ---
+            case 'USER_UPDATE':
+            case 'MESSAGE_DELETE_BULK':
+            case 'MESSAGE_REACTION_REMOVE_ALL':
+            case 'CHANNEL_PINS_UPDATE':
+            case 'GUILD_ROLE_CREATE':
+            case 'GUILD_ROLE_UPDATE':
+            case 'GUILD_ROLE_DELETE':
+            case 'GUILD_BAN_ADD':
+            case 'GUILD_BAN_REMOVE':
+            case 'INVITE_CREATE':
+            case 'INVITE_DELETE':
+            case 'WEBHOOKS_UPDATE':
+            case 'THREAD_CREATE':
+            case 'THREAD_UPDATE':
+            case 'THREAD_DELETE':
+            case 'SECURITY_ALERT':
+                if (window.LiveUpdate && typeof window.LiveUpdate.handleGateway === 'function') {
+                    window.LiveUpdate.handleGateway(eventType, data);
+                }
+                break;
+
+            default:
+                // Auto-route any currently-unhandled gateway event to LiveUpdate
+                // so future events can be wired without touching this switch.
+                if (window.LiveUpdate && typeof window.LiveUpdate.handleGateway === 'function') {
+                    window.LiveUpdate.handleGateway(eventType, data);
+                }
+                break;
         }
     },
 

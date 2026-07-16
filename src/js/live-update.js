@@ -1,0 +1,379 @@
+/**
+ * Plexichat Live Update Hub
+ *
+ * Centralizes handling of gateway (WebSocket) live-update events so that
+ * src/js/websocket.js can stay thin. UI modules register listeners via
+ * window.LiveUpdate.on(event, handler); the WebSocket manager calls
+ * window.LiveUpdate.handleGateway(eventType, data) for each dispatch.
+ *
+ * Design notes:
+ *  - Plain pub/sub on `window.LiveUpdate`.
+ *  - `handleGateway` maps gateway event names to LiveUpdate events and emits.
+ *  - All side effects are guarded so missing UI surfaces / functions don't throw.
+ */
+
+var LiveUpdate = window.LiveUpdate || (function () {
+    var listeners = {};
+
+    function on(event, handler) {
+        if (typeof handler !== 'function') return;
+        (listeners[event] = listeners[event] || []).push(handler);
+    }
+
+    function emit(event, data) {
+        var hs = listeners[event];
+        if (!hs || !hs.length) return;
+        for (var i = 0; i < hs.length; i++) {
+            try {
+                hs[i](data);
+            } catch (err) {
+                console.error('[LiveUpdate] handler for "' + event + '" threw:', err);
+            }
+        }
+    }
+
+    // ---- helper: re-render a server-settings tab only if it's currently open ----
+
+    function serverSettingsTabOpen(tabId) {
+        var el = document.getElementById(tabId);
+        if (!el) return false;
+        // Visible if not hidden and not inside a hidden modal/section.
+        if (el.classList.contains('hidden')) return false;
+        var modal = el.closest('.modal');
+        if (modal && modal.classList.contains('hidden')) return false;
+        return true;
+    }
+
+    function refreshRolesIfOpen(serverId) {
+        var list = document.getElementById('roles-list');
+        if (serverId && list && serverSettingsTabOpen('roles-list')) {
+            if (typeof loadServerRoles === 'function') loadServerRoles(serverId);
+        }
+    }
+
+    function refreshBansIfOpen(serverId) {
+        var list = document.getElementById('bans-list');
+        if (serverId && list && serverSettingsTabOpen('bans-list')) {
+            if (typeof loadServerBans === 'function') loadServerBans(serverId);
+        }
+    }
+
+    function refreshInvitesIfOpen(serverId) {
+        var list = document.getElementById('server-invites-list');
+        if (serverId && list && serverSettingsTabOpen('server-invites-list')) {
+            if (typeof loadServerInvites === 'function') loadServerInvites(serverId);
+        }
+    }
+
+    function refreshWebhooksIfOpen(serverId) {
+        var list = document.getElementById('server-webhooks-list');
+        if (serverId && list && serverSettingsTabOpen('server-webhooks-list')) {
+            if (typeof loadServerWebhooks === 'function') loadServerWebhooks(serverId);
+        }
+    }
+
+    // ---- named gateway handlers ----
+
+    function handleUserUpdate(d) {
+        var user = d && d.user;
+        if (!user || !user.id) return;
+
+        var current = AppState.currentUser;
+        var isCurrent = current && String(current.id) === String(user.id);
+
+        if (isCurrent) {
+            // Merge fields into current user cache.
+            AppState.currentUser = Object.assign({}, current, user);
+            if (typeof updateUserPanel === 'function') updateUserPanel();
+            var avatarEl = document.getElementById('user-avatar');
+            if (avatarEl && typeof renderAvatar === 'function') renderAvatar(avatarEl, AppState.currentUser);
+        } else {
+            // Update any on-screen avatar for this user (members list, profile, etc.).
+            if (typeof renderAvatar === 'function') {
+                var av = document.querySelector('.avatar[data-user-id="' + (typeof escapeCssSelector === 'function' ? escapeCssSelector(user.id) : user.id) + '"]');
+                if (av) renderAvatar(av, user);
+            }
+        }
+
+        // Update cached relationship entries for this user (avatar/username refresh).
+        if (AppState.relationships && AppState.relationships.length) {
+            var updated = false;
+            for (var i = 0; i < AppState.relationships.length; i++) {
+                var rel = AppState.relationships[i];
+                if (String(rel.user_id) === String(user.id)) {
+                    if (user.username) rel.username = user.username;
+                    if (user.display_name) rel.display_name = user.display_name;
+                    if (user.avatar !== undefined) rel.avatar = user.avatar;
+                    if (user.global_name) rel.global_name = user.global_name;
+                    updated = true;
+                }
+            }
+            if (updated && typeof renderFriendsList === 'function' && !AppState.currentServer) {
+                renderFriendsList();
+            }
+        }
+
+        emit('USER_UPDATE', d);
+    }
+
+    function handleMessageDeleteBulk(d) {
+        if (!d) return;
+        var channelId = d.channel_id;
+        var ids = Array.isArray(d.message_ids) ? d.message_ids : [];
+
+        // Remove DOM nodes for the affected messages if we're viewing that channel.
+        var activeChannelId = AppState.currentChannel && AppState.currentChannel.id;
+        if (channelId && String(activeChannelId) === String(channelId) && typeof escapeCssSelector === 'function') {
+            for (var i = 0; i < ids.length; i++) {
+                var el = document.querySelector('[data-message-id="' + escapeCssSelector(ids[i]) + '"]');
+                if (el) el.remove();
+            }
+        }
+
+        // Invalidate message cache if present.
+        if (window.MessageState && typeof window.MessageState.invalidateMessages === 'function') {
+            window.MessageState.invalidateMessages(channelId, ids);
+        }
+
+        emit('MESSAGE_DELETE_BULK', d);
+    }
+
+    function handleReactionRemoveAll(d) {
+        if (!d) return;
+        var channelId = d.channel_id;
+
+        if (window.MessageState && typeof window.MessageState.handleReactionRemoveAll === 'function') {
+            window.MessageState.handleReactionRemoveAll(d, function () {
+                if (typeof window.renderMessages === 'function' && String(AppState.currentChannel && AppState.currentChannel.id) === String(channelId)) {
+                    window.renderMessages(channelId);
+                }
+            });
+        }
+
+        emit('MESSAGE_REACTION_REMOVE_ALL', d);
+    }
+
+    function handleChannelPinsUpdate(d) {
+        if (!d) return;
+        // Refresh the pinned messages modal if it's open for this channel.
+        if (typeof showPinnedMessages === 'function') {
+            var pinnedModal = document.getElementById('pinned-messages-modal');
+            if (pinnedModal && !pinnedModal.classList.contains('hidden')) {
+                showPinnedMessages();
+            }
+        }
+        emit('CHANNEL_PINS_UPDATE', d);
+    }
+
+    function handleGuildRoleCreate(d) {
+        if (!d || !d.guild_id) return;
+        AppState.roles = AppState.roles || {};
+        var serverId = d.guild_id;
+        if (d.role) {
+            var roles = AppState.roles[serverId] || [];
+            var idx = roles.findIndex(function (r) { return String(r.id) === String(d.role.id); });
+            if (idx >= 0) roles[idx] = d.role; else roles.push(d.role);
+            AppState.roles[serverId] = roles;
+            refreshRolesIfOpen(serverId);
+        }
+        emit('GUILD_ROLE_CREATE', d);
+    }
+
+    function handleGuildRoleUpdate(d) {
+        if (!d || !d.guild_id) return;
+        var serverId = d.guild_id;
+        if (d.role) {
+            AppState.roles = AppState.roles || {};
+            var roles = AppState.roles[serverId] || [];
+            var idx = roles.findIndex(function (r) { return String(r.id) === String(d.role.id); });
+            if (idx >= 0) roles[idx] = Object.assign({}, roles[idx], d.role);
+            else roles.push(d.role);
+            AppState.roles[serverId] = roles;
+            refreshRolesIfOpen(serverId);
+            // Member list rendering depends on role hoist/colors.
+            if (AppState.currentServer && String(AppState.currentServer.id) === String(serverId) && typeof renderMembersList === 'function') {
+                renderMembersList(serverId);
+            }
+        }
+        emit('GUILD_ROLE_UPDATE', d);
+    }
+
+    function handleGuildRoleDelete(d) {
+        if (!d || !d.guild_id) return;
+        var serverId = d.guild_id;
+        AppState.roles = AppState.roles || {};
+        var roles = AppState.roles[serverId] || [];
+        AppState.roles[serverId] = roles.filter(function (r) { return String(r.id) !== String(d.role_id); });
+        refreshRolesIfOpen(serverId);
+        emit('GUILD_ROLE_DELETE', d);
+    }
+
+    function handleGuildBanAdd(d) {
+        if (!d || !d.guild_id) return;
+        AppState.bans = AppState.bans || {};
+        var bans = AppState.bans[d.guild_id] || [];
+        if (d.user_id && !bans.some(function (b) { return String(b.user_id) === String(d.user_id); })) {
+            bans.push({ user_id: d.user_id, reason: d.reason });
+        }
+        AppState.bans[d.guild_id] = bans;
+        refreshBansIfOpen(d.guild_id);
+        emit('GUILD_BAN_ADD', d);
+    }
+
+    function handleGuildBanRemove(d) {
+        if (!d || !d.guild_id) return;
+        AppState.bans = AppState.bans || {};
+        AppState.bans[d.guild_id] = (AppState.bans[d.guild_id] || []).filter(function (b) {
+            return String(b.user_id) !== String(d.user_id);
+        });
+        refreshBansIfOpen(d.guild_id);
+        emit('GUILD_BAN_REMOVE', d);
+    }
+
+    function handleInviteCreate(d) {
+        if (!d || !d.guild_id) return;
+        AppState.invites = AppState.invites || {};
+        var invites = AppState.invites[d.guild_id] || [];
+        if (d.invite) {
+            var code = d.invite.code;
+            var idx = invites.findIndex(function (inv) { return String(inv.code) === String(code); });
+            if (idx >= 0) invites[idx] = d.invite; else invites.push(d.invite);
+        }
+        AppState.invites[d.guild_id] = invites;
+        refreshInvitesIfOpen(d.guild_id);
+        emit('INVITE_CREATE', d);
+    }
+
+    function handleInviteDelete(d) {
+        if (!d || !d.guild_id) return;
+        AppState.invites = AppState.invites || {};
+        AppState.invites[d.guild_id] = (AppState.invites[d.guild_id] || []).filter(function (inv) {
+            return String(inv.code) !== String(d.code);
+        });
+        refreshInvitesIfOpen(d.guild_id);
+        emit('INVITE_DELETE', d);
+    }
+
+    function handleWebhooksUpdate(d) {
+        if (!d || !d.guild_id) return;
+        AppState.webhooks = AppState.webhooks || {};
+        AppState.webhooks[d.guild_id] = true; // cache invalidation marker
+        refreshWebhooksIfOpen(d.guild_id);
+        emit('WEBHOOKS_UPDATE', d);
+    }
+
+    function handleThreadCreate(d) {
+        if (!d || !d.id) return;
+        AppState.threads = AppState.threads || {};
+        var parentId = d.parent_id;
+        (AppState.threads[parentId] = AppState.threads[parentId] || []).push(d);
+        // No threads UI exists yet — cache only.
+        if (typeof console !== 'undefined' && console.debug) {
+            console.debug('[LiveUpdate] THREAD_CREATE cached (no UI):', d.id);
+        }
+        emit('THREAD_CREATE', d);
+    }
+
+    function handleThreadUpdate(d) {
+        if (!d || !d.id) return;
+        AppState.threads = AppState.threads || {};
+        var parentId = d.parent_id;
+        var list = AppState.threads[parentId] || [];
+        var idx = list.findIndex(function (t) { return String(t.id) === String(d.id); });
+        if (idx >= 0) list[idx] = Object.assign({}, list[idx], d); else list.push(d);
+        AppState.threads[parentId] = list;
+        if (typeof console !== 'undefined' && console.debug) {
+            console.debug('[LiveUpdate] THREAD_UPDATE cached (no UI):', d.id);
+        }
+        emit('THREAD_UPDATE', d);
+    }
+
+    function handleThreadDelete(d) {
+        if (!d || !d.id) return;
+        AppState.threads = AppState.threads || {};
+        var parentId = d.parent_id;
+        if (AppState.threads[parentId]) {
+            AppState.threads[parentId] = AppState.threads[parentId].filter(function (t) {
+                return String(t.id) !== String(d.id);
+            });
+        }
+        if (typeof console !== 'undefined' && console.debug) {
+            console.debug('[LiveUpdate] THREAD_DELETE cached (no UI):', d.id);
+        }
+        emit('THREAD_DELETE', d);
+    }
+
+    function handleSecurityAlert(d) {
+        if (!d) return;
+        var action = d.action;
+        var detail = d.detail || '';
+        var userId = d.user_id;
+
+        if (typeof showToast === 'function') {
+            var msg = 'Security alert';
+            if (action) msg += ': ' + action;
+            if (detail) msg += ' — ' + detail;
+            showToast(msg, 'warning');
+        }
+
+        var isCurrent = AppState.currentUser && String(AppState.currentUser.id) === String(userId);
+        if (isCurrent && (action === 'session_revoked' || action === 'account_locked' || action === 'two_factor_disabled')) {
+            // Soft re-auth prompt: warn and redirect for session revocation.
+            if (action === 'session_revoked') {
+                if (typeof showToast === 'function') {
+                    showToast('Your session was revoked. Redirecting to login…', 'error');
+                }
+                setTimeout(function () {
+                    window.location.href = '/login?force_logout=1';
+                }, 1500);
+            }
+        }
+
+        emit('SECURITY_ALERT', d);
+    }
+
+    // ---- gateway -> LiveUpdate event mapping ----
+
+    var GATEWAY_HANDLERS = {
+        USER_UPDATE: handleUserUpdate,
+        MESSAGE_DELETE_BULK: handleMessageDeleteBulk,
+        MESSAGE_REACTION_REMOVE_ALL: handleReactionRemoveAll,
+        CHANNEL_PINS_UPDATE: handleChannelPinsUpdate,
+        GUILD_ROLE_CREATE: handleGuildRoleCreate,
+        GUILD_ROLE_UPDATE: handleGuildRoleUpdate,
+        GUILD_ROLE_DELETE: handleGuildRoleDelete,
+        GUILD_BAN_ADD: handleGuildBanAdd,
+        GUILD_BAN_REMOVE: handleGuildBanRemove,
+        INVITE_CREATE: handleInviteCreate,
+        INVITE_DELETE: handleInviteDelete,
+        WEBHOOKS_UPDATE: handleWebhooksUpdate,
+        THREAD_CREATE: handleThreadCreate,
+        THREAD_UPDATE: handleThreadUpdate,
+        THREAD_DELETE: handleThreadDelete,
+        SECURITY_ALERT: handleSecurityAlert
+    };
+
+    /**
+     * Single entry point called by the WebSocket manager for every dispatch.
+     * Maps known gateway events to handlers; unrecognized events are still
+     * emitted (so listeners can opt in) but produce no side effects here.
+     */
+    function handleGateway(eventType, data) {
+        var fn = GATEWAY_HANDLERS[eventType];
+        if (typeof fn === 'function') {
+            fn(data);
+        } else {
+            // Forward unknown events for any interested listeners.
+            emit(eventType, data);
+        }
+    }
+
+    return {
+        on: on,
+        emit: emit,
+        handleGateway: handleGateway,
+        _handlers: GATEWAY_HANDLERS
+    };
+})();
+
+window.LiveUpdate = LiveUpdate;

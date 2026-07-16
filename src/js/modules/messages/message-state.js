@@ -597,6 +597,30 @@ window.MessageState = window.MessageState || (function() {
             if (String(AppState.currentChannel?.id) === String(channelId)) renderCallback(message);
         },
 
+        handleReactionRemoveAll(data, renderCallback) {
+            const channelId = data.channel_id;
+            if (!AppState.messages[channelId]) return;
+            const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
+            if (!message) return;
+            message.reactions = [];
+            if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
+            if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
+                renderCallback(message);
+            }
+        },
+
+        invalidateMessages(channelId, messageIds) {
+            if (!channelId || !AppState.messages[channelId]) return;
+            const ids = (messageIds || []).map(String);
+            if (ids.length) {
+                AppState.messages[channelId] = AppState.messages[channelId].filter(m => ids.indexOf(String(m.id)) === -1);
+                if (typeof window.deleteCachedMessage === 'function') {
+                    ids.forEach(id => window.deleteCachedMessage(id));
+                }
+            }
+            if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
+        },
+
         handleTypingStart(data) {
             if (String(data.channel_id) !== String(AppState.currentChannel?.id)) return;
             if (String(data.user_id) === String(AppState.currentUser?.id)) return;

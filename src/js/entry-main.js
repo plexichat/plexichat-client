@@ -6,6 +6,7 @@ import './telemetry';
 import './crypto';
 import './state';
 import './ui';
+import './live-update';
 import './websocket';
 import './servers';
 import './channels';
