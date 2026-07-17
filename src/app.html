@@ -187,6 +187,15 @@
                             <i class="ph ph-magnifying-glass"></i>
                         </button>
                         <button
+                            class="header-action-btn"
+                            id="artifacts-toggle-btn"
+                            type="button"
+                            title="Artifacts"
+                            aria-label="Toggle artifacts pane"
+                        >
+                            <i class="ph ph-cube"></i>
+                        </button>
+                        <button
                             class="header-action-btn mobile-members-btn hidden"
                             id="mobile-members-btn"
                             type="button"
@@ -335,6 +344,79 @@
                     </form>
                 </div>
             </main>
+
+            <!-- Artifacts Pane (right-side drawer) -->
+            <aside class="artifacts-pane hidden" id="artifacts-pane" aria-label="Artifacts">
+                <div class="artifacts-pane-header">
+                    <h3>Artifacts</h3>
+                    <div class="artifacts-pane-actions">
+                        <button
+                            class="icon-btn hidden"
+                            id="artifacts-new-btn"
+                            type="button"
+                            title="New artifact"
+                        >
+                            <i class="ph ph-plus"></i>
+                        </button>
+                        <button
+                            class="icon-btn"
+                            id="artifacts-close-btn"
+                            type="button"
+                            title="Close artifacts pane"
+                            aria-label="Close artifacts pane"
+                        >
+                            <i class="ph ph-x"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div
+                    class="artifacts-capability-notice hidden"
+                    id="artifacts-capability-notice"
+                ></div>
+
+                <div class="artifacts-controls">
+                    <div class="artifacts-type-filter" id="artifacts-type-filter" role="tablist">
+                        <!-- Type segmented control populated statically -->
+                        <button class="artifact-type-btn active" data-type="all" type="button"><i class="ph ph-squares-four"></i>All</button>
+                        <button class="artifact-type-btn" data-type="voice_call" type="button"><i class="ph ph-phone-call"></i>Voice</button>
+                        <button class="artifact-type-btn" data-type="whiteboard" type="button"><i class="ph ph-chalkboard"></i>Whiteboard</button>
+                        <button class="artifact-type-btn" data-type="upload" type="button"><i class="ph ph-upload-simple"></i>Upload</button>
+                        <button class="artifact-type-btn" data-type="transcript" type="button"><i class="ph ph-text-align-left"></i>Transcript</button>
+                        <button class="artifact-type-btn" data-type="file" type="button"><i class="ph ph-file"></i>File</button>
+                    </div>
+
+                    <div class="artifacts-search-row">
+                        <i class="ph ph-magnifying-glass"></i>
+                        <input
+                            type="text"
+                            id="artifacts-search"
+                            class="form-input"
+                            placeholder="Search title or summary"
+                            aria-label="Search artifacts"
+                        />
+                    </div>
+
+                    <div class="artifacts-filter-row">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="artifacts-recorded-toggle" />
+                            <span>Recorded only</span>
+                        </label>
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="artifacts-transcript-toggle" />
+                            <span>Has transcript</span>
+                        </label>
+                        <select id="artifacts-sort" class="form-input artifacts-sort" aria-label="Sort artifacts">
+                            <option value="created_at:desc">Newest</option>
+                            <option value="created_at:asc">Oldest</option>
+                            <option value="duration:desc">Duration</option>
+                            <option value="type:asc">Type</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="artifacts-list" id="artifacts-list"></div>
+            </aside>
 
             <aside class="members-sidebar hidden" id="members-sidebar">
                 <div class="members-header">
@@ -983,6 +1065,7 @@
                         <i class="ph ph-check-circle" style="font-size:48px;color:var(--accent);"></i>
                         <p style="margin:12px 0;font-size:14px;">Export ready!</p>
                         <a id="export-download-link" class="btn btn-primary" download>Download</a>
+                        <p id="export-artifact-manifest" class="text-secondary hidden" style="margin-top:10px;font-size:12px;"></p>
                     </div>
                 </div>
                 <div class="modal-actions" id="export-modal-actions">
@@ -1015,6 +1098,22 @@
                 <div class="modal-actions">
                     <button class="btn btn-secondary" id="oauth-deny-btn" type="button">Deny</button>
                     <button class="btn btn-primary" id="oauth-authorize-btn" type="button">Authorize</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Artifact Detail Modal -->
+        <div id="artifact-detail-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Artifact</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body" id="artifact-detail-body"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Close</button>
+                    <button type="button" class="btn btn-danger hidden" id="artifact-detail-delete">Delete</button>
                 </div>
             </div>
         </div>

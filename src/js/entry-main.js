@@ -22,3 +22,4 @@ import './modules/messages/message-scroller';
 import './bot-interaction';
 import './messages';
 import './features';
+import './artifacts';

@@ -447,6 +447,27 @@ async function selectServer(serverId, autoSelectDefault = true) {
     }
     
     if (serverId === 'home') {
+        // If we are already on the home screen, a second click should
+        // close any open chat and return to the welcome/home page rather
+        // than re-opening the most recent DM (see #home-double-click).
+        if (AppState.currentServer === null && !autoSelectDefault) {
+            AppState.currentChannel = null;
+            document.querySelector('.server-item.home')?.classList.add('active');
+            document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
+            document.getElementById('members-sidebar')?.classList.add('hidden');
+            mobileMembersBtn?.classList.add('hidden');
+            serverSettingsBtn?.classList.add('hidden');
+            addDmBtn?.classList.remove('hidden');
+            channelMenuBtn?.classList.add('hidden');
+            document.getElementById('content-title').textContent = 'Welcome';
+            if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+            history.pushState({ server: 'home' }, '', '/app');
+            window.MobileManager?.updateActiveNav?.();
+            return;
+        }
         AppState.currentServer = null;
         AppState.currentChannel = null;
         document.querySelector('.server-item.home')?.classList.add('active');
@@ -927,7 +948,13 @@ async function selectChannel(channelId) {
         _queuePrefetch(toPrefetch);
     }, 300);
     window.MobileManager?.updateActiveNav?.();
-    
+
+    // Keep the artifacts pane in sync with the active scope. Only refresh when
+    // the pane is open to avoid unnecessary API traffic.
+    if (typeof ArtifactsPane !== 'undefined' && ArtifactsPane.isOpen && ArtifactsPane.isOpen()) {
+        ArtifactsPane.refresh();
+    }
+
     // Mark messages as read when channel is selected (only for text channels, not voice)
     const channelTypeForAck = AppState.currentChannel?.channel_type;
     if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage' && document.hasFocus()) {

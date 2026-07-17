@@ -1672,6 +1672,125 @@ var PlexiAPI = window.PlexiAPI || {
     return this.request("POST", `/servers/${serverId}/messages/read-all`);
   },
 
+  /**
+   * Artifacts API
+   * Maps to the backend Artifacts feature (GET/POST/PATCH/DELETE
+   * /api/v1/artifacts, /artifacts/{id}, /artifacts/convert-upload,
+   * GET /api/v1/capabilities). Each helper returns the parsed result or an
+   * `{error}` object on failure, matching the convention used elsewhere in
+   * this client.
+   */
+
+  /**
+   * List artifacts for a scope with optional filters.
+   * @param {object} [filters] - Optional filter/sort params.
+   *   Supported keys: conversation_id, channel_id, server_id, author_id,
+   *   artifact_type (comma-separated), status, recorded, has_transcript,
+   *   search, sort_by (created_at|title|type), sort_order (asc|desc),
+   *   limit, offset.
+   * @returns {Promise<object>} { items, total, has_more } or { error }.
+   */
+  async getArtifacts(filters = {}) {
+    const params = new URLSearchParams();
+    const map = {
+      conversation_id: "conversation_id",
+      channel_id: "channel_id",
+      server_id: "server_id",
+      author_id: "author_id",
+      artifact_type: "artifact_type",
+      status: "status",
+      recorded: "recorded",
+      has_transcript: "has_transcript",
+      search: "search",
+      sort_by: "sort_by",
+      sort_order: "sort_order",
+      limit: "limit",
+      offset: "offset",
+    };
+    Object.keys(map).forEach((key) => {
+      const value = filters[key];
+      if (value === undefined || value === null || value === "") return;
+      if (typeof value === "boolean") {
+        params.set(map[key], value ? "true" : "false");
+      } else {
+        params.set(map[key], String(value));
+      }
+    });
+    const query = params.toString();
+    return this.request(
+      "GET",
+      "/artifacts" + (query ? "?" + query : ""),
+      null,
+      false,
+    );
+  },
+
+  /**
+   * Fetch a single artifact by id.
+   * @param {string|number} id - Artifact id.
+   * @returns {Promise<object>} The artifact object or { error }.
+   */
+  async getArtifact(id) {
+    if (id === undefined || id === null || id === "") {
+      return { error: { code: 400, message: "Artifact id is required" } };
+    }
+    return this.request("GET", `/artifacts/${id}`, null, false);
+  },
+
+  /**
+   * Create a new artifact.
+   * @param {object} body - ArtifactCreateRequest payload.
+   * @returns {Promise<object>} The created artifact or { error }.
+   */
+  async createArtifact(body = {}) {
+    if (!body || typeof body !== "object") {
+      return { error: { code: 400, message: "Request body is required" } };
+    }
+    return this.request("POST", "/artifacts", body, false);
+  },
+
+  /**
+   * Update an existing artifact.
+   * @param {string|number} id - Artifact id.
+   * @param {object} body - ArtifactUpdateRequest payload.
+   * @returns {Promise<object>} The updated artifact or { error }.
+   */
+  async updateArtifact(id, body = {}) {
+    if (id === undefined || id === null || id === "") {
+      return { error: { code: 400, message: "Artifact id is required" } };
+    }
+    if (!body || typeof body !== "object") {
+      return { error: { code: 400, message: "Request body is required" } };
+    }
+    return this.request("PATCH", `/artifacts/${id}`, body, false);
+  },
+
+  /**
+   * Delete an artifact.
+   * @param {string|number} id - Artifact id.
+   * @returns {Promise<object>} { success: true } or { error }.
+   */
+  async deleteArtifact(id) {
+    if (id === undefined || id === null || id === "") {
+      return { error: { code: 400, message: "Artifact id is required" } };
+    }
+    return this.request("DELETE", `/artifacts/${id}`, null, false);
+  },
+
+  /**
+   * Convert an existing attachment into an UPLOAD artifact.
+   * @param {object} body - ConvertUploadRequest payload.
+   * @returns {Promise<object>} The created artifact or { error }.
+   */
+  async convertUpload(body = {}) {
+    if (!body || typeof body !== "object" || !body.attachment_id) {
+      return {
+        error: { code: 400, message: "attachment_id is required" },
+      };
+    }
+    return this.request("POST", "/artifacts/convert-upload", body, false);
+  },
+
   async requestTranscriptExport(channelId, params) {
     // Large exports (up to 10000 messages) may take longer than the default 30s
     return this.request("POST", `/channels/${channelId}/messages/export`, params, true, 0, 120000);

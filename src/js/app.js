@@ -147,6 +147,11 @@ async function init() {
   if (window.NotificationManager) NotificationManager.init();
   setupEventListeners();
 
+  // Artifacts pane: wire controls and scope tracking.
+  if (typeof window.ArtifactsPane === "object" && typeof window.ArtifactsPane.init === "function") {
+    window.ArtifactsPane.init();
+  }
+
   // Show skeleton loading states while waiting for data
   const channelList = document.getElementById('channel-list');
   const membersList = document.getElementById('members-list');

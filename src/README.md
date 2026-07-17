@@ -100,3 +100,29 @@ The client supports light/dark themes and custom accent colours. Theme settings 
 - Synced to cloud via the Settings API for cross-device consistency.
 
 See `css/index.md` and `js/index.md` for more details.
+
+## Artifacts Pane
+
+The web client renders a right-side **Artifacts** drawer (toggled from the channel
+header) that lists voice calls, whiteboards, uploads, files, and transcripts for the
+current conversation / channel / server. It is backed by the backend Artifacts API
+(`GET/POST/PATCH/DELETE /api/v1/artifacts`, `/artifacts/convert-upload`, and
+`GET /api/v1/capabilities`).
+
+- **Filters** — type segmented control (All / Voice / Whiteboard / Upload / Transcript /
+  File), free-text search, Recorded-only and Has-transcript toggles, and a sort
+  dropdown (Newest / Oldest / Duration / Type).
+- **Cards** — grouped by type under section headers; each card shows a type icon, title,
+  author + timestamp, and type-specific meta (voice: duration + recorded/transcript
+  badges; whiteboard: participant count + live pulse; upload/file: content type + size).
+- **Inline rendering** — artifact messages (`message_type === "artifact"` with
+  `metadata.artifact_id`) render as a rich card in the transcript; clicking a
+  voice/transcript card scrolls to and highlights its inline message.
+- **Capability notices** — on open the pane calls `getCapabilities()` and renders inline
+  notices for any feature that is not `available` (config-disabled, license-missing, or
+  dependency-missing), using the backend `state` + `message`.
+- **Export** — artifact messages are serialized as entries
+  `{ type, title, recorded, has_transcript, artifact_id, timestamp }`, and the transcript
+  export modal reports how many artifact entries are included.
+
+See `js/README.md` (Artifacts pane) for the API surface and module details.

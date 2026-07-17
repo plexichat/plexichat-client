@@ -38,6 +38,7 @@ The client is a browser-side application that:
 | `voice.js` | Voice, video, and screen-share support |
 | `mobile.js` | Mobile-specific interactions |
 | `features.js` | Feature expansion UI including the `channel_ratchet_encryption` license gate |
+| `artifacts.js` | Artifacts pane (right-side drawer), inline artifact cards, capability notices, and export serialization |
 | `crypto.js`, `mentions.js`, `telemetry.js` | Support modules used by the app |
 
 ## `api.js`
@@ -65,6 +66,66 @@ These values can still be adjusted at runtime with `PlexiAPI.configureCacheTTL(.
 - duplicate in-flight GET requests are deduplicated
 - related caches are invalidated after mutations
 - `getUsersBatch(...)` is available for grouped user fetches
+
+## `artifacts.js` — Artifacts pane
+
+The Artifacts pane is a right-side drawer that surfaces the backend **Artifacts**
+feature (voice calls, whiteboards, uploads, files, and transcripts) for the
+current scope. `ArtifactsPane` exposes:
+
+- `init()` — wires the pane controls and tracks the active scope
+- `togglePane()` / `openPane()` — show/hide the drawer
+- `refresh()` — reload capabilities and the artifact list
+- `isOpen()` — whether the drawer is currently visible
+- `isArtifactMessage(message)` — true when a message is an artifact message
+- `renderInlineArtifactCard(message)` — HTML for the inline transcript card
+- `serializeArtifactMessages(messages)` — map artifact messages to export entries
+- `getScope()` — resolve the `conversation_id` / `server_id` / `channel_id` pair
+
+### API helpers
+
+`api.js` adds artifact methods that mirror the backend REST surface and return
+`{error}` on failure (matching the rest of the client):
+
+- `PlexiAPI.getArtifacts(filters)` — list with type/status/recorded/transcript
+  search, `sort_by` / `sort_order`, and scope filters
+- `PlexiAPI.getArtifact(id)` — fetch one artifact
+- `PlexiAPI.createArtifact(body)` — create an artifact
+- `PlexiAPI.updateArtifact(id, body)` — patch an artifact
+- `PlexiAPI.deleteArtifact(id)` — delete an artifact
+- `PlexiAPI.convertUpload(body)` — convert an attachment into an `UPLOAD` artifact
+- `PlexiAPI.getCapabilities()` — per-feature availability state (existing helper)
+
+### Pane behavior
+
+- **Filters** — a type segmented control (All / Voice / Whiteboard / Upload /
+  Transcript / File), a free-text search over title/summary, a *Recorded only*
+  toggle, a *Has transcript* toggle, and a sort dropdown (Newest / Oldest /
+  Duration / Type).
+- **Grouping** — cards are visually grouped under per-type section headers.
+- **Cards** — each card shows a type icon, title, author + timestamp, and
+  type-specific meta: voice/transcript show duration plus recorded/transcript
+  badges; whiteboards show participant count and a live pulse; uploads/files show
+  content type and size. Clicking a voice/transcript card scrolls to and
+  highlights its inline message in `#messages-list` (via `metadata.artifact_id`);
+  other types open a detail modal.
+- **Capability notices** — on open the pane calls `getCapabilities()` and, for
+  any feature that is not `available`, shows an inline notice using the
+  capability `state` + `message` (e.g. *Transcription is disabled in the server
+  configuration* for `disabled_by_config`, *requires a license* for
+  `disabled_by_license`, *Whisper not installed* for `dependency_missing`).
+- **Permission-gated UI** — the *New artifact* button is hidden in DM/notes
+  contexts; delete actions inside the detail modal are hidden when the backend
+  would reject them, and failures surface as error toasts.
+
+### Inline rendering and export
+
+Messages emitted with `message_type === "artifact"` (or a
+`metadata.artifact_id`) render as a distinct rich card in the transcript via
+`renderInlineArtifactCard`. `serializeArtifactMessages` maps those messages to
+export entries `{ type, title, recorded, has_transcript, artifact_id, timestamp }`,
+and the transcript export modal reports how many artifact entries are included.
+
 
 ## `websocket.js`
 

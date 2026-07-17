@@ -1,0 +1,693 @@
+/**
+ * Plexichat Artifacts Pane
+ *
+ * Renders a right-side drawer that lists the artifacts (voice calls,
+ * whiteboards, uploads, files, transcripts) for the current conversation /
+ * channel / server scope. Provides type filters, free-text search, capability
+ * notices, and rich artifact cards. Also exposes helpers used by the message
+ * renderer to show inline artifact cards in chat history.
+ */
+
+var ArtifactsPane = (function () {
+  "use strict";
+
+  const TYPE_ORDER = [
+    "voice_call",
+    "transcript",
+    "whiteboard",
+    "upload",
+    "file",
+    "future",
+  ];
+
+  const TYPE_META = {
+    voice_call: { label: "Voice", icon: "ph-phone-call", plural: "Voice Calls" },
+    transcript: { label: "Transcript", icon: "ph-text-align-left", plural: "Transcripts" },
+    whiteboard: { label: "Whiteboard", icon: "ph-chalkboard", plural: "Whiteboards" },
+    upload: { label: "Upload", icon: "ph-upload-simple", plural: "Uploads" },
+    file: { label: "File", icon: "ph-file", plural: "Files" },
+    future: { label: "Other", icon: "ph-cube", plural: "Other" },
+  };
+
+  const ALL_TYPE = "all";
+
+  const SORT_OPTIONS = [
+    { value: "created_at:desc", label: "Newest", sort_by: "created_at", sort_order: "desc" },
+    { value: "created_at:asc", label: "Oldest", sort_by: "created_at", sort_order: "asc" },
+    { value: "type:asc", label: "Type", sort_by: "type", sort_order: "asc" },
+    { value: "duration:desc", label: "Duration", sort_by: "created_at", sort_order: "desc" },
+  ];
+
+  // Mutable UI state for the pane.
+  const uiState = {
+    type: ALL_TYPE,
+    search: "",
+    recordedOnly: false,
+    hasTranscriptOnly: false,
+    sort: "created_at:desc",
+    artifacts: [],
+    capabilities: null,
+    loaded: false,
+    loading: false,
+  };
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function escapeHtmlText(text) {
+    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
+    return String(text == null ? "" : text)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatTs(ts) {
+    if (typeof window.formatTimestamp === "function") {
+      try {
+        return window.formatTimestamp(ts);
+      } catch {
+        /* fall through */
+      }
+    }
+    if (!ts) return "";
+    const d = new Date(ts);
+    return isNaN(d.getTime()) ? "" : d.toLocaleString();
+  }
+
+  function getScope() {
+    const channel = window.AppState?.currentChannel;
+    const server = window.AppState?.currentServer;
+    const serverId = server?.id || channel?.server_id;
+    const channelType = channel?.channel_type;
+    const isDM =
+      channelType === "dm" ||
+      channelType === "group_dm" ||
+      channelType === "notes" ||
+      !serverId ||
+      String(serverId) === "0";
+    if (isDM && channel) {
+      return { conversation_id: channel.id };
+    }
+    const scope = {};
+    if (serverId) scope.server_id = serverId;
+    if (channel) scope.channel_id = channel.id;
+    return scope;
+  }
+
+  function isOpen() {
+    const pane = $("artifacts-pane");
+    return !!pane && !pane.classList.contains("hidden");
+  }
+
+  function currentCanCreate() {
+    // The backend enforces RBAC; we only hide the composer affordance in DM
+    // contexts where the caller cannot be a server member. In server channels
+    // the backend will reject with 403 and we surface a toast.
+    const channel = window.AppState?.currentChannel;
+    if (!channel) return false;
+    const channelType = channel.channel_type;
+    if (channelType === "notes") return false;
+    return true;
+  }
+
+  // ---- Capability notices -------------------------------------------------
+
+  function capabilityNoticeText(feature) {
+    const caps = uiState.capabilities;
+    if (!caps || !caps[feature]) return null;
+    const info = caps[feature];
+    if (info.state === "available") return null;
+    return info.message || feature + " is unavailable";
+  }
+
+  function renderCapabilityNotices(container) {
+    if (!container) return;
+    const notices = [];
+    const transcriptionMsg = capabilityNoticeText("voice_transcription");
+    if (transcriptionMsg) {
+      notices.push({ kind: "warn", text: transcriptionMsg });
+    }
+    const whiteboardMsg = capabilityNoticeText("artifacts_whiteboard");
+    if (whiteboardMsg) {
+      notices.push({ kind: "warn", text: whiteboardMsg });
+    }
+    const artifactsMsg = capabilityNoticeText("artifacts");
+    if (artifactsMsg) {
+      notices.push({ kind: "error", text: artifactsMsg });
+    }
+    if (notices.length === 0) {
+      container.innerHTML = "";
+      container.classList.add("hidden");
+      return;
+    }
+    container.classList.remove("hidden");
+    container.innerHTML = notices
+      .map(
+        (n) =>
+          `<div class="capability-notice capability-${n.kind}"><i class="ph ph-warning-circle"></i><span>${escapeHtmlText(n.text)}</span></div>`,
+      )
+      .join("");
+  }
+
+  // ---- Card meta ----------------------------------------------------------
+
+  function durationLabel(seconds) {
+    if (seconds === undefined || seconds === null || isNaN(seconds)) return "";
+    const s = Math.max(0, Math.round(Number(seconds)));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    if (m === 0) return rem + "s";
+    return m + "m " + (rem < 10 ? "0" + rem : rem) + "s";
+  }
+
+  function fileSizeLabel(bytes) {
+    if (bytes === undefined || bytes === null || isNaN(bytes)) return "";
+    const b = Number(bytes);
+    if (b < 1024) return b + " B";
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
+    return (b / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function typeMeta(type) {
+    return TYPE_META[type] || TYPE_META.future;
+  }
+
+  function artifactCardMeta(artifact) {
+    const meta = [];
+    const type = artifact.artifact_type;
+    if (type === "voice_call" || type === "transcript") {
+      const payload = artifact.payload || {};
+      const call = payload.call || payload.voice_call || {};
+      const duration =
+        call.duration_seconds !== undefined
+          ? call.duration_seconds
+          : artifact.payload?.duration_seconds;
+      if (duration !== undefined && duration !== null) {
+        meta.push({ icon: "ph-timer", text: durationLabel(duration) });
+      }
+      if (artifact.recorded) {
+        meta.push({ icon: "ph-record", text: "Recorded", badge: "recorded" });
+      }
+      if (artifact.has_transcript) {
+        meta.push({
+          icon: "ph-text-align-left",
+          text: "Transcript",
+          badge: "transcript",
+        });
+      }
+    } else if (type === "whiteboard") {
+      const payload = artifact.payload || {};
+      const count = payload.participant_count || payload.participants?.length;
+      if (count !== undefined && count !== null) {
+        meta.push({ icon: "ph-users", text: count + " participants" });
+      }
+      if (artifact.status === "live") {
+        meta.push({ icon: "ph-broadcast", text: "Live", badge: "live" });
+      }
+    } else if (type === "upload" || type === "file") {
+      const payload = artifact.payload || {};
+      if (payload.content_type) {
+        meta.push({ icon: "ph-file-text", text: payload.content_type });
+      } else if (payload.filename) {
+        const ext = String(payload.filename).split(".").pop();
+        if (ext && ext !== payload.filename) {
+          meta.push({ icon: "ph-file", text: ext.toUpperCase() + " file" });
+        }
+      }
+      if (payload.size !== undefined && payload.size !== null) {
+        meta.push({ icon: "ph-database", text: fileSizeLabel(payload.size) });
+      }
+    }
+    return meta;
+  }
+
+  function buildCard(artifact) {
+    const meta = typeMeta(artifact.artifact_type);
+    const metaItems = artifactCardMeta(artifact);
+    const metaHtml = metaItems
+      .map((m) => {
+        const badgeClass = m.badge ? ` artifact-badge artifact-badge-${m.badge}` : "";
+        return `<span class="artifact-meta-item${badgeClass}"><i class="ph ${m.icon}"></i>${escapeHtmlText(m.text)}</span>`;
+      })
+      .join("");
+
+    const summary = artifact.summary
+      ? `<div class="artifact-card-summary">${escapeHtmlText(artifact.summary)}</div>`
+      : "";
+
+    const authorName =
+      artifact.author_username ||
+      (artifact.author_id ? String(artifact.author_id) : "Unknown");
+
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "artifact-card artifact-type-" + escapeHtmlText(artifact.artifact_type);
+    el.dataset.artifactId = String(artifact.id);
+    el.setAttribute(
+      "aria-label",
+      `${meta.label} artifact: ${artifact.title}`,
+    );
+    el.innerHTML = `
+      <div class="artifact-card-icon"><i class="ph ${meta.icon}"></i></div>
+      <div class="artifact-card-body">
+        <div class="artifact-card-title">${escapeHtmlText(artifact.title)}</div>
+        ${summary}
+        <div class="artifact-card-meta">${metaHtml}</div>
+        <div class="artifact-card-footer">
+          <span class="artifact-card-author">${escapeHtmlText(authorName)}</span>
+          <span class="artifact-card-time">${escapeHtmlText(formatTs(artifact.created_at))}</span>
+        </div>
+      </div>
+    `;
+    el.addEventListener("click", () => openArtifact(artifact));
+    return el;
+  }
+
+  // ---- Filtering / sorting ------------------------------------------------
+
+  function passesFilters(artifact) {
+    if (uiState.type !== ALL_TYPE && artifact.artifact_type !== uiState.type) {
+      return false;
+    }
+    if (uiState.recordedOnly && !artifact.recorded) return false;
+    if (uiState.hasTranscriptOnly && !artifact.has_transcript) return false;
+    if (uiState.search) {
+      const q = uiState.search.toLowerCase();
+      const hay = (
+        (artifact.title || "") +
+        " " +
+        (artifact.summary || "") +
+        " " +
+        (artifact.payload?.filename || "")
+      ).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  }
+
+  function getDuration(artifact) {
+    const payload = artifact.payload || {};
+    const call = payload.call || payload.voice_call || {};
+    let d = call.duration_seconds;
+    if (d === undefined || d === null) d = payload.duration_seconds;
+    return typeof d === "number" ? d : 0;
+  }
+
+  function sortArtifacts(list) {
+    const sort = SORT_OPTIONS.find((s) => s.value === uiState.sort) || SORT_OPTIONS[0];
+    const copy = list.slice();
+    if (uiState.sort === "type:asc") {
+      copy.sort((a, b) => {
+        const ia = TYPE_ORDER.indexOf(a.artifact_type);
+        const ib = TYPE_ORDER.indexOf(b.artifact_type);
+        const da = ia === -1 ? 99 : ia;
+        const db = ib === -1 ? 99 : ib;
+        if (da !== db) return da - db;
+        return (b.created_at || 0) - (a.created_at || 0);
+      });
+    } else if (uiState.sort === "duration:desc") {
+      copy.sort((a, b) => getDuration(b) - getDuration(a));
+    } else {
+      copy.sort((a, b) => {
+        const diff = (b.created_at || 0) - (a.created_at || 0);
+        return sort.sort_order === "asc" ? -diff : diff;
+      });
+    }
+    return copy;
+  }
+
+  function groupByType(list) {
+    const groups = new Map();
+    TYPE_ORDER.forEach((t) => groups.set(t, []));
+    list.forEach((a) => {
+      const key = groups.has(a.artifact_type) ? a.artifact_type : "future";
+      groups.get(key).push(a);
+    });
+    return groups;
+  }
+
+  function renderList() {
+    const listEl = $("artifacts-list");
+    if (!listEl) return;
+    const filtered = uiState.artifacts.filter(passesFilters);
+    const sorted = sortArtifacts(filtered);
+
+    if (sorted.length === 0) {
+      const isFiltered =
+        uiState.type !== ALL_TYPE ||
+        uiState.search ||
+        uiState.recordedOnly ||
+        uiState.hasTranscriptOnly;
+      listEl.innerHTML = `<div class="artifacts-empty">${
+        isFiltered
+          ? "No artifacts match your filters."
+          : "No artifacts in this conversation yet."
+      }</div>`;
+      return;
+    }
+
+    const groups = groupByType(sorted);
+    const fragment = document.createDocumentFragment();
+    groups.forEach((items, type) => {
+      if (items.length === 0) return;
+      const meta = typeMeta(type);
+      const section = document.createElement("div");
+      section.className = "artifact-group";
+      section.innerHTML = `<div class="artifact-group-header"><i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.plural)}<span class="artifact-group-count">${items.length}</span></div>`;
+      const grid = document.createElement("div");
+      grid.className = "artifact-cards";
+      items.forEach((a) => grid.appendChild(buildCard(a)));
+      section.appendChild(grid);
+      fragment.appendChild(section);
+    });
+    listEl.innerHTML = "";
+    listEl.appendChild(fragment);
+  }
+
+  // ---- Data loading -------------------------------------------------------
+
+  async function loadCapabilities() {
+    try {
+      const result = await window.PlexiAPI.getCapabilities();
+      if (result && !result.error) {
+        uiState.capabilities = result;
+      }
+    } catch {
+      /* capability checks are best-effort */
+    }
+    renderCapabilityNotices($("artifacts-capability-notice"));
+  }
+
+  async function loadArtifacts() {
+    if (uiState.loading) return;
+    uiState.loading = true;
+    const listEl = $("artifacts-list");
+    if (listEl) listEl.innerHTML = '<div class="artifacts-empty">Loading artifacts…</div>';
+    const scope = getScope();
+    const sort = SORT_OPTIONS.find((s) => s.value === uiState.sort) || SORT_OPTIONS[0];
+    const filters = Object.assign({}, scope, {
+      sort_by: sort.sort_by,
+      sort_order: sort.sort_order,
+      limit: 100,
+      offset: 0,
+    });
+    try {
+      const result = await window.PlexiAPI.getArtifacts(filters);
+      if (result && result.error) {
+        if (listEl) {
+          listEl.innerHTML = `<div class="artifacts-empty">Failed to load: ${escapeHtmlText(result.error.message || "error")}</div>`;
+        }
+        uiState.loading = false;
+        return;
+      }
+      const items = (result && result.items) || [];
+      uiState.artifacts = items.map((a) =>
+        Object.assign({}, a, { author_username: a.author_username || (a.author && a.author.username) }),
+      );
+      uiState.loaded = true;
+      renderList();
+    } catch {
+      if (listEl) {
+        listEl.innerHTML = '<div class="artifacts-empty">Failed to load artifacts.</div>';
+      }
+    } finally {
+      uiState.loading = false;
+    }
+  }
+
+  function refresh() {
+    uiState.loaded = false;
+    uiState.artifacts = [];
+    return Promise.all([loadCapabilities(), loadArtifacts()]);
+  }
+
+  // ---- Actions ------------------------------------------------------------
+
+  function openArtifact(artifact) {
+    const type = artifact.artifact_type;
+    if (type === "voice_call" || type === "transcript") {
+      focusInlineMessage(artifact.id);
+      return;
+    }
+    openDetailModal(artifact);
+  }
+
+  function focusInlineMessage(artifactId) {
+    const messagesList = $("messages-list");
+    if (!messagesList) return;
+    const el = messagesList.querySelector(
+      `[data-artifact-id="${window.CSS && window.CSS.escape ? window.CSS.escape(String(artifactId)) : String(artifactId)}"]`,
+    );
+    if (!el) {
+      if (typeof window.showToast === "function") {
+        window.showToast("That artifact is not in the visible transcript.", "info");
+      }
+      return;
+    }
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("artifact-message-highlight");
+    setTimeout(() => el.classList.remove("artifact-message-highlight"), 2000);
+  }
+
+  function openDetailModal(artifact) {
+    const modal = $("artifact-detail-modal");
+    if (!modal) return;
+    const meta = artifactCardMeta(artifact);
+    const metaHtml = meta
+      .map(
+        (m) =>
+          `<span class="artifact-meta-item"><i class="ph ${m.icon}"></i>${escapeHtmlText(m.text)}</span>`,
+      )
+      .join("");
+    const body = modal.querySelector("#artifact-detail-body");
+    if (body) {
+      body.innerHTML = `
+        <div class="artifact-detail-head">
+          <div class="artifact-detail-icon"><i class="ph ${typeMeta(artifact.artifact_type).icon}"></i></div>
+          <div>
+            <div class="artifact-detail-title">${escapeHtmlText(artifact.title)}</div>
+            <div class="artifact-detail-type">${escapeHtmlText(typeMeta(artifact.artifact_type).label)}</div>
+          </div>
+        </div>
+        ${artifact.summary ? `<p class="artifact-detail-summary">${escapeHtmlText(artifact.summary)}</p>` : ""}
+        <div class="artifact-detail-meta">${metaHtml}</div>
+        <div class="artifact-detail-fields">
+          <div><span>Author</span>${escapeHtmlText(artifact.author_username || String(artifact.author_id || "Unknown"))}</div>
+          <div><span>Created</span>${escapeHtmlText(formatTs(artifact.created_at))}</div>
+          <div><span>Status</span>${escapeHtmlText(artifact.status || "—")}</div>
+        </div>
+      `;
+    }
+
+    const deleteBtn = modal.querySelector("#artifact-detail-delete");
+    if (deleteBtn) {
+      const canDelete =
+        currentCanCreate() &&
+        (artifact.author_id === window.AppState?.currentUser?.id ||
+          window.AppState?.currentUser?.id);
+      deleteBtn.classList.toggle("hidden", !canDelete);
+      deleteBtn.onclick = async () => {
+        const res = await window.PlexiAPI.deleteArtifact(artifact.id);
+        if (res && res.error) {
+          if (typeof window.showToast === "function") {
+            window.showToast("Could not delete: " + (res.error.message || "forbidden"), "error");
+          }
+          return;
+        }
+        if (typeof window.showToast === "function") {
+          window.showToast("Artifact deleted.", "success");
+        }
+        if (typeof window.closeModal === "function") window.closeModal("artifact-detail-modal");
+        refresh();
+      };
+    }
+    if (typeof window.openModal === "function") window.openModal("artifact-detail-modal");
+  }
+
+  function togglePane() {
+    const pane = $("artifacts-pane");
+    if (!pane) return;
+    if (pane.classList.contains("hidden")) {
+      pane.classList.remove("hidden");
+      const btn = $("artifacts-toggle-btn");
+      if (btn) btn.classList.add("active");
+      refresh();
+    } else {
+      pane.classList.add("hidden");
+      const btn = $("artifacts-toggle-btn");
+      if (btn) btn.classList.remove("active");
+    }
+  }
+
+  function syncCreateButton() {
+    const btn = $("artifacts-new-btn");
+    if (btn) btn.classList.toggle("hidden", !currentCanCreate());
+  }
+
+  function wireControls() {
+    const typeSeg = $("artifacts-type-filter");
+    if (typeSeg) {
+      typeSeg.querySelectorAll("[data-type]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          uiState.type = btn.dataset.type;
+          typeSeg.querySelectorAll("[data-type]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          renderList();
+        });
+      });
+    }
+
+    const search = $("artifacts-search");
+    if (search) {
+      search.addEventListener("input", () => {
+        uiState.search = search.value.trim();
+        renderList();
+      });
+    }
+
+    const recorded = $("artifacts-recorded-toggle");
+    if (recorded) {
+      recorded.addEventListener("change", () => {
+        uiState.recordedOnly = recorded.checked;
+        renderList();
+      });
+    }
+
+    const hasTranscript = $("artifacts-transcript-toggle");
+    if (hasTranscript) {
+      hasTranscript.addEventListener("change", () => {
+        uiState.hasTranscriptOnly = hasTranscript.checked;
+        renderList();
+      });
+    }
+
+    const sortSel = $("artifacts-sort");
+    if (sortSel) {
+      sortSel.addEventListener("change", () => {
+        uiState.sort = sortSel.value;
+        renderList();
+      });
+    }
+
+    const newBtn = $("artifacts-new-btn");
+    if (newBtn) {
+      newBtn.addEventListener("click", () => {
+        if (typeof window.showToast === "function") {
+          window.showToast(
+            "Artifact creation for this type opens in a dedicated editor — use the voice, whiteboard, or upload flows.",
+            "info",
+          );
+        }
+      });
+    }
+
+    const closeBtn = $("artifacts-close-btn");
+    if (closeBtn) closeBtn.addEventListener("click", togglePane);
+  }
+
+  function init() {
+    if (window.AppState && !Object.prototype.hasOwnProperty.call(window.AppState, "currentConversation")) {
+      // Ensure explicit DM conversation scope is tracked for artifact calls.
+      Object.defineProperty(window.AppState, "currentConversation", {
+        get() {
+          const scope = getScope();
+          return scope.conversation_id || null;
+        },
+        configurable: true,
+      });
+    }
+    wireControls();
+    syncCreateButton();
+    document.addEventListener("click", (e) => {
+      const toggle = e.target.closest("#artifacts-toggle-btn");
+      if (toggle) {
+        togglePane();
+      }
+    });
+  }
+
+  // ---- Inline message rendering (used by message-renderer) ---------------
+
+  function renderInlineArtifactCard(message) {
+    const artifactId =
+      (message.metadata && message.metadata.artifact_id) || null;
+    if (!artifactId) return "";
+    const type = message.artifact_type || "artifact";
+    const meta = typeMeta(type);
+    const title = message.artifact_title || message.title || (message.content || "").replace(/^📎\s*/, "") || "Artifact";
+    const extra = [];
+    if (message.recorded) extra.push({ icon: "ph-record", text: "Recorded" });
+    if (message.has_transcript) extra.push({ icon: "ph-text-align-left", text: "Transcript" });
+    const metaHtml = extra
+      .map(
+        (m) =>
+          `<span class="artifact-inline-badge"><i class="ph ${m.icon}"></i>${escapeHtmlText(m.text)}</span>`,
+      )
+      .join("");
+    return `
+      <div class="message-artifact-card" data-artifact-id="${escapeHtmlText(String(artifactId))}" data-artifact-type="${escapeHtmlText(type)}">
+        <div class="message-artifact-icon"><i class="ph ${meta.icon}"></i></div>
+        <div class="message-artifact-body">
+          <div class="message-artifact-label">${escapeHtmlText(meta.label)}</div>
+          <div class="message-artifact-title">${escapeHtmlText(title)}</div>
+          <div class="message-artifact-badges">${metaHtml}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function isArtifactMessage(message) {
+    return (
+      message &&
+      (message.message_type === "artifact" ||
+        (message.metadata && message.metadata.artifact_id))
+    );
+  }
+
+  /**
+   * Serialize artifact messages into the export entry shape expected by the
+   * transcript export (used when exporting chat history so voice calls,
+   * transcripts and uploads appear as structured entries rather than plain
+   * text). Mirrors the inline-message shape emitted by the backend.
+   *
+   * @param {Array<object>} messages - Messages for a channel/conversation.
+   * @returns {Array<object>} Entries with type, title, recorded, has_transcript,
+   *   artifact_id and timestamp.
+   */
+  function serializeArtifactMessages(messages) {
+    if (!Array.isArray(messages)) return [];
+    return messages
+      .filter((m) => isArtifactMessage(m))
+      .map((m) => ({
+        type: m.artifact_type || "artifact",
+        title:
+          m.artifact_title ||
+          (m.content || "").replace(/^📎\s*/, "") ||
+          "Artifact",
+        recorded: Boolean(m.recorded),
+        has_transcript: Boolean(m.has_transcript),
+        artifact_id:
+          (m.metadata && m.metadata.artifact_id) || String(m.id || ""),
+        timestamp: m.created_at || null,
+      }));
+  }
+
+  return {
+    init,
+    togglePane,
+    openPane: togglePane,
+    refresh,
+    isOpen,
+    isArtifactMessage,
+    renderInlineArtifactCard,
+    serializeArtifactMessages,
+    getScope,
+  };
+})();
+
+window.ArtifactsPane = ArtifactsPane;
+
+export { ArtifactsPane };

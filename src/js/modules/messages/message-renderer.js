@@ -201,6 +201,38 @@ const MessageRenderer = {
         const compactClass = actuallyCompact ? " message-compact" : "";
         const hoverTimestampHtml = `<div class="message-gutter-compact"><span class="message-hover-timestamp">${formatTimestamp(message.created_at, true)}</span></div>`;
 
+        // Inline artifact card: render a rich, distinct block when the message
+        // carries the "artifact" message type (or references an artifact id).
+        if (typeof ArtifactsPane !== 'undefined' && ArtifactsPane.isArtifactMessage(message)) {
+            const inlineCard = ArtifactsPane.renderInlineArtifactCard(message);
+            return `
+                <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" data-message-id="${message.id}" data-author-id="${message.author_id}" data-artifact-id="${escapeHtml(message.metadata?.artifact_id || '')}">
+                    ${!actuallyCompact ? `
+                    <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${message.author_id}">
+                        <span class="avatar-initials">${initials}</span>
+                        <span class="presence-dot ${presenceClass}"></span>
+                    </div>
+                    ` : hoverTimestampHtml}
+                    <div class="message-content">
+                        ${replyRef}
+                        ${!actuallyCompact ? `
+                        <div class="message-header">
+                            <span class="message-author clickable-author" data-user-id="${message.author_id}">${escapeHtml(message.author_username || "Unknown User")}</span>
+                            ${message.webhook_id || message.bot ? '<span class="bot-tag">BOT</span>' : ""}
+                            <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                        </div>
+                        ` : ""}
+                        ${inlineCard}
+                        ${reactions}
+                    </div>
+                    <div class="message-actions">
+                        <button class="icon-btn emoji-btn" title="Add Reaction"><i class="ph ph-smiley"></i></button>
+                        <button class="icon-btn reply-btn" title="Reply"><i class="ph ph-arrow-bend-left-up"></i></button>
+                    </div>
+                </div>
+            `;
+        }
+
         return `
             <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${message.author_id}">
                 ${!actuallyCompact ? `

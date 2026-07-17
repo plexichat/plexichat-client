@@ -1673,6 +1673,23 @@ function showTranscriptExportModal(channelId) {
                 downloadLink.textContent = `Download (${result.message_count} messages)`;
                 document.getElementById('export-success').classList.remove('hidden');
                 document.getElementById('export-progress').classList.add('hidden');
+
+                // Surface a structured manifest of any artifact messages so the
+                // export includes their type/title/recorded/transcript metadata.
+                if (typeof ArtifactsPane !== 'undefined' && ArtifactsPane.serializeArtifactMessages) {
+                    const channelMessages = (window.AppState?.messages && AppState.messages[channelId]) || [];
+                    const artifactEntries = ArtifactsPane.serializeArtifactMessages(channelMessages);
+                    const manifestEl = document.getElementById('export-artifact-manifest');
+                    if (manifestEl) {
+                        if (artifactEntries.length > 0) {
+                            manifestEl.classList.remove('hidden');
+                            manifestEl.textContent =
+                                `${artifactEntries.length} artifact ${artifactEntries.length === 1 ? 'entry' : 'entries'} included (voice, whiteboard, upload, transcript).`;
+                        } else {
+                            manifestEl.classList.add('hidden');
+                        }
+                    }
+                }
             } else if (result.status === 'failed') {
                 document.getElementById('export-error').textContent = result.error || 'Export generation failed';
                 document.getElementById('export-error').classList.remove('hidden');
