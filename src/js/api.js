@@ -92,7 +92,7 @@ var PlexiAPI = window.PlexiAPI || {
     this.clientVersion =
       window.PLEXICHAT_VERSION ||
       window.PLEXICHAT_CONFIG?.version ||
-      "a.1.0-66";
+      "a.1.0-108";
 
     // If a stored access token exists, use it as the bearer token too
     if (!this.token && this.accessToken) {
