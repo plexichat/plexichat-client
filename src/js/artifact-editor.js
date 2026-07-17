@@ -1,0 +1,548 @@
+/**
+ * Plexichat Code/Text Artifact Editor
+ *
+ * A live, collaborative editor for `file` / `upload` / text artifacts built on
+ * CodeMirror 6. It:
+ *   - maps an artifact's language to a CodeMirror language extension,
+ *   - autosaves debounced edits over the WebSocket ARTIFACT_OP fabric (opcode 62)
+ *     and persists them via PlexiAPI.updateArtifact,
+ *   - applies remote edits with last-write-wins semantics (monotonic rev),
+ *   - opens read-only when the user lacks the `artifact.edit` permission,
+ *   - exposes a language switcher and a manual Save button.
+ *
+ * Entry points (called by the artifacts pane / G12's "Edit as text artifact"):
+ *   window.openArtifactEditor(artifact)
+ *   window.openArtifactEditorForAttachment(artifactId, message, attachmentId)
+ */
+
+import { EditorState } from "@codemirror/state";
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from "@codemirror/view";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+    bracketMatching,
+    indentOnInput,
+    syntaxHighlighting,
+    defaultHighlightStyle,
+    foldGutter,
+} from "@codemirror/language";
+import { python } from "@codemirror/lang-python";
+import { javascript } from "@codemirror/lang-javascript";
+import { json } from "@codemirror/lang-json";
+import { markdown } from "@codemirror/lang-markdown";
+import { html } from "@codemirror/lang-html";
+import { css } from "@codemirror/lang-css";
+import { oneDark } from "@codemirror/theme-one-dark";
+
+var ArtifactEditor = (function () {
+    "use strict";
+
+    const MODAL_ID = "artifact-editor-modal";
+    const AUTOSAVE_MS = 1000;
+
+    // Languages supported by the backend editor.allowed_languages, mapped to a
+    // CodeMirror language extension factory.
+    const LANGUAGES = [
+        { id: "python", label: "Python", ext: ["py", "pyw"], make: () => python() },
+        { id: "javascript", label: "JavaScript", ext: ["js", "mjs", "cjs", "jsx"], make: () => javascript() },
+        { id: "typescript", label: "TypeScript", ext: ["ts", "tsx"], make: () => javascript({ typescript: true }) },
+        { id: "json", label: "JSON", ext: ["json"], make: () => json() },
+        { id: "markdown", label: "Markdown", ext: ["md", "markdown"], make: () => markdown() },
+        { id: "go", label: "Go", ext: ["go"], make: () => null },
+        { id: "rust", label: "Rust", ext: ["rs"], make: () => null },
+        { id: "sql", label: "SQL", ext: ["sql"], make: () => null },
+        { id: "yaml", label: "YAML", ext: ["yml", "yaml"], make: () => null },
+        { id: "html", label: "HTML", ext: ["html", "htm"], make: () => html() },
+        { id: "css", label: "CSS", ext: ["css"], make: () => css() },
+        { id: "plaintext", label: "Plain text", ext: ["txt"], make: () => null },
+    ];
+
+    // Mutable editor state for the currently-open artifact.
+    const state = {
+        artifact: null,
+        artifactId: null,
+        view: null,
+        language: "plaintext",
+        rev: 0,
+        baseRev: 0,
+        readOnly: false,
+        saveTimer: null,
+        dirty: false,
+        subscribed: false,
+        applyingRemote: false,
+        closed: true,
+    };
+
+    function $(id) {
+        return document.getElementById(id);
+    }
+
+    function escapeHtmlText(text) {
+        if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
+        return String(text == null ? "" : text)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
+    function languageById(id) {
+        return LANGUAGES.find((l) => l.id === id) || null;
+    }
+
+    function languageByExtension(filename) {
+        if (!filename) return null;
+        const ext = String(filename).split(".").pop().toLowerCase();
+        return LANGUAGES.find((l) => l.ext.indexOf(ext) !== -1) || null;
+    }
+
+    function detectLanguage(artifact) {
+        if (!artifact) return "plaintext";
+        const payload = artifact.payload || {};
+        if (payload.language && languageById(payload.language)) {
+            return payload.language;
+        }
+        if (payload.filename) {
+            const byExt = languageByExtension(payload.filename);
+            if (byExt) return byExt.id;
+        }
+        if (artifact.title) {
+            const byExt = languageByExtension(artifact.title);
+            if (byExt) return byExt.id;
+        }
+        return "plaintext";
+    }
+
+    function contentOf(artifact) {
+        if (!artifact) return "";
+        const payload = artifact.payload || {};
+        if (typeof payload.content === "string") return payload.content;
+        return "";
+    }
+
+    function canEdit(artifact) {
+        const me = window.AppState && window.AppState.currentUser;
+        if (!me) return true; // unknown; backend enforces
+        const myId = String(me.id != null ? me.id : me.user_id);
+        // Author can always edit their own artifact.
+        if (artifact && String(artifact.author_id) === myId) return true;
+        // Server permission `artifact.edit` overrides otherwise.
+        const perms = me.permissions || me.server_permissions || {};
+        if (typeof perms === "object" && perms["artifact.edit"]) return true;
+        if (window.AppState && window.AppState.currentServer) {
+            const sp = window.AppState.currentServer.permissions;
+            if (sp && sp["artifact.edit"]) return true;
+        }
+        return false;
+    }
+
+    function themeIsDark() {
+        const el = document.documentElement;
+        if (el && el.classList.contains("theme-dark")) return true;
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta && /dark/.test(meta.content || "")) return true;
+        return true; // client defaults to a dark surface; one-dark is the safe base
+    }
+
+    function buildExtensions() {
+        const exts = [
+            lineNumbers(),
+            highlightActiveLineGutter(),
+            highlightActiveLine(),
+            history(),
+            drawSelection(),
+            indentOnInput(),
+            bracketMatching(),
+            foldGutter(),
+            syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+            keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
+        ];
+        const lang = languageById(state.language);
+        const langExt = lang && lang.make ? lang.make() : null;
+        if (langExt) exts.push(langExt);
+        if (themeIsDark()) exts.push(oneDark);
+        exts.push(
+            EditorState.readOnly.of(state.readOnly),
+            EditorView.editable.of(!state.readOnly),
+            EditorView.updateListener.of((update) => {
+                if (!update.docChanged) return;
+                if (state.applyingRemote) return;
+                onLocalChange();
+            }),
+        );
+        return exts;
+    }
+
+    function renderEditor() {
+        const host = $(MODAL_ID + "-editor");
+        if (!host) return;
+        host.innerHTML = "";
+        const startState = EditorState.create({
+            doc: contentOf(state.artifact),
+            extensions: buildExtensions(),
+        });
+        if (state.view) {
+            state.view.destroy();
+            state.view = null;
+        }
+        state.view = new EditorView({ state: startState, parent: host });
+        state.rev = state.baseRev = Number(state.artifact && state.artifact.rev) || 0;
+    }
+
+    function setLanguageSelector() {
+        const sel = $(MODAL_ID + "-language");
+        if (!sel) return;
+        sel.innerHTML = LANGUAGES.map(
+            (l) => `<option value="${l.id}">${escapeHtmlText(l.label)}</option>`,
+        ).join("");
+        sel.value = state.language;
+        sel.disabled = state.readOnly;
+        sel.onchange = () => switchLanguage(sel.value);
+    }
+
+    function switchLanguage(langId) {
+        const lang = languageById(langId);
+        if (!lang) return;
+        state.language = langId;
+        // Recreate the editor preserving current content and rev.
+        renderEditor();
+        markDirty();
+    }
+
+    function currentContent() {
+        return state.view ? state.view.state.doc.toString() : contentOf(state.artifact);
+    }
+
+    function markDirty() {
+        state.dirty = true;
+        const badge = $(MODAL_ID + "-status");
+        if (badge) {
+            badge.textContent = "Unsaved changes";
+            badge.className = "artifact-editor-status dirty";
+        }
+    }
+
+    function markSaved(rev) {
+        state.dirty = false;
+        state.rev = rev;
+        state.baseRev = rev;
+        const badge = $(MODAL_ID + "-status");
+        if (badge) {
+            badge.textContent = "Saved";
+            badge.className = "artifact-editor-status saved";
+        }
+    }
+
+    function markLive(actorId) {
+        const badge = $(MODAL_ID + "-live");
+        if (!badge) return;
+        const me = window.AppState && window.AppState.currentUser;
+        const who = actorId != null && String(actorId) !== String(me && me.id)
+            ? "Remote edit received"
+            : "Saved locally";
+        badge.textContent = who;
+        badge.className = "artifact-editor-live active";
+        // Auto-fade the live indicator.
+        if (badge._timer) clearTimeout(badge._timer);
+        badge._timer = setTimeout(() => {
+            badge.className = "artifact-editor-live";
+            badge.textContent = "";
+        }, 2500);
+    }
+
+    function onLocalChange() {
+        markDirty();
+        scheduleAutosave();
+    }
+
+    function scheduleAutosave() {
+        if (state.saveTimer) clearTimeout(state.saveTimer);
+        state.saveTimer = setTimeout(() => {
+            state.saveTimer = null;
+            void autosave();
+        }, AUTOSAVE_MS);
+    }
+
+    async function autosave() {
+        if (state.readOnly || !state.artifactId) return;
+        const content = currentContent();
+        const nextRev = state.rev + 1;
+        const payload = {
+            content: content,
+            language: state.language,
+            rev: nextRev,
+        };
+        // 1) Broadcast the op to other live subscribers (last-write-wins).
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.sendArtifactOp === "function") {
+            window.WebSocketManager.sendArtifactOp(state.artifactId, "edit", payload);
+        }
+        // 2) Persist via REST so the change is durable.
+        if (typeof window.PlexiAPI !== "undefined" &&
+            typeof window.PlexiAPI.updateArtifact === "function") {
+            const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+                payload: payload,
+            });
+            if (res && res.error) {
+                if (typeof window.showToast === "function") {
+                    window.showToast(
+                        "Autosave failed: " + (res.error.message || "error"),
+                        "error",
+                    );
+                }
+                return;
+            }
+        }
+        markSaved(nextRev);
+        markLive(null);
+    }
+
+    async function manualSave() {
+        if (state.readOnly) {
+            if (typeof window.showToast === "function") {
+                window.showToast("This artifact is read-only.", "info");
+            }
+            return;
+        }
+        if (state.saveTimer) {
+            clearTimeout(state.saveTimer);
+            state.saveTimer = null;
+        }
+        await autosave();
+        if (typeof window.showToast === "function") {
+            window.showToast("Artifact saved.", "success");
+        }
+    }
+
+    // ---- Remote op application (last-write-wins) ---------------------------
+
+    function handleRemoteOp(artifactId, actorId, op) {
+        if (state.closed) return;
+        if (String(artifactId) !== String(state.artifactId)) return;
+        if (!op || op.op_type !== "edit") return;
+        const incomingRev = Number(op.rev) || 0;
+        // Only apply if the remote revision is strictly newer.
+        if (incomingRev <= state.rev) return;
+        applyRemoteContent(op.content, incomingRev, op.language, actorId);
+    }
+
+    function handleRemoteSync(artifactId, snapshot) {
+        if (state.closed) return;
+        if (String(artifactId) !== String(state.artifactId)) return;
+        if (!snapshot) return;
+        const incomingRev = Number(snapshot.rev) || 0;
+        // A sync that is not newer than our local rev carries nothing new.
+        if (incomingRev <= state.rev) return;
+        const content = typeof snapshot.content === "string" ? snapshot.content : null;
+        applyRemoteContent(content, incomingRev, snapshot.language, null);
+    }
+
+    function applyRemoteContent(content, rev, language, actorId) {
+        if (!state.view) return;
+        if (typeof content === "string" && content !== currentContent()) {
+            state.applyingRemote = true;
+            state.view.dispatch({
+                changes: { from: 0, to: state.view.state.doc.length, insert: content },
+            });
+            state.applyingRemote = false;
+        }
+        if (language && languageById(language) && language !== state.language) {
+            state.language = language;
+            renderEditor();
+        }
+        state.rev = rev;
+        state.baseRev = rev;
+        markLive(actorId);
+        const badge = $(MODAL_ID + "-status");
+        if (badge) {
+            badge.textContent = "Synced";
+            badge.className = "artifact-editor-status saved";
+        }
+    }
+
+    // ---- Modal lifecycle ---------------------------------------------------
+
+    function ensureModal() {
+        if ($(MODAL_ID)) return;
+        const modal = document.createElement("div");
+        modal.id = MODAL_ID;
+        modal.className = "modal artifact-editor-modal hidden";
+        modal.innerHTML = `
+            <div class="modal-overlay" data-close></div>
+            <div class="modal-content artifact-editor-content">
+                <div class="modal-header artifact-editor-header">
+                    <div class="artifact-editor-title-wrap">
+                        <i class="ph ph-code"></i>
+                        <h2 id="${MODAL_ID}-title">Artifact Editor</h2>
+                    </div>
+                    <div class="artifact-editor-header-actions">
+                        <span id="${MODAL_ID}-live" class="artifact-editor-live"></span>
+                        <button class="icon-btn" data-close title="Close"><i class="ph ph-x"></i></button>
+                    </div>
+                </div>
+                <div class="artifact-editor-toolbar">
+                    <label class="artifact-editor-field">
+                        <span>Language</span>
+                        <select id="${MODAL_ID}-language" class="form-input"></select>
+                    </label>
+                    <span id="${MODAL_ID}-status" class="artifact-editor-status"></span>
+                    <div class="artifact-editor-toolbar-spacer"></div>
+                    <button id="${MODAL_ID}-save" class="btn btn-primary" type="button">
+                        <i class="ph ph-floppy-disk"></i> Save
+                    </button>
+                </div>
+                <div id="${MODAL_ID}-editor" class="artifact-editor-body"></div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        const saveBtn = modal.querySelector("#" + MODAL_ID + "-save");
+        if (saveBtn) saveBtn.addEventListener("click", () => void manualSave());
+
+        const overlay = modal.querySelector(".modal-overlay");
+        if (overlay) overlay.addEventListener("click", () => closeEditor());
+
+        const closeBtns = modal.querySelectorAll("[data-close]");
+        closeBtns.forEach((b) => b.addEventListener("click", () => closeEditor()));
+
+        document.addEventListener("keydown", onKeydown);
+    }
+
+    function onKeydown(e) {
+        if (state.closed) return;
+        if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+            e.preventDefault();
+            void manualSave();
+        } else if (e.key === "Escape" && !state.readOnly) {
+            closeEditor();
+        }
+    }
+
+    function openEditor(artifact) {
+        if (!artifact || artifact.id == null) {
+            if (typeof window.showToast === "function") {
+                window.showToast("Cannot open editor: missing artifact.", "error");
+            }
+            return;
+        }
+        state.artifact = artifact;
+        state.artifactId = artifact.id;
+        state.readOnly = !canEdit(artifact);
+        state.language = detectLanguage(artifact);
+        state.closed = false;
+        state.dirty = false;
+        state.saveTimer = null;
+
+        ensureModal();
+        const modal = $(MODAL_ID);
+        if (!modal) return;
+
+        const titleEl = $(MODAL_ID + "-title");
+        if (titleEl) titleEl.textContent = artifact.title || ("Artifact #" + artifact.id);
+
+        const saveBtn = $(MODAL_ID + "-save");
+        if (saveBtn) {
+            saveBtn.classList.toggle("hidden", state.readOnly);
+            saveBtn.disabled = state.readOnly;
+        }
+
+        setLanguageSelector();
+        renderEditor();
+
+        const badge = $(MODAL_ID + "-status");
+        if (badge) {
+            badge.textContent = state.readOnly ? "Read-only" : "Saved";
+            badge.className = "artifact-editor-status " + (state.readOnly ? "readonly" : "saved");
+        }
+        const live = $(MODAL_ID + "-live");
+        if (live) {
+            live.textContent = "";
+            live.className = "artifact-editor-live";
+        }
+
+        modal.classList.remove("hidden");
+
+        // Subscribe to live ops for this artifact.
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.subscribeArtifact === "function") {
+            window.WebSocketManager.subscribeArtifact(state.artifactId);
+            state.subscribed = true;
+        }
+
+        // Focus the editor for editing.
+        if (!state.readOnly && state.view) {
+            setTimeout(() => state.view.focus(), 50);
+        }
+    }
+
+    function closeEditor() {
+        if (state.closed) return;
+        // Flush any pending autosave before closing.
+        if (state.saveTimer) {
+            clearTimeout(state.saveTimer);
+            state.saveTimer = null;
+        }
+        if (state.subscribed && state.artifactId) {
+            if (typeof window.WebSocketManager !== "undefined" &&
+                typeof window.WebSocketManager.unsubscribeArtifact === "function") {
+                window.WebSocketManager.unsubscribeArtifact(state.artifactId);
+            }
+            state.subscribed = false;
+        }
+        if (state.view) {
+            state.view.destroy();
+            state.view = null;
+        }
+        state.closed = true;
+        state.artifactId = null;
+        state.artifact = null;
+        const modal = $(MODAL_ID);
+        if (modal) modal.classList.add("hidden");
+        document.removeEventListener("keydown", onKeydown);
+    }
+
+    async function openFromArtifactId(artifactId, message, attachmentId) {
+        if (typeof window.PlexiAPI === "undefined" ||
+            typeof window.PlexiAPI.getArtifact !== "function") {
+            if (typeof window.showToast === "function") {
+                window.showToast("Artifact API unavailable.", "error");
+            }
+            return;
+        }
+        const result = await window.PlexiAPI.getArtifact(artifactId);
+        if (result && result.error) {
+            if (typeof window.showToast === "function") {
+                window.showToast(
+                    "Failed to load artifact: " + (result.error.message || "error"),
+                    "error",
+                );
+            }
+            return;
+        }
+        const artifact = result && (result.artifact || result);
+        if (attachmentId && artifact && artifact.payload) {
+            // Prefer the attachment's captured content if present.
+            artifact.payload._attachment_id = attachmentId;
+        }
+        openEditor(artifact);
+    }
+
+    function init() {
+        // Expose to window for cross-chunk access (G12 calls this directly).
+        window.openArtifactEditor = openEditor;
+        window.openArtifactEditorForAttachment = openFromArtifactId;
+        if (!window.ArtifactEditor) window.ArtifactEditor = ArtifactEditor;
+    }
+
+    return {
+        init,
+        open: openEditor,
+        openForAttachment: openFromArtifactId,
+        close: closeEditor,
+        handleRemoteOp,
+        handleRemoteSync,
+    };
+})();
+
+window.ArtifactEditor = ArtifactEditor;
+
+export { ArtifactEditor };

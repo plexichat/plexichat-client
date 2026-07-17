@@ -1,0 +1,147 @@
+/**
+ * Plexichat Artifact Code/Text Editor
+ *
+ * Full-screen editor modal for `file` / `upload` / text artifacts, built on
+ * CodeMirror 6. Provides title, language selector, the editor surface, a
+ * manual Save button, and a live indicator that lights up on remote edits.
+ */
+
+/* ==================== Modal Shell ==================== */
+.artifact-editor-modal {
+    z-index: var(--z-modal, 1000);
+}
+
+.artifact-editor-modal .modal-content.artifact-editor-content {
+    width: min(960px, 94vw);
+    max-width: 960px;
+    height: min(86vh, 900px);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+}
+
+.artifact-editor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+.artifact-editor-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.artifact-editor-title-wrap i {
+    font-size: 20px;
+    color: var(--accent);
+}
+
+.artifact-editor-title-wrap h2 {
+    font-size: var(--text-base);
+    font-weight: 600;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.artifact-editor-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+/* ==================== Toolbar ==================== */
+.artifact-editor-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+}
+
+.artifact-editor-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.artifact-editor-field .form-input {
+    width: auto;
+    min-width: 150px;
+    padding: 6px 8px;
+}
+
+.artifact-editor-toolbar-spacer {
+    flex: 1;
+}
+
+.artifact-editor-status {
+    font-size: var(--text-xs);
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+}
+
+.artifact-editor-status.dirty {
+    color: #ffd166;
+    background: rgb(255, 184, 0, 0.12);
+    border-color: rgb(255, 184, 0, 0.25);
+}
+
+.artifact-editor-status.saved {
+    color: #29d99b;
+    background: rgb(0, 200, 140, 0.12);
+    border-color: rgb(0, 200, 140, 0.25);
+}
+
+.artifact-editor-status.readonly {
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+}
+
+.artifact-editor-live {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    min-height: 16px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+
+.artifact-editor-live.active {
+    opacity: 1;
+    color: #36c5ff;
+}
+
+/* ==================== Editor Body ==================== */
+.artifact-editor-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg-primary);
+}
+
+.artifact-editor-body .cm-editor {
+    height: 100%;
+    font-size: 13px;
+}
+
+.artifact-editor-body .cm-scroller {
+    font-family: var(--font-mono, "JetBrains Mono", "Fira Code", ui-monospace, monospace);
+    line-height: 1.5;
+}
+
+.artifact-editor-body .cm-editor.cm-focused {
+    outline: none;
+}

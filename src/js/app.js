@@ -152,6 +152,11 @@ async function init() {
     window.ArtifactsPane.init();
   }
 
+  // Artifact code/text editor: expose window.openArtifactEditor / ForAttachment.
+  if (typeof window.ArtifactEditor !== "undefined" && typeof window.ArtifactEditor.init === "function") {
+    window.ArtifactEditor.init();
+  }
+
   // Show skeleton loading states while waiting for data
   const channelList = document.getElementById('channel-list');
   const membersList = document.getElementById('members-list');

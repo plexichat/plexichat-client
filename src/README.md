@@ -125,4 +125,15 @@ current conversation / channel / server. It is backed by the backend Artifacts A
   `{ type, title, recorded, has_transcript, artifact_id, timestamp }`, and the transcript
   export modal reports how many artifact entries are included.
 
+### Code/text editor
+
+`file`, `upload`, and text artifacts can be opened in a full collaborative editor
+(CodeMirror 6) via `window.openArtifactEditor(artifact)` or
+`window.openArtifactEditorForAttachment(artifactId, message, attachmentId)` (the
+flow G12's "Edit as text artifact" uses). The editor autosaves debounced edits
+over the WebSocket artifact fabric (`ARTIFACT_OP`, opcode 62) and persists them
+via `updateArtifact`, applies remote edits last-write-wins, and opens read-only
+when the user lacks `artifact.edit`. See `js/README.md` (Code/text editor) for
+the details.
+
 See `js/README.md` (Artifacts pane) for the API surface and module details.

@@ -39,6 +39,7 @@ The client is a browser-side application that:
 | `mobile.js` | Mobile-specific interactions |
 | `features.js` | Feature expansion UI including the `channel_ratchet_encryption` license gate |
 | `artifacts.js` | Artifacts pane (right-side drawer), inline artifact cards, capability notices, and export serialization |
+| `artifact-editor.js` | Code/text artifact editor (CodeMirror 6) with live collaborative autosave over the WS artifact fabric |
 | `crypto.js`, `mentions.js`, `telemetry.js` | Support modules used by the app |
 
 ## `api.js`
@@ -125,6 +126,56 @@ Messages emitted with `message_type === "artifact"` (or a
 `renderInlineArtifactCard`. `serializeArtifactMessages` maps those messages to
 export entries `{ type, title, recorded, has_transcript, artifact_id, timestamp }`,
 and the transcript export modal reports how many artifact entries are included.
+
+## `artifact-editor.js` — Code/text editor
+
+A live, collaborative editor for `file` / `upload` / text artifacts, built on
+**CodeMirror 6**. It is the editor that G12's "Edit as text artifact" flow opens
+via `window.openArtifactEditorForAttachment`.
+
+### Entry points
+
+- `window.openArtifactEditor(artifact)` — open the editor for a fully-loaded
+  artifact object (the artifacts pane and other modules call this directly).
+- `window.openArtifactEditorForAttachment(artifactId, message, attachmentId)`
+  — fetch the artifact by id via `PlexiAPI.getArtifact` and then open it.
+- `ArtifactEditor.init()` — wires the `window` entry points (called from
+  `app.js` bootstrap).
+
+### Behavior
+
+- **Language mapping** — the artifact payload language, filename extension, or
+  title extension is mapped to a CodeMirror language: python, javascript/
+  typescript, json, markdown, go, rust, sql, yaml, html, css (plus plaintext).
+  This mirrors the backend `editor.allowed_languages` config. The language can
+  be changed at runtime from the toolbar dropdown.
+- **Autosave** — on every local edit (debounced ~1s) the editor sends an
+  `ARTIFACT_OP` (opcode 62) over the WebSocket fabric with
+  `{ op_type: "edit", content, language, rev }` using a monotonic revision, and
+  also persists the change via `PlexiAPI.updateArtifact(id, { payload: {...} })`.
+  A manual **Save** button (and `Ctrl/Cmd+S`) flushes immediately.
+- **Live collaboration** — on open the connection subscribes via
+  `WebSocketManager.subscribeArtifact(id)` (opcode 60) and unsubscribes on
+  close (opcode 61). Incoming `ARTIFACT_OP` / `ARTIFACT_SYNC` frames (opcodes 62
+  / 63) are handled by `ArtifactEditor.handleRemoteOp` / `handleRemoteSync` and
+  applied last-write-wins: a remote op is only applied when its `rev` is strictly
+  newer than the local revision. A transient "live" indicator shows when a
+  remote edit arrives.
+- **Read-only mode** — when the current user is not the artifact author and
+  lacks the `artifact.edit` permission, the editor opens read-only
+  (`EditorState.readOnly` + `EditorView.editable.of(false)`); the Save button is
+  hidden and editing keystrokes are ignored.
+- **Theme** — the editor follows the client theme; in dark mode it applies the
+  One Dark theme.
+
+### WebSocket helpers (in `websocket.js`)
+
+- `WebSocketManager.subscribeArtifact(id)` / `unsubscribeArtifact(id)` — opcodes 60 / 61.
+- `WebSocketManager.sendArtifactOp(id, opType, data)` — opcode 62, emitted as
+  `{ op, d: { artifact_id, op: { op_type, ...data } } }`.
+- The gateway dispatches incoming `ARTIFACT_OP` / `ARTIFACT_SYNC` directly to
+  `ArtifactEditor` when the editor is loaded.
+
 
 ### Convert to artifact
 

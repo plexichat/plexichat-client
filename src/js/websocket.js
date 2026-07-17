@@ -31,7 +31,12 @@ var WS_OPCODES = window.WS_OPCODES || {
     TYPING_START: 40,
     TYPING_STOP: 41,
     // Channel ratchet (server-managed message encryption)
-    RATCHET_UPDATE: 50
+    RATCHET_UPDATE: 50,
+    // Artifact real-time fabric (collaborative editors, whiteboards, canvases)
+    ARTIFACT_SUBSCRIBE: 60,
+    ARTIFACT_UNSUBSCRIBE: 61,
+    ARTIFACT_OP: 62,
+    ARTIFACT_SYNC: 63
 };
 
 var WebSocketManager = window.WebSocketManager || {
@@ -194,6 +199,38 @@ var WebSocketManager = window.WebSocketManager || {
                     VoiceManager.handleSpeakingUpdate(d);
                 }
                 break;
+
+            case WS_OPCODES.ARTIFACT_OP: {
+                const artifactId = d && d.artifact_id;
+                const op = d && d.op;
+                if (artifactId != null && op && typeof op.op_type !== 'undefined') {
+                    if (typeof window.ArtifactEditor !== 'undefined' &&
+                        typeof window.ArtifactEditor.handleRemoteOp === 'function') {
+                        window.ArtifactEditor.handleRemoteOp(artifactId, d.actor_id, op);
+                    }
+                    if (typeof window.LiveUpdate !== 'undefined' &&
+                        typeof window.LiveUpdate.handleGateway === 'function') {
+                        window.LiveUpdate.handleGateway('ARTIFACT_OP', d);
+                    }
+                }
+                break;
+            }
+
+            case WS_OPCODES.ARTIFACT_SYNC: {
+                const artifactId = d && d.artifact_id;
+                const snapshot = d && d.snapshot;
+                if (artifactId != null && snapshot) {
+                    if (typeof window.ArtifactEditor !== 'undefined' &&
+                        typeof window.ArtifactEditor.handleRemoteSync === 'function') {
+                        window.ArtifactEditor.handleRemoteSync(artifactId, snapshot);
+                    }
+                    if (typeof window.LiveUpdate !== 'undefined' &&
+                        typeof window.LiveUpdate.handleGateway === 'function') {
+                        window.LiveUpdate.handleGateway('ARTIFACT_SYNC', d);
+                    }
+                }
+                break;
+            }
         }
     },
 
@@ -750,6 +787,47 @@ var WebSocketManager = window.WebSocketManager || {
         this.send({
             op: WS_OPCODES.TYPING_STOP,
             d: { channel_id: String(channelId) }
+        });
+    },
+
+    /**
+     * Subscribe this connection to an artifact's real-time fabric.
+     * @param {string|number} artifactId - Artifact id to subscribe to.
+     */
+    subscribeArtifact(artifactId) {
+        if (artifactId == null) return;
+        this.send({
+            op: WS_OPCODES.ARTIFACT_SUBSCRIBE,
+            d: { artifact_id: Number(artifactId) }
+        });
+    },
+
+    /**
+     * Unsubscribe this connection from an artifact's real-time fabric.
+     * @param {string|number} artifactId - Artifact id to unsubscribe from.
+     */
+    unsubscribeArtifact(artifactId) {
+        if (artifactId == null) return;
+        this.send({
+            op: WS_OPCODES.ARTIFACT_UNSUBSCRIBE,
+            d: { artifact_id: Number(artifactId) }
+        });
+    },
+
+    /**
+     * Publish a real-time artifact op to subscribers via the gateway.
+     * @param {string|number} artifactId - Target artifact id.
+     * @param {string} opType - Op kind, e.g. "edit".
+     * @param {object} data - Op payload (content, rev, language, ...).
+     */
+    sendArtifactOp(artifactId, opType, data) {
+        if (artifactId == null || !opType) return;
+        this.send({
+            op: WS_OPCODES.ARTIFACT_OP,
+            d: {
+                artifact_id: Number(artifactId),
+                op: Object.assign({ op_type: opType }, data || {})
+            }
         });
     },
 
