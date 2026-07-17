@@ -40,6 +40,7 @@ The client is a browser-side application that:
 | `features.js` | Feature expansion UI including the `channel_ratchet_encryption` license gate |
 | `artifacts.js` | Artifacts pane (right-side drawer), inline artifact cards, capability notices, and export serialization |
 | `artifact-editor.js` | Code/text artifact editor (CodeMirror 6) with live collaborative autosave over the WS artifact fabric |
+| `whiteboard.js` | Collaborative multi-user freehand whiteboard artifact (Canvas 2D) over the WS artifact fabric |
 | `crypto.js`, `mentions.js`, `telemetry.js` | Support modules used by the app |
 
 ## `api.js`
@@ -204,6 +205,46 @@ Right-clicking a message that has an attachment adds two context-menu actions
 The convert flow is fully self-contained: it does not depend on the editor (G13) being
 present to function, and there are no stub fallbacks.
 
+## `whiteboard.js` — Collaborative whiteboard
+
+A live, multi-user freehand whiteboard artifact built on the native Canvas 2D API.
+It is a first-class `whiteboard` artifact and reuses the code editor's real-time
+fabric (`ARTIFACT_SUBSCRIBE` 60 / `ARTIFACT_UNSUBSCRIBE` 61 / `ARTIFACT_OP` 62 /
+`ARTIFACT_SYNC` 63).
+
+### Entry points
+
+- `window.openWhiteboard(artifact)` — opens the whiteboard view for an existing
+  `whiteboard` artifact, subscribes, loads the last `payload.snapshot`, and renders
+  incoming `stroke`/`cursor` ops live.
+- `window.createWhiteboard(scope?)` — resolves the scope, calls
+  `PlexiAPI.createArtifact({ artifact_type: "whiteboard", ... })` and opens it. Gated
+  by the `artifacts_whiteboard` capability; if unavailable it shows the capability
+  notice and refuses to start.
+- `WhiteboardManager.init()` is invoked from `app.js` during startup (alongside
+  `ArtifactsPane.init()` and `ArtifactEditor.init()`) so the `window.openWhiteboard`
+  / `window.createWhiteboard` globals exist. The module is also imported by
+  `entry-main.js` to register the ESM chunk.
+
+### Behavior
+
+- **Drawing** — pointer events draw freehand strokes. On `pointerup` the stroke
+  geometry is broadcast as `ARTIFACT_OP` op_type `stroke` (`{ points, color, width,
+  actor_id }`) and applied immediately by other subscribers via `drawRemoteStroke`.
+- **Live cursors** — the local pointer is throttled (50ms) and sent as op_type
+  `cursor`; remote cursors render on the transparent overlay canvas with a
+  deterministic per-user colour and name label, expiring after inactivity.
+- **Snapshot persistence** — the board is serialized to a PNG data URL and stored in
+  `payload.snapshot`, flushed via `updateArtifact` every 10s and on close. On open the
+  client also sends op_type `snapshot_request` and applies any newer `ARTIFACT_SYNC`
+  snapshot (`payload.snapshot`).
+- **Read-only** — opens read-only when the user lacks `artifact.edit` (mirrors the code
+  editor): no drawing, no save/clear affordances, no cursor broadcast.
+- **Lifecycle** — subscribes on open, unsubscribes on close, clears remote cursors, and
+  flushes a final snapshot. Remote ops are routed from `websocket.js` to
+  `WhiteboardManager.handleRemoteOp` / `handleRemoteSync` keyed by artifact id.
+
+The module is fully implemented with no stubs.
 
 ## `websocket.js`
 

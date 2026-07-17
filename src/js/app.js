@@ -157,6 +157,11 @@ async function init() {
     window.ArtifactEditor.init();
   }
 
+  // Collaborative whiteboard: expose window.openWhiteboard / window.createWhiteboard.
+  if (typeof window.WhiteboardManager !== "undefined" && typeof window.WhiteboardManager.init === "function") {
+    window.WhiteboardManager.init();
+  }
+
   // Show skeleton loading states while waiting for data
   const channelList = document.getElementById('channel-list');
   const membersList = document.getElementById('members-list');

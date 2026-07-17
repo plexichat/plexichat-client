@@ -432,6 +432,14 @@ var ArtifactsPane = (function () {
       focusInlineMessage(artifact.id);
       return;
     }
+    if (type === "whiteboard") {
+      if (typeof window.openWhiteboard === "function") {
+        window.openWhiteboard(artifact);
+      } else {
+        openDetailModal(artifact);
+      }
+      return;
+    }
     openDetailModal(artifact);
   }
 
@@ -522,6 +530,79 @@ var ArtifactsPane = (function () {
     }
   }
 
+  function whiteboardAvailableFromCaps() {
+    const caps = uiState.capabilities;
+    if (!caps || !caps.artifacts_whiteboard) return true;
+    return caps.artifacts_whiteboard.state === "available";
+  }
+
+  function openCreateMenu(anchorBtn) {
+    if (!currentCanCreate()) {
+      if (typeof window.showToast === "function") {
+        window.showToast("You cannot create artifacts in this context.", "info");
+      }
+      return;
+    }
+    const existing = document.getElementById("artifacts-create-menu");
+    if (existing) {
+      existing.remove();
+      return;
+    }
+    const wbAvailable = whiteboardAvailableFromCaps();
+    const menu = document.createElement("div");
+    menu.id = "artifacts-create-menu";
+    menu.className = "artifacts-create-menu";
+    menu.innerHTML = `
+      <button class="artifacts-create-item" type="button" data-action="whiteboard"${wbAvailable ? "" : " disabled"}>
+        <i class="ph ph-chalkboard"></i>
+        <span class="artifacts-create-label">Whiteboard</span>
+        ${wbAvailable ? "" : '<span class="artifacts-create-locked"><i class="ph ph-lock"></i> Unavailable</span>'}
+      </button>
+      <button class="artifacts-create-item" type="button" data-action="upload">
+        <i class="ph ph-upload-simple"></i>
+        <span class="artifacts-create-label">Upload</span>
+      </button>
+    `;
+    document.body.appendChild(menu);
+
+    const rect = anchorBtn.getBoundingClientRect();
+    menu.style.top = rect.bottom + 6 + "px";
+    menu.style.right = window.innerWidth - rect.right + "px";
+
+    const onDocClick = (e) => {
+      if (menu.contains(e.target) || anchorBtn.contains(e.target)) return;
+      menu.remove();
+      document.removeEventListener("click", onDocClick, true);
+    };
+    document.addEventListener("click", onDocClick, true);
+
+    menu.querySelector('[data-action="whiteboard"]').addEventListener("click", () => {
+      menu.remove();
+      document.removeEventListener("click", onDocClick, true);
+      if (!wbAvailable) {
+        if (typeof window.showToast === "function") {
+          const msg = (uiState.capabilities?.artifacts_whiteboard?.message) ||
+            "The whiteboard feature is currently unavailable.";
+          window.showToast(msg, "error");
+        }
+        return;
+      }
+      if (typeof window.createWhiteboard === "function") {
+        void window.createWhiteboard();
+      }
+    });
+    const uploadItem = menu.querySelector('[data-action="upload"]');
+    if (uploadItem) {
+      uploadItem.addEventListener("click", () => {
+        menu.remove();
+        document.removeEventListener("click", onDocClick, true);
+        if (typeof window.showToast === "function") {
+          window.showToast("Use the message composer to upload a file.", "info");
+        }
+      });
+    }
+  }
+
   function syncCreateButton() {
     const btn = $("artifacts-new-btn");
     if (btn) btn.classList.toggle("hidden", !currentCanCreate());
@@ -574,14 +655,7 @@ var ArtifactsPane = (function () {
 
     const newBtn = $("artifacts-new-btn");
     if (newBtn) {
-      newBtn.addEventListener("click", () => {
-        if (typeof window.showToast === "function") {
-          window.showToast(
-            "Artifact creation for this type opens in a dedicated editor — use the voice, whiteboard, or upload flows.",
-            "info",
-          );
-        }
-      });
+      newBtn.addEventListener("click", () => openCreateMenu(newBtn));
     }
 
     const closeBtn = $("artifacts-close-btn");

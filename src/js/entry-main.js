@@ -24,3 +24,4 @@ import './messages';
 import './features';
 import './artifacts';
 import './artifact-editor';
+import './whiteboard';

@@ -212,6 +212,10 @@ var WebSocketManager = window.WebSocketManager || {
                         typeof window.LiveUpdate.handleGateway === 'function') {
                         window.LiveUpdate.handleGateway('ARTIFACT_OP', d);
                     }
+                    if (typeof window.WhiteboardManager !== 'undefined' &&
+                        typeof window.WhiteboardManager.handleRemoteOp === 'function') {
+                        window.WhiteboardManager.handleRemoteOp(artifactId, d.actor_id, op);
+                    }
                 }
                 break;
             }
@@ -227,6 +231,10 @@ var WebSocketManager = window.WebSocketManager || {
                     if (typeof window.LiveUpdate !== 'undefined' &&
                         typeof window.LiveUpdate.handleGateway === 'function') {
                         window.LiveUpdate.handleGateway('ARTIFACT_SYNC', d);
+                    }
+                    if (typeof window.WhiteboardManager !== 'undefined' &&
+                        typeof window.WhiteboardManager.handleRemoteSync === 'function') {
+                        window.WhiteboardManager.handleRemoteSync(artifactId, snapshot);
                     }
                 }
                 break;

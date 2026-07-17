@@ -49,7 +49,8 @@ src/
     +-- ui.js              # Shared UI components (toasts, modals, themes)
     +-- voice.js           # Voice, video & screen share (WebRTC gateway)
     +-- websocket.js       # Real-time WebSocket connection gateway
-```
+    +-- whiteboard.js      # Collaborative multi-user whiteboard artifact
+    ```
 
 ## Vite Build
 
@@ -137,3 +138,32 @@ when the user lacks `artifact.edit`. See `js/README.md` (Code/text editor) for
 the details.
 
 See `js/README.md` (Artifacts pane) for the API surface and module details.
+
+### Whiteboard
+
+`whiteboard` artifacts are a live, multi-user freehand canvas built on the native
+Canvas 2D API. Open one with `window.openWhiteboard(artifact)` (used by the
+artifacts pane card) or start a new one with `window.createWhiteboard(scope?)`.
+The create button in the artifacts pane opens a small menu exposing the
+whiteboard flow (gated by the `artifacts_whiteboard` capability — the action is
+disabled and a capability notice is shown when the feature is unavailable).
+
+- **Drawing** — pointer events draw freehand strokes; on stroke end the geometry
+  is broadcast as an `ARTIFACT_OP` op_type `stroke` and applied immediately by
+  other subscribers. The canvas is a stacked pair: an opaque drawing surface plus
+  a transparent overlay for remote cursors.
+- **Live cursors** — the local pointer is throttled (50ms) and sent as an
+  `ARTIFACT_OP` op_type `cursor`; remote cursors are rendered on the overlay with
+  a deterministic per-user colour and name label, and expire after inactivity.
+- **Snapshot persistence** — the board is serialized to a PNG data URL stored in
+  `payload.snapshot` and flushed via `updateArtifact` every 10s and on close, so a
+  reopened whiteboard restores the last saved board. On open the client also sends
+  an `ARTIFACT_OP` op_type `snapshot_request` and applies any newer authoritative
+  `ARTIFACT_SYNC` snapshot.
+- **Capability gating** — `createWhiteboard` checks `getCapabilities()`; if
+  `artifacts_whiteboard.state` is not `available` it shows the capability notice
+  and refuses to start, reusing the artifacts pane notice style.
+- **Read-only** — opens read-only (no drawing, no save/clear, no cursor broadcast)
+  when the user lacks the `artifact.edit` permission, mirroring the code editor.
+- The module subscribes (opcode 60) on open and unsubscribes (opcode 61) on close,
+  wiring into the same `ARTIFACT_OP`/`ARTIFACT_SYNC` routing as the code editor.
