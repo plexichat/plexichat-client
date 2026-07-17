@@ -34,6 +34,32 @@ const MessageActions = {
             }
         }
 
+        const textLikeExts = ["txt", "md", "json", "py", "js", "ts", "go", "rs", "sql", "yaml", "yml", "html", "css", "csv"];
+        const EDIT_SIZE_LIMIT = 256 * 1024;
+
+        const resolveAttachmentId = (att) => {
+            const url = att.url || att.attachment_url || "";
+            const match = String(url).match(/\/media\/attachments\/([^/?#]+)/);
+            if (match) return match[1];
+            if (att.id) return att.id;
+            return "";
+        };
+
+        const allAttachments = message.attachments || [];
+        if (allAttachments.length > 0) {
+            const firstAtt = allAttachments[0];
+            const firstId = resolveAttachmentId(firstAtt);
+            const firstExt = String(firstAtt.filename || "").split(".").pop().toLowerCase();
+            const looksTextLike = textLikeExts.includes(firstExt) && (firstAtt.size === undefined || firstAtt.size === null || firstAtt.size <= EDIT_SIZE_LIMIT);
+            const alreadyArtifact = message.message_type === "artifact" || (message.metadata && message.metadata.artifact_id);
+
+            items.push({ separator: true });
+            items.push({ label: "Convert to artifact", action: "convert-artifact", icon: "cube", handler: () => this.convertAttachmentToArtifact(message, firstAtt, firstId) });
+            if (looksTextLike && !alreadyArtifact) {
+                items.push({ label: "Edit as text artifact", action: "edit-text-artifact", icon: "pencil-simple", handler: () => this.startEditAsTextArtifact(message, firstAtt, firstId) });
+            }
+        }
+
         if (isOwn) {
             items.push({ separator: true });
             items.push({ label: "Edit", action: "edit", icon: "pencil-simple", handler: () => { if (typeof window.startEditMessage === 'function') window.startEditMessage(message); } });
@@ -110,6 +136,227 @@ const MessageActions = {
             else { if (typeof showToast === 'function') showToast("Report submitted.", "success"); modal.classList.add("hidden"); }
         } catch { if (typeof showToast === 'function') showToast("Failed", "error"); }
         finally { btn.disabled = false; btn.textContent = "Submit Report"; }
+    },
+
+    /** Resolve a numeric attachment id from an attachment object. */
+    resolveAttachmentId(att) {
+        const url = att.url || att.attachment_url || "";
+        const match = String(url).match(/\/media\/attachments\/([^/?#]+)/);
+        if (match) return match[1];
+        if (att.id) return att.id;
+        return "";
+    },
+
+    /** Build the scope payload from current AppState. */
+    resolveArtifactScope() {
+        const scope = {};
+        const channel = window.AppState?.currentChannel;
+        const server = window.AppState?.currentServer;
+        const serverId = server?.id || channel?.server_id;
+        const channelType = channel?.channel_type;
+        const isDM =
+            channelType === "dm" ||
+            channelType === "group_dm" ||
+            channelType === "notes" ||
+            !serverId ||
+            String(serverId) === "0";
+        if (isDM && channel) {
+            scope.conversation_id = channel.id;
+        } else {
+            if (serverId) scope.server_id = serverId;
+            if (channel) scope.channel_id = channel.id;
+        }
+        return scope;
+    },
+
+    /**
+     * Update the message object in AppState and re-render just that message
+     * element in place as an artifact card.
+     */
+    applyConvertedMessage(message, artifact) {
+        const channelId = message.channel_id || window.AppState?.currentChannel?.id;
+        const list = window.AppState?.messages && channelId ? window.AppState.messages[channelId] : null;
+        let stored = message;
+        if (Array.isArray(list)) {
+            const idx = list.findIndex((m) => String(m.id) === String(message.id));
+            if (idx >= 0) {
+                const updated = Object.assign({}, list[idx], {
+                    message_type: "artifact",
+                    artifact_type: artifact.artifact_type || "upload",
+                    artifact_title: artifact.title || message.artifact_title || (message.content || "").replace(/^📎\s*/, "") || "Artifact",
+                    artifact_id: artifact.id,
+                    metadata: Object.assign({}, list[idx].metadata, { artifact_id: artifact.id }),
+                });
+                list[idx] = updated;
+                stored = updated;
+            }
+        }
+        this.rerenderMessageElement(stored, channelId);
+        return stored;
+    },
+
+    /** Re-render a single message element in place using the renderer. */
+    rerenderMessageElement(message, channelId) {
+        const el = document.querySelector(`.message[data-message-id="${window.CSS && window.CSS.escape ? window.CSS.escape(String(message.id)) : String(message.id)}"]`);
+        if (!el || !window.MessageRenderer) return;
+        const messages = (channelId && window.AppState?.messages?.[channelId]) || [message];
+        const index = messages.findIndex((m) => String(m.id) === String(message.id));
+        const newEl = window.MessageRenderer.createMessageElement(message, messages, index >= 0 ? index : messages.length - 1, { setupMessageEventHandlers: window.setupMessageEventHandlers });
+        el.replaceWith(newEl);
+    },
+
+    /** Refresh the artifacts pane if it is currently open. */
+    refreshArtifactsPane() {
+        if (typeof window.ArtifactsPane !== "undefined" && typeof window.ArtifactsPane.refresh === "function") {
+            if (window.ArtifactsPane.isOpen && window.ArtifactsPane.isOpen()) {
+                window.ArtifactsPane.refresh();
+            }
+        }
+    },
+
+    /**
+     * Convert an attachment into an artifact and re-render the message.
+     */
+    async convertAttachmentToArtifact(message, attachment, attachmentId) {
+        if (!attachmentId) {
+            if (typeof window.showToast === "function") window.showToast("Could not resolve attachment id", "error");
+            return;
+        }
+        const scope = this.resolveArtifactScope();
+        const body = Object.assign({}, scope, {
+            attachment_id: attachmentId,
+            title: attachment.filename || (message.content || "").replace(/^📎\s*/, "") || "Artifact",
+        });
+        const btn = window.document.activeElement;
+        if (btn && btn.classList) btn.classList.add("disabled");
+        try {
+            const result = await window.PlexiAPI?.convertUpload(body);
+            if (result && result.error) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: " + (result.error.message || "error"), "error");
+                return;
+            }
+            if (!result || !result.id) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: unexpected response", "error");
+                return;
+            }
+            const artifact = Object.assign({}, result, {
+                artifact_type: result.artifact_type || "upload",
+            });
+            this.applyConvertedMessage(message, artifact);
+            this.refreshArtifactsPane();
+            if (typeof window.showToast === "function") window.showToast("Converted to artifact", "success");
+        } catch (err) {
+            if (typeof window.showToast === "function") window.showToast("Convert failed" + (err && err.message ? ": " + err.message : ""), "error");
+        } finally {
+            if (btn && btn.classList) btn.classList.remove("disabled");
+        }
+    },
+
+    /**
+     * Edit a text-like attachment as a text artifact. If the message is not yet
+     * an artifact, ask for permission via a modal before converting.
+     */
+    startEditAsTextArtifact(message, attachment, attachmentId) {
+        const alreadyArtifact = message.message_type === "artifact" || (message.metadata && message.metadata.artifact_id);
+        if (alreadyArtifact) {
+            const artifactId = message.metadata?.artifact_id || message.artifact_id;
+            this.openEditorForArtifactOrAttachment(artifactId, message, attachmentId);
+            return;
+        }
+        this.showConvertToEditModal(message, attachment, attachmentId);
+    },
+
+    /** Show the "convert to edit" permission modal. */
+    showConvertToEditModal(message, attachment, attachmentId) {
+        let modal = document.getElementById("convert-to-edit-modal");
+        if (!modal) {
+            modal = document.createElement("div");
+            modal.id = "convert-to-edit-modal";
+            modal.className = "modal hidden";
+            modal.innerHTML = `
+                <div class="modal-overlay"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>Convert to artifact</h2>
+                        <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="convert-to-edit-message">This file isn't an artifact yet. Convert it to an artifact to edit?</p>
+                        <div class="convert-to-edit-filename" id="convert-to-edit-filename"></div>
+                    </div>
+                    <div class="modal-actions">
+                        <button class="btn btn-secondary" data-close>Cancel</button>
+                        <button class="btn btn-primary" id="convert-and-edit-btn">Convert &amp; Edit</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+            modal.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => modal.classList.add("hidden")));
+        }
+        const nameEl = modal.querySelector("#convert-to-edit-filename");
+        if (nameEl) nameEl.textContent = attachment.filename || "";
+        modal.dataset.messageId = message.id;
+        modal.dataset.attachmentId = attachmentId || "";
+        modal.dataset.attachmentFilename = attachment.filename || "";
+        const btn = modal.querySelector("#convert-and-edit-btn");
+        btn.onclick = () => {
+            modal.classList.add("hidden");
+            this.convertAndEdit(message, attachment, attachmentId);
+        };
+        modal.classList.remove("hidden");
+    },
+
+    /** Convert the attachment, then open the editor (or fall back to detail). */
+    async convertAndEdit(message, attachment, attachmentId) {
+        if (!attachmentId) {
+            if (typeof window.showToast === "function") window.showToast("Could not resolve attachment id", "error");
+            return;
+        }
+        const scope = this.resolveArtifactScope();
+        const body = Object.assign({}, scope, {
+            attachment_id: attachmentId,
+            title: attachment.filename || (message.content || "").replace(/^📎\s*/, "") || "Artifact",
+        });
+        try {
+            const result = await window.PlexiAPI?.convertUpload(body);
+            if (result && result.error) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: " + (result.error.message || "error"), "error");
+                return;
+            }
+            if (!result || !result.id) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: unexpected response", "error");
+                return;
+            }
+            const artifact = Object.assign({}, result, { artifact_type: result.artifact_type || "upload" });
+            const updated = this.applyConvertedMessage(message, artifact);
+            this.refreshArtifactsPane();
+            if (typeof window.showToast === "function") window.showToast("Converted to artifact", "success");
+            this.openEditorForArtifactOrAttachment(result.id, updated, attachmentId);
+        } catch {
+            if (typeof window.showToast === "function") window.showToast("Convert failed", "error");
+        }
+    },
+
+    /**
+     * Open the artifact editor if G13 is wired up, otherwise fall back to the
+     * artifact detail modal. The convert flow itself has already succeeded.
+     */
+    openEditorForArtifactOrAttachment(artifactId, message, attachmentId) {
+        if (typeof window.openArtifactEditorForAttachment === "function") {
+            window.openArtifactEditorForAttachment(artifactId, message, attachmentId);
+            return;
+        }
+        if (typeof window.openArtifactEditor === "function") {
+            window.openArtifactEditor(artifactId);
+            return;
+        }
+        if (typeof window.PlexiAPI !== "undefined" && typeof window.PlexiAPI.getArtifact === "function") {
+            window.PlexiAPI.getArtifact(artifactId).then((artifact) => {
+                if (artifact && !artifact.error && typeof window.ArtifactsPane !== "undefined") {
+                    window.ArtifactsPane.openDetail?.(artifact) || window.ArtifactsPane.refresh?.();
+                }
+            });
+        }
     },
 
     /** Show report content modal (for attachments) */

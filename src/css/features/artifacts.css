@@ -496,3 +496,22 @@
         box-shadow: var(--shadow-elevated);
     }
 }
+
+/* ==================== Convert to Edit Modal ==================== */
+.convert-to-edit-message {
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    margin: 0 0 12px;
+    line-height: 1.5;
+}
+
+.convert-to-edit-filename {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 8px 10px;
+    word-break: break-all;
+}

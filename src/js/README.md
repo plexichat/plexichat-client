@@ -126,6 +126,33 @@ Messages emitted with `message_type === "artifact"` (or a
 export entries `{ type, title, recorded, has_transcript, artifact_id, timestamp }`,
 and the transcript export modal reports how many artifact entries are included.
 
+### Convert to artifact
+
+Right-clicking a message that has an attachment adds two context-menu actions
+(implemented in `modules/messages/message-actions.js`):
+
+- **Convert to artifact** — calls `PlexiAPI.convertUpload({ attachment_id, title, ...scope })`
+  with the resolved attachment id (parsed from the `/api/v1/media/attachments/{id}` URL)
+  and the current scope (`conversation_id` for DMs, otherwise `server_id` +
+  `channel_id`). On success the message object in `AppState.messages` is upgraded to an
+  artifact message (`message_type: "artifact"`, `metadata.artifact_id`, `artifact_title`),
+  the single message element is re-rendered in place as an artifact card via
+  `MessageRenderer.createMessageElement`, and the artifacts pane is refreshed if it is
+  open. Success/failure is reported with a toast. API errors are never swallowed.
+- **Edit as text artifact** — only for text-like files (`.txt/.md/.json/.py/.js/.ts/.go/.rs/.sql/.yaml/.yml/.html/.css/.csv`
+  up to 256 KB) that are not yet artifacts. If the message is already an artifact the
+  editor opens immediately; otherwise a **Convert to edit** modal
+  (`#convert-to-edit-modal`, "This file isn't an artifact yet. Convert it to an artifact
+  to edit?") asks for permission. On *Convert & Edit* the attachment is converted, the
+  message re-renders as an artifact card, and the editor is opened via
+  `window.openArtifactEditorForAttachment(artifactId, message, attachmentId)` (G13). If
+  the editor global is not yet wired up, the flow falls back to opening the artifact
+  detail modal — the conversion itself has already succeeded and the message re-renders
+  as an artifact card either way.
+
+The convert flow is fully self-contained: it does not depend on the editor (G13) being
+present to function, and there are no stub fallbacks.
+
 
 ## `websocket.js`
 
