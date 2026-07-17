@@ -233,10 +233,12 @@ const MessageActions = {
             const result = await window.PlexiAPI?.convertUpload(body);
             if (result && result.error) {
                 if (typeof window.showToast === "function") window.showToast("Convert failed: " + (result.error.message || "error"), "error");
+                this.refreshArtifactsPane();
                 return;
             }
             if (!result || !result.id) {
                 if (typeof window.showToast === "function") window.showToast("Convert failed: unexpected response", "error");
+                this.refreshArtifactsPane();
                 return;
             }
             const artifact = Object.assign({}, result, {

@@ -126,17 +126,17 @@ var ArtifactsPane = (function () {
   function renderCapabilityNotices(container) {
     if (!container) return;
     const notices = [];
-    const transcriptionMsg = capabilityNoticeText("voice_transcription");
-    if (transcriptionMsg) {
-      notices.push({ kind: "warn", text: transcriptionMsg });
+    const artifactsMsg = capabilityNoticeText("artifacts");
+    if (artifactsMsg) {
+      notices.push({ kind: "error", text: artifactsMsg });
     }
     const whiteboardMsg = capabilityNoticeText("artifacts_whiteboard");
     if (whiteboardMsg) {
       notices.push({ kind: "warn", text: whiteboardMsg });
     }
-    const artifactsMsg = capabilityNoticeText("artifacts");
-    if (artifactsMsg) {
-      notices.push({ kind: "error", text: artifactsMsg });
+    const transcriptionMsg = capabilityNoticeText("voice_transcription");
+    if (transcriptionMsg) {
+      notices.push({ kind: "warn", text: transcriptionMsg });
     }
     if (notices.length === 0) {
       container.innerHTML = "";
@@ -513,6 +513,13 @@ var ArtifactsPane = (function () {
       };
     }
     if (typeof window.openModal === "function") window.openModal("artifact-detail-modal");
+    const onEscape = (e) => {
+      if (e.key === "Escape") {
+        document.removeEventListener("keydown", onEscape);
+        if (typeof window.closeModal === "function") window.closeModal("artifact-detail-modal");
+      }
+    };
+    document.addEventListener("keydown", onEscape);
   }
 
   function togglePane() {

@@ -208,10 +208,6 @@ var WebSocketManager = window.WebSocketManager || {
                         typeof window.ArtifactEditor.handleRemoteOp === 'function') {
                         window.ArtifactEditor.handleRemoteOp(artifactId, d.actor_id, op);
                     }
-                    if (typeof window.LiveUpdate !== 'undefined' &&
-                        typeof window.LiveUpdate.handleGateway === 'function') {
-                        window.LiveUpdate.handleGateway('ARTIFACT_OP', d);
-                    }
                     if (typeof window.WhiteboardManager !== 'undefined' &&
                         typeof window.WhiteboardManager.handleRemoteOp === 'function') {
                         window.WhiteboardManager.handleRemoteOp(artifactId, d.actor_id, op);
@@ -227,10 +223,6 @@ var WebSocketManager = window.WebSocketManager || {
                     if (typeof window.ArtifactEditor !== 'undefined' &&
                         typeof window.ArtifactEditor.handleRemoteSync === 'function') {
                         window.ArtifactEditor.handleRemoteSync(artifactId, snapshot);
-                    }
-                    if (typeof window.LiveUpdate !== 'undefined' &&
-                        typeof window.LiveUpdate.handleGateway === 'function') {
-                        window.LiveUpdate.handleGateway('ARTIFACT_SYNC', d);
                     }
                     if (typeof window.WhiteboardManager !== 'undefined' &&
                         typeof window.WhiteboardManager.handleRemoteSync === 'function') {
@@ -590,11 +582,6 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             default:
-                // Auto-route any currently-unhandled gateway event to LiveUpdate
-                // so future events can be wired without touching this switch.
-                if (window.LiveUpdate && typeof window.LiveUpdate.handleGateway === 'function') {
-                    window.LiveUpdate.handleGateway(eventType, data);
-                }
                 break;
         }
     },
@@ -845,6 +832,10 @@ var WebSocketManager = window.WebSocketManager || {
             console.log('WebSocket closed:', event.code, event.reason);
         }
         this.stopHeartbeat();
+
+        // Artifact subscriptions are cleaned up server-side by the
+        // ArtifactSubscriptionRegistry when it detects this connection drop.
+        // No local cleanup is required.
 
         // Notify app that WS is disconnected (resumes polling)
         if (typeof onWebSocketStateChange === 'function') {

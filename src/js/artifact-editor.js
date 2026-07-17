@@ -393,6 +393,9 @@ var ArtifactEditor = (function () {
                 <div id="${MODAL_ID}-editor" class="artifact-editor-body"></div>
             </div>
         `;
+        modal.setAttribute("role", "dialog");
+        modal.setAttribute("aria-modal", "true");
+        modal.setAttribute("aria-label", "Code editor");
         document.body.appendChild(modal);
 
         const saveBtn = modal.querySelector("#" + MODAL_ID + "-save");
@@ -412,7 +415,7 @@ var ArtifactEditor = (function () {
         if ((e.ctrlKey || e.metaKey) && e.key === "s") {
             e.preventDefault();
             void manualSave();
-        } else if (e.key === "Escape" && !state.readOnly) {
+        } else if (e.key === "Escape") {
             closeEditor();
         }
     }
@@ -496,7 +499,10 @@ var ArtifactEditor = (function () {
         state.artifactId = null;
         state.artifact = null;
         const modal = $(MODAL_ID);
-        if (modal) modal.classList.add("hidden");
+        if (modal) {
+            modal.classList.add("hidden");
+            modal.setAttribute("aria-hidden", "true");
+        }
         document.removeEventListener("keydown", onKeydown);
     }
 

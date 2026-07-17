@@ -607,6 +607,11 @@ var WhiteboardManager = (function () {
     }
 
     modal.classList.remove("hidden");
+    modal.removeAttribute("aria-hidden");
+
+    // Focus the first focusable element for keyboard accessibility
+    const firstFocusable = modal.querySelector("button, input, select, textarea, [tabindex]:not([tabindex='-1'])");
+    if (firstFocusable) firstFocusable.focus();
 
     // Size the canvases once laid out, then paint the last saved snapshot.
     requestAnimationFrame(() => {
@@ -666,8 +671,10 @@ var WhiteboardManager = (function () {
     state.overlayCtx = null;
 
     const modal = $(MODAL_ID);
-    if (modal) modal.classList.add("hidden");
-    document.removeEventListener("keydown", onKeydown);
+    if (modal) {
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    }
   }
 
   // ---- Create flow -------------------------------------------------------
