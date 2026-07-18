@@ -1,5 +1,11 @@
 # Plexichat Web Client
 
+![dev pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/dev/pipeline.svg)
+![master pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/master/pipeline.svg)
+![release](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/release.svg)
+![tag](https://img.shields.io/gitlab/v/tag/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)
+![issues](https://img.shields.io/gitlab/issues/open/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)
+
 A modern web client for the Plexichat server built with Vite and served via Nginx. The client makes direct API calls to the Plexichat server.
 
 > **Quick Deploy**: No build needed! Download pre-built releases from the [Releases page](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases) and extract to Nginx. See [Deployment Guide](docs/deployment.md) for step-by-step instructions.
