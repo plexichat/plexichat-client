@@ -1,10 +1,10 @@
 # Plexichat Web Client
 
-![dev pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/dev/pipeline.svg)
-![master pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/master/pipeline.svg)
-![release](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/release.svg)
-![tag](https://img.shields.io/gitlab/v/tag/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)
-![issues](https://img.shields.io/gitlab/issues/open/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)
+[![dev pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/dev/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
+[![master pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/master/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
+[![release](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/release.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases)
+[![tag](https://img.shields.io/gitlab/v/tag/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/tags)
+[![issues](https://img.shields.io/gitlab/issues/open/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/issues)
 
 A modern web client for the Plexichat server built with Vite and served via Nginx. The client makes direct API calls to the Plexichat server.
 
@@ -329,6 +329,6 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Application version: `a.1.0-109` (Alpha)
+Application version: `a.1.0-110` (Alpha)
 
 `package.json` is present for Node-based tooling such as Playwright and uses its own package version.
