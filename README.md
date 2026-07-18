@@ -1,7 +1,7 @@
 # Plexichat Web Client
 
-[![dev pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/dev/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
-[![master pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/master/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
+[![dev pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/badges/dev/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
+[![master pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/badges/master/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
 [![release](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/release.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases)
 [![tag](https://img.shields.io/gitlab/v/tag/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/tags)
 [![issues](https://img.shields.io/gitlab/issues/open/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/issues)
