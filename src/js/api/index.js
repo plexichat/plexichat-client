@@ -94,6 +94,7 @@ const methods = {
   ...audit,
   ...health,
   ...artifacts,
+  ...features,
 };
 
 // Internal-only bindings that should not be surfaced on the public object.

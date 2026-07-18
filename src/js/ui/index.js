@@ -112,7 +112,7 @@ import ContextMenu from './context-menu.js';
 import { EmojiPicker, StickerPicker } from './pickers.js';
 import { loadServerCapabilities } from './capabilities.js';
 import { formatTimestamp } from './format.js';
-import { renderMarkdown } from './markdown.js';
+import { renderMarkdown, scrollToMessage } from './markdown.js';
 import {
     getAvatarColor,
     refreshAvatarCache,
@@ -130,6 +130,12 @@ import {
     syncSettingToCloud,
 } from './theme.js';
 import { showTranscriptExportModal } from './transcript.js';
+import {
+    escapeHtml,
+    escapeAttribute,
+    sanitizeUrl,
+    sanitizeCssColor,
+} from './sanitize.js';
 
 // Preserve the original ui.js runtime globals so non-module callers keep working.
 window.EmojiPicker = EmojiPicker;
@@ -171,4 +177,9 @@ Object.assign(window, {
     renderSkeletonMessages,
     renderSkeletonMembers,
     renderSkeletonUserPanel,
+    escapeHtml,
+    escapeAttribute,
+    sanitizeUrl,
+    sanitizeCssColor,
+    scrollToMessage,
 });
