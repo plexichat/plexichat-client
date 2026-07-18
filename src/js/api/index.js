@@ -48,6 +48,7 @@ import * as push from './push.js';
 import * as audit from './audit.js';
 import * as health from './health.js';
 import * as artifacts from './artifacts.js';
+import * as features from './features.js';
 
 /**
  * Assemble the flat method surface from every domain module.
