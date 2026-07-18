@@ -323,6 +323,6 @@ Accent colors and font sizes are also customizable and sync to the cloud.
 
 ## Version
 
-Application version: `a.1.0-108` (Alpha)
+Application version: `a.1.0-109` (Alpha)
 
 `package.json` is present for Node-based tooling such as Playwright and uses its own package version.
