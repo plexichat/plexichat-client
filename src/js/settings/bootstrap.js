@@ -1,0 +1,181 @@
+/**
+ * Settings Module - Bootstrap
+ * Initializes all settings sections on DOMContentLoaded
+ * @module settings/bootstrap
+ */
+
+import { setupNavigation } from './navigation.js';
+import { setupForms } from './forms.js';
+import { setupLogout } from './logout.js';
+import { initAccount } from './account/index.js';
+import { setupDeleteAccount } from './account/delete.js';
+import { setupDataExport } from './account/data-export.js';
+import { setupAvatar } from './profile/index.js';
+import { load2FAStatus } from './security/twofa.js';
+import { loadPasskeys } from './security/passkeys.js';
+import { setupPasskeyListeners } from './security/index.js';
+import { loadSessions } from './sessions/index.js';
+import { setupSessionSettings } from './sessions/settings.js';
+import { setupTheme, loadSavedTheme } from './appearance/index.js';
+import { setupPrivacyToggles, setupDefaultDMSettings, setupTelemetrySettings } from './privacy/toggles.js';
+import { initConnection } from './connection/index.js';
+import { setupFeedbackForm } from './feedback/index.js';
+import { loadApplications, setupApplicationHandlers } from './applications/index.js';
+import { loadCloudSettingsForSettingsPage } from './account/cloud-settings.js';
+import { PlexiAPI } from '../api.js';
+
+/**
+ * Main initialization function
+ * @async
+ * @function
+ * @export
+ * @name init
+ */
+export async function init() {
+    console.log('Settings init() starting...');
+
+    const cfg = window.PLEXICHAT_CONFIG || {};
+    const configUrl = (cfg.serverUrl || "").trim();
+    const savedApiUrl =
+        configUrl ||
+        localStorage.getItem("plexichat_server_url") ||
+        window.PLEXICHAT_DEFAULT_SERVER ||
+        "";
+    if (savedApiUrl && !window.PLEXICHAT_API_READY) {
+        PlexiAPI.init(savedApiUrl, null);
+    }
+
+    if (typeof loadServerCapabilities === 'function') {
+        loadServerCapabilities();
+    }
+
+    try {
+        setupNavigation();
+        console.log('Navigation setup complete');
+    } catch (e) {
+        console.error('Error setting up navigation:', e);
+    }
+
+    try {
+        setupForms();
+        setupDeleteAccount();
+        setupDataExport();
+        setupLogout();
+        setupAvatar();
+        console.log('UI handlers setup complete');
+    } catch (e) {
+        console.error('Error setting up UI handlers:', e);
+    }
+
+    try {
+        loadSavedTheme();
+        console.log('Theme loaded');
+    } catch (e) {
+        console.error('Error loading theme:', e);
+    }
+
+    if (window.PLEXICHAT_API_READY && typeof window.PLEXICHAT_API_READY.then === 'function') {
+        try {
+            await window.PLEXICHAT_API_READY;
+            console.log('API ready');
+        } catch (e) {
+            console.error('API init failed:', e);
+        }
+    }
+
+    try {
+        await initAccount();
+        console.log('User loaded');
+    } catch (e) {
+        console.error('Error loading user:', e);
+    }
+
+    try {
+        const savedStatus = localStorage.getItem('plexichat-connected-status') || 'online';
+        const presenceSelect = document.getElementById('presence-status');
+        if (presenceSelect) {
+            presenceSelect.value = savedStatus;
+        }
+    } catch (e) {
+        console.error('Error loading presence preference:', e);
+    }
+
+    try {
+        await loadCloudSettingsForSettingsPage();
+    } catch (e) {
+        console.error('Error loading cloud settings:', e);
+    }
+
+    try {
+        await load2FAStatus();
+    } catch (e) {
+        console.error('Error loading 2FA status:', e);
+    }
+
+    try {
+        const appsSection = document.getElementById('applications-section');
+        if (appsSection && appsSection.classList.contains('active') && typeof loadApplications === 'function') {
+            loadApplications();
+        }
+    } catch (e) {
+        console.error('Error loading applications:', e);
+    }
+
+    try {
+        await loadSessions();
+    } catch (e) {
+        console.error('Error loading sessions:', e);
+    }
+
+    try {
+        initConnection();
+    } catch (e) {
+        console.error('Error loading server config:', e);
+    }
+
+    try {
+        setupSessionSettings();
+    } catch (e) {
+        console.error('Error setting up session settings:', e);
+    }
+
+    try {
+        setupTheme();
+    } catch (e) {
+        console.error('Error setting up theme:', e);
+    }
+
+    try {
+        setupPrivacyToggles();
+        setupDefaultDMSettings();
+        setupTelemetrySettings();
+    } catch (e) {
+        console.error('Error setting up privacy:', e);
+    }
+
+    try {
+        setupPasskeyListeners();
+        if (window.location.hash === '#security') {
+            loadPasskeys();
+        }
+    } catch (e) {
+        console.error('Error setting up passkeys:', e);
+    }
+
+    try {
+        setupFeedbackForm();
+    } catch (e) {
+        console.error('Error setting up feedback form:', e);
+    }
+
+    try {
+        setupApplicationHandlers();
+    } catch (e) {
+        console.error('Error setting up applications:', e);
+    }
+
+    console.log('Settings initialization complete');
+}
+
+// Auto-initialize on DOMContentLoaded
+document.addEventListener('DOMContentLoaded', init);

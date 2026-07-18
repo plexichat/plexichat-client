@@ -15,7 +15,7 @@ js/
 +-- entry-register.js   # Registration entry
 +-- entry-settings.js   # Settings entry
 +-- crypto.js           # Cryptography utilities
-+-- friends.js          # Friends management
++-- friends/            # Friends management (ES modules)
 +-- login.js            # Login logic
 +-- mobile.js           # Mobile optimizations
 +-- notifications.js    # Notification system
@@ -48,8 +48,8 @@ Settings page initialization and preference management.
 ### crypto.js
 End-to-end encryption utilities using Web Crypto API.
 
-### friends.js
-Friend list management, requests, and relationships.
+### friends/
+Friend list management, requests, and relationships (ES modules).
 
 ### notifications.js
 Browser notification system and permission handling.

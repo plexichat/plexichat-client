@@ -1,0 +1,76 @@
+/**
+ * Channel Ratchet Encryption feature
+ * @module features/ratchet
+ */
+
+import {
+    getRatchetFeatureCache,
+    setRatchetFeatureCache,
+    getRatchetFeatureCheckedAt,
+    setRatchetFeatureCheckedAt,
+} from './state.js';
+
+/**
+ * Returns true when the server license feature
+ * `channel_ratchet_encryption` is enabled for the current user.
+ * The result is cached in memory for 60 seconds.
+ * @param {boolean} [force=false] - Force a fresh check
+ * @returns {Promise<boolean>}
+ */
+export async function isChannelRatchetEnabled(force = false) {
+    const now = Date.now();
+    if (!force && getRatchetFeatureCache() !== null && (now - getRatchetFeatureCheckedAt()) < 60000) {
+        return getRatchetFeatureCache();
+    }
+    let enabled = false;
+    try {
+        if (typeof PlexiAPI !== 'undefined' && typeof PlexiAPI.getMyFeatures === 'function') {
+            const result = await PlexiAPI.getMyFeatures();
+            if (result && !result.error) {
+                const features = result.features || result;
+                if (Array.isArray(features)) {
+                    enabled = features.some((f) => {
+                        if (typeof f === 'string') return f === 'channel_ratchet_encryption';
+                        return f && (f.name === 'channel_ratchet_encryption' || f.key === 'channel_ratchet_encryption');
+                    });
+                } else if (features && typeof features === 'object') {
+                    enabled = Boolean(features.channel_ratchet_encryption);
+                }
+            }
+        }
+    } catch {
+        enabled = false;
+    }
+    setRatchetFeatureCache(enabled);
+    setRatchetFeatureCheckedAt(now);
+    return enabled;
+}
+
+/**
+ * Fetch the active ratchet interval for a channel. Returns
+ * null when the feature is disabled or the channel has no
+ * active interval.
+ * @param {string} channelId
+ * @returns {Promise<number|null>}
+ */
+export async function getChannelRatchetSnapshot(channelId) {
+    if (!channelId) return null;
+    if (typeof PlexiAPI === 'undefined' || typeof PlexiAPI.getChannelRatchet !== 'function') {
+        return null;
+    }
+    if (!(await isChannelRatchetEnabled())) {
+        return null;
+    }
+    try {
+        const result = await PlexiAPI.getChannelRatchet(channelId);
+        if (result && !result.error && result.interval) {
+            if (window.cacheChannelRatchetInterval) {
+                window.cacheChannelRatchetInterval(channelId, result.interval);
+            }
+            return result.interval;
+        }
+    } catch {
+        return null;
+    }
+    return null;
+}

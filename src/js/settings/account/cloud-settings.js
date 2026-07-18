@@ -1,0 +1,166 @@
+/**
+ * Settings Module - Cloud Settings
+ * @module settings/account/cloud-settings
+ */
+
+import { PlexiAPI } from '../../api.js';
+import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
+
+/**
+ * Loads cloud settings and applies them to the UI
+ * @async
+ * @function
+ * @export
+ * @name loadCloudSettingsForSettingsPage
+ */
+export async function loadCloudSettingsForSettingsPage() {
+    try {
+        const result = await PlexiAPI.getSettings();
+        if (result && result.error) {
+            console.warn('Failed to fetch cloud settings:', result.error);
+            return;
+        }
+
+        const settings = result?.settings || {};
+
+        if (settings.theme) {
+            applyTheme(settings.theme);
+            localStorage.setItem('plexichat-theme', settings.theme);
+            const themeInput = document.querySelector(`input[name="theme"][value="${settings.theme}"]`);
+            if (themeInput) themeInput.checked = true;
+        }
+
+        if (settings.accent_color) {
+            applyAccentColor(settings.accent_color);
+            localStorage.setItem('plexichat-accent', settings.accent_color);
+            const accentInput = document.querySelector(`input[name="accent"][value="${settings.accent_color}"]`);
+            if (accentInput) accentInput.checked = true;
+        }
+
+        if (settings.font_size) {
+            const fontSizeInput = document.getElementById('font-size');
+            const fontSizeValue = document.getElementById('font-size-value');
+            if (fontSizeInput) {
+                fontSizeInput.value = settings.font_size;
+                if (fontSizeValue) fontSizeValue.textContent = settings.font_size + 'px';
+                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
+                localStorage.setItem('plexichat-font-size', settings.font_size);
+            }
+        }
+
+        if (settings.compact_mode !== undefined) {
+            const isCompact = settings.compact_mode === 'true';
+            document.body.classList.toggle('compact-mode', isCompact);
+            localStorage.setItem('plexichat-compact', isCompact);
+            const compactInput = document.getElementById('compact-mode');
+            if (compactInput) compactInput.checked = isCompact;
+        }
+
+        if (settings.always_show_timestamps !== undefined) {
+            const showTimestamps = settings.always_show_timestamps === 'true';
+            document.body.classList.toggle('hide-timestamps', !showTimestamps);
+            localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+            const timestampInput = document.getElementById('always-show-timestamps');
+            if (timestampInput) timestampInput.checked = showTimestamps;
+        }
+
+        if (settings.collapsible_sidebar !== undefined) {
+            const collapsible = settings.collapsible_sidebar === 'true';
+            localStorage.setItem('plexichat-collapsible-sidebar', collapsible);
+            const sidebarInput = document.getElementById('collapsible-sidebar');
+            if (sidebarInput) sidebarInput.checked = collapsible;
+        }
+
+        if (settings.layout_mode) {
+            applyLayoutMode(settings.layout_mode);
+            localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
+            const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${settings.layout_mode}"]`);
+            if (layoutModeInput) layoutModeInput.checked = true;
+        }
+
+        if (settings.allow_dms_from_server_members !== undefined) {
+            const allowDms = settings.allow_dms_from_server_members === 'true';
+            const dmInput = document.getElementById('allow-dms');
+            if (dmInput) dmInput.checked = allowDms;
+        }
+
+        if (settings.allow_friend_requests !== undefined) {
+            const allowFr = settings.allow_friend_requests === 'true';
+            const frInput = document.getElementById('allow-friend-requests');
+            if (frInput) frInput.checked = allowFr;
+        }
+
+        if (settings.show_activity_status !== undefined) {
+            const showActivity = settings.show_activity_status === 'true';
+            const activityInput = document.getElementById('show-activity');
+            if (activityInput) activityInput.checked = showActivity;
+        }
+
+        if (settings.read_receipts_enabled !== undefined) {
+            const readReceipts = settings.read_receipts_enabled === 'true';
+            const rrInput = document.getElementById('read-receipts');
+            if (rrInput) rrInput.checked = readReceipts;
+        }
+
+        if (settings.typing_indicators_enabled !== undefined) {
+            const typingInd = settings.typing_indicators_enabled === 'true';
+            const tiInput = document.getElementById('typing-indicators');
+            if (tiInput) tiInput.checked = typingInd;
+        }
+
+        if (settings.show_online_status !== undefined) {
+            const showOnline = settings.show_online_status === 'true';
+            const onlineInput = document.getElementById('show-online-status');
+            if (onlineInput) onlineInput.checked = showOnline;
+        }
+
+        if (settings.profile_visibility) {
+            const pvSelect = document.getElementById('profile-visibility');
+            if (pvSelect) pvSelect.value = settings.profile_visibility;
+        }
+
+        if (settings.default_dm_behavior) {
+            localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+            const dmbSelect = document.getElementById('default-dm-behavior');
+            if (dmbSelect) {
+                dmbSelect.value = settings.default_dm_behavior;
+                const fixedDmContainer = document.getElementById('fixed-dm-container');
+                if (fixedDmContainer) {
+                    fixedDmContainer.classList.toggle('hidden', settings.default_dm_behavior !== 'fixed');
+                }
+            }
+        }
+        if (settings.fixed_dm_id) {
+            localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            const fdmiInput = document.getElementById('fixed-dm-id');
+            if (fdmiInput) fdmiInput.value = settings.fixed_dm_id;
+        }
+
+        console.log('Cloud settings loaded for settings page');
+    } catch (err) {
+        console.warn('Failed to load cloud settings:', err);
+    }
+
+    try {
+        const msgResult = await PlexiAPI.getMessagingSettings();
+        if (msgResult && !msgResult.error) {
+            if (msgResult.read_receipts_enabled !== undefined) {
+                const rrInput = document.getElementById('read-receipts');
+                if (rrInput) rrInput.checked = msgResult.read_receipts_enabled;
+            }
+            if (msgResult.typing_indicators_enabled !== undefined) {
+                const tiInput = document.getElementById('typing-indicators');
+                if (tiInput) tiInput.checked = msgResult.typing_indicators_enabled;
+            }
+            if (msgResult.compact_messages_enabled !== undefined) {
+                const cmInput = document.getElementById('compact-messages');
+                if (cmInput) cmInput.checked = msgResult.compact_messages_enabled;
+            }
+        } else {
+            const cmInput = document.getElementById('compact-messages');
+            if (cmInput) cmInput.checked = localStorage.getItem('plexichat-compact-messages-enabled') !== 'false';
+        }
+    } catch (err) {
+        console.warn('Failed to load messaging settings:', err);
+    }
+}

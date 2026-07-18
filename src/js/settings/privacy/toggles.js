@@ -1,0 +1,125 @@
+/**
+ * Settings Module - Privacy Toggles
+ * @module settings/privacy/toggles
+ */
+
+import { showToast, syncSettingToCloud } from '../utils.js';
+
+/**
+ * Sets up privacy toggle handlers
+ * @function
+ * @export
+ * @name setupPrivacyToggles
+ */
+export function setupPrivacyToggles() {
+    document.getElementById('allow-dms')?.addEventListener('change', (e) => {
+        syncSettingToCloud('allow_dms_from_server_members', e.target.checked.toString());
+        showToast('DM settings updated', 'success');
+    });
+
+    document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
+        syncSettingToCloud('allow_friend_requests', e.target.checked.toString());
+        showToast('Friend request settings updated', 'success');
+    });
+
+    document.getElementById('show-activity')?.addEventListener('change', (e) => {
+        syncSettingToCloud('show_activity_status', e.target.checked.toString());
+        showToast('Activity status settings updated', 'success');
+    });
+
+    document.getElementById('read-receipts')?.addEventListener('change', (e) => {
+        syncSettingToCloud('read_receipts_enabled', e.target.checked.toString());
+        showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+
+    document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
+        syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
+        showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+
+    document.getElementById('compact-messages')?.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-compact-messages-enabled', e.target.checked.toString());
+        syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
+        showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+
+    document.getElementById('show-online-status')?.addEventListener('change', (e) => {
+        syncSettingToCloud('show_online_status', e.target.checked.toString());
+        showToast('Online status visibility updated', 'success');
+    });
+
+    document.getElementById('profile-visibility')?.addEventListener('change', (e) => {
+        syncSettingToCloud('profile_visibility', e.target.value);
+        showToast('Profile visibility updated', 'success');
+    });
+}
+
+/**
+ * Sets up default DM behavior settings
+ * @function
+ * @export
+ * @name setupDefaultDMSettings
+ */
+export function setupDefaultDMSettings() {
+    const dmBehaviorSelect = document.getElementById('default-dm-behavior');
+    const fixedDmContainer = document.getElementById('fixed-dm-container');
+    const fixedDmIdInput = document.getElementById('fixed-dm-id');
+
+    if (!dmBehaviorSelect) return;
+
+    const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
+    dmBehaviorSelect.value = currentBehavior;
+
+    if (fixedDmContainer) {
+        fixedDmContainer.classList.toggle('hidden', currentBehavior !== 'fixed');
+    }
+
+    if (fixedDmIdInput) {
+        fixedDmIdInput.value = localStorage.getItem('plexichat-fixed-dm-id') || '';
+
+        fixedDmIdInput.addEventListener('change', (e) => {
+            const val = e.target.value.trim();
+            localStorage.setItem('plexichat-fixed-dm-id', val);
+            syncSettingToCloud('fixed_dm_id', val);
+            showToast('Startup conversation ID saved', 'success');
+        });
+    }
+
+    dmBehaviorSelect.addEventListener('change', (e) => {
+        const behavior = e.target.value;
+        localStorage.setItem('plexichat-default-dm-behavior', behavior);
+        syncSettingToCloud('default_dm_behavior', behavior);
+
+        if (fixedDmContainer) {
+            fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
+        }
+
+        showToast('Default DM behavior updated', 'success');
+    });
+}
+
+/**
+ * Sets up telemetry settings
+ * @function
+ * @export
+ * @name setupTelemetrySettings
+ */
+export function setupTelemetrySettings() {
+    const telemetryToggle = document.getElementById('send-telemetry');
+    if (!telemetryToggle) return;
+
+    const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
+    const isEnabled = storedSetting === null ? true : storedSetting === 'true';
+    telemetryToggle.checked = isEnabled;
+
+    telemetryToggle.addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        localStorage.setItem('plexichat-telemetry-enabled', enabled ? 'true' : 'false');
+
+        if (typeof PlexiTelemetry !== 'undefined') {
+            PlexiTelemetry.setEnabled(enabled);
+        }
+
+        showToast('Telemetry ' + (enabled ? 'enabled' : 'disabled'), 'success');
+    });
+}

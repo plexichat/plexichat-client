@@ -32,12 +32,12 @@ The client is a browser-side application that:
 | `channels.js` | Channel loading and selection |
 | `messages.js` | Message loading, rendering bridges, and message cache TTL helpers |
 | `members.js` | Member list and moderation UI |
-| `friends.js` | Relationship and friend flows |
+| `friends/` | Relationship and friend flows (ES module) |
 | `settings.js` | Settings page behavior, local persistence, and cloud sync |
 | `notifications.js` | Browser and in-app notification helpers |
 | `voice.js` | Voice, video, and screen-share support |
 | `mobile.js` | Mobile-specific interactions |
-| `features.js` | Feature expansion UI including the `channel_ratchet_encryption` license gate |
+| `features/` | Feature expansion UI including the `channel_ratchet_encryption` license gate (ES module) |
 | `artifacts.js` | Artifacts pane (right-side drawer), inline artifact cards, capability notices, and export serialization |
 | `artifact-editor.js` | Code/text artifact editor (CodeMirror 6) with live collaborative autosave over the WS artifact fabric |
 | `whiteboard.js` | Collaborative multi-user freehand whiteboard artifact (Canvas 2D) over the WS artifact fabric |

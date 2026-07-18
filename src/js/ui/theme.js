@@ -1,0 +1,248 @@
+/**
+ * Plexichat UI Utilities - Theme, layout, accent, cloud settings
+ */
+
+export function applyTheme(theme, syncToCloud = false) {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('plexichat-theme', theme);
+
+    // Sync to cloud if requested (debounced in caller)
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('theme', theme).catch(err => {
+            console.warn('Failed to sync theme to cloud:', err);
+        });
+    }
+}
+
+export function applyLayoutMode(mode, syncToCloud = false) {
+    if (window.PlexiTheme && typeof window.PlexiTheme.applyLayoutClass === 'function') {
+        window.PlexiTheme.applyLayoutClass(document.body, mode);
+    } else {
+        document.body.classList.remove('theme-classic', 'theme-next', 'theme-mobile');
+        document.body.classList.add('theme-' + mode);
+        document.body.dataset.layoutMode = mode;
+    }
+
+    document.documentElement.setAttribute('data-layout-mode', mode);
+    localStorage.setItem('plexichat-layout-mode', mode);
+    setupSidebarToggle();
+    document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
+
+    // Sync to cloud if requested
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('layout_mode', mode).catch(err => {
+            console.warn('Failed to sync layout mode to cloud:', err);
+        });
+    }
+}
+
+export function applyAccentColor(color, syncToCloud = false) {
+    const normalized = window.PlexiTheme && typeof window.PlexiTheme.applyAccentVariables === 'function'
+        ? window.PlexiTheme.applyAccentVariables(color)
+        : color;
+    localStorage.setItem('plexichat-accent', normalized);
+
+    // Sync to cloud if requested
+    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
+        PlexiAPI.setSetting('accent_color', normalized).catch(err => {
+            console.warn('Failed to sync accent color to cloud:', err);
+        });
+    }
+}
+
+export function loadSavedTheme() {
+    // Load from localStorage first for instant display. Defaults come
+    // from theme-init.js so the three sources of truth (theme-init.js,
+    // ui.js, settings.js) never drift apart again.
+    const fallbackTheme =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultTheme && window.PlexiTheme.getDefaultTheme()) || 'ocean';
+    const fallbackAccent =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#4ade80';
+    const fallbackLayout =
+        (window.PlexiTheme && window.PlexiTheme.getDefaultLayoutMode && window.PlexiTheme.getDefaultLayoutMode()) || 'next';
+    const theme = localStorage.getItem('plexichat-theme') || fallbackTheme;
+    const accent = localStorage.getItem('plexichat-accent') || fallbackAccent;
+    const layoutMode = localStorage.getItem('plexichat-layout-mode') || fallbackLayout;
+
+    applyTheme(theme);
+    applyAccentColor(accent);
+    applyLayoutMode(layoutMode);
+
+    // Load timestamp visibility setting
+    const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
+    document.body.classList.toggle('hide-timestamps', hideTimestamps);
+
+    // Load compact mode
+    const isCompact = localStorage.getItem('plexichat-compact') === 'true';
+    document.body.classList.toggle('compact-mode', isCompact);
+
+    // Setup sidebar toggle if enabled
+    setupSidebarToggle();
+}
+
+/**
+ * Setup collapsible sidebar toggle button
+ */
+export function setupSidebarToggle() {
+    const toggleBtn = document.getElementById('sidebar-toggle-btn');
+    const channelSidebar = document.querySelector('.channel-sidebar');
+
+    if (!toggleBtn || !channelSidebar) return;
+
+    const isMobileLayout = document.body.classList.contains('mobile-layout') || document.body.dataset.layoutMode === 'mobile';
+    if (isMobileLayout) {
+        toggleBtn.classList.add('hidden');
+        toggleBtn.classList.remove('collapsed');
+        channelSidebar.classList.remove('compact');
+        return;
+    }
+
+    const collapsibleEnabled = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
+
+    if (collapsibleEnabled) {
+        toggleBtn.classList.remove('hidden');
+
+        // Load saved collapsed state
+        const isCollapsed = localStorage.getItem('plexichat-sidebar-collapsed') === 'true';
+        if (isCollapsed) {
+            channelSidebar.classList.add('compact');
+            toggleBtn.classList.add('collapsed');
+        }
+
+        // Toggle handler - use compact mode
+        toggleBtn.onclick = () => {
+            const isCompact = channelSidebar.classList.toggle('compact');
+            toggleBtn.classList.toggle('collapsed', isCompact);
+            localStorage.setItem('plexichat-sidebar-collapsed', isCompact.toString());
+            syncSettingToCloud('sidebar_collapsed', isCompact.toString());
+        };
+    } else {
+        toggleBtn.classList.add('hidden');
+        channelSidebar.classList.remove('compact');
+        toggleBtn.classList.remove('collapsed');
+    }
+}
+
+export async function loadCloudSettings() {
+    // Load settings from cloud and apply if different from local
+    if (typeof PlexiAPI === 'undefined') return;
+
+    // Fire off both requests in parallel
+    const settingsPromise = PlexiAPI.getSettings();
+    const messagingPromise = PlexiAPI.getMessagingSettings();
+
+    try {
+        const result = await settingsPromise;
+        if (!result.error) {
+            const settings = result.settings || {};
+
+            // Apply cloud theme if different from local
+            if (settings.theme && settings.theme !== localStorage.getItem('plexichat-theme')) {
+                applyTheme(settings.theme);
+                localStorage.setItem('plexichat-theme', settings.theme);
+            }
+
+            // Apply cloud accent color if different from local
+            if (settings.accent_color && settings.accent_color !== localStorage.getItem('plexichat-accent')) {
+                applyAccentColor(settings.accent_color);
+                localStorage.setItem('plexichat-accent', settings.accent_color);
+            }
+
+            // Apply cloud font size if different from local
+            if (settings.font_size && settings.font_size !== localStorage.getItem('plexichat-font-size')) {
+                document.documentElement.style.setProperty('--font-size-base', settings.font_size + 'px');
+                localStorage.setItem('plexichat-font-size', settings.font_size);
+            }
+
+            // Apply cloud compact mode if different from local
+            if (settings.compact_mode !== undefined) {
+                const isCompact = settings.compact_mode === 'true';
+                if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
+                    document.body.classList.toggle('compact-mode', isCompact);
+                    localStorage.setItem('plexichat-compact', isCompact);
+                }
+            }
+
+            // Apply cloud timestamp visibility
+            if (settings.always_show_timestamps !== undefined) {
+                const showTimestamps = settings.always_show_timestamps === 'true';
+                document.body.classList.toggle('hide-timestamps', !showTimestamps);
+                localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
+            }
+
+            // Apply cloud collapsible sidebar setting
+            if (settings.collapsible_sidebar !== undefined) {
+                localStorage.setItem('plexichat-collapsible-sidebar', settings.collapsible_sidebar);
+                setupSidebarToggle();
+            }
+
+            // Apply cloud layout mode
+            if (settings.layout_mode && settings.layout_mode !== localStorage.getItem('plexichat-layout-mode')) {
+                applyLayoutMode(settings.layout_mode);
+                localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
+            }
+
+            // Store any other settings for later use
+            if (settings.sidebar_collapsed) {
+                localStorage.setItem('plexichat-sidebar-collapsed', settings.sidebar_collapsed);
+            }
+
+            // Apply cloud DM behavior
+            if (settings.default_dm_behavior) {
+                localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
+            }
+            if (settings.fixed_dm_id) {
+                localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            }
+            if (settings.last_dm_id) {
+                localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
+            }
+            if (settings.last_channel_id) {
+                localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
+            }
+
+            console.log('Cloud settings loaded');
+        }
+    } catch (err) {
+        console.warn('Failed to load cloud settings:', err);
+    }
+
+    try {
+        const msgResult = await messagingPromise;
+        if (!msgResult.error) {
+            AppState.messagingSettings = {
+                read_receipts_enabled: msgResult.read_receipts_enabled ?? true,
+                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true,
+                compact_messages_enabled: msgResult.compact_messages_enabled ?? true
+            };
+            console.log('Messaging settings loaded');
+        }
+    } catch (err) {
+        console.warn('Failed to load messaging settings:', err);
+    }
+}
+
+// Debounced setting sync to avoid too many API calls
+const _settingSyncTimers = {};
+export function syncSettingToCloud(key, value, delay = 1000) {
+    if (_settingSyncTimers[key]) {
+        clearTimeout(_settingSyncTimers[key]);
+    }
+    _settingSyncTimers[key] = setTimeout(() => {
+        if (typeof PlexiAPI !== 'undefined') {
+            // Special handling for messaging settings that have their own structured API
+            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled' || key === 'compact_messages_enabled') {
+                const data = {};
+                data[key] = value === 'true';
+                PlexiAPI.updateMessagingSettings(data).catch(err => {
+                    console.warn(`Failed to sync messaging setting ${key}:`, err);
+                });
+            } else {
+                // Default to generic key-value store
+                PlexiAPI.setSetting(key, value).catch(err => {
+                    console.warn(`Failed to sync ${key} to cloud:`, err);
+                });
+            }
+        }
+    }, delay);
+}

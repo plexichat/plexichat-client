@@ -268,7 +268,30 @@ plexichat-client/
 |       +-- app.js      # Main app logic
 |       +-- servers.js  # Server/channel management
 |       +-- messages.js # Message handling
-|       +-- friends.js  # Friend/relationship management
+|       +-- friends/    # Friend/relationship management (ES modules)
+        |   +-- index.js       # Main entry, initFriendModalTabs, loadRelationships, renderFriendsList
+        |   +-- types.js       # Shared JSDoc @typedef
+        |   +-- qr.js          # QRScanner, generateFriendQRCode
+        |   +-- lists/         # Friend list rendering
+        |   |   +-- friends.js # createFriendItem
+        |   |   +-- requests.js # createFriendRequestItem, createOutgoingRequestItem
+        |   |   +-- dms.js     # loadDMChannels
+        |   |   +-- blocked.js # createBlockedItem
+        |   |   +-- self.js    # createSelfItem
+        |   +-- notes/         # Personal notes
+        |   |   +-- index.js   # openPersonalNotes, loadPersonalNotes, getPersonalNotes, savePersonalNotes
+        |   |   +-- cloud.js   # loadPersonalNotesFromCloud, sendPersonalNote
+        |   |   +-- render.js  # createNoteHTML, setupNoteEventHandlers, startEditNote, deleteNote
+        |   +-- actions/       # Friend actions
+        |   |   +-- requests.js # sendFriendRequest, accept/decline/cancelFriendRequest
+        |   |   +-- friendship.js # removeFriend
+        |   |   +-- blocking.js # blockUser, unblockUser
+        |   |   +-- dm.js      # openDM
+        |   +-- profile/       # User profile
+        |   |   +-- index.js   # showUserProfile, loadUserInfo
+        |   +-- events/        # WebSocket event handlers
+        |   |   +-- index.js   # handleRelationshipAdd/Remove, handlePresenceUpdate, formatStatusText
+        |   +-- context-menu.js # showFriendContextMenu, showReportUserModal, submitUserReport
 |       +-- members.js  # Server member management
 |       +-- channels.js # Channel operations
 |       +-- ui.js       # UI utilities (toast, modals, themes)

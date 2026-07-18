@@ -1,0 +1,225 @@
+/**
+ * Friends module - main entry point
+ * Re-exports all friends-related functionality
+ */
+
+// Core initialization and list rendering
+export * from './qr.js';
+export * from './lists/index.js';
+export * from './notes/index.js';
+export * from './actions/index.js';
+export * from './profile/index.js';
+export * from './events/index.js';
+export * from './context-menu.js';
+export * from './types.js';
+
+/**
+ * Initialize friend modal tabs
+ */
+export function initFriendModalTabs() {
+    const tabs = document.querySelectorAll('.friend-tab');
+    const tabContents = document.querySelectorAll('.friend-tab-content');
+
+    tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+            tabs.forEach(t => t.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+
+            tab.classList.add('active');
+            const tabId = tab.dataset.tab;
+
+            if (tabId === 'search') {
+                document.getElementById('friend-search-tab')?.classList.add('active');
+                QRScanner.stop();
+            } else if (tabId === 'scan') {
+                document.getElementById('friend-scan-tab')?.classList.add('active');
+            } else if (tabId === 'qr') {
+                document.getElementById('friend-qr-tab')?.classList.add('active');
+                generateFriendQRCode();
+                QRScanner.stop();
+            }
+        });
+    });
+
+    // Initialize QR scanner buttons
+    document.getElementById('start-qr-scanner')?.addEventListener('click', () => QRScanner.start());
+    document.getElementById('stop-qr-scanner')?.addEventListener('click', () => QRScanner.stop());
+}
+
+/**
+ * Load relationships from cache and server
+ * @returns {Promise<void>}
+ */
+export async function loadRelationships() {
+    // Load from cache first if not already populated
+    if (AppState.relationships.length === 0) {
+        const cached = await getCachedRelationships();
+        if (cached.length > 0) {
+            AppState.relationships = cached;
+            // If we are currently on the home screen, render them immediately
+            if (!AppState.currentServer) {
+                renderFriendsList();
+            }
+        }
+    }
+
+    const result = await PlexiAPI.getRelationships();
+    if (result.error) {
+        if (AppState.relationships.length === 0) {
+            showToast('Failed to load relationships', 'error');
+        }
+        return;
+    }
+
+    AppState.relationships = Array.isArray(result) ? result : [];
+    await cacheRelationships(AppState.relationships);
+
+    // Only re-render if we are on the home screen
+    if (!AppState.currentServer) {
+        renderFriendsList();
+    }
+}
+
+/**
+ * Render the friends list in the sidebar
+ * @returns {void}
+ */
+export function renderFriendsList() {
+    const list = document.getElementById('channel-list');
+    if (!list) return;
+
+    // Clear the sidebar to prevent duplicates
+    list.innerHTML = '';
+
+    // Ensure Add Friend button exists
+    const addFriendBtn = document.createElement('div');
+    addFriendBtn.className = 'channel-item add-friend-btn';
+    addFriendBtn.innerHTML = `
+        <i class="ph ph-user-plus"></i>
+        <span>Add Friend</span>
+    `;
+    addFriendBtn.title = 'Send a friend request';
+    addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
+    list.appendChild(addFriendBtn);
+
+    // Ensure Self Item exists (Personal Notes)
+    if (AppState.currentUser) {
+        const selfItem = createSelfItem();
+        if (AppState.currentChannel?.channel_type === 'notes') {
+            selfItem.classList.add('active');
+        }
+        list.appendChild(selfItem);
+    }
+
+    // Filter and Deduplicate Relationships
+    const otherRelationships = AppState.relationships.filter(r => String(r.user_id) !== String(AppState.currentUser?.id || AppState.currentUser?.user_id));
+    const seenUserIds = new Set();
+    const uniqueRelationships = otherRelationships.filter(r => {
+        const uid = String(r.user_id);
+        if (seenUserIds.has(uid)) return false;
+        seenUserIds.add(uid);
+        return true;
+    });
+
+    // Group by status
+    const pendingIncoming = uniqueRelationships.filter(r => r.status === 'pending_incoming');
+    const pendingOutgoing = uniqueRelationships.filter(r => r.status === 'pending_outgoing');
+    const friends = uniqueRelationships.filter(r => r.status === 'friend');
+    const blocked = uniqueRelationships.filter(r => r.status === 'blocked');
+
+    // Helper to add a section
+    const appendSection = (title, items, createFn) => {
+        if (items.length > 0) {
+            const header = document.createElement('div');
+            header.className = 'channel-category';
+            header.innerHTML = `<span>${title} — ${items.length}</span>`;
+            list.appendChild(header);
+
+            items.forEach(item => {
+                list.appendChild(createFn(item));
+            });
+        }
+    };
+
+    appendSection(
+        'Incoming Requests',
+        pendingIncoming,
+        createFriendRequestItem
+    );
+    appendSection(
+        'Outgoing Requests',
+        pendingOutgoing,
+        createOutgoingRequestItem
+    );
+    // Merge active DM conversations (may include non-friends) with friends.
+    const friendUserIds = new Set(friends.map(f => String(f.user_id)));
+    const dmOnly = [];
+    (AppState.dmChannels || []).forEach(ch => {
+        const rid = ch.recipient?.id || ch.recipient_id;
+        if (!rid) return;
+        const uid = String(rid);
+        if (uid === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return;
+        if (friendUserIds.has(uid)) return;
+        if (dmOnly.some(d => String(d.user_id) === uid)) return;
+        dmOnly.push({
+            user_id: rid,
+            username: ch.recipient?.username,
+            status: 'dm',
+            channel_id: ch.id,
+        });
+    });
+
+    appendSection('Direct Messages', [...friends, ...dmOnly], createFriendItem);
+    appendSection(
+        'Blocked',
+        blocked,
+        createBlockedItem
+    );
+}
+
+/**
+ * Load friends list (relationships + DM channels)
+ * @returns {Promise<void>}
+ */
+export async function loadFriendsList() {
+    await Promise.all([loadRelationships(), loadDMChannels()]);
+    renderFriendsList();
+}
+
+/**
+ * Load DM channels from the server
+ * @returns {Promise<void>}
+ */
+export async function loadDMChannels() {
+    try {
+        const result = await PlexiAPI.getDMChannels();
+        if (Array.isArray(result)) {
+            AppState.dmChannels = result;
+        }
+    } catch {
+        // Non-fatal: sidebar still renders from relationships
+    }
+}
+
+// Initialize friend modal tabs on DOM ready
+document.addEventListener('DOMContentLoaded', () => {
+    initFriendModalTabs();
+});
+
+// Export window globals for backward compatibility
+if (typeof window !== 'undefined') {
+    window.loadRelationships = loadRelationships;
+    window.loadFriendsList = loadFriendsList;
+    window.sendFriendRequest = (id, msg) => import('./actions/requests.js').then(m => m.sendFriendRequest(id, msg));
+    window.renderFriendsList = renderFriendsList;
+    window.sendPersonalNote = (content) => import('./notes/cloud.js').then(m => m.sendPersonalNote(content));
+    window.handleRelationshipAdd = (data) => import('./events/index.js').then(m => m.handleRelationshipAdd(data));
+    window.handleRelationshipRemove = (data) => import('./events/index.js').then(m => m.handleRelationshipRemove(data));
+    window.handlePresenceUpdate = (data) => import('./events/index.js').then(m => m.handlePresenceUpdate(data));
+    window.updateFriendPresence = (userId, status) => import('./events/index.js').then(m => m.updateFriendPresence(userId, status));
+}
+
+// Import dependencies (external modules state, api, ui are exposed as window globals)
+import { QRScanner, generateFriendQRCode } from './qr.js';
+import { createSelfItem } from './lists/self.js';
+import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';

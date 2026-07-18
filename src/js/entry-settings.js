@@ -3,8 +3,8 @@ import './api';
 import './ui';
 import './telemetry';
 import './mobile';
-import './settings';
-import './settings-bots';
+import './settings/index';
+import './settings/applications';
 
 // Settings-specific initialization
 document.addEventListener('DOMContentLoaded', () => {

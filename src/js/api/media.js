@@ -1,0 +1,370 @@
+/**
+ * @fileoverview Media upload methods.
+ * @module api/media
+ */
+
+import { request, _getAccessToken } from './core.js';
+import { state } from './state.js';
+
+/**
+ * Upload a file to an endpoint.
+ * @param {string} endpoint
+ * @param {File} file
+ * @returns {Promise<ApiResponse<{url: string, attachment_id: string}>>}
+ */
+async function uploadFile(endpoint, file) {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const headers = {};
+  if (state.token) {
+    headers["Authorization"] = `Bearer ${state.token}`;
+  }
+  const accessToken = _getAccessToken();
+  if (accessToken) {
+    headers["X-API-Access-Token"] = accessToken;
+  }
+
+  try {
+    const response = await fetch(state.baseUrl + endpoint, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: { code: 0, message: error.message } };
+  }
+}
+
+/**
+ * Upload avatar.
+ * @param {File} file
+ * @returns {Promise<ApiResponse<{url: string}>>}
+ */
+async function uploadAvatar(file) {
+  return uploadFile("/users/@me/avatar", file);
+}
+
+/**
+ * Upload server icon.
+ * @param {string|number} serverId
+ * @param {File} file
+ * @returns {Promise<ApiResponse<{url: string}>>}
+ */
+async function uploadServerIcon(serverId, file) {
+  return uploadFile(`/servers/${serverId}/icon`, file);
+}
+
+/**
+ * Upload attachment to channel.
+ * @param {string|number} channelId
+ * @param {File} file
+ * @returns {Promise<ApiResponse<{url: string, attachment_id: string}>>}
+ */
+async function uploadAttachment(channelId, file) {
+  return uploadFile(`/channels/${channelId}/attachments`, file);
+}
+
+/**
+ * Report content hash for moderation.
+ * @param {string} hashValue
+ * @param {string} reason
+ * @param {Object} [details]
+ * @param {Object} [options={}]
+ * @param {string} [options.phashValue]
+ * @param {string|number} [options.uploaderId]
+ * @param {string|number} [options.messageId]
+ * @param {string} [options.attachmentUrl]
+ * @param {boolean} [options.blockUploader]
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function reportContentHash(hashValue, reason, details = null, options = {}) {
+  const data = {
+    hash_value: hashValue,
+    reason,
+    details,
+    phash_value: options.phashValue || null,
+    uploader_id: options.uploaderId || null,
+    message_id: options.messageId || null,
+    attachment_url: options.attachmentUrl || null,
+    block_uploader: options.blockUploader || false,
+  };
+  return request("POST", "/media/report", data);
+}
+
+/**
+ * Report a message.
+ * @param {string|number} messageId
+ * @param {string|number} channelId
+ * @param {string} reason
+ * @param {string} [category="other"]
+ * @param {Object} [details]
+ * @param {string|number} [serverId]
+ * @returns {Promise<ApiResponse<Report>>}
+ */
+async function reportMessage(
+  messageId,
+  channelId,
+  reason,
+  category = "other",
+  details = null,
+  serverId = null,
+) {
+  const data = {
+    message_id: String(messageId),
+    channel_id: String(channelId),
+    reason,
+    category,
+    details,
+    server_id: serverId ? String(serverId) : null,
+  };
+  return request("POST", "/reports/messages", data);
+}
+
+/**
+ * Report a user.
+ * @param {string|number} userId
+ * @param {string} reason
+ * @param {string} [category="other"]
+ * @param {Object} [details]
+ * @param {Array<string|number>} [evidenceMessageIds]
+ * @returns {Promise<ApiResponse<Report>>}
+ */
+async function reportUser(
+  userId,
+  reason,
+  category = "other",
+  details = null,
+  evidenceMessageIds = null,
+) {
+  const data = {
+    user_id: String(userId),
+    reason,
+    category,
+    details,
+    evidence_message_ids: evidenceMessageIds
+      ? evidenceMessageIds.map(String)
+      : null,
+  };
+  return request("POST", "/reports/users", data);
+}
+
+/**
+ * Compute image hash (client-side approximation).
+ * @returns {Promise<string|null>}
+ */
+async function computeImageHash() {
+  return null;
+}
+
+/**
+ * Check hash status.
+ * @param {string} hashValue
+ * @returns {Promise<ApiResponse<{blocked: boolean, reason: string}>>}
+ */
+async function checkHashStatus(hashValue) {
+  return request("GET", `/media/hash/${hashValue}/status`);
+}
+
+/**
+ * Get compression status.
+ * @returns {Promise<ApiResponse<{enabled: boolean, stats: Object}>>}
+ */
+async function getCompressionStatus() {
+  return request("GET", "/media/compression/status");
+}
+
+/**
+ * Create upload session for chunked upload.
+ * @param {string} filename
+ * @param {string} contentType
+ * @param {number} totalSize
+ * @returns {Promise<ApiResponse<UploadSession>>}
+ */
+async function createUploadSession(filename, contentType, totalSize) {
+  return request("POST", "/media/upload/session", {
+    filename,
+    content_type: contentType,
+    total_size: totalSize,
+  });
+}
+
+/**
+ * Upload a chunk.
+ * @param {string} sessionId
+ * @param {number} chunkIndex
+ * @param {ArrayBuffer} chunkData
+ * @param {string} [checksum]
+ * @returns {Promise<ApiResponse<{success: boolean, progress_percent: number, is_complete: boolean}>>}
+ */
+async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
+  const formData = new FormData();
+  formData.append("file", new Blob([chunkData]));
+
+  let url = `${state.baseUrl}/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
+  if (checksum) url += `&chunk_checksum=${checksum}`;
+
+  const headers = {};
+  if (state.token) {
+    headers["Authorization"] = `Bearer ${state.token}`;
+  }
+  const accessToken = _getAccessToken();
+  if (accessToken) {
+    headers["X-API-Access-Token"] = accessToken;
+  }
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers,
+      body: formData,
+    });
+    return await response.json();
+  } catch (error) {
+    return { error: { code: 0, message: error.message } };
+  }
+}
+
+/**
+ * Complete upload session.
+ * @param {string} sessionId
+ * @returns {Promise<ApiResponse<{url: string, attachment_id: string}>>}
+ */
+async function completeUploadSession(sessionId) {
+  return request("POST", `/media/upload/complete/${sessionId}`);
+}
+
+/**
+ * Cancel upload session.
+ * @param {string} sessionId
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function cancelUploadSession(sessionId) {
+  return request("DELETE", `/media/upload/session/${sessionId}`);
+}
+
+/**
+ * Get active upload sessions.
+ * @returns {Promise<ApiResponse<UploadSession[]>>}
+ */
+async function getUploadSessions() {
+  return request("GET", "/media/upload/sessions");
+}
+
+/**
+ * Smart upload - auto chunked for large files.
+ * @param {File} file
+ * @param {Function} [onProgress]
+ * @returns {Promise<MediaUploadResult>}
+ */
+async function smartUpload(file, onProgress = null) {
+  const CHUNK_THRESHOLD = 5 * 1024 * 1024;
+
+  if (file.size <= CHUNK_THRESHOLD) {
+    return { chunked: false, file };
+  }
+
+  const session = await createUploadSession(
+    file.name,
+    file.type || "application/octet-stream",
+    file.size,
+  );
+  if (session.error) {
+    return session;
+  }
+
+  const chunkSize = session.chunk_size;
+  const totalChunks = session.total_chunks;
+  let uploadedChunks = 0;
+
+  for (let i = 0; i < totalChunks; i++) {
+    const start = i * chunkSize;
+    const end = Math.min(start + chunkSize, file.size);
+    const chunk = file.slice(start, end);
+    const chunkData = await chunk.arrayBuffer();
+
+    const result = await uploadChunk(session.session_id, i, chunkData);
+    if (!result.success) {
+      return { error: { message: result.error || "Chunk upload failed" } };
+    }
+
+    uploadedChunks++;
+    if (onProgress) {
+      onProgress({
+        uploaded: uploadedChunks,
+        total: totalChunks,
+        percent: result.progress_percent,
+      });
+    }
+
+    if (result.is_complete) break;
+  }
+
+  const completeResult = await completeUploadSession(session.session_id);
+  return { chunked: true, ...completeResult };
+}
+
+/**
+ * Fetch media securely with auth headers.
+ * @param {string} url
+ * @returns {Promise<{url: string, blob: Blob} | ApiResponse<never>>}
+ */
+async function fetchMediaSecure(url) {
+  if (!url) {
+    console.error("[PlexiAPI.fetchMediaSecure] No URL provided");
+    return { error: { code: 400, message: "URL is required" } };
+  }
+
+  const headers = {};
+  if (state.token) {
+    headers["Authorization"] = `Bearer ${state.token}`;
+  }
+  if (state.accessToken) {
+    headers["X-API-Access-Token"] = state.accessToken;
+  }
+
+  try {
+    const response = await fetch(url, { headers });
+    if (!response.ok) {
+      return {
+        error: { code: response.status, message: "Failed to fetch media" },
+      };
+    }
+    const blob = await response.blob();
+    return { url: URL.createObjectURL(blob), blob };
+  } catch (error) {
+    return { error: { code: 0, message: error.message } };
+  }
+}
+
+/**
+ * Revoke a blob URL.
+ * @param {string} blobUrl
+ */
+function revokeMediaUrl(blobUrl) {
+  if (blobUrl && blobUrl.startsWith("blob:")) {
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+export {
+  uploadFile,
+  uploadAvatar,
+  uploadServerIcon,
+  uploadAttachment,
+  reportContentHash,
+  reportMessage,
+  reportUser,
+  computeImageHash,
+  checkHashStatus,
+  getCompressionStatus,
+  createUploadSession,
+  uploadChunk,
+  completeUploadSession,
+  cancelUploadSession,
+  getUploadSessions,
+  smartUpload,
+  fetchMediaSecure,
+  revokeMediaUrl,
+};

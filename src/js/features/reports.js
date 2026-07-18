@@ -1,0 +1,184 @@
+import { escapeHtml, showToast, formatTimestamp } from './utils.js';
+
+export async function showEnhancedReportModal(message = null, userId = null) {
+    let modal = document.getElementById('enhanced-report-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'enhanced-report-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2><i class="ph ph-flag"></i> Report Content</h2>
+                    <button class="icon-btn" data-close>&times;</button>
+                </div>
+                <form id="enhanced-report-form">
+                    <input type="hidden" id="report-message-id">
+                    <input type="hidden" id="report-user-id">
+                    <div class="form-group">
+                        <label for="report-category">Category</label>
+                        <select id="report-category" class="form-input">
+                            <option value="harassment">Harassment</option>
+                            <option value="spam">Spam</option>
+                            <option value="hate_speech">Hate Speech</option>
+                            <option value="nsfw">NSFW Content</option>
+                            <option value="threats">Threats / Violence</option>
+                            <option value="illegal">Illegal Content</option>
+                            <option value="scam">Scam / Fraud</option>
+                            <option value="other" selected>Other</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="report-priority">Priority</label>
+                        <select id="report-priority" class="form-input">
+                            <option value="low">Low</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="high">High</option>
+                            <option value="critical">Critical</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="report-reason">Reason</label>
+                        <textarea id="report-reason" class="form-input" rows="3" placeholder="Describe the issue..." required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label for="report-evidence-urls">Evidence URLs (one per line, optional)</label>
+                        <textarea id="report-evidence-urls" class="form-input" rows="2" placeholder="https://..."></textarea>
+                    </div>
+                    <div id="report-error" class="error-message"></div>
+                    <div class="modal-actions">
+                        <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                        <button type="submit" class="btn btn-danger">Submit Report</button>
+                    </div>
+                </form>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        modal.querySelector('#enhanced-report-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errorEl = modal.querySelector('#report-error');
+            errorEl.textContent = '';
+
+            const reason = modal.querySelector('#report-reason').value.trim();
+            if (!reason) { errorEl.textContent = 'Reason is required'; return; }
+
+            const evidenceUrls = modal.querySelector('#report-evidence-urls').value.trim();
+            const msgId = modal.querySelector('#report-message-id').value;
+            const userId = modal.querySelector('#report-user-id').value;
+
+            const data = {
+                category: modal.querySelector('#report-category').value,
+                priority: modal.querySelector('#report-priority').value,
+                reason,
+                evidence_urls: evidenceUrls || null,
+            };
+
+            if (msgId) {
+                data.message_id = msgId;
+                data.channel_id = String(AppState.currentChannel?.id || '');
+            }
+            if (userId) {
+                data.user_id = userId;
+            }
+
+            const result = await PlexiAPI.submitEnhancedReport(data);
+            if (result.error) {
+                errorEl.textContent = result.error.message;
+            } else {
+                showToast('Report submitted. Thank you!', 'success');
+                modal.classList.add('hidden');
+            }
+        });
+    }
+
+    modal.querySelector('#report-message-id').value = message?.id || '';
+    modal.querySelector('#report-user-id').value = userId || message?.author_id || '';
+    modal.querySelector('#report-reason').value = '';
+    modal.querySelector('#report-evidence-urls').value = '';
+
+    modal.classList.remove('hidden');
+}
+
+export async function showUserAuditLogsModal(serverId = null) {
+    const result = await PlexiAPI.getUserAuditLogs(serverId);
+    if (result.error) {
+        showToast('Failed to load audit logs: ' + result.error.message, 'error');
+        return;
+    }
+
+    const entries = result.entries || result || [];
+    let modal = document.getElementById('user-audit-logs-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'user-audit-logs-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h2><i class="ph ph-clipboard"></i> Your Audit Logs</h2>
+                    <button class="icon-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <select id="audit-log-server-filter" class="form-input">
+                            <option value="">All Servers</option>
+                        </select>
+                    </div>
+                    <div id="user-audit-logs-list" class="feature-list"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        const filter = modal.querySelector('#audit-log-server-filter');
+        AppState.servers.forEach(s => {
+            filter.innerHTML += `<option value="${s.id}">${escapeHtml(s.name)}</option>`;
+        });
+
+        filter.addEventListener('change', async () => {
+            const sid = filter.value || null;
+            const res = await PlexiAPI.getUserAuditLogs(sid);
+            const filtered = res.entries || res || [];
+            _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered);
+        });
+    }
+
+    const list = modal.querySelector('#user-audit-logs-list');
+    _renderAuditLogEntries(list, entries);
+    modal.classList.remove('hidden');
+}
+
+const actionIcons = {
+    server_create: '<i class="ph ph-buildings"></i>', server_update: '<i class="ph ph-pencil-simple"></i>', server_delete: '<i class="ph ph-trash"></i>',
+    channel_create: '<i class="ph ph-pencil-simple"></i>', channel_update: '<i class="ph ph-pencil-simple"></i>', channel_delete: '<i class="ph ph-trash"></i>',
+    role_create: '<i class="ph ph-shield"></i>', role_update: '<i class="ph ph-shield"></i>', role_delete: '<i class="ph ph-trash"></i>',
+    member_join: '<i class="ph ph-user-plus"></i>', member_leave: '<i class="ph ph-sign-out"></i>', member_kick: '<i class="ph ph-user-minus"></i>', member_ban: '<i class="ph ph-prohibit"></i>',
+    message_delete: '<i class="ph ph-trash"></i>', invite_create: '<i class="ph ph-link"></i>', invite_delete: '<i class="ph ph-link"></i>',
+};
+
+export function _renderAuditLogEntries(container, entries) {
+    if (entries.length === 0) {
+        container.innerHTML = '<div class="feature-empty">No audit log entries found.</div>';
+        return;
+    }
+
+    container.innerHTML = entries.map(entry => `
+        <div class="feature-list-item">
+            <div class="feature-item-icon">${actionIcons[entry.action_type] || '<i class="ph ph-clipboard"></i>'}</div>
+            <div class="feature-item-content">
+                <div class="feature-item-title">${escapeHtml(entry.action_type || 'Action')}</div>
+                <div class="feature-item-meta">
+                    ${entry.server_name ? escapeHtml(entry.server_name) + ' • ' : ''}
+                    ${formatTimestamp(entry.created_at || entry.timestamp)}
+                </div>
+            </div>
+        </div>
+    `).join('');
+}
