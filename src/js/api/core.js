@@ -139,34 +139,7 @@ async function _initAsync(apiUrl, bearerToken = null) {
   _cache.clear();
   _loadPersistentCache();
 
-  if (!state.token) {
-    try {
-      const ticket = await fetchWsTicket();
-      if (ticket && ticket.token) {
-        state.token = ticket.token;
-      }
-    } catch {
-      // Endpoint not implemented or network error
-    }
-  }
-
   return PlexiAPI;
-}
-
-/**
- * Exchange session cookie for WebSocket auth ticket.
- * @returns {Promise<{token: string, expires_at: string}|null>}
- */
-async function fetchWsTicket() {
-  try {
-    const result = await request("POST", "/auth/ws-ticket", null, false);
-    if (result && !result.error && result.token) {
-      return result;
-    }
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -762,7 +735,6 @@ export {
   _saveTimeout,
   init,
   _initAsync,
-  fetchWsTicket,
   _getAccessToken,
   _setAccessToken,
   getToken,

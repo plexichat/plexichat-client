@@ -69,6 +69,12 @@
     border: 1px solid var(--accent-soft);
 }
 
+.status-message.error {
+    background: color-mix(in srgb, var(--error) 15%, transparent);
+    color: var(--error);
+    border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
+}
+
 .success-message {
     color: var(--good, #10b981);
     background: rgb(var(--good-rgb, 16, 185, 129) / 0.12);

@@ -679,36 +679,18 @@ var WebSocketManager = window.WebSocketManager || {
         if (!token) {
             console.warn('No auth token available for WebSocket connection - attempting refresh');
             if (typeof PlexiAPI !== 'undefined') {
-                // Try the WS ticket exchange first (works in cookie-auth mode),
-                // then fall back to the legacy refresh endpoint.
-                const recover = async () => {
-                    try {
-                        if (typeof PlexiAPI.fetchWsTicket === 'function') {
-                            const ticket = await PlexiAPI.fetchWsTicket();
-                            if (ticket && ticket.token) {
-                                PlexiAPI.token = ticket.token;
-                                console.log('WS ticket obtained, identifying...');
-                                this.identify();
-                                return;
-                            }
+                if (typeof PlexiAPI.refreshToken === 'function') {
+                    PlexiAPI.refreshToken().then((result) => {
+                        if (result && !result.error && result.token) {
+                            console.log('Token refreshed successfully, identifying...');
+                            this.identify();
+                        } else {
+                            console.error('Token refresh failed - cannot connect WebSocket');
                         }
-                    } catch (e) {
-                        void e;
-                    }
-                    if (typeof PlexiAPI.refreshToken === 'function') {
-                        PlexiAPI.refreshToken().then((result) => {
-                            if (result && !result.error && result.token) {
-                                console.log('Token refreshed successfully, identifying...');
-                                this.identify();
-                            } else {
-                                console.error('Token refresh failed - cannot connect WebSocket');
-                            }
-                        }).catch((e) => {
-                            console.error('Token refresh failed - cannot connect WebSocket:', e);
-                        });
-                    }
-                };
-                recover();
+                    }).catch((e) => {
+                        console.error('Token refresh failed - cannot connect WebSocket:', e);
+                    });
+                }
             }
             return;
         }
