@@ -130,7 +130,7 @@ async function _initAsync(apiUrl, bearerToken = null) {
   state.token = bearerToken || null;
   state.accessToken = null;
   _getAccessToken();
-  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "a.1.0-129";
+  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "a.1.0-115";
 
   if (!state.token && state.accessToken) {
     state.token = state.accessToken;
