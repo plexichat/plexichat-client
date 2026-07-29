@@ -56,7 +56,7 @@ lint:pre-commit:
     - key:
         files:
           - package-lock.json
-      prefix: precommit-tools-${CI_COMMIT_REF_SLUG}
+        prefix: precommit-tools-${CI_COMMIT_REF_SLUG}
       paths:
         - .cache/pre-commit
       policy: pull-push
