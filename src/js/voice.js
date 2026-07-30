@@ -63,23 +63,25 @@ var VoiceManager = window.VoiceManager || {
     /**
      * Get audio constraints from localStorage settings
      */
-    _getAudioConstraints() {
-      return {
-        deviceId: localStorage.getItem('plexichat-voice-mic')
-          ? { exact: localStorage.getItem('plexichat-voice-mic') } : undefined,
-        echoCancellation: localStorage.getItem('plexichat-echo-cancellation') !== 'false',
-        noiseSuppression: localStorage.getItem('plexichat-noise-suppression') !== 'false',
-        autoGainControl: true
-      };
-    },
+_getAudioConstraints() {
+       return {
+         deviceId: localStorage.getItem('plexichat-voice-mic')
+           ? { exact: localStorage.getItem('plexichat-voice-mic') } : undefined,
+         echoCancellation: localStorage.getItem('plexichat-echo-cancellation') !== 'false',
+         noiseSuppression: localStorage.getItem('plexichat-noise-suppression') !== 'false',
+         autoGainControl: true,
+         acousticDefense: this._acousticDefenseEnabled,
+       };
+     },
 
     /**
      * Initialize voice manager
      */
-    init() {
-        this._setupVoiceUI();
-        this._setupWebSocketHandlers();
-    },
+init() {
+         this._acousticDefenseEnabled = localStorage.getItem('plexichat-acoustic-defense') === 'true';
+         this._setupVoiceUI();
+         this._setupWebSocketHandlers();
+     },
 
     /**
      * Join a voice channel
@@ -632,51 +634,52 @@ var VoiceManager = window.VoiceManager || {
      * AudioContext is created here after user gesture (joining voice channel)
      * to avoid autoplay policy violations
      */
-    _setupSpeakingDetection() {
-        if (!this.localStream) return;
+_setupSpeakingDetection() {
+         if (!this.localStream) return;
 
-        if (this.speakingCheckInterval) {
-            clearInterval(this.speakingCheckInterval);
-            this.speakingCheckInterval = null;
-        }
-        if (this.audioContext) {
-            try {
-                this.audioContext.close().catch(e => console.warn('Error closing AudioContext:', e));
-            } catch { }
-            this.audioContext = null;
-        }
+         if (this.speakingCheckInterval) {
+             clearInterval(this.speakingCheckInterval);
+             this.speakingCheckInterval = null;
+         }
+         if (this.audioContext) {
+             try {
+                 this.audioContext.close().catch(e => console.warn('Error closing AudioContext:', e));
+             } catch { }
+             this.audioContext = null;
+         }
 
-        try {
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextClass) {
-                console.warn('AudioContext not supported');
-                this._speakingDetectionEnabled = false;
-                return;
-            }
-            this.audioContext = new AudioContextClass();
-        } catch (err) {
-            console.warn('AudioContext not available, speaking detection disabled');
-            this.audioContext = null;
-            this._speakingDetectionEnabled = false;
-            return;
-        }
+         try {
+             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+             if (!AudioContextClass) {
+                 console.warn('AudioContext not supported');
+                 this._speakingDetectionEnabled = false;
+                 return;
+             }
+             this.audioContext = new AudioContextClass();
+           } catch (err) {
+              console.warn('AudioContext not available, speaking detection disabled', err);
+             this.audioContext = null;
+             this._speakingDetectionEnabled = false;
+             return;
+         }
 
-        if (this.audioContext.state === 'suspended') {
-            this.audioContext.resume().catch(() => {});
-        }
+         if (this.audioContext.state === 'suspended') {
+             this.audioContext.resume().catch(() => {});
+         }
 
-        try {
-            this.analyser = this.audioContext.createAnalyser();
-            this.analyser.fftSize = 256;
+         try {
+             this.analyser = this.audioContext.createAnalyser();
+             this.analyser.fftSize = this._acousticDefenseEnabled ? 512 : 256;
+             this.analyser.smoothingTimeConstant = this._acousticDefenseEnabled ? 0.6 : 0.8;
 
-            if (!this.localStream || this.localStream.getAudioTracks().length === 0) {
-                return;
-            }
+              if (!this.localStream || this.localStream.getAudioTracks().length === 0) {
+                  return;
+              }
 
-            const source = this.audioContext.createMediaStreamSource(this.localStream);
-            source.connect(this.analyser);
+              const source = this.audioContext.createMediaStreamSource(this.localStream);
+              source.connect(this.analyser);
 
-            const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+              const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
 
             this.speakingCheckInterval = setInterval(() => {
                 if (!this.audioContext || !this.analyser) {
@@ -705,7 +708,7 @@ var VoiceManager = window.VoiceManager || {
                 const rms = Math.sqrt(sum / dataArray.length);
 
                 const wasSpeaking = this.isSpeaking;
-                this.isSpeaking = rms > this.speakingThreshold;
+                this.isSpeaking = rms > (this._acousticDefenseEnabled ? this.speakingThreshold * 1.5 : this.speakingThreshold);
 
                 if (wasSpeaking !== this.isSpeaking) {
                     this._sendSpeakingState(this.isSpeaking);
@@ -1079,7 +1082,7 @@ var VoiceManager = window.VoiceManager || {
                     continue;
                 }
                 this._peerReconnectAttempts.set(peerId, attempts + 1);
-                try { pc.close(); } catch (e) { /* ignore */ }
+                try { pc.close(); } catch { /* ignore */ }
                 this.peerConnections.delete(peerId);
                 this.peers.delete(peerId);
                 const newPc = this._ensurePeerConnection(peerId);
@@ -1227,7 +1230,7 @@ var VoiceManager = window.VoiceManager || {
             video: false
         });
         const newTrack = newStream.getAudioTracks()[0];
-        for (const [peerId, pc] of this.peerConnections) {
+        for (const [, pc] of this.peerConnections) {
             const sender = pc.getSenders().find(s => s.track?.kind === 'audio');
             if (sender) await sender.replaceTrack(newTrack);
         }
@@ -1272,6 +1275,18 @@ var VoiceManager = window.VoiceManager || {
             };
         };
     },
+
+setAcousticDefenseEnabled(enabled) {
+         this._acousticDefenseEnabled = enabled;
+         localStorage.setItem('plexichat-acoustic-defense', enabled ? 'true' : 'false');
+         this._sendVoiceMessage(this.OPCODES.VOICE_SPEAKING, {
+             channel_id: this.currentChannelId,
+             acoustic_defense: enabled,
+         });
+         if (this.localStream && this.audioContext) {
+             this._setupSpeakingDetection();
+         }
+     },
 
     setSelfMute(muted) {
         if (this.isMuted === muted) return;
@@ -1541,7 +1556,7 @@ var VoiceManager = window.VoiceManager || {
                     bitrate: Math.round(bitrate || 0)
                 });
                 this._updateParticipantQuality(peerId);
-            } catch (e) { /* ignore */ }
+            } catch { /* ignore */ }
         }
     },
 
@@ -1574,7 +1589,7 @@ var VoiceManager = window.VoiceManager || {
                         for (const [_, pc] of this.peerConnections) {
                             try {
                                 await pc.setConfiguration({ iceServers: newIceServers });
-                            } catch (e) { /* ignore */ }
+                            } catch { /* ignore */ }
                         }
                     }
                 }

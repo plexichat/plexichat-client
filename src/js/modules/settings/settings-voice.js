@@ -64,6 +64,15 @@ function setupVoiceSettings() {
     });
     const savedEchoCancellation = localStorage.getItem('plexichat-echo-cancellation') !== 'false';
     if (echoCancellationToggle) echoCancellationToggle.checked = savedEchoCancellation;
+
+    const acousticDefenseToggle = document.getElementById('voice-acoustic-defense');
+    acousticDefenseToggle?.addEventListener('change', (e) => {
+        localStorage.setItem('plexichat-acoustic-defense', e.target.checked);
+        if (typeof VoiceManager !== 'undefined') VoiceManager.setAcousticDefenseEnabled?.(e.target.checked);
+        showToast('Acoustic defense ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    });
+    const savedAcousticDefense = localStorage.getItem('plexichat-acoustic-defense') !== 'false';
+    if (acousticDefenseToggle) acousticDefenseToggle.checked = savedAcousticDefense;
 }
 
 // Attach to window
