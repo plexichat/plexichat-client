@@ -44,6 +44,7 @@ function setupVoiceSettings() {
     // Save output selection
     speakerSelect?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-voice-speaker', e.target.value);
+        if (typeof VoiceManager !== 'undefined') VoiceManager.setOutputDevice?.(e.target.value);
     });
 
     // Noise suppression toggle

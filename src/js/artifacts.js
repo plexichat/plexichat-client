@@ -35,7 +35,7 @@ var ArtifactsPane = (function () {
     { value: "created_at:desc", label: "Newest", sort_by: "created_at", sort_order: "desc" },
     { value: "created_at:asc", label: "Oldest", sort_by: "created_at", sort_order: "asc" },
     { value: "type:asc", label: "Type", sort_by: "type", sort_order: "asc" },
-    { value: "duration:desc", label: "Duration", sort_by: "created_at", sort_order: "desc" },
+    { value: "duration:desc", label: "Duration", sort_by: "duration", sort_order: "desc" },
   ];
 
   // Mutable UI state for the pane.
@@ -120,7 +120,8 @@ var ArtifactsPane = (function () {
     if (!caps || !caps[feature]) return null;
     const info = caps[feature];
     if (info.state === "available") return null;
-    return info.message || feature + " is unavailable";
+    const msg = info.message || "";
+    return msg || feature + " is unavailable";
   }
 
   function renderCapabilityNotices(container) {
@@ -180,11 +181,10 @@ var ArtifactsPane = (function () {
     const type = artifact.artifact_type;
     if (type === "voice_call" || type === "transcript") {
       const payload = artifact.payload || {};
-      const call = payload.call || payload.voice_call || {};
       const duration =
-        call.duration_seconds !== undefined
-          ? call.duration_seconds
-          : artifact.payload?.duration_seconds;
+        payload.duration_seconds !== undefined
+          ? payload.duration_seconds
+          : undefined;
       if (duration !== undefined && duration !== null) {
         meta.push({ icon: "ph-timer", text: durationLabel(duration) });
       }
@@ -493,9 +493,8 @@ var ArtifactsPane = (function () {
     const deleteBtn = modal.querySelector("#artifact-detail-delete");
     if (deleteBtn) {
       const canDelete =
-        currentCanCreate() &&
-        (artifact.author_id === window.AppState?.currentUser?.id ||
-          window.AppState?.currentUser?.id);
+        artifact.author_id === window.AppState?.currentUser?.id ||
+        window.AppState?.currentUser?.id;
       deleteBtn.classList.toggle("hidden", !canDelete);
       deleteBtn.onclick = async () => {
         const res = await window.PlexiAPI.deleteArtifact(artifact.id);

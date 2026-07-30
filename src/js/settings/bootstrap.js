@@ -23,6 +23,7 @@ import { setupFeedbackForm } from './feedback/index.js';
 import { loadApplications, setupApplicationHandlers } from './applications/index.js';
 import { loadCloudSettingsForSettingsPage } from './account/cloud-settings.js';
 import { PlexiAPI } from '../api.js';
+import { setupVoiceSettings } from '../modules/settings/settings-voice.js';
 
 /**
  * Main initialization function
@@ -172,6 +173,12 @@ export async function init() {
         setupApplicationHandlers();
     } catch (e) {
         console.error('Error setting up applications:', e);
+    }
+
+    try {
+        setupVoiceSettings();
+    } catch (e) {
+        console.error('Error setting up voice settings:', e);
     }
 
     console.log('Settings initialization complete');

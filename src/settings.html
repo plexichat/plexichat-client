@@ -68,6 +68,7 @@
                         <a href="#connection" data-section="connection"
                             >Connection</a
                         >
+                        <a href="#voice" data-section="voice">Voice</a>
                     </div>
                     <div class="nav-section">
                         <h4>Support</h4>
@@ -1373,6 +1374,46 @@
                             </div>
                             <p class="form-help" style="margin-top:8px;">Keep your token secret. Regenerate if it's ever compromised.</p>
                         </div>
+                    </div>
+                </section>
+
+                <!-- Voice Section -->
+                <section id="voice-section" class="settings-section">
+                    <h2>Voice Settings</h2>
+                    <div class="settings-card">
+                        <h3>Input Device</h3>
+                        <p class="setting-description">Select your microphone for voice chat.</p>
+                        <div class="form-group">
+                            <label for="voice-input-device">Microphone</label>
+                            <select id="voice-input-device" class="form-input">
+                                <option value="">Default device</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Output Device</h3>
+                        <p class="setting-description">Select your speaker or headset for voice chat.</p>
+                        <div class="form-group">
+                            <label for="voice-output-device">Speaker</label>
+                            <select id="voice-output-device" class="form-input">
+                                <option value="">Default device</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="settings-card">
+                        <h3>Audio Processing</h3>
+                        <label class="toggle">
+                            <input type="checkbox" id="voice-noise-suppression" checked />
+                            <span class="toggle-slider"></span>
+                            Noise Suppression
+                        </label>
+                        <p class="setting-description">Reduce background noise from your microphone.</p>
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" id="voice-echo-cancellation" checked />
+                            <span class="toggle-slider"></span>
+                            Echo Cancellation
+                        </label>
+                        <p class="setting-description">Remove echo from your audio output.</p>
                     </div>
                 </section>
 

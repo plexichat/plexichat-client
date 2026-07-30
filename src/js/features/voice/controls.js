@@ -10,10 +10,11 @@ function refreshVoiceUI() {
 
     if (micBtn && vm) {
         const muted = !!vm.isMuted;
-        micBtn.classList.toggle('active', muted);
+        const pttMode = !!vm._pttMode;
+        micBtn.classList.toggle('active', muted || pttMode);
         const icon = micBtn.querySelector('i');
-        if (icon) icon.className = muted ? 'ph ph-microphone-slash' : 'ph ph-microphone';
-        micBtn.title = muted ? 'Unmute microphone' : 'Mute microphone';
+        if (icon) icon.className = muted || pttMode ? 'ph ph-microphone-slash' : 'ph ph-microphone';
+        micBtn.title = pttMode ? 'Hold V to speak (PTT)' : (muted ? 'Unmute microphone' : 'Mute microphone');
     }
     if (deafenBtn && vm) {
         const deaf = !!vm.isDeafened;

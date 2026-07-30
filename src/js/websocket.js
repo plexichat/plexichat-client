@@ -194,6 +194,12 @@ var WebSocketManager = window.WebSocketManager || {
                 }
                 break;
 
+            case WS_OPCODES.VOICE_QUALITY:
+                if (typeof VoiceManager !== 'undefined') {
+                    VoiceManager.handleQualityUpdate(d);
+                }
+                break;
+
             case WS_OPCODES.VOICE_SPEAKING:
                 if (typeof VoiceManager !== 'undefined') {
                     VoiceManager.handleSpeakingUpdate(d);

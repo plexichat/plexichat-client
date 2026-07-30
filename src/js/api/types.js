@@ -177,15 +177,22 @@
  * Artifact object.
  * @typedef {Object} Artifact
  * @property {string|number} id
- * @property {string} type
+ * @property {string} artifact_type
  * @property {string} title
- * @property {string} [content]
- * @property {Object} [metadata]
- * @property {string|number} [author_id]
+ * @property {string} [summary]
+ * @property {string} status
+ * @property {Object} payload
+ * @property {boolean} recorded
+ * @property {boolean} has_transcript
+ * @property {string|number} author_id
+ * @property {string|number} [conversation_id]
  * @property {string|number} [channel_id]
  * @property {string|number} [server_id]
- * @property {Date} created_at
- * @property {Date} [updated_at]
+ * @property {number} created_at
+ * @property {number} updated_at
+ * @property {Object} [retention_policy]
+ * @property {number} [expires_at]
+ * @property {string} [license_feature]
  */
 
 /**
