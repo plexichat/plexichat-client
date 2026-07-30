@@ -56,10 +56,82 @@
     gap: 8px;
 }
 
-.whiteboard-status {
+/* ==================== Toolbar ==================== */
+.whiteboard-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border, #2a2a36);
+    flex-shrink: 0;
+    background: var(--bg-tertiary, #12121a);
+}
+
+.whiteboard-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: var(--text-xs, 12px);
+    color: var(--text-secondary, #b6b6c2);
+}
+
+.whiteboard-field.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.whiteboard-field input[type="color"] {
+    width: 30px;
+    height: 26px;
+    padding: 1px;
+    border: 1px solid var(--border, #2a2a36);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.whiteboard-field input[type="range"] {
+    width: 80px;
+    accent-color: var(--accent, #7b6bff);
+}
+
+.whiteboard-tool-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-secondary, #b6b6c2);
+    cursor: pointer;
+    font-size: 16px;
+    padding: 0;
+    transition: background 0.15s, color 0.15s;
+}
+
+.whiteboard-tool-btn:hover:not(:disabled) {
+    background: var(--bg-secondary, #2a2a36);
+    color: var(--text-primary, #e6e6f0);
+}
+
+.whiteboard-tool-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.whiteboard-tool-btn:focus-visible {
+    outline: 2px solid var(--accent, #7b6bff);
+    outline-offset: -2px;
+}
+
+/* Status inside toolbar */
+.whiteboard-status {
+    font-size: var(--text-xs, 11px);
     padding: 2px 8px;
     border-radius: 999px;
+    white-space: nowrap;
 }
 
 .whiteboard-status.live {
@@ -72,43 +144,26 @@
     background: rgb(255, 85, 85, 0.12);
 }
 
-/* ==================== Toolbar ==================== */
-.whiteboard-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 18px;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--border, #2a2a36);
-    flex-shrink: 0;
-    background: var(--bg-tertiary, #12121a);
-}
-
-.whiteboard-field {
+.whiteboard-readonly-badge {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    font-size: var(--text-xs, 12px);
-    color: var(--text-secondary, #b6b6c2);
+    gap: 4px;
+    padding: 2px 8px;
+    font-size: var(--text-xs, 11px);
+    color: #ff9b9b;
+    background: rgb(255, 85, 85, 0.12);
+    border: 1px solid rgb(255, 85, 85, 0.25);
+    border-radius: 999px;
+    white-space: nowrap;
 }
 
-.whiteboard-field.disabled {
-    opacity: 0.5;
-    pointer-events: none;
+.whiteboard-readonly-badge.hidden {
+    display: none;
 }
 
-.whiteboard-field input[type="color"] {
-    width: 32px;
-    height: 26px;
-    padding: 0;
-    border: 1px solid var(--border, #2a2a36);
-    border-radius: 6px;
-    background: transparent;
-    cursor: pointer;
-}
-
-.whiteboard-field input[type="range"] {
-    width: 120px;
-    accent-color: var(--accent, #7b6bff);
+/* Toolbar spacer for standalone mode */
+.whiteboard-toolbar-spacer {
+    flex: 1;
 }
 
 /* ==================== Stage ==================== */
@@ -140,26 +195,6 @@
 
 .whiteboard-overlay {
     pointer-events: none;
-}
-
-.whiteboard-readonly-badge {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    font-size: var(--text-xs, 12px);
-    color: #ff9b9b;
-    background: rgb(255, 85, 85, 0.12);
-    border: 1px solid rgb(255, 85, 85, 0.25);
-    border-radius: 999px;
-    z-index: 2;
-}
-
-.whiteboard-readonly-badge.hidden {
-    display: none;
 }
 
 /* ==================== Responsive ==================== */

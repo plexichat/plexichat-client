@@ -23,5 +23,6 @@ import './bot-interaction';
 import './messages';
 import './features';
 import './artifacts';
+import './artifact-panel';
 import './artifact-editor';
 import './whiteboard';

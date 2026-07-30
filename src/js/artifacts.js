@@ -15,6 +15,8 @@ var ArtifactsPane = (function () {
     "voice_call",
     "transcript",
     "whiteboard",
+    "plexiscribe",
+    "plexiscript",
     "upload",
     "file",
     "future",
@@ -24,6 +26,8 @@ var ArtifactsPane = (function () {
     voice_call: { label: "Voice", icon: "ph-phone-call", plural: "Voice Calls" },
     transcript: { label: "Transcript", icon: "ph-text-align-left", plural: "Transcripts" },
     whiteboard: { label: "Whiteboard", icon: "ph-chalkboard", plural: "Whiteboards" },
+    plexiscribe: { label: "Plexiscribe", icon: "ph-file-text", plural: "Plexiscribe Docs" },
+    plexiscript: { label: "Plexiscript", icon: "ph-code-block", plural: "Plexiscript Files" },
     upload: { label: "Upload", icon: "ph-upload-simple", plural: "Uploads" },
     file: { label: "File", icon: "ph-file", plural: "Files" },
     future: { label: "Other", icon: "ph-cube", plural: "Other" },
@@ -207,6 +211,20 @@ var ArtifactsPane = (function () {
       if (artifact.status === "live") {
         meta.push({ icon: "ph-broadcast", text: "Live", badge: "live" });
       }
+    } else if (type === "plexiscribe") {
+      const payload = artifact.payload || {};
+      let doc = payload.document;
+      if (typeof doc === 'string') { try { doc = JSON.parse(doc); } catch { doc = null; } }
+      const wc = doc?.metadata?.word_count || 0;
+      if (wc) meta.push({ icon: "ph-text-t", text: wc + " words" });
+      if (artifact.status === "live") meta.push({ icon: "ph-broadcast", text: "Live", badge: "live" });
+    } else if (type === "plexiscript") {
+      const payload = artifact.payload || {};
+      const lang = payload.language || "text";
+      meta.push({ icon: "ph-code", text: lang });
+      const content = payload.content || "";
+      const lines = content.split("\n").length;
+      if (lines > 1) meta.push({ icon: "ph-list-numbers", text: lines + " lines" });
     } else if (type === "upload" || type === "file") {
       const payload = artifact.payload || {};
       if (payload.content_type) {
@@ -440,6 +458,22 @@ var ArtifactsPane = (function () {
       }
       return;
     }
+    if (type === "plexiscribe") {
+      if (typeof window.openPlexiscribe === "function") {
+        window.openPlexiscribe(artifact);
+      } else {
+        openDetailModal(artifact);
+      }
+      return;
+    }
+    if (type === "plexiscript") {
+      if (typeof window.openPlexiscript === "function") {
+        window.openPlexiscript(artifact);
+      } else {
+        openDetailModal(artifact);
+      }
+      return;
+    }
     openDetailModal(artifact);
   }
 
@@ -564,6 +598,14 @@ var ArtifactsPane = (function () {
         <span class="artifacts-create-label">Whiteboard</span>
         ${wbAvailable ? "" : '<span class="artifacts-create-locked"><i class="ph ph-lock"></i> Unavailable</span>'}
       </button>
+      <button class="artifacts-create-item" type="button" data-action="plexiscribe">
+        <i class="ph ph-file-text"></i>
+        <span class="artifacts-create-label">Plexiscribe</span>
+      </button>
+      <button class="artifacts-create-item" type="button" data-action="plexiscript">
+        <i class="ph ph-code-block"></i>
+        <span class="artifacts-create-label">Plexiscript</span>
+      </button>
       <button class="artifacts-create-item" type="button" data-action="upload">
         <i class="ph ph-upload-simple"></i>
         <span class="artifacts-create-label">Upload</span>
@@ -595,6 +637,24 @@ var ArtifactsPane = (function () {
       }
       if (typeof window.createWhiteboard === "function") {
         void window.createWhiteboard();
+      }
+    });
+    menu.querySelector('[data-action="plexiscribe"]')?.addEventListener("click", () => {
+      menu.remove();
+      document.removeEventListener("click", onDocClick, true);
+      if (typeof window.createPlexiscribe === "function") {
+        void window.createPlexiscribe();
+      } else {
+        showToast("Plexiscribe is not available.", "error");
+      }
+    });
+    menu.querySelector('[data-action="plexiscript"]')?.addEventListener("click", () => {
+      menu.remove();
+      document.removeEventListener("click", onDocClick, true);
+      if (typeof window.createPlexiscript === "function") {
+        void window.createPlexiscript();
+      } else {
+        showToast("Plexiscript is not available.", "error");
       }
     });
     const uploadItem = menu.querySelector('[data-action="upload"]');
