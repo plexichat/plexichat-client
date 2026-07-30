@@ -24,6 +24,9 @@ import { loadApplications, setupApplicationHandlers } from './applications/index
 import { loadCloudSettingsForSettingsPage } from './account/cloud-settings.js';
 import { PlexiAPI } from '../api.js';
 import { setupVoiceSettings } from '../modules/settings/settings-voice.js';
+import { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
+import { initPlexiscriptSettings } from './artifacts/plexiscript.js';
+import { initWhiteboardSettings } from './artifacts/whiteboard.js';
 
 /**
  * Main initialization function
@@ -179,6 +182,14 @@ export async function init() {
         setupVoiceSettings();
     } catch (e) {
         console.error('Error setting up voice settings:', e);
+    }
+
+    try {
+      if (typeof initPlexiscribeSettings === 'function') initPlexiscribeSettings();
+      if (typeof initPlexiscriptSettings === 'function') initPlexiscriptSettings();
+      if (typeof initWhiteboardSettings === 'function') initWhiteboardSettings();
+    } catch (e) {
+      console.error('Error setting up artifact settings:', e);
     }
 
     console.log('Settings initialization complete');

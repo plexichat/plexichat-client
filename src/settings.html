@@ -72,10 +72,25 @@
                     </div>
                     <div class="nav-section">
                         <h4>Support</h4>
+                        <a href="https://api.plexichat.com/docs/end-user/index.md" target="_blank" rel="noopener" class="settings-nav-link">
+                            <i class="ph ph-book"></i> Documentation
+                        </a>
                         <a href="#feedback" data-section="feedback"
                             >Send Feedback</a
                         >
                         <a href="#applications" data-section="applications">Applications</a>
+                    </div>
+                    <div class="nav-section">
+                        <h4>Artifacts</h4>
+                        <a href="#plexiscribe" class="settings-nav-link" data-section="plexiscribe">
+                            <i class="ph ph-file-text"></i> Plexiscribe
+                        </a>
+                        <a href="#plexiscript" class="settings-nav-link" data-section="plexiscript">
+                            <i class="ph ph-code-block"></i> Plexiscript
+                        </a>
+                        <a href="#whiteboard" class="settings-nav-link" data-section="whiteboard">
+                            <i class="ph ph-chalkboard"></i> Whiteboard
+                        </a>
                     </div>
                     <div class="nav-divider"></div>
                     <a href="#" class="danger" id="logout-btn">Log Out</a>
@@ -1377,6 +1392,47 @@
                     </div>
                 </section>
 
+                <!-- Plexiscript Section -->
+                <section id="plexiscript-section" class="settings-section">
+                  <h2><i class="ph ph-code-block"></i> Plexiscript</h2>
+                  <div class="settings-card">
+                    <h3>Code Editor Preferences</h3>
+                    <p>Configure your Plexiscript code editor defaults.</p>
+                    <div class="setting-field">
+                      <label for="plexiscript-theme">Theme</label>
+                      <select id="plexiscript-theme">
+                        <option value="plexidark">PlexiDark</option>
+                        <option value="plexilight">PlexiLight</option>
+                        <option value="dracula">Dracula</option>
+                        <option value="nord">Nord</option>
+                        <option value="monokai">Monokai</option>
+                        <option value="githubdark">GitHub Dark</option>
+                        <option value="githublight">GitHub Light</option>
+                        <option value="onedark">One Dark</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscript-font-size">Font size</label>
+                      <select id="plexiscript-font-size">
+                        <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+                        <option value="13" selected>13</option><option value="14">14</option><option value="15">15</option>
+                        <option value="16">16</option><option value="18">18</option><option value="20">20</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscript-tab-size">Tab size</label>
+                      <select id="plexiscript-tab-size">
+                        <option value="2">2</option><option value="4" selected>4</option><option value="8">8</option>
+                      </select>
+                    </div>
+                    <label class="toggle"><input type="checkbox" id="plexiscript-word-wrap"><span class="toggle-slider"></span> Word wrap</label>
+                    <label class="toggle"><input type="checkbox" id="plexiscript-minimap" checked><span class="toggle-slider"></span> Show minimap</label>
+                    <label class="toggle"><input type="checkbox" id="plexiscript-line-numbers" checked><span class="toggle-slider"></span> Show line numbers</label>
+                    <label class="toggle"><input type="checkbox" id="plexiscript-font-ligatures" checked><span class="toggle-slider"></span> Font ligatures</label>
+                    <label class="toggle"><input type="checkbox" id="plexiscript-auto-save" checked><span class="toggle-slider"></span> Auto-save</label>
+                  </div>
+                </section>
+
                 <!-- Voice Section -->
                 <section id="voice-section" class="settings-section">
                     <h2>Voice Settings</h2>
@@ -1414,7 +1470,93 @@
                             Echo Cancellation
                         </label>
                         <p class="setting-description">Remove echo from your audio output.</p>
+                        <label class="toggle settings-stack-item">
+                            <input type="checkbox" id="voice-acoustic-defense" />
+                            <span class="toggle-slider"></span>
+                            Acoustic Eavesdropping Defense
+                        </label>
+                        <p class="setting-description">Protect against AI keystroke eavesdropping by masking keyboard clicks in voice channels. <a href="https://api.plexichat.com/docs/end-user/acoustic-defense.md" target="_blank" rel="noopener" class="settings-help-link">Read more</a></p>
+                        <p class="setting-tooltip" title="Injects jitter, spectral masking, VAD gating, and transient shaving to prevent AI models from deciphering keystrokes from voice audio. Imperceptible to humans during conversation.">?</p>
                     </div>
+                </section>
+
+                <!-- Plexiscribe Section -->
+                <section id="plexiscribe-section" class="settings-section">
+                  <h2><i class="ph ph-file-text"></i> Plexiscribe</h2>
+                  <div class="settings-card">
+                    <h3>Document Editor Preferences</h3>
+                    <p>Configure your Plexiscribe word processor defaults.</p>
+                    <label class="toggle">
+                      <input type="checkbox" id="plexiscribe-dark-mode" checked>
+                      <span class="toggle-slider"></span> Dark mode
+                    </label>
+                    <label class="toggle">
+                      <input type="checkbox" id="plexiscribe-show-ruler" checked>
+                      <span class="toggle-slider"></span> Show ruler
+                    </label>
+                    <label class="toggle">
+                      <input type="checkbox" id="plexiscribe-spell-check" checked>
+                      <span class="toggle-slider"></span> Spell check
+                    </label>
+                    <div class="setting-field">
+                      <label for="plexiscribe-default-font">Default font</label>
+                      <select id="plexiscribe-default-font">
+                        <option value="Inter">Inter</option>
+                        <option value="Lora">Lora</option>
+                        <option value="Merriweather">Merriweather</option>
+                        <option value="Open Sans">Open Sans</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscribe-default-font-size">Default font size</label>
+                      <select id="plexiscribe-default-font-size">
+                        <option value="10">10</option>
+                        <option value="11">11</option>
+                        <option value="12" selected>12</option>
+                        <option value="14">14</option>
+                        <option value="16">16</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscribe-default-zoom">Default zoom</label>
+                      <select id="plexiscribe-default-zoom">
+                        <option value="75">75%</option>
+                        <option value="100" selected>100%</option>
+                        <option value="125">125%</option>
+                        <option value="150">150%</option>
+                      </select>
+                    </div>
+                    <div class="setting-field">
+                      <label for="plexiscribe-auto-save">Auto-save interval (seconds)</label>
+                      <input type="number" id="plexiscribe-auto-save" value="30" min="5" max="300">
+                    </div>
+                  </div>
+                </section>
+
+                <!-- Whiteboard Section -->
+                <section id="whiteboard-section" class="settings-section">
+                  <h2><i class="ph ph-chalkboard"></i> Whiteboard</h2>
+                  <div class="settings-card">
+                    <h3>Whiteboard Preferences</h3>
+                    <p>Configure your whiteboard defaults.</p>
+                    <div class="setting-field">
+                      <label for="whiteboard-default-color">Default pen color</label>
+                      <input type="color" id="whiteboard-default-color" value="#e6e6e6">
+                    </div>
+                    <div class="setting-field">
+                      <label for="whiteboard-default-width">Default line width</label>
+                      <select id="whiteboard-default-width">
+                        <option value="1">1</option><option value="2">2</option>
+                        <option value="3" selected>3</option><option value="5">5</option>
+                        <option value="8">8</option><option value="12">12</option>
+                      </select>
+                    </div>
+                    <label class="toggle"><input type="checkbox" id="whiteboard-grid-enabled"><span class="toggle-slider"></span> Show grid</label>
+                    <div class="setting-field">
+                      <label for="whiteboard-auto-save">Auto-save interval (seconds)</label>
+                      <input type="number" id="whiteboard-auto-save" value="10" min="3" max="120">
+                    </div>
+                  </div>
                 </section>
 
                 <!-- Connection Section -->

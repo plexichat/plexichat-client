@@ -171,6 +171,33 @@
     font-size: 11px;
 }
 
+/* Artifact settings */
+#plexiscribe-section .setting-field,
+#plexiscript-section .setting-field,
+#whiteboard-section .setting-field {
+  margin-bottom: 12px;
+}
+
+#plexiscribe-section .setting-field label,
+#plexiscript-section .setting-field label,
+#whiteboard-section .setting-field label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: #9ca3af;
+}
+
+#plexiscribe-section select,
+#plexiscript-section select {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid #374151;
+  border-radius: 4px;
+  background: #111827;
+  color: #e6e6e6;
+  font-size: 13px;
+}
+
 /* ==================== 2FA Setup ==================== */
 .twofa-setup {
     padding: var(--space-md) 0;
@@ -691,4 +718,47 @@
     color: var(--danger, #ff7a85);
     font-size: var(--text-xs);
     margin-top: 2px;
+}
+
+.settings-help-link {
+    color: var(--accent, #6366f1);
+    text-decoration: none;
+    font-size: var(--text-xs);
+    margin-left: var(--space-xs);
+}
+
+.settings-help-link:hover {
+    text-decoration: underline;
+}
+
+.setting-tooltip {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--muted, #9ca3af);
+    color: #fff;
+    text-align: center;
+    line-height: 18px;
+    font-size: 11px;
+    cursor: help;
+    margin-left: var(--space-xs);
+    position: relative;
+}
+
+.setting-tooltip:hover::after {
+    content: attr(title);
+    position: absolute;
+    bottom: 120%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #1f2937;
+    color: #f9fafb;
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    max-width: 280px;
+    white-space: normal;
+    z-index: 100;
+    box-shadow: 0 4px 6px rgb(0,0,0,0.3);
 }

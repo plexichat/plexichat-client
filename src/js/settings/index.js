@@ -199,6 +199,10 @@ export {
 export { setupFeedbackForm, loadFeedbackStatus } from './feedback/index.js';
 export { loadApplications, setupApplicationHandlers } from './applications/index.js';
 
+export { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
+export { initPlexiscriptSettings } from './artifacts/plexiscript.js';
+export { initWhiteboardSettings } from './artifacts/whiteboard.js';
+
 export {
     showToast,
     formatDate,
