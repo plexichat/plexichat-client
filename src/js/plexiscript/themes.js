@@ -1,0 +1,298 @@
+export var THEMES = {
+  material: {
+    name: 'Material',
+    background: '#1e1e2e',
+    text: '#cdd6f4',
+    keyword: '#cba6f7',
+    string: '#a6e3a1',
+    comment: '#6c7086',
+    number: '#fab387',
+    type: '#89b4fa',
+    function: '#f9e2af',
+    variable: '#cdd6f4',
+    selection: '#45475a',
+    cursor: '#f5e0dc',
+    lineHighlight: '#313244',
+    gutter: '#181825',
+    activeLine: '#45475a',
+  },
+  github: {
+    name: 'GitHub Light',
+    background: '#ffffff',
+    text: '#24292f',
+    keyword: '#d73a49',
+    string: '#032f62',
+    comment: '#6a737d',
+    number: '#005cc5',
+    type: '#6f42c1',
+    function: '#6f42c1',
+    variable: '#24292f',
+    selection: '#b6d4fe',
+    cursor: '#24292f',
+    lineHighlight: '#f6f8fa',
+    gutter: '#f0f0f0',
+    activeLine: '#f6f8fa',
+  },
+  dracula: {
+    name: 'Dracula',
+    background: '#282a36',
+    text: '#f8f8f2',
+    keyword: '#ff79c6',
+    string: '#f1fa8c',
+    comment: '#6272a4',
+    number: '#bd93f9',
+    type: '#8be9fd',
+    function: '#50fa7b',
+    variable: '#f8f8f2',
+    selection: '#44475a',
+    cursor: '#f8f8f2',
+    lineHighlight: '#343746',
+    gutter: '#21222c',
+    activeLine: '#44475a',
+  },
+  oneDark: {
+    name: 'One Dark',
+    background: '#282c34',
+    text: '#abb2bf',
+    keyword: '#c678dd',
+    string: '#98c379',
+    comment: '#5c6370',
+    number: '#d19a66',
+    type: '#e5c07b',
+    function: '#61afef',
+    variable: '#abb2bf',
+    selection: '#3e4451',
+    cursor: '#528bff',
+    lineHighlight: '#2c313a',
+    gutter: '#21222b',
+    activeLine: '#3e4451',
+  },
+  solarizedDark: {
+    name: 'Solarized Dark',
+    background: '#002b36',
+    text: '#839496',
+    keyword: '#859900',
+    string: '#2aa198',
+    comment: '#586e75',
+    number: '#cb4b16',
+    type: '#268bd2',
+    function: '#b58900',
+    variable: '#93a1a1',
+    selection: '#073642',
+    cursor: '#93a1a1',
+    lineHighlight: '#073642',
+    gutter: '#002b36',
+    activeLine: '#073642',
+  },
+  solarizedLight: {
+    name: 'Solarized Light',
+    background: '#fdf6e3',
+    text: '#586e75',
+    keyword: '#859900',
+    string: '#2aa198',
+    comment: '#93a1a1',
+    number: '#cb4b16',
+    type: '#268bd2',
+    function: '#b58900',
+    variable: '#657b83',
+    selection: '#eee8d5',
+    cursor: '#657b83',
+    lineHighlight: '#faf8e4',
+    gutter: '#fdf6e3',
+    activeLine: '#eee8d5',
+  },
+  monokai: {
+    name: 'Monokai',
+    background: '#272822',
+    text: '#f8f8f2',
+    keyword: '#f92672',
+    string: '#a6e22e',
+    comment: '#75715e',
+    number: '#ae81ff',
+    type: '#66d9ef',
+    function: '#fd971f',
+    variable: '#f8f8f2',
+    selection: '#49483e',
+    cursor: '#f8f8f2',
+    lineHighlight: '#3e3d32',
+    gutter: '#272822',
+    activeLine: '#3e3d32',
+  },
+  nord: {
+    name: 'Nord',
+    background: '#2e3440',
+    text: '#d8dee9',
+    keyword: '#b48ead',
+    string: '#a3be8c',
+    comment: '#616e88',
+    number: '#ebcb8b',
+    type: '#88c0d0',
+    function: '#88c0d0',
+    variable: '#eceff4',
+    selection: '#3b4252',
+    cursor: '#d8dee9',
+    lineHighlight: '#3b4252',
+    gutter: '#2e3440',
+    activeLine: '#3b4252',
+  },
+  tokyoNight: {
+    name: 'Tokyo Night',
+    background: '#1a1b26',
+    text: '#a9b1d6',
+    keyword: '#bb9af7',
+    string: '#9ece6a',
+    comment: '#565f89',
+    number: '#ff9e64',
+    type: '#7aa2f7',
+    function: '#e0af68',
+    variable: '#a9b1d6',
+    selection: '#33467c',
+    cursor: '#c0caf5',
+    lineHighlight: '#24283b',
+    gutter: '#1a1b26',
+    activeLine: '#24283b',
+  },
+  catppuccinMocha: {
+    name: 'Catppuccin Mocha',
+    background: '#1e1e2e',
+    text: '#cdd6f4',
+    keyword: '#cba6f7',
+    string: '#a6e3a1',
+    comment: '#6c7086',
+    number: '#fab387',
+    type: '#89b4fa',
+    function: '#f9e2af',
+    variable: '#cdd6f4',
+    selection: '#45475a',
+    cursor: '#f5e0dc',
+    lineHighlight: '#313244',
+    gutter: '#181825',
+    activeLine: '#45475a',
+  },
+  catppuccinLatte: {
+    name: 'Catppuccin Latte',
+    background: '#eff1f5',
+    text: '#4c4f69',
+    keyword: '#8839ef',
+    string: '#40a02b',
+    comment: '#6c6f85',
+    number: '#fe640b',
+    type: '#1e66f5',
+    function: '#df8e1d',
+    variable: '#4c4f69',
+    selection: '#ccd0da',
+    cursor: '#4c4f69',
+    lineHighlight: '#e6e9ef',
+    gutter: '#eff1f5',
+    activeLine: '#e6e9ef',
+  },
+  rosePine: {
+    name: 'Rose Pine',
+    background: '#191724',
+    text: '#e0def4',
+    keyword: '#9ccfd8',
+    string: '#ebbcba',
+    comment: '#6e6a8e',
+    number: '#f6c177',
+    type: '#31748f',
+    function: '#ebbcba',
+    variable: '#e0def4',
+    selection: '#26233a',
+    cursor: '#ebbcba',
+    lineHighlight: '#26233a',
+    gutter: '#191724',
+    activeLine: '#26233a',
+  },
+  gruvboxDark: {
+    name: 'Gruvbox Dark',
+    background: '#1d2021',
+    text: '#ebdbb2',
+    keyword: '#fb4934',
+    string: '#b8bb26',
+    comment: '#928374',
+    number: '#d3869b',
+    type: '#83a598',
+    function: '#fabd2f',
+    variable: '#ebdbb2',
+    selection: '#3c3836',
+    cursor: '#ebdbb2',
+    lineHighlight: '#2c2827',
+    gutter: '#1d2021',
+    activeLine: '#3c3836',
+  },
+  gruvboxLight: {
+    name: 'Gruvbox Light',
+    background: '#faf8e7',
+    text: '#504945',
+    keyword: '#fb4934',
+    string: '#98971a',
+    comment: '#a89984',
+    number: '#d3869b',
+    type: '#83a598',
+    function: '#fabd2f',
+    variable: '#504945',
+    selection: '#f0e0b0',
+    cursor: '#504945',
+    lineHighlight: '#f2e1bc',
+    gutter: '#faf8e7',
+    activeLine: '#f2e1bc',
+  },
+  cyberpunk: {
+    name: 'Cyberpunk',
+    background: '#0a0a1a',
+    text: '#00ffcc',
+    keyword: '#ff00ff',
+    string: '#00ffff',
+    comment: '#555577',
+    number: '#ffff00',
+    type: '#ff6600',
+    function: '#00ffcc',
+    variable: '#00ffcc',
+    selection: '#1a1a3a',
+    cursor: '#00ffcc',
+    lineHighlight: '#0a0a2a',
+    gutter: '#0a0a1a',
+    activeLine: '#1a1a3a',
+  },
+};
+
+export function getTheme(name) {
+  if (!name) return null;
+  return THEMES[name] || null;
+}
+
+export function getAllThemeNames() {
+  return Object.keys(THEMES);
+}
+
+export function applyTheme(themeName) {
+  var theme = THEMES[themeName];
+  if (!theme) return false;
+  var styleEl = document.getElementById('plexiscript-theme-style');
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = 'plexiscript-theme-style';
+    document.head.appendChild(styleEl);
+  }
+  var css = ':root {';
+  css += '--plexiscript-bg:' + theme.background + ';';
+  css += '--plexiscript-fg:' + theme.text + ';';
+  css += '--plexiscript-accent:' + theme.type + ';';
+  css += '--plexiscript-keyword:' + theme.keyword + ';';
+  css += '--plexiscript-string:' + theme.string + ';';
+  css += '--plexiscript-comment:' + theme.comment + ';';
+  css += '--plexiscript-number:' + theme.number + ';';
+  css += '--plexiscript-type:' + theme.type + ';';
+  css += '--plexiscript-function:' + theme.function + ';';
+  css += '--plexiscript-variable:' + theme.variable + ';';
+  css += '--plexiscript-selection:' + theme.selection + ';';
+  css += '--plexiscript-cursor:' + theme.cursor + ';';
+  css += '--plexiscript-lineHighlight:' + theme.lineHighlight + ';';
+  css += '--plexiscript-gutter:' + theme.gutter + ';';
+  css += '--plexiscript-activeLine:' + theme.activeLine + ';';
+  css += '}';
+  styleEl.textContent = css;
+  return true;
+}
+
+export default THEMES;
