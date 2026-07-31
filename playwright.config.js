@@ -48,5 +48,4 @@ module.exports = defineConfig({
     // Use running Vite dev server (start with: npm run dev)
     // Or point to production build preview (start with: npm run preview)
     // Override with TEST_BASE_URL environment variable
-}
 });
