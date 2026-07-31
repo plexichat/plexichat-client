@@ -55,7 +55,7 @@ export function saveToDisk(filename, content) {
 
 export function readFileContent(file) {
   return new Promise(function (resolve, reject) {
-    if (!file) return reject(new Error('No file provided'));
+    if (!file) reject(new Error('No file provided'));
     var reader = new FileReader();
     reader.onload = function () { resolve(reader.result); };
     reader.onerror = function () { reject(new Error('Failed to read file')); };
@@ -120,7 +120,7 @@ export function exportFileContent(filename, content, mimeType) {
 
 export function readFileAsText(file) {
   return new Promise(function (resolve, reject) {
-    if (!file) return reject(new Error('No file provided'));
+    if (!file) reject(new Error('No file provided'));
     var reader = new FileReader();
     reader.onload = function () { resolve(reader.result); };
     reader.onerror = function () { reject(new Error('Failed to read file')); };

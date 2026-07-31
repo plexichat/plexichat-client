@@ -1,4 +1,16 @@
 import { FONTS, PARAGRAPH_STYLES, PAGE_SIZES } from './styles.js';
+import {
+  toggleInlineElement,
+  applyInlineStyle,
+  formatBlock,
+  setBlockAlign,
+  toggleList,
+  indentBlock,
+  outdentBlock,
+  insertHorizontalRule,
+  wrapSelectionInLink,
+  replaceSelectionHtml,
+} from './format.js';
 
 function sanitizeImageUrl(url) {
     if (typeof url !== 'string') return null;
@@ -125,7 +137,7 @@ function getGroup(label, children) {
     return group;
 }
 
-function buildHomeTab(container, editor) {
+function buildHomeTab(container, _editor) {
     var panel = createElement("div", {
         className: "plexiscribe-ribbon-panel active",
         dataset: { panel: "home" },
@@ -164,7 +176,7 @@ function buildHomeTab(container, editor) {
     return panel;
 }
 
-function buildInsertTab(container, editor) {
+function buildInsertTab(container, _editor) {
     var panel = createElement("div", {
         className: "plexiscribe-ribbon-panel",
         dataset: { panel: "insert" },
@@ -192,7 +204,7 @@ function buildInsertTab(container, editor) {
     return panel;
 }
 
-function buildLayoutTab(container, editor) {
+function buildLayoutTab(container, _editor) {
     var panel = createElement("div", {
         className: "plexiscribe-ribbon-panel",
         dataset: { panel: "layout" },
@@ -228,7 +240,7 @@ function buildLayoutTab(container, editor) {
     return panel;
 }
 
-function buildReviewTab(container, editor) {
+function buildReviewTab(container, _editor) {
     var panel = createElement("div", {
         className: "plexiscribe-ribbon-panel",
         dataset: { panel: "review" },
@@ -264,73 +276,82 @@ function wireRibbonActions() {
     var container = document.querySelector(".plexiscribe-ribbon");
     if (!container) return;
 
+    function editorElement() {
+        var el = document.querySelector(".plexiscribe-editor");
+        return el || null;
+    }
+
     container.querySelectorAll("[data-action]").forEach(function (el) {
-        el.addEventListener("click", function (e) {
+        el.addEventListener("click", function (_e) {
             var action = el.dataset.action;
             switch (action) {
                 case "undo":
-                    document.execCommand("undo");
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.undo === "function") {
+                        window.PlexiscribeManager.undo();
+                    }
                     break;
                 case "redo":
-                    document.execCommand("redo");
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.redo === "function") {
+                        window.PlexiscribeManager.redo();
+                    }
                     break;
                 case "bold":
-                    document.execCommand("bold");
+                    toggleInlineElement("bold", editorElement());
                     break;
                 case "italic":
-                    document.execCommand("italic");
+                    toggleInlineElement("italic", editorElement());
                     break;
                 case "underline":
-                    document.execCommand("underline");
+                    toggleInlineElement("underline", editorElement());
                     break;
                 case "strikethrough":
-                    document.execCommand("strikeThrough");
+                    toggleInlineElement("strikeThrough", editorElement());
                     break;
                 case "superscript":
-                    document.execCommand("superscript");
+                    toggleInlineElement("superscript", editorElement());
                     break;
                 case "subscript":
-                    document.execCommand("subscript");
+                    toggleInlineElement("subscript", editorElement());
                     break;
                 case "align-left":
-                    document.execCommand("justifyLeft");
+                    setBlockAlign("left", editorElement());
                     break;
                 case "align-center":
-                    document.execCommand("justifyCenter");
+                    setBlockAlign("center", editorElement());
                     break;
                 case "align-right":
-                    document.execCommand("justifyRight");
+                    setBlockAlign("right", editorElement());
                     break;
                 case "align-justify":
-                    document.execCommand("justifyFull");
+                    setBlockAlign("justify", editorElement());
                     break;
                 case "bullet-list":
-                    document.execCommand("insertUnorderedList");
+                    toggleList("ul", editorElement());
                     break;
                 case "numbered-list":
-                    document.execCommand("insertOrderedList");
+                    toggleList("ol", editorElement());
                     break;
                 case "indent":
-                    document.execCommand("indent");
+                    indentBlock(editorElement());
                     break;
                 case "outdent":
-                    document.execCommand("outdent");
+                    outdentBlock(editorElement());
                     break;
                 case "insert-hr":
-                    document.execCommand("insertHorizontalRule");
+                    insertHorizontalRule();
                     break;
                 case "insert-code":
-                    document.execCommand("formatBlock", false, "pre");
+                    formatBlock("pre", editorElement());
                     break;
                 case "insert-quote":
-                    document.execCommand("formatBlock", false, "blockquote");
+                    formatBlock("blockquote", editorElement());
                     break;
 case "insert-link": {
                      var url = prompt("Enter URL:");
                      if (url) {
                          var trimmedUrl = url.trim();
                          if (/^https?:\/\//i.test(trimmedUrl) || /^\//i.test(trimmedUrl) || /^mailto:/i.test(trimmedUrl)) {
-                             document.execCommand("createLink", false, trimmedUrl);
+                             wrapSelectionInLink(trimmedUrl);
                          } else {
                              if (typeof window.showToast === "function") {
                                  window.showToast("Invalid URL protocol. Only http, https, mailto, and relative paths are allowed.", "error");
@@ -344,7 +365,7 @@ case "insert-image": {
                      if (imgUrl) {
                          var safeUrl = sanitizeImageUrl(imgUrl);
                          if (safeUrl) {
-                             document.execCommand("insertHTML", false, '<img src="' + escapeHtml(safeUrl) + '" alt=""/>');
+                             replaceSelectionHtml('<img src="' + escapeHtml(safeUrl) + '" alt=""/>');
                          } else {
                              if (typeof window.showToast === "function") {
                                  window.showToast("Invalid image URL.", "error");
@@ -366,28 +387,28 @@ case "insert-image": {
                             tableHtml += "</tr>";
                         }
                         tableHtml += "</table>";
-                        document.execCommand("insertHTML", false, tableHtml);
+                        replaceSelectionHtml(tableHtml);
                     }
                     break;
                 }
                 case "insert-page-break":
-                    document.execCommand("insertHTML", false, '<div style="page-break-before: always; margin: 0; padding: 0;"></div>');
+                    replaceSelectionHtml('<div style="page-break-before: always; margin: 0; padding: 0;"></div>');
                     break;
                 case "insert-equation":
-                    document.execCommand("insertHTML", false, '<span style="font-style: italic; font-family: serif;">Equation</span>');
+                    replaceSelectionHtml('<span style="font-style: italic; font-family: serif;">Equation</span>');
                     break;
                 case "insert-special-char":
-                    document.execCommand("insertHTML", false, "&para;");
+                    replaceSelectionHtml("&para;");
                     break;
                 case "insert-comment":
                 case "add-comment":
-                    document.execCommand("insertHTML", false, '<span style="background: rgba(99,102,241,0.2); border-bottom: 2px solid #6366f1; padding: 0 2px;" contenteditable="false">[Comment]</span>&nbsp;');
+                    replaceSelectionHtml('<span style="background: rgba(99,102,241,0.2); border-bottom: 2px solid #6366f1; padding: 0 2px;" contenteditable="false">[Comment]</span>&nbsp;');
                     break;
                 case "textcolor":
-                    document.execCommand("foreColor", false, el.value);
+                    applyInlineStyle("foreColor", el.value, editorElement());
                     break;
                 case "highlight":
-                    document.execCommand("hiliteColor", false, el.value);
+                    applyInlineStyle("hiliteColor", el.value, editorElement());
                     break;
                 case "export-html":
                     if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.exportDocument === "function") {
@@ -464,12 +485,12 @@ case "insert-image": {
 
     container.querySelectorAll('[data-action="font"]').forEach(function (sel) {
         sel.addEventListener("change", function () {
-            document.execCommand("fontName", false, sel.value);
+            applyInlineStyle("fontName", sel.value, editorElement());
         });
     });
     container.querySelectorAll('[data-action="fontsize"]').forEach(function (sel) {
         sel.addEventListener("change", function () {
-            document.execCommand("fontSize", false, sel.value);
+            applyInlineStyle("fontSize", sel.value + "pt", editorElement());
         });
     });
     container.querySelectorAll('[data-action="style"]').forEach(function (sel) {
@@ -483,9 +504,11 @@ case "insert-image": {
             else if (sel.value.indexOf("Heading 6") === 0) tag = "h6";
             else if (sel.value === "Quote") tag = "blockquote";
             else if (sel.value === "Code Block") tag = "pre";
-            else if (sel.value === "Bullet List" || sel.value === "List Item") tag = "ul";
-            else if (sel.value === "Numbered List") tag = "ol";
-            document.execCommand("formatBlock", false, tag);
+            else if (sel.value === "Bullet List" || sel.value === "List Item") formatBlock("ul", editorElement());
+            else if (sel.value === "Numbered List") formatBlock("ol", editorElement());
+            if (tag === "p" || tag !== "ul" && tag !== "ol") {
+                formatBlock(tag, editorElement());
+            }
         });
     });
     container.querySelectorAll('[data-action="zoom"]').forEach(function (sel) {

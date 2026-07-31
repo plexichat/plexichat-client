@@ -57,7 +57,7 @@ export function connect(serverUrl, docId, token) {
           default:
             break;
         }
-      } catch (e) { /* ignore malformed messages */ }
+      } catch {}
     };
 
     _ws.onerror = function () {
@@ -67,7 +67,7 @@ export function connect(serverUrl, docId, token) {
     _ws.onclose = function () {
       _connected = false;
     };
-  } catch (e) {
+  } catch {
     _connected = false;
     return false;
   }
@@ -84,9 +84,7 @@ export function sendChange(change) {
     var msg = JSON.stringify({ type: 'op', docId: _docId, change: change });
     _ws.send(msg);
     return true;
-  } catch (e) {
-    return false;
-  }
+  } catch {}
 }
 
 export function handleRemoteOp(op) {
@@ -113,7 +111,7 @@ export function handleRemoteSync(fullContent) {
   _documentContent = fullContent;
   _cursor = _computeCursorFromIndex(fullContent.length);
   for (var i = 0; i < _remoteChangeCallbacks.length; i++) {
-    try { _remoteChangeCallbacks[i]({ type: 'sync', content: fullContent }); } catch (e) { /* ignore */ }
+    try { _remoteChangeCallbacks[i]({ type: 'sync', content: fullContent }); } catch {}
   }
   return true;
 }
@@ -127,7 +125,7 @@ export function broadcastDelta() {
   if (_ws && _ws.readyState === WebSocket.OPEN) {
     try {
       _ws.send(JSON.stringify({ type: 'cursor', docId: _docId, delta: delta }));
-    } catch (e) { /* ignore */ }
+    } catch {}
   }
   return delta;
 }
@@ -151,7 +149,7 @@ export function disconnect() {
   if (_ws) {
     try {
       _ws.close();
-    } catch (e) { /* ignore */ }
+    } catch {}
     _ws = null;
   }
   _pendingQueue = [];
@@ -169,7 +167,7 @@ export function isConnected() {
 function _handleRemoteOpMessage(op) {
   if (!op) return;
   for (var i = 0; i < _remoteChangeCallbacks.length; i++) {
-    try { _remoteChangeCallbacks[i](op); } catch (e) { /* ignore */ }
+    try { _remoteChangeCallbacks[i](op); } catch {}
   }
   handleRemoteOp(op);
 }
@@ -177,7 +175,7 @@ function _handleRemoteOpMessage(op) {
 function _handleRemoteSyncMessage(content) {
   if (typeof content !== 'string') return;
   for (var i = 0; i < _remoteChangeCallbacks.length; i++) {
-    try { _remoteChangeCallbacks[i]({ type: 'sync', content: content }); } catch (e) { /* ignore */ }
+    try { _remoteChangeCallbacks[i]({ type: 'sync', content: content }); } catch {}
   }
   handleRemoteSync(content);
 }
@@ -192,7 +190,7 @@ function _applyInsert(index, text) {
   _documentContent = _documentContent.substring(0, index) + text + _documentContent.substring(index);
   _cursor = _computeCursorFromIndex(index + text.length);
   for (var i = 0; i < _remoteChangeCallbacks.length; i++) {
-    try { _remoteChangeCallbacks[i]({ type: 'insert', index: index, text: text, content: _documentContent }); } catch (e) { /* ignore */ }
+    try { _remoteChangeCallbacks[i]({ type: 'insert', index: index, text: text, content: _documentContent }); } catch {}
   }
   return true;
 }
@@ -205,7 +203,7 @@ function _applyDelete(index, length) {
   _documentContent = _documentContent.substring(0, index) + _documentContent.substring(end);
   _cursor = _computeCursorFromIndex(index);
   for (var i = 0; i < _remoteChangeCallbacks.length; i++) {
-    try { _remoteChangeCallbacks[i]({ type: 'delete', index: index, length: end - index, content: _documentContent }); } catch (e) { /* ignore */ }
+    try { _remoteChangeCallbacks[i]({ type: 'delete', index: index, length: end - index, content: _documentContent }); } catch {}
   }
   return true;
 }

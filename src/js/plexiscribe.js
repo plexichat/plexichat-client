@@ -11,14 +11,21 @@
  *   window.createPlexiscribe(scope?)
  */
 
-import { FONTS, PARAGRAPH_STYLES, PAGE_SIZES } from './plexiscribe/styles.js';
-import { createEditor, getContent, setContent, insertBlock, deleteBlock, updateBlockContent, getBlockAtPosition } from './plexiscribe/editor.js';
+import { FONTS } from './plexiscribe/styles.js';
+import { createEditor } from './plexiscribe/editor.js';
 import { buildHomeTab, buildInsertTab, buildLayoutTab, buildReviewTab, wireRibbonActions } from './plexiscribe/toolbar.js';
-import { serializeToStylesXml, serializeToManifestXml, serializeToPlexiscribe, loadFromPlexiscribe, parseContentXml } from './plexiscribe/document.js';
-import { importFromMarkdown, importFromHTML, importFromPlainText } from './plexiscribe/import.js';
-import { exportToHtml, exportToMarkdown, exportToText, downloadBlob } from './plexiscribe/export.js';
-import { handleRemoteOp, handleRemoteSync, broadcastDelta } from './plexiscribe/collaboration.js';
-import { showFindReplace, showInsertTable, showInsertImage, showInsertLink, showTableProperties } from './plexiscribe/dialogs.js';
+import { serializeToPlexiscribe, loadFromPlexiscribe } from './plexiscribe/document.js';
+import { exportToMarkdown } from './plexiscribe/export.js';
+import { handleRemoteOp, handleRemoteSync } from './plexiscribe/collaboration.js';
+import {
+  toggleInlineElement,
+  formatBlock as formatBlockCommand,
+  setBlockAlign,
+  toggleList,
+  indentBlock,
+  outdentBlock,
+  replaceSelectionText,
+} from './plexiscribe/format.js';
 
 var PlexiscribeManager = (function () {
   "use strict";
@@ -50,13 +57,6 @@ var PlexiscribeManager = (function () {
     darkMode: true,
     currentStyle: "Body_Text",
   };
-
-  const PEER_COLORS = [
-    "#b78bff", "#36c5ff", "#29d99b", "#ff9b6b",
-    "#ff7b9c", "#ffd166", "#7bd1ff", "#c2ff8f",
-  ];
-
-  const EXPORT_FORMATS = ["html", "pdf", "md", "txt"];
 
   function $(id) {
     return document.getElementById(id);
@@ -95,25 +95,6 @@ var PlexiscribeManager = (function () {
       if (sp && sp["artifact.edit"]) return true;
     }
     return false;
-  }
-
-  function colorForPeer(actorId) {
-    if (actorId == null) return "#b78bff";
-    let hash = 0;
-    const s = String(actorId);
-    for (let i = 0; i < s.length; i++) {
-      hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-    }
-    return PEER_COLORS[hash % PEER_COLORS.length];
-  }
-
-  function formatTs(ts) {
-    if (typeof window.formatTimestamp === "function") {
-      try { return window.formatTimestamp(ts); } catch { /* fall through */ }
-    }
-    if (!ts) return "";
-    const d = new Date(ts);
-    return isNaN(d.getTime()) ? "" : d.toLocaleString();
   }
 
   function loadFonts() {
@@ -202,100 +183,63 @@ var PlexiscribeManager = (function () {
   function applyStyle(command, value) {
     if (state.readOnly || !state.editor) return;
     state.editor.element.focus();
-    document.execCommand(command, false, value);
-  }
+    var editorEl = state.editor.element;
 
-  function toggleBold() { applyStyle("bold"); }
-  function toggleItalic() { applyStyle("italic"); }
-  function toggleUnderline() { applyStyle("underline"); }
-  function toggleStrikethrough() { applyStyle("strikeThrough"); }
-  function toggleSuperscript() { applyStyle("superscript"); }
-  function toggleSubscript() { applyStyle("subscript"); }
-
-function insertLink(url) {
-     if (state.readOnly || !state.editor) return;
-     var trimmedUrl = (url || "").trim();
-     if (!trimmedUrl) return;
-     if (!/^https?:\/\//i.test(trimmedUrl) && !/^\//i.test(trimmedUrl) && !/^mailto:/i.test(trimmedUrl)) {
-       if (typeof window.showToast === "function") {
-         window.showToast("Invalid URL protocol. Only http, https, mailto, and relative paths are allowed.", "error");
-       }
-       return;
-     }
-     state.editor.element.focus();
-     var sel = window.getSelection();
-     if (!sel.toString()) {
-       document.execCommand("insertHTML", false, '<a href="' + escapeHtmlText(trimmedUrl) + '">' + escapeHtmlText(trimmedUrl) + "</a>");
-     } else {
-       document.execCommand("createLink", false, trimmedUrl);
-     }
-   }
-
-  function setFont(fontName) {
-    applyStyle("fontName", fontName);
-    updateToolbarState();
-  }
-
-  function setFontSize(sizePt) {
-    applyStyle("fontSize", String(sizePt));
-    updateToolbarState();
-  }
-
-  function setTextColor(color) { applyStyle("foreColor", color); }
-  function setHighlight(color) { applyStyle("hiliteColor", color); }
-
-  function setTextAlign(align) {
-    var cmd = "justify" + align.charAt(0).toUpperCase() + align.slice(1);
-    applyStyle(cmd);
-  }
-
-  function indent() { applyStyle("indent"); }
-  function outdent() { applyStyle("outdent"); }
-  function insertOrderedList() { applyStyle("insertOrderedList"); }
-  function insertUnorderedList() { applyStyle("insertUnorderedList"); }
-  function insertHorizontalRule() { applyStyle("insertHorizontalRule"); }
-
-  function applyParagraphStyle(styleName) {
-    if (state.readOnly || !state.editor) return;
-    var style = PARAGRAPH_STYLES[styleName];
-    if (!style) return;
-    state.currentStyle = styleName;
-    state.editor.element.focus();
-
-    if (styleName === "Heading_1") { applyStyle("formatBlock", "h1"); applyHeadingStyle(style); return; }
-    if (styleName === "Heading_2") { applyStyle("formatBlock", "h2"); applyHeadingStyle(style); return; }
-    if (styleName === "Heading_3") { applyStyle("formatBlock", "h3"); applyHeadingStyle(style); return; }
-    if (styleName === "Heading_4") { applyStyle("formatBlock", "h4"); applyHeadingStyle(style); return; }
-    if (styleName === "Code_Block") { applyStyle("formatBlock", "pre"); return; }
-    if (styleName === "Quote") { applyStyle("formatBlock", "blockquote"); return; }
-    if (styleName === "Bullet_List") { insertUnorderedList(); return; }
-    if (styleName === "Numbered_List") { insertOrderedList(); return; }
-
-    applyStyle("formatBlock", "p");
-    applyInlineStyle(style);
-  }
-
-  function applyHeadingStyle(style) {
-    if (!state.editor) return;
-    var sel = window.getSelection();
-    if (!sel.rangeCount) return;
-    var node = sel.anchorNode;
-    while (node && node !== state.editor.element) {
-      if (node.nodeType === 1 && /^H[1-4]$/.test(node.tagName)) {
-        Object.assign(node.style, {
-          fontFamily: style.font,
-          fontWeight: style.weight,
-          color: style.color,
-          lineHeight: style.lineHeight,
-          textAlign: style.align || "left",
-        });
-        return;
-      }
-      node = node.parentNode;
+    switch (command) {
+      case "bold":
+      case "italic":
+      case "underline":
+      case "strikeThrough":
+      case "superscript":
+      case "subscript":
+        toggleInlineElement(command, editorEl);
+        break;
+      case "foreColor":
+      case "hiliteColor":
+      case "fontName":
+      case "fontSize":
+        applyInlineStyle(command, value, editorEl);
+        break;
+      case "formatBlock":
+        formatBlockCommand(value, editorEl);
+        break;
+      case "justifyLeft":
+        setBlockAlign("left", editorEl);
+        break;
+      case "justifyCenter":
+        setBlockAlign("center", editorEl);
+        break;
+      case "justifyRight":
+        setBlockAlign("right", editorEl);
+        break;
+      case "justifyFull":
+        setBlockAlign("justify", editorEl);
+        break;
+      case "insertUnorderedList":
+        toggleList("ul", editorEl);
+        break;
+      case "insertOrderedList":
+        toggleList("ol", editorEl);
+        break;
+      case "indent":
+        indentBlock(editorEl);
+        break;
+      case "outdent":
+        outdentBlock(editorEl);
+        break;
+      case "insertHorizontalRule":
+        insertHorizontalRule();
+        break;
+      default:
+        break;
     }
   }
 
-  function applyInlineStyle(style) {
+  function toggleBold() { applyStyle("bold"); }
+    function toggleItalic() { applyStyle("italic"); }
+    function toggleUnderline() { applyStyle("underline"); }
+
+    function applyInlineStyle(style) {
     if (!state.editor) return;
     var sel = window.getSelection();
     if (!sel.rangeCount) return;
@@ -316,33 +260,7 @@ function insertLink(url) {
     }
   }
 
-  function updateToolbarState() {
-    var fontSizeEl = document.querySelector('[data-action="fontsize"]');
-    if (fontSizeEl && state.editor) {
-      var sel = window.getSelection();
-      if (sel.rangeCount) {
-        var node = sel.anchorNode;
-        if (node && node.parentElement) {
-          var parent = node.nodeType === 3 ? node.parentElement : node;
-          var fs = window.getComputedStyle(parent).fontSize;
-          if (fs) {
-            var pt = Math.round(parseFloat(fs) * 72 / 96);
-            fontSizeEl.value = String(pt);
-          }
-          var ff = window.getComputedStyle(parent).fontFamily;
-          if (ff) {
-            var fontSelect = document.querySelector('[data-action="font"]');
-            if (fontSelect) {
-              var name = ff.split(",")[0].replace(/['"]/g, "").trim();
-              if (fontSelect.querySelector('option[value="' + name + '"]')) {
-                fontSelect.value = name;
-              }
-            }
-          }
-        }
-      }
-    }
-  }
+  // ---- Undo / Redo ----
 
   function updateWordCount() {
     if (!state.editor) return;
@@ -354,15 +272,7 @@ function insertLink(url) {
 
   // ---- Undo / Redo ----
 
-function saveUndoState() {
-     if (!state.editor) return;
-     state.undoStack.push(state.editor.element.innerHTML);
-     if (state.undoStack.length > 100) state.undoStack.shift();
-     state.redoStack = [];
-     updateUndoButtons();
-   }
-
-   function undo() {
+  function undo() {
      if (state.undoStack.length === 0 || !state.editor) return;
      var editor = state.editor;
      if (typeof editor.undo === 'function') {
@@ -561,11 +471,10 @@ function saveUndoState() {
     var text = state.editor.element.innerText || "";
     var q = query.toLowerCase();
     var content = text.toLowerCase();
-    var sel = window.getSelection();
-    var startIdx = 0;
-    if (sel.rangeCount && sel.anchorNode) {
-      var before = sel.anchorNode.textContent;
-      var full = sel.anchorNode.textContent;
+     var sel = window.getSelection();
+     var startIdx = 0;
+     if (sel.rangeCount && sel.anchorNode) {
+       var full = sel.anchorNode.textContent;
       if (sel.anchorNode.nodeType === 3) {
         startIdx = sel.anchorNode.parentNode ? sel.anchorNode.parentNode.innerText.indexOf(full) : 0;
       }
@@ -620,7 +529,7 @@ function saveUndoState() {
     if (!state.editor) return;
     var sel = window.getSelection();
     if (sel.rangeCount && sel.toString().toLowerCase() === query.toLowerCase()) {
-      document.execCommand("insertText", false, replacement);
+      replaceSelectionText(replacement);
       clearHighlights();
       updateWordCount();
       openFindReplace();
@@ -650,17 +559,17 @@ function saveUndoState() {
   async function persistSnapshot() {
     if (!state.artifactId || state.readOnly || state.closed) return;
     var docData = serializeToPlexiscribe();
-    try {
-      if (typeof window.PlexiAPI !== "undefined" &&
-          typeof window.PlexiAPI.updateArtifact === "function") {
-        var res = await window.PlexiAPI.updateArtifact(state.artifactId, {
-          payload: { document: docData },
-          summary: state.wordCount + " words",
-        });
-      }
-    } catch (e) {
-      // best-effort
-    }
+     try {
+       if (typeof window.PlexiAPI !== "undefined" &&
+           typeof window.PlexiAPI.updateArtifact === "function") {
+         await window.PlexiAPI.updateArtifact(state.artifactId, {
+           payload: { document: docData },
+           summary: state.wordCount + " words",
+         });
+       }
+     } catch {
+       // best-effort
+     }
   }
 
   function startSnapshotTimer() {
@@ -701,49 +610,9 @@ function saveUndoState() {
     panelContainer.appendChild(buildReviewTab(panelContainer, editor));
 
     return root.innerHTML;
-  }
+   }
 
-  function switchRibbonTab(tabName) {
-    document.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
-      t.classList.toggle("active", t.dataset.tab === tabName);
-    });
-    document.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (p) {
-      p.classList.toggle("active", p.dataset.panel === tabName);
-    });
-  }
-
-  function changeZoom(delta) {
-    state.zoom = Math.max(50, Math.min(200, state.zoom + delta));
-    setZoom(state.zoom);
-  }
-
-  function setZoom(level) {
-    state.zoom = level;
-    if (state.editor) {
-      state.editor.element.style.transform = "scale(" + (level / 100) + ")";
-      state.editor.element.style.transformOrigin = "top center";
-    }
-    updateStatusBar();
-  }
-
-  function setPageOrientation(orientation) {
-    if (!state.editor) return;
-    if (orientation === "landscape") {
-      state.editor.element.style.maxWidth = "297mm";
-      state.editor.element.style.minHeight = "210mm";
-    } else {
-      state.editor.element.style.maxWidth = "210mm";
-      state.editor.element.style.minHeight = "297mm";
-    }
-  }
-
-  function toggleRuler() {
-    state.showRuler = !state.showRuler;
-    var ruler = $(MODAL_ID + "-ruler");
-    if (ruler) ruler.classList.toggle("hidden", !state.showRuler);
-  }
-
-  // ---- Modal Setup ----
+   // ---- Modal Setup ----
 
   function ensureModal() {
     if ($(MODAL_ID)) return;
@@ -1015,11 +884,11 @@ function saveUndoState() {
              if (typeof window.showToast === "function") {
                window.showToast("Exported as " + format.toUpperCase(), "success");
              }
-           } catch (e) {
-             if (typeof window.showToast === "function") {
-               window.showToast("Export processing error.", "error");
-             }
-           }
+            } catch {
+              if (typeof window.showToast === "function") {
+                window.showToast("Export processing error.", "error");
+              }
+            }
          } else {
            if (typeof window.showToast === "function") {
              window.showToast("Export failed: " + (res && res.error ? res.error.message : "unknown"), "error");
@@ -1028,11 +897,11 @@ function saveUndoState() {
        } else {
          clientSideExport(format);
        }
-     } catch (e) {
-       if (typeof window.showToast === "function") {
-         window.showToast("Export failed.", "error");
-       }
-     }
+      } catch {
+        if (typeof window.showToast === "function") {
+          window.showToast("Export failed.", "error");
+        }
+      }
    }
 
 function clientSideExport(format) {
@@ -1122,6 +991,8 @@ function clientSideExport(format) {
     handleRemoteSync: handleRemoteSync,
     exportDocument: exportDocument,
     printDocument: printDocument,
+    undo: undo,
+    redo: redo,
   };
 })();
 

@@ -2,6 +2,8 @@ var FIND_MATCHES = [];
 var FIND_CURRENT_INDEX = -1;
 var DIALOG_OVERLAY = null;
 
+import { replaceSelectionText, replaceSelectionHtml, wrapSelectionInLink } from './format.js';
+
 function createOverlay() {
     var existing = document.getElementById("plexiscribe-dialog-overlay");
     if (existing) return existing;
@@ -30,7 +32,7 @@ function closeDialog() {
     }
 }
 
-export function showFindReplace(editor, onFind, onReplace) {
+export function showFindReplace(editor, _onFind, _onReplace) {
     var overlay = createOverlay();
     var modal = document.getElementById("plexiscribe-dialog-content");
     if (!modal) return;
@@ -166,17 +168,17 @@ function highlightFindMatch(index) {
         range.setEnd(match.node, match.end);
         sel.removeAllRanges();
         sel.addRange(range);
-    } catch (e) { /* ignore */ }
+    } catch {}
 }
 
 function clearFindHighlights() {
     // TreeWalker-based highlighting would require marking nodes; simplified approach
 }
 
-function applyReplace(query, replace, editor) {
+function applyReplace(query, replace, _editor) {
     var sel = window.getSelection();
     if (sel.rangeCount && sel.toString().toLowerCase() === query.toLowerCase()) {
-        document.execCommand("insertText", false, replace);
+        replaceSelectionText(replace);
     }
 }
 
@@ -251,7 +253,7 @@ export function showInsertTable(editor, rows, cols) {
                 tableHtml += "</tr>";
             }
             tableHtml += "</table>";
-            document.execCommand("insertHTML", false, tableHtml);
+            replaceSelectionHtml(tableHtml);
             closeDialog();
         });
     }
@@ -299,7 +301,7 @@ export function showInsertImage(editor, url, caption) {
                 var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(captionText) + '"/>';
                 if (captionText) html += '<figcaption>' + escapeHtml(captionText) + '</figcaption>';
                 html += '</figure>';
-                document.execCommand("insertHTML", false, html);
+                replaceSelectionHtml(html);
             }
             closeDialog();
         });
@@ -351,7 +353,7 @@ export function showInsertLink(editor, url, text) {
                     closeDialog();
                     return;
                 }
-                document.execCommand("createLink", false, trimmedHref);
+                wrapSelectionInLink(trimmedHref);
             }
             var sel = window.getSelection();
             if (sel.rangeCount) {
@@ -418,7 +420,7 @@ export function showTableProperties(editor, tableId) {
                 html += "</tr>";
             }
             html += "</table>";
-            document.execCommand("insertHTML", false, html);
+            replaceSelectionHtml(html);
             closeDialog();
         });
     }

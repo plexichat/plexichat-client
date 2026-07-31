@@ -1,11 +1,4 @@
-import { createEditor, getContent, setContent, onChange, setLanguage, setTheme, setFontSize, setTabSize, setWordWrap, getCursorPosition, setCursorPosition, hasSelection, getSelectedText, replaceSelection } from './plexiscript/editor.js';
-import { state as workspaceState, openFile, closeFile, setActiveFile, getActiveFile, getOpenFiles, saveFile, hasUnsavedChanges, renderFileTabs, updateTabActive } from './plexiscript/workspace.js';
-import { LANGUAGES as LANGUAGES_MODULE, getLanguageFromExtension, getLanguageFromFilename, detectLanguage as detectLanguageModule } from './plexiscript/languages.js';
-import { THEMES as THEMES_MODULE, getTheme, getAllThemeNames, applyTheme as applyThemeModule } from './plexiscript/themes.js';
-import { connect as collabConnect, sendChange as collabSendChange, handleRemoteOp as collabHandleRemoteOp, handleRemoteSync as collabHandleRemoteSync, broadcastDelta, onRemoteChange, disconnect as collabDisconnect } from './plexiscript/collaboration.js';
-import { registerShortcut, handleKeydown, defaultShortcuts, setHandler as setKeybindingHandler } from './plexiscript/keybindings.js';
-import { BLOCKED_EXTENSIONS, MAX_FILE_SIZE, MAX_FILENAME_LENGTH, validateFile, validateExtension, detectBinary, sanitizePath } from './plexiscript/security.js';
-import { openFilePicker, saveFileToFile, importFile, exportFileContent, readFileAsText, downloadBlob } from './plexiscript/file-handlers.js';
+import { createEditor as createEditorModule, getContent as getContentModule, setContent as setContentModule, onHistoryChange as onHistoryChangeModule, setLanguage as setLanguageModule, setTheme as setThemeModule, setFontSize as setFontSizeModule, setTabSize as setTabSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule, getCursorPosition as getCursorPositionModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, getView as getViewModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, destroy as destroyEditorModule } from './plexiscript/editor.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -106,8 +99,6 @@ var PlexiscriptManager = (function () {
     findBarEl: null,
   };
 
-  var PEER_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ec4899', '#06b6d4', '#f97316'];
-
   var LANGUAGES = {
     python:      { extensions: [".py"],                        mime: "text/x-python" },
     javascript:  { extensions: [".js", ".mjs", ".cjs"],        mime: "text/javascript" },
@@ -142,11 +133,6 @@ var PlexiscriptManager = (function () {
     plaintext:   { extensions: [".txt", ".env", ".gitignore", ".editorconfig"], mime: "text/plain" },
   };
 
-  var BLOCKED_EXTENSIONS = [
-    "exe", "dll", "dmg", "pkg", "bin", "wasm", "so", "o", "a",
-    "class", "jar", "pyc", "pyo", "elf",
-  ];
-
   var THEMES = {
     plexidark:      { name: "PlexiDark",      bg: "#0b0f19", fg: "#e6e6e6", accent: "#6366f1" },
     plexilight:     { name: "PlexiLight",     bg: "#f8f9fa", fg: "#1f2937", accent: "#6366f1" },
@@ -163,150 +149,6 @@ var PlexiscriptManager = (function () {
     gruvbox:        { name: "Gruvbox",        bg: "#1d2021", fg: "#ebdbb2", accent: "#fabd2f" },
     solarizeddark:  { name: "Solarized Dark", bg: "#002b36", fg: "#839496", accent: "#268bd2" },
     solarizedlight: { name: "Solarized Light",bg: "#fdf6e3", fg: "#586e75", accent: "#268bd2" },
-  };
-
-  var LANGUAGE_KEYWORDS = {
-    python: [
-      "False", "None", "True", "and", "as", "assert", "async", "await",
-      "break", "class", "continue", "def", "del", "elif", "else", "except",
-      "finally", "for", "from", "global", "if", "import", "in", "is",
-      "lambda", "nonlocal", "not", "or", "pass", "raise", "return",
-      "try", "while", "with", "yield", "self", "cls",
-    ],
-    javascript: [
-      "async", "await", "break", "case", "catch", "class", "const",
-      "continue", "debugger", "default", "delete", "do", "else", "enum",
-      "export", "extends", "false", "finally", "for", "function", "if",
-      "import", "in", "instanceof", "let", "new", "null", "of",
-      "return", "super", "switch", "this", "throw", "true", "try",
-      "typeof", "undefined", "var", "void", "while", "with", "yield",
-    ],
-    typescript: [
-      "abstract", "any", "async", "await", "boolean", "break", "case",
-      "catch", "class", "const", "constructor", "continue", "debugger",
-      "declare", "default", "delete", "do", "else", "enum", "export",
-      "extends", "false", "finally", "for", "function", "if", "implements",
-      "import", "in", "infer", "instanceof", "interface", "is", "keyof",
-      "let", "module", "namespace", "never", "new", "null", "number",
-      "of", "package", "private", "protected", "public", "readonly",
-      "record", "return", "satisfies", "static", "string", "super",
-      "switch", "symbol", "this", "throw", "true", "try", "type",
-      "typeof", "undefined", "unique", "unknown", "var", "void",
-      "while", "with", "yield",
-    ],
-    go: [
-      "break", "case", "chan", "const", "continue", "default", "defer",
-      "else", "fallthrough", "for", "func", "go", "goto", "if",
-      "import", "interface", "map", "package", "range", "return",
-      "select", "struct", "switch", "type", "var", "true", "false",
-      "nil", "int", "int8", "int16", "int32", "int64", "uint",
-      "uint8", "uint16", "uint32", "uint64", "float32", "float64",
-      "complex64", "complex128", "byte", "rune", "string", "bool",
-      "error", "uintptr", "any",
-    ],
-    rust: [
-      "Self", "abstract", "as", "async", "await", "become", "box", "break",
-      "const", "continue", "crate", "do", "dyn", "else", "enum", "extern",
-      "false", "final", "fn", "for", "if", "impl", "in", "let", "loop",
-      "macro", "match", "mod", "move", "mut", "override", "priv", "pub",
-      "ref", "return", "self", "static", "struct", "super", "trait",
-      "true", "try", "type", "typeof", "unsafe", "use", "virtual",
-      "where", "while", "yield", "i8", "i16", "i32", "i64", "i128",
-      "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64",
-      "bool", "char", "str", "String", "Vec", "Option", "Result",
-    ],
-    sql: [
-      "ABORT", "ACTION", "ADD", "AFTER", "ALL", "ALTER", "AND", "AS",
-      "ASC", "AUTO_INCREMENT", "BEGIN", "BETWEEN", "BIGINT", "BINARY",
-      "BIT", "BLOB", "BOOL", "BOOLEAN", "BOTH", "BY", "CASCADE", "CASE",
-      "CHAR", "CHECK", "COLLATE", "COLUMN", "COMMIT", "CONDITION",
-      "CONSTRAINT", "CREATE", "CROSS", "CURRENT_DATE", "CURRENT_TIME",
-      "CURRENT_TIMESTAMP", "DATABASE", "DATE", "DATETIME", "DECIMAL",
-      "DECLARE", "DEFAULT", "DELETE", "DESC", "DESCRIBE", "DISTINCT",
-      "DO", "DROP", "ELSE", "END", "ENUM", "ESCAPE", "EXCEPT", "EXISTS",
-      "EXPLAIN", "FALSE", "FETCH", "FLOAT", "FOREIGN", "FROM", "FULL",
-      "FUNCTION", "GLOBAL", "GRANT", "GROUP", "HAVING", "IF", "IGNORE",
-      "IN", "INDEX", "INNER", "INSERT", "INT", "INTEGER", "INTERSECT",
-      "INTERVAL", "INTO", "IS", "JOIN", "KEY", "LATERAL", "LEFT",
-      "LIKE", "LIMIT", "LONG", "LONGBLOB", "LONGTEXT", "MATCH",
-      "MEDIUMINT", "MEDIUMTEXT", "MODIFY", "NOT", "NULL", "NUMERIC",
-      "OF", "OFFSET", "ON", "OPTIMIZE", "OR", "ORDER", "OUTER",
-      "OUTPUT", "OVER", "PARTITION", "PRECISION", "PRIMARY", "PROCEDURE",
-      "RANGE", "READ", "REAL", "REFERENCES", "REGEXP", "RENAME",
-      "REPEAT", "REPLACE", "RESTRICT", "RETURN", "RETURNS", "REVOKE",
-      "RIGHT", "ROLLBACK", "ROW", "ROWS", "SELECT", "SESSION", "SET",
-      "SHOW", "SMALLINT", "SOME", "START", "TABLE", "TEXT", "THEN",
-      "TIME", "TIMESTAMP", "TINYINT", "TO", "TRIGGER", "TRUE", "TRUNCATE",
-      "UNION", "UNIQUE", "UNSIGNED", "UPDATE", "USE", "USING", "VALUE",
-      "VALUES", "VARCHAR", "VIEW", "WHEN", "WHERE", "WHILE", "WINDOW",
-      "WITH", "WRITE", "YEAR", "ZEROFILL",
-    ],
-    java: [
-      "abstract", "assert", "boolean", "break", "byte", "case", "catch",
-      "char", "class", "const", "continue", "default", "do", "double",
-      "else", "enum", "extends", "false", "final", "finally", "float",
-      "for", "goto", "if", "implements", "import", "instanceof", "int",
-      "interface", "long", "native", "new", "null", "package", "private",
-      "protected", "public", "return", "short", "static", "strictfp",
-      "super", "switch", "synchronized", "this", "throw", "throws",
-      "transient", "true", "try", "void", "volatile", "while", "var",
-      "record", "sealed", "permits", "yield",
-    ],
-    cpp: [
-      "alignas", "alignof", "and", "and_eq", "asm", "auto", "bitand",
-      "bitor", "bool", "break", "case", "catch", "char", "char8_t",
-      "char16_t", "char32_t", "class", "compl", "concept", "const",
-      "consteval", "constexpr", "constinit", "continue", "co_await",
-      "co_return", "co_yield", "decltype", "default", "delete", "do",
-      "double", "dynamic_cast", "else", "enum", "explicit", "export",
-      "extern", "false", "float", "for", "friend", "goto", "if",
-      "inline", "int", "long", "mutable", "namespace", "new", "noexcept",
-      "not", "not_eq", "nullptr", "operator", "or", "or_eq", "override",
-      "private", "protected", "public", "register", "reinterpret_cast",
-      "requires", "return", "short", "signed", "sizeof", "static",
-      "static_assert", "static_cast", "struct", "switch", "template",
-      "this", "throw", "true", "try", "typedef", "typeid", "typename",
-      "union", "unsigned", "using", "virtual", "void", "volatile",
-      "wchar_t", "while", "xor", "xor_eq", "int8_t", "uint8_t",
-      "int16_t", "uint16_t", "int32_t", "uint32_t", "int64_t", "uint64_t",
-      "size_t", "ssize_t", "ptrdiff_t", "nullptr_t",
-    ],
-    ruby: [
-      "BEGIN", "END", "alias", "and", "begin", "break", "case", "class",
-      "def", "defined?", "do", "else", "elsif", "end", "ensure", "false",
-      "for", "if", "in", "module", "next", "nil", "not", "or", "redo",
-      "rescue", "retry", "return", "self", "super", "then", "true",
-      "undef", "unless", "until", "when", "while", "yield", "__ENCODING__",
-      "__END__", "__FILE__", "__LINE__", "true", "false", "nil",
-    ],
-    php: [
-      "__CLASS__", "__DIR__", "__FILE__", "__FUNCTION__", "__LINE__",
-      "__METHOD__", "__NAMESPACE__", "__TRAIT__", "abstract", "and",
-      "array", "as", "bool", "break", "callable", "case", "catch",
-      "class", "clone", "const", "continue", "declare", "default",
-      "die", "do", "echo", "else", "elseif", "empty", "enddeclare",
-      "endfor", "endforeach", "endif", "endswitch", "endwhile", "eval",
-      "exit", "extends", "false", "final", "finally", "float", "for",
-      "foreach", "function", "global", "goto", "if", "implements",
-      "include", "include_once", "instanceof", "insteadof", "int",
-      "interface", "isset", "iterable", "list", "match", "mixed",
-      "named", "namespace", "never", "new", "null", "object", "or",
-      "print", "private", "protected", "public", "readonly", "require",
-      "require_once", "return", "self", "static", "string", "switch",
-      "throw", "trait", "true", "try", "unset", "use", "var", "void",
-      "while", "xor", "yield",
-    ],
-    bash: [
-      "case", "do", "done", "elif", "else", "esac", "fi", "for",
-      "function", "if", "in", "select", "then", "until", "while",
-      "time", "declare", "export", "local", "readonly", "return",
-      "set", "shift", "source", "trap", "unset",
-    ],
-    lua: [
-      "and", "break", "do", "else", "elseif", "end", "false", "for",
-      "function", "goto", "if", "in", "local", "nil", "not", "or",
-      "repeat", "return", "then", "true", "until", "while",
-    ],
   };
 
   function $(id) {
@@ -347,16 +189,6 @@ var PlexiscriptManager = (function () {
       if (sp && sp["artifact.edit"]) return true;
     }
     return false;
-  }
-
-  function colorForPeer(actorId) {
-    if (actorId == null) return "#b78bff";
-    var hash = 0;
-    var s = String(actorId);
-    for (var i = 0; i < s.length; i++) {
-      hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-    }
-    return PEER_COLORS[hash % PEER_COLORS.length];
   }
 
   function resolveScope(scope) {
@@ -404,280 +236,78 @@ var PlexiscriptManager = (function () {
     return "plaintext";
   }
 
-  function validateFile(filename, content) {
-    if (!filename) return { valid: false, reason: "No filename provided" };
-    var ext = filename.split(".").pop().toLowerCase();
-    if (BLOCKED_EXTENSIONS.indexOf(ext) !== -1) {
-      return { valid: false, reason: "File extension ." + ext + " is not allowed" };
-    }
-    if (content && typeof content === "string") {
-      for (var i = 0; i < content.length; i++) {
-        if (content.charCodeAt(i) === 0) {
-          return { valid: false, reason: "File contains binary data (null bytes)" };
-        }
-      }
-    }
-    return { valid: true, reason: "" };
-  }
-
-  function getKeywordsForLanguage(lang) {
-    var keywords = LANGUAGE_KEYWORDS[lang];
-    return keywords || [];
-  }
-
-function applySyntaxHighlighting() {
-     if (!state.editor) return;
-     var raw = state.editor.innerText || state.editor.textContent || "";
-     if (!raw) {
-       state.editor.textContent = "";
-       return;
-     }
-
-     var escaped = escapeHtmlText(raw);
-     var lang = state.language;
-
-     var html = escaped;
-
-     html = html.replace(/(["'`])(?:(?!\1|\\).|\\.)*\1/g, function (m) {
-       return '<span class="syn-string">' + m + "</span>";
-     });
-
-     if (lang === "python" || lang === "ruby" || lang === "bash" || lang === "yaml" || lang === "toml" || lang === "ini" || lang === "r" || lang === "lua" || lang === "makefile") {
-       html = html.replace(/(#[^\n]*)/g, '<span class="syn-comment">$1</span>');
-     }
-     if (lang === "javascript" || lang === "typescript" || lang === "go" || lang === "rust" || lang === "cpp" || lang === "java" || lang === "php" || lang === "swift" || lang === "kotlin" || lang === "scala" || lang === "dart" || lang === "css") {
-       html = html.replace(/(\/\/[^\n]*)/g, '<span class="syn-comment">$1</span>');
-     }
-     if (lang === "html" || lang === "xml") {
-       html = html.replace(/(&lt;!--[\s\S]*?--&gt;)/g, '<span class="syn-comment">$1</span>');
-     }
-     if (lang === "cpp" || lang === "java" || lang === "javascript" || lang === "typescript" || lang === "css") {
-       html = html.replace(/(\/\*[\s\S]*?\*\/)/g, '<span class="syn-comment">$1</span>');
-     }
-     if (lang === "sql") {
-       html = html.replace(/(--[^\n]*)/g, '<span class="syn-comment">$1</span>');
-     }
-
-     var keywords = getKeywordsForLanguage(lang);
-     if (keywords.length > 0) {
-       var kwPattern = keywords
-         .slice()
-         .sort(function (a, b) { return b.length - a.length; })
-         .map(function (kw) { return kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); })
-         .join("|");
-       if (kwPattern) {
-         var kwRegex = new RegExp("\\b(" + kwPattern + ")\\b", "g");
-         html = html.replace(kwRegex, '<span class="syn-keyword">$1</span>');
-       }
-     }
-
-     html = html.replace(/\b(\d+\.?\d*)\b/g, '<span class="syn-number">$1</span>');
-
-state.editor.innerHTML = html;
-    }
-
-    function _applyInsertText(editorEl, op) {
-      if (!op.text && op.text !== "") return false;
-      var text = op.text || "";
-      var currentText = editorEl.innerText || "";
-      var offset = op.offset != null ? op.offset : currentText.length;
-      var before = currentText.substring(0, offset);
-      var after = currentText.substring(offset);
-      editorEl.innerText = before + text + after;
-      return true;
-    }
-
-    function _applyDeleteText(editorEl, op) {
-      var currentText = editorEl.innerText || "";
-      var offset = op.offset != null ? op.offset : 0;
-      var length = op.length != null ? op.length : 1;
-      var before = currentText.substring(0, offset);
-      var after = currentText.substring(offset + length);
-      editorEl.innerText = before + after;
-      return true;
-    }
-
-    function _applyFormatText(editorEl, op) {
-      return true;
-    }
-
-    function _applyReplaceAll(editorEl, op) {
-      if (typeof op.fullContent === "string") {
-        editorEl.innerText = op.fullContent;
-      } else if (op.fullContent && op.fullContent.document && op.fullContent.document.content_html) {
-        editorEl.innerText = op.fullContent.document.content_html;
-      } else {
-        return false;
-      }
-      return true;
-    }
-
-  function updateLineNumbers() {
-    if (!state.gutter) return;
-    var text = state.editor ? (state.editor.innerText || state.editor.textContent || "") : "";
-    var lines = text.split("\n");
-    var count = lines.length;
-    state.gutter.innerHTML = "";
-    for (var i = 1; i <= count; i++) {
-      var div = document.createElement("div");
-      div.className = "plexiscript-line-num";
-      div.textContent = String(i);
-      state.gutter.appendChild(div);
-    }
-  }
-
   function updateCursorPosition() {
     if (!state.editor) return;
-    var sel = window.getSelection();
-    if (!sel.rangeCount) return;
-    var range = sel.getRangeAt(0);
-    var node = range.startContainer;
-    var offset = range.startOffset;
-    var text = state.editor.innerText || state.editor.textContent || "";
-    var before = "";
-    function walkBefore(n) {
-      if (n === state.editor) return;
-      var parent = n.parentNode;
-      if (!parent) return;
-      var idx = Array.prototype.indexOf.call(parent.childNodes, n);
-      for (var i = 0; i < idx; i++) {
-        var child = parent.childNodes[i];
-        before += child.textContent || "";
-      }
-      if (parent !== state.editor) {
-        walkBefore(parent);
-      }
-    }
-    walkBefore(node);
-    if (node.nodeType === 3) {
-      before += node.textContent.substring(0, offset);
-    }
-    var fullText = text;
-    var pos = before.length;
-    var lines = fullText.substring(0, pos).split("\n");
-    state.currentLine = lines.length;
-    state.currentCol = lines[lines.length - 1].length + 1;
+    var pos = getCursorPositionModule();
+    state.currentLine = pos.line;
+    state.currentCol = pos.ch;
     updateStatusBar();
   }
 
   function createEditor(container) {
-    var wrap = document.createElement("div");
-    wrap.className = "plexiscript-editor-wrap";
+    var view = createEditorModule(container, {
+      language: state.language,
+      theme: state.theme,
+      fontSize: state.fontSize,
+      tabSize: state.tabSize,
+      wordWrap: state.wordWrap,
+      showLineNumbers: state.showLineNumbers,
+      readOnly: state.readOnly,
+      content: getContentModule(),
+    });
+    state.editor = view;
 
-    var gutter = document.createElement("div");
-    gutter.className = "plexiscript-gutter";
-    gutter.id = MODAL_ID + "-gutter";
-    state.gutter = gutter;
-
-    var editor = document.createElement("div");
-    editor.className = "plexiscript-editor";
-    editor.id = MODAL_ID + "-editor";
-    editor.contentEditable = !state.readOnly;
-    editor.spellcheck = false;
-    editor.style.fontSize = state.fontSize + "px";
-    editor.style.tabSize = String(state.tabSize);
-    if (state.wordWrap) {
-      editor.style.whiteSpace = "pre-wrap";
-      editor.style.wordWrap = "break-word";
-    }
-
-    var textarea = document.createElement("textarea");
-    textarea.className = "plexiscript-hidden-textarea";
-    textarea.id = MODAL_ID + "-textarea";
-    textarea.style.position = "absolute";
-    textarea.style.left = "-9999px";
-    textarea.style.top = "0";
-    textarea.style.width = "1px";
-    textarea.style.height = "1px";
-    state.textarea = textarea;
-
-    wrap.appendChild(gutter);
-    wrap.appendChild(editor);
-    wrap.appendChild(textarea);
-    container.appendChild(wrap);
-
-    state.editor = editor;
+    onHistoryChangeModule(function () {
+      updateUndoButtons();
+    });
 
     applyTheme();
 
-    editor.addEventListener("input", function () {
-      if (state.ignoreInput) return;
-      if (!state.readOnly) {
-        saveUndoState();
-        updateLineNumbers();
-        applySyntaxHighlighting();
-        updateCursorPosition();
-      }
-    });
-
-    editor.addEventListener("keydown", function (e) {
-      if (e.key === "Tab") {
-        e.preventDefault();
-        if (state.readOnly) return;
-        var spaces = " ".repeat(state.tabSize);
-        document.execCommand("insertText", false, spaces);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
-        e.preventDefault();
-        persistSnapshot();
-        if (typeof window.showToast === "function") {
-          window.showToast("File saved", "success");
+    if (view && view.dom) {
+      view.dom.classList.add("plexiscript-editor");
+      view.dom.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+          e.preventDefault();
+          persistSnapshot();
+          if (typeof window.showToast === "function") {
+            window.showToast("File saved", "success");
+          }
         }
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "z") {
-        e.preventDefault();
-        if (e.shiftKey) {
-          redo();
-        } else {
-          undo();
+        if ((e.ctrlKey || e.metaKey) && e.key === "f") {
+          e.preventDefault();
+          openFindReplace(false);
         }
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "Z") {
-        e.preventDefault();
-        redo();
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "y") {
-        e.preventDefault();
-        redo();
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "f") {
-        e.preventDefault();
-        openFindReplace(false);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "h") {
-        e.preventDefault();
-        openFindReplace(true);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.key === "p") {
-        e.preventDefault();
-        $(MODAL_ID + "-print").click();
-      }
-      if (e.key === "Escape") {
-        closeFindReplace();
-      }
-    });
+        if ((e.ctrlKey || e.metaKey) && e.key === "h") {
+          e.preventDefault();
+          openFindReplace(true);
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key === "p") {
+          e.preventDefault();
+          $(MODAL_ID + "-print").click();
+        }
+        if (e.key === "Escape") {
+          closeFindReplace();
+        }
+      });
+      view.dom.addEventListener("keyup", updateCursorPosition);
+      view.dom.addEventListener("click", updateCursorPosition);
+      view.dom.addEventListener("mousedown", updateCursorPosition);
+      view.dom.addEventListener("scroll", updateCursorPosition);
+    }
 
-    editor.addEventListener("scroll", function () {
-      if (state.gutter) {
-        state.gutter.scrollTop = editor.scrollTop;
-      }
-    });
-
-    editor.addEventListener("click", updateCursorPosition);
-    editor.addEventListener("keyup", updateCursorPosition);
-
-    return editor;
+    return view;
   }
 
   function applyTheme() {
     var theme = THEMES[state.theme] || THEMES.plexidark;
-    var editor = state.editor;
-    if (!editor) return;
-    editor.style.setProperty("--plexiscript-bg", theme.bg);
-    editor.style.setProperty("--plexiscript-fg", theme.fg);
-    editor.style.setProperty("--plexiscript-accent", theme.accent);
-    editor.style.background = theme.bg;
-    editor.style.color = theme.fg;
+    var view = state.editor;
+    if (!view || !view.dom) return;
+    view.dom.style.setProperty("--plexiscript-bg", theme.bg);
+    view.dom.style.setProperty("--plexiscript-fg", theme.fg);
+    view.dom.style.setProperty("--plexiscript-accent", theme.accent);
+    view.dom.style.background = theme.bg;
+    view.dom.style.color = theme.fg;
+    setThemeModule(state.theme);
   }
 
   function buildToolbarHtml() {
@@ -738,7 +368,7 @@ state.editor.innerHTML = html;
     $(MODAL_ID + "-language").addEventListener("change", function () {
       state.language = this.value;
       if (state.editor) {
-        applySyntaxHighlighting();
+        setLanguageModule(state.language);
         updateStatusBar();
       }
     });
@@ -746,7 +376,6 @@ state.editor.innerHTML = html;
     $(MODAL_ID + "-theme").addEventListener("change", function () {
       state.theme = this.value;
       applyTheme();
-      if (state.editor) applySyntaxHighlighting();
     });
 
     $(MODAL_ID + "-save").addEventListener("click", function () {
@@ -760,7 +389,7 @@ state.editor.innerHTML = html;
 
     $(MODAL_ID + "-print").addEventListener("click", function () {
       if (!state.editor) return;
-      var content = state.editor.innerText || state.editor.textContent || "";
+      var content = getContentModule();
       var win = window.open("", "_blank");
       if (!win) return;
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(state.filename || "Code") + "</title>");
@@ -774,8 +403,8 @@ state.editor.innerHTML = html;
     $(MODAL_ID + "-toggle-lines").addEventListener("click", function () {
       state.showLineNumbers = !state.showLineNumbers;
       this.classList.toggle("active", state.showLineNumbers);
-      if (state.gutter) {
-        state.gutter.style.display = state.showLineNumbers ? "" : "none";
+      if (state.editor) {
+        setLineNumbersModule(state.showLineNumbers);
       }
     });
     var linesBtn = $(MODAL_ID + "-toggle-lines");
@@ -785,8 +414,7 @@ state.editor.innerHTML = html;
       state.wordWrap = !state.wordWrap;
       this.classList.toggle("active", state.wordWrap);
       if (state.editor) {
-        state.editor.style.whiteSpace = state.wordWrap ? "pre-wrap" : "pre";
-        state.editor.style.wordWrap = state.wordWrap ? "break-word" : "normal";
+        setWordWrapModule(state.wordWrap);
       }
     });
     var wrapBtn = $(MODAL_ID + "-toggle-wrap");
@@ -809,13 +437,13 @@ state.editor.innerHTML = html;
 
     $(MODAL_ID + "-font-minus").addEventListener("click", function () {
       state.fontSize = Math.max(8, state.fontSize - 1);
-      if (state.editor) state.editor.style.fontSize = state.fontSize + "px";
+      if (state.editor) setFontSizeModule(state.fontSize);
       $(MODAL_ID + "-font-label").textContent = String(state.fontSize);
     });
 
     $(MODAL_ID + "-font-plus").addEventListener("click", function () {
       state.fontSize = Math.min(40, state.fontSize + 1);
-      if (state.editor) state.editor.style.fontSize = state.fontSize + "px";
+      if (state.editor) setFontSizeModule(state.fontSize);
       $(MODAL_ID + "-font-label").textContent = String(state.fontSize);
     });
   }
@@ -828,7 +456,8 @@ state.editor.innerHTML = html;
       return;
     }
     state.findBarVisible = true;
-    var container = state.editor ? state.editor.parentNode : null;
+    var view = state.editor;
+    var container = view && view.dom ? view.dom.parentNode : null;
     if (!container) return;
 
     if (!state.findBarEl) {
@@ -839,14 +468,11 @@ state.editor.innerHTML = html;
         '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-find-input" placeholder="Find..." />' +
         '<span class="find-count" id="' + MODAL_ID + '-find-count">0</span>' +
         '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-prev" title="Previous"><i class="ph ph-arrow-up"></i></button>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-next" title="Next"><i class="ph ph-arrow-down"></i></button>';
-      if (replaceMode) {
-        html +=
-          '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." />' +
-          '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace" title="Replace">R</button>' +
-          '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace-all" title="Replace All">All</button>';
-      }
-      html += '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-close" title="Close"><i class="ph ph-x"></i></button>';
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-next" title="Next"><i class="ph ph-arrow-down"></i></button>' +
+        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." />' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace" title="Replace">R</button>' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace-all" title="Replace All">All</button>' +
+        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-close" title="Close"><i class="ph ph-x"></i></button>';
       state.findBarEl.innerHTML = html;
     }
 
@@ -884,7 +510,7 @@ state.editor.innerHTML = html;
       state.findBarEl.classList.add("hidden");
     }
     state.findBarVisible = false;
-    if (state.editor) state.editor.focus();
+    if (state.editor) focusModule();
   }
 
   var findCurrentMatch = 0;
@@ -892,7 +518,6 @@ state.editor.innerHTML = html;
 
   function wireFindBar() {
     var input = $(MODAL_ID + "-find-input");
-    var countEl = $(MODAL_ID + "-find-count");
     var prevBtn = $(MODAL_ID + "-find-prev");
     var nextBtn = $(MODAL_ID + "-find-next");
     var replaceBtn = $(MODAL_ID + "-find-replace");
@@ -934,7 +559,7 @@ state.editor.innerHTML = html;
     var input = $(MODAL_ID + "-find-input");
     if (!input) return;
     var query = input.value;
-    var text = state.editor.innerText || state.editor.textContent || "";
+    var text = getContentModule();
     if (!query) {
       var countEl2 = $(MODAL_ID + "-find-count");
       if (countEl2) countEl2.textContent = "0";
@@ -974,42 +599,20 @@ state.editor.innerHTML = html;
 
   function selectRange(start, end) {
     if (!state.editor) return;
-    state.editor.focus();
-    var range = document.createRange();
-    var charIndex = 0;
-    var found = false;
-
-    function traverseNodes(node) {
-      if (found === "done") return;
-      if (node.nodeType === 3) {
-        var len = node.textContent.length;
-        if (charIndex + len >= start && !found) {
-          range.setStart(node, start - charIndex);
-          found = true;
-        }
-        if (found && charIndex + len >= end) {
-          range.setEnd(node, end - charIndex);
-          found = "done";
-        }
-        charIndex += len;
-      } else if (node.nodeType === 1 && node.childNodes) {
-        for (var i = 0; i < node.childNodes.length; i++) {
-          traverseNodes(node.childNodes[i]);
-          if (found === "done") break;
-        }
-      }
-    }
-    traverseNodes(state.editor);
-    if (found) {
-      var sel = window.getSelection();
-      sel.removeAllRanges();
-      sel.addRange(range);
-    }
+    var view = getViewModule();
+    if (!view) return;
+    focusModule();
+    view.dispatch({
+      selection: { anchor: start, head: end },
+      scrollIntoView: true,
+    });
   }
 
   function clearSelection() {
-    var sel = window.getSelection();
-    sel.removeAllRanges();
+    var view = getViewModule();
+    if (!view) return;
+    var head = view.state.selection.main.head;
+    view.dispatch({ selection: { anchor: head, head: head } });
   }
 
   function replaceInCode() {
@@ -1017,9 +620,8 @@ state.editor.innerHTML = html;
     var replaceInput = $(MODAL_ID + "-replace-input");
     if (!replaceInput) return;
     var replacement = replaceInput.value;
-    var sel = window.getSelection();
-    if (sel.rangeCount && sel.toString()) {
-      document.execCommand("insertText", false, replacement);
+    if (hasSelectionModule()) {
+      replaceSelectionModule(replacement);
       findInCode(1);
     }
   }
@@ -1033,15 +635,11 @@ state.editor.innerHTML = html;
     var replacement = replaceInput.value;
     if (!query) return;
 
-    state.ignoreInput = true;
-    var text = state.editor.innerText || "";
+    var text = getContentModule();
     var regex = new RegExp(escapeRegExp(query), "gi");
     var newText = text.replace(regex, replacement);
-    state.editor.textContent = newText;
-    state.ignoreInput = false;
+    setContentModule(newText);
 
-    updateLineNumbers();
-    applySyntaxHighlighting();
     updateCursorPosition();
     var countEl = $(MODAL_ID + "-find-count");
     if (countEl) countEl.textContent = "0";
@@ -1070,7 +668,7 @@ state.editor.innerHTML = html;
 
    function downloadFile() {
      if (!state.editor) return;
-     var content = state.editor.innerText || "";
+     var content = getContentModule();
      var ext = getExtensionForLanguage(state.language);
      var filename = (state.filename || "untitled").replace(/\.[^.]+$/, "") + "." + ext;
      var blob = new Blob([content], { type: "text/plain" });
@@ -1084,41 +682,25 @@ state.editor.innerHTML = html;
 
   // ---- Undo / Redo ----
 
-  function saveUndoState() {
-    if (!state.editor) return;
-    state.undoStack.push(state.editor.innerHTML);
-    if (state.undoStack.length > 100) state.undoStack.shift();
-    state.redoStack = [];
-    updateUndoButtons();
-  }
-
   function undo() {
-    if (state.undoStack.length === 0 || !state.editor || state.readOnly) return;
-    state.redoStack.push(state.editor.innerHTML);
-    state.ignoreInput = true;
-    state.editor.innerHTML = state.undoStack.pop();
-    state.ignoreInput = false;
-    updateLineNumbers();
-    applySyntaxHighlighting();
+    if (!state.editor || state.readOnly) return;
+    undoModule();
+    updateCursorPosition();
     updateUndoButtons();
   }
 
   function redo() {
-    if (state.redoStack.length === 0 || !state.editor || state.readOnly) return;
-    state.undoStack.push(state.editor.innerHTML);
-    state.ignoreInput = true;
-    state.editor.innerHTML = state.redoStack.pop();
-    state.ignoreInput = false;
-    updateLineNumbers();
-    applySyntaxHighlighting();
+    if (!state.editor || state.readOnly) return;
+    redoModule();
+    updateCursorPosition();
     updateUndoButtons();
   }
 
   function updateUndoButtons() {
     var undoBtn = $(MODAL_ID + "-undo");
     var redoBtn = $(MODAL_ID + "-redo");
-    if (undoBtn) undoBtn.disabled = state.undoStack.length === 0 || state.readOnly;
-    if (redoBtn) redoBtn.disabled = state.redoStack.length === 0 || state.readOnly;
+    if (undoBtn) undoBtn.disabled = !canUndoModule() || state.readOnly;
+    if (redoBtn) redoBtn.disabled = !canRedoModule() || state.readOnly;
   }
 
   // ---- Status Bar ----
@@ -1126,8 +708,9 @@ state.editor.innerHTML = html;
   function updateStatusBar() {
     var statusEl = $(MODAL_ID + "-status");
     if (!statusEl) return;
-    var lines = state.editor ? (state.editor.innerText || "").split("\n").length : 1;
-    var size = state.editor ? new Blob([state.editor.innerText || ""]).size : 0;
+    var text = getContentModule();
+    var lines = (text || "").split("\n").length;
+    var size = new Blob([text || ""]).size;
     var sizeKB = (size / 1024).toFixed(1);
     statusEl.innerHTML =
       '<span><i class="ph ph-file-code"></i> ' + escapeHtmlText(state.filename) + '</span>' +
@@ -1140,7 +723,7 @@ state.editor.innerHTML = html;
   // ---- Serialization ----
 
   function serializeToPayload() {
-    var content = state.editor ? (state.editor.innerText || "") : "";
+    var content = getContentModule();
     var source = JSON.stringify({
       version: 1,
       language: state.language,
@@ -1163,11 +746,9 @@ state.editor.innerHTML = html;
     try {
       var data = typeof payload.source === "string" ? JSON.parse(payload.source) : payload.source;
       if (data.content !== undefined) {
-        state.ignoreInput = true;
         if (state.editor) {
-          state.editor.textContent = data.content;
+          setContentModule(data.content);
         }
-        state.ignoreInput = false;
       }
       if (data.language) state.language = data.language;
       if (data.filename) state.filename = data.filename;
@@ -1177,22 +758,16 @@ state.editor.innerHTML = html;
       if (data.word_wrap !== undefined) state.wordWrap = data.word_wrap;
 
       if (state.editor) {
-        state.editor.style.fontSize = state.fontSize + "px";
-        state.editor.style.tabSize = String(state.tabSize);
-        if (state.wordWrap) {
-          state.editor.style.whiteSpace = "pre-wrap";
-          state.editor.style.wordWrap = "break-word";
-        } else {
-          state.editor.style.whiteSpace = "pre";
-          state.editor.style.wordWrap = "normal";
-        }
+        setFontSizeModule(state.fontSize);
+        setTabSizeModule(state.tabSize);
+        setWordWrapModule(state.wordWrap);
+        setLanguageModule(state.language);
       }
 
       applyTheme();
-      updateLineNumbers();
-      applySyntaxHighlighting();
       updateCursorPosition();
       updateStatusBar();
+      updateUndoButtons();
 
       var langSelect = $(MODAL_ID + "-language");
       if (langSelect) langSelect.value = state.language;
@@ -1201,7 +776,7 @@ state.editor.innerHTML = html;
 
       var labelEl = $(MODAL_ID + "-font-label");
       if (labelEl) labelEl.textContent = String(state.fontSize);
-    } catch (e) {
+    } catch {
       // ignore parse errors
     }
   }
@@ -1223,7 +798,7 @@ state.editor.innerHTML = html;
           window.showToast("Save failed: " + (res.error.message || "error"), "error");
         }
       }
-    } catch (e) {
+    } catch {
       // best-effort
     }
   }
@@ -1263,23 +838,22 @@ state.editor.innerHTML = html;
        contentHtml: contentHtml,
        onOpen: function () {
          var container = $(MODAL_ID + "-container");
-         if (container && !state.editor) {
-           createEditor(container);
-           if (state.artifact && state.artifact.payload) {
-             loadFromPayload(state.artifact.payload);
-           } else {
-             updateLineNumbers();
-             updateStatusBar();
+           if (container && !state.editor) {
+             createEditor(container);
+             if (state.artifact && state.artifact.payload) {
+               loadFromPayload(state.artifact.payload);
+             } else {
+               updateStatusBar();
+             }
+             wireToolbarActions();
+             if (state.artifact && state.artifact.payload) {
+               var payload = state.artifact.payload;
+               if (payload.source) loadFromPayload(payload);
+             }
+             if (!state.readOnly) {
+               startSnapshotTimer();
+             }
            }
-           wireToolbarActions();
-           if (state.artifact && state.artifact.payload) {
-             var payload = state.artifact.payload;
-             if (payload.source) loadFromPayload(payload);
-           }
-           if (!state.readOnly) {
-             startSnapshotTimer();
-           }
-         }
        },
        onClose: closePlexiscript,
      });
@@ -1333,20 +907,19 @@ state.editor.innerHTML = html;
 
      setTimeout(function () {
        var container = $(MODAL_ID + "-container");
-       if (container && !state.editor) {
-         createEditor(container);
-         if (state.artifact && state.artifact.payload) {
-           loadFromPayload(state.artifact.payload);
-         } else {
-           updateLineNumbers();
-           updateStatusBar();
+         if (container && !state.editor) {
+           createEditor(container);
+           if (state.artifact && state.artifact.payload) {
+             loadFromPayload(state.artifact.payload);
+           } else {
+             updateStatusBar();
+           }
+           wireToolbarActions();
+           if (!state.readOnly) {
+             startSnapshotTimer();
+           }
          }
-         wireToolbarActions();
-         if (!state.readOnly) {
-           startSnapshotTimer();
-         }
-       }
-     }, 100);
+       }, 100);
    }
 
   // ---- Open / Create / Close ----
@@ -1477,6 +1050,7 @@ state.editor.innerHTML = html;
     state.closed = true;
     state.artifactId = null;
     state.artifact = null;
+    destroyEditorModule();
     state.editor = null;
     state.gutter = null;
     state.textarea = null;
@@ -1486,6 +1060,12 @@ state.editor.innerHTML = html;
     if (typeof window.ArtifactPanel !== "undefined") {
       window.ArtifactPanel.closePanel(MODAL_ID);
     }
+
+    if (state._fallbackOverlay && state._fallbackOverlay.parentNode) {
+      state._fallbackOverlay.parentNode.removeChild(state._fallbackOverlay);
+    }
+    state._fallbackOverlay = null;
+    state._fallbackModal = null;
   }
 
   // ---- Standalone Mode ----
@@ -1502,8 +1082,6 @@ state.editor.innerHTML = html;
     var title = artifact.title || "untitled.txt";
     state.filename = title;
     state.language = detectLanguage(title);
-
-    if (artifact.payload) loadFromPayload(artifact.payload);
 
     document.body.innerHTML =
       '<div style="display:flex;flex-direction:column;height:100vh;background:#0b0f19;">' +
@@ -1523,8 +1101,8 @@ state.editor.innerHTML = html;
       createEditor(container);
     }
 
-    updateLineNumbers();
-    applySyntaxHighlighting();
+    if (artifact.payload) loadFromPayload(artifact.payload);
+
     updateCursorPosition();
     updateStatusBar();
     wireToolbarActions();
@@ -1547,47 +1125,12 @@ state.editor.innerHTML = html;
     if (String(artifactId) !== String(state.artifactId)) return;
     if (String(actorId) === currentUserId()) return;
 
-    var editor = state.editor;
-    if (!editor) return;
+    if (!state.editor) return;
 
-    if (op && typeof op === 'object') {
-      var type = op.type;
-      if (type === 'insert' && op.text != null && op.index != null) {
-        if (typeof editor.replaceSelection === 'function') {
-          editor.replaceSelection(op.text);
-        } else {
-          var idx = Math.max(0, Math.min(op.index, (editor.innerText || editor.textContent || '').length));
-          var cur = editor.innerText || editor.textContent || '';
-          editor.textContent = cur.substring(0, idx) + op.text + cur.substring(idx);
-        }
-      } else if (type === 'delete' && op.index != null && op.length != null) {
-        var cur2 = editor.innerText || editor.textContent || '';
-        var from = Math.max(0, Math.min(op.index, cur2.length));
-        var to = Math.max(from, Math.min(from + op.length, cur2.length));
-        if (typeof editor.getDoc === 'function' && typeof editor.getDoc().replaceRange === 'function') {
-          editor.getDoc().replaceRange('', {from: from, to: to});
-        } else {
-          editor.textContent = cur2.substring(0, from) + cur2.substring(to);
-        }
-      } else if (type === 'replace' && op.index != null && op.length != null && op.text != null) {
-        var cur3 = editor.innerText || editor.textContent || '';
-        var from2 = Math.max(0, Math.min(op.index, cur3.length));
-        var to2 = Math.max(from2, Math.min(from2 + op.length, cur3.length));
-        if (typeof editor.getDoc === 'function' && typeof editor.getDoc().replaceRange === 'function') {
-          editor.getDoc().replaceRange(op.text, {from: from2, to: to2});
-        } else {
-          editor.textContent = cur3.substring(0, from2) + op.text + cur3.substring(to2);
-        }
-      } else if (type === 'content' && op.content != null) {
-        editor.textContent = op.content;
-      }
-    }
+    applyRemoteOpModule(op);
 
-    state.ignoreInput = true;
-    updateLineNumbers();
-    applySyntaxHighlighting();
     updateCursorPosition();
-    state.ignoreInput = false;
+    updateUndoButtons();
 
     var statusEl = $(MODAL_ID + "-status");
     if (statusEl) {
@@ -1612,7 +1155,7 @@ state.editor.innerHTML = html;
     if (snapshot && snapshot.payload) {
       fullContent = snapshot.payload.content || '';
     } else if (snapshot && snapshot.source) {
-      try { var data = typeof snapshot.source === 'string' ? JSON.parse(snapshot.source) : snapshot.source; fullContent = data.content || ''; } catch (e) { fullContent = ''; }
+       try { var data = typeof snapshot.source === 'string' ? JSON.parse(snapshot.source) : snapshot.source; fullContent = data.content || ''; } catch { fullContent = ''; }
     } else if (typeof artifactIdOrContent === 'string') {
       fullContent = artifactIdOrContent;
       if (snapshot && snapshot.id) {
@@ -1621,21 +1164,13 @@ state.editor.innerHTML = html;
     }
     if (fullContent === null) return;
 
-    var editor = state.editor;
-    if (!editor) return;
+    if (!state.editor) return;
 
-    state.ignoreInput = true;
-    if (typeof editor.setValue === 'function') {
-      editor.setValue(fullContent);
-    } else {
-      editor.textContent = fullContent;
-    }
-    state.ignoreInput = false;
+    applyRemoteContentModule(fullContent);
 
-    updateLineNumbers();
-    applySyntaxHighlighting();
     updateCursorPosition();
     updateStatusBar();
+    updateUndoButtons();
   }
 
   // ---- Init ----
