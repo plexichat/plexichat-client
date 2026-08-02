@@ -36,7 +36,7 @@ test.describe('Settings appearance', () => {
         await expect(page.locator('#appearance-section')).toBeVisible();
 
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'forest');
-        await expect(page.locator('body')).toHaveClass(/theme-mobile/);
+        await expect(page.locator('body')).toHaveClass(/layout-mobile/);
         await expect(page.locator('body')).toHaveClass(/compact-mode/);
         await expect(page.locator('body')).toHaveClass(/hide-timestamps/);
         await expect(page.locator('input[name="theme"][value="forest"]')).toBeChecked();
@@ -67,13 +67,13 @@ test.describe('Settings appearance', () => {
         });
 
         await expect(page.locator('#font-size-value')).toHaveText('17px');
-        await expect(page.locator('body')).toHaveClass(/theme-mobile/);
+        await expect(page.locator('body')).toHaveClass(/layout-mobile/);
         await expect(page.locator('body')).toHaveClass(/compact-mode/);
         await expect(page.locator('body')).toHaveClass(/hide-timestamps/);
 
         const state = await page.evaluate(() => ({
             theme: document.documentElement.getAttribute('data-theme'),
-            accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+            accent: getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim(),
             layout: localStorage.getItem('plexichat-layout-mode'),
             fontSize: localStorage.getItem('plexichat-font-size'),
             compact: localStorage.getItem('plexichat-compact'),
