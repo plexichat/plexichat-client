@@ -44,9 +44,9 @@ export async function init() {
         configUrl ||
         localStorage.getItem("plexichat_server_url") ||
         window.PLEXICHAT_DEFAULT_SERVER ||
-        "";
-    if (savedApiUrl && !window.PLEXICHAT_API_READY) {
-        PlexiAPI.init(savedApiUrl, null);
+        window.location.origin;
+    if (!window.PLEXICHAT_API_READY) {
+        window.PLEXICHAT_API_READY = PlexiAPI.init(savedApiUrl, null);
     }
 
     if (typeof loadServerCapabilities === 'function') {

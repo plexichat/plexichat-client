@@ -138,7 +138,10 @@ export function showForceUsernameChangeModal() {
         };
 
         submitBtn.addEventListener('click', submit);
-        modal.querySelector('#btn-logout-forced-username')?.addEventListener('click', () => PlexiAPI.logout());
+        modal.querySelector('#btn-logout-forced-username')?.addEventListener('click', async () => {
+            await PlexiAPI.logout();
+            window.location.replace('/login?force_logout=1');
+        });
         input.addEventListener('keypress', (e) => {
             if (e.key === 'Enter') submit();
         });
@@ -246,7 +249,10 @@ export function showAccountSuspendedModal(reason = 'Your account has been suspen
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('#btn-logout-suspended')?.addEventListener('click', () => PlexiAPI.logout());
+        modal.querySelector('#btn-logout-suspended')?.addEventListener('click', async () => {
+            await PlexiAPI.logout();
+            window.location.replace('/login?force_logout=1');
+        });
     }
 
     document.getElementById('suspension-reason').textContent = reason;

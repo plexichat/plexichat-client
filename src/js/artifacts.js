@@ -389,7 +389,12 @@ var ArtifactsPane = (function () {
 
   async function loadCapabilities() {
     try {
-      const result = await window.PlexiAPI.getCapabilities();
+      const result = await window.PlexiAPI.request(
+        "GET",
+        "/capabilities/artifacts",
+        null,
+        false,
+      );
       if (result && !result.error) {
         uiState.capabilities = result;
       }

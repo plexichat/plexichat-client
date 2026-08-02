@@ -210,16 +210,28 @@ document.addEventListener('DOMContentLoaded', () => {
 if (typeof window !== 'undefined') {
     window.loadRelationships = loadRelationships;
     window.loadFriendsList = loadFriendsList;
-    window.sendFriendRequest = (id, msg) => import('./actions/requests.js').then(m => m.sendFriendRequest(id, msg));
+    // Preserve the legacy Promise-returning global adapters while using the
+    // statically imported implementations that Vite can graph correctly.
+    window.sendFriendRequest = async (...args) => sendFriendRequest(...args);
     window.renderFriendsList = renderFriendsList;
-    window.sendPersonalNote = (content) => import('./notes/cloud.js').then(m => m.sendPersonalNote(content));
-    window.handleRelationshipAdd = (data) => import('./events/index.js').then(m => m.handleRelationshipAdd(data));
-    window.handleRelationshipRemove = (data) => import('./events/index.js').then(m => m.handleRelationshipRemove(data));
-    window.handlePresenceUpdate = (data) => import('./events/index.js').then(m => m.handlePresenceUpdate(data));
-    window.updateFriendPresence = (userId, status) => import('./events/index.js').then(m => m.updateFriendPresence(userId, status));
+    window.openDM = openDM;
+    window.sendPersonalNote = async (...args) => sendPersonalNote(...args);
+    window.handleRelationshipAdd = async (...args) => handleRelationshipAdd(...args);
+    window.handleRelationshipRemove = async (...args) => handleRelationshipRemove(...args);
+    window.handlePresenceUpdate = async (...args) => handlePresenceUpdate(...args);
+    window.updateFriendPresence = async (...args) => updateFriendPresence(...args);
 }
 
 // Import dependencies (external modules state, api, ui are exposed as window globals)
 import { QRScanner, generateFriendQRCode } from './qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
+import { openDM } from './actions/dm.js';
+import { sendFriendRequest } from './actions/requests.js';
+import { sendPersonalNote } from './notes/cloud.js';
+import {
+    handleRelationshipAdd,
+    handleRelationshipRemove,
+    handlePresenceUpdate,
+    updateFriendPresence,
+} from './events/index.js';

@@ -44,14 +44,96 @@ var ArtifactPanel = (function () {
     return document.getElementById(id);
   }
 
+  function hasUnsafeCssText(value) {
+    for (var i = 0; i < value.length; i++) {
+      var code = value.charCodeAt(i);
+      if (code < 32 && code !== 9 && code !== 10 && code !== 13) return true;
+    }
+    return false;
+  }
+
+  function hasUnsafeUrlText(value) {
+    for (var i = 0; i < value.length; i++) {
+      var code = value.charCodeAt(i);
+      if (code <= 32 || code === 92) return true;
+    }
+    return false;
+  }
+
+  function normalizeSafeUrl(value) {
+    var raw = typeof value === 'string' ? value.trim() : '';
+    if (!raw || hasUnsafeUrlText(raw)) return '';
+    var lower = raw.toLowerCase();
+    if (lower.indexOf('http://') === 0 || lower.indexOf('https://') === 0 || lower.indexOf('mailto:') === 0 || (raw.charAt(0) === '/' && raw.charAt(1) !== '/') || raw.charAt(0) === '#') return raw;
+    if (lower.indexOf('data:image/png;') === 0 || lower.indexOf('data:image/jpeg;') === 0 || lower.indexOf('data:image/gif;') === 0 || lower.indexOf('data:image/webp;') === 0) return raw;
+    return '';
+  }
+
+  var SAFE_STYLE_PROPERTIES = {
+    'background-color': true,
+    'border': true,
+    'border-radius': true,
+    'color': true,
+    'display': true,
+    'font-size': true,
+    'font-style': true,
+    'font-weight': true,
+    'height': true,
+    'margin': true,
+    'max-height': true,
+    'max-width': true,
+    'opacity': true,
+    'padding': true,
+    'text-align': true,
+    'text-decoration': true,
+    'white-space': true,
+    'width': true
+  };
+
+  function isSafeStyleValue(property, value) {
+    if (!/^[a-zA-Z0-9#(),.%\s-]+$/.test(value)) return false;
+    if (property === 'opacity') return /^(?:0|1|0?\.[0-9]+)$/.test(value);
+    if (property === 'display') return /^(?:block|inline|inline-block|flex|grid|none|table|table-row|table-cell)$/.test(value);
+    if (property === 'text-align') return /^(?:left|right|center|justify|start|end)$/.test(value);
+    if (property === 'font-weight') return /^(?:normal|bold|bolder|lighter|[1-9]00)$/.test(value);
+    if (/^(?:color|background-color)$/.test(property)) return /^(?:#[0-9a-f]{3,8}|rgba?\([0-9.,%\s-]+\)|hsla?\([0-9.,%\s-]+\)|[a-z]+|transparent|currentcolor)$/i.test(value);
+    return true;
+  }
+
+  function sanitizeInlineStyle(value) {
+    if (hasUnsafeCssText(value) || value.includes('\\')) return '';
+    var declarations = value.split(';');
+    var safe = [];
+    for (var i = 0; i < declarations.length; i++) {
+      var declaration = declarations[i].trim();
+      if (!declaration) continue;
+      var separator = declaration.indexOf(':');
+      if (separator <= 0) continue;
+      var property = declaration.slice(0, separator).trim().toLowerCase();
+      var propertyValue = declaration.slice(separator + 1).trim();
+      if (!SAFE_STYLE_PROPERTIES[property] || !propertyValue) continue;
+      var lowerValue = propertyValue.toLowerCase();
+      if (lowerValue.indexOf('url(') !== -1 || lowerValue.indexOf('expression(') !== -1 || lowerValue.indexOf('behavior:') !== -1 || lowerValue.indexOf('-moz-binding') !== -1 || lowerValue.indexOf('@import') !== -1 || lowerValue.indexOf('javascript:') !== -1 || lowerValue.indexOf('vbscript:') !== -1) continue;
+      if (/[<>`{}]/.test(propertyValue) || !isSafeStyleValue(property, propertyValue)) continue;
+      safe.push(property + ': ' + propertyValue);
+    }
+    return safe.join('; ');
+  }
+
   function sanitizeHtml(str) {
      if (typeof str !== 'string') return '';
      var doc = new DOMParser().parseFromString(str, 'text/html');
      var allowedTags = ['p','div','h1','h2','h3','h4','h5','h6','blockquote','pre','code','ul','ol','li','a','img','figure','figcaption','table','thead','tbody','tr','th','td','hr','br','strong','em','b','i','u','s','span','span','mark'];
-     var allowedAttrs = ['href','src','alt','title','class','style','data-action','data-panel','data-tab','data-row','data-col','data-path','data-block-index','data-block-type','contentEditable'];
-     var allElements = doc.querySelectorAll('*');
+     var allowedAttrs = ['href','src','alt','title','class','style','data-action','data-panel','data-tab','data-row','data-col','data-path','data-block-index','data-block-type','contenteditable'];
+     var root = doc && doc.body;
+     if (!root) {
+       root = document.createElement('div');
+       root.innerHTML = str;
+     }
+     var allElements = root.querySelectorAll('*');
      for (var i = 0; i < allElements.length; i++) {
        var el = allElements[i];
+       if (!el.parentNode) continue;
        if (allowedTags.indexOf(el.tagName.toLowerCase()) === -1) {
          el.parentNode.removeChild(el);
          continue;
@@ -63,20 +145,37 @@ var ArtifactPanel = (function () {
            el.removeAttribute(attrs[j].name);
          }
        }
+       if (el.hasAttribute('style')) {
+         var styleValue = sanitizeInlineStyle(el.getAttribute('style') || '');
+         if (!styleValue) {
+           el.removeAttribute('style');
+         } else {
+           el.setAttribute('style', styleValue);
+         }
+       }
        if (el.tagName.toLowerCase() === 'img') {
          var src = el.getAttribute('src');
-         if (src && !/^https?:\/\//i.test(src) && !/^\//i.test(src) && !/^data:image\//i.test(src)) {
-           el.parentNode.removeChild(el);
+         var normalizedSrc = normalizeSafeUrl(src);
+         if (src && !normalizedSrc) {
+           el.removeAttribute('src');
+         } else if (src) {
+           el.setAttribute('src', normalizedSrc);
          }
        }
        if (el.tagName.toLowerCase() === 'a') {
          var href = el.getAttribute('href');
-         if (href && /^javascript:/i.test(href.trim())) {
-           el.parentNode.removeChild(el);
+         var normalizedHref = normalizeSafeUrl(href);
+         if (href && !normalizedHref) {
+           el.removeAttribute('href');
+         } else if (href) {
+           el.setAttribute('href', normalizedHref);
          }
        }
      }
-     return doc.body.innerHTML;
+     // Use only the sanitized fragment root. Never fall back to
+     // documentElement, which could include an entire attacker-controlled
+     // document wrapper in the panel.
+     return root.innerHTML;
    }
 
    function escapeHtml(text) {

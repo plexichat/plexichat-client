@@ -100,11 +100,16 @@ var PlexiscribeManager = (function () {
   function loadFonts() {
     const families = [];
     Object.values(FONTS).forEach(function (category) {
+      // Keep app bootstrap resilient to partial or malformed font metadata.
+      // A bad optional font entry must not prevent chat and routing from
+      // initializing.
+      if (!Array.isArray(category)) return;
       category.forEach(function (f) {
-        families.push(f.name.replace(/ /g, "+") + ":" + f.weights);
+        if (!f || typeof f.name !== "string" || !f.name.trim()) return;
+        families.push(f.name.replace(/ /g, "+") + ":" + (f.weights || "400"));
       });
     });
-    if (document.querySelector('link[href*="fonts.googleapis.com/css2?family="]')) return;
+    if (!families.length || document.querySelector('link[href*="fonts.googleapis.com/css2?family="]')) return;
     var link = document.createElement("link");
     link.rel = "stylesheet";
     link.href = "https://fonts.googleapis.com/css2?" + families.map(function (f) { return "family=" + f; }).join("&") + "&display=swap";

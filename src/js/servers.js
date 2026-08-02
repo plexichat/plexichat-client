@@ -246,11 +246,15 @@ async function loadServers() {
     console.log('[loadServers] API result:', result);
     
     if (result.error) {
-        // Only show error if we have no cached data
+        console.error('[loadServers] Error:', result.error);
+        // With no cached servers to fall back on, surface the failure to the
+        // bootstrap gate instead of letting the shell hang on "Loading".
         if (AppState.servers.length === 0) {
             showToast('Failed to load servers', 'error');
+            throw new Error(
+                result.error.message || 'Failed to load servers'
+            );
         }
-        console.error('[loadServers] Error:', result.error);
         return;
     }
     
@@ -910,7 +914,7 @@ async function selectChannel(channelId) {
                 }
          else {
             contentTitle.textContent = '#' + AppState.currentChannel.name;
-            if (contentSubtitle) contentSubtitle.textContent = AppState.currentChannel?.topic || '';
+            if (contentSubtitle) contentSubtitle.textContent = AppState.currentServer?.name || 'Server channel';
             mobileMembersBtn?.classList.remove('hidden');
         }
     }

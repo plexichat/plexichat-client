@@ -3,6 +3,8 @@
  * Orchestrates all modules and handles initialization
  */
 
+import { parseSuiteHash } from './suite/shared/navigation.js';
+
 // Console easter egg / branding banner
 console.log(
   "%c██████╗ ██╗     ███████╗██╗  ██╗██╗ ██████╗██╗  ██╗ █████╗ ████████╗\n" +
@@ -29,8 +31,17 @@ console.log(
   "color: #4ade80; font-size: 6px;"
 );
 
+// Read the early Suite deep-link snapshot only while it is still valid. The
+// launcher marks it consumed after its first route decision so delayed chat
+// bootstrap cannot resurrect a route the user has already changed or closed.
+function getInitialSuiteHash() {
+  if (window.PLEXISUITE_INITIAL_HASH_CONSUMED) return '';
+  return window.PLEXISUITE_INITIAL_HASH || window.location.hash;
+}
+
 if (!window.PLEXICHAT_APP_READY) {
   window.PLEXICHAT_APP_READY = true;
+  window.PLEXICHAT_APP_BOOTSTRAPPED = false;
   document.addEventListener("DOMContentLoaded", init);
 }
 
@@ -105,15 +116,24 @@ async function init() {
   // Priority: config.js serverUrl > localStorage > default
   const cfg = window.PLEXICHAT_CONFIG || {};
   const configUrl = (cfg.serverUrl || "").trim();
+  let savedServerUrl = "";
+  try {
+    savedServerUrl = localStorage.getItem("plexichat_server_url") || "";
+  } catch {
+    // Cookie authentication and the API facade's same-origin fallback remain usable.
+  }
   const savedApiUrl = configUrl ||
-    localStorage.getItem("plexichat_server_url") ||
+    savedServerUrl ||
     window.PLEXICHAT_DEFAULT_SERVER ||
-    "";
-  if (savedApiUrl && !window.PLEXICHAT_API_READY) {
+    window.location.origin;
+  if (!window.PLEXICHAT_API_READY) {
     // Only call init() here if the IIFE in api.js didn't already do so
     // (it will have run if a #plexichat-config element was present).
-    PlexiAPI.init(savedApiUrl, null);
+    // The current origin is the correct static-client fallback: local Vite
+    // and production reverse proxies both expose the API at /api/v1.
+    window.PLEXICHAT_API_READY = PlexiAPI.init(savedApiUrl, null);
   }
+  await window.PLEXICHAT_API_READY;
 
   // Verify the session cookie is still valid before rendering anything.
   // If not authenticated, bounce to login immediately.
@@ -157,7 +177,16 @@ async function init() {
     window.ArtifactEditor.init();
   }
 
-  // Collaborative whiteboard: expose window.openWhiteboard / window.createWhiteboard.
+  // Standalone-capable artifact adapters: expose the legacy globals used by
+  // both the artifacts pane and the PlexiSuite launcher. Their modal behavior
+  // remains unchanged; the suite launcher only selects an artifact before
+  // handing it to the existing manager.
+  if (typeof window.PlexiscribeManager !== "undefined" && typeof window.PlexiscribeManager.init === "function") {
+    window.PlexiscribeManager.init();
+  }
+  if (typeof window.PlexiscriptManager !== "undefined" && typeof window.PlexiscriptManager.init === "function") {
+    window.PlexiscriptManager.init();
+  }
   if (typeof window.WhiteboardManager !== "undefined" && typeof window.WhiteboardManager.init === "function") {
     window.WhiteboardManager.init();
   }
@@ -169,7 +198,7 @@ async function init() {
 
   if (channelList) channelList.innerHTML = renderSkeletonChannels(5);
   if (membersList) membersList.innerHTML = renderSkeletonMembers(8);
-  if (messagesList) messagesList.innerHTML = `<div class="welcome-screen" id="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
+  if (messagesList) messagesList.innerHTML = `<div class="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
   // Don't replace user-panel with skeleton — it destroys the child elements
   // that updateUserPanel() needs (user-avatar, username-display, etc.).
   // Just leave the original HTML in place (it already says "Loading...").
@@ -335,17 +364,49 @@ async function init() {
 
   // Wait for ONLY the absolute essentials before routing
   // This allows the user to see their last chat MUCH faster
-  await Promise.allSettled([userPromise, serversPromise]);
+  const essentialResults = await Promise.allSettled([userPromise, serversPromise]);
+  const essentialFailure = essentialResults.find((result) => result.status === "rejected");
+  if (essentialFailure) {
+    const reason = essentialFailure.reason?.message || "Required application data failed to load";
+    window.PLEXICHAT_APP_BOOTSTRAP_ERROR = reason;
+    console.error("Essential application startup failed:", essentialFailure.reason);
+    showBootstrapError(reason);
+    return;
+  }
 
-  // Handle initial route immediately once we have user and server list
-  const routingPromise = handleInitialRoute();
+  // Handle the chat route only when the URL is not opening a PlexiSuite app.
+  // Chat startup otherwise pushes /app and overwrites the Suite history entry
+  // before the launcher can manage its own app context.
+  const currentSuiteRoute = parseSuiteHash();
+  const initialSuiteRoute = parseSuiteHash(getInitialSuiteHash());
+  // Only use the captured route if bootstrap cleared the hash. An explicit
+  // non-Suite hash (including an unknown app id) must not be overridden by a
+  // stale initial deep link.
+  const shouldPreserveSuiteRoute = currentSuiteRoute
+    || (!window.location.hash && initialSuiteRoute);
+  const routingPromise = shouldPreserveSuiteRoute
+    ? Promise.resolve()
+    : handleInitialRoute();
 
   // Wait for other background tasks to settle without blocking UI
   Promise.allSettled([
     relationshipsPromise,
     settingsPromise,
     routingPromise,
-  ]).then(() => {
+  ]).then((results) => {
+    const routingResult = results[2];
+    if (routingResult.status === "rejected") {
+      const reason = routingResult.reason?.message || "Initial route failed";
+      window.PLEXICHAT_APP_BOOTSTRAP_ERROR = reason;
+      console.error("Initial route failed:", routingResult.reason);
+      showBootstrapError();
+      return;
+    }
+    // Mark the shell ready only after the initial route has completed. E2E
+    // fixtures and integrations use this stable signal instead of guessing
+    // from the URL while a previous bootstrap can still mutate history.
+    window.PLEXICHAT_APP_BOOTSTRAPPED = true;
+
     // Start status polling after essentials are loaded
     startStatusPolling();
 
@@ -358,6 +419,43 @@ async function init() {
     ];
     Promise.allSettled(backgroundTasks);
   });
+}
+
+/**
+ * Replace the chat surface with a recoverable startup error instead of
+ * leaving the shell permanently stuck in a loading state.
+ */
+function showBootstrapError() {
+  const mainContent = document.querySelector(".main-content");
+  if (!mainContent || document.getElementById("app-bootstrap-error")) return;
+
+  // Tears down any mounted Suite shell before replacing the chat surface so a
+  // half-open Suite UI does not linger under the error state.
+  if (typeof closeSuiteShell === "function") {
+    try {
+      closeSuiteShell(false);
+    } catch (err) {
+      console.error("Failed to close Suite shell on bootstrap error:", err);
+    }
+  }
+
+  const state = document.createElement("section");
+  state.id = "app-bootstrap-error";
+  state.className = "empty-state app-bootstrap-error";
+  state.setAttribute("role", "alert");
+
+  const heading = document.createElement("h2");
+  heading.textContent = "Plexichat could not finish loading";
+  const message = document.createElement("p");
+  message.textContent = "Check your connection and try again. Your session has not been changed.";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "btn btn-primary";
+  retry.textContent = "Retry";
+  retry.addEventListener("click", () => window.location.reload());
+
+  state.append(heading, message, retry);
+  mainContent.replaceChildren(state);
 }
 
 /**
@@ -422,8 +520,17 @@ let wsConnected = false; // Track WebSocket connection state
  * Handle initial route from URL for deep linking support
  */
 async function handleInitialRoute() {
-  const route = window.PLEXICHAT_INITIAL_ROUTE || {};
-  const path = route.path || window.location.pathname;
+  const initialRoute = window.PLEXICHAT_INITIAL_ROUTE || {};
+  const path = initialRoute.path || window.location.pathname;
+  const route = { ...initialRoute };
+  const serverChannelMatch = path.match(/^\/app\/servers\/([^/]+)\/channels\/([^/]+)/);
+  const dmMatch = path.match(/^\/app\/dms\/([^/]+)/);
+  if (serverChannelMatch) {
+    route.server_id ||= decodeURIComponent(serverChannelMatch[1]);
+    route.channel_id ||= decodeURIComponent(serverChannelMatch[2]);
+  } else if (dmMatch) {
+    route.channel_id ||= decodeURIComponent(dmMatch[1]);
+  }
 
   // Check for URL parameters (e.g., add_friend from QR code)
   const urlParams = new URLSearchParams(window.location.search);
@@ -467,18 +574,20 @@ async function handleInitialRoute() {
       (s) => String(s.id) === String(serverId),
     );
     if (server) {
-      await selectServer(server.id);
+      // Do not let the server's default-channel auto-selection race the
+      // requested deep-linked channel. Loading with autoSelectDefault=false
+      // leaves routing in control and keeps the URL/title stable.
+      await selectServer(server.id, false);
       if (channelId) {
-        // Wait a bit for channels to load, then select the channel
-        setTimeout(async () => {
-          const channels = AppState.channels[server.id] || [];
-          const channel = channels.find(
-            (c) => String(c.id) === String(channelId),
-          );
-          if (channel) {
-            await selectChannel(channel.id);
-          }
-        }, 100);
+        const channels = AppState.channels[server.id] || [];
+        const channel = channels.find(
+          (c) => String(c.id) === String(channelId),
+        );
+        if (channel) {
+          await selectChannel(channel.id);
+        } else {
+          showToast("Channel not found or you do not have access", "error");
+        }
       }
     } else {
       // Server not found, go home
@@ -824,7 +933,12 @@ async function loadCurrentUser() {
       console.warn(
         `[loadCurrentUser] Non-auth error verifying session (code=${code}); continuing with cached user`,
       );
-      return AppState.currentUser || null;
+      if (AppState.currentUser) {
+        return AppState.currentUser;
+      }
+      throw new Error(
+        result.error.message || "Failed to load user data",
+      );
     }
 
     AppState.currentUser = result;
