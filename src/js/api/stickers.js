@@ -49,6 +49,9 @@ async function createSticker(serverId, name, imageFile, tags = null) {
 
     if (response.status === 401) {
       logout();
+      if (window.location.pathname !== "/") {
+        window.location.href = "/";
+      }
       return { error: { message: "Session expired" } };
     }
 

@@ -168,32 +168,67 @@ if (typeof window !== "undefined") {
   // Expose to window for cross-chunk access (Vite ESM isolation).
   window.PlexiAPI = PlexiAPI;
 
-  if (typeof document !== "undefined") {
-    const configEl = document.getElementById("plexichat-config");
-    if (configEl) {
-      const apiUrl = configEl.dataset.apiUrl || "";
-      const wsUrl = configEl.dataset.wsUrl || "";
-      const defaultServer = configEl.dataset.defaultServer || "";
-      const version = configEl.dataset.version || "";
-      const token = configEl.dataset.token || "";
-      const initialRouteRaw = configEl.dataset.initialRoute || "";
-      if (apiUrl && !window.PLEXICHAT_API_URL) window.PLEXICHAT_API_URL = apiUrl;
-      if (wsUrl && !window.PLEXICHAT_WS_URL) window.PLEXICHAT_WS_URL = wsUrl;
-      if (defaultServer && !window.PLEXICHAT_DEFAULT_SERVER)
-        window.PLEXICHAT_DEFAULT_SERVER = defaultServer;
-      if (version && !window.PLEXICHAT_VERSION) window.PLEXICHAT_VERSION = version;
-      if (initialRouteRaw && !window.PLEXICHAT_INITIAL_ROUTE) {
-        try {
-          window.PLEXICHAT_INITIAL_ROUTE = JSON.parse(initialRouteRaw);
-        } catch {}
-      }
-      if ((apiUrl || window.PLEXICHAT_API_URL) && !window.PLEXICHAT_API_READY) {
-        window.PLEXICHAT_API_READY = PlexiAPI.init(
-          window.PLEXICHAT_API_URL || apiUrl,
-          token || null,
-        );
-      }
+  const configEl = typeof document !== 'undefined'
+    ? document.getElementById('plexichat-config')
+    : null;
+  const apiUrl = configEl?.dataset.apiUrl || '';
+  const wsUrl = configEl?.dataset.wsUrl || '';
+  const defaultServer = configEl?.dataset.defaultServer || '';
+  const version = configEl?.dataset.version || '';
+  const token = configEl?.dataset.token || '';
+  const initialRouteRaw = configEl?.dataset.initialRoute || '';
+
+  if (apiUrl && !window.PLEXICHAT_API_URL) window.PLEXICHAT_API_URL = apiUrl;
+  if (wsUrl && !window.PLEXICHAT_WS_URL) window.PLEXICHAT_WS_URL = wsUrl;
+  if (defaultServer && !window.PLEXICHAT_DEFAULT_SERVER) {
+    window.PLEXICHAT_DEFAULT_SERVER = defaultServer;
+  }
+  if (version && !window.PLEXICHAT_VERSION) window.PLEXICHAT_VERSION = version;
+  if (initialRouteRaw && !window.PLEXICHAT_INITIAL_ROUTE) {
+    try {
+      window.PLEXICHAT_INITIAL_ROUTE = JSON.parse(initialRouteRaw);
+    } catch {
+      // Ignore malformed optional route metadata and use the URL instead.
     }
+  }
+
+  // Every page must expose the same readiness contract. Suite modules can run
+  // before DOMContentLoaded and must never construct requests from a null base.
+  if (!window.PLEXICHAT_API_READY) {
+    let savedApiUrl = '';
+    try {
+      savedApiUrl = localStorage.getItem('plexichat_server_url')
+        || localStorage.getItem('plexichat_server_address')
+        || '';
+    } catch {
+      // Storage may be blocked; the same-origin fallback remains valid.
+    }
+
+    const candidates = [
+      apiUrl,
+      window.PLEXICHAT_CONFIG?.serverUrl,
+      window.PLEXICHAT_API_URL,
+      window.PLEXICHAT_DEFAULT_SERVER,
+      savedApiUrl,
+      window.location.origin,
+    ];
+    const initialApiUrl = candidates.find((candidate) => {
+      if (typeof candidate !== 'string' || !candidate.trim()) return false;
+      const value = candidate.trim();
+      if (['null', 'undefined'].includes(value.toLowerCase())) return false;
+      try {
+        // Only accept absolute HTTP(S) server URLs here. Passing a relative
+        // value into core.init() would otherwise create malformed bases such
+        // as `api/api/v1`; callers that need same-origin use the final origin
+        // fallback below.
+        const parsed = new URL(value);
+        return ['http:', 'https:'].includes(parsed.protocol) && Boolean(parsed.hostname);
+      } catch {
+        return false;
+      }
+    }) || window.location.origin;
+
+    window.PLEXICHAT_API_READY = PlexiAPI.init(initialApiUrl, token || null);
   }
 }
 

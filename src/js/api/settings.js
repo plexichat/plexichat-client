@@ -3,7 +3,7 @@
  * @module api/settings
  */
 
-import { request } from './core.js';
+import { request, registerSessionCleanup } from './core.js';
 
 /**
  * Get all settings.
@@ -52,6 +52,7 @@ async function setSetting(key, value, coalesce = true) {
     );
   }
   return new Promise((resolve, reject) => {
+    _settingWaiters.push({ resolve, reject });
     _settingQueue[key] = value;
 
     if (_settingTimeout) {
@@ -62,6 +63,8 @@ async function setSetting(key, value, coalesce = true) {
       const batch = { ..._settingQueue };
       _settingQueue = {};
       _settingTimeout = null;
+      const waiters = _settingWaiters;
+      _settingWaiters = [];
 
       try {
         const result = await request(
@@ -69,9 +72,9 @@ async function setSetting(key, value, coalesce = true) {
           "/users/@me/settings/bulk",
           batch,
         );
-        resolve(result);
+        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
       } catch (err) {
-        reject(err);
+        waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
       }
     }, 500);
   });
@@ -118,6 +121,18 @@ async function getPasswordRequirements() {
 
 let _settingQueue = {};
 let _settingTimeout = null;
+let _settingWaiters = [];
+
+function clearSettingQueue() {
+  if (_settingTimeout) clearTimeout(_settingTimeout);
+  _settingTimeout = null;
+  _settingQueue = {};
+  const waiters = _settingWaiters;
+  _settingWaiters = [];
+  waiters.forEach(({ resolve }) => resolve({ error: { code: 0, message: "Session ended" } }));
+}
+
+registerSessionCleanup(clearSettingQueue);
 
 export {
   getSettings,

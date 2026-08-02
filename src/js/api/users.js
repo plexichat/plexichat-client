@@ -3,14 +3,26 @@
  * @module api/users
  */
 
-import { request, _getAccessToken, _getCached } from './core.js';
+import { request, _getAccessToken, _getCached, registerSessionCleanup } from './core.js';
 import { state } from './state.js';
 
 /** @type {Object<string, *>} */
 let _settingQueue = {};
+let _settingWaiters = [];
 
 /** @type {number|null} */
 let _settingTimeout = null;
+
+function clearSettingQueue() {
+  if (_settingTimeout) clearTimeout(_settingTimeout);
+  _settingTimeout = null;
+  _settingQueue = {};
+  const waiters = _settingWaiters;
+  _settingWaiters = [];
+  waiters.forEach(({ resolve }) => resolve({ error: { code: 0, message: "Session ended" } }));
+}
+
+registerSessionCleanup(clearSettingQueue);
 
 /**
  * Get current user profile.
@@ -278,6 +290,7 @@ async function setSetting(key, value, coalesce = true) {
     );
   }
   return new Promise((resolve, reject) => {
+    _settingWaiters.push({ resolve, reject });
     _settingQueue[key] = value;
 
     if (_settingTimeout) {
@@ -288,6 +301,8 @@ async function setSetting(key, value, coalesce = true) {
       const batch = { ..._settingQueue };
       _settingQueue = {};
       _settingTimeout = null;
+      const waiters = _settingWaiters;
+      _settingWaiters = [];
 
       try {
         const result = await request(
@@ -295,9 +310,9 @@ async function setSetting(key, value, coalesce = true) {
           "/users/@me/settings/bulk",
           batch,
         );
-        resolve(result);
+        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
       } catch (err) {
-        reject(err);
+        waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
       }
     }, 500);
   });

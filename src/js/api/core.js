@@ -88,6 +88,15 @@ const _settingTimeout = null;
 /** @type {number|null} */
 let _saveTimeout = null;
 
+/** @type {Set<() => void>} */
+const _sessionCleanupCallbacks = new Set();
+
+/** @type {number} */
+let _sessionGeneration = 0;
+
+/** @type {Set<AbortController>} */
+const _activeControllers = new Set();
+
 /**
  * Initialize the API client.
  * @param {string} apiUrl - Base API URL (e.g., "https://api.example.com/api/v1")
@@ -105,28 +114,7 @@ async function init(apiUrl, token = null) {
  * @returns {Promise<PlexiAPI>}
  */
 async function _initAsync(apiUrl, bearerToken = null) {
-  let base = (apiUrl || window.PLEXICHAT_API_URL || "").replace(/\/$/, "");
-
-  if (base && !base.startsWith("http")) {
-    const defaultAddr = (window.PLEXICHAT_DEFAULT_SERVER || "").replace(/\/$/, "");
-    if (defaultAddr) {
-      base = defaultAddr + (base.startsWith("/") ? base : "/" + base);
-    }
-  }
-
-  if (!base || !base.startsWith("http")) {
-    const origin = window.location.origin;
-    if (origin.includes(":8443")) {
-      base = origin.replace(":8443", "") + (base.startsWith("/") ? base : "/" + base);
-    } else if (!base) {
-      base = origin + "/api/v1";
-    }
-  }
-
-  if (base && !base.endsWith("/api/v1")) {
-    base = base + "/api/v1";
-  }
-  state.baseUrl = base;
+  state.baseUrl = normalizeApiBaseUrl(apiUrl);
   state.token = bearerToken || null;
   state.accessToken = null;
   _getAccessToken();
@@ -146,19 +134,64 @@ async function _initAsync(apiUrl, bearerToken = null) {
  * Get stored access token from session/local storage.
  * @returns {string|null}
  */
+function registerSessionCleanup(callback) {
+  if (typeof callback === "function") _sessionCleanupCallbacks.add(callback);
+}
+
+function clearSessionState() {
+  _sessionGeneration += 1;
+  _retryQueue.length = 0;
+  _userBatchQueue.length = 0;
+  _activeControllers.forEach((controller) => controller.abort());
+  _activeControllers.clear();
+  state.token = null;
+  _setAccessToken(null);
+  state.serverVersion = null;
+  state.isCompatible = true;
+  state.updateRequired = false;
+  _cache.clear();
+  _etagCache.clear();
+  _pendingRequests.clear();
+  _rateLimits.clear();
+  safeStorageRemove(localStorage, "plexichat_api_cache");
+  if (_saveTimeout) {
+    clearTimeout(_saveTimeout);
+    _saveTimeout = null;
+  }
+  [..._sessionCleanupCallbacks].forEach((callback) => {
+    try {
+      callback();
+    } catch (error) {
+      console.warn("Session cleanup callback failed:", error);
+    }
+  });
+}
+
 function _getAccessToken() {
   if (state.accessToken) return state.accessToken;
-  const sessionToken = sessionStorage.getItem("plexichat_api_access_token");
-  if (sessionToken) {
-    state.accessToken = sessionToken;
-    return sessionToken;
+  try {
+    const sessionToken = sessionStorage.getItem("plexichat_api_access_token");
+    if (sessionToken) {
+      state.accessToken = sessionToken;
+      return sessionToken;
+    }
+  } catch {
+    // Storage may be blocked; cookie authentication can still proceed.
   }
-  const legacyToken = localStorage.getItem("plexichat_api_access_token");
-  if (legacyToken) {
-    sessionStorage.setItem("plexichat_api_access_token", legacyToken);
-    localStorage.removeItem("plexichat_api_access_token");
-    state.accessToken = legacyToken;
-    return legacyToken;
+  try {
+    const legacyToken = localStorage.getItem("plexichat_api_access_token");
+    if (legacyToken) {
+      try {
+        sessionStorage.setItem("plexichat_api_access_token", legacyToken);
+        localStorage.removeItem("plexichat_api_access_token");
+      } catch {
+        // Keep the in-memory token even when storage migration is blocked.
+      }
+      state.accessToken = legacyToken;
+      return legacyToken;
+    }
+  } catch {
+    // Storage may be blocked; cookie authentication can still proceed.
   }
   return null;
 }
@@ -170,11 +203,11 @@ function _getAccessToken() {
 function _setAccessToken(newToken) {
   state.accessToken = newToken || null;
   if (newToken) {
-    sessionStorage.setItem("plexichat_api_access_token", newToken);
-    localStorage.removeItem("plexichat_api_access_token");
+    safeStorageSet(sessionStorage, "plexichat_api_access_token", newToken);
+    safeStorageRemove(localStorage, "plexichat_api_access_token");
   } else {
-    sessionStorage.removeItem("plexichat_api_access_token");
-    localStorage.removeItem("plexichat_api_access_token");
+    safeStorageRemove(sessionStorage, "plexichat_api_access_token");
+    safeStorageRemove(localStorage, "plexichat_api_access_token");
   }
 }
 
@@ -184,6 +217,51 @@ function _setAccessToken(newToken) {
  */
 function getToken() {
   return state.token;
+}
+
+function safeStorageSet(storage, key, value) {
+  try {
+    storage.setItem(key, value);
+  } catch {
+    // Storage is optional; cookie and in-memory authentication remain valid.
+  }
+}
+
+function safeStorageRemove(storage, key) {
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Storage is optional; cleanup must not break logout or bootstrap.
+  }
+}
+
+function normalizeApiBaseUrl(apiUrl) {
+  const origin = window.location.origin;
+  let candidate = String(apiUrl || window.PLEXICHAT_API_URL || '').trim();
+  if (!candidate || ['null', 'undefined'].includes(candidate.toLowerCase())) {
+    return `${origin}/api/v1`;
+  }
+
+  if (!/^https?:\/\//i.test(candidate)) {
+    const defaultAddress = String(window.PLEXICHAT_DEFAULT_SERVER || '').trim();
+    if (/^https?:\/\//i.test(defaultAddress)) {
+      candidate = `${defaultAddress.replace(/\/$/, '')}/${candidate.replace(/^\//, '')}`;
+    } else {
+      candidate = `${origin}/${candidate.replace(/^\//, '')}`;
+    }
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) {
+      return `${origin}/api/v1`;
+    }
+    const pathname = parsed.pathname.replace(/\/+$/, '');
+    const apiPath = pathname.endsWith('/api/v1') ? pathname : `${pathname}/api/v1`;
+    return `${parsed.origin}${apiPath || '/api/v1'}`;
+  } catch {
+    return `${origin}/api/v1`;
+  }
 }
 
 /**
@@ -197,7 +275,7 @@ function _loadPersistentCache() {
 
       if (!envelope.version || envelope.version !== cacheVersion) {
         console.log("API Cache version mismatch, clearing...");
-        localStorage.removeItem("plexichat_api_cache");
+        safeStorageRemove(localStorage, "plexichat_api_cache");
         return;
       }
 
@@ -251,14 +329,10 @@ function _savePersistentCache() {
  * @param {string} serverAddress
  */
 function setServerAddress(serverAddress) {
-  let base = (serverAddress || window.PLEXICHAT_API_URL || "").replace(/\/$/, "");
-  if (base && !base.endsWith("/api/v1")) {
-    base = base + "/api/v1";
-  }
-  state.baseUrl = base;
+  state.baseUrl = normalizeApiBaseUrl(serverAddress);
   _cache.clear();
   _rateLimits.clear();
-  localStorage.removeItem("plexichat_api_cache");
+  safeStorageRemove(localStorage, "plexichat_api_cache");
 }
 
 /**
@@ -482,6 +556,7 @@ function cleanupCache() {
  */
 async function request(method, endpoint, data = null, useCache = true, retryCount = 0, timeout = 30000) {
   const cacheKey = `${method}:${endpoint}`;
+  const requestGeneration = _sessionGeneration;
 
   if (method === "GET" && useCache) {
     const cached = _getCached(cacheKey);
@@ -518,6 +593,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   if (data) options.body = JSON.stringify(data);
 
   const controller = new AbortController();
+  _activeControllers.add(controller);
   const timeoutId = setTimeout(() => controller.abort(), timeout);
   options.signal = controller.signal;
 
@@ -527,19 +603,31 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       try {
         response = await fetch(state.baseUrl + endpoint, options);
         clearTimeout(timeoutId);
+        if (requestGeneration !== _sessionGeneration) {
+          return { error: { code: 0, message: "Session ended" } };
+        }
       } catch (fetchError) {
         clearTimeout(timeoutId);
+        if (requestGeneration !== _sessionGeneration) {
+          return { error: { code: 0, message: "Session ended" } };
+        }
         console.warn(`Fetch failed for ${endpoint}:`, fetchError);
 
         if (method === "GET" && retryCount < 2) {
           console.log(`Retrying ${endpoint} due to network error (attempt ${retryCount + 1})...`);
           await _sleep(1000 * (retryCount + 1));
+          if (requestGeneration !== _sessionGeneration) {
+            return { error: { code: 0, message: "Session ended" } };
+          }
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
         throw fetchError;
       }
 
       if (response.status === 429) {
+        if (requestGeneration !== _sessionGeneration) {
+          return { error: { code: 0, message: "Session ended" } };
+        }
         const retryAfter = _parseRetryAfter(response);
         _updateRateLimitInfo(endpoint, response);
         _notifyRateLimit(endpoint, response, retryAfter);
@@ -547,6 +635,9 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         if (retryCount < 3 && retryAfter < 30) {
           console.log(`Rate limited on ${endpoint}, retrying in ${retryAfter}s`);
           await _sleep(retryAfter * 1000);
+          if (requestGeneration !== _sessionGeneration) {
+            return { error: { code: 0, message: "Session ended" } };
+          }
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
 
@@ -559,6 +650,10 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         };
       }
 
+      if (requestGeneration !== _sessionGeneration) {
+        return { error: { code: 0, message: "Session ended" } };
+      }
+
       _updateRateLimitInfo(endpoint, response);
 
       if (
@@ -567,12 +662,12 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       ) {
         console.warn(`Auth error on ${endpoint}: ${response.status}`);
 
-        if (response.status === 401 && endpoint !== "/auth/refresh") {
+        const publicAuthPage = ["/", "/login", "/register", "/forgot-password", "/reset-password"]
+          .some((path) => window.location.pathname === path || window.location.pathname === `${path}.html`);
+        if (response.status === 401 && endpoint !== "/auth/refresh" && !publicAuthPage) {
           console.log("Session expired, signing out...");
 
-          state.token = null;
-          sessionStorage.removeItem("plexichat_api_access_token");
-          localStorage.removeItem("plexichat_api_access_token");
+          clearSessionState();
 
           fetch(`${state.baseUrl}/auth/logout`, {
             method: "POST",
@@ -617,7 +712,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 
       const result = await response.json();
 
-      if (method === "GET" && !result.error) {
+      if (method === "GET" && !result.error && requestGeneration === _sessionGeneration) {
         _setCache(cacheKey, result, _getCacheTTL(endpoint));
       }
 
@@ -632,6 +727,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       if (method === "GET") {
         _pendingRequests.delete(cacheKey);
       }
+      _activeControllers.delete(controller);
     }
   })();
 
@@ -733,6 +829,8 @@ export {
   _settingQueue,
   _settingTimeout,
   _saveTimeout,
+  registerSessionCleanup,
+  clearSessionState,
   init,
   _initAsync,
   _getAccessToken,

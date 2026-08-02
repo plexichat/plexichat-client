@@ -3,10 +3,22 @@
  * @module api/channel-mgmt
  */
 
-import { request } from './core.js';
+import { request, registerSessionCleanup } from './core.js';
 
 let _ackQueue = {};
+let _ackWaiters = [];
 let _ackTimeout = null;
+
+function clearAcknowledgementQueue() {
+  if (_ackTimeout) clearTimeout(_ackTimeout);
+  _ackTimeout = null;
+  _ackQueue = {};
+  const waiters = _ackWaiters;
+  _ackWaiters = [];
+  waiters.forEach(({ resolve }) => resolve({ error: { code: 0, message: "Session ended" } }));
+}
+
+registerSessionCleanup(clearAcknowledgementQueue);
 
 /**
  * Create a channel in a server.
@@ -64,6 +76,7 @@ async function triggerTyping(channelId) {
  */
 async function acknowledgeMessages(channelId, messageId = null) {
   return new Promise((resolve, reject) => {
+    _ackWaiters.push({ resolve, reject });
     _ackQueue[channelId] = messageId;
 
     if (_ackTimeout) {
@@ -74,6 +87,8 @@ async function acknowledgeMessages(channelId, messageId = null) {
       const batch = { ..._ackQueue };
       _ackQueue = {};
       _ackTimeout = null;
+      const waiters = _ackWaiters;
+      _ackWaiters = [];
 
       try {
         const result = await request(
@@ -81,9 +96,9 @@ async function acknowledgeMessages(channelId, messageId = null) {
           "/channels/ack/bulk",
           batch,
         );
-        resolve(result);
+        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
       } catch (err) {
-        reject(err);
+        waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
       }
     }, 500);
   });

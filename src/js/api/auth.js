@@ -3,7 +3,12 @@
  * @module api/auth
  */
 
-import { request } from './core.js';
+import {
+  request,
+  clearSessionState,
+  _setAccessToken,
+} from './core.js';
+import { state } from './state.js';
 
 /**
  * Register a new user account.
@@ -58,37 +63,10 @@ async function logout() {
   } catch (e) {
     console.warn("Logout request failed:", e);
   } finally {
-    token = null;
-    accessToken = null;
-    _cache.clear();
-    _etagCache.clear();
-    _pendingRequests.clear();
-    _rateLimits.clear();
-    _userBatchQueue = [];
-    _ackQueue = {};
-    _settingQueue = {};
-    if (_userBatchTimeout) {
-      clearTimeout(_userBatchTimeout);
-      _userBatchTimeout = null;
-    }
+    clearSessionState();
     if (typeof window.stopStatusPolling === "function") {
       try { window.stopStatusPolling(); } catch { /* no-op */ }
     }
-    if (_ackTimeout) {
-      clearTimeout(_ackTimeout);
-      _ackTimeout = null;
-    }
-    if (_settingTimeout) {
-      clearTimeout(_settingTimeout);
-      _settingTimeout = null;
-    }
-    if (_saveTimeout) {
-      clearTimeout(_saveTimeout);
-      _saveTimeout = null;
-    }
-    localStorage.removeItem("plexichat_api_cache");
-    sessionStorage.removeItem("plexichat_api_access_token");
-    localStorage.removeItem("plexichat_api_access_token");
     if (
       typeof window.WebSocketManager !== "undefined" &&
       typeof window.WebSocketManager.disconnect === "function"
@@ -99,10 +77,6 @@ async function logout() {
       } catch (e) {
         void e;
       }
-    }
-    const loginPage = "/";
-    if (window.location.pathname !== loginPage) {
-      window.location.href = loginPage;
     }
   }
 }
@@ -125,12 +99,11 @@ async function isAuthenticated() {
  * @returns {Promise<ApiResponse<{token: string}>>}
  */
 async function refreshToken() {
-  if (!token) return { error: "No token to refresh" };
-
   try {
     const result = await request("POST", "/auth/refresh", null, false);
     if (result && result.status === "success" && result.token) {
-      token = result.token;
+      state.token = result.token;
+      _setAccessToken(result.token);
       localStorage.removeItem("plexichat_user");
       return result;
     }
