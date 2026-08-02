@@ -40,10 +40,8 @@ function fullCacheBust() {
       }
       const transform = (url) => {
         if (/^(https?:)?\/\//.test(url) || url.startsWith("data:")) return null;
-        // Strip any pre-existing version param, then apply the content hash.
         const clean = url.split("#")[0].split("?")[0];
         const key = clean.startsWith("/") ? clean : "/" + clean;
-        // Remove an existing trailing ?v=... / &v=... so we don't double up.
         const stripped = url.replace(/[?&]v=[^&]+/, "");
         return hashes[key]
           ? `${stripped}${stripped.includes("?") ? "&" : "?"}v=${hashes[key]}`
@@ -63,11 +61,91 @@ function fullCacheBust() {
   };
 }
 
-export default defineConfig({
-  // Source root — Vite serves and processes files from here
-  root: "src",
+function safeDecodeComponent(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
 
-  // Build output
+function getInitialRoute(requestPath) {
+  const route = { path: requestPath };
+  const parts = requestPath.split("/");
+  if (
+    parts[1] === "app" &&
+    parts[2] === "servers" &&
+    parts[3] &&
+    parts[4] === "channels" &&
+    parts[5]
+  ) {
+    route.server_id = safeDecodeComponent(parts[3]);
+    route.channel_id = safeDecodeComponent(parts[5]);
+  } else if (parts[1] === "app" && parts[2] === "dms" && parts[3]) {
+    route.channel_id = safeDecodeComponent(parts[3]);
+  }
+  return route;
+}
+
+function injectInitialRoute(source, route) {
+  const routeJson = JSON.stringify(route)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+  const configPattern = /data-initial-route="[^"]*"/;
+  if (!configPattern.test(source)) {
+    throw new Error("app.html is missing data-initial-route");
+  }
+  return source.replace(configPattern, `data-initial-route="${routeJson}"`);
+}
+
+function protectedRoutePlugin() {
+  return {
+    name: "plexichat-protected-route-entry",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const requestPath = (req.url || "").split("?")[0];
+        const isAppRoute =
+          requestPath === "/app" ||
+          requestPath.startsWith("/app/servers/") ||
+          requestPath.startsWith("/app/dms/") ||
+          requestPath.startsWith("/app/friends");
+        const isSettingsRoute =
+          requestPath === "/settings" || requestPath.startsWith("/settings/");
+        const entryFile = isAppRoute
+          ? "src/app.html"
+          : isSettingsRoute
+            ? "src/settings.html"
+            : null;
+
+        if (!entryFile) {
+          next();
+          return;
+        }
+
+        try {
+          let source = readFileSync(resolve(__dirname, entryFile), "utf8");
+          if (entryFile === "src/app.html") {
+            source = injectInitialRoute(source, getInitialRoute(requestPath));
+          }
+          const html = await server.transformIndexHtml(
+            req.url || requestPath,
+            source,
+          );
+          res.statusCode = 200;
+          res.setHeader("Content-Type", "text/html");
+          res.end(html);
+        } catch (error) {
+          next(error);
+        }
+      });
+    },
+  };
+}
+
+export default defineConfig({
+  root: "src",
   build: {
     outDir: "../dist",
     emptyOutDir: true,
@@ -75,7 +153,6 @@ export default defineConfig({
     manifest: true,
     rollupOptions: {
       input: {
-        // HTML entry points — Vite processes these and injects hashed asset URLs
         index: resolve(__dirname, "src/index.html"),
         app: resolve(__dirname, "src/app.html"),
         register: resolve(__dirname, "src/register.html"),
@@ -85,27 +162,69 @@ export default defineConfig({
         error: resolve(__dirname, "src/error.html"),
         "oauth-callback": resolve(__dirname, "src/oauth-callback.html"),
       },
+      output: {
+        manualChunks(id) {
+          // Rollup normalizes IDs differently across operating systems.
+          const normalizedId = id.replace(/\\\\/g, "/");
+
+          // CodeMirror and its Lezer parsers are shared by the artifact and
+          // PlexiScript editors. Keep them out of the always-loaded chat shell
+          // so the editor dependency graph is cached independently.
+          const packageMatch = normalizedId.match(
+            /\/node_modules\/(@[^/]+\/[^/]+|[^/]+)/,
+          );
+          if (packageMatch) {
+            const packageName = packageMatch[1];
+            if (
+              packageName.startsWith("@codemirror/") ||
+              packageName.startsWith("@lezer/")
+            ) {
+              return `editor-${packageName.replace("/", "-")}`;
+            }
+          }
+
+          // These are the largest always-loaded local feature groups. Splitting
+          // them gives the browser independently cacheable chunks and keeps the
+          // entry chunk below Vite's warning threshold without hiding size data.
+          if (normalizedId.endsWith("/src/js/servers.js")) return "chat-servers";
+          if (normalizedId.endsWith("/src/js/voice.js")) return "chat-voice";
+          if (
+            normalizedId.includes("/src/js/modules/messages/") ||
+            normalizedId.endsWith("/src/js/messages.js")
+          ) {
+            return "chat-messages";
+          }
+          if (
+            normalizedId.endsWith("/src/js/plexiscript.js") ||
+            normalizedId.endsWith("/src/js/plexiscribe.js") ||
+            normalizedId.endsWith("/src/js/whiteboard.js")
+          ) {
+            return "artifact-adapters";
+          }
+          return undefined;
+        },
+      },
     },
   },
-
-  // Development server
   server: {
     port: 5173,
-    strictPort: false,
-    // In dev, proxy API-direct calls if testing against a local API server.
-    // The server address is configured in localStorage.plexichat_server_address
-    // or via window.PLEXICHAT_DEFAULT_SERVER at build time.
+    strictPort: true,
+    proxy: {
+      "/api": {
+        target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
+        changeOrigin: true,
+      },
+      "/health": {
+        target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
+        changeOrigin: true,
+      },
+    },
   },
-
-  // Public directory — copied verbatim to dist root (favicon, robots.txt, etc.)
   publicDir: "../public",
-
-  // Resolve aliases
   resolve: {
     alias: {
       "@": resolve(__dirname, "src"),
     },
   },
-
-  plugins: [fullCacheBust()],
+  plugins: [protectedRoutePlugin(), fullCacheBust()],
 });

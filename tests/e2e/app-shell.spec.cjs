@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { authenticateWithMocks } = require('./helpers');
+const { authenticateWithMocks } = require('./helpers.cjs');
 
 test.describe('App shell', () => {
     test('welcome state renders quick actions and opens the expected modals', async ({ page }) => {
@@ -11,6 +11,7 @@ test.describe('App shell', () => {
 
         await page.goto('/app');
 
+        await expect.poll(() => page.evaluate(() => window.PLEXICHAT_APP_BOOTSTRAPPED)).toBe(true);
         await expect(page.locator('#content-title')).toHaveText('Welcome');
         await expect(page.locator('#welcome-screen')).toBeVisible();
         await expect(page.locator('#server-settings-btn')).toHaveClass(/hidden/);
@@ -120,17 +121,74 @@ test.describe('App shell', () => {
     });
 
     test('server routes show the channel shell, members panel, and management actions', async ({ page }) => {
+        await page.addInitScript(() => {
+            window.PLEXICHAT_INITIAL_ROUTE = {
+                path: '/app/servers/server-1/channels/channel-1',
+                server_id: 'server-1',
+                channel_id: 'channel-1',
+            };
+        });
         const { session } = await authenticateWithMocks(page);
         expect(session.status).toBe(200);
 
         await page.goto('/app/servers/server-1/channels/channel-1');
 
+        await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        await expect(page).toHaveURL(/\/app\/servers\/server-1\/channels\/channel-1$/);
+        const initialRoute = await page.evaluate(() => window.PLEXICHAT_INITIAL_ROUTE);
+        expect(initialRoute).toMatchObject({
+            path: '/app/servers/server-1/channels/channel-1',
+            server_id: 'server-1',
+            channel_id: 'channel-1',
+        });
         await expect(page.locator('#content-title')).toHaveText('#general');
         await expect(page.locator('#content-subtitle')).toHaveText(/Playwright HQ/);
         await expect(page.locator('#welcome-screen')).toBeHidden();
         await expect(page.locator('#server-settings-btn')).toBeVisible();
         await expect(page.locator('#members-sidebar')).not.toHaveClass(/hidden/);
         await expect(page.locator('#members-list')).toContainText('Online — 2');
+    });
+
+    test('PlexiSuite launcher renders the universal app catalog and normalizes Phosphor icons', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page, {
+            api: { servers: [], relationships: [] },
+        });
+        expect(session.status).toBe(200);
+
+        await page.goto('/app');
+        await page.locator('#plexisuite-home-btn').click();
+
+        await expect(page.locator('#plexisuite-shell')).toBeVisible();
+        await expect(page.locator('#plexisuite-title')).toHaveText('PlexiSuite');
+        await expect(page.locator('[data-app-id="plexiscribe"]')).toBeVisible();
+        await expect(page.locator('[data-app-id="plexiscribe"] .plexisuite-app-icon i')).toHaveClass(/notebook/);
+        await expect(page.locator('.main-content')).toHaveClass(/hidden/);
+    });
+
+    test('PlexiSuite artifact deep links fetch and hand off to the existing editor adapter', async ({ page }) => {
+        const artifact = {
+            id: 'artifact-1',
+            artifact_type: 'plexiscribe',
+            title: 'Deep-linked brief',
+            author_id: 'pw-user',
+            payload: { document: '' },
+        };
+        const { session } = await authenticateWithMocks(page, {
+            api: {
+                servers: [],
+                relationships: [],
+                suiteRecentItems: [],
+                suiteArtifactsById: { 'artifact-1': artifact },
+            },
+        });
+        expect(session.status).toBe(200);
+
+        await page.goto('/app.html#app=plexiscribe&artifact=artifact-1');
+        await expect(page.locator('#plexisuite-title')).toHaveText('PlexiScribe');
+        await expect(page.locator('#plexiscribe-modal')).toBeVisible();
+        await expect(page.locator('#plexisuite-shell')).toHaveClass(/hidden/);
+        await expect(page.locator('.main-content')).not.toHaveClass(/hidden/);
+        await expect(page.locator('#plexisuite-home-btn')).toHaveAttribute('aria-expanded', 'false');
     });
 
     test('mobile layout enables the mobile shell navigation and overlay interactions', async ({ page }) => {

@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { authenticateWithMocks } = require('./helpers');
+const { authenticateWithMocks } = require('./helpers.cjs');
 
 test.describe('Settings appearance', () => {
     test('settings page loads without CSP console violations', async ({ page }) => {
@@ -10,8 +10,7 @@ test.describe('Settings appearance', () => {
         const { session } = await authenticateWithMocks(page, { api: { settings: {} } });
         expect(session.status).toBe(200);
 
-        await page.goto('/settings');
-        await page.locator('a[href="#security"]').click();
+        await page.goto('/settings#security');
         await expect(page.locator('#security-section')).toBeVisible();
 
         const cspMessages = consoleMessages.filter(message => message.includes('Content-Security-Policy'));
@@ -33,8 +32,7 @@ test.describe('Settings appearance', () => {
         });
         expect(session.status).toBe(200);
 
-        await page.goto('/settings');
-        await page.locator('a[href="#appearance"]').click();
+        await page.goto('/settings#appearance');
         await expect(page.locator('#appearance-section')).toBeVisible();
 
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'forest');
@@ -54,8 +52,7 @@ test.describe('Settings appearance', () => {
         const { session } = await authenticateWithMocks(page, { api: { settings: {} } });
         expect(session.status).toBe(200);
 
-        await page.goto('/settings');
-        await page.locator('a[href="#appearance"]').click();
+        await page.goto('/settings#appearance');
         await expect(page.locator('#appearance-section')).toBeVisible();
 
         await page.locator('.theme-option').filter({ has: page.locator('input[name="theme"][value="light"]') }).click();

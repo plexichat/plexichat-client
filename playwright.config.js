@@ -1,8 +1,52 @@
 // @ts-check
-const { defineConfig, devices } = require('@playwright/test');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, devices } from '@playwright/test';
 
 const defaultPort = process.env.PLAYWRIGHT_TEST_PORT || '5173';
 const baseURL = process.env.TEST_BASE_URL || `http://127.0.0.1:${defaultPort}`;
+const backendPort = process.env.PLAYWRIGHT_BACKEND_PORT || '5411';
+process.env.PLAYWRIGHT_BACKEND_URL ||= `http://127.0.0.1:${backendPort}`;
+const configDir = path.dirname(fileURLToPath(import.meta.url));
+const backendDir = path.resolve(configDir, '../plexichat');
+const backendEntry = path.join(backendDir, 'main.py');
+const backendVenvPython = path.join(backendDir, '.venv/bin/python');
+const canStartBackend =
+    process.env.PLAYWRIGHT_NO_BACKEND !== '1' &&
+    !process.env.TEST_BASE_URL &&
+    fs.existsSync(backendEntry) &&
+    fs.existsSync(backendVenvPython);
+if (process.env.PLAYWRIGHT_NO_BACKEND !== '1' && !process.env.TEST_BASE_URL && !canStartBackend) {
+    // eslint-disable-next-line no-console
+    console.warn(
+        'Playwright: backend auto-start disabled because ' +
+        `${backendEntry} or ${backendVenvPython} is missing. ` +
+        'Set PLAYWRIGHT_NO_BACKEND=1 or point TEST_BASE_URL at a running client ' +
+        'if this is unexpected.',
+    );
+}
+const startBackend = canStartBackend;
+const webServers = [
+    {
+        command: `npm run dev -- --host 127.0.0.1 --port ${defaultPort}`,
+        url: baseURL,
+        reuseExistingServer: !process.env.CI,
+        timeout: 120000,
+    },
+];
+
+if (startBackend) {
+    webServers.push({
+        command: `cd ../plexichat && .venv/bin/python main.py --host 127.0.0.1 --port ${backendPort} start`,
+        url: `http://127.0.0.1:${backendPort}/health`,
+        reuseExistingServer: !process.env.CI,
+        timeout: 180000,
+    });
+} else {
+    process.env.PLAYWRIGHT_NO_BACKEND = '1';
+    process.env.BACKEND_TEST_BASE_URL ||= process.env.PLAYWRIGHT_BACKEND_URL || `http://127.0.0.1:${backendPort}`;
+}
 const projects = [
     {
         name: 'chromium',
@@ -24,7 +68,7 @@ if (process.env.PLAYWRIGHT_ALL_PROJECTS) {
  * Plexichat Client - Playwright Test Configuration
  * @see https://playwright.dev/docs/test-configuration
  */
-module.exports = defineConfig({
+export default defineConfig({
     testDir: './tests/e2e',
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
@@ -45,7 +89,5 @@ module.exports = defineConfig({
 
     projects,
 
-    // Use running Vite dev server (start with: npm run dev)
-    // Or point to production build preview (start with: npm run preview)
-    // Override with TEST_BASE_URL environment variable
+    webServer: webServers,
 });

@@ -1,9 +1,10 @@
 const { request } = require('@playwright/test');
 
-const defaultPort = process.env.START_SERVER
-    ? (process.env.PLAYWRIGHT_TEST_PORT || '5410')
-    : (process.env.PLAYWRIGHT_TEST_PORT || '5000');
+const defaultPort = process.env.PLAYWRIGHT_TEST_PORT || '5173';
 const APP_ORIGIN = process.env.TEST_BASE_URL || `http://127.0.0.1:${defaultPort}`;
+const BACKEND_ORIGIN = process.env.BACKEND_TEST_BASE_URL
+    || process.env.PLAYWRIGHT_BACKEND_URL
+    || `http://127.0.0.1:${process.env.PLAYWRIGHT_BACKEND_PORT || '5411'}`;
 
 const DEFAULT_USER = {
     id: 'pw-user',
@@ -62,6 +63,20 @@ function buildFixtures(overrides = {}) {
             },
         ],
         twoFactorStatus: overrides.twoFactorStatus ?? { enabled: false },
+        suiteApps: overrides.suiteApps ?? [
+            { id: 'plexichat', label: 'Plexichat', icon: 'ph-chat-circle', color: 'chat', availability: 'available', artifactTypes: [] },
+            { id: 'plexiscribe', label: 'PlexiScribe', icon: 'ph-notebook', color: 'scribe', availability: 'available', artifactTypes: ['plexiscribe'] },
+            { id: 'plexiscript', label: 'PlexiScript', icon: 'ph-code', color: 'script', availability: 'available', artifactTypes: ['plexiscript'] },
+            { id: 'plexiboard', label: 'PlexiBoard', icon: 'ph-chalkboard', color: 'board', availability: 'available', artifactTypes: ['whiteboard'] },
+            { id: 'plexistash', label: 'PlexiStash', icon: 'ph-vault', color: 'stash', availability: 'available', artifactTypes: ['stash'] },
+            { id: 'plexisum', label: 'PlexiSum', icon: 'ph-table', color: 'sum', availability: 'available', artifactTypes: ['sum'] },
+        ],
+        suiteRecentItems: overrides.suiteRecentItems ?? [],
+        suiteArtifactsById: overrides.suiteArtifactsById ?? {},
+        artifactItems: overrides.artifactItems ?? [],
+        stashItems: overrides.stashItems ?? [],
+        emptyStashDetails: overrides.emptyStashDetails ?? [],
+        sumWorkbooks: overrides.sumWorkbooks ?? [],
         capabilities: overrides.capabilities ?? {
             version: 'playwright',
             features: [],
@@ -136,6 +151,10 @@ async function mockPlexiApi(page, overrides = {}) {
             return fulfillJson({ compatible: true, server_version: 'playwright' });
         }
 
+        if (apiPath === '/auth/logout' && method === 'POST') {
+            return fulfillJson({ success: true });
+        }
+
         if (apiPath === '/auth/login' && method === 'POST') {
             return fulfillJson({
                 token: 'playwright-session-token-12345',
@@ -143,7 +162,12 @@ async function mockPlexiApi(page, overrides = {}) {
             });
         }
 
-        if (apiPath === '/users/@me' && method === 'GET') return fulfillJson(fixtures.user);
+        if (apiPath === '/users/@me' && method === 'GET') {
+            const hasAuth = Boolean(request.headers()['authorization'] || request.headers()['x-api-access-token']);
+            return hasAuth
+                ? fulfillJson(fixtures.user)
+                : fulfillJson({ error: { message: 'Authentication required' } }, 401);
+        }
         if (apiPath === '/users/@me/features' && method === 'GET') return fulfillJson(fixtures.features);
         const userPresenceMatch = apiPath.match(/^\/users\/([^/]+)\/presence$/);
         if (userPresenceMatch && method === 'GET') {
@@ -179,11 +203,106 @@ async function mockPlexiApi(page, overrides = {}) {
         if (apiPath === '/auth/2fa/status' && method === 'GET') return fulfillJson(fixtures.twoFactorStatus);
         if (apiPath === '/auth/sessions' && method === 'GET') return fulfillJson(fixtures.sessions);
         if (/^\/auth\/sessions\//.test(apiPath) && method === 'DELETE') return fulfillJson({ success: true });
-        if (apiPath === '/servers' && method === 'GET') return fulfillJson(fixtures.servers);
+        if (/^\/servers\/?$/.test(apiPath) && method === 'GET') return fulfillJson(fixtures.servers);
         if (apiPath === '/health' && method === 'GET') return fulfillJson({ status: 'ok' });
         if (apiPath === '/status' && method === 'GET') return fulfillJson({ status: 'ok' });
         if (apiPath === '/version' && method === 'GET') return fulfillJson({ version: 'playwright' });
         if (apiPath === '/capabilities' && method === 'GET') return fulfillJson(fixtures.capabilities);
+        if (apiPath === '/suite/apps' && method === 'GET') return fulfillJson({ schemaVersion: 1, apps: fixtures.suiteApps });
+        if (apiPath === '/suite/home/recent' && method === 'GET') return fulfillJson({ schemaVersion: 1, items: fixtures.suiteRecentItems, total: fixtures.suiteRecentItems.length, hasMore: false });
+        if (apiPath === '/suite/search' && method === 'GET') {
+            const search = (url.searchParams.get('q') || '').toLowerCase();
+            const items = [
+                ...fixtures.suiteRecentItems,
+                ...Object.values(fixtures.suiteArtifactsById),
+                ...fixtures.stashItems.map(item => ({
+                    ...item,
+                    id: item.id,
+                    appId: 'plexistash',
+                    artifactType: 'stash',
+                })),
+                ...fixtures.sumWorkbooks.map(item => ({
+                    ...item,
+                    id: item.id,
+                    appId: 'plexisum',
+                    artifactType: 'sum',
+                })),
+            ].filter(item => [item.title, item.summary, item.artifactType, item.appId]
+                .some(value => String(value || '').toLowerCase().includes(search)));
+            return fulfillJson({ schemaVersion: 1, items, total: items.length, hasMore: false });
+        }
+        if (apiPath === '/suite/stash/items' && method === 'GET') {
+            const search = (url.searchParams.get('search') || '').toLowerCase();
+            const items = fixtures.stashItems.filter(item => !search || [item.title, item.description, item.item_type, item.scope].some(value => String(value || '').toLowerCase().includes(search)));
+            return fulfillJson({ items, total: items.length, has_more: false });
+        }
+        if (apiPath === '/suite/stash/items' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const item = { id: `stash-${fixtures.stashItems.length + 1}`, owner_id: fixtures.user.id, item_type: body.item_type || 'note', title: body.title || 'Untitled note', description: body.description || null, scope: body.scope || 'personal', server_id: body.server_id || null, pinned: false, current_version_id: null, media_object_id: null };
+            fixtures.stashItems.unshift(item);
+            return fulfillJson(item, 201);
+        }
+        const stashItemMatch = apiPath.match(/^\/suite\/stash\/items\/([^/]+)$/);
+        if (stashItemMatch && method === 'GET') {
+            const itemId = decodeURIComponent(stashItemMatch[1]);
+            const item = fixtures.stashItems.find(entry => String(entry.id) === itemId);
+            if (fixtures.emptyStashDetails.includes(itemId)) return fulfillJson({});
+            return item
+                ? fulfillJson(item)
+                : fulfillJson({ error: { message: 'Stash item not found' } }, 404);
+        }
+        const stashPinMatch = apiPath.match(/^\/suite\/stash\/items\/([^/]+)\/pin$/);
+        if (stashPinMatch && method === 'POST') {
+            const item = fixtures.stashItems.find(entry => String(entry.id) === decodeURIComponent(stashPinMatch[1]));
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            if (!item) return fulfillJson({ error: { message: 'Stash item not found' } }, 404);
+            item.pinned = Boolean(body.pinned);
+            return fulfillJson(item);
+        }
+        const sumWorkbookMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)$/);
+        if (sumWorkbookMatch && method === 'GET') {
+            const workbook = fixtures.sumWorkbooks.find(entry => String(entry.id) === decodeURIComponent(sumWorkbookMatch[1]));
+            return workbook
+                ? fulfillJson({ ...workbook, sheets: workbook.sheets || [{ id: 'sheet-1', name: 'Sheet 1', position: 0 }] })
+                : fulfillJson({ error: { message: 'Workbook not found' } }, 404);
+        }
+        if (apiPath === '/suite/sum/workbooks' && method === 'GET') return fulfillJson({ items: fixtures.sumWorkbooks, total: fixtures.sumWorkbooks.length, has_more: false });
+        if (apiPath === '/suite/sum/workbooks' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const workbook = { id: `workbook-${fixtures.sumWorkbooks.length + 1}`, title: body.title || 'Untitled workbook', scope: body.scope || 'personal', server_id: body.server_id || null, current_revision: 0, sheets: [{ id: `sheet-${fixtures.sumWorkbooks.length + 1}`, name: 'Sheet 1', position: 0 }] };
+            fixtures.sumWorkbooks.unshift(workbook);
+            return fulfillJson(workbook, 201);
+        }
+        if (apiPath === '/artifacts' && method === 'GET') {
+            const artifactType = url.searchParams.get('artifact_type') || '';
+            const types = artifactType.split(',').map(value => value.trim()).filter(Boolean);
+            const items = fixtures.artifactItems.filter(item => !types.length || types.includes(item.artifact_type));
+            return fulfillJson({ items, total: items.length, has_more: false });
+        }
+        if (apiPath === '/artifacts' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const now = Date.now();
+            const artifact = {
+                id: `artifact-${fixtures.artifactItems.length + 1}`,
+                artifact_type: body.artifact_type || 'plexiscribe',
+                title: body.title || 'Untitled',
+                summary: body.summary || null,
+                status: body.status || 'completed',
+                scope: { conversationId: null, channelId: null, serverId: null },
+                createdAt: now,
+                updatedAt: now,
+                payload: body.payload || {},
+            };
+            fixtures.artifactItems.unshift(artifact);
+            fixtures.suiteArtifactsById[artifact.id] = artifact;
+            return fulfillJson(artifact, 201);
+        }
+        const suiteArtifactMatch = apiPath.match(/^\/artifacts\/([^/]+)$/);
+        if (suiteArtifactMatch && method === 'GET') {
+            const artifactId = decodeURIComponent(suiteArtifactMatch[1]);
+            const artifact = fixtures.suiteArtifactsById[artifactId];
+            return fulfillJson(artifact || { error: { message: 'Artifact not found' } }, artifact ? 200 : 404);
+        }
         if (apiPath === '/channels/ack/bulk' && method === 'POST') return fulfillJson({ success: true });
 
         const serverChannelsMatch = apiPath.match(/^\/servers\/([^/]+)\/channels$/);
@@ -241,9 +360,9 @@ async function authenticateWithMocks(page, options = {}) {
 /**
  * Create a logged-in session for browser tests.
  *
- * By default this talks directly to the client-side `/session/login` route
- * after navigating to `/login`, which is more reliable across desktop and
- * mobile Playwright projects than driving the visible login form.
+ * By default this seeds the client-side bearer storage and navigates directly
+ * to `/app`. Visible login-flow tests opt into the real `/login` form so the
+ * mocked-session setup does not race the login page's redirect.
  */
 async function createSession(page, overrides = {}) {
     const sessionPayload = {
@@ -254,6 +373,23 @@ async function createSession(page, overrides = {}) {
 
     if (!page.__plexiApiMocked) {
         await mockPlexiApi(page, { user: sessionPayload.user });
+    }
+
+    if (page.__plexiApiMocked && !overrides.useLoginUi) {
+        // Seed storage before the document loads.  The API module and auth
+        // bootstrap run during page evaluation, so setting these values after
+        // /login has loaded races the first authentication check.
+        await page.addInitScript((payload) => {
+            localStorage.setItem('plexichat_server_url', payload.server_address);
+            sessionStorage.setItem('plexichat_api_access_token', payload.token);
+        }, sessionPayload);
+        // The mocked session is already authenticated. Navigate directly to
+        // the protected app instead of going through login.js's asynchronous
+        // redirect, which races page.goto()/waitForURL when tests run in
+        // parallel. Visible login-flow tests still use /login explicitly.
+        await page.goto('/app');
+        await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        return { status: 200, body: { success: true, mocked: true } };
     }
 
     await page.goto('/login');
@@ -270,11 +406,11 @@ async function createSession(page, overrides = {}) {
         await page.locator('#password').fill(overrides.password || 'playwright-password');
 
         const sessionRequestPromise = page.waitForRequest(request => (
-            request.url() === `${APP_ORIGIN}/session/login`
+            request.url().endsWith('/api/v1/auth/login')
             && request.method() === 'POST'
         ));
         const sessionResponsePromise = page.waitForResponse(response => (
-            response.url() === `${APP_ORIGIN}/session/login`
+            response.url().endsWith('/api/v1/auth/login')
             && response.request().method() === 'POST'
         ));
 
@@ -325,8 +461,11 @@ async function createSession(page, overrides = {}) {
     });
 
     try {
-        const response = await apiContext.post('/session/login', {
-            data: sessionPayload,
+        const response = await apiContext.post('/api/v1/auth/login', {
+            data: {
+                username: sessionPayload.user.username,
+                password: overrides.password || 'playwright-password',
+            },
         });
 
         const body = await response.json().catch(error => ({ success: false, error: error.message }));
@@ -349,20 +488,24 @@ async function createSession(page, overrides = {}) {
 
 async function logoutSession(page) {
     return page.evaluate(async () => {
-        const response = await fetch('/session/logout', {
+        const response = await fetch('/api/v1/auth/logout', {
             method: 'POST',
             credentials: 'same-origin',
         });
 
+        const body = response.status === 204
+            ? { success: true }
+            : await response.json().catch(() => ({}));
         return {
             status: response.status,
-            body: await response.json(),
+            body,
         };
     });
 }
 
 module.exports = {
     APP_ORIGIN,
+    BACKEND_ORIGIN,
     createSession,
     logoutSession,
     seedLocalStorage,

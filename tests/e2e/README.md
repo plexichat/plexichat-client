@@ -1,20 +1,27 @@
 # E2E Tests
 
-Fast Playwright smoke coverage for the Plexichat client.
+Playwright coverage for the Plexichat client and PlexiSuite launcher.
 
 ## Files
 
-- `app-shell.spec.js` - UI integrity, channels sidebar presence, server nav, theme loading checks
-- `auth.spec.js` - login/register page rendering, invalid credentials, and login-gated page redirects
-- `helpers.js` - E2E test mock responses, local storage injectors, and page setup fixtures
-- `navigation.spec.js` - deep link auth verification and protected-route redirect assertions
-- `security.spec.js` - CORS response headers, CSP nonce presence, and same-origin policy checks
-- `session-security.spec.js` - auth token generation, capabilities-based UI toggles, and logout cleanup
-- `settings.spec.js` - visual settings, password modifications, 2FA toggles, and theme persistence sync
+- `app-shell.spec.cjs` - UI integrity, channels, server navigation, artifact launcher handoff, and mobile shell behavior
+- `auth.spec.cjs` - login/register rendering, theme bootstrap, and mocked authenticated redirects
+- `helpers.cjs` - deterministic API fixtures, mock authentication, and browser setup helpers
+- `navigation.spec.cjs` - protected routes and authenticated channel deep links
+- `security.spec.cjs` - backend API security headers and invalid-credential behavior
+- `session-security.spec.cjs` - mocked client session state and app boot behavior
+- `settings.spec.cjs` - appearance preferences and persistence
+- `suite.spec.cjs` - PlexiStash/PlexiSum homes, search, creation, app switching, and history
 
 ## Running
 
-- Default fast run: `npx playwright test --project=chromium`
-- Start Vite dev server in another terminal: `npm run dev`
-- Opt into the broader browser matrix: set `PLAYWRIGHT_ALL_PROJECTS=1`
-- Point to a different server: `TEST_BASE_URL=http://localhost:3000 npx playwright test`
+- Default suite: `npm test`
+- Mobile projects: `npm run test:mobile`
+- Broader browser matrix: `PLAYWRIGHT_ALL_PROJECTS=1 npm test`
+- Point at a running client: `TEST_BASE_URL=http://localhost:3000 npm test`
+- Disable automatic backend startup: `PLAYWRIGHT_NO_BACKEND=1 npm test`
+
+The default config starts Vite and a temporary backend on port 5411. The Vite
+proxy maps same-origin `/api` requests to that backend for unauthenticated route
+checks. UI-domain tests mock the remote API at `https://example.com` so they do
+not mutate a real database.
