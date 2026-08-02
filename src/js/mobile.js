@@ -336,6 +336,14 @@ var MobileManager = window.MobileManager || {
                         renderFriendsList();
                     }
                     break;
+                case 'nav-suite':
+                    this.closeAllSidebars();
+                    if (typeof window.openSuiteHome === 'function') {
+                        void window.openSuiteHome();
+                    } else {
+                        window.location.hash = 'app=plexichat';
+                    }
+                    break;
                 case 'nav-settings':
                     window.location.href = '/settings';
                     break;

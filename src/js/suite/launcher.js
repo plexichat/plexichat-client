@@ -1,0 +1,1712 @@
+import {
+    getSuiteActivity,
+    getSuiteApps,
+    getSuitePinnedItems,
+    getSuiteRecentItems,
+    getSuiteSharedItems,
+    searchSuite,
+} from '../api/suite.js';
+import {
+    createArtifact,
+    getArtifact,
+    getArtifacts,
+} from '../api/artifacts.js';
+import {
+    createStashItem,
+    getStashItem,
+    getStashItems,
+    pinStashItem,
+} from '../api/stash.js';
+import {
+    createSumWorkbook,
+    getSumWorkbook,
+    getSumWorkbooks,
+} from '../api/sum.js';
+import { hideElementLoading, showElementLoading } from '../ui/dom-loading.js';
+import {
+    PLEXISUITE_APP_MANIFESTS,
+    getSuiteAppManifest,
+} from './registry/app-manifests.js';
+import {
+    currentChatContext,
+    parseSuiteHash,
+    suiteHash,
+    suiteHomeHash,
+} from './shared/navigation.js';
+
+// Capture the first validated Suite hash before the chat bootstrap can update
+// history while its authenticated state is loading. The value is only used as
+// an initial-route fallback; subsequent browser navigation always uses the URL.
+const initialSuiteHash = typeof window !== 'undefined'
+    ? (window.PLEXISUITE_INITIAL_HASH || window.location.hash)
+    : '';
+
+
+// Apps whose homes are backed by the artifact listing endpoint. Each of these
+// has its own document list, templates, search, and legacy modal editor
+// adapter (window.openPlexiscribe / openPlexiscript / openWhiteboard).
+const ARTIFACT_DOMAIN_APPS = ['plexiscribe', 'plexiscript', 'plexiboard'];
+const DOMAIN_SEARCH_APPS = ['plexistash', 'plexisum', ...ARTIFACT_DOMAIN_APPS];
+
+function artifactTypeForApp(appId) {
+    if (appId === 'plexiboard') return 'whiteboard';
+    if (appId === 'plexiscript') return 'plexiscript';
+    return 'plexiscribe';
+}
+
+function artifactIconForApp(appId) {
+    if (appId === 'plexiscript') return 'code';
+    if (appId === 'plexiboard') return 'chalkboard';
+    return 'notebook';
+}
+
+function appLabelFor(appId) {
+    return getSuiteAppManifest(appId)?.label || appId;
+}
+
+const RECENT_TITLES = {
+    plexiscribe: 'Documents',
+    plexiscript: 'Files',
+    plexiboard: 'Boards',
+    plexistash: 'Items',
+    plexisum: 'Workbooks',
+};
+
+const APP_HERO_COPY = {
+    plexiscribe: {
+        kicker: 'Writing workspace',
+        detail: 'Write long-form documents, notes, and plans. Create a new document or start from a template.',
+    },
+    plexiscript: {
+        kicker: 'Code workspace',
+        detail: 'Edit scripts and snippets with syntax-aware editing. Open a file or start from a template.',
+    },
+    plexiboard: {
+        kicker: 'Visual workspace',
+        detail: 'Sketch, plan, and collaborate on an infinite canvas. Create a board or start from a template.',
+    },
+};
+
+const STATUS_TONES = {
+    completed: 'success',
+    live: 'success',
+    published: 'success',
+    draft: 'warning',
+    archived: 'muted',
+    deleted: 'danger',
+};
+
+function statusTone(status) {
+    return STATUS_TONES[String(status || '').toLowerCase()] || 'muted';
+}
+
+// Starter content per app, keyed by app id. Payloads match the editor formats
+// produced by the legacy create flows (plexiscribe.js / plexiscript.js /
+// whiteboard.js) so a template artifact opens directly in the editor.
+const ARTIFACT_TEMPLATES = {
+    plexiscribe: [
+        {
+            id: 'scribe-meeting-notes',
+            title: 'Meeting notes',
+            icon: 'notepad',
+            summary: 'Agenda, decisions, and action items',
+            artifactType: 'plexiscribe',
+            buildPayload: () => ({
+                version: 1,
+                created_at: Date.now(),
+                metadata: { author_id: '', author_name: '', word_count: 0 },
+                document: {
+                    content_html: '<h1>Meeting notes</h1><h2>Agenda</h2><ul><li>Item one</li><li>Item two</li></ul><h2>Decisions</h2><ul><li>Decision one</li></ul><h2>Action items</h2><ul><li>[ ] Owner — task</li></ul>',
+                },
+                media: [],
+            }),
+        },
+        {
+            id: 'scribe-project-brief',
+            title: 'Project brief',
+            icon: 'target',
+            summary: 'Context, goals, scope, and milestones',
+            artifactType: 'plexiscribe',
+            buildPayload: () => ({
+                version: 1,
+                created_at: Date.now(),
+                metadata: { author_id: '', author_name: '', word_count: 0 },
+                document: {
+                    content_html: '<h1>Project brief</h1><h2>Context</h2><p>Why this project exists.</p><h2>Goals</h2><ul><li>Goal one</li></ul><h2>Scope</h2><p>What is in and out of scope.</p><h2>Milestones</h2><ul><li>Milestone one</li></ul>',
+                },
+                media: [],
+            }),
+        },
+        {
+            id: 'scribe-daily-log',
+            title: 'Daily log',
+            icon: 'calendar-blank',
+            summary: 'Highlights, blockers, and next steps',
+            artifactType: 'plexiscribe',
+            buildPayload: () => ({
+                version: 1,
+                created_at: Date.now(),
+                metadata: { author_id: '', author_name: '', word_count: 0 },
+                document: {
+                    content_html: '<h1>Daily log</h1><h2>Highlights</h2><ul><li>What went well</li></ul><h2>Blockers</h2><ul><li>What is stuck</li></ul><h2>Next steps</h2><ul><li>What is next</li></ul>',
+                },
+                media: [],
+            }),
+        },
+    ],
+    plexiscript: [
+        {
+            id: 'script-hello-js',
+            title: 'JavaScript starter',
+            icon: 'code',
+            summary: 'A friendly console script',
+            artifactType: 'plexiscript',
+            buildPayload: () => ({
+                version: 1,
+                language: 'javascript',
+                filename: 'main.js',
+                content: '// Welcome to PlexiScript\n// Edit this file and run it with the Run button.\n\nconst greeting = "Hello, PlexiSuite!";\nconsole.log(greeting);\n',
+                theme: 'plexidark',
+                tab_size: 4,
+                font_size: 13,
+                word_wrap: false,
+            }),
+        },
+        {
+            id: 'script-python',
+            title: 'Python starter',
+            icon: 'terminal-window',
+            summary: 'A minimal Python script',
+            artifactType: 'plexiscript',
+            buildPayload: () => ({
+                version: 1,
+                language: 'python',
+                filename: 'main.py',
+                content: '#!/usr/bin/env python3\n# Welcome to PlexiScript\n\nname = "PlexiSuite"\nprint(f"Hello, {name}!")\n',
+                theme: 'plexidark',
+                tab_size: 4,
+                font_size: 13,
+                word_wrap: false,
+            }),
+        },
+        {
+            id: 'script-sql',
+            title: 'SQL query',
+            icon: 'database',
+            summary: 'A read-only query starter',
+            artifactType: 'plexiscript',
+            buildPayload: () => ({
+                version: 1,
+                language: 'sql',
+                filename: 'query.sql',
+                content: '-- Welcome to PlexiScript\n-- Write a read-only query, then share it with your team.\n\nSELECT *\nFROM users\nORDER BY created_at DESC\nLIMIT 25;\n',
+                theme: 'plexidark',
+                tab_size: 4,
+                font_size: 13,
+                word_wrap: false,
+            }),
+        },
+    ],
+    plexiboard: [
+        {
+            id: 'board-brainstorm',
+            title: 'Brainstorm canvas',
+            icon: 'chalkboard',
+            summary: 'A free canvas for ideas',
+            artifactType: 'whiteboard',
+            buildPayload: () => ({
+                board: JSON.stringify({
+                    version: 2,
+                    updated_at: Date.now(),
+                    metadata: { author_id: '', author_name: '', participant_count: 1, tools_used: ['pen'] },
+                    canvas: { width: 800, height: 600, background: '#1a1a2e', grid: { enabled: true, size: 20 } },
+                    strokes: [],
+                    text_elements: [],
+                    shapes: [],
+                    layers: [{ id: 'layer-1', name: 'Layer 1', visible: true, locked: false, z: 0 }],
+                    snapshot_png: null,
+                }),
+            }),
+        },
+        {
+            id: 'board-retro',
+            title: 'Retro board',
+            icon: 'arrow-counter-clockwise',
+            summary: 'What went well, what to improve',
+            artifactType: 'whiteboard',
+            buildPayload: () => ({
+                board: JSON.stringify({
+                    version: 2,
+                    updated_at: Date.now(),
+                    metadata: { author_id: '', author_name: '', participant_count: 1, tools_used: ['pen'] },
+                    canvas: { width: 800, height: 600, background: '#1a1a2e', grid: { enabled: true, size: 20 } },
+                    strokes: [],
+                    text_elements: [],
+                    shapes: [],
+                    layers: [{ id: 'layer-1', name: 'Layer 1', visible: true, locked: false, z: 0 }],
+                    snapshot_png: null,
+                }),
+            }),
+        },
+        {
+            id: 'board-roadmap',
+            title: 'Roadmap planning',
+            icon: 'map-trifold',
+            summary: 'Milestones and delivery lanes',
+            artifactType: 'whiteboard',
+            buildPayload: () => ({
+                board: JSON.stringify({
+                    version: 2,
+                    updated_at: Date.now(),
+                    metadata: { author_id: '', author_name: '', participant_count: 1, tools_used: ['pen'] },
+                    canvas: { width: 800, height: 600, background: '#1a1a2e', grid: { enabled: true, size: 20 } },
+                    strokes: [],
+                    text_elements: [],
+                    shapes: [],
+                    layers: [{ id: 'layer-1', name: 'Layer 1', visible: true, locked: false, z: 0 }],
+                    snapshot_png: null,
+                }),
+            }),
+        },
+    ],
+};
+
+
+const state = {
+    apps: [],
+    recent: [],
+    feeds: { pinned: [], shared: [], activity: [] },
+    activeAppId: null,
+    initialized: false,
+    stash: { items: [], total: 0 },
+    sum: { items: [], total: 0 },
+    artifactItems: { plexiscribe: [], plexiscript: [], plexiboard: [] },
+    domainLoadSeq: 0,
+    suiteDataPromise: null,
+    routeGeneration: 0,
+    searchRequestSeq: 0,
+    searchTimer: null,
+    searchDebounceResolve: null,
+    switcherPreviousFocus: null,
+};
+
+function elements() {
+    return {
+        shell: document.getElementById('plexisuite-shell'),
+        chat: document.querySelector('.main-content'),
+        launcherButton: document.getElementById('plexisuite-home-btn'),
+        backChatButton: document.getElementById('plexisuite-back-chat'),
+        switcherButton: document.getElementById('plexisuite-switcher-btn'),
+        switcher: document.getElementById('plexisuite-switcher'),
+        content: document.getElementById('plexisuite-content'),
+        hero: document.getElementById('plexisuite-hero'),
+        title: document.getElementById('plexisuite-title'),
+        subtitle: document.getElementById('plexisuite-subtitle'),
+        appGrid: document.getElementById('plexisuite-app-grid'),
+        appStatus: document.getElementById('plexisuite-app-status'),
+        recentGrid: document.getElementById('plexisuite-recent-grid'),
+        recentSection: document.getElementById('plexisuite-recent-section'),
+        recentTitle: document.getElementById('plexisuite-recent-title'),
+        recentStatus: document.getElementById('plexisuite-recent-status'),
+        search: document.getElementById('plexisuite-search'),
+        createButton: document.getElementById('plexisuite-create-btn'),
+        pinnedGrid: document.getElementById('plexisuite-pinned-grid'),
+        pinnedStatus: document.getElementById('plexisuite-pinned-status'),
+        sharedGrid: document.getElementById('plexisuite-shared-grid'),
+        sharedStatus: document.getElementById('plexisuite-shared-status'),
+        activityGrid: document.getElementById('plexisuite-activity-grid'),
+        activityStatus: document.getElementById('plexisuite-activity-status'),
+    };
+}
+
+function showToast(message, type = 'info') {
+    if (typeof window.showToast === 'function') {
+        window.showToast(message, type);
+    }
+}
+
+function cancelSearchDebounce() {
+    if (state.searchTimer !== null) {
+        clearTimeout(state.searchTimer);
+        state.searchTimer = null;
+    }
+    if (state.searchDebounceResolve) {
+        const resolve = state.searchDebounceResolve;
+        state.searchDebounceResolve = null;
+        resolve();
+    }
+}
+
+function setContainerLoading(container, loading, message) {
+    if (!container) return;
+    container.setAttribute('aria-busy', String(loading));
+    if (loading) {
+        showElementLoading(container, message);
+    } else {
+        hideElementLoading(container);
+    }
+}
+
+function setStatus(element, message, role = 'status') {
+    if (!element) return;
+    element.textContent = message;
+    element.setAttribute('role', role);
+}
+
+function normalizeApps(serverApps, offlineFallback = false) {
+    const catalog = Array.isArray(serverApps) ? serverApps : [];
+    const serverAppIds = new Set(catalog.map((app) => app?.id).filter(Boolean));
+    const byId = new Map(
+        PLEXISUITE_APP_MANIFESTS.map((manifest) => [manifest.id, { ...manifest }]),
+    );
+
+    for (const serverApp of catalog) {
+        const local = byId.get(serverApp.id) || {};
+        byId.set(serverApp.id, { ...local, ...serverApp });
+    }
+
+    return PLEXISUITE_APP_MANIFESTS.map((manifest) => {
+        const app = byId.get(manifest.id) || { ...manifest };
+        return {
+            ...manifest,
+            ...app,
+            availability: app.availability || (
+                offlineFallback
+                    ? (manifest.id === 'plexichat' ? 'available' : 'unavailable')
+                    : (serverAppIds.has(manifest.id) ? 'available' : 'unavailable')
+            ),
+        };
+    });
+}
+
+function safeIconName(icon) {
+    const value = String(icon || 'squares-four').replace(/^ph-/, '');
+    return /^[a-z0-9-]+$/.test(value) ? value : 'squares-four';
+}
+
+function createIcon(icon, className = '') {
+    const element = document.createElement('i');
+    element.className = `ph ph-${safeIconName(icon)}${className ? ` ${className}` : ''}`;
+    element.setAttribute('aria-hidden', 'true');
+    return element;
+}
+
+function appAvailabilityLabel(app) {
+    if (app.availability === 'contract_only') return 'Backend contract in progress';
+    if (app.availability === 'offline') return 'Using local app catalog';
+    if (app.availability && app.availability !== 'available') return 'Unavailable';
+    return app.id === 'plexichat' ? 'Core app' : 'Ready to explore';
+}
+
+function isAppOpenable(app) {
+    if (!app) return false;
+    if (app.availability === 'available') return true;
+    // A server may report an offline-capable app, but that does not mean this
+    // client has a usable local workspace. Keep that decision local and
+    // explicit so Stash/Sum do not become clickable without their backend.
+    const localManifest = getSuiteAppManifest(app.id);
+    return app.availability === 'offline' && localManifest?.offlineReady === true;
+}
+
+function renderApps() {
+    const { appGrid } = elements();
+    if (!appGrid) return;
+    appGrid.innerHTML = '';
+
+    for (const app of state.apps) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `plexisuite-app-card suite-app-${safeIconName(app.color || 'default')}`;
+        card.dataset.appId = app.id;
+        card.setAttribute('aria-label', `Open ${app.label}`);
+        if (app.availability === 'contract_only') {
+            card.classList.add('is-contract-only');
+        }
+        if (!isAppOpenable(app)) {
+            card.classList.add('is-unavailable');
+            card.disabled = true;
+            card.setAttribute('aria-disabled', 'true');
+            card.setAttribute('aria-label', `${app.label} is unavailable`);
+        }
+
+        const icon = document.createElement('span');
+        icon.className = 'plexisuite-app-icon';
+        icon.appendChild(createIcon(app.icon));
+        card.appendChild(icon);
+
+        const copy = document.createElement('span');
+        copy.className = 'plexisuite-app-copy';
+        const label = document.createElement('strong');
+        label.textContent = app.label;
+        const description = document.createElement('span');
+        description.textContent = app.id === 'plexichat'
+            ? 'Messages, channels, and collaboration'
+            : appAvailabilityLabel(app);
+        copy.append(label, description);
+        card.appendChild(copy);
+
+        const arrow = createIcon('arrow-up-right');
+        arrow.className = 'ph ph-arrow-up-right plexisuite-app-arrow';
+        card.appendChild(arrow);
+        if (isAppOpenable(app)) {
+            card.addEventListener('click', () => openAppHome(app.id));
+        }
+        appGrid.appendChild(card);
+    }
+}
+
+function renderRecent(items = state.recent) {
+    const { recentGrid } = elements();
+    if (!recentGrid) return;
+    recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid');
+    recentGrid.innerHTML = '';
+
+    if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'plexisuite-empty-state';
+        empty.appendChild(createIcon('sparkle'));
+        const heading = document.createElement('strong');
+        heading.textContent = 'Your workspace is ready';
+        const detail = document.createElement('span');
+        detail.textContent = 'Create or open something to see it here.';
+        empty.append(heading, detail);
+        recentGrid.appendChild(empty);
+        return;
+    }
+
+    for (const item of items) {
+        const manifest = getSuiteAppManifest(item.appId) ||
+            PLEXISUITE_APP_MANIFESTS.find((entry) => entry.artifactTypes.includes(item.artifactType));
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'plexisuite-recent-card';
+        card.dataset.itemId = item.id || '';
+        const recentApp = state.apps.find((app) => app.id === manifest?.id) || manifest;
+        if (!isAppOpenable(recentApp)) {
+            card.disabled = true;
+            card.setAttribute('aria-disabled', 'true');
+            card.setAttribute('aria-label', `${item.title || 'This item'} is unavailable`);
+        } else {
+            card.addEventListener('click', () => openAppHome(manifest.id, item));
+        }
+
+        const icon = document.createElement('span');
+        icon.className = 'plexisuite-recent-icon';
+        icon.appendChild(createIcon(manifest?.icon || 'file'));
+        card.appendChild(icon);
+
+        const copy = document.createElement('span');
+        copy.className = 'plexisuite-recent-copy';
+        const title = document.createElement('strong');
+        title.textContent = item.title || 'Untitled item';
+        const summary = document.createElement('span');
+        summary.textContent = item.summary || manifest?.label || 'PlexiSuite item';
+        copy.append(title, summary);
+        card.appendChild(copy);
+
+        const status = document.createElement('span');
+        status.className = 'plexisuite-recent-status';
+        status.textContent = item.updatedAt ? new Date(item.updatedAt).toLocaleDateString() : '';
+        card.appendChild(status);
+        recentGrid.appendChild(card);
+    }
+}
+
+function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, icon = 'sparkle') {
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'plexisuite-empty-state';
+        empty.appendChild(createIcon(icon));
+        const heading = document.createElement('strong');
+        heading.textContent = emptyTitle;
+        const detail = document.createElement('span');
+        detail.textContent = emptyDetail;
+        empty.append(heading, detail);
+        grid.appendChild(empty);
+        setStatus(status, 'Nothing yet');
+        return;
+    }
+
+    for (const item of items) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'plexisuite-feed-card';
+        card.dataset.itemId = item.id || '';
+        const manifest = getSuiteAppManifest(item.appId);
+        card.appendChild(createIcon(manifest?.icon || (item.artifactType === 'activity' ? 'pulse' : 'file')));
+        const copy = document.createElement('span');
+        copy.className = 'plexisuite-feed-copy';
+        const title = document.createElement('strong');
+        title.textContent = item.title || 'Untitled item';
+        const detail = document.createElement('span');
+        detail.textContent = item.summary || manifest?.label || item.artifactType || 'PlexiSuite';
+        copy.append(title, detail);
+        card.appendChild(copy);
+        const timestamp = document.createElement('time');
+        timestamp.className = 'plexisuite-feed-time';
+        const value = Number(item.updatedAt || item.createdAt);
+        if (Number.isFinite(value) && value > 0) {
+            timestamp.dateTime = new Date(value).toISOString();
+            timestamp.textContent = new Date(value).toLocaleDateString();
+        }
+        card.appendChild(timestamp);
+        if (manifest && isAppOpenable(state.apps.find((app) => app.id === manifest.id) || manifest)) {
+            card.addEventListener('click', () => openAppHome(manifest.id, item));
+        } else {
+            card.disabled = true;
+            card.setAttribute('aria-disabled', 'true');
+        }
+        grid.appendChild(card);
+    }
+    setStatus(status, `${items.length} item${items.length === 1 ? '' : 's'}`);
+}
+
+function renderUniversalFeeds() {
+    const ui = elements();
+    renderFeedItems(
+        state.feeds.pinned,
+        ui.pinnedGrid,
+        ui.pinnedStatus,
+        'Nothing pinned yet',
+        'Pin an item from its app home to keep it close.',
+        'push-pin',
+    );
+    renderFeedItems(
+        state.feeds.shared,
+        ui.sharedGrid,
+        ui.sharedStatus,
+        'Nothing shared with you yet',
+        'Shared files, documents, and workbooks will appear here.',
+        'users-three',
+    );
+    renderFeedItems(
+        state.feeds.activity,
+        ui.activityGrid,
+        ui.activityStatus,
+        'No Suite activity yet',
+        'Changes and sharing activity will appear here.',
+        'pulse',
+    );
+}
+
+function renderFeedFailure(grid, status, message, retry) {
+    renderError(grid, message, retry);
+    setStatus(status, 'Unavailable', 'alert');
+}
+
+function filterDomainItems(appId, items, query) {
+    if (!query) return items;
+    return items.filter((item) => [
+        item.title,
+        item.description,
+        item.item_type,
+        item.scope,
+        item.tags,
+        item.current_revision,
+    ].some((value) => String(value || '').toLowerCase().includes(query)));
+}
+
+function artifactScopeLabel(item) {
+    const scope = item.scope || {};
+    if (scope.serverId || scope.channelId || scope.conversationId) return 'shared';
+    return 'personal';
+}
+
+function filterArtifactDomainItems(appId, items, query) {
+    if (!query) return items;
+    const haystack = (item) => [
+        item.title,
+        item.summary,
+        item.status,
+        item.artifactType,
+        artifactScopeLabel(item),
+    ].map((value) => String(value || '').toLowerCase()).join(' ');
+    return items.filter((item) => haystack(item).includes(query));
+}
+
+function renderDomainItems(appId, items) {
+    const { recentGrid } = elements();
+    if (!recentGrid) return;
+    recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid');
+    recentGrid.innerHTML = '';
+    if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'plexisuite-empty-state';
+        empty.appendChild(createIcon(appId === 'plexistash' ? 'vault' : 'table'));
+        const heading = document.createElement('strong');
+        heading.textContent = appId === 'plexistash' ? 'No matching Stash items' : 'No matching workbooks';
+        const detail = document.createElement('span');
+        detail.textContent = 'Try a different search or create something new.';
+        empty.append(heading, detail);
+        recentGrid.appendChild(empty);
+        return;
+    }
+    for (const item of items) recentGrid.appendChild(renderDomainCard(item, appId));
+}
+
+function renderDomainCard(item, appId) {
+    const card = document.createElement('article');
+    card.className = 'plexisuite-recent-card plexisuite-domain-card';
+    card.dataset.itemId = item.id || '';
+
+    const open = () => {
+        void openSuiteHome(appId, item);
+    };
+    const primary = document.createElement('button');
+    primary.type = 'button';
+    primary.className = 'plexisuite-card-main';
+    primary.setAttribute('aria-label', `Open ${item.title || 'untitled item'}`);
+
+    const icon = document.createElement('span');
+    icon.className = 'plexisuite-recent-icon';
+    icon.appendChild(createIcon(appId === 'plexistash' ? 'vault' : 'table'));
+    primary.appendChild(icon);
+
+    const copy = document.createElement('span');
+    copy.className = 'plexisuite-recent-copy';
+    const title = document.createElement('strong');
+    title.textContent = item.title || 'Untitled';
+    const detail = document.createElement('span');
+    detail.textContent = appId === 'plexistash'
+        ? `${item.item_type || 'item'}${item.scope === 'server' ? ' · shared' : ' · personal'}`
+        : `Revision ${item.current_revision || 0}${item.scope === 'server' ? ' · shared' : ' · personal'}`;
+    copy.append(title, detail);
+    primary.appendChild(copy);
+    primary.addEventListener('click', open);
+    card.appendChild(primary);
+
+    if (appId === 'plexistash') {
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.className = 'icon-btn plexisuite-card-action';
+        pin.title = item.pinned ? 'Unpin item' : 'Pin item';
+        pin.setAttribute('aria-label', pin.title);
+        pin.appendChild(createIcon(item.pinned ? 'push-pin' : 'push-pin-simple'));
+        pin.addEventListener('click', async () => {
+            const result = await pinStashItem(item.id, !item.pinned);
+            if (result?.error) {
+                showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            await loadDomainHome(appId);
+            showToast(item.pinned ? 'Item unpinned' : 'Item pinned', 'success');
+        });
+        card.appendChild(pin);
+    }
+    return card;
+}
+
+function renderArtifactTemplates(appId, container) {
+    const templates = ARTIFACT_TEMPLATES[appId];
+    if (!templates?.length) return;
+    const section = document.createElement('section');
+    section.className = 'plexisuite-templates';
+    section.setAttribute('aria-label', `${appLabelFor(appId)} templates`);
+
+    const heading = document.createElement('div');
+    heading.className = 'plexisuite-section-heading';
+    const copy = document.createElement('div');
+    const kicker = document.createElement('p');
+    kicker.className = 'plexisuite-kicker';
+    kicker.textContent = 'Templates';
+    const title = document.createElement('h3');
+    title.textContent = 'Start from a template';
+    copy.append(kicker, title);
+    heading.appendChild(copy);
+    section.appendChild(heading);
+
+    const grid = document.createElement('div');
+    grid.className = 'plexisuite-template-grid';
+    for (const template of templates) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'plexisuite-template-card';
+        card.setAttribute('aria-label', `Create a ${template.title}`);
+        card.append(createIcon(template.icon));
+        const copyBlock = document.createElement('span');
+        copyBlock.className = 'plexisuite-template-copy';
+        const name = document.createElement('strong');
+        name.textContent = template.title;
+        const summary = document.createElement('span');
+        summary.textContent = template.summary;
+        copyBlock.append(name, summary);
+        card.appendChild(copyBlock);
+        card.addEventListener('click', () => void createFromTemplate(appId, template));
+        grid.appendChild(card);
+    }
+    section.appendChild(grid);
+    container.appendChild(section);
+}
+
+function renderArtifactDomainCard(item, appId) {
+    const card = document.createElement('article');
+    card.className = 'plexisuite-recent-card plexisuite-domain-card plexisuite-artifact-card';
+    card.dataset.itemId = item.id || '';
+
+    const primary = document.createElement('button');
+    primary.type = 'button';
+    primary.className = 'plexisuite-card-main';
+    primary.setAttribute('aria-label', `Open ${item.title || 'untitled document'}`);
+    primary.addEventListener('click', () => openAppHome(appId, item));
+
+    const icon = document.createElement('span');
+    icon.className = 'plexisuite-recent-icon';
+    icon.appendChild(createIcon(artifactIconForApp(appId)));
+    primary.appendChild(icon);
+
+    const copy = document.createElement('span');
+    copy.className = 'plexisuite-recent-copy';
+    const title = document.createElement('strong');
+    title.textContent = item.title || 'Untitled document';
+    const summary = document.createElement('span');
+    summary.textContent = item.summary || `${appLabelFor(appId)} · ${artifactScopeLabel(item)}`;
+    copy.append(title, summary);
+    primary.appendChild(copy);
+    card.appendChild(primary);
+
+    const meta = document.createElement('div');
+    meta.className = 'plexisuite-artifact-meta';
+    const status = document.createElement('span');
+    status.className = `plexisuite-status-badge is-${statusTone(item.status)}`;
+    status.textContent = item.status || 'draft';
+    meta.appendChild(status);
+    const updated = document.createElement('time');
+    const updatedValue = Number(item.updatedAt || item.createdAt);
+    if (Number.isFinite(updatedValue) && updatedValue > 0) {
+        updated.dateTime = new Date(updatedValue).toISOString();
+        updated.textContent = new Date(updatedValue).toLocaleDateString();
+    }
+    meta.appendChild(updated);
+    card.appendChild(meta);
+    return card;
+}
+
+function renderArtifactDomainView(appId, items, query) {
+    const { recentGrid } = elements();
+    if (!recentGrid) return;
+    recentGrid.classList.remove('plexisuite-workspace-grid');
+    recentGrid.classList.add('plexisuite-domain-grid');
+    recentGrid.innerHTML = '';
+    if (!query) renderArtifactTemplates(appId, recentGrid);
+
+    const list = document.createElement('div');
+    list.className = 'plexisuite-artifact-list';
+    list.setAttribute('aria-label', RECENT_TITLES[appId] || `${appLabelFor(appId)} documents`);
+
+    if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'plexisuite-empty-state';
+        empty.appendChild(createIcon(artifactIconForApp(appId)));
+        const heading = document.createElement('strong');
+        heading.textContent = query ? 'No matching documents' : `No ${appLabelFor(appId)} documents yet`;
+        const detail = document.createElement('span');
+        detail.textContent = query
+            ? 'Try a different search or clear the search box.'
+            : 'Create a new document or start from a template above.';
+        empty.append(heading, detail);
+        list.appendChild(empty);
+    } else {
+        for (const item of items) list.appendChild(renderArtifactDomainCard(item, appId));
+    }
+    recentGrid.appendChild(list);
+}
+
+async function loadDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration) {
+    const { recentGrid, recentStatus } = elements();
+    const loadSeq = ++state.domainLoadSeq;
+    const isCurrentRoute = () => (
+        loadSeq === state.domainLoadSeq
+        && routeGeneration === state.routeGeneration
+        && state.activeAppId === appId
+    );
+    setContainerLoading(recentGrid, true, `Loading ${appId === 'plexistash' ? 'PlexiStash' : 'PlexiSum'}...`);
+    try {
+        const result = appId === 'plexistash'
+            ? await getStashItems({ limit: 50 })
+            : await getSumWorkbooks({ limit: 50 });
+        if (!isCurrentRoute()) return;
+        if (result?.error) {
+            renderError(recentGrid, result.error.message || `Could not load ${appId}`, () => {
+                void loadDomainHome(appId, selectedId, state.routeGeneration);
+            });
+            setStatus(recentStatus, 'Unavailable', 'alert');
+            return;
+        }
+        const items = Array.isArray(result?.items) ? result.items : [];
+        state[appId === 'plexistash' ? 'stash' : 'sum'] = {
+            items,
+            total: Number(result?.total || items.length),
+        };
+        const query = elements().search?.value.trim().toLowerCase() || '';
+        renderDomainItems(appId, filterDomainItems(appId, items, query));
+        const label = appId === 'plexistash' ? 'item' : 'workbook';
+        setStatus(recentStatus, `${items.length} ${label}${items.length === 1 ? '' : 's'} shown`);
+        if (selectedId) {
+            recentGrid.querySelector(`[data-item-id="${CSS.escape(String(selectedId))}"]`)?.scrollIntoView({ block: 'nearest' });
+            await loadDomainWorkspace(appId, selectedId, routeGeneration);
+        }
+    } catch (error) {
+        if (!isCurrentRoute()) return;
+        renderError(recentGrid, `Could not load ${appId}: ${error.message || 'request failed'}`, () => {
+            void loadDomainHome(appId, selectedId, state.routeGeneration);
+        });
+        setStatus(recentStatus, 'Unavailable', 'alert');
+    } finally {
+        if (isCurrentRoute()) {
+            setContainerLoading(recentGrid, false);
+            recentGrid?.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+
+async function loadArtifactDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration) {
+    const { recentGrid, recentStatus } = elements();
+    const loadSeq = ++state.domainLoadSeq;
+    const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
+    const type = artifactTypeForApp(appId);
+    const isCurrentRoute = () => (
+        loadSeq === state.domainLoadSeq
+        && routeGeneration === state.routeGeneration
+        && state.activeAppId === appId
+    );
+    setContainerLoading(recentGrid, true, `Loading ${app?.label || appId} documents...`);
+    try {
+        const result = await getArtifacts({
+            artifact_type: type,
+            limit: 100,
+            sort_by: 'updated_at',
+            sort_order: 'desc',
+        });
+        if (!isCurrentRoute()) return;
+        if (result?.error) throw new Error(result.error.message || `Could not load ${app?.label || appId}`);
+        const items = Array.isArray(result?.items) ? result.items : [];
+        state.artifactItems[appId] = items;
+        const query = elements().search?.value.trim().toLowerCase() || '';
+        renderArtifactDomainView(appId, filterArtifactDomainItems(appId, items, query), query);
+        setStatus(recentStatus, `${items.length} document${items.length === 1 ? '' : 's'} shown`);
+        if (selectedId) {
+            recentGrid.querySelector(`[data-item-id="${CSS.escape(String(selectedId))}"]`)?.scrollIntoView({ block: 'nearest' });
+        }
+    } catch {
+        if (!isCurrentRoute()) return;
+        // Graceful degradation: fall back to the universal recent projections
+        // for this app when the listing endpoint is unreachable, and surface a
+        // retryable notice instead of a hard failure.
+        const fallback = state.recent.filter(
+            (item) => item.appId === appId || item.artifactType === type,
+        );
+        renderArtifactDomainView(appId, fallback, '');
+        const notice = document.createElement('div');
+        notice.className = 'plexisuite-inline-notice';
+        notice.setAttribute('role', 'status');
+        notice.append(createIcon('warning-circle'));
+        const message = document.createElement('span');
+        message.textContent = `Could not load ${app?.label || appId} documents. Showing recent items only.`;
+        notice.appendChild(message);
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'btn btn-secondary btn-sm';
+        retry.textContent = 'Retry';
+        retry.addEventListener('click', () => {
+            void loadArtifactDomainHome(appId, selectedId, state.routeGeneration);
+        });
+        notice.appendChild(retry);
+        recentGrid.appendChild(notice);
+        setStatus(recentStatus, 'Limited view', 'alert');
+    } finally {
+        if (isCurrentRoute()) {
+            setContainerLoading(recentGrid, false);
+            recentGrid?.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+
+async function createFromTemplate(appId, template) {
+    const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
+    if (!app) return;
+    const body = {
+        artifact_type: template.artifactType,
+        title: template.title,
+        summary: template.summary,
+        status: app.id === 'plexiboard' ? 'live' : 'completed',
+        payload: template.buildPayload(),
+    };
+    try {
+        const result = await createArtifact(body);
+        if (result?.error) {
+            showToast(`Could not create from template: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        const created = result?.artifact || result?.data || result;
+        const itemId = created?.id;
+        showToast(`${template.title} created`, 'success');
+        updateHash(appId, itemId || null);
+        await openSuiteHome(appId, created || { id: itemId }, false);
+    } catch (error) {
+        showToast(`Could not create from template: ${error.message || 'request failed'}`, 'error');
+    }
+}
+
+function renderAppHome(appId, selectedItem = null, routeGeneration = state.routeGeneration) {
+    const { hero, title, subtitle, recentTitle, recentStatus, createButton } = elements();
+    const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
+    if (!app) return;
+
+    state.activeAppId = appId;
+    title.textContent = app.label;
+    subtitle.textContent = app.id === 'plexichat'
+        ? 'The communication core for every PlexiSuite workspace.'
+        : `${app.label} uses Plexichat identity, permissions, storage, and collaboration.`;
+    recentTitle.textContent = selectedItem
+        ? 'Selected work'
+        : (RECENT_TITLES[appId] || `Recent ${app.label} work`);
+    setStatus(recentStatus, appAvailabilityLabel(app));
+    createButton?.querySelector('span')?.replaceChildren(document.createTextNode(app.id === 'plexichat' ? 'Open chat' : 'New'));
+
+    if (hero) {
+        hero.innerHTML = '';
+        hero.appendChild(createIcon(app.icon, 'plexisuite-hero-icon'));
+        const copy = document.createElement('div');
+        const heroCopy = APP_HERO_COPY[appId];
+        const eyebrow = document.createElement('p');
+        eyebrow.className = 'plexisuite-kicker';
+        eyebrow.textContent = heroCopy?.kicker || 'App home';
+        const heading = document.createElement('h2');
+        heading.textContent = app.label;
+        const detail = document.createElement('p');
+        detail.textContent = selectedItem
+            ? `You selected ${selectedItem.title || 'an item'}. The full workspace will open here as the app surface is completed.`
+            : (heroCopy?.detail || 'A focused home for recent, pinned, shared, and newly created work.');
+        copy.append(eyebrow, heading, detail);
+        hero.appendChild(copy);
+    }
+
+    if (appId === 'plexistash' || appId === 'plexisum') {
+        void loadDomainHome(appId, selectedItem?.id || null, routeGeneration);
+        return;
+    }
+
+    if (ARTIFACT_DOMAIN_APPS.includes(appId)) {
+        void loadArtifactDomainHome(appId, selectedItem?.id || null, routeGeneration);
+        return;
+    }
+
+    const recent = state.recent.filter((item) => item.appId === appId || app.artifactTypes?.includes(item.artifactType));
+    renderRecent(selectedItem ? [selectedItem, ...recent.filter((item) => item.id !== selectedItem.id)] : recent);
+}
+
+function renderUniversalHome() {
+    const { hero, title, subtitle, recentTitle, recentStatus, createButton } = elements();
+    state.activeAppId = null;
+    title.textContent = 'PlexiSuite';
+    subtitle.textContent = 'Your apps, artifacts, and shared work in one place.';
+    recentTitle.textContent = 'Recent work';
+    setStatus(recentStatus, state.recent.length ? `${state.recent.length} recent item${state.recent.length === 1 ? '' : 's'}` : 'Ready to explore');
+    createButton?.querySelector('span')?.replaceChildren(document.createTextNode('New'));
+    renderUniversalFeeds();
+    if (hero) {
+        hero.innerHTML = '';
+        hero.appendChild(createIcon('sparkle', 'plexisuite-hero-icon'));
+        const copy = document.createElement('div');
+        const eyebrow = document.createElement('p');
+        eyebrow.className = 'plexisuite-kicker';
+        eyebrow.textContent = 'One core, many focused apps';
+        const heading = document.createElement('h2');
+        heading.textContent = 'Move from conversation to creation.';
+        const detail = document.createElement('p');
+        detail.textContent = 'Plexichat stays at the centre while every PlexiSuite app gets its own home and workflow.';
+        copy.append(eyebrow, heading, detail);
+        hero.appendChild(copy);
+    }
+    renderRecent();
+}
+
+function renderError(container, message, retry) {
+    if (!container) return;
+    container.innerHTML = '';
+    const error = document.createElement('div');
+    error.className = 'plexisuite-inline-error';
+    error.setAttribute('role', 'alert');
+    error.appendChild(createIcon('warning-circle'));
+    const copy = document.createElement('span');
+    copy.textContent = message;
+    error.appendChild(copy);
+    if (typeof retry === 'function') {
+        const retryButton = document.createElement('button');
+        retryButton.type = 'button';
+        retryButton.className = 'btn btn-secondary btn-sm';
+        retryButton.textContent = 'Retry';
+        retryButton.addEventListener('click', retry);
+        error.appendChild(retryButton);
+    }
+    container.appendChild(error);
+}
+
+function renderWorkspaceLoading(message) {
+    const { recentGrid } = elements();
+    setContainerLoading(recentGrid, true, message);
+}
+
+function renderDomainWorkspace(appId, item) {
+    const { recentGrid, recentTitle, recentStatus } = elements();
+    if (!recentGrid || !item) return;
+    setContainerLoading(recentGrid, false);
+    recentGrid.innerHTML = '';
+    recentGrid.classList.add('plexisuite-workspace-grid');
+
+    const workspace = document.createElement('section');
+    workspace.className = 'plexisuite-domain-workspace';
+    workspace.setAttribute('aria-label', `${appId === 'plexistash' ? 'PlexiStash' : 'PlexiSum'} workspace`);
+
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'btn btn-secondary';
+    back.append(createIcon('arrow-left'));
+    back.appendChild(document.createTextNode(' Back to app home'));
+    back.addEventListener('click', () => {
+        void openSuiteHome(appId);
+    });
+    workspace.appendChild(back);
+
+    const heading = document.createElement('div');
+    heading.className = 'plexisuite-workspace-heading';
+    const icon = createIcon(appId === 'plexistash' ? 'vault' : 'table', 'plexisuite-hero-icon');
+    const copy = document.createElement('div');
+    const title = document.createElement('h3');
+    title.textContent = item.title || (appId === 'plexistash' ? 'Untitled item' : 'Untitled workbook');
+    const detail = document.createElement('p');
+    detail.textContent = appId === 'plexistash'
+        ? `${item.item_type || 'item'} · ${item.scope || 'personal'}${item.pinned ? ' · pinned' : ''}`
+        : `Revision ${item.current_revision || 0} · ${item.scope || 'personal'}`;
+    copy.append(title, detail);
+    heading.append(icon, copy);
+    workspace.appendChild(heading);
+
+    const info = document.createElement('div');
+    info.className = 'plexisuite-workspace-info';
+    if (appId === 'plexistash') {
+        const description = document.createElement('p');
+        description.textContent = item.description || 'This item is ready for preview, sharing, and version-aware editing.';
+        info.appendChild(description);
+        if (Array.isArray(item.tags) && item.tags.length) {
+            const tags = document.createElement('p');
+            tags.textContent = `Tags: ${item.tags.join(', ')}`;
+            info.appendChild(tags);
+        }
+        const notice = document.createElement('p');
+        notice.className = 'plexisuite-workspace-notice';
+        notice.textContent = 'Binary previews and downloads remain permission-checked by the Stash backend.';
+        info.appendChild(notice);
+    } else {
+        const sheets = Array.isArray(item.sheets) ? item.sheets : [];
+        const sheetsLabel = document.createElement('p');
+        sheetsLabel.textContent = `${sheets.length} sheet${sheets.length === 1 ? '' : 's'} · bounded viewport loading`;
+        info.appendChild(sheetsLabel);
+        const notice = document.createElement('p');
+        notice.className = 'plexisuite-workspace-notice';
+        notice.textContent = 'PlexiSum keeps the data layer server-authoritative; the renderer will mount here without materializing the workbook.';
+        info.appendChild(notice);
+        for (const sheet of sheets) {
+            const sheetRow = document.createElement('div');
+            sheetRow.className = 'plexisuite-sheet-row';
+            sheetRow.textContent = sheet.name || 'Sheet';
+            info.appendChild(sheetRow);
+        }
+    }
+    workspace.appendChild(info);
+    recentGrid.appendChild(workspace);
+    recentTitle.textContent = appId === 'plexistash' ? 'Item workspace' : 'Workbook workspace';
+    setStatus(recentStatus, 'Loaded');
+}
+
+async function loadDomainWorkspace(appId, objectId, routeGeneration = state.routeGeneration) {
+    const { recentGrid } = elements();
+    const isCurrentRoute = () => (
+        routeGeneration === state.routeGeneration
+        && state.activeAppId === appId
+    );
+    if (!isCurrentRoute()) return;
+    renderWorkspaceLoading(`Loading ${appId === 'plexistash' ? 'Stash item' : 'workbook'}...`);
+    try {
+        const result = appId === 'plexistash'
+            ? await getStashItem(objectId)
+            : await getSumWorkbook(objectId);
+        if (!isCurrentRoute()) return;
+        if (result?.error) {
+            renderError(recentGrid, result.error.message || 'Workspace unavailable', () => {
+                void loadDomainWorkspace(appId, objectId, state.routeGeneration);
+            });
+            return;
+        }
+        const item = result?.item || result?.workbook || result;
+        if (!item || typeof item !== 'object' || !item.id) {
+            renderError(recentGrid, 'Workspace unavailable: the item was not found.', () => {
+                void loadDomainWorkspace(appId, objectId, state.routeGeneration);
+            });
+            return;
+        }
+        if (isCurrentRoute()) renderDomainWorkspace(appId, item);
+    } catch (error) {
+        if (!isCurrentRoute()) return;
+        renderError(recentGrid, error.message || 'Workspace unavailable', () => {
+            void loadDomainWorkspace(appId, objectId, state.routeGeneration);
+        });
+    } finally {
+        if (isCurrentRoute()) recentGrid?.setAttribute('aria-busy', 'false');
+    }
+}
+
+async function loadSuiteData() {
+    if (window.PLEXICHAT_API_READY) await window.PLEXICHAT_API_READY;
+    const { appGrid, recentGrid, appStatus, recentStatus } = elements();
+    setContainerLoading(appGrid, true, 'Loading PlexiSuite apps...');
+    setStatus(appStatus, 'Loading PlexiSuite apps...');
+    setContainerLoading(recentGrid, true, 'Loading recent work...');
+    setStatus(recentStatus, 'Loading recent work...');
+    const feedUi = elements();
+    const feedLoads = [
+        [feedUi.pinnedGrid, feedUi.pinnedStatus, 'Loading pinned items...'],
+        [feedUi.sharedGrid, feedUi.sharedStatus, 'Loading shared items...'],
+        [feedUi.activityGrid, feedUi.activityStatus, 'Loading activity...'],
+    ];
+    feedLoads.forEach(([grid, status, message]) => {
+        setContainerLoading(grid, true, message);
+        setStatus(status, message);
+    });
+
+    const settledResults = await Promise.allSettled([
+        getSuiteApps(),
+        getSuiteRecentItems(),
+        getSuitePinnedItems(),
+        getSuiteSharedItems(),
+        getSuiteActivity(),
+    ]);
+    const resultAt = (index, message) => settledResults[index].status === 'fulfilled'
+        ? settledResults[index].value
+        : { error: { message } };
+    const appsResult = resultAt(0, 'App catalog request failed');
+    const recentResult = resultAt(1, 'Recent work request failed');
+    const pinnedResult = resultAt(2, 'Pinned items request failed');
+    const sharedResult = resultAt(3, 'Shared items request failed');
+    const activityResult = resultAt(4, 'Activity request failed');
+
+    if (appsResult?.error) {
+        state.apps = normalizeApps([], true);
+        renderApps();
+        showToast('Using the local PlexiSuite app catalog while the server is unavailable.', 'warning');
+    } else {
+        state.apps = normalizeApps(appsResult?.apps);
+        renderApps();
+    }
+    setContainerLoading(appGrid, false);
+    appGrid?.setAttribute('aria-busy', 'false');
+    setStatus(appStatus, appsResult?.error ? 'Using local app catalog' : 'PlexiSuite apps ready');
+
+    if (recentResult?.error) {
+        state.recent = [];
+        if (!state.activeAppId) {
+            renderError(recentGrid, 'Recent work is unavailable right now. Your app catalog is still available.', () => {
+                void loadSuiteData();
+            });
+        }
+        setStatus(recentStatus, 'Recent work unavailable', 'status');
+    } else {
+        state.recent = Array.isArray(recentResult?.items) ? recentResult.items : [];
+        // Keep data loading separate from route rendering. A deep-linked app
+        // may already be active while these requests settle; rendering the
+        // universal home here would overwrite that destination.
+        if (!state.activeAppId) renderUniversalHome();
+    }
+    const feedResults = [
+        ['pinned', pinnedResult, feedUi.pinnedGrid, feedUi.pinnedStatus, 'Pinned items are unavailable right now.'],
+        ['shared', sharedResult, feedUi.sharedGrid, feedUi.sharedStatus, 'Shared items are unavailable right now.'],
+        ['activity', activityResult, feedUi.activityGrid, feedUi.activityStatus, 'Activity is unavailable right now.'],
+    ];
+    for (const [name, result, grid, status, message] of feedResults) {
+        if (result?.error) {
+            state.feeds[name] = [];
+            renderFeedFailure(grid, status, message, () => {
+                void loadSuiteData();
+            });
+        } else {
+            state.feeds[name] = Array.isArray(result?.items) ? result.items : [];
+        }
+        setContainerLoading(grid, false);
+        grid?.setAttribute('aria-busy', 'false');
+    }
+    setContainerLoading(recentGrid, false);
+    recentGrid?.setAttribute('aria-busy', 'false');
+    if (!state.activeAppId) renderUniversalFeeds();
+    state.initialized = true;
+}
+
+function updateHash(appId = null, objectId = null) {
+    const existingRoute = parseSuiteHash();
+    const context = {
+        serverId: existingRoute?.serverId || currentChatContext().serverId,
+        channelId: existingRoute?.channelId || currentChatContext().channelId,
+        conversationId: existingRoute?.conversationId || currentChatContext().conversationId,
+    };
+    const hash = appId
+        ? suiteHash({
+            appId,
+            objectId,
+            context,
+            returnPath: existingRoute?.returnPath,
+        })
+        : suiteHomeHash({
+            context,
+            returnPath: existingRoute?.returnPath,
+        });
+    window.history.pushState(
+        { suiteApp: appId, suiteObject: objectId },
+        '',
+        `${window.location.pathname}${window.location.search}${hash}`,
+    );
+}
+
+function showSuiteShell() {
+    const { shell, chat, launcherButton } = elements();
+    if (!shell) return;
+    shell.classList.remove('hidden');
+    shell.setAttribute('aria-hidden', 'false');
+    chat?.classList.add('hidden');
+    chat?.setAttribute('aria-hidden', 'true');
+    launcherButton?.setAttribute('aria-expanded', 'true');
+}
+
+function handleSwitcherKeydown(event) {
+    const { switcher } = elements();
+    if (!switcher || switcher.classList.contains('hidden')) return;
+    const items = [...switcher.querySelectorAll('.plexisuite-switcher-item:not([disabled])')];
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSwitcher();
+        return;
+    }
+    if (!items.length || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement);
+    let next = current;
+    if (event.key === 'ArrowDown') next = (current + 1 + items.length) % items.length;
+    if (event.key === 'ArrowUp') next = (current - 1 + items.length) % items.length;
+    if (event.key === 'Home') next = 0;
+    if (event.key === 'End') next = items.length - 1;
+    items[next]?.focus();
+}
+
+function closeSwitcher(restoreFocus = true) {
+    const { switcher, switcherButton } = elements();
+    const wasOpen = switcher && !switcher.classList.contains('hidden');
+    switcher?.classList.add('hidden');
+    switcherButton?.setAttribute('aria-expanded', 'false');
+    if (restoreFocus && wasOpen && state.switcherPreviousFocus instanceof HTMLElement) {
+        state.switcherPreviousFocus.focus();
+    }
+    state.switcherPreviousFocus = null;
+}
+
+function restoreChatContext(route) {
+    if (!route) return;
+    const serverId = route.serverId;
+    const channelId = route.channelId || route.conversationId;
+    if (!channelId) return;
+
+    // Start the callback in a promise microtask: Promise.resolve(fn()) still
+    // evaluates fn() synchronously and would leak a throwing chat adapter.
+    void Promise.resolve().then(async () => {
+        if (serverId && typeof window.selectServer === 'function') {
+            await window.selectServer(serverId, false);
+        } else if (typeof window.selectServer === 'function') {
+            await window.selectServer('home', false);
+        }
+        if (typeof window.selectChannel === 'function') {
+            await window.selectChannel(channelId);
+        }
+    }).catch((error) => {
+        console.warn('Could not restore chat context:', error);
+    });
+}
+
+function closeSuiteShell(updateLocation = true) {
+    state.routeGeneration += 1;
+    const { shell, chat, launcherButton } = elements();
+    const route = parseSuiteHash();
+    closeSwitcher();
+    shell?.classList.add('hidden');
+    shell?.setAttribute('aria-hidden', 'true');
+    chat?.classList.remove('hidden');
+    chat?.setAttribute('aria-hidden', 'false');
+    launcherButton?.setAttribute('aria-expanded', 'false');
+    state.activeAppId = null;
+    restoreChatContext(route);
+    if (updateLocation) {
+        if (route?.returnPath) {
+            window.history.pushState({}, '', route.returnPath);
+        } else {
+            // The explicit header action is an exit to Plexichat, not merely
+            // a visual close. Do not leave a Suite hash in the address bar.
+            window.history.pushState(
+                {},
+                '',
+                `${window.location.pathname}${window.location.search}`,
+            );
+        }
+    }
+}
+
+async function waitForArtifactOpener(appId, timeoutMs = 5000) {
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < timeoutMs) {
+        const opener = {
+            plexiscribe: window.openPlexiscribe,
+            plexiscript: window.openPlexiscript,
+            plexiboard: window.openWhiteboard,
+        }[appId];
+        if (typeof opener === 'function') return opener;
+        await new Promise((resolve) => {
+            setTimeout(resolve, 50);
+        });
+    }
+    return null;
+}
+
+async function openArtifactWorkspace(app, item, routeGeneration = state.routeGeneration) {
+    const artifactId = item?.id;
+    const isCurrentRoute = () => routeGeneration === state.routeGeneration
+        && state.activeAppId === app.id;
+    if (!isCurrentRoute()) return;
+    if (!artifactId) {
+        showToast(`This ${app.label} item has no artifact id.`, 'error');
+        return;
+    }
+
+    // Launcher projections intentionally omit payload and permission-sensitive
+    // fields. Always resolve the full artifact through the authorized API
+    // before handing it to an editor manager.
+    const result = await getArtifact(artifactId);
+    if (!isCurrentRoute()) return;
+    if (result?.error) {
+        showToast(`Could not open ${app.label}: ${result.error.message || 'artifact unavailable'}`, 'error');
+        return;
+    }
+
+    const artifact = result?.artifact || result?.data || result;
+    const opener = await waitForArtifactOpener(app.id);
+    if (!isCurrentRoute()) return;
+    if (typeof opener !== 'function') {
+        showToast(`${app.label} workspace is not loaded yet.`, 'warning');
+        return;
+    }
+
+    closeSuiteShell(false);
+    opener(artifact);
+}
+
+async function createDomainItem(appId) {
+    const result = appId === 'plexistash'
+        ? await createStashItem({ item_type: 'note', title: 'Untitled note', scope: 'personal', metadata: { content: '' } })
+        : await createSumWorkbook({ title: 'Untitled workbook', scope: 'personal' });
+    if (result?.error) {
+        showToast(`Could not create ${appId === 'plexistash' ? 'Stash item' : 'workbook'}: ${result.error.message || 'request failed'}`, 'error');
+        return;
+    }
+    const item = result;
+    updateHash(appId, item?.id || null);
+    void openSuiteHome(appId, item, false);
+    showToast(appId === 'plexistash' ? 'Stash item created' : 'Workbook created', 'success');
+}
+
+async function openSuiteHome(appId = null, selectedItem = null, updateLocation = true) {
+    try {
+        await openSuiteHomeInner(appId, selectedItem, updateLocation);
+    } catch (err) {
+        // Callers use `void openSuiteHome(...)` so a rejection would surface as
+        // an unhandled error. Recover to the universal home instead of leaving
+        // the shell stuck on a broken app destination.
+        console.error('openSuiteHome failed:', err);
+        state.activeAppId = null;
+        const routeUi = elements();
+        setContainerLoading(routeUi.recentGrid, false);
+        routeUi.recentGrid?.setAttribute('aria-busy', 'false');
+        if (typeof renderUniversalHome === 'function') renderUniversalHome();
+        showToast('Could not open this app. Please try again.', 'error');
+    }
+}
+
+async function openSuiteHomeInner(appId = null, selectedItem = null, updateLocation = true) {
+    // Invalidate any universal search render before changing destinations.
+    // Otherwise an obsolete request can leave a spinner or aria-busy state on
+    // the next app home after its finally block correctly ignores stale data.
+    state.searchRequestSeq += 1;
+    cancelSearchDebounce();
+    const routeUi = elements();
+    setContainerLoading(routeUi.recentGrid, false);
+    routeUi.recentGrid?.setAttribute('aria-busy', 'false');
+    if (appId && !getSuiteAppManifest(appId)) {
+        closeSuiteShell(false);
+        return;
+    }
+    const routeGeneration = ++state.routeGeneration;
+    // Claim the route before any await. The data loader uses this state to
+    // avoid presenting the universal home over a requested app destination.
+    state.activeAppId = appId;
+    showSuiteShell();
+    closeSwitcher();
+    // The search box is shared across apps; clear a stale query so it does
+    // not silently filter the newly opened app's domain list.
+    const searchInput = elements().search;
+    if (searchInput && searchInput.value) {
+        searchInput.value = '';
+    }
+    if (updateLocation) updateHash(appId, selectedItem?.id || null);
+
+    if (!state.initialized) {
+        if (!state.activeAppId) renderUniversalHome();
+        if (!state.suiteDataPromise) {
+            state.suiteDataPromise = loadSuiteData().finally(() => {
+                state.suiteDataPromise = null;
+            });
+        }
+        await state.suiteDataPromise;
+    }
+    if (routeGeneration !== state.routeGeneration) return;
+    if (appId) {
+        const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
+        if (appId === 'plexichat') {
+            closeSuiteShell(updateLocation);
+            if (!updateLocation) {
+                // Browser back/forward should land on the canonical chat URL;
+                // the restored server/channel context is applied by
+                // restoreChatContext(), not encoded in an unknown hash.
+                window.history.replaceState(
+                    {},
+                    '',
+                    `${window.location.pathname}${window.location.search}`,
+                );
+            }
+            return;
+        }
+        if (!isAppOpenable(app)) {
+            window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
+            renderUniversalHome();
+            showToast(`${app?.label || 'This app'} is currently unavailable.`, 'warning');
+            return;
+        }
+        renderAppHome(appId, selectedItem, routeGeneration);
+        if (selectedItem && ['plexiscribe', 'plexiscript', 'plexiboard'].includes(app.id)) {
+            await openArtifactWorkspace(app, selectedItem, routeGeneration);
+        }
+        if (routeGeneration !== state.routeGeneration) return;
+    } else renderUniversalHome();
+}
+
+function openAppHome(appId, selectedItem = null) {
+    const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
+    if (!app) return;
+    if (!isAppOpenable(app)) {
+        showToast(`${app.label} is currently unavailable.`, 'warning');
+        return;
+    }
+    if (appId === 'plexichat') {
+        closeSuiteShell();
+        window.selectServer?.('home', false);
+        return;
+    }
+    void openSuiteHome(appId, selectedItem);
+}
+
+function renderSwitcher() {
+    const { switcher, switcherButton } = elements();
+    if (!switcher) return;
+    state.switcherPreviousFocus = document.activeElement;
+    switcher.innerHTML = '';
+    for (const app of state.apps) {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'plexisuite-switcher-item';
+        item.setAttribute('role', 'menuitem');
+        item.append(createIcon(app.icon));
+        const label = document.createElement('span');
+        label.textContent = app.label;
+        item.appendChild(label);
+        if (isAppOpenable(app)) {
+            item.addEventListener('click', () => openAppHome(app.id));
+        } else {
+            item.disabled = true;
+            item.setAttribute('aria-disabled', 'true');
+        }
+        switcher.appendChild(item);
+    }
+    switcher.classList.remove('hidden');
+    switcherButton?.setAttribute('aria-expanded', 'true');
+    switcher.querySelector('.plexisuite-switcher-item:not([disabled])')?.focus();
+}
+
+async function handleSearch(event) {
+    const query = event.target.value.trim().toLowerCase();
+    const requestSeq = ++state.searchRequestSeq;
+    const { recentGrid, recentStatus, recentTitle } = elements();
+
+    if (DOMAIN_SEARCH_APPS.includes(state.activeAppId)) {
+        // This branch only filters already-loaded in-memory items, so clear
+        // any spinner/busy state and the universal "Search results" title that
+        // a previous universal search may have left behind.
+        setContainerLoading(recentGrid, false);
+        recentGrid?.setAttribute('aria-busy', 'false');
+        const app = getSuiteAppManifest(state.activeAppId);
+        if (app) recentTitle.textContent = app.label || 'Search results';
+        if (state.activeAppId === 'plexistash' || state.activeAppId === 'plexisum') {
+            const source = state[state.activeAppId === 'plexistash' ? 'stash' : 'sum'].items;
+            renderDomainItems(
+                state.activeAppId,
+                filterDomainItems(state.activeAppId, source, query),
+            );
+        } else {
+            const source = state.artifactItems[state.activeAppId] || [];
+            renderArtifactDomainView(
+                state.activeAppId,
+                filterArtifactDomainItems(state.activeAppId, source, query),
+                query,
+            );
+        }
+        return;
+    }
+
+    const filteredApps = state.apps.filter((app) => app.label.toLowerCase().includes(query));
+    document.querySelectorAll('.plexisuite-app-card').forEach((card) => {
+        card.classList.toggle('hidden', Boolean(query) && !filteredApps.some((app) => app.id === card.dataset.appId));
+    });
+
+    if (!query) {
+        cancelSearchDebounce();
+        document.querySelectorAll('.plexisuite-app-card').forEach((card) => {
+            card.classList.remove('hidden');
+        });
+        setContainerLoading(recentGrid, false);
+        recentGrid?.setAttribute('aria-busy', 'false');
+        renderUniversalHome();
+        return;
+    }
+
+    cancelSearchDebounce();
+    // Avoid consuming a request/rate-limit slot for every keystroke while
+    // keeping sequence protection below for requests that are already in flight.
+    await new Promise((resolve) => {
+        state.searchDebounceResolve = resolve;
+        state.searchTimer = setTimeout(() => {
+            state.searchTimer = null;
+            state.searchDebounceResolve = null;
+            resolve();
+        }, 200);
+    });
+    if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;
+
+    recentTitle.textContent = 'Search results';
+    setStatus(recentStatus, 'Searching PlexiSuite...');
+    setContainerLoading(recentGrid, true, 'Searching PlexiSuite...');
+    try {
+        const result = await searchSuite(query);
+        if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;
+        if (result?.error) {
+            renderError(recentGrid, result.error.message || 'Search is unavailable.', () => {
+                void handleSearch({ target: elements().search });
+            });
+            setStatus(recentStatus, 'Search unavailable', 'alert');
+            return;
+        }
+        const items = Array.isArray(result?.items) ? result.items : [];
+        renderRecent(items);
+        setStatus(recentStatus, `${items.length} result${items.length === 1 ? '' : 's'}`);
+    } catch (error) {
+        if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;
+        renderError(recentGrid, error.message || 'Search is unavailable.', () => {
+            void handleSearch({ target: elements().search });
+        });
+        setStatus(recentStatus, 'Search unavailable', 'alert');
+    } finally {
+        if (requestSeq === state.searchRequestSeq && state.activeAppId === null) {
+            setContainerLoading(recentGrid, false);
+            recentGrid?.setAttribute('aria-busy', 'false');
+        }
+    }
+}
+
+function handleHashChange() {
+    window.PLEXISUITE_INITIAL_HASH_CONSUMED = true;
+    const route = parseSuiteHash();
+    if (!route) {
+        closeSuiteShell(false);
+        return;
+    }
+    void openSuiteHome(
+        route.appId,
+        route.objectId ? { id: route.objectId } : null,
+        false,
+    );
+}
+
+function init() {
+    if (state.initialized || typeof document === 'undefined') return;
+    const ui = elements();
+    if (!ui.shell || !ui.launcherButton) return;
+    state.initialized = false;
+
+    ui.launcherButton.addEventListener('click', () => void openSuiteHome());
+    ui.backChatButton?.addEventListener('click', () => closeSuiteShell());
+    ui.switcherButton?.addEventListener('click', () => {
+        if (ui.switcher?.classList.contains('hidden')) renderSwitcher();
+        else closeSwitcher();
+    });
+    ui.switcher?.addEventListener('keydown', handleSwitcherKeydown);
+    ui.search?.addEventListener('input', handleSearch);
+    ui.createButton?.addEventListener('click', () => {
+        if (state.activeAppId) {
+            const app = getSuiteAppManifest(state.activeAppId);
+            if (app?.createAction === 'create-plexiscribe') window.createPlexiscribe?.();
+            else if (app?.createAction === 'create-plexiscript') window.createPlexiscript?.();
+            else if (app?.createAction === 'create-plexiboard') window.createWhiteboard?.();
+            else if (app?.createAction === 'create-plexistash-item') void createDomainItem('plexistash');
+            else if (app?.createAction === 'create-plexisum-workbook') void createDomainItem('plexisum');
+            else showToast(`${app?.label || 'This app'} creation is not wired yet.`, 'info');
+        } else {
+            showToast('Choose an app to create something new.', 'info');
+        }
+    });
+    window.addEventListener('hashchange', handleHashChange);
+    window.addEventListener('popstate', handleHashChange);
+
+    let route = parseSuiteHash();
+    if (!route && !window.location.hash) {
+        route = parseSuiteHash(initialSuiteHash);
+    }
+    window.PLEXISUITE_INITIAL_HASH_CONSUMED = true;
+    window.PLEXISUITE_INITIAL_HASH = '';
+    if (route) {
+        void openSuiteHome(
+            route.appId,
+            route.objectId ? { id: route.objectId } : null,
+            false,
+        );
+    } else if (window.location.hash) {
+        window.history.replaceState(
+            {},
+            '',
+            `${window.location.pathname}${window.location.search}`,
+        );
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init, { once: true });
+} else {
+    init();
+}
+
+window.openSuiteHome = openSuiteHome;
+window.closeSuiteShell = closeSuiteShell;
+window.initSuiteLauncher = init;
+
+export { init as initSuiteLauncher, openSuiteHome, closeSuiteShell };

@@ -1,0 +1,86 @@
+/**
+ * PlexiStash metadata API.
+ *
+ * File bytes are uploaded through the existing media API. These methods only
+ * manage the Stash metadata and authorization domain.
+ */
+
+import { request } from './core.js';
+
+function boundedLimit(value = 50) {
+    return Math.max(1, Math.min(100, Number(value) || 50));
+}
+
+async function getStashItems({ limit = 50, offset = 0, search = '', scope = '', serverId = '', pinned } = {}) {
+    const params = new URLSearchParams({
+        limit: String(boundedLimit(limit)),
+        offset: String(Math.max(0, Number(offset) || 0)),
+    });
+    if (search) params.set('search', String(search));
+    if (scope) params.set('scope', String(scope));
+    if (serverId !== '' && serverId !== null && serverId !== undefined) params.set('server_id', String(serverId));
+    if (pinned !== undefined) params.set('pinned', pinned ? 'true' : 'false');
+    return request('GET', `/suite/stash/items?${params.toString()}`, null, false);
+}
+
+async function getStashItem(itemId) {
+    return request('GET', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false);
+}
+
+async function createStashItem(body = {}) {
+    return request('POST', '/suite/stash/items', body, false);
+}
+
+async function updateStashItem(itemId, body = {}) {
+    return request('PATCH', `/suite/stash/items/${encodeURIComponent(itemId)}`, body, false);
+}
+
+async function pinStashItem(itemId, pinned) {
+    return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/pin`, { pinned: Boolean(pinned) }, false);
+}
+
+async function deleteStashItem(itemId) {
+    return request('DELETE', `/suite/stash/items/${encodeURIComponent(itemId)}`, null, false);
+}
+
+async function restoreStashItem(itemId) {
+    return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/restore`, null, false);
+}
+
+async function getStashCollections(serverId = '') {
+    const query = serverId === '' || serverId === null || serverId === undefined
+        ? ''
+        : `?server_id=${encodeURIComponent(serverId)}`;
+    return request('GET', `/suite/stash/collections${query}`, null, false);
+}
+
+async function createStashCollection(body = {}) {
+    return request('POST', '/suite/stash/collections', body, false);
+}
+
+async function getStashVersions(itemId, limit = 50) {
+    return request('GET', `/suite/stash/items/${encodeURIComponent(itemId)}/versions?limit=${boundedLimit(limit)}`, null, false);
+}
+
+async function createStashVersion(itemId, body = {}) {
+    return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/versions`, body, false);
+}
+
+async function grantStashItem(itemId, body = {}) {
+    return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/grants`, body, false);
+}
+
+export {
+    getStashItems,
+    getStashItem,
+    createStashItem,
+    updateStashItem,
+    pinStashItem,
+    deleteStashItem,
+    restoreStashItem,
+    getStashCollections,
+    createStashCollection,
+    getStashVersions,
+    createStashVersion,
+    grantStashItem,
+};
