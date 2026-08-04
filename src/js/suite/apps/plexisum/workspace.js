@@ -1,0 +1,2028 @@
+/**
+ * PlexiSum workspace — a bounded-viewport spreadsheet grid.
+ *
+ * The renderer never materializes the full workbook. It requests only the
+ * visible range plus a small lookahead window, captures edits as idempotent
+ * range operations, and keeps the server revision as the source of truth.
+ * This module is the renderer adapter boundary described in the Sum spike:
+ * a real, themeable grid that can be replaced by the Univer renderer later
+ * without changing the operation or permission contracts.
+ */
+
+import {
+    addSumComment,
+    applySumOperation,
+    createSumSheet,
+    createSumSnapshot,
+    deleteSumComment,
+    deleteSumValidation,
+    deleteSumWorkbook,
+    downloadSumWorkbookFile,
+    exportSumCsv,
+    exportSumXlsx,
+    getSumViewport,
+    getSumWorkbook,
+    importSumCsv,
+    importSumXlsx,
+    listSumComments,
+    listSumGrants,
+    listSumRangePermissions,
+    listSumSnapshots,
+    resolveSumComment,
+    restoreSumSnapshot,
+    revokeSumGrant,
+    grantSumWorkbook,
+    setSumFreeze,
+    setSumPresence,
+    setSumRangePermission,
+    setSumValidation,
+    sortSumRange,
+    removeSumRangePermission,
+    uploadSumWorkbookFile,
+} from '../../../api/sum.js';
+import { renderSpinner } from '../../../ui/loading.js';
+
+const DEFAULT_ROWS = 50;
+const DEFAULT_COLUMNS = 12;
+const MAX_ROWS = 10_000;
+const MAX_COLUMNS = 256;
+
+function columnLabel(index) {
+    let label = '';
+    let value = index + 1;
+    while (value > 0) {
+        const remainder = (value - 1) % 26;
+        label = String.fromCharCode(65 + remainder) + label;
+        value = Math.floor((value - 1) / 26);
+    }
+    return label;
+}
+
+function cellAddress(row, column) {
+    return `${columnLabel(column)}${row + 1}`;
+}
+
+function parseCellAddress(address) {
+    const match = /^([A-Z]+)([0-9]+)$/i.exec(String(address || '').trim());
+    if (!match) return null;
+    let column = 0;
+    for (const char of match[1].toUpperCase()) {
+        column = column * 26 + (char.charCodeAt(0) - 64);
+    }
+    return { row: Number(match[2]) - 1, column: column - 1 };
+}
+
+function formatDisplay(value) {
+    if (value == null) return '';
+    if (typeof value === 'boolean') return value ? 'TRUE' : 'FALSE';
+    return String(value);
+}
+
+function displayValue(cell) {
+    if (!cell) return '';
+    if (cell.value_type === 'blank' && cell.value == null) return '';
+    if (cell.value_type === 'formula') {
+        // Formula cells render their server-computed value when the server
+        // provided one (viewport reads evaluate formulas on read); the raw
+        // formula text is only a fallback so offline/slow paths stay useful.
+        if (cell.computed !== undefined && cell.computed !== null) {
+            return formatDisplay(cell.computed);
+        }
+        return cell.formula ? `=${cell.formula}` : '';
+    }
+    return formatDisplay(cell.value);
+}
+
+function classifyValue(raw) {
+    const text = String(raw);
+    if (text === '') return { value_type: 'blank', value: null };
+    if (text.startsWith('=') && text.length > 1) {
+        return { value_type: 'formula', value: text.slice(1) };
+    }
+    if (text === 'TRUE') return { value_type: 'boolean', value: true };
+    if (text === 'FALSE') return { value_type: 'boolean', value: false };
+    if (/^-?\d+(\.\d+)?$/.test(text)) {
+        return { value_type: 'number', value: Number(text) };
+    }
+    return { value_type: 'text', value: text };
+}
+
+function createIcon(name, className = '') {
+    const element = document.createElement('i');
+    element.className = `ph ph-${String(name).replace(/^ph-/, '')}${className ? ` ${className}` : ''}`;
+    element.setAttribute('aria-hidden', 'true');
+    return element;
+}
+
+/**
+ * @param {HTMLElement} container
+ * @param {Object} workbook - resolved workbook from getSumWorkbook()
+ * @param {Object} options
+ * @param {Function} [options.onBack] - navigate back to the Sum home
+ */
+export function mountSumWorkspace(container, workbook, { onBack } = {}) {
+    if (!container || !workbook) return;
+
+    const state = {
+        workbookId: workbook.id,
+        title: workbook.title || 'Untitled workbook',
+        revision: Number(workbook.current_revision) || 0,
+        sheets: Array.isArray(workbook.sheets) ? workbook.sheets : [],
+        activeSheetId: Array.isArray(workbook.sheets) && workbook.sheets.length ? workbook.sheets[0].id : null,
+        cells: new Map(), // key: `${row}:${column}` -> cell object
+        rowCount: DEFAULT_ROWS,
+        columnCount: DEFAULT_COLUMNS,
+        serverRowCount: DEFAULT_ROWS,
+        serverColumnCount: DEFAULT_COLUMNS,
+        hasMore: false,
+        selectedRow: 0,
+        selectedColumn: 0,
+        editing: false,
+        editValue: '',
+        clipboard: null,
+        lastSortedColumn: null,
+        lastSortedDirection: null,
+        busy: false,
+        viewportSeq: 0,
+        snapshots: [],
+        grants: [],
+        ranges: [],
+        freeze: { freeze_rows: 0, freeze_columns: 0 },
+        validations: [],
+        conditionalFormats: [],
+        comments: [],
+        filters: [],
+        hiddenRows: new Set(),
+        conditionalStyleCache: new Map(),
+        presence: [],
+        presenceTimer: null,
+        syncTimer: null,
+        liveHandler: null,
+        disposed: false,
+        error: null,
+    };
+
+    const root = document.createElement('section');
+    root.className = 'plexisum-workspace';
+    root.setAttribute('aria-label', `${state.title} workbook workspace`);
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'plexisum-toolbar';
+
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'btn btn-secondary btn-sm';
+    back.append(createIcon('arrow-left'));
+    back.appendChild(document.createTextNode(' Back'));
+    if (typeof onBack === 'function') back.addEventListener('click', onBack);
+    toolbar.appendChild(back);
+
+    const title = document.createElement('strong');
+    title.className = 'plexisum-title';
+    title.textContent = state.title;
+    toolbar.appendChild(title);
+
+    const revision = document.createElement('span');
+    revision.className = 'plexisum-revision';
+    revision.setAttribute('role', 'status');
+    toolbar.appendChild(revision);
+
+    const spacer = document.createElement('span');
+    spacer.className = 'plexisum-toolbar-spacer';
+    toolbar.appendChild(spacer);
+
+    const csvExport = document.createElement('button');
+    csvExport.type = 'button';
+    csvExport.className = 'btn btn-secondary btn-sm';
+    csvExport.append(createIcon('download-simple'));
+    csvExport.appendChild(document.createTextNode(' Export CSV'));
+    csvExport.addEventListener('click', () => void exportCsv());
+    toolbar.appendChild(csvExport);
+
+    const csvImport = document.createElement('button');
+    csvImport.type = 'button';
+    csvImport.className = 'btn btn-secondary btn-sm';
+    csvImport.append(createIcon('upload-simple'));
+    csvImport.appendChild(document.createTextNode(' Import CSV'));
+    csvImport.addEventListener('click', () => void importCsv());
+    toolbar.appendChild(csvImport);
+
+    const snapshotBtn = document.createElement('button');
+    snapshotBtn.type = 'button';
+    snapshotBtn.className = 'btn btn-secondary btn-sm';
+    snapshotBtn.append(createIcon('camera'));
+    snapshotBtn.appendChild(document.createTextNode(' Snapshot'));
+    snapshotBtn.addEventListener('click', () => void takeSnapshot());
+    toolbar.appendChild(snapshotBtn);
+
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'btn btn-secondary btn-sm';
+    shareBtn.append(createIcon('share-network'));
+    shareBtn.appendChild(document.createTextNode(' Share'));
+    shareBtn.addEventListener('click', () => void openSharePanel());
+    toolbar.appendChild(shareBtn);
+
+    const lockBtn = document.createElement('button');
+    lockBtn.type = 'button';
+    lockBtn.className = 'btn btn-secondary btn-sm';
+    lockBtn.append(createIcon('lock'));
+    lockBtn.appendChild(document.createTextNode(' Ranges'));
+    lockBtn.addEventListener('click', () => void openRangePanel());
+    toolbar.appendChild(lockBtn);
+
+    const downloadBtn = document.createElement('button');
+    downloadBtn.type = 'button';
+    downloadBtn.className = 'btn btn-secondary btn-sm';
+    downloadBtn.append(createIcon('file-arrow-down'));
+    downloadBtn.appendChild(document.createTextNode(' Download'));
+    downloadBtn.addEventListener('click', () => void downloadWorkbookFile());
+    toolbar.appendChild(downloadBtn);
+
+    const uploadBtn = document.createElement('button');
+    uploadBtn.type = 'button';
+    uploadBtn.className = 'btn btn-secondary btn-sm';
+    uploadBtn.append(createIcon('file-arrow-up'));
+    uploadBtn.appendChild(document.createTextNode(' Upload'));
+    uploadBtn.addEventListener('click', () => void uploadWorkbookFile());
+    toolbar.appendChild(uploadBtn);
+
+    const xlsxExport = document.createElement('button');
+    xlsxExport.type = 'button';
+    xlsxExport.className = 'btn btn-secondary btn-sm';
+    xlsxExport.append(createIcon('file-xls'));
+    xlsxExport.appendChild(document.createTextNode(' Export XLSX'));
+    xlsxExport.addEventListener('click', () => void exportXlsx());
+    toolbar.appendChild(xlsxExport);
+
+    const xlsxImport = document.createElement('button');
+    xlsxImport.type = 'button';
+    xlsxImport.className = 'btn btn-secondary btn-sm';
+    xlsxImport.append(createIcon('file-xls'));
+    xlsxImport.appendChild(document.createTextNode(' Import XLSX'));
+    xlsxImport.addEventListener('click', () => void importXlsx());
+    toolbar.appendChild(xlsxImport);
+
+    const versionsBtn = document.createElement('button');
+    versionsBtn.type = 'button';
+    versionsBtn.className = 'btn btn-secondary btn-sm';
+    versionsBtn.append(createIcon('history'));
+    versionsBtn.appendChild(document.createTextNode(' Versions'));
+    versionsBtn.addEventListener('click', () => void openVersionsPanel());
+    toolbar.appendChild(versionsBtn);
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn btn-danger btn-sm';
+    deleteBtn.append(createIcon('trash'));
+    deleteBtn.appendChild(document.createTextNode(' Delete'));
+    deleteBtn.addEventListener('click', () => void deleteWorkbook());
+    toolbar.appendChild(deleteBtn);
+
+    root.appendChild(toolbar);
+
+    const formatBar = document.createElement('div');
+    formatBar.className = 'plexisum-format-bar';
+    formatBar.setAttribute('aria-label', 'Formatting toolbar');
+
+    function formatButton(label, icon, title, activeKey) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'plexisum-format-btn';
+        button.setAttribute('aria-label', title);
+        button.setAttribute('title', title);
+        button.dataset.formatKey = activeKey;
+        button.appendChild(createIcon(icon));
+        formatBar.appendChild(button);
+        return button;
+    }
+
+    const boldBtn = formatButton('B', 'text-b', 'Bold', 'bold');
+    const italicBtn = formatButton('I', 'text-italic', 'Italic', 'italic');
+    const underlineBtn = formatButton('U', 'text-underline', 'Underline', 'underline');
+
+    const fontSize = document.createElement('select');
+    fontSize.className = 'plexisum-format-select';
+    fontSize.setAttribute('aria-label', 'Font size');
+    [8, 10, 12, 14, 16, 18, 20, 24, 28, 32].forEach((size) => {
+        const option = document.createElement('option');
+        option.value = String(size);
+        option.textContent = String(size);
+        fontSize.appendChild(option);
+    });
+    fontSize.value = '12';
+    formatBar.appendChild(fontSize);
+
+    const textColor = document.createElement('input');
+    textColor.type = 'color';
+    textColor.className = 'plexisum-format-color';
+    textColor.setAttribute('aria-label', 'Text color');
+    textColor.value = '#000000';
+    formatBar.appendChild(textColor);
+
+    const fillColor = document.createElement('input');
+    fillColor.type = 'color';
+    fillColor.className = 'plexisum-format-color';
+    fillColor.setAttribute('aria-label', 'Fill color');
+    fillColor.value = '#ffffff';
+    formatBar.appendChild(fillColor);
+
+    const alignLeft = formatButton('Left', 'text-align-left', 'Align left', 'align');
+    alignLeft.dataset.align = 'left';
+    const alignCenter = formatButton('Center', 'text-align-center', 'Align center', 'align');
+    alignCenter.dataset.align = 'center';
+    const alignRight = formatButton('Right', 'text-align-right', 'Align right', 'align');
+    alignRight.dataset.align = 'right';
+
+    boldBtn.addEventListener('click', () => void applyFormat({ bold: !currentCellStyle().bold }));
+    italicBtn.addEventListener('click', () => void applyFormat({ italic: !currentCellStyle().italic }));
+    underlineBtn.addEventListener('click', () => void applyFormat({ underline: !currentCellStyle().underline }));
+    fontSize.addEventListener('change', () => void applyFormat({ fontSize: Number(fontSize.value) }));
+    textColor.addEventListener('input', () => void applyFormat({ color: textColor.value }));
+    fillColor.addEventListener('input', () => void applyFormat({ fill: { color: fillColor.value } }));
+    [alignLeft, alignCenter, alignRight].forEach((button) => {
+        button.addEventListener('click', () => void applyFormat({ align: button.dataset.align }));
+    });
+
+    root.appendChild(formatBar);
+
+    const formulaBar = document.createElement('div');
+    formulaBar.className = 'plexisum-formula-bar';
+    const address = document.createElement('span');
+    address.className = 'plexisum-address';
+    address.textContent = 'A1';
+    const fx = document.createElement('span');
+    fx.className = 'plexisum-fx';
+    fx.textContent = 'fx';
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'plexisum-formula-input';
+    input.setAttribute('aria-label', 'Formula bar');
+    input.setAttribute('autocomplete', 'off');
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            commitFormulaInput();
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            cancelEdit();
+        }
+    });
+    input.addEventListener('blur', () => {
+        if (state.editing && !state.busy) commitFormulaInput();
+    });
+    formulaBar.append(address, fx, input);
+    root.appendChild(formulaBar);
+
+    const gridHost = document.createElement('div');
+    gridHost.className = 'plexisum-grid-host';
+    gridHost.setAttribute('aria-busy', 'true');
+    root.appendChild(gridHost);
+
+    const statusBar = document.createElement('div');
+    statusBar.className = 'plexisum-statusbar';
+    root.appendChild(statusBar);
+
+    const sheetTabs = document.createElement('div');
+    sheetTabs.className = 'plexisum-sheet-tabs';
+    root.appendChild(sheetTabs);
+
+    container.innerHTML = '';
+    container.appendChild(root);
+
+    const gridHostEl = gridHost;
+    const statusEl = statusBar;
+
+    const gridLoading = document.createElement('div');
+    gridLoading.className = 'plexisum-grid-loading';
+    gridLoading.setAttribute('aria-hidden', 'true');
+    gridLoading.style.display = 'none';
+    gridHostEl.appendChild(gridLoading);
+
+    function setBusy(busy, message) {
+        state.busy = busy;
+        gridHostEl.setAttribute('aria-busy', String(busy));
+        statusEl.classList.toggle('is-busy', busy);
+        if (busy) {
+            gridLoading.innerHTML = renderSpinner('md', 'sweep');
+            gridLoading.style.display = 'flex';
+        } else {
+            gridLoading.style.display = 'none';
+            gridLoading.innerHTML = '';
+        }
+        if (busy && message) setStatus(message);
+    }
+
+    function setStatus(message, tone) {
+        statusEl.innerHTML = '';
+        statusEl.classList.remove('is-error', 'is-warning', 'is-success');
+        if (tone) statusEl.classList.add(`is-${tone}`);
+        const text = document.createElement('span');
+        text.textContent = message;
+        statusEl.appendChild(text);
+    }
+
+    function updateRevisionLabel() {
+        revision.textContent = `Rev ${state.revision}`;
+        revision.setAttribute('aria-label', `Revision ${state.revision}`);
+    }
+
+    function cellKey(row, column) {
+        return `${row}:${column}`;
+    }
+
+    function renderGrid() {
+        const { rowCount, columnCount } = state;
+        gridHostEl.innerHTML = '';
+        const table = document.createElement('div');
+        table.className = 'plexisum-grid';
+        table.style.gridTemplateColumns = `48px repeat(${columnCount}, minmax(88px, 1fr))`;
+        table.setAttribute('role', 'grid');
+        table.setAttribute('aria-rowcount', String(rowCount + 1));
+        table.setAttribute('aria-colcount', String(columnCount + 1));
+        table.setAttribute('aria-label', 'Spreadsheet grid');
+
+        const corner = document.createElement('div');
+        corner.className = 'plexisum-cell plexisum-corner';
+        corner.setAttribute('role', 'columnheader');
+        table.appendChild(corner);
+
+        for (let column = 0; column < columnCount; column += 1) {
+            const header = document.createElement('div');
+            header.className = 'plexisum-cell plexisum-col-header';
+            header.setAttribute('role', 'columnheader');
+            header.setAttribute('aria-label', `Column ${columnLabel(column)}`);
+            header.textContent = columnLabel(column);
+            if (column === state.lastSortedColumn) {
+                header.classList.add('is-sorted');
+                header.appendChild(createIcon(state.lastSortedDirection === 'desc' ? 'sort-descending' : 'sort-ascending', 'plexisum-sort-icon'));
+            }
+            header.addEventListener('contextmenu', (event) => {
+                event.preventDefault();
+                const items = [
+                    { label: 'Sort A → Z', action: () => void sortRange(column, 'asc') },
+                    { label: 'Sort Z → A', action: () => void sortRange(column, 'desc') },
+                    { label: 'Filter column…', action: () => openFilterMenu(event, column) },
+                    { label: 'Freeze up to here', action: () => void setFreezePane(0, column + 1) },
+                    { label: 'Insert column left', action: () => void structuralOperation('insert_columns', column) },
+                    { label: 'Delete column', action: () => void structuralOperation('delete_columns', column) },
+                ];
+                openContextMenu(event, items);
+            });
+            table.appendChild(header);
+        }
+
+        for (let row = 0; row < rowCount; row += 1) {
+            const rowHeader = document.createElement('div');
+            rowHeader.className = 'plexisum-cell plexisum-row-header';
+            rowHeader.setAttribute('role', 'rowheader');
+            rowHeader.setAttribute('aria-label', `Row ${row + 1}`);
+            rowHeader.textContent = String(row + 1);
+            rowHeader.addEventListener('contextmenu', (event) => {
+                event.preventDefault();
+                openContextMenu(event, [
+                    { label: 'Freeze up to here', action: () => void setFreezePane(row + 1, 0) },
+                    { label: 'Insert row above', action: () => void structuralOperation('insert_rows', row) },
+                    { label: 'Delete row', action: () => void structuralOperation('delete_rows', row) },
+                ]);
+            });
+            table.appendChild(rowHeader);
+
+            for (let column = 0; column < columnCount; column += 1) {
+                const cell = document.createElement('div');
+                cell.className = 'plexisum-cell plexisum-data-cell';
+                cell.setAttribute('role', 'gridcell');
+                cell.dataset.row = String(row);
+                cell.dataset.column = String(column);
+                const isSelected = row === state.selectedRow && column === state.selectedColumn;
+                if (isSelected) cell.classList.add('is-selected');
+                const isHidden = state.hiddenRows.has(row);
+                if (isHidden) cell.classList.add('is-filtered');
+                const cellData = state.cells.get(cellKey(row, column));
+                if (cellData) {
+                    if (cellData.value_type === 'number') cell.classList.add('is-number');
+                    if (cellData.value_type === 'formula') cell.classList.add('is-formula');
+                    const style = { ...(cellData.style || {}) };
+                    const conditional = state.conditionalStyleCache.get(cellKey(row, column));
+                    if (conditional) Object.assign(style, conditional);
+                    if (style.bold) cell.style.fontWeight = 'bold';
+                    if (style.italic) cell.style.fontStyle = 'italic';
+                    if (style.underline) cell.style.textDecoration = 'underline';
+                    if (style.fontSize) cell.style.fontSize = `${style.fontSize}px`;
+                    if (style.color) cell.style.color = style.color;
+                    if (style.fill?.color) cell.style.backgroundColor = style.fill.color;
+                    if (style.align === 'center') cell.style.textAlign = 'center';
+                    else if (style.align === 'right') cell.style.textAlign = 'right';
+                    else cell.style.textAlign = 'left';
+                }
+                cell.textContent = displayValue(cellData);
+                const hasComment = state.comments.some(
+                    (comment) => Number(comment.row) === row && Number(comment.column) === column,
+                );
+                if (hasComment) {
+                    cell.classList.add('has-comment');
+                    cell.setAttribute('title', 'Has comments');
+                }
+                cell.addEventListener('mousedown', (event) => {
+                    event.preventDefault();
+                    selectCell(row, column);
+                });
+                cell.addEventListener('contextmenu', (event) => {
+                    event.preventDefault();
+                    selectCell(row, column);
+                    openContextMenu(event, [
+                        { label: 'Copy', action: () => copyCell(row, column) },
+                        { label: 'Paste', action: () => pasteCell(row, column) },
+                        { label: 'Comment…', action: () => openCommentsPanel() },
+                        { label: 'Data validation…', action: () => openValidationPanel() },
+                        { label: 'Insert row above', action: () => void structuralOperation('insert_rows', row) },
+                        { label: 'Delete row', action: () => void structuralOperation('delete_rows', row) },
+                        { label: 'Insert column left', action: () => void structuralOperation('insert_columns', column) },
+                        { label: 'Delete column', action: () => void structuralOperation('delete_columns', column) },
+                    ]);
+                });
+                cell.addEventListener('dblclick', () => startEdit(row, column));
+                cell.addEventListener('keydown', (event) => handleCellKeydown(event, row, column));
+                table.appendChild(cell);
+            }
+        }
+        // Freeze panes: sticky row/column headers within the rendered grid.
+        const freezeRows = Math.min(Number(state.freeze?.freeze_rows) || 0, rowCount);
+        const freezeColumns = Math.min(Number(state.freeze?.freeze_columns) || 0, columnCount);
+        if (freezeRows > 0 || freezeColumns > 0) {
+            const grid = table;
+            const headers = grid.querySelectorAll('.plexisum-col-header');
+            const rowHeaders = grid.querySelectorAll('.plexisum-row-header');
+            headers.forEach((header, index) => {
+                if (index < freezeColumns) header.classList.add('is-frozen');
+            });
+            rowHeaders.forEach((header, index) => {
+                if (index < freezeRows) header.classList.add('is-frozen');
+            });
+            grid.querySelectorAll('.plexisum-data-cell').forEach((cell) => {
+                const r = Number(cell.dataset.row);
+                const c = Number(cell.dataset.column);
+                if (r < freezeRows) cell.classList.add('is-frozen-row');
+                if (c < freezeColumns) cell.classList.add('is-frozen-col');
+            });
+        }
+        gridHostEl.appendChild(table);
+
+        if (state.hasMore) {
+            const footer = document.createElement('div');
+            footer.className = 'plexisum-load-more';
+            const growRows = document.createElement('button');
+            growRows.type = 'button';
+            growRows.className = 'btn btn-secondary btn-sm';
+            growRows.append(createIcon('arrow-down'));
+            growRows.appendChild(document.createTextNode(` Load more rows (${state.serverRowCount} total)`));
+            growRows.addEventListener('click', () => void growGrid(50, 0));
+            footer.appendChild(growRows);
+            if (state.serverColumnCount > state.columnCount) {
+                const growCols = document.createElement('button');
+                growCols.type = 'button';
+                growCols.className = 'btn btn-secondary btn-sm';
+                growCols.append(createIcon('arrow-right'));
+                growCols.appendChild(document.createTextNode(` Load more columns (${state.serverColumnCount} total)`));
+                growCols.addEventListener('click', () => void growGrid(0, 12));
+                footer.appendChild(growCols);
+            }
+            gridHostEl.appendChild(footer);
+        }
+    }
+
+    function openContextMenu(event, items) {
+        const existing = document.querySelector('.plexisum-context-menu');
+        if (existing) existing.remove();
+        const menu = document.createElement('div');
+        menu.className = 'plexisum-context-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', 'Grid actions');
+        for (const item of items) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.setAttribute('role', 'menuitem');
+            button.textContent = item.label;
+            button.addEventListener('click', () => {
+                menu.remove();
+                item.action();
+            });
+            menu.appendChild(button);
+        }
+        document.body.appendChild(menu);
+        menu.style.left = `${Math.max(4, Math.min(event.clientX, window.innerWidth - 180))}px`;
+        menu.style.top = `${Math.max(4, Math.min(event.clientY, window.innerHeight - items.length * 34 - 12))}px`;
+        const dismiss = (clickEvent) => {
+            if (menu.contains(clickEvent.target)) return;
+            menu.remove();
+            document.removeEventListener('mousedown', dismiss, true);
+            window.removeEventListener('blur', dismiss);
+        };
+        setTimeout(() => document.addEventListener('mousedown', dismiss, true), 0);
+        window.addEventListener('blur', dismiss);
+    }
+
+    async function sortRange(column, direction) {
+        const endRow = Math.max(state.serverRowCount, state.rowCount);
+        if (endRow < 2) return;
+        const payload = {
+            column,
+            start_row: 0,
+            end_row: Math.min(endRow, 10000),
+            direction,
+            base_revision: state.revision,
+        };
+        setBusy(true, 'Sorting...');
+        let result = await sortSumRange(state.workbookId, state.activeSheetId, payload);
+        if (result?.error && result.error.code === 409) {
+            const fresh = await getSumWorkbook(state.workbookId);
+            if (!fresh?.error) {
+                state.revision = Number(fresh.current_revision) || state.revision;
+                payload.base_revision = state.revision;
+                result = await sortSumRange(state.workbookId, state.activeSheetId, payload);
+            }
+        }
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not sort', 'error');
+            showToast(`Could not sort: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        state.revision = Number(result.revision) || state.revision;
+        state.lastSortedColumn = column;
+        state.lastSortedDirection = direction;
+        showToast(`Sorted ${columnLabel(column)} ${direction === 'desc' ? 'descending' : 'ascending'}`, 'success');
+        await loadViewport();
+    }
+
+    async function structuralOperation(operationType, at) {
+        const payload = {
+            operation_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            operation_type: operationType,
+            base_revision: state.revision,
+            cells: [{ row: 0, column: 0, count: 1 }],
+        };
+        if (operationType.endsWith('rows')) payload.cells[0].row = at;
+        else payload.cells[0].column = at;
+        const label = operationType.replace(/_/g, ' ');
+        setBusy(true, 'Applying layout change...');
+        let result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
+        if (result?.error && result.error.code === 409) {
+            const fresh = await getSumWorkbook(state.workbookId);
+            if (!fresh?.error) {
+                state.revision = Number(fresh.current_revision) || state.revision;
+                payload.base_revision = state.revision;
+                result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
+            }
+        }
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not apply layout change', 'error');
+            showToast(`Could not ${label}: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        state.revision = Number(result.revision) || state.revision;
+        showToast(`${label[0].toUpperCase()}${label.slice(1)} applied`, 'success');
+        await loadViewport();
+    }
+
+    async function growGrid(rowsDelta, columnsDelta) {
+        const fitted = fitBounds(
+            state.rowCount + rowsDelta,
+            state.columnCount + columnsDelta,
+        );
+        if (fitted.rows === state.rowCount && fitted.columns === state.columnCount) {
+            showToast('Grid is at its render limit; export or narrow the view', 'warning');
+            return;
+        }
+        state.rowCount = fitted.rows;
+        state.columnCount = fitted.columns;
+        await loadViewport();
+    }
+
+    function copyCell(row, column) {
+        const cellData = state.cells.get(cellKey(row, column));
+        state.clipboard = displayValue(cellData);
+        setStatus(`Copied ${cellAddress(row, column)}`, 'success');
+    }
+
+    function pasteCell(row, column) {
+        if (state.clipboard == null) {
+            showToast('Clipboard is empty', 'warning');
+            return;
+        }
+        void commitCell(row, column, state.clipboard);
+    }
+
+    function selectCell(row, column, focus = true) {
+        state.selectedRow = row;
+        state.selectedColumn = column;
+        state.editing = false;
+        const addressEl = root.querySelector('.plexisum-address');
+        if (addressEl) addressEl.textContent = cellAddress(row, column);
+        const cellData = state.cells.get(cellKey(row, column));
+        const inputEl = root.querySelector('.plexisum-formula-input');
+        if (inputEl) inputEl.value = displayValue(cellData);
+        root.querySelectorAll('.plexisum-data-cell.is-selected').forEach((cell) => cell.classList.remove('is-selected'));
+        const selected = root.querySelector(
+            `.plexisum-data-cell[data-row="${row}"][data-column="${column}"]`,
+        );
+        if (selected) {
+            selected.classList.add('is-selected');
+            if (focus) selected.focus();
+        }
+        syncFormatButtons();
+    }
+
+    function startEdit(row, column) {
+        state.editing = true;
+        state.selectedRow = row;
+        state.selectedColumn = column;
+        const cellData = state.cells.get(cellKey(row, column));
+        state.editValue = displayValue(cellData);
+        const addressEl = root.querySelector('.plexisum-address');
+        if (addressEl) addressEl.textContent = cellAddress(row, column);
+        const inputEl = root.querySelector('.plexisum-formula-input');
+        if (inputEl) {
+            inputEl.value = state.editValue;
+            inputEl.focus();
+            inputEl.select();
+        }
+    }
+
+    function cancelEdit() {
+        state.editing = false;
+        const cellData = state.cells.get(cellKey(state.selectedRow, state.selectedColumn));
+        const inputEl = root.querySelector('.plexisum-formula-input');
+        if (inputEl) inputEl.value = displayValue(cellData);
+        selectCell(state.selectedRow, state.selectedColumn);
+    }
+
+    function commitFormulaInput() {
+        const inputEl = root.querySelector('.plexisum-formula-input');
+        const raw = inputEl ? inputEl.value : '';
+        state.editing = false;
+        if (raw === displayValue(state.cells.get(cellKey(state.selectedRow, state.selectedColumn)))) {
+            selectCell(state.selectedRow, state.selectedColumn);
+            return;
+        }
+        void commitCell(state.selectedRow, state.selectedColumn, raw);
+    }
+
+    async function commitCell(row, column, raw) {
+        const parsed = classifyValue(raw);
+        const previous = state.cells.get(cellKey(row, column));
+        const buildPayload = () => ({
+            operation_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            operation_type: 'set_cell',
+            base_revision: state.revision,
+            cells: [{
+                row,
+                column,
+                value_type: parsed.value_type,
+                value: parsed.value,
+                formula: parsed.value_type === 'formula' ? parsed.value : null,
+                style: previous?.style || null,
+            }],
+        });
+        setBusy(true, 'Saving cell...');
+        let result = await applySumOperation(state.workbookId, state.activeSheetId, buildPayload());
+        if (result?.error && result.error.code === 409) {
+            // Another writer advanced the revision while we were typing; the
+            // edit would otherwise be silently lost. Refetch the current
+            // revision and re-apply the operation once.
+            const fresh = await getSumWorkbook(state.workbookId);
+            if (!fresh?.error) {
+                state.revision = Number(fresh.current_revision) || state.revision;
+                result = await applySumOperation(state.workbookId, state.activeSheetId, buildPayload());
+            }
+        }
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not save cell', 'error');
+            showToast(`Could not save cell: ${result.error.message || 'request failed'}`, 'error');
+            selectCell(row, column);
+            return;
+        }
+        state.revision = Number(result.revision) || state.revision + 1;
+        state.cells.set(cellKey(row, column), {
+            value_type: parsed.value_type,
+            value: parsed.value,
+            formula: parsed.value_type === 'formula' ? parsed.value : null,
+            style: previous?.style || null,
+            revision: state.revision,
+        });
+        updateRevisionLabel();
+        setStatus(`Saved ${cellAddress(row, column)} at revision ${state.revision}`, 'success');
+        if (parsed.value_type === 'formula') {
+            // Formula cells display their computed value, which only the
+            // server can produce; reload the viewport so the grid shows it.
+            await loadViewport();
+        } else {
+            renderGrid();
+            selectCell(row, column);
+        }
+    }
+
+    async function setFreezePane(freezeRows, freezeColumns) {
+        setBusy(true, 'Updating freeze panes...');
+        const result = await setSumFreeze(state.workbookId, state.activeSheetId, {
+            freeze_rows: freezeRows,
+            freeze_columns: freezeColumns,
+        });
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not update freeze panes', 'error');
+            showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        state.freeze = result;
+        setStatus(
+            `Frozen ${freezeRows} row${freezeRows === 1 ? '' : 's'}${freezeColumns ? `, ${freezeColumns} column${freezeColumns === 1 ? '' : 's'}` : ''}`,
+            'success',
+        );
+        renderGrid();
+    }
+
+    function currentCellStyle() {
+        const cellData = state.cells.get(
+            cellKey(state.selectedRow, state.selectedColumn),
+        );
+        return cellData?.style || {};
+    }
+
+    async function applyFormat(stylePatch) {
+        if (state.busy) return;
+        const row = state.selectedRow;
+        const column = state.selectedColumn;
+        const merged = { ...currentCellStyle(), ...stylePatch };
+        const payload = {
+            operation_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            operation_type: 'set_format',
+            base_revision: state.revision,
+            cells: [{ row, column, style: merged }],
+        };
+        setBusy(true, 'Applying format...');
+        let result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
+        if (result?.error && result.error.code === 409) {
+            const fresh = await getSumWorkbook(state.workbookId);
+            if (!fresh?.error) {
+                state.revision = Number(fresh.current_revision) || state.revision;
+                payload.base_revision = state.revision;
+                result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
+            }
+        }
+        setBusy(false);
+        if (result?.error) {
+            showToast(`Could not format cell: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        state.revision = Number(result.revision) || state.revision + 1;
+        state.cells.set(cellKey(row, column), {
+            ...(state.cells.get(cellKey(row, column)) || {}),
+            style: merged,
+            revision: state.revision,
+        });
+        updateRevisionLabel();
+        renderGrid();
+        selectCell(row, column);
+        syncFormatButtons(merged);
+    }
+
+    function syncFormatButtons(style) {
+        const current = style || currentCellStyle();
+        boldBtn.classList.toggle('is-active', Boolean(current.bold));
+        italicBtn.classList.toggle('is-active', Boolean(current.italic));
+        underlineBtn.classList.toggle('is-active', Boolean(current.underline));
+        if (current.fontSize) fontSize.value = String(current.fontSize);
+        if (current.color) textColor.value = current.color;
+        if (current.fill?.color) fillColor.value = current.fill.color;
+        [alignLeft, alignCenter, alignRight].forEach((button) => {
+            button.classList.toggle('is-active', button.dataset.align === (current.align || 'left'));
+        });
+    }
+
+    function applyConditionalFormats() {
+        const rules = state.conditionalFormats || [];
+        if (!rules.length) return;
+        const sorted = [...rules].sort((a, b) => Number(a.row_start) - Number(b.row_start));
+        const styleCache = new Map();
+        state.cells.forEach((cellData, key) => {
+            const [row, column] = key.split(':').map(Number);
+            for (const rule of sorted) {
+                if (
+                    row < Number(rule.row_start) || row >= Number(rule.row_end)
+                    || column < Number(rule.column_start) || column >= Number(rule.column_end)
+                ) continue;
+                const value = cellData.value_type === 'formula' ? cellData.computed : cellData.value;
+                const matches = conditionalRuleMatches(rule, value);
+                if (!matches) continue;
+                const merged = { ...(cellData.style || {}), ...(rule.style || {}) };
+                styleCache.set(key, merged);
+                break;
+            }
+        });
+        state.conditionalStyleCache = styleCache;
+    }
+
+    function conditionalRuleMatches(rule, value) {
+        const ruleType = rule.rule_type;
+        const criteria = rule.criteria || {};
+        if (ruleType === 'blank') {
+            return value == null || value === '';
+        }
+        if (ruleType === 'duplicate') {
+            return false; // needs cross-cell context; computed on render pass below
+        }
+        if (ruleType === 'text_contains') {
+            const needle = String(criteria.text ?? '').toLowerCase();
+            return value != null && String(value).toLowerCase().includes(needle);
+        }
+        if (ruleType === 'cell_value') {
+            const operator = criteria.operator || 'gt';
+            const target = Number(criteria.value);
+            const number = Number(value);
+            if (Number.isNaN(number) || Number.isNaN(target)) return false;
+            if (operator === 'gt') return number > target;
+            if (operator === 'gte') return number >= target;
+            if (operator === 'lt') return number < target;
+            if (operator === 'lte') return number <= target;
+            if (operator === 'eq') return number === target;
+            if (operator === 'neq') return number !== target;
+            return false;
+        }
+        return false;
+    }
+
+    async function exportXlsx() {
+        setBusy(true, 'Exporting XLSX...');
+        const result = await exportSumXlsx(state.workbookId, state.activeSheetId);
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not export XLSX', 'error');
+            showToast(`Could not export XLSX: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        try {
+            const binary = atob(String(result.content || ''));
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+            const blob = new Blob([bytes], {
+                type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = result.filename || `${state.title || 'workbook'}.xlsx`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+        } catch (error) {
+            setStatus('XLSX could not be decoded', 'error');
+            showToast(`XLSX could not be decoded: ${error.message || 'unknown error'}`, 'error');
+            return;
+        }
+        setStatus('XLSX exported', 'success');
+        showToast('XLSX exported', 'success');
+    }
+
+    function importXlsx() {
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+        fileInput.addEventListener('change', async () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            setBusy(true, 'Importing XLSX...');
+            try {
+                const buffer = await file.arrayBuffer();
+                const bytes = new Uint8Array(buffer);
+                let binary = '';
+                const chunkSize = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunkSize) {
+                    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+                }
+                const base64 = btoa(binary);
+                let result = await importSumXlsx(state.workbookId, state.activeSheetId, base64, state.revision);
+                if (result?.error && result.error.code === 409) {
+                    const fresh = await getSumWorkbook(state.workbookId);
+                    if (!fresh?.error) {
+                        state.revision = Number(fresh.current_revision) || state.revision;
+                        result = await importSumXlsx(state.workbookId, state.activeSheetId, base64, state.revision);
+                    }
+                }
+                if (result?.error) {
+                    setStatus(result.error.message || 'Could not import XLSX', 'error');
+                    showToast(`Could not import XLSX: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                state.revision = Number(result.revision) || state.revision;
+                showToast(`Imported ${result.cells || 0} cells from XLSX`, 'success');
+                await loadViewport();
+            } catch (error) {
+                setStatus(error.message || 'Could not import XLSX', 'error');
+                showToast(`Could not import XLSX: ${error.message || 'request failed'}`, 'error');
+            } finally {
+                setBusy(false);
+            }
+        });
+        fileInput.click();
+    }
+
+    function handleCellKeydown(event, row, column) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            startEdit(row, column);
+        } else if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            moveSelection(row + 1, column);
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            moveSelection(row - 1, column);
+        } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            moveSelection(row, column + 1);
+        } else if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            moveSelection(row, column - 1);
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+            event.preventDefault();
+            copyCell(row, column);
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v') {
+            event.preventDefault();
+            pasteCell(row, column);
+        } else if (event.key === 'Backspace' || event.key === 'Delete') {
+            event.preventDefault();
+            void commitCell(row, column, '');
+        } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            event.preventDefault();
+            startEdit(row, column);
+            const inputEl = root.querySelector('.plexisum-formula-input');
+            if (inputEl) {
+                inputEl.value = event.key;
+                inputEl.setSelectionRange(1, 1);
+            }
+        } else if (event.key === 'Tab') {
+            event.preventDefault();
+            moveSelection(row, column + 1);
+        }
+    }
+
+    function moveSelection(row, column) {
+        if (row < 0) row = 0;
+        if (column < 0) column = 0;
+        if (row >= state.rowCount) row = state.rowCount - 1;
+        if (column >= state.columnCount) column = state.columnCount - 1;
+        selectCell(row, column);
+    }
+
+    // The server caps a viewport read at MAX_VIEWPORT_CELLS (5000). Keep the
+    // rendered grid comfortably inside that bound so a single load request
+    // always succeeds, preferring a taller-than-wide fit for typical tables.
+    function fitBounds(rows, columns) {
+        let r = Math.max(1, Math.min(rows, MAX_ROWS));
+        let c = Math.max(1, Math.min(columns, MAX_COLUMNS));
+        if (r * c > 4800) {
+            if (r >= c) r = Math.max(1, Math.floor(4800 / c));
+            else c = Math.max(1, Math.floor(4800 / r));
+        }
+        return { rows: r, columns: c };
+    }
+
+    async function loadViewport() {
+        if (!state.activeSheetId) return;
+        const seq = ++state.viewportSeq;
+        setBusy(true, 'Loading viewport...');
+        const result = await getSumViewport(state.workbookId, state.activeSheetId, {
+            rowStart: 0,
+            rowEnd: Math.min(state.rowCount, MAX_ROWS),
+            columnStart: 0,
+            columnEnd: Math.min(state.columnCount, MAX_COLUMNS),
+        });
+        if (seq !== state.viewportSeq) return;
+        setBusy(false);
+        if (result?.error) {
+            state.error = result.error.message || 'Viewport unavailable';
+            setStatus(state.error, 'error');
+            showToast(`Could not load viewport: ${state.error}`, 'error');
+            return;
+        }
+        state.revision = Number(result.revision) || state.revision;
+        state.hasMore = Boolean(result.has_more);
+        state.serverRowCount = Math.max(1, Number(result.row_count) || 1);
+        state.serverColumnCount = Math.max(1, Number(result.column_count) || 1);
+        // Sheet feature metadata rides along with the viewport payload: freeze
+        // panes, validation rules, conditional formats, and comment markers.
+        state.freeze = result.freeze || { freeze_rows: 0, freeze_columns: 0 };
+        state.validations = Array.isArray(result.validations) ? result.validations : [];
+        state.conditionalFormats = Array.isArray(result.conditional_formats)
+            ? result.conditional_formats
+            : [];
+        state.comments = Array.isArray(result.comments) ? result.comments : [];
+        state.filters = Array.isArray(result.filters) ? result.filters : [];
+        state.hiddenRows = new Set(
+            Array.isArray(result.hidden_rows) ? result.hidden_rows.map(Number) : [],
+        );
+        // Auto-grow the visible grid toward the server-reported extent so
+        // data beyond the initial window is reachable without manual
+        // load-more; larger sheets keep the load-more buttons.
+        const fitted = fitBounds(
+            Math.max(state.rowCount, Math.min(state.serverRowCount, 120)),
+            Math.max(state.columnCount, Math.min(state.serverColumnCount, 26)),
+        );
+        state.rowCount = fitted.rows;
+        state.columnCount = fitted.columns;
+        state.cells.clear();
+        const cells = Array.isArray(result.cells) ? result.cells : [];
+        for (const cell of cells) {
+            const row = Number(cell.row);
+            const column = Number(cell.column);
+            if (row >= state.rowCount || column >= state.columnCount) continue;
+            state.cells.set(cellKey(row, column), {
+                value_type: cell.value_type || 'blank',
+                value: cell.value,
+                formula: cell.formula || null,
+                computed: cell.computed,
+                style: cell.style || null,
+                revision: Number(cell.revision) || 0,
+            });
+        }
+        applyConditionalFormats();
+        updateRevisionLabel();
+        setStatus(`Loaded ${cells.length} cell${cells.length === 1 ? '' : 's'} at revision ${state.revision}`);
+        renderGrid();
+        selectCell(state.selectedRow, state.selectedColumn);
+    }
+
+    async function refreshPresence() {
+        const result = await setSumPresence(state.workbookId);
+        if (!result?.error && Array.isArray(result.users)) {
+            state.presence = result.users;
+            renderPresenceChips();
+        }
+    }
+
+    function renderPresenceChips() {
+        let chips = root.querySelector('.plexisum-presence');
+        if (!chips) {
+            chips = document.createElement('div');
+            chips.className = 'plexisum-presence';
+            chips.setAttribute('aria-label', 'Viewers');
+            toolbar.appendChild(chips);
+        }
+        chips.innerHTML = '';
+        state.presence.forEach((user) => {
+            const chip = document.createElement('span');
+            chip.className = 'plexisum-presence-chip';
+            chip.textContent = (user.username || `user-${user.user_id}`).slice(0, 12);
+            chip.setAttribute('title', (user.username || `user-${user.user_id}`));
+            chips.appendChild(chip);
+        });
+    }
+
+    function onRemoteWorkbookUpdate(eventData) {
+        // Realtime WORKBOOK_UPDATE from the gateway: someone else edited this
+        // workbook. Reload the viewport (the actor is excluded server-side,
+        // so we never self-trigger). Idempotent because the viewport read is
+        // keyed by revision and merges cleanly.
+        if (!eventData || String(eventData.workbook_id) !== String(state.workbookId)) {
+            return;
+        }
+        if (state.disposed) return;
+        if (typeof window.showToast === 'function' && eventData.actor_id) {
+            window.showToast(`Workbook updated by user ${eventData.actor_id}`, 'info');
+        }
+        if (eventData.kind === 'comment' && eventData.mentions) {
+            const mentioned = String(eventData.mentions[0] || '');
+            const selfId = window.AppState?.currentUser?.id;
+            if (mentioned && selfId && mentioned === String(selfId)) {
+                if (typeof window.showToast === 'function') {
+                    window.showToast('You were mentioned in a workbook comment', 'warning');
+                }
+            }
+        }
+        void loadViewport();
+    }
+
+    function startRealtimeSync() {
+        // Presence heartbeat every 20s while the workspace is mounted.
+        state.presenceTimer = window.setInterval(() => void refreshPresence(), 20000);
+        // Poll fallback every 15s for deployments without a live gateway;
+        // a revision bump triggers a viewport reload (remote edits land).
+        state.syncTimer = window.setInterval(async () => {
+            if (state.disposed) return;
+            const fresh = await getSumWorkbook(state.workbookId);
+            if (!fresh?.error) {
+                const remoteRevision = Number(fresh.current_revision) || 0;
+                if (remoteRevision > state.revision) {
+                    await loadViewport();
+                }
+            }
+        }, 15000);
+        if (window.LiveUpdate && typeof window.LiveUpdate.on === 'function') {
+            state.liveHandler = (eventData) => onRemoteWorkbookUpdate(eventData);
+            window.LiveUpdate.on('WORKBOOK_UPDATE', state.liveHandler);
+        }
+        void refreshPresence();
+    }
+
+    function stopRealtimeSync() {
+        state.disposed = true;
+        if (state.presenceTimer) window.clearInterval(state.presenceTimer);
+        if (state.syncTimer) window.clearInterval(state.syncTimer);
+        if (state.liveHandler && window.LiveUpdate && typeof window.LiveUpdate.off === 'function') {
+            window.LiveUpdate.off('WORKBOOK_UPDATE', state.liveHandler);
+        }
+    }
+
+    function openCommentsPanel() {
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Cell comments');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Comments on ${cellAddress(state.selectedRow, state.selectedColumn)}</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body"></div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => panel.remove());
+        const body = panel.querySelector('.plexisum-panel-body');
+        root.appendChild(panel);
+        void renderCommentsBody(body);
+    }
+
+    async function renderCommentsBody(body) {
+        body.innerHTML = renderSpinner('md', 'sweep');
+        const result = await listSumComments(
+            state.workbookId,
+            state.activeSheetId,
+            { row: state.selectedRow, column: state.selectedColumn },
+        );
+        body.innerHTML = '';
+        const comments = result?.error ? [] : (Array.isArray(result.items) ? result.items : []);
+        if (comments.length) {
+            const list = document.createElement('ul');
+            list.className = 'plexisum-comment-list';
+            comments.forEach((comment) => {
+                const item = document.createElement('li');
+                item.className = comment.resolved ? 'is-resolved' : '';
+                const author = document.createElement('strong');
+                author.textContent = `User ${comment.author_id}`;
+                const bodyText = document.createElement('p');
+                bodyText.textContent = comment.body;
+                item.append(author, bodyText);
+                const actions = document.createElement('div');
+                actions.className = 'plexisum-comment-actions';
+                const resolve = document.createElement('button');
+                resolve.type = 'button';
+                resolve.className = 'btn btn-secondary btn-sm';
+                resolve.textContent = comment.resolved ? 'Reopen' : 'Resolve';
+                resolve.addEventListener('click', async () => {
+                    const resultResolve = await resolveSumComment(
+                        state.workbookId,
+                        comment.id,
+                        !comment.resolved,
+                    );
+                    if (resultResolve?.error) {
+                        showToast(`Could not ${comment.resolved ? 'reopen' : 'resolve'} comment`, 'error');
+                        return;
+                    }
+                    await renderCommentsBody(body);
+                    await loadViewport();
+                });
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-danger btn-sm';
+                remove.textContent = 'Delete';
+                remove.addEventListener('click', async () => {
+                    const resultDelete = await deleteSumComment(state.workbookId, comment.id);
+                    if (resultDelete?.error) {
+                        showToast(`Could not delete comment: ${resultDelete.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    await renderCommentsBody(body);
+                    await loadViewport();
+                });
+                actions.append(resolve, remove);
+                item.appendChild(actions);
+                list.appendChild(item);
+            });
+            body.appendChild(list);
+        }
+        const form = document.createElement('div');
+        form.className = 'plexisum-comment-form';
+        const textarea = document.createElement('textarea');
+        textarea.placeholder = 'Add a comment (use @username to mention someone)';
+        textarea.setAttribute('aria-label', 'Comment text');
+        const submit = document.createElement('button');
+        submit.type = 'button';
+        submit.className = 'btn btn-primary btn-sm';
+        submit.textContent = 'Comment';
+        submit.addEventListener('click', async () => {
+            const text = textarea.value.trim();
+            if (!text) {
+                showToast('Comment is empty', 'warning');
+                return;
+            }
+            const resultAdd = await addSumComment(state.workbookId, state.activeSheetId, {
+                row: state.selectedRow,
+                column: state.selectedColumn,
+                body: text,
+            });
+            if (resultAdd?.error) {
+                showToast(`Could not add comment: ${resultAdd.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            showToast('Comment added', 'success');
+            await renderCommentsBody(body);
+            await loadViewport();
+        });
+        form.append(textarea, submit);
+        body.appendChild(form);
+    }
+
+    function openValidationPanel() {
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Data validation');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Data validation</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body"></div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => panel.remove());
+        const body = panel.querySelector('.plexisum-panel-body');
+        root.appendChild(panel);
+        renderValidationBody(body);
+    }
+
+    function renderValidationBody(body) {
+        body.innerHTML = '';
+        const form = document.createElement('div');
+        form.className = 'plexisum-validation-form';
+        const ruleType = document.createElement('select');
+        ruleType.setAttribute('aria-label', 'Validation rule type');
+        ruleType.innerHTML = `
+            <option value="whole">Whole number</option>
+            <option value="decimal">Decimal</option>
+            <option value="list">List</option>
+            <option value="length">Text length</option>
+        `;
+        const min = document.createElement('input');
+        min.type = 'number';
+        min.placeholder = 'Min';
+        min.setAttribute('aria-label', 'Minimum');
+        const max = document.createElement('input');
+        max.type = 'number';
+        max.placeholder = 'Max';
+        max.setAttribute('aria-label', 'Maximum');
+        const listValues = document.createElement('input');
+        listValues.type = 'text';
+        listValues.placeholder = 'Comma-separated list values';
+        listValues.setAttribute('aria-label', 'Allowed list values');
+        const message = document.createElement('input');
+        message.type = 'text';
+        message.placeholder = 'Error message (optional)';
+        message.setAttribute('aria-label', 'Validation message');
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'btn btn-primary btn-sm';
+        add.textContent = 'Add rule';
+        const rangeHint = document.createElement('p');
+        rangeHint.className = 'plexisum-panel-hint';
+        rangeHint.textContent = `Applies to ${cellAddress(state.selectedRow, state.selectedColumn)} on this sheet.`;
+        add.addEventListener('click', async () => {
+            const row = state.selectedRow;
+            const column = state.selectedColumn;
+            const criteria = {};
+            if (ruleType.value === 'list') {
+                criteria.allowed = listValues.value.split(',').map((v) => v.trim()).filter(Boolean);
+                if (!criteria.allowed.length) {
+                    showToast('Enter at least one list value', 'warning');
+                    return;
+                }
+            } else {
+                if (min.value !== '') criteria.min = Number(min.value);
+                if (max.value !== '') criteria.max = Number(max.value);
+            }
+            const result = await setSumValidation(state.workbookId, state.activeSheetId, {
+                rule_type: ruleType.value,
+                row_start: row,
+                row_end: row + 1,
+                column_start: column,
+                column_end: column + 1,
+                criteria,
+                allow_blank: true,
+                message: message.value.trim() || null,
+            });
+            if (result?.error) {
+                showToast(`Could not add validation: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            showToast('Validation rule added', 'success');
+            await loadViewport();
+            renderValidationBody(body);
+        });
+        form.append(ruleType, min, max, listValues, message, add, rangeHint);
+        body.appendChild(form);
+        if (state.validations.length) {
+            const list = document.createElement('ul');
+            list.className = 'plexisum-grant-list';
+            state.validations.forEach((validation) => {
+                const item = document.createElement('li');
+                const label = document.createElement('span');
+                label.textContent = `${validation.rule_type} on ${cellAddress(validation.row_start, validation.column_start)}${validation.message ? ` — ${validation.message}` : ''}`;
+                item.appendChild(label);
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-danger btn-sm';
+                remove.textContent = 'Remove';
+                remove.addEventListener('click', async () => {
+                    const result = await deleteSumValidation(state.workbookId, state.activeSheetId, validation.id);
+                    if (result?.error) {
+                        showToast(`Could not remove validation: ${result.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    showToast('Validation rule removed', 'success');
+                    await loadViewport();
+                    renderValidationBody(body);
+                });
+                item.appendChild(remove);
+                list.appendChild(item);
+            });
+            body.appendChild(list);
+        }
+    }
+
+    function openFilterMenu(triggerEvent, column) {
+        const existing = document.querySelector('.plexisum-context-menu');
+        if (existing) existing.remove();
+        const menu = document.createElement('div');
+        menu.className = 'plexisum-context-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', `Filter column ${columnLabel(column)}`);
+        const operators = [
+            ['is_not_empty', 'Not empty'],
+            ['is_empty', 'Empty'],
+            ['gt', 'Greater than'],
+            ['lt', 'Less than'],
+            ['eq', 'Equals'],
+            ['contains', 'Contains'],
+        ];
+        operators.forEach(([op, label]) => {
+            const item = document.createElement('div');
+            item.className = 'plexisum-filter-row';
+            const operatorLabel = document.createElement('span');
+            operatorLabel.textContent = label;
+            const value = document.createElement('input');
+            value.type = 'text';
+            value.placeholder = 'Value…';
+            value.setAttribute('aria-label', `${label} value`);
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'btn btn-primary btn-sm';
+            apply.textContent = 'Apply';
+            apply.addEventListener('click', () => {
+                const filters = state.filters.filter((f) => Number(f.column) !== column);
+                filters.push({ column, operator: op, value: value.value.trim() || null });
+                state.filters = filters;
+                menu.remove();
+                void loadViewport();
+                setStatus(`Filtered column ${columnLabel(column)}`, 'success');
+            });
+            item.append(operatorLabel, value, apply);
+            menu.appendChild(item);
+        });
+        const clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'btn btn-secondary btn-sm plexisum-filter-clear';
+        clear.textContent = 'Clear filters';
+        clear.addEventListener('click', () => {
+            state.filters = [];
+            menu.remove();
+            void loadViewport();
+        });
+        menu.appendChild(clear);
+        document.body.appendChild(menu);
+        menu.style.left = `${Math.max(4, Math.min(triggerEvent.clientX, window.innerWidth - 220))}px`;
+        menu.style.top = `${Math.max(4, Math.min(triggerEvent.clientY, window.innerHeight - 320))}px`;
+    }
+
+    async function exportCsv() {
+        setBusy(true, 'Exporting CSV...');
+        const result = await exportSumCsv(state.workbookId, state.activeSheetId);
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not export CSV', 'error');
+            showToast(`Could not export CSV: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        const blob = new Blob([result.content || ''], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = result.filename || `sheet-${state.activeSheetId}.csv`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        setStatus('CSV exported', 'success');
+        showToast('CSV exported', 'success');
+    }
+
+    async function importCsv() {
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = '.csv,text/csv';
+        fileInput.addEventListener('change', async () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            setBusy(true, 'Importing CSV...');
+            try {
+                const content = await file.text();
+                let result = await importSumCsv(
+                    state.workbookId,
+                    state.activeSheetId,
+                    content,
+                    state.revision,
+                );
+                if (result?.error && result.error.code === 409) {
+                    const fresh = await getSumWorkbook(state.workbookId);
+                    if (!fresh?.error) {
+                        state.revision = Number(fresh.current_revision) || state.revision;
+                        result = await importSumCsv(
+                            state.workbookId,
+                            state.activeSheetId,
+                            content,
+                            state.revision,
+                        );
+                    }
+                }
+                if (result?.error) {
+                    setStatus(result.error.message || 'Could not import CSV', 'error');
+                    showToast(`Could not import CSV: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                state.revision = Number(result.revision) || state.revision;
+                showToast(`Imported ${result.cells || 0} cells`, 'success');
+                await loadViewport();
+            } catch (error) {
+                setStatus(error.message || 'Could not import CSV', 'error');
+                showToast(`Could not import CSV: ${error.message || 'request failed'}`, 'error');
+            } finally {
+                setBusy(false);
+            }
+        });
+        fileInput.click();
+    }
+
+    async function downloadWorkbookFile() {
+        setBusy(true, 'Downloading workbook...');
+        const result = await downloadSumWorkbookFile(state.workbookId);
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not download workbook', 'error');
+            showToast(`Could not download workbook: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        try {
+            const binary = atob(String(result.content || ''));
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+            const blob = new Blob([bytes], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement('a');
+            anchor.href = url;
+            anchor.download = result.filename || `${state.title || 'workbook'}.plexisum`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+        } catch (error) {
+            setStatus('Workbook file could not be decoded', 'error');
+            showToast(`Workbook file could not be decoded: ${error.message || 'unknown error'}`, 'error');
+            return;
+        }
+        setStatus('Workbook downloaded', 'success');
+        showToast('Workbook downloaded', 'success');
+    }
+
+    function uploadWorkbookFile() {
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = '.plexisum,application/octet-stream';
+        fileInput.addEventListener('change', async () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (!file) return;
+            setBusy(true, 'Uploading workbook...');
+            try {
+                const buffer = await file.arrayBuffer();
+                const bytes = new Uint8Array(buffer);
+                let binary = '';
+                const chunkSize = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunkSize) {
+                    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+                }
+                const base64 = btoa(binary);
+                let result = await uploadSumWorkbookFile(state.workbookId, base64, state.revision);
+                if (result?.error && result.error.code === 409) {
+                    const fresh = await getSumWorkbook(state.workbookId);
+                    if (!fresh?.error) {
+                        state.revision = Number(fresh.current_revision) || state.revision;
+                        result = await uploadSumWorkbookFile(state.workbookId, base64, state.revision);
+                    }
+                }
+                if (result?.error) {
+                    setStatus(result.error.message || 'Could not upload workbook', 'error');
+                    showToast(`Could not upload workbook: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                state.revision = Number(result.revision) || state.revision;
+                showToast('Workbook uploaded', 'success');
+                await loadViewport();
+            } catch (error) {
+                setStatus(error.message || 'Could not upload workbook', 'error');
+                showToast(`Could not upload workbook: ${error.message || 'request failed'}`, 'error');
+            } finally {
+                setBusy(false);
+            }
+        });
+        fileInput.click();
+    }
+
+    async function openVersionsPanel() {
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Workbook versions');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Versions & snapshots</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body"></div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => panel.remove());
+        const body = panel.querySelector('.plexisum-panel-body');
+        body.innerHTML = renderSpinner('md', 'sweep');
+        root.appendChild(panel);
+        const result = await listSumSnapshots(state.workbookId);
+        body.innerHTML = '';
+        if (result?.error) {
+            const error = document.createElement('p');
+            error.className = 'plexisum-panel-error';
+            error.textContent = result.error.message || 'Could not load versions';
+            body.appendChild(error);
+            return;
+        }
+        state.snapshots = Array.isArray(result.items) ? result.items : [];
+        if (!state.snapshots.length) {
+            const empty = document.createElement('p');
+            empty.className = 'plexisum-panel-empty';
+            empty.textContent = 'No snapshots yet. Use Snapshot to capture a version.';
+            body.appendChild(empty);
+            return;
+        }
+        const list = document.createElement('ul');
+        list.className = 'plexisum-grant-list';
+        for (const snap of state.snapshots) {
+            const item = document.createElement('li');
+            const label = document.createElement('span');
+            const when = new Date(Number(snap.created_at) || Date.now());
+            const count = Number(snap.cell_count) ? ` · ${snap.cell_count} cells` : '';
+            label.textContent = `Revision ${snap.revision || 0} · ${when.toLocaleString()}${count}`;
+            item.appendChild(label);
+            const restore = document.createElement('button');
+            restore.type = 'button';
+            restore.className = 'btn btn-secondary btn-sm';
+            restore.textContent = 'Restore';
+            restore.addEventListener('click', async () => {
+                restore.disabled = true;
+                const resultRestore = await restoreSumSnapshot(state.workbookId, snap.id);
+                if (resultRestore?.error) {
+                    restore.disabled = false;
+                    showToast(`Could not restore: ${resultRestore.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                state.revision = Number(resultRestore.current_revision) || state.revision;
+                showToast(`Restored revision ${snap.revision || 0}`, 'success');
+                panel.remove();
+                await loadViewport();
+            });
+            item.appendChild(restore);
+            list.appendChild(item);
+        }
+        body.appendChild(list);
+    }
+
+    function deleteWorkbook() {
+        if (!window.confirm(`Delete workbook "${state.title}"? This can be restored later.`)) return;
+        setBusy(true, 'Deleting workbook...');
+        void (async () => {
+            const result = await deleteSumWorkbook(state.workbookId);
+            setBusy(false);
+            if (result?.error) {
+                setStatus(result.error.message || 'Could not delete workbook', 'error');
+                showToast(`Could not delete workbook: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            showToast('Workbook deleted', 'success');
+            if (typeof onBack === 'function') onBack();
+        })();
+    }
+
+    async function takeSnapshot() {
+        setBusy(true, 'Creating snapshot...');
+        const result = await createSumSnapshot(state.workbookId);
+        setBusy(false);
+        if (result?.error) {
+            setStatus(result.error.message || 'Could not create snapshot', 'error');
+            showToast(`Could not create snapshot: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        showToast(`Snapshot created at revision ${result.revision || state.revision}`, 'success');
+        setStatus(`Snapshot created at revision ${result.revision || state.revision}`, 'success');
+        await loadSnapshots();
+    }
+
+    async function loadSnapshots() {
+        const result = await listSumSnapshots(state.workbookId);
+        if (!result?.error) {
+            state.snapshots = Array.isArray(result.items) ? result.items : [];
+        }
+    }
+
+    async function openSharePanel() {
+        await loadGrants();
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Share workbook');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Share workbook</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body"></div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => panel.remove());
+        const body = panel.querySelector('.plexisum-panel-body');
+        renderGrantList(body);
+        root.appendChild(panel);
+    }
+
+    function renderGrantList(body) {
+        body.innerHTML = '';
+        const form = document.createElement('div');
+        form.className = 'plexisum-grant-form';
+        const userId = document.createElement('input');
+        userId.type = 'number';
+        userId.min = '1';
+        userId.placeholder = 'User ID';
+        userId.setAttribute('aria-label', 'User ID to share with');
+        const perms = document.createElement('select');
+        perms.setAttribute('aria-label', 'Permission level');
+        perms.innerHTML = '<option value="view">View</option><option value="edit">Edit</option>';
+        const share = document.createElement('button');
+        share.type = 'button';
+        share.className = 'btn btn-primary btn-sm';
+        share.textContent = 'Share';
+        share.addEventListener('click', async () => {
+            const subjectId = Number(userId.value);
+            if (!subjectId || subjectId < 1) {
+                showToast('Enter a valid user ID', 'warning');
+                return;
+            }
+            const result = await grantSumWorkbook(state.workbookId, {
+                subject_id: subjectId,
+                permissions: [perms.value],
+                expires_at: null,
+            });
+            if (result?.error) {
+                showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            showToast('Workbook shared', 'success');
+            await loadGrants();
+            renderGrantList(body);
+        });
+        form.append(userId, perms, share);
+        body.appendChild(form);
+
+        const list = document.createElement('ul');
+        list.className = 'plexisum-grant-list';
+        for (const grant of state.grants) {
+            const item = document.createElement('li');
+            const label = document.createElement('span');
+            label.textContent = `User ${grant.subject_id} — ${(grant.permissions || []).join(', ')}${grant.revoked_at ? ' (revoked)' : ''}`;
+            item.appendChild(label);
+            if (!grant.revoked_at) {
+                const revoke = document.createElement('button');
+                revoke.type = 'button';
+                revoke.className = 'btn btn-danger btn-sm';
+                revoke.textContent = 'Revoke';
+                revoke.addEventListener('click', async () => {
+                    const result = await revokeSumGrant(grant.id);
+                    if (result?.error) {
+                        showToast(`Could not revoke: ${result.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    showToast('Share revoked', 'success');
+                    await loadGrants();
+                    renderGrantList(body);
+                });
+                item.appendChild(revoke);
+            }
+            list.appendChild(item);
+        }
+        body.appendChild(list);
+    }
+
+    async function loadGrants() {
+        const result = await listSumGrants(state.workbookId);
+        if (!result?.error) {
+            state.grants = Array.isArray(result.items) ? result.items : [];
+        }
+    }
+
+    async function openRangePanel() {
+        await loadRanges();
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Range permissions');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Range permissions</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body"></div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => panel.remove());
+        const body = panel.querySelector('.plexisum-panel-body');
+        renderRangeList(body);
+        root.appendChild(panel);
+    }
+
+    function renderRangeList(body) {
+        body.innerHTML = '';
+        const form = document.createElement('div');
+        form.className = 'plexisum-grant-form';
+        const range = document.createElement('input');
+        range.type = 'text';
+        range.placeholder = 'e.g. A1:C10';
+        range.setAttribute('aria-label', 'Range to protect');
+        const perm = document.createElement('select');
+        perm.setAttribute('aria-label', 'Permission');
+        perm.innerHTML = '<option value="read_only">Read only</option><option value="editable">Editable</option>';
+        const apply = document.createElement('button');
+        apply.type = 'button';
+        apply.className = 'btn btn-primary btn-sm';
+        apply.textContent = 'Protect';
+        apply.addEventListener('click', async () => {
+            const bounds = parseRangeBounds(range.value);
+            if (!bounds) {
+                showToast('Enter a valid range like A1:C10', 'warning');
+                return;
+            }
+            const result = await setSumRangePermission(state.workbookId, state.activeSheetId, {
+                row_start: bounds.rowStart,
+                row_end: bounds.rowEnd,
+                column_start: bounds.columnStart,
+                column_end: bounds.columnEnd,
+                permission: perm.value,
+            });
+            if (result?.error) {
+                showToast(`Could not protect range: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            showToast('Range permission saved', 'success');
+            await loadRanges();
+            renderRangeList(body);
+        });
+        form.append(range, perm, apply);
+        body.appendChild(form);
+
+        const list = document.createElement('ul');
+        list.className = 'plexisum-grant-list';
+        for (const rng of state.ranges) {
+            const item = document.createElement('li');
+            const label = document.createElement('span');
+            const from = cellAddress(rng.row_start, rng.column_start);
+            const to = cellAddress(rng.row_end - 1, rng.column_end - 1);
+            label.textContent = `${from}:${to} — ${rng.permission === 'read_only' ? 'Read only' : 'Editable'}`;
+            item.appendChild(label);
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-danger btn-sm';
+            remove.textContent = 'Remove';
+            remove.addEventListener('click', async () => {
+                const result = await removeSumRangePermission(state.workbookId, rng.id);
+                if (result?.error) {
+                    showToast(`Could not remove: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                showToast('Range permission removed', 'success');
+                await loadRanges();
+                renderRangeList(body);
+            });
+            item.appendChild(remove);
+            list.appendChild(item);
+        }
+        body.appendChild(list);
+    }
+
+    function parseRangeBounds(text) {
+        const parts = String(text || '').trim().split(':');
+        if (parts.length !== 2) return null;
+        const from = parseCellAddress(parts[0]);
+        const to = parseCellAddress(parts[1]);
+        if (!from || !to) return null;
+        const rowStart = Math.min(from.row, to.row);
+        const rowEnd = Math.max(from.row, to.row) + 1;
+        const columnStart = Math.min(from.column, to.column);
+        const columnEnd = Math.max(from.column, to.column) + 1;
+        if (rowEnd - rowStart > MAX_ROWS || columnEnd - columnStart > MAX_COLUMNS) return null;
+        return { rowStart, rowEnd, columnStart, columnEnd };
+    }
+
+    async function loadRanges() {
+        const result = await listSumRangePermissions(state.workbookId, state.activeSheetId);
+        if (!result?.error) {
+            state.ranges = Array.isArray(result.items) ? result.items : [];
+        }
+    }
+
+    function renderSheetTabs() {
+        sheetTabs.innerHTML = '';
+        for (const sheet of state.sheets) {
+            const tab = document.createElement('button');
+            tab.type = 'button';
+            tab.className = 'plexisum-sheet-tab';
+            if (String(sheet.id) === String(state.activeSheetId)) {
+                tab.classList.add('is-active');
+                tab.setAttribute('aria-selected', 'true');
+            } else {
+                tab.setAttribute('aria-selected', 'false');
+            }
+            tab.textContent = sheet.name || 'Sheet';
+            tab.setAttribute('aria-label', `Switch to sheet ${sheet.name || 'Sheet'}`);
+            tab.addEventListener('click', () => {
+                state.activeSheetId = sheet.id;
+                renderSheetTabs();
+                void loadViewport();
+            });
+            sheetTabs.appendChild(tab);
+        }
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'plexisum-sheet-add';
+        add.setAttribute('aria-label', 'Add sheet');
+        add.textContent = '+';
+        add.addEventListener('click', async () => {
+            const name = window.prompt('New sheet name:', `Sheet ${state.sheets.length + 1}`);
+            if (!name || !name.trim()) return;
+            const result = await createSumSheet(state.workbookId, { name: name.trim() });
+            if (result?.error) {
+                showToast(`Could not add sheet: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            state.sheets.push(result);
+            state.activeSheetId = result.id;
+            renderSheetTabs();
+            await loadViewport();
+        });
+        sheetTabs.appendChild(add);
+    }
+
+    function showToast(message, type = 'info') {
+        if (typeof window.showToast === 'function') {
+            window.showToast(message, type);
+        }
+    }
+
+    updateRevisionLabel();
+    renderSheetTabs();
+    void loadViewport();
+    startRealtimeSync();
+
+    // Clean up timers and live listeners if the workspace is replaced/removed.
+    const cleanupObserver = new MutationObserver(() => {
+        if (!document.contains(root)) {
+            stopRealtimeSync();
+            cleanupObserver.disconnect();
+        }
+    });
+    cleanupObserver.observe(document.body, { childList: true, subtree: true });
+}

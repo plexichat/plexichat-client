@@ -1,0 +1,630 @@
+/* PlexiSum workspace — bounded-viewport spreadsheet grid. */
+
+.plexisum-workspace {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    padding: var(--space-md);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+}
+
+.plexisum-toolbar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    padding-bottom: var(--space-sm);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisum-toolbar .plexisum-title {
+    margin-left: var(--space-sm);
+    font-size: var(--text-lg);
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 280px;
+}
+
+.plexisum-toolbar .plexisum-revision {
+    font-size: var(--text-xs);
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    padding: 2px 10px;
+}
+
+.plexisum-toolbar-spacer {
+    flex: 1;
+}
+
+.plexisum-formula-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-address {
+    min-width: 56px;
+    text-align: center;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+}
+
+.plexisum-fx {
+    font-family: var(--font-mono);
+    font-style: italic;
+    color: var(--text-muted);
+}
+
+.plexisum-formula-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.plexisum-grid-host {
+    position: relative;
+    flex: 1;
+    min-height: 320px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-primary);
+}
+
+.plexisum-grid-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
+    z-index: var(--z-overlay);
+}
+
+.plexisum-grid {
+    display: grid;
+    width: max-content;
+    min-width: 100%;
+    font-size: var(--text-sm);
+}
+
+.plexisum-cell {
+    min-width: 0;
+    padding: 6px 10px;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    outline: none;
+    user-select: none;
+    transition: background var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.plexisum-cell:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.plexisum-corner,
+.plexisum-col-header,
+.plexisum-row-header {
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-weight: 600;
+    text-align: center;
+    position: sticky;
+    z-index: 1;
+}
+
+.plexisum-corner {
+    position: sticky;
+    left: 0;
+    top: 0;
+    z-index: 3;
+}
+
+.plexisum-col-header {
+    top: 0;
+    z-index: 2;
+    cursor: default;
+    user-select: none;
+}
+
+.plexisum-row-header {
+    left: 0;
+    z-index: 2;
+    cursor: default;
+    user-select: none;
+}
+
+.plexisum-data-cell {
+    cursor: cell;
+}
+
+.plexisum-data-cell:hover {
+    background: var(--bg-hover);
+}
+
+.plexisum-data-cell.is-selected {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.plexisum-data-cell.is-number {
+    text-align: right;
+    font-family: var(--font-mono);
+}
+
+.plexisum-data-cell.is-formula {
+    color: var(--accent);
+}
+
+.plexisum-statusbar {
+    min-height: 26px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+}
+
+.plexisum-statusbar.is-busy {
+    color: var(--text-muted);
+}
+
+.plexisum-statusbar.is-error {
+    color: var(--error);
+    background: color-mix(in srgb, var(--danger) 8%, var(--bg-secondary));
+}
+
+.plexisum-statusbar.is-warning {
+    color: var(--warning);
+}
+
+.plexisum-statusbar.is-success {
+    color: var(--success);
+}
+
+.plexisum-sheet-tabs {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    flex-wrap: wrap;
+}
+
+.plexisum-sheet-tab,
+.plexisum-sheet-add {
+    font-size: var(--text-sm);
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.plexisum-sheet-tab:hover,
+.plexisum-sheet-add:hover {
+    background: var(--bg-hover);
+}
+
+.plexisum-sheet-tab.is-active {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border-bottom-color: var(--bg-elevated);
+    font-weight: 600;
+}
+
+.plexisum-sheet-add {
+    border-radius: var(--radius-sm);
+    min-width: 32px;
+}
+
+/* Share / range / versions panels */
+
+.plexisum-panel {
+    position: absolute;
+    top: var(--space-lg);
+    right: var(--space-lg);
+    width: min(380px, calc(100% - var(--space-xl)));
+    max-height: 70%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-elevated);
+    z-index: var(--z-modal);
+}
+
+.plexisum-panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-sm) var(--space-md);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisum-panel-body {
+    padding: var(--space-md);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.plexisum-panel-body .pcx-spinner,
+.plexisum-panel-body .pcx-sweep {
+    align-self: center;
+    margin: var(--space-lg) auto;
+}
+
+.plexisum-panel-error {
+    color: var(--error);
+    font-size: var(--text-sm);
+}
+
+.plexisum-panel-empty {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+.plexisum-grant-form {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+}
+
+.plexisum-grant-form input,
+.plexisum-grant-form select {
+    flex: 1;
+    min-width: 120px;
+}
+
+.plexisum-grant-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.plexisum-grant-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+}
+
+/* Sorted-column indicator on column headers. */
+.plexisum-col-header.is-sorted {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.plexisum-sort-icon {
+    font-size: var(--text-sm);
+    margin-left: 2px;
+    vertical-align: middle;
+}
+
+/* Right-click context menu for grid actions (sort, insert, delete, copy). */
+.plexisum-context-menu {
+    position: fixed;
+    z-index: var(--z-overlay);
+    min-width: 170px;
+    padding: var(--space-xs);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-elevated);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.plexisum-context-menu button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--text-primary);
+    text-align: left;
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    transition: background var(--transition-fast);
+}
+
+.plexisum-context-menu button:hover,
+.plexisum-context-menu button:focus-visible {
+    background: var(--bg-hover);
+    color: var(--accent);
+    outline: none;
+}
+
+/* Load-more footer under the grid. */
+.plexisum-load-more {
+    display: flex;
+    gap: var(--space-sm);
+    justify-content: center;
+    padding: var(--space-sm);
+    border-top: 1px solid var(--border);
+}
+
+/* Formatting toolbar under the main toolbar. */
+.plexisum-format-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+}
+
+.plexisum-format-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-primary);
+    min-width: 30px;
+    height: 30px;
+    padding: 0 var(--space-xs);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--transition-fast), border-color var(--transition-fast);
+}
+
+.plexisum-format-btn:hover,
+.plexisum-format-btn:focus-visible {
+    background: var(--bg-hover);
+    outline: none;
+}
+
+.plexisum-format-btn.is-active {
+    background: var(--accent-soft, var(--bg-hover));
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.plexisum-format-select {
+    height: 30px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    padding: 0 var(--space-xs);
+}
+
+.plexisum-format-color {
+    width: 30px;
+    height: 30px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    cursor: pointer;
+}
+
+/* Realtime presence chips. */
+.plexisum-presence {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    margin-left: var(--space-sm);
+}
+
+.plexisum-presence-chip {
+    font-size: var(--text-xs);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft, var(--bg-hover));
+    color: var(--accent);
+    border: 1px solid var(--border);
+}
+
+/* Filtered (hidden) rows stay visible but dimmed. */
+.plexisum-data-cell.is-filtered {
+    opacity: 0.35;
+}
+
+.plexisum-data-cell.is-filtered::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+        -45deg,
+        transparent 0 6px,
+        var(--bg-hover, rgb(127 127 127 / 0.15)) 6px 12px
+    );
+    pointer-events: none;
+}
+
+/* Comment markers on cells. */
+.plexisum-data-cell.has-comment {
+    position: relative;
+}
+
+.plexisum-data-cell.has-comment::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    border-width: 0 8px 8px 0;
+    border-color: transparent var(--warning, #f59e0b) transparent transparent;
+}
+
+/* Freeze panes: sticky headers within the grid. */
+.plexisum-grid .plexisum-col-header.is-frozen {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+}
+
+.plexisum-grid .plexisum-row-header.is-frozen {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+}
+
+.plexisum-grid .plexisum-corner {
+    position: sticky;
+    top: 0;
+    left: 0;
+    z-index: 5;
+}
+
+.plexisum-data-cell.is-frozen-row {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--bg-elevated);
+}
+
+.plexisum-data-cell.is-frozen-col {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--bg-elevated);
+}
+
+/* Filter menu rows inside the context menu. */
+.plexisum-filter-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--space-xs);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisum-filter-row span {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.plexisum-filter-row input {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    padding: 4px 8px;
+    font-size: var(--text-sm);
+}
+
+.plexisum-filter-clear {
+    margin-top: var(--space-xs);
+}
+
+/* Comment list in the comments panel. */
+.plexisum-comment-list {
+    list-style: none;
+    margin: 0 0 var(--space-sm);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.plexisum-comment-list li {
+    padding: var(--space-sm);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+}
+
+.plexisum-comment-list li.is-resolved {
+    opacity: 0.6;
+}
+
+.plexisum-comment-list p {
+    margin: 4px 0;
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+}
+
+.plexisum-comment-actions {
+    display: flex;
+    gap: var(--space-xs);
+    margin-top: var(--space-xs);
+}
+
+.plexisum-comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+    margin-top: var(--space-sm);
+}
+
+.plexisum-comment-form textarea {
+    min-height: 70px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    padding: var(--space-xs);
+    resize: vertical;
+}
+
+/* Data validation form. */
+.plexisum-validation-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
+}
+
+.plexisum-validation-form input,
+.plexisum-validation-form select {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    padding: 6px 8px;
+    font-size: var(--text-sm);
+}
+
+.plexisum-panel-hint {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    margin: 0;
+}
+
