@@ -3412,7 +3412,9 @@ function updateUnreadUI() {
 }
 
 function updateTotalUnreadBadge() {
-    const total = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
+    const channelTotal = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
+    const notifTotal = (typeof NotificationManager !== 'undefined') ? NotificationManager.unreadCount : 0;
+    const total = channelTotal + notifTotal;
     if (total > 0) {
         document.title = `(${total}) Plexichat`;
     } else {

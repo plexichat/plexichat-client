@@ -12,6 +12,7 @@ var NotificationManager = window.NotificationManager || {
     _STORAGE_KEY: 'plexichat-notifications',
     _initialized: false,
     _lastCount: 0,
+    _loading: null,
 
     // Sound files (base64 or URLs)
     sounds: {
@@ -75,48 +76,53 @@ var NotificationManager = window.NotificationManager || {
     },
     
     async loadNotifications(shouldPlaySound = false) {
-        // Always load locally-cached event notifications first.
-        this._loadLocal();
+        if (this._loading) {
+            await this._loading;
+        }
+        this._loading = (async () => {
+            this._loadLocal();
 
-        // Best-effort: merge server notifications (mentions, etc.) if reachable.
-        if (typeof PlexiAPI !== 'undefined' && PlexiAPI.baseUrl) {
-            try {
-                const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=50');
-                if (!result.error && result.notifications) {
-                    const seen = new Set(this.notifications.map(n => n.id));
-                    result.notifications.forEach(n => {
-                        const id = 'srv-' + n.id;
-                        if (seen.has(id)) return;
-                        this.notifications.push({
-                            id,
-                            type: n.type || 'mention',
-                            title: n.title || 'New notification',
-                            content_preview: n.content_preview || n.content || '',
-                            sender_id: n.sender_id,
-                            channel_id: this._channelFromLink(n.link),
-                            message_id: this._messageFromLink(n.link),
-                            link: n.link,
-                            read: !!n.read,
-                            created_at: n.created_at || Date.now(),
-                            server: true
+            if (typeof PlexiAPI !== 'undefined' && PlexiAPI.baseUrl) {
+                try {
+                    const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=50');
+                    if (!result.error && Array.isArray(result.notifications)) {
+                        const seen = new Set(this.notifications.map(n => n.id));
+                        result.notifications.forEach(n => {
+                            const id = 'srv-' + n.id;
+                            if (seen.has(id)) return;
+                            this.notifications.push({
+                                id,
+                                type: n.type || 'mention',
+                                title: n.title || 'New notification',
+                                content_preview: n.content_preview || n.content || '',
+                                sender_id: n.sender_id,
+                                channel_id: this._channelFromLink(n.link),
+                                message_id: this._messageFromLink(n.link),
+                                link: n.link,
+                                read: !!n.read,
+                                created_at: Number(n.created_at) || Date.now(),
+                                server: true
+                            });
                         });
-                    });
+                    }
+                } catch (err) {
+                    console.warn('Failed to load server notifications:', err);
                 }
-            } catch (err) {
-                console.warn('Failed to load server notifications:', err);
             }
-        }
 
-        this.notifications.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
-        if (this.notifications.length > 100) this.notifications.length = 100;
-        this.unreadCount = this.notifications.filter(n => !n.read).length;
-        this.renderNotifications();
-        this.updateBadge();
+            this.notifications.sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
+            if (this.notifications.length > 100) this.notifications.length = 100;
+            this.unreadCount = this.notifications.filter(n => !n.read).length;
+            this.renderNotifications();
+            this.updateBadge();
 
-        if (shouldPlaySound && this.unreadCount > (this._lastCount || 0)) {
-            this.playSound('mention');
-        }
-        this._lastCount = this.unreadCount;
+            if (shouldPlaySound && this.unreadCount > (this._lastCount || 0)) {
+                this.playSound('mention');
+            }
+            this._lastCount = this.unreadCount;
+        })();
+        await this._loading;
+        this._loading = null;
     },
 
     _loadLocal() {
@@ -144,7 +150,7 @@ var NotificationManager = window.NotificationManager || {
 
     _messageFromLink(link) {
         if (!link) return null;
-        const m = link.match(/\/([^/]+)$/);
+        const m = link.match(/\/([^/]+)\/?$/);
         return m ? m[1] : null;
     },
 
@@ -154,11 +160,11 @@ var NotificationManager = window.NotificationManager || {
         if (idx >= 0) {
             this.notifications[idx] = { ...this.notifications[idx], ...notif };
         } else {
-            this.notifications.unshift(notif);
+            this.notifications.push(notif);
         }
         if (this.notifications.length > 100) this.notifications.length = 100;
         this._saveLocal();
-        this.notifications.sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+        this.notifications.sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
         this.unreadCount = this.notifications.filter(n => !n.read).length;
         this.renderNotifications();
         this.updateBadge();
@@ -188,7 +194,11 @@ var NotificationManager = window.NotificationManager || {
         this.notifications.forEach(notif => {
             const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
             if (avatarEl && typeof renderAvatar === 'function') {
-                renderAvatar(avatarEl, { id: notif.sender_id, username: notif.title });
+                try {
+                    renderAvatar(avatarEl, { id: notif.sender_id, username: notif.title });
+                } catch (err) {
+                    console.warn('Failed to render avatar for notification:', err);
+                }
             }
         });
 
@@ -208,12 +218,12 @@ var NotificationManager = window.NotificationManager || {
         if (this.unreadCount > 0) {
             badge.textContent = this.unreadCount > 99 ? '99+' : this.unreadCount;
             badge.classList.remove('hidden');
-            // Update tab title
-            document.title = `(${this.unreadCount}) Plexichat`;
         } else {
             badge.classList.add('hidden');
-            // Restore tab title
-            document.title = 'Plexichat';
+        }
+
+        if (typeof updateTotalUnreadBadge === 'function') {
+            updateTotalUnreadBadge();
         }
     },
     
@@ -226,16 +236,29 @@ var NotificationManager = window.NotificationManager || {
             if (notif && !notif.read) {
                 notif.read = true;
                 this.unreadCount = Math.max(0, this.unreadCount - 1);
+                if (notif.channel_id && AppState.unreadCounts) {
+                    AppState.unreadCounts[notif.channel_id] = Math.max(0, (AppState.unreadCounts[notif.channel_id] || 0) - 1);
+                }
                 this._saveLocal();
                 this.updateBadge();
                 this.renderNotifications();
             }
         } catch (err) {
             console.warn('Failed to mark notification read:', err);
+            if (notif) {
+                notif.read = false;
+                this.unreadCount = Math.max(0, this.unreadCount + 1);
+                if (notif.channel_id && AppState.unreadCounts) {
+                    AppState.unreadCounts[notif.channel_id] = (AppState.unreadCounts[notif.channel_id] || 0) + 1;
+                }
+                this.renderNotifications();
+                this.updateBadge();
+            }
         }
     },
     
     async markAllRead() {
+        const hadUnread = this.notifications.some(n => !n.read);
         try {
             await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
             this.notifications.forEach(n => n.read = true);
@@ -243,7 +266,9 @@ var NotificationManager = window.NotificationManager || {
             this._saveLocal();
             this.updateBadge();
             this.renderNotifications();
-            showToast('All notifications marked as read', 'success');
+            if (hadUnread) {
+                showToast('All notifications marked as read', 'success');
+            }
         } catch (err) {
             console.warn('Failed to mark all read:', err);
         }
@@ -251,7 +276,7 @@ var NotificationManager = window.NotificationManager || {
 
     // Show browser notification
     showBrowserNotification(title, body, icon = null, tag = null) {
-        if (!this.browserEnabled || this.permission !== 'granted') return;
+        if (!this.browserEnabled || Notification.permission !== 'granted') return;
         if (document.hasFocus()) return; // Don't show if window is focused
         
         const options = {

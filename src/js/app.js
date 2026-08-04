@@ -164,7 +164,7 @@ async function init() {
   ContextMenu.init();
   EmojiPicker.init();
   if (window.StickerPicker) StickerPicker.init();
-  if (window.NotificationManager) NotificationManager.init();
+  if (window.NotificationManager) NotificationManager.init().catch(err => console.error('NotificationManager init failed:', err));
   setupEventListeners();
 
   // Artifacts pane: wire controls and scope tracking.
