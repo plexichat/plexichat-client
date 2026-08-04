@@ -1332,6 +1332,20 @@ function restoreChatContext(route) {
     });
 }
 
+function pushSuiteExitLocation(route) {
+    if (route?.returnPath) {
+        window.history.pushState({}, '', route.returnPath);
+    } else {
+        // The explicit header action is an exit to Plexichat, not merely
+        // a visual close. Do not leave a Suite hash in the address bar.
+        window.history.pushState(
+            {},
+            '',
+            `${window.location.pathname}${window.location.search}`,
+        );
+    }
+}
+
 function closeSuiteShell(updateLocation = true) {
     state.routeGeneration += 1;
     const { shell, chat, launcherButton } = elements();
@@ -1345,18 +1359,20 @@ function closeSuiteShell(updateLocation = true) {
     state.activeAppId = null;
     restoreChatContext(route);
     if (updateLocation) {
-        if (route?.returnPath) {
-            window.history.pushState({}, '', route.returnPath);
-        } else {
-            // The explicit header action is an exit to Plexichat, not merely
-            // a visual close. Do not leave a Suite hash in the address bar.
-            window.history.pushState(
-                {},
-                '',
-                `${window.location.pathname}${window.location.search}`,
-            );
-        }
+        pushSuiteExitLocation(route);
     }
+}
+
+// When an artifact workspace was opened from the Suite app home
+// (#app=...&artifact=...), openArtifactWorkspace() calls closeSuiteShell(false)
+// so the legacy modal editor can render on top of the chat shell without
+// tearing the Suite route out of the address bar. Once that embedded modal
+// closes, drop the stale Suite deep link so the URL matches the chat UI the
+// user is actually looking at.
+function resetEmbeddedArtifactHash() {
+    const route = parseSuiteHash();
+    if (!route?.appId) return;
+    pushSuiteExitLocation(route);
 }
 
 async function waitForArtifactOpener(appId, timeoutMs = 5000) {
@@ -1679,6 +1695,15 @@ function init() {
     });
     window.addEventListener('hashchange', handleHashChange);
     window.addEventListener('popstate', handleHashChange);
+
+    // All entry-main modules finish evaluating before DOMContentLoaded, so
+    // window.ArtifactPanel is guaranteed to be available by init time.
+    if (
+        typeof window.ArtifactPanel !== 'undefined'
+        && typeof window.ArtifactPanel.on === 'function'
+    ) {
+        window.ArtifactPanel.on('close', resetEmbeddedArtifactHash);
+    }
 
     let route = parseSuiteHash();
     if (!route && !window.location.hash) {
