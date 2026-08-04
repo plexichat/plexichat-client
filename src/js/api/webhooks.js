@@ -77,18 +77,14 @@ async function executeWebhook(webhookId, token, content, options = {}) {
 
   const wait = options.wait ? "?wait=true" : "";
 
-  const headers = { "Content-Type": "application/json" };
   try {
-    const response = await fetch(
-      `${baseUrl}/webhooks/${webhookId}/${token}${wait}`,
-      {
-        method: "POST",
-        headers,
-        body: JSON.stringify(data),
-      },
+    const response = await request(
+      "POST",
+      `/webhooks/${webhookId}/${token}${wait}`,
+      data,
     );
-    if (response.status === 204) return { success: true };
-    return await response.json();
+    if (response.success) return { success: true };
+    return response;
   } catch (error) {
     return { error: { code: 0, message: error.message } };
   }
@@ -111,8 +107,6 @@ async function getChannelWebhooks(channelId) {
 async function getServerWebhooks(serverId) {
   return request("GET", `/servers/${serverId}/webhooks`);
 }
-
-const baseUrl = null;
 
 export {
   createWebhook,
