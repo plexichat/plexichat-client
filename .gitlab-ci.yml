@@ -5,6 +5,7 @@ stages:
   - lint
   - security
   - build
+  - timestamp
   - docker
   - release
   - request-merge
@@ -166,6 +167,141 @@ build:vite:
     expire_in: 90 days
   needs: []
   allow_failure: false
+  resource_group: plexichat-ci
+
+# =============================================================================
+# TIMESTAMP STAGE (OpenTimestamps)
+# =============================================================================
+
+ots:timestamp_commit:
+  stage: timestamp
+  image: python:3.14.6-slim-trixie
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - pip install opentimestamps
+  script:
+    - |
+      python3 << 'PYEOF'
+      import hashlib, os, sys
+      from opentimestamps.core.timestamp import Timestamp, DetachedTimestampFile
+      from opentimestamps.core.op import OpSHA256
+      from opentimestamps.core.serialize import StreamSerializationContext
+      from opentimestamps.calendar import RemoteCalendar
+
+      commit_sha = os.environ["CI_COMMIT_SHA"]
+      project = os.environ["CI_PROJECT_PATH"].replace("/", "_")
+      sha256 = hashlib.sha256(commit_sha.encode()).digest()
+
+      stamp = Timestamp(sha256)
+      dtf = DetachedTimestampFile(OpSHA256(), stamp)
+
+      calendars = [
+          "https://ots.btc.catallaxy.com",
+          "https://a.calendar.opentimestamps.org",
+          "https://b.calendar.opentimestamps.org",
+      ]
+      for cal_url in calendars:
+          try:
+              cal = RemoteCalendar(cal_url)
+              cal_stamp = cal.submit(sha256, timeout=30)
+              dtf.timestamp.merge(cal_stamp)
+              print(f"Submitted to {cal_url}")
+              break
+          except Exception as e:
+              print(f"Calendar {cal_url} failed: {e}", file=sys.stderr)
+              continue
+
+      out_dir = "ots-proofs"
+      os.makedirs(out_dir, exist_ok=True)
+      out_path = os.path.join(out_dir, f"{project}_{commit_sha[:12]}.ots")
+      with open(out_path, "wb") as f:
+          ctx = StreamSerializationContext(f)
+          dtf.serialize(ctx)
+      print(f"Proof saved: {out_path} ({os.path.getsize(out_path)} bytes)")
+      PYEOF
+  artifacts:
+    paths:
+      - ots-proofs/
+    expire_in: never
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
+  allow_failure: true
+  resource_group: plexichat-ci
+
+ots:push_proofs:
+  stage: test-and-release
+  image: python:3.14.6-slim-trixie
+  needs:
+    - ots:timestamp_commit
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - pip install opentimestamps
+  script:
+    - |
+      python3 << 'PYEOF'
+      import hashlib, os, sys
+      from opentimestamps.core.timestamp import Timestamp, DetachedTimestampFile
+      from opentimestamps.core.op import OpSHA256
+      from opentimestamps.core.serialize import StreamSerializationContext
+      from opentimestamps.calendar import RemoteCalendar
+
+      commit_sha = os.environ["CI_COMMIT_SHA"]
+      project = os.environ["CI_PROJECT_PATH"].replace("/", "_")
+      sha256 = hashlib.sha256(commit_sha.encode()).digest()
+
+      stamp = Timestamp(sha256)
+      dtf = DetachedTimestampFile(OpSHA256(), stamp)
+
+      calendars = [
+          "https://ots.btc.catallaxy.com",
+          "https://a.calendar.opentimestamps.org",
+          "https://b.calendar.opentimestamps.org",
+      ]
+      for cal_url in calendars:
+          try:
+              cal = RemoteCalendar(cal_url)
+              cal_stamp = cal.submit(sha256, timeout=30)
+              dtf.timestamp.merge(cal_stamp)
+              print(f"Submitted to {cal_url}")
+              break
+          except Exception as e:
+              print(f"Calendar {cal_url} failed: {e}", file=sys.stderr)
+              continue
+
+      out_dir = "ots-proofs"
+      os.makedirs(out_dir, exist_ok=True)
+      out_path = os.path.join(out_dir, f"{project}_{commit_sha[:12]}.ots")
+      with open(out_path, "wb") as f:
+          ctx = StreamSerializationContext(f)
+          dtf.serialize(ctx)
+      print(f"Proof saved: {out_path}")
+      PYEOF
+    - git config user.email "ci@plexichat.com"
+    - git config user.name "Plexichat CI"
+    - git fetch origin ots-proofs || true
+    - |
+      if git rev-parse --verify origin/ots-proofs >/dev/null 2>&1; then
+        git checkout -B ots-proofs origin/ots-proofs
+      else
+        git checkout --orphan ots-proofs
+        git rm -rf . 2>/dev/null || true
+        rm -rf .git/ots-proofs 2>/dev/null || true
+      fi
+    - mkdir -p ots-proofs
+    - cp ots-proofs/*.ots ots-proofs/ 2>/dev/null || true
+    - git add ots-proofs/
+    - |
+      if git diff --cached --quiet; then
+        echo "No new proofs to commit"
+      else
+        git commit -m "OTS proof: $CI_COMMIT_SHA"
+        git push origin ots-proofs
+      fi
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
+  allow_failure: true
   resource_group: plexichat-ci
 
 docker:nginx_bundle:
