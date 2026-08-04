@@ -108,9 +108,7 @@ function protectedRoutePlugin() {
         const requestPath = (req.url || "").split("?")[0];
         const isAppRoute =
           requestPath === "/app" ||
-          requestPath.startsWith("/app/servers/") ||
-          requestPath.startsWith("/app/dms/") ||
-          requestPath.startsWith("/app/friends");
+          requestPath.startsWith("/app/");
         const isSettingsRoute =
           requestPath === "/settings" || requestPath.startsWith("/settings/");
         const entryFile = isAppRoute
