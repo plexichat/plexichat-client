@@ -637,7 +637,10 @@ var WebSocketManager = window.WebSocketManager || {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('#security-logout-login-btn')?.addEventListener('click', () => {
+        modal.querySelector('#security-logout-login-btn')?.addEventListener('click', async () => {
+            if (typeof clearCache === 'function') {
+                await clearCache();
+            }
             window.location.href = '/login?force_logout=1';
         });
 
@@ -648,7 +651,6 @@ var WebSocketManager = window.WebSocketManager || {
         if (typeof PlexiAPI !== 'undefined') {
             PlexiAPI.token = null;
         }
-        if (typeof clearCache === 'function') clearCache();
     },
 
     handleServerStatus(data) {
