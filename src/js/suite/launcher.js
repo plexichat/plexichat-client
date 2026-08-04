@@ -22,6 +22,7 @@ import {
     getSumWorkbook,
     getSumWorkbooks,
 } from '../api/sum.js';
+import { mountSumWorkspace } from './apps/plexisum/workspace.js';
 import { hideElementLoading, showElementLoading } from '../ui/dom-loading.js';
 import {
     PLEXISUITE_APP_MANIFESTS,
@@ -1056,9 +1057,21 @@ function renderDomainWorkspace(appId, item) {
     recentGrid.innerHTML = '';
     recentGrid.classList.add('plexisuite-workspace-grid');
 
+    if (appId === 'plexisum' && item.sheets) {
+        // Real bounded-viewport grid workspace: the renderer adapter mounts
+        // here with operation capture, revision tracking, CSV, sharing, and
+        // range permissions — all backed by the Sum domain.
+        recentTitle.textContent = 'Workbook workspace';
+        setStatus(recentStatus, 'Loaded');
+        mountSumWorkspace(recentGrid, item, {
+            onBack: () => void openSuiteHome('plexisum'),
+        });
+        return;
+    }
+
     const workspace = document.createElement('section');
     workspace.className = 'plexisuite-domain-workspace';
-    workspace.setAttribute('aria-label', `${appId === 'plexistash' ? 'PlexiStash' : 'PlexiSum'} workspace`);
+    workspace.setAttribute('aria-label', 'PlexiStash workspace');
 
     const back = document.createElement('button');
     back.type = 'button';
@@ -1072,52 +1085,33 @@ function renderDomainWorkspace(appId, item) {
 
     const heading = document.createElement('div');
     heading.className = 'plexisuite-workspace-heading';
-    const icon = createIcon(appId === 'plexistash' ? 'vault' : 'table', 'plexisuite-hero-icon');
+    const icon = createIcon('vault', 'plexisuite-hero-icon');
     const copy = document.createElement('div');
     const title = document.createElement('h3');
-    title.textContent = item.title || (appId === 'plexistash' ? 'Untitled item' : 'Untitled workbook');
+    title.textContent = item.title || 'Untitled item';
     const detail = document.createElement('p');
-    detail.textContent = appId === 'plexistash'
-        ? `${item.item_type || 'item'} · ${item.scope || 'personal'}${item.pinned ? ' · pinned' : ''}`
-        : `Revision ${item.current_revision || 0} · ${item.scope || 'personal'}`;
+    detail.textContent = `${item.item_type || 'item'} · ${item.scope || 'personal'}${item.pinned ? ' · pinned' : ''}`;
     copy.append(title, detail);
     heading.append(icon, copy);
     workspace.appendChild(heading);
 
     const info = document.createElement('div');
     info.className = 'plexisuite-workspace-info';
-    if (appId === 'plexistash') {
-        const description = document.createElement('p');
-        description.textContent = item.description || 'This item is ready for preview, sharing, and version-aware editing.';
-        info.appendChild(description);
-        if (Array.isArray(item.tags) && item.tags.length) {
-            const tags = document.createElement('p');
-            tags.textContent = `Tags: ${item.tags.join(', ')}`;
-            info.appendChild(tags);
-        }
-        const notice = document.createElement('p');
-        notice.className = 'plexisuite-workspace-notice';
-        notice.textContent = 'Binary previews and downloads remain permission-checked by the Stash backend.';
-        info.appendChild(notice);
-    } else {
-        const sheets = Array.isArray(item.sheets) ? item.sheets : [];
-        const sheetsLabel = document.createElement('p');
-        sheetsLabel.textContent = `${sheets.length} sheet${sheets.length === 1 ? '' : 's'} · bounded viewport loading`;
-        info.appendChild(sheetsLabel);
-        const notice = document.createElement('p');
-        notice.className = 'plexisuite-workspace-notice';
-        notice.textContent = 'PlexiSum keeps the data layer server-authoritative; the renderer will mount here without materializing the workbook.';
-        info.appendChild(notice);
-        for (const sheet of sheets) {
-            const sheetRow = document.createElement('div');
-            sheetRow.className = 'plexisuite-sheet-row';
-            sheetRow.textContent = sheet.name || 'Sheet';
-            info.appendChild(sheetRow);
-        }
+    const description = document.createElement('p');
+    description.textContent = item.description || 'This item is ready for preview, sharing, and version-aware editing.';
+    info.appendChild(description);
+    if (Array.isArray(item.tags) && item.tags.length) {
+        const tags = document.createElement('p');
+        tags.textContent = `Tags: ${item.tags.join(', ')}`;
+        info.appendChild(tags);
     }
+    const notice = document.createElement('p');
+    notice.className = 'plexisuite-workspace-notice';
+    notice.textContent = 'Binary previews and downloads remain permission-checked by the Stash backend.';
+    info.appendChild(notice);
     workspace.appendChild(info);
     recentGrid.appendChild(workspace);
-    recentTitle.textContent = appId === 'plexistash' ? 'Item workspace' : 'Workbook workspace';
+    recentTitle.textContent = 'Item workspace';
     setStatus(recentStatus, 'Loaded');
 }
 
