@@ -564,6 +564,12 @@ function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, icon = 's
     setStatus(status, `${items.length} item${items.length === 1 ? '' : 's'}`);
 }
 
+function setUniversalHomeVisible(visible) {
+    const ui = elements();
+    ui.appGrid?.closest('.plexisuite-section')?.classList.toggle('hidden', !visible);
+    document.getElementById('plexisuite-home-feeds')?.classList.toggle('hidden', !visible);
+}
+
 function renderUniversalFeeds() {
     const ui = elements();
     renderFeedItems(
@@ -956,6 +962,7 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
     if (!app) return;
 
     state.activeAppId = appId;
+    setUniversalHomeVisible(false);
     title.textContent = app.label;
     subtitle.textContent = app.id === 'plexichat'
         ? 'The communication core for every PlexiSuite workspace.'
@@ -1001,6 +1008,7 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
 function renderUniversalHome() {
     const { hero, title, subtitle, recentTitle, recentStatus, createButton } = elements();
     state.activeAppId = null;
+    setUniversalHomeVisible(true);
     title.textContent = 'PlexiSuite';
     subtitle.textContent = 'Your apps, artifacts, and shared work in one place.';
     recentTitle.textContent = 'Recent work';
