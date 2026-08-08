@@ -1,6 +1,6 @@
 # PlexiFeatures Module
 
-Feature expansion UI components for PlexiChat client.
+Feature expansion UI components for Plexichat client.
 
 ## Structure
 

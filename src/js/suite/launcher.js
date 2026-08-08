@@ -23,6 +23,7 @@ import {
     getSumWorkbooks,
 } from '../api/sum.js';
 import { mountSumWorkspace } from './apps/plexisum/workspace.js';
+import { mountStashWorkspace } from './apps/plexistash/workspace.js';
 import { hideElementLoading, showElementLoading } from '../ui/dom-loading.js';
 import {
     PLEXISUITE_APP_MANIFESTS,
@@ -1073,6 +1074,18 @@ function renderDomainWorkspace(appId, item) {
         setStatus(recentStatus, 'Loaded');
         mountSumWorkspace(recentGrid, item, {
             onBack: () => void openSuiteHome('plexisum'),
+        });
+        return;
+    }
+
+    if (appId === 'plexistash') {
+        // Real Stash item workspace: metadata, tags, note editing, versions,
+        // sharing, and permission-checked downloads — all backed by the Stash
+        // domain. Binary previews/downloads stay ticket-gated.
+        recentTitle.textContent = 'Item workspace';
+        setStatus(recentStatus, 'Loaded');
+        mountStashWorkspace(recentGrid, item, {
+            onBack: () => void openSuiteHome('plexistash'),
         });
         return;
     }

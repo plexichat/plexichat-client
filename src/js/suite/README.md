@@ -78,8 +78,14 @@ message attachment may still open an embedded editor.
 
 The launcher is now mounted by the main client entrypoint and uses the
 read-only `/suite/apps` and `/suite/home/recent` endpoints. It keeps the chat
-DOM mounted while switching surfaces, and Stash/Sum mutations remain
-contract-only until their storage, RBAC, and revision implementations land.
+DOM mounted while switching surfaces. Stash and Sum have live clients:
+
+- **PlexiStash** — `apps/plexistash/workspace.js` renders an item workspace
+  (metadata, tags, note editing, version history, grants, permission-checked
+  download tickets) backed by the Stash REST API and `api/stash.js` wrappers.
+- **PlexiSum** — `apps/plexisum/workspace.js` (bounded-viewport grid) is wired
+  to the realtime fabric via `shared/sum-realtime.js` (gateway opcodes 64-67)
+  with a revision-poll fallback for deployments without a gateway.
 
 This slice does not alter artifact migrations or the existing embedded editor
 entry points. Future app workspaces should extend the launcher rather than
