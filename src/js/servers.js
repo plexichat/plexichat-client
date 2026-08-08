@@ -1236,7 +1236,7 @@ async function createServerInvite(serverId) {
     // Update the full link (for those who want it)
     const inviteLink = document.getElementById('invite-link');
     if (inviteLink) {
-        inviteLink.value = result.code;
+        inviteLink.value = result.code ? `${window.location.origin}/invite/${result.code}` : '';
     }
     
     // Generate QR code for the invite
@@ -3469,6 +3469,44 @@ const SERVER_TEMPLATES = {
             { name: 'memes', channel_type: 'text', topic: 'Share funny stuff' },
             { name: 'plans', channel_type: 'text', topic: 'Make plans' },
             { name: 'hangout', channel_type: 'voice' }
+        ]
+    },
+    business: {
+        channels: [
+            { name: 'announcements', channel_type: 'text', topic: 'Company-wide announcements' },
+            { name: 'general', channel_type: 'text', topic: 'General team discussion' },
+            { name: 'random', channel_type: 'text', topic: 'Off-topic and watercooler chat' },
+            { name: 'team-huddle', channel_type: 'voice' }
+        ]
+    },
+    engineering: {
+        channels: [
+            { name: 'announcements', channel_type: 'text', topic: 'Engineering announcements' },
+            { name: 'general', channel_type: 'text', topic: 'Engineering discussion' },
+            { name: 'dev', channel_type: 'text', topic: 'Active development and PRs' },
+            { name: 'incidents', channel_type: 'text', topic: 'Incident response and postmortems' },
+            { name: 'releases', channel_type: 'text', topic: 'Release notes and rollouts' },
+            { name: 'standup', channel_type: 'voice' }
+        ]
+    },
+    product: {
+        channels: [
+            { name: 'general', channel_type: 'text', topic: 'Product team hub' },
+            { name: 'launch-plan', channel_type: 'text', topic: 'Go-to-market and launch checklist' },
+            { name: 'milestones', channel_type: 'text', topic: 'Roadmap and milestone tracking' },
+            { name: 'feedback', channel_type: 'text', topic: 'User and stakeholder feedback' },
+            { name: 'bugs', channel_type: 'text', topic: 'Issue triage and reporting' },
+            { name: 'sprint-room', channel_type: 'voice' }
+        ]
+    },
+    sales: {
+        channels: [
+            { name: 'general', channel_type: 'text', topic: 'Sales team hub' },
+            { name: 'leads', channel_type: 'text', topic: 'New leads and pipeline' },
+            { name: 'campaigns', channel_type: 'text', topic: 'Marketing campaign coordination' },
+            { name: 'content', channel_type: 'text', topic: 'Content and asset collaboration' },
+            { name: 'deals', channel_type: 'text', topic: 'Active deal discussion' },
+            { name: 'sales-floor', channel_type: 'voice' }
         ]
     }
 };

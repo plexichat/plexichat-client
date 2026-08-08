@@ -324,6 +324,8 @@ async function openMemberRolesModal(member) {
     const serverId = AppState.currentServer?.id;
     if (!serverId) return;
 
+    const memberId = String(member.user_id || member.id);
+
     // Load latest roles for the server
     await loadRolesForMembers(serverId);
     const serverRoles = AppState.roles[serverId] || [];

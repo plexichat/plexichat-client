@@ -85,7 +85,23 @@ export async function loadPersonalNotes() {
 
 // Personal notes cache
 let _personalNotesCache = null;
-const _personalNotesLoaded = false;
+let _personalNotesLoaded = false;
+
+/**
+ * Whether personal notes have been loaded from cloud already
+ * @returns {boolean}
+ */
+export function isPersonalNotesLoaded() {
+    return _personalNotesLoaded;
+}
+
+/**
+ * Mark personal notes as loaded from cloud
+ * @param {boolean} v - Loaded state
+ */
+export function setPersonalNotesLoaded(v) {
+    _personalNotesLoaded = v;
+}
 
 /**
  * Get personal notes - loads from cloud first, falls back to local

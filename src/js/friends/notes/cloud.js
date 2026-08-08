@@ -9,8 +9,8 @@
  * @returns {Promise<void>}
  */
 export async function loadPersonalNotesFromCloud() {
-    if (_personalNotesLoaded) return;
-    _personalNotesLoaded = true;
+    if (isPersonalNotesLoaded()) return;
+    setPersonalNotesLoaded(true);
 
     if (typeof PlexiAPI === 'undefined' || !PlexiAPI.getSetting) return;
     try {
@@ -135,5 +135,5 @@ export async function sendPersonalNote(content) {
 }
 
 // Import dependencies (external modules are exposed as window globals)
-import { getPersonalNotes, savePersonalNotes } from './index.js';
+import { getPersonalNotes, savePersonalNotes, isPersonalNotesLoaded, setPersonalNotesLoaded } from './index.js';
 import { createNoteHTML, setupNoteEventHandlers } from './render.js';

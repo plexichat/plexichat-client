@@ -1,5 +1,5 @@
 /**
- * PlexiRatchet — server-managed channel ratchet for PlexiChat.
+ * PlexiRatchet — server-managed channel ratchet for Plexichat.
  *
  * The server hands out the active ratchet interval for each channel
  * via GET /api/channels/{id}/ratchet. PlexiRatchet caches those
