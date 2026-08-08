@@ -1476,3 +1476,91 @@ body.compact-mode .message-avatar {
   pointer-events: none;
   transform: translateY(8px);
 }
+
+/* Tombstone messages: deleted-by-user and removed-by-AutoMod */
+.message-tombstone {
+  opacity: 0.75;
+}
+
+.message-tombstone .message-avatar .presence-dot {
+  display: none;
+}
+
+.message-tombstone-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--text-dim);
+  font-style: italic;
+  padding: 2px 0;
+}
+
+.message-tombstone-text i {
+  font-size: 1rem;
+  color: var(--text-dim);
+}
+
+.message-tombstone-deleted .message-tombstone-text i {
+  color: var(--text-dim);
+}
+
+.message-tombstone-automod {
+  opacity: 0.85;
+}
+
+.message-tombstone-automod .message-tombstone-text i {
+  color: #f59e0b;
+}
+
+.message-tombstone-automod .message-tombstone-text {
+  color: #f59e0b;
+}
+
+.automod-audit-link {
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+  font-style: normal;
+  font-size: 0.8rem;
+  margin-left: 4px;
+}
+
+.automod-audit-link:hover {
+  text-decoration: none;
+}
+
+/* AutoMod audit modal details */
+.automod-audit-details .automod-audit-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.automod-audit-list .audit-row {
+  display: flex;
+  gap: 12px;
+}
+
+.automod-audit-list .audit-row dt {
+  min-width: 150px;
+  color: var(--text-dim);
+  font-weight: 600;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.automod-audit-list .audit-row dd {
+  margin: 0;
+  overflow-wrap: break-word;
+  color: var(--text);
+}
+
+.automod-audit-list .audit-row dd.audit-matched {
+  font-family: var(--font-mono, monospace);
+  background: var(--surface-raised, rgb(255 255 255 / 0.05));
+  padding: 4px 8px;
+  border-radius: 6px;
+}
