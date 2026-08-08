@@ -28,21 +28,6 @@ async function getMyPermissions(serverId) {
 }
 
 /**
- * Update a server member.
- * @param {string|number} serverId
- * @param {string|number} userId
- * @param {Object} data
- * @returns {Promise<ApiResponse<ServerMember>>}
- */
-async function updateMember(serverId, userId, data) {
-  return request(
-    "PATCH",
-    `/servers/${serverId}/members/${userId}`,
-    data,
-  );
-}
-
-/**
  * Kick a member.
  * @param {string|number} serverId
  * @param {string|number} userId
@@ -92,7 +77,6 @@ async function getBans(serverId) {
 export {
   getServerMembers,
   getMyPermissions,
-  updateMember,
   kickMember,
   banMember,
   unbanMember,

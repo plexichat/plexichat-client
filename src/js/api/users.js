@@ -387,7 +387,7 @@ async function searchMessages(channelId, query, limit = 25) {
  * @returns {Promise<ApiResponse<UserProfile>>}
  */
 async function getUserProfile(userId) {
-  return request("GET", `/users/${userId}/profile`);
+  return request("GET", `/features/users/${userId}/profile`);
 }
 
 /**
@@ -396,7 +396,7 @@ async function getUserProfile(userId) {
  * @returns {Promise<ApiResponse<UserProfile>>}
  */
 async function updateMyProfile(data) {
-  return request("PATCH", "/users/@me/profile", data);
+  return request("PATCH", "/features/users/@me/profile", data);
 }
 
 export {

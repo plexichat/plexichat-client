@@ -324,7 +324,7 @@ async function getServerStickers(serverId) {
  * @returns {Promise<ApiResponse<Sticker>>}
  */
 async function createSticker(serverId, name, imageFile, tags = null) {
-  if (!state.accessToken) {
+  if (!state.token) {
     console.error("No access token available for sticker creation");
     return { error: { message: "Not authenticated" } };
   }
@@ -335,13 +335,19 @@ async function createSticker(serverId, name, imageFile, tags = null) {
     formData.append("image", imageFile);
     if (tags) formData.append("tags", tags);
 
+    const headers = {
+      Authorization: `Bearer ${state.token}`,
+    };
+    const accessToken = _getAccessToken();
+    if (accessToken) {
+      headers["X-API-Access-Token"] = accessToken;
+    }
+
     const response = await fetch(
       `${state.baseUrl}/servers/${serverId}/stickers`,
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${state.accessToken}`,
-        },
+        headers,
         body: formData,
       },
     );
@@ -386,7 +392,29 @@ async function deleteSticker(stickerId) {
 async function trackStickerUsage(stickerId, messageId) {
   const formData = new FormData();
   formData.append("message_id", messageId);
-  return request("POST", `/stickers/${stickerId}/send`, formData);
+
+  const headers = {};
+  if (state.token) {
+    headers["Authorization"] = `Bearer ${state.token}`;
+  }
+  const accessToken = _getAccessToken();
+  if (accessToken) {
+    headers["X-API-Access-Token"] = accessToken;
+  }
+
+  try {
+    const response = await fetch(
+      `${state.baseUrl}/stickers/${stickerId}/send`,
+      {
+        method: "POST",
+        headers,
+        body: formData,
+      },
+    );
+    return await response.json();
+  } catch (error) {
+    return { error: { code: 0, message: error.message } };
+  }
 }
 
 /**
@@ -475,6 +503,17 @@ async function getServerAutomodViolations(
 }
 
 /**
+ * Get a single server automod violation (used by the audit-log link on
+ * AutoMod-removed message tombstones).
+ * @param {string|number} serverId
+ * @param {string|number} violationId
+ * @returns {Promise<ApiResponse<AutomodViolation>>}
+ */
+async function getServerAutomodViolation(serverId, violationId) {
+  return request("GET", `/servers/${serverId}/automod/violations/${violationId}`, null, false);
+}
+
+/**
  * Get server invites.
  * @param {string|number} serverId
  * @returns {Promise<ApiResponse<Invite[]>>}
@@ -538,6 +577,7 @@ export {
   updateAutomodRule,
   deleteAutomodRule,
   getServerAutomodViolations,
+  getServerAutomodViolation,
   getServerInvites,
   getServerWebhooks,
   uploadServerIcon,
