@@ -260,6 +260,92 @@ export function showAccountSuspendedModal(reason = 'Your account has been suspen
     modal.classList.remove('hidden');
 }
 
+/**
+ * Show the AutoMod audit-log modal for a violation.
+ * Triggered from the admin-only "View audit log" link on an AutoMod-removed
+ * message tombstone.
+ * @param {string|number} violationId - AutoMod violation id
+ */
+export async function showAutoModAuditModal(violationId) {
+    const serverId = AppState.currentServer?.id;
+    if (!serverId) {
+        return;
+    }
+
+    const modalId = 'automod-audit-modal';
+    let modal = document.getElementById(modalId);
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = modalId;
+        modal.className = 'modal';
+        document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = `
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>AutoMod Audit</h2>
+                <button class="close-btn" data-close>&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="automod-audit-loading" class="text-center" style="padding: 1.5rem;">Loading violation details...</div>
+                <div id="automod-audit-details" class="automod-audit-details" style="display:none;"></div>
+                <div id="automod-audit-error" class="error-message" style="display:none;"></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-close>Close</button>
+            </div>
+        </div>
+    `;
+
+    const close = () => modal.classList.add('hidden');
+    modal.querySelector('.modal-overlay')?.addEventListener('click', close);
+    modal.querySelectorAll('[data-close]').forEach((btn) => btn.addEventListener('click', close));
+    modal.classList.remove('hidden');
+
+    const loading = modal.querySelector('#automod-audit-loading');
+    const details = modal.querySelector('#automod-audit-details');
+    const error = modal.querySelector('#automod-audit-error');
+
+    try {
+        const result = await PlexiAPI.getServerAutomodViolation(serverId, violationId);
+        if (result.error) {
+            throw new Error(result.error.message || 'Failed to load violation');
+        }
+        const v = result.data;
+
+        const actions = (v.actions_taken || []).join(', ') || 'None';
+        const severity = v.severity || 'unknown';
+        const ruleType = v.rule_type || 'unknown';
+        const matched = v.matched_content || '(none)';
+        const rate = v.metadata && v.metadata.rate_tracking ? v.metadata.rate_tracking : null;
+        const rateHtml = rate
+            ? `<div class="audit-row"><dt>Violations (window)</dt><dd>${escapeHtml(String(rate.count))} / ${escapeHtml(String(rate.max_violations_before_action))}</dd></div>`
+            : '';
+
+        details.innerHTML = `
+            <dl class="automod-audit-list">
+                <div class="audit-row"><dt>Violation ID</dt><dd>${escapeHtml(String(v.id))}</dd></div>
+                <div class="audit-row"><dt>Rule</dt><dd>${escapeHtml(String(ruleType))}</dd></div>
+                <div class="audit-row"><dt>Severity</dt><dd>${escapeHtml(String(severity))}</dd></div>
+                <div class="audit-row"><dt>Matched content</dt><dd class="audit-matched">${escapeHtml(String(matched))}</dd></div>
+                <div class="audit-row"><dt>Actions taken</dt><dd>${escapeHtml(String(actions))}</dd></div>
+                <div class="audit-row"><dt>User ID</dt><dd>${escapeHtml(String(v.user_id))}</dd></div>
+                <div class="audit-row"><dt>Channel ID</dt><dd>${escapeHtml(String(v.channel_id))}</dd></div>
+                ${rateHtml}
+                <div class="audit-row"><dt>Recorded</dt><dd>${formatTimestamp(v.created_at)}</dd></div>
+            </dl>
+        `;
+        loading.style.display = 'none';
+        details.style.display = 'block';
+    } catch (err) {
+        loading.style.display = 'none';
+        error.style.display = 'block';
+        error.textContent = err.message || 'Failed to load violation details';
+    }
+}
+
 window.openModal = openModal;
 window.closeModal = closeModal;
 window.closeAllModals = closeAllModals;
@@ -268,3 +354,4 @@ window.escapeCssSelector = escapeCssSelector;
 window.showForceUsernameChangeModal = showForceUsernameChangeModal;
 window.showRateLimitModal = showRateLimitModal;
 window.showAccountSuspendedModal = showAccountSuspendedModal;
+window.showAutoModAuditModal = showAutoModAuditModal;

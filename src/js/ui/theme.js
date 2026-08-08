@@ -19,7 +19,9 @@ export function applyLayoutMode(mode, syncToCloud = false) {
         window.PlexiTheme.applyLayoutClass(document.body, mode);
     } else {
         document.body.classList.remove('theme-classic', 'theme-next', 'theme-mobile');
+        document.body.classList.remove('layout-classic', 'layout-next', 'layout-mobile');
         document.body.classList.add('theme-' + mode);
+        document.body.classList.add('layout-' + mode);
         document.body.dataset.layoutMode = mode;
     }
 
