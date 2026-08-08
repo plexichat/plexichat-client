@@ -249,6 +249,7 @@ async function deleteCachedMessage(messageId) {
   const tx = AppState.db.transaction("messages", "readwrite");
   const store = tx.objectStore("messages");
   // Ensure we handle both string and numeric IDs correctly
+  store.delete(messageId);
   store.delete(String(messageId));
 }
 

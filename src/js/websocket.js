@@ -36,7 +36,12 @@ var WS_OPCODES = window.WS_OPCODES || {
     ARTIFACT_SUBSCRIBE: 60,
     ARTIFACT_UNSUBSCRIBE: 61,
     ARTIFACT_OP: 62,
-    ARTIFACT_SYNC: 63
+    ARTIFACT_SYNC: 63,
+    // PlexiSum real-time fabric (collaborative workbooks)
+    SUM_SUBSCRIBE: 64,
+    SUM_UNSUBSCRIBE: 65,
+    SUM_OP: 66,
+    SUM_SYNC: 67
 };
 
 var WebSocketManager = window.WebSocketManager || {
@@ -237,6 +242,22 @@ var WebSocketManager = window.WebSocketManager || {
                 }
                 break;
             }
+
+            case WS_OPCODES.SUM_OP: {
+                if (typeof window.SumRealtime !== 'undefined' &&
+                    typeof window.SumRealtime.handleGatewayOp === 'function') {
+                    window.SumRealtime.handleGatewayOp(d);
+                }
+                break;
+            }
+
+            case WS_OPCODES.SUM_SYNC: {
+                if (typeof window.SumRealtime !== 'undefined' &&
+                    typeof window.SumRealtime.handleGatewaySync === 'function') {
+                    window.SumRealtime.handleGatewaySync(d);
+                }
+                break;
+            }
         }
     },
 
@@ -262,6 +283,24 @@ var WebSocketManager = window.WebSocketManager || {
                 }
 
                 AppState.currentUserStatus = status;
+                // A fresh session (initial connect or full re-identify after a
+                // reconnect) also drops server-side Sum subscriptions; re-pin
+                // any that an open workspace still holds.
+                if (typeof window.SumRealtime !== 'undefined' &&
+                    typeof window.SumRealtime.resubscribeAll === 'function') {
+                    window.SumRealtime.resubscribeAll();
+                }
+                break;
+            }
+
+            case 'RESUMED': {
+                // A resumed session is a fresh connection: re-establish any
+                // active PlexiSum workbook subscriptions that the server
+                // dropped when the previous connection closed.
+                if (typeof window.SumRealtime !== 'undefined' &&
+                    typeof window.SumRealtime.resubscribeAll === 'function') {
+                    window.SumRealtime.resubscribeAll();
+                }
                 break;
             }
 
@@ -812,6 +851,53 @@ var WebSocketManager = window.WebSocketManager || {
             d: {
                 artifact_id: Number(artifactId),
                 op: Object.assign({ op_type: opType }, data || {})
+            }
+        });
+    },
+
+    /**
+     * Subscribe this connection to a PlexiSum workbook's real-time fabric.
+     * @param {string|number} workbookId - Workbook id to subscribe to.
+     * @param {number} [baseRevision=0] - Last revision already applied locally.
+     */
+    subscribeSumWorkbook(workbookId, baseRevision = 0) {
+        if (workbookId == null) return;
+        this.send({
+            op: WS_OPCODES.SUM_SUBSCRIBE,
+            d: {
+                workbook_id: Number(workbookId),
+                base_revision: Math.max(0, Number(baseRevision) || 0)
+            }
+        });
+    },
+
+    /**
+     * Unsubscribe this connection from a PlexiSum workbook's real-time fabric.
+     * @param {string|number} workbookId - Workbook id to unsubscribe from.
+     */
+    unsubscribeSumWorkbook(workbookId) {
+        if (workbookId == null) return;
+        this.send({
+            op: WS_OPCODES.SUM_UNSUBSCRIBE,
+            d: { workbook_id: Number(workbookId) }
+        });
+    },
+
+    /**
+     * Publish a PlexiSum operation envelope to subscribers via the gateway.
+     * The REST apply endpoint remains authoritative; this relays the applied
+     * op so other subscribers can apply it locally.
+     * @param {string|number} workbookId - Target workbook id.
+     * @param {object} envelope - Applied operation envelope (operation_id,
+     *   operation_type, sheet_id, base_revision, result_revision, cells).
+     */
+    sendSumOp(workbookId, envelope) {
+        if (workbookId == null || !envelope || typeof envelope !== 'object') return;
+        this.send({
+            op: WS_OPCODES.SUM_OP,
+            d: {
+                workbook_id: Number(workbookId),
+                op: envelope
             }
         });
     },

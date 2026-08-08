@@ -1072,12 +1072,21 @@ async function setUserStatus(status) {
     return;
   }
 
-  // Update UI
+  // Persist the chosen status and keep state in sync
+  localStorage.setItem("plexichat-connected-status", status);
+  AppState.currentUserStatus = status;
+
+  if (typeof WebSocketManager !== "undefined" && WebSocketManager.isConnected?.()) {
+    WebSocketManager.updatePresence(status);
+  }
+
+  // Update UI (scrub "invisible" for display, keep the real value in state)
   const statusDisplay = document.getElementById("status-display");
   const presenceDot = document.getElementById("user-presence-dot");
+  const displayStatus = status === "invisible" ? "offline" : status;
 
-  if (statusDisplay) statusDisplay.textContent = formatUserStatus(status);
-  if (presenceDot) presenceDot.className = `presence-dot ${status}`;
+  if (statusDisplay) statusDisplay.textContent = formatUserStatus(displayStatus);
+  if (presenceDot) presenceDot.className = `presence-dot ${displayStatus}`;
 
   showToast("Status updated", "success");
 }

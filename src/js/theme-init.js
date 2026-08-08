@@ -38,6 +38,7 @@
         var normalized = normalizeHexColor(color);
         var rgb = hexToRgb(normalized);
         root.style.setProperty('--accent', normalized);
+        root.style.setProperty('--accent-color', normalized);
         root.style.setProperty('--accent-rgb', rgb.join(', '));
         root.style.setProperty('--accent-hover', getHoverColor(normalized));
         root.style.setProperty('--accent-soft', 'rgba(' + rgb.join(', ') + ', 0.16)');
@@ -46,7 +47,12 @@
     function applyLayoutClass(target, layoutMode) {
         if (!target) return layoutMode;
         target.classList.remove('theme-classic', 'theme-next', 'theme-mobile');
+        target.classList.remove('layout-classic', 'layout-next', 'layout-mobile');
+        // Keep both class families in sync: ``theme-*`` drives the existing
+        // CSS selectors, ``layout-*`` is the canonical layout-mode marker
+        // asserted by the e2e suite.
         target.classList.add('theme-' + layoutMode);
+        target.classList.add('layout-' + layoutMode);
         target.dataset.layoutMode = layoutMode;
         return layoutMode;
     }
