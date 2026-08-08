@@ -1,6 +1,9 @@
 /* PlexiSum workspace — bounded-viewport spreadsheet grid. */
 
-.plexisum-workspace {
+/* Compound selector so the app-specific surface styling wins over the
+   shared ``.plexisuite-domain-workspace`` rule in launcher.css regardless
+   of stylesheet load order. */
+.plexisum-workspace.plexisuite-domain-workspace {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);

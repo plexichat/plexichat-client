@@ -41,6 +41,7 @@ import {
     uploadSumWorkbookFile,
 } from '../../../api/sum.js';
 import { renderSpinner } from '../../../ui/loading.js';
+import { SumRealtime } from '../../shared/sum-realtime.js';
 
 const DEFAULT_ROWS = 50;
 const DEFAULT_COLUMNS = 12;
@@ -163,7 +164,8 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     };
 
     const root = document.createElement('section');
-    root.className = 'plexisum-workspace';
+    // Shared domain-workspace surface (e2e suite contract) + app styling.
+    root.className = 'plexisum-workspace plexisuite-domain-workspace';
     root.setAttribute('aria-label', `${state.title} workbook workspace`);
 
     const toolbar = document.createElement('div');
@@ -683,6 +685,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         }
         state.revision = Number(result.revision) || state.revision;
         showToast(`${label[0].toUpperCase()}${label.slice(1)} applied`, 'success');
+        broadcastSumOp(payload.operation_id, payload.operation_type, payload.base_revision, payload.cells);
         await loadViewport();
     }
 
@@ -772,7 +775,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     async function commitCell(row, column, raw) {
         const parsed = classifyValue(raw);
         const previous = state.cells.get(cellKey(row, column));
-        const buildPayload = () => ({
+        // Build the envelope once and reuse it across a 409 retry so the
+        // operation_id stays stable: server-side idempotency is keyed on it,
+        // and the realtime relay dedupes on it too.
+        const payload = {
             operation_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
             operation_type: 'set_cell',
             base_revision: state.revision,
@@ -784,9 +790,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 formula: parsed.value_type === 'formula' ? parsed.value : null,
                 style: previous?.style || null,
             }],
-        });
+        };
         setBusy(true, 'Saving cell...');
-        let result = await applySumOperation(state.workbookId, state.activeSheetId, buildPayload());
+        let result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
         if (result?.error && result.error.code === 409) {
             // Another writer advanced the revision while we were typing; the
             // edit would otherwise be silently lost. Refetch the current
@@ -794,7 +800,8 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             const fresh = await getSumWorkbook(state.workbookId);
             if (!fresh?.error) {
                 state.revision = Number(fresh.current_revision) || state.revision;
-                result = await applySumOperation(state.workbookId, state.activeSheetId, buildPayload());
+                payload.base_revision = state.revision;
+                result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
             }
         }
         setBusy(false);
@@ -814,6 +821,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         });
         updateRevisionLabel();
         setStatus(`Saved ${cellAddress(row, column)} at revision ${state.revision}`, 'success');
+        broadcastSumOp(payload.operation_id, payload.operation_type, payload.base_revision, payload.cells);
         if (parsed.value_type === 'formula') {
             // Formula cells display their computed value, which only the
             // server can produce; reload the viewport so the grid shows it.
@@ -887,6 +895,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         renderGrid();
         selectCell(row, column);
         syncFormatButtons(merged);
+        broadcastSumOp(payload.operation_id, payload.operation_type, payload.base_revision, payload.cells);
     }
 
     function syncFormatButtons(style) {
@@ -1181,6 +1190,99 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         });
     }
 
+    /**
+     * Apply a remote SUM_OP delta to the local grid. Ops for the active sheet
+     * are merged cell-by-cell; structural/other-sheet ops fall back to a
+     * viewport reload because they shift coordinates.
+     */
+    function applyRemoteOp(payload) {
+        if (state.disposed || !payload) return;
+        const op = payload.op;
+        if (!op || !Array.isArray(op.cells) || !op.cells.length) return;
+        const resultRevision = Number(op.result_revision) || 0;
+        // Idempotency guard: revisions are monotonic per workbook and the
+        // server applies ops sequentially, but relayed frames can arrive out
+        // of order (or be redelivered after a reconnect). Skip anything we
+        // have already applied so a stale delta can never clobber newer
+        // cell values in the local grid.
+        if (resultRevision <= Number(state.lastRemoteRevision || 0)) {
+            return;
+        }
+        const targetSheet = op.sheet_id != null ? String(op.sheet_id) : null;
+        const isStructural = String(op.operation_type || '').startsWith('insert_') ||
+            String(op.operation_type || '').startsWith('delete_');
+        if (targetSheet && targetSheet !== String(state.activeSheetId)) {
+            void loadViewport();
+            return;
+        }
+        if (isStructural) {
+            void loadViewport();
+            return;
+        }
+        for (const cell of op.cells) {
+            const row = Number(cell.row);
+            const column = Number(cell.column);
+            if (Number.isNaN(row) || Number.isNaN(column)) continue;
+            if (row < 0 || column < 0 || row >= state.rowCount || column >= state.columnCount) {
+                continue;
+            }
+            state.cells.set(cellKey(row, column), {
+                value_type: cell.value_type || 'blank',
+                value: cell.value,
+                formula: cell.formula || null,
+                computed: cell.computed,
+                style: cell.style || null,
+                revision: resultRevision,
+            });
+        }
+        state.lastRemoteRevision = resultRevision;
+        if (resultRevision > state.revision) {
+            state.revision = resultRevision;
+            updateRevisionLabel();
+        }
+        renderGrid();
+    }
+
+    /**
+     * Handle a SUM_SYNC (subscribe bootstrap or conflict recovery): adopt the
+     * server revision and reload the viewport so the grid reflects the
+     * authoritative state.
+     */
+    function onSumSync(payload) {
+        if (state.disposed || !payload) return;
+        const serverRevision = Number(payload.revision) || 0;
+        // A sync is authoritative state, so the idempotency watermark may
+        // advance past any in-flight deltas we already applied.
+        state.lastRemoteRevision = serverRevision;
+        if (serverRevision > state.revision) {
+            state.revision = serverRevision;
+            updateRevisionLabel();
+        }
+        void loadViewport();
+    }
+
+    /**
+     * Broadcast a locally-applied operation to the workbook's other
+     * subscribers. The REST apply endpoint remains authoritative; the relay
+     * is idempotent by operation_id.
+     */
+    function broadcastSumOp(operationId, operationType, baseRevision, cells) {
+        if (state.disposed) return;
+        if (
+            typeof window.WebSocketManager !== 'undefined' &&
+            typeof window.WebSocketManager.sendSumOp === 'function'
+        ) {
+            window.WebSocketManager.sendSumOp(state.workbookId, {
+                operation_id: operationId,
+                operation_type: operationType,
+                sheet_id: state.activeSheetId,
+                base_revision: baseRevision,
+                result_revision: state.revision,
+                cells,
+            });
+        }
+    }
+
     function onRemoteWorkbookUpdate(eventData) {
         // Realtime WORKBOOK_UPDATE from the gateway: someone else edited this
         // workbook. Reload the viewport (the actor is excluded server-side,
@@ -1206,6 +1308,15 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     function startRealtimeSync() {
+        // Subscribe to the workbook's real-time fabric (opcodes 64-67) so
+        // remote edits arrive as granular deltas instead of viewport reloads.
+        if (typeof SumRealtime?.subscribe === 'function') {
+            SumRealtime.subscribe(state.workbookId, {
+                baseRevision: state.revision,
+                onOp: (payload) => applyRemoteOp(payload),
+                onSync: (payload) => void onSumSync(payload),
+            });
+        }
         // Presence heartbeat every 20s while the workspace is mounted.
         state.presenceTimer = window.setInterval(() => void refreshPresence(), 20000);
         // Poll fallback every 15s for deployments without a live gateway;
@@ -1229,6 +1340,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
 
     function stopRealtimeSync() {
         state.disposed = true;
+        if (typeof SumRealtime?.unsubscribe === 'function') {
+            SumRealtime.unsubscribe(state.workbookId);
+        }
         if (state.presenceTimer) window.clearInterval(state.presenceTimer);
         if (state.syncTimer) window.clearInterval(state.syncTimer);
         if (state.liveHandler && window.LiveUpdate && typeof window.LiveUpdate.off === 'function') {
