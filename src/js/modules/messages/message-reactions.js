@@ -27,7 +27,7 @@ const MessageReactions = {
 
         // Re-render
         if (typeof MessageUI !== 'undefined' && typeof MessageUI.renderMessages === 'function') {
-            MessageUI.renderMessages(channelId, MessageUI._handlers);
+            MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
         }
 
         // API call
@@ -53,7 +53,7 @@ const MessageReactions = {
 
         this.removeReactionLocal(messageId, emoji);
         if (typeof MessageUI !== 'undefined' && typeof MessageUI.renderMessages === 'function') {
-            MessageUI.renderMessages(channelId, MessageUI._handlers);
+            MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
         }
 
         try {
@@ -72,7 +72,7 @@ const MessageReactions = {
                         existingReaction.me = true;
                     }
                 }
-                if (typeof MessageUI !== 'undefined') MessageUI.renderMessages(channelId, MessageUI._handlers);
+                if (typeof MessageUI !== 'undefined') MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
                 showToast('Failed to remove reaction', 'error');
             }
         } catch {

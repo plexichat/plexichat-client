@@ -4,6 +4,8 @@
  * Extracted from message-ui.js
  */
 
+import { escapeAttribute, sanitizeUrl } from '../../ui/sanitize.js';
+
 const MessageRenderer = {
     /**
      * Render compact messages with time-grouping into the messages list.
@@ -153,6 +155,16 @@ const MessageRenderer = {
      * Generate HTML for a single message.
      */
     createMessageHTML(message, shouldCompact = false) {
+        // Tombstone rendering is flag-driven only: a user typing "Message
+        // deleted by user" or "Message removed by Automod" is never affected.
+        const isDeletedTombstone = message.deleted === true;
+        const isAutoModTombstone =
+            !isDeletedTombstone &&
+            !!(message.metadata && message.metadata.automod_removed === true);
+        if (isDeletedTombstone || isAutoModTombstone) {
+            return this.renderTombstoneHTML(message, isAutoModTombstone);
+        }
+
         const isOwn = String(message.author_id) === String(AppState.currentUser?.id || AppState.currentUser?.user_id);
         const edited = message.edited_at ? '<span class="message-edited">(edited)</span>' : "";
 
@@ -286,6 +298,60 @@ const MessageRenderer = {
     },
 
     /**
+     * Render a deleted / AutoMod-removed message tombstone.
+     * @param {Object} message
+     * @param {boolean} isAutoMod true for "removed by Automod", false for "deleted by user"
+     */
+    renderTombstoneHTML(message, isAutoMod) {
+        const authorName = message.author_username || "Unknown User";
+        const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(authorName) : authorName.charAt(0).toUpperCase();
+        const avatarColor = getAvatarColor(message.author_id);
+        const label = isAutoMod ? "Message removed by Automod" : "Message deleted by user";
+
+        let auditLink = "";
+        if (isAutoMod && this._canViewAutoModAudit()) {
+            const violationId = message.metadata?.automod_violation_id;
+            if (violationId) {
+                auditLink = `<a href="#" class="automod-audit-link" data-violation-id="${escapeAttribute(String(violationId))}">View audit log</a>`;
+            }
+        }
+
+        return `
+            <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" data-message-id="${message.id}" data-author-id="${message.author_id}">
+                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${message.author_id}">
+                    <span class="avatar-initials">${initials}</span>
+                    <span class="presence-dot offline"></span>
+                </div>
+                <div class="message-content">
+                    <div class="message-header">
+                        <span class="message-author clickable-author" data-user-id="${message.author_id}">${escapeHtml(authorName)}</span>
+                        <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
+                    </div>
+                    <div class="message-tombstone-text">
+                        <i class="ph ${isAutoMod ? "ph-shield-warning" : "ph-trash"}"></i>
+                        <span class="tombstone-label">${label}</span>
+                        ${auditLink}
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    /**
+     * Whether the current viewer may open the AutoMod audit-log link.
+     * Only server.moderation/automod managers and administrators see it.
+     */
+    _canViewAutoModAudit() {
+        try {
+            const serverId = AppState.currentServer?.id;
+            if (!serverId) return false;
+            if (typeof hasPermission === 'function' && hasPermission(serverId, 'server.automod')) return true;
+            if (typeof hasPermission === 'function' && hasPermission(serverId, 'administrator')) return true;
+        } catch (e) { /* ignore */ }
+        return false;
+    },
+
+    /**
      * Render attachments (images, video, audio, text, PDF, files).
      */
     renderAttachment(filename, url, hash = null) {
@@ -297,24 +363,27 @@ const MessageRenderer = {
         const resolvedUrl = this._normalizeMediaUrl(url);
         const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
         const safeFilename = escapeHtml(filename);
+        const attrUrl = sanitizeUrl(resolvedUrl) || '#';
+        const attrDownloadUrl = sanitizeUrl(downloadUrl) || '#';
+        const attrHash = hash ? escapeAttribute(hash) : '';
         const uniqueId = "media-" + Math.random().toString(36).substr(2, 9);
 
         if (imageExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'img'); }, 0);
-            return `<div class="attachment attachment-image" data-attachment-url="${resolvedUrl}" data-attachment-filename="${safeFilename}" data-attachment-hash="${hash || ''}">
-                <a href="${resolvedUrl}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
-<div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div>
+            return `<div class="attachment attachment-image" data-attachment-url="${escapeAttribute(attrUrl)}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
+                <a href="${escapeAttribute(attrUrl)}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
+ <div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div>
             </div>`;
         } else if (videoExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'video'); }, 0);
-            return `<div class="attachment attachment-video"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div></div>`;
+            return `<div class="attachment attachment-video"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div></div>`;
         } else if (audioExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'); }, 0);
-            return `<div class="attachment attachment-audio"><div class="audio-preview-container"><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name">${safeFilename}</a></div></div>`;
+            return `<div class="attachment attachment-audio"><div class="audio-preview-container"><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a></div></div>`;
         } else if (pdfExts.includes(ext)) {
-            return `<div class="attachment attachment-pdf"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-name"><i class="ph ph-file-text"></i> ${safeFilename}</a></div>`;
+            return `<div class="attachment attachment-pdf"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name"><i class="ph ph-file-text"></i> ${safeFilename}</a></div>`;
         } else {
-            return `<div class="attachment attachment-file"><a href="${downloadUrl}" download="${safeFilename}" class="attachment-download"><i class="ph ph-file-arrow-down"></i><span>${safeFilename}</span></a></div>`;
+            return `<div class="attachment attachment-file"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download"><i class="ph ph-file-arrow-down"></i><span>${safeFilename}</span></a></div>`;
         }
     },
 

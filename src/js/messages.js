@@ -140,6 +140,15 @@
 
         element.querySelectorAll(".reaction").forEach(el => el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji)));
 
+        element.querySelectorAll(".automod-audit-link").forEach(link => link.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const violationId = link.dataset.violationId;
+            if (violationId && typeof window.showAutoModAuditModal === 'function') {
+                window.showAutoModAuditModal(violationId);
+            }
+        }));
+
         element.querySelectorAll(".attachment-report-btn").forEach(btn => btn.addEventListener("click", (e) => {
             e.preventDefault(); e.stopPropagation();
             const all = element.querySelectorAll(".attachment-image");

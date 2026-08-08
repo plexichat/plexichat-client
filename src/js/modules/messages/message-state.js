@@ -278,8 +278,35 @@ window.MessageState = window.MessageState || (function() {
                 ? await PlexiAPI.removeReaction(channelId, messageId, emoji)
                 : await PlexiAPI.addReaction(channelId, messageId, emoji);
 
-            if (result.error && typeof showToast === 'function') {
-                showToast("Failed to update reaction: " + result.error.message, "error");
+            if (result.error) {
+                if (isRemoving) {
+                    const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
+                    if (rollbackReaction) {
+                        rollbackReaction.count++;
+                        rollbackReaction.me = true;
+                    } else {
+                        message.reactions.push({ emoji: emoji, count: 1, me: true });
+                    }
+                } else {
+                    const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
+                    if (rollbackReaction) {
+                        rollbackReaction.count--;
+                        rollbackReaction.me = false;
+                        if (rollbackReaction.count <= 0) {
+                            message.reactions = message.reactions.filter((r) => r.emoji !== emoji);
+                        }
+                    }
+                }
+
+                if (callback) {
+                    callback(channelId);
+                } else if (typeof window.renderMessages === 'function') {
+                    window.renderMessages(channelId);
+                }
+
+                if (typeof showToast === 'function') {
+                    showToast("Failed to update reaction: " + result.error.message, "error");
+                }
             }
         },
 
@@ -291,7 +318,7 @@ window.MessageState = window.MessageState || (function() {
                 return;
             }
             const messages = AppState.messages[AppState.currentChannel.id] || [];
-            const message = messages.find((m) => m.id === messageId);
+            const message = messages.find((m) => String(m.id) === String(messageId));
             if (message) message.pinned = true;
             if (typeof showToast === 'function') showToast("Message pinned", "success");
         },
@@ -304,7 +331,7 @@ window.MessageState = window.MessageState || (function() {
                 return;
             }
             const messages = AppState.messages[AppState.currentChannel.id] || [];
-            const message = messages.find((m) => m.id === messageId);
+            const message = messages.find((m) => String(m.id) === String(messageId));
             if (message) message.pinned = false;
             if (typeof showToast === 'function') showToast("Message unpinned", "success");
         },
