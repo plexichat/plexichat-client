@@ -490,10 +490,10 @@ function _schedulePersistentSave() {
  */
 async function preloadCommonData() {
   const promises = [
-    getMe(),
-    getServers(),
-    getRelationships(),
-    getMyFeatures(),
+    PlexiAPI.getMe(),
+    PlexiAPI.getServers(),
+    PlexiAPI.getRelationships(),
+    PlexiAPI.getMyFeatures(),
   ];
   await Promise.allSettled(promises);
 }
