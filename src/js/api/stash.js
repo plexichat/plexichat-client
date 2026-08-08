@@ -70,6 +70,44 @@ async function grantStashItem(itemId, body = {}) {
     return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/grants`, body, false);
 }
 
+/**
+ * Create a short-lived, one-time download ticket for an item/version.
+ * @param {string|number} itemId
+ * @param {string|number} [versionId]
+ * @param {number} [ttlSeconds=300]
+ * @returns {Promise<ApiResponse<{ticket: string, item_id: number, expires_at: number}>>}
+ */
+async function createStashDownloadTicket(itemId, versionId = null, ttlSeconds = 300) {
+    const params = new URLSearchParams();
+    if (versionId !== null && versionId !== undefined) {
+        params.set('version_id', String(versionId));
+    }
+    params.set('ttl_seconds', String(Math.max(1, Math.min(300, Number(ttlSeconds) || 300))));
+    return request('POST', `/suite/stash/items/${encodeURIComponent(itemId)}/download-ticket?${params.toString()}`, null, false);
+}
+
+/**
+ * Redeem a one-time download ticket for the media URL.
+ * @param {string} ticket
+ * @returns {Promise<ApiResponse<{item_id: number, media_url: string|null, expires_at: number}>>}
+ */
+async function redeemStashDownloadTicket(ticket) {
+    if (!ticket) return { error: { code: 400, message: 'Ticket is required' } };
+    return request('POST', '/suite/stash/download-ticket/redeem', { ticket: String(ticket) }, false);
+}
+
+/**
+ * Revoke a Stash grant.
+ * @param {string|number} grantId
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function revokeStashGrant(grantId) {
+    if (grantId === undefined || grantId === null || grantId === '') {
+        return { error: { code: 400, message: 'Grant id is required' } };
+    }
+    return request('DELETE', `/suite/stash/grants/${encodeURIComponent(grantId)}`, null, false);
+}
+
 export {
     getStashItems,
     getStashItem,
@@ -83,4 +121,7 @@ export {
     getStashVersions,
     createStashVersion,
     grantStashItem,
+    createStashDownloadTicket,
+    redeemStashDownloadTicket,
+    revokeStashGrant,
 };

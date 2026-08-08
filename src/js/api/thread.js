@@ -13,7 +13,7 @@ import { request } from './core.js';
  * @returns {Promise<ApiResponse<ThreadSlowmode>>}
  */
 async function setThreadSlowmode(threadId, intervalMs) {
-  return request("PUT", `/threads/${threadId}/slowmode`, {
+  return request("PUT", `/features/threads/${threadId}/slowmode`, {
     interval_ms: intervalMs,
   });
 }
@@ -24,7 +24,7 @@ async function setThreadSlowmode(threadId, intervalMs) {
  * @returns {Promise<ApiResponse<ThreadSlowmode>>}
  */
 async function getThreadSlowmode(threadId) {
-  return request("GET", `/threads/${threadId}/slowmode`);
+  return request("GET", `/features/threads/${threadId}/slowmode`);
 }
 
 export {

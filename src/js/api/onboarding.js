@@ -10,7 +10,7 @@ import { request } from './core.js';
  * @returns {Promise<ApiResponse<OnboardingPreset[]>>}
  */
 async function listOnboardingPresets() {
-  return request("GET", "/onboarding/presets");
+  return request("GET", "/features/onboarding/presets");
 }
 
 /**
@@ -20,7 +20,7 @@ async function listOnboardingPresets() {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function applyOnboardingPreset(serverId, preset) {
-  return request("POST", "/onboarding/apply-preset", {
+  return request("POST", "/features/onboarding/apply-preset", {
     server_id: serverId,
     preset,
   });

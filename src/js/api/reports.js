@@ -11,7 +11,7 @@ import { request } from './core.js';
  * @returns {Promise<ApiResponse<Report>>}
  */
 async function submitEnhancedReport(data) {
-  return request("POST", "/reports/enhanced", data);
+  return request("POST", "/features/reports/enhanced", data);
 }
 
 /**
@@ -21,7 +21,7 @@ async function submitEnhancedReport(data) {
  * @returns {Promise<ApiResponse<Report>>}
  */
 async function updateReportStatus(reportId, data) {
-  return request("PATCH", `/reports/${reportId}/status`, data);
+  return request("PATCH", `/features/reports/${reportId}/status`, data);
 }
 
 /**
@@ -30,7 +30,7 @@ async function updateReportStatus(reportId, data) {
  * @returns {Promise<ApiResponse<Report>>}
  */
 async function getReportDetails(reportId) {
-  return request("GET", `/reports/${reportId}`);
+  return request("GET", `/features/reports/${reportId}`);
 }
 
 /**
