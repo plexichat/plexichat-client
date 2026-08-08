@@ -67,3 +67,13 @@ organization and authorization, not a parallel file store.
 - shared link: expiring, revocable, optionally password/protected
 
 The backend is authoritative. The client only hides actions for usability.
+
+## Implementation status
+
+The server backend is complete (items, collections, versions, grants, download
+tickets, cleanup job). The client workspace (`apps/plexistash/workspace.js`)
+is implemented: item details, tag/description/note editing, version history
+with per-version downloads, sharing (grants add/revoke), pin, and a
+permission-checked download flow via short-lived one-time tickets. The
+launcher renders item rows, pin toggling, and the workspace on open. The
+universal home grid/list view and per-item previews remain future work.
