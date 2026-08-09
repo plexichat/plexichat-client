@@ -114,6 +114,27 @@ const MessageParser = {
         return trimmed;
     },
 
+    /**
+     * Render an embed accent color to a safe CSS color value.
+     *
+     * ``color`` historically arrives as a decimal integer
+     * (``0x5865f2``); the server now sanitizes it to a ``#RRGGBB``
+     * string.  Either form is accepted.  Anything that cannot be
+     * expressed as a bare CSS color (quotes, braces, ``url(...)``,
+     * injected ``style`` payloads, ...) falls back to the default so
+     * a malicious embed cannot break out of ``style="border-left-color:..."``.
+     */
+    _embedColorHex(colorValue) {
+        if (colorValue == null) return '#5865f2';
+        if (typeof colorValue === 'number' && Number.isFinite(colorValue)) {
+            const n = Math.max(0, Math.min(0xFFFFFF, Math.floor(colorValue)));
+            return `#${n.toString(16).padStart(6, '0')}`;
+        }
+        const c = String(colorValue).trim();
+        const hex = c.startsWith('#') ? c : `#${c}`;
+        return sanitizeCssColor(hex, '#5865f2');
+    },
+
     renderMessageContent(content) {
         if (!content) return "";
         let html = typeof renderMarkdown === 'function' ? renderMarkdown(content) : escapeHtml(content);
@@ -265,27 +286,61 @@ const MessageParser = {
         const totalVotes = (results?.total_votes ?? poll.total_votes ?? 0);
         const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
         const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
-        const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at)}` : "No end");
+        const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at, false, true)}` : "No end");
         const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
         const metaText = `${typeText} · ${statusText} · ${votesText}`;
-
         const optionsHtml = poll.options.map(opt => {
             const optId = String(opt.id);
             const optText = escapeHtml(opt.text || "");
             const isSelected = userVotes.has(optId);
             const badgeHtml = isSelected ? '<span class="poll-voted-badge"><i class="ph ph-check"></i> You voted</span>' : '';
+
             if (showResults) {
                 const count = resultsMap.get(optId)?.vote_count ?? 0;
                 const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
-                return `<div class="poll-option-results${isSelected ? ' poll-option-selected' : ''}"><div class="poll-option-header"><span class="poll-option-text">${optText}${badgeHtml}</span><span class="poll-option-count">${count}</span></div><div class="poll-bar"><div class="poll-bar-fill" style="width:${percent}%"></div></div></div>`;
+                const selectedClass = isSelected ? " poll-option-selected" : "";
+
+                return `
+                    <div class="poll-option-results${selectedClass}">
+                        <div class="poll-option-header">
+                            <span class="poll-option-text">${optText}${badgeHtml}</span>
+                            <span class="poll-option-count">${count}</span>
+                        </div>
+                        <div class="poll-bar"><div class="poll-bar-fill" style="width: ${percent}%"></div></div>
+                    </div>
+                `;
             }
+
             if (poll.allow_multiple_choice) {
-                return `<label class="poll-option-choice${canVote ? '' : ' disabled'}${isSelected ? ' selected' : ''}"><input type="checkbox" class="poll-option-checkbox" data-option-id="${escapeHtml(optId)}" ${isSelected ? 'checked' : ''} ${canVote ? '' : 'disabled'}><span class="poll-option-text">${optText}${badgeHtml}</span></label>`;
+                const checked = isSelected ? "checked" : "";
+                const disabled = canVote ? "" : "disabled";
+                const disabledClass = canVote ? "" : " disabled";
+                const selectedClass = isSelected ? " selected" : "";
+
+                return `
+                    <label class="poll-option-choice${disabledClass}${selectedClass}">
+                        <input type="checkbox" class="poll-option-checkbox" data-option-id="${escapeHtml(optId)}" ${checked} ${disabled}>
+                        <span class="poll-option-text">${optText}${badgeHtml}</span>
+                    </label>
+                `;
             }
-            return `<button class="poll-option-button${isSelected ? ' selected' : ''}" data-option-id="${escapeHtml(optId)}" ${canVote ? '' : 'disabled'}>${optText}${badgeHtml}</button>`;
+
+            const disabled = canVote ? "" : "disabled";
+            const selectedClass = isSelected ? " selected" : "";
+            return `<button class="poll-option-button${selectedClass}" data-option-id="${escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
         }).join('');
 
-        return `<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${metaText}</div><div class="poll-options">${optionsHtml}</div></div>`;
+        const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
+        const changeVoteButton = !message._forceVoteMode && !poll.is_ended && userVoted;
+        const voteButton = (poll.allow_multiple_choice || message._forceVoteMode) && canVote;
+
+        const footerButtons = [
+            showResultsButton ? `<button class="btn btn-secondary btn-sm poll-results-btn" data-poll-id="${escapeHtml(String(pollId))}">View results</button>` : '',
+            changeVoteButton ? `<button class="btn btn-secondary btn-sm poll-change-vote-btn" data-poll-id="${escapeHtml(String(pollId))}">Change vote</button>` : '',
+            voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${escapeHtml(String(pollId))}" data-message-id="${escapeHtml(String(message.id))}">Vote</button>` : ''
+        ].filter(Boolean).join('');
+        const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
+        return `<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${metaText}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`;
     },
 
     renderEmbeds(embeds, isOwn = false) {
@@ -312,10 +367,10 @@ const MessageParser = {
     renderServerInviteEmbed(embed, isOwn = false) {
         const serverName = escapeHtml(embed.server_name || embed.title || 'Server');
         const description = escapeHtml(embed.description || '');
-        const memberCount = embed.fields?.find(f => f.name === 'Members')?.value || '?';
+        const memberCount = escapeHtml(embed.fields?.find(f => f.name === 'Members')?.value || '?');
         const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
         const serverId = embed.server_id || '';
-        const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
+        const color = this._embedColorHex(embed.color);
         const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
         const fallbackColor = typeof getAvatarColor === 'function' ? getAvatarColor(serverId) : '#5865f2';
         const isJoined = serverId && window.AppState?.servers?.some(s => String(s.id) === String(serverId));
@@ -334,7 +389,7 @@ const MessageParser = {
     renderGenericEmbed(embed) {
         const title = embed.title ? escapeHtml(embed.title) : '';
         const description = embed.description ? escapeHtml(embed.description) : '';
-        const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
+        const color = this._embedColorHex(embed.color);
         const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
         const imageUrl = this._normalizeMediaUrl(embed.image?.url || '');
         const footerText = embed.footer?.text ? escapeHtml(embed.footer.text) : '';

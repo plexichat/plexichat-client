@@ -347,58 +347,78 @@ const MessageRenderer = {
             if (!serverId) return false;
             if (typeof hasPermission === 'function' && hasPermission(serverId, 'server.automod')) return true;
             if (typeof hasPermission === 'function' && hasPermission(serverId, 'administrator')) return true;
-        } catch (e) { /* ignore */ }
+        } catch { /* ignore */ }
         return false;
     },
 
     /**
      * Render attachments (images, video, audio, text, PDF, files).
+     * Rich variant: image report overlay, text previews, clickable PDF card.
      */
     renderAttachment(filename, url, hash = null) {
         const ext = filename.split(".").pop().toLowerCase();
         const imageExts = ["jpg", "jpeg", "png", "gif", "webp", "svg"];
         const videoExts = ["mp4", "webm", "mov", "avi"];
         const audioExts = ["mp3", "wav", "ogg", "flac", "m4a"];
+        const textExts = ["txt", "md", "json", "xml", "csv", "log", "ini", "cfg", "yaml", "yml", "html", "css", "js", "ts", "py", "java", "c", "cpp", "h", "hpp", "sh", "bat", "ps1", "sql", "rb", "go", "rs", "php"];
         const pdfExts = ["pdf"];
         const resolvedUrl = this._normalizeMediaUrl(url);
+
         const downloadUrl = resolvedUrl + (resolvedUrl.includes("?") ? "&" : "?") + "download=1";
-        const safeFilename = escapeHtml(filename);
         const attrUrl = sanitizeUrl(resolvedUrl) || '#';
         const attrDownloadUrl = sanitizeUrl(downloadUrl) || '#';
         const attrHash = hash ? escapeAttribute(hash) : '';
+        const safeFilename = escapeHtml(filename);
         const uniqueId = "media-" + Math.random().toString(36).substr(2, 9);
 
         if (imageExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'img'); }, 0);
             return `<div class="attachment attachment-image" data-attachment-url="${escapeAttribute(attrUrl)}" data-attachment-filename="${safeFilename}" data-attachment-hash="${attrHash}">
                 <a href="${escapeAttribute(attrUrl)}" target="_blank" rel="noopener" class="attachment-preview-link"><img id="${uniqueId}" src="" alt="${safeFilename}" loading="lazy" class="attachment-preview loading"></a>
- <div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div>
+                <div class="attachment-actions-overlay"><button class="attachment-report-btn" title="Report Image" data-url="${escapeAttribute(attrUrl)}"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M14.4 6L14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6z"/></svg></button></div>
+                <div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name" title="Download ${safeFilename}">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn" title="Download"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div>
             </div>`;
         } else if (videoExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'video'); }, 0);
-            return `<div class="attachment attachment-video"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><i class="ph ph-download-simple"></i></a></div></div>`;
+            return `<div class="attachment attachment-video" data-attachment-hash="${attrHash}"><video id="${uniqueId}" controls preload="metadata" class="attachment-preview loading"></video><div class="attachment-footer"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
         } else if (audioExts.includes(ext)) {
             setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'audio'); }, 0);
-            return `<div class="attachment attachment-audio"><div class="audio-preview-container"><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a></div></div>`;
+            return `<div class="attachment attachment-audio" data-attachment-hash="${attrHash}"><div class="audio-preview-container"><div class="audio-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div><div class="audio-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><audio id="${uniqueId}" controls preload="metadata" class="loading"></audio></div><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div>`;
+        } else if (textExts.includes(ext)) {
+            setTimeout(() => { if (typeof this.loadSecureMedia === 'function') this.loadSecureMedia(uniqueId, resolvedUrl, 'text'); }, 0);
+            return `<div class="attachment attachment-text" data-attachment-hash="${attrHash}"><div class="text-preview-header"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="text-download-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div><pre class="text-preview-content" id="${uniqueId}"><code>Loading...</code></pre></div>`;
         } else if (pdfExts.includes(ext)) {
-            return `<div class="attachment attachment-pdf"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name"><i class="ph ph-file-text"></i> ${safeFilename}</a></div>`;
+            return `<div class="attachment attachment-pdf" title="Click to preview PDF" data-attachment-hash="${attrHash}"><div class="pdf-preview-card"><div id="${uniqueId}" class="pdf-icon clickable-pdf" data-url="${escapeAttribute(attrUrl)}" data-filename="${safeFilename}"><svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg></div><div class="pdf-info"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-name">${safeFilename}</a><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="pdf-download"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg></a></div></div></div>`;
         } else {
-            return `<div class="attachment attachment-file"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download"><i class="ph ph-file-arrow-down"></i><span>${safeFilename}</span></a></div>`;
+            return `<div class="attachment attachment-file" data-attachment-hash="${attrHash}"><a href="${escapeAttribute(attrDownloadUrl)}" download="${safeFilename}" class="attachment-download"><svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm4 18H6V4h7v5h5v11zm-3-7v4h-2v-4H9l4-4 4 4h-4z"/></svg><span>${safeFilename}</span></a></div>`;
         }
     },
 
     _normalizeMediaUrl(url) {
         if (!url) return url;
+        const trimmed = String(url).trim();
+        // Scheme allow-list (mirrors MessageParser._isSafeUrl): reject
+        // javascript:/data:/vbscript: payloads before any rewriting so a
+        // hostile attachment URL can never reach a ``src``/``href``
+        // attribute or the secure-media proxy.  An empty string tells
+        // the caller "do not render".
+        const lower = trimmed.toLowerCase();
+        if (!this._ALLOWED_URL_SCHEMES.some((scheme) => lower.startsWith(scheme))) return '';
         const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
-        let resolvedUrl = url;
+        let resolvedUrl = trimmed;
         if (apiBase && resolvedUrl.includes("tail79f345.ts.net")) {
-            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch { return url; }
+            try { const parsed = new URL(resolvedUrl); resolvedUrl = `${apiBase}${parsed.pathname}${parsed.search}`; } catch { return ''; }
         }
         if (apiBase && (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/"))) {
             resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
         }
+        // Re-validate the lifted URL against the allow-list in case a
+        // misconfigured apiBase introduced an unsafe scheme.
+        if (!this._ALLOWED_URL_SCHEMES.some((scheme) => resolvedUrl.toLowerCase().startsWith(scheme))) return '';
         return resolvedUrl;
     },
+
+    _ALLOWED_URL_SCHEMES: ["http:", "https:", "mailto:", "/"],
 
     // Delegate to MessageParser for content rendering
     renderMessageContent(content) {

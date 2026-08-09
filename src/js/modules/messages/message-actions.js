@@ -26,6 +26,13 @@ const MessageActions = {
             { label: isPinned ? "Unpin Message" : "Pin Message", action: "pin", icon: "push-pin", handler: () => isPinned ? (typeof window.unpinMessage === 'function' ? window.unpinMessage(message.id) : null) : (typeof window.pinMessage === 'function' ? window.pinMessage(message.id) : null) },
         ];
 
+        // Append feature extension items (Bookmark / Forward / Report) wired by
+        // PlexiFeatures when it observes an existing context menu function.
+        if (typeof window._plexiFeatureContextMenuItems === 'function') {
+            const featureItems = window._plexiFeatureContextMenuItems(message) || [];
+            if (featureItems.length > 0) items.push(...featureItems);
+        }
+
         if (!isOwn) {
             items.push({ separator: true });
             items.push({ label: "Report Message", action: "report-message", danger: true, icon: "flag", handler: () => this.showReportMessageModal(message) });
@@ -389,5 +396,15 @@ const MessageActions = {
 window.MessageActions = MessageActions;
 window.showMessageContextMenu = (e, msg) => MessageActions.showMessageContextMenu(e, msg);
 window.showPinnedMessages = () => MessageActions.showPinnedMessages();
+// Search modal bridge (the header search button and Ctrl+K call the bare global).
+window.showSearchModal = () => MessageActions.showSearchModal();
+// Readers-list bridges (these live on MessageUI; expose them globally for the
+// message-state ack path and the read-receipt status icon click).
+window.showReadersList = (message) => MessageActions.showReadersList(message);
+window.updateReadersList = (message) => {
+    if (typeof window.MessageUI !== 'undefined' && typeof window.MessageUI.updateReadersList === 'function') {
+        window.MessageUI.updateReadersList(message);
+    }
+};
 
 export { MessageActions };

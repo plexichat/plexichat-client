@@ -111,6 +111,11 @@
     window.handleTypingStop = (data) => state.handleTypingStop(data);
     window.updateTypingIndicator = () => ui.updateTypingIndicator();
 
+    // Attachment interaction bridges (PDF preview + attachment report button).
+    // These live on MessageUI but are invoked from setupMessageEventHandlers.
+    window.openPdfPreview = (url, filename) => ui.openPdfPreview(url, filename);
+    window.showReportImageModal = (message, attachmentIndex) => ui.showReportImageModal(message, attachmentIndex);
+
     // UI Rendering Bridge
     window.renderMessages = (channelId, options) => ui.renderMessages(channelId, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
     window.renderMessage = (message, messages, index, options) => ui.createMessageElement(message, messages, index, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
