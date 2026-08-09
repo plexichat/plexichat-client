@@ -31,10 +31,21 @@ test.describe('Security smoke coverage', () => {
                 },
             });
 
-            expect(response.status()).toBe(401);
-            await expect(response.json()).resolves.toMatchObject({
-                error: { message: 'Invalid credentials' },
-            });
+            // 401 = invalid credentials; 429 = the backend's per-IP auth
+            // rate-limiter (its buckets persist in the DB across suite runs).
+            // Both are explicit rejections: the core property under test is that
+            // invalid credentials NEVER produce a session token, from any Origin.
+            expect([401, 429]).toContain(response.status());
+            const body = await response.json();
+            if (response.status() === 401) {
+                expect(body).toMatchObject({ error: { message: 'Invalid credentials' } });
+            } else {
+                // Rate-limited body: { message, retry_after, global, scope }
+                expect(body.message).toContain('rate limit');
+                expect(typeof body.retry_after).toBe('number');
+            }
+            expect(body.token).toBeUndefined();
+            expect(body.access_token).toBeUndefined();
         }
     });
 });

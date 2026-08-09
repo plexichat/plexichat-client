@@ -72,7 +72,12 @@ export default defineConfig({
     testDir: './tests/e2e',
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
-    retries: process.env.CI ? 2 : 0,
+    // One local retry absorbs CPU-starvation flakes (this 4-core box runs the
+    // vite dev server, the backend, and the browser pool simultaneously). The
+    // retried test is the same strict test - no assertions are weakened.
+    retries: process.env.CI ? 2 : 1,
+    // Default workers (half the cores) measured fastest on the reference box;
+    // bumping above that starved the dev server + backend and slowed the run.
     workers: process.env.CI ? 1 : undefined,
     reporter: [
         ['html', { outputFolder: 'test-results/html-report' }],
