@@ -173,17 +173,128 @@ async function mockPlexiApi(page, overrides = {}) {
         if (userPresenceMatch && method === 'GET') {
             return fulfillJson({ status: 'online' });
         }
+        if (apiPath === '/users/search' && method === 'GET') {
+            const username = (url.searchParams.get('username') || '').toLowerCase();
+            const knownUsernames = ['playwright', ...Object.values(fixtures.membersByServer).flat().map(m => String(m.username || '').toLowerCase())];
+            if (knownUsernames.includes(username)) {
+                const member = Object.values(fixtures.membersByServer).flat().find(m => String(m.username || '').toLowerCase() === username);
+                return fulfillJson({ id: member?.user_id || member?.id || 'search-user', username, avatar_url: null });
+            }
+            return fulfillJson({ error: { code: 404, message: 'User not found' } }, 404);
+        }
         const userMatch = apiPath.match(/^\/users\/([^/]+)$/);
         if (userMatch && method === 'GET') {
             const userId = decodeURIComponent(userMatch[1]);
             if (String(userId) === String(fixtures.user.id)) {
                 return fulfillJson(fixtures.user);
             }
+            const member = Object.values(fixtures.membersByServer)
+                .flat()
+                .find(m => String(m.user_id || m.id) === String(userId));
+            if (member) {
+                return fulfillJson({
+                    id: userId,
+                    username: member.username || userId,
+                    avatar_url: member.avatar_url || null,
+                    status: member.presence?.status || 'online',
+                });
+            }
             return fulfillJson({ id: userId, username: userId, avatar_url: null, status: 'online' });
         }
         if (apiPath === '/users/@me/settings' && method === 'GET') return fulfillJson({ settings: fixtures.settings });
         if (apiPath === '/users/@me/settings/bulk' && method === 'PUT') return fulfillJson({ success: true });
         if (/^\/users\/@me\/settings\//.test(apiPath) && ['PUT', 'DELETE'].includes(method)) return fulfillJson({ success: true });
+        if (apiPath === '/users/@me/notifications' && method === 'GET') {
+            return fulfillJson({ notifications: overrides.notifications ?? [] });
+        }
+        if (apiPath === '/users/@me/notifications/read-all' && method === 'PUT') return fulfillJson({ success: true });
+        if (/^\/users\/@me\/notifications\//.test(apiPath) && method === 'PUT') return fulfillJson({ success: true });
+        if (apiPath === '/relationships' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const userId = String(body?.user_id || 'new-friend');
+            const rel = { user_id: userId, username: userId, status: 'pending_outgoing', avatar_url: null, presence: { status: 'offline' } };
+            fixtures.relationships.push(rel);
+            return fulfillJson(rel, 201);
+        }
+        if (/^\/relationships\//.test(apiPath) && method === 'DELETE') {
+            const userId = decodeURIComponent(apiPath.split('/')[2] || '');
+            fixtures.relationships = fixtures.relationships.filter(r => String(r.user_id) !== String(userId));
+            return fulfillJson({ success: true });
+        }
+        if (/^\/relationships\/([^/]+)\/accept$/.test(apiPath) && method === 'PUT') {
+            const userId = decodeURIComponent(apiPath.split('/')[2] || '');
+            const rel = fixtures.relationships.find(r => String(r.user_id) === String(userId));
+            if (rel) rel.status = 'friend';
+            return fulfillJson(rel || { success: true });
+        }
+        const searchMessagesMatch = apiPath.match(/^\/channels\/([^/]+)\/messages\/search$/);
+        if (searchMessagesMatch && method === 'GET') {
+            const channelId = decodeURIComponent(searchMessagesMatch[1]);
+            const query = (url.searchParams.get('content') || '').toLowerCase();
+            const haystack = overrides.searchMessages?.[channelId] ?? fixtures.messagesByChannel[channelId] ?? [];
+            const matches = haystack.filter(msg => !query || String(msg.content || '').toLowerCase().includes(query));
+            return fulfillJson(matches);
+        }
+
+        if (apiPath === '/features/bookmarks' && method === 'GET') {
+            return fulfillJson({ bookmarks: overrides.bookmarks ?? [] });
+        }
+        if (apiPath === '/features/bookmarks' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const bookmark = {
+                id: `bookmark-${Date.now()}`,
+                message_id: body.message_id,
+                conversation_id: body.conversation_id,
+                label: body.label || null,
+                message_content: 'Bookmarked message content',
+                created_at: Date.now(),
+            };
+            (overrides.bookmarks ??= []).push(bookmark);
+            return fulfillJson(bookmark, 201);
+        }
+        if (apiPath === '/features/scheduled-messages' && method === 'GET') {
+            return fulfillJson({ scheduled_messages: overrides.scheduledMessages ?? [] });
+        }
+        if (apiPath === '/features/scheduled-messages' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const scheduled = {
+                id: `scheduled-${Date.now()}`,
+                conversation_id: body.conversation_id,
+                content: body.content,
+                scheduled_at: body.scheduled_at,
+                status: 'scheduled',
+            };
+            (overrides.scheduledMessages ??= []).push(scheduled);
+            return fulfillJson(scheduled, 201);
+        }
+        if (apiPath === '/features/forward' && method === 'POST') return fulfillJson({ success: true });
+        if (apiPath === '/features/users/@me/profile' && method === 'GET') {
+            return fulfillJson(overrides.profile ?? { user_id: fixtures.user.id, bio: '', status: '', status_emoji: '', pronouns: '', location: '', timezone: 'UTC' });
+        }
+        const profileUserMatch = apiPath.match(/^\/features\/users\/([^/]+)\/profile$/);
+        if (profileUserMatch && method === 'GET') {
+            return fulfillJson(overrides.profile ?? { user_id: fixtures.user.id, bio: '', status: '', status_emoji: '', pronouns: '', location: '', timezone: 'UTC' });
+        }
+        if (apiPath === '/features/users/@me/profile' && method === 'PATCH') return fulfillJson({ success: true });
+
+        const channelMessagesMatch = apiPath.match(/^\/channels\/([^/]+)\/messages$/);
+        if (channelMessagesMatch && method === 'POST') {
+            const channelId = decodeURIComponent(channelMessagesMatch[1]);
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const message = {
+                id: `msg-${Date.now()}`,
+                channel_id: channelId,
+                author_id: fixtures.user.id,
+                author_username: fixtures.user.username,
+                content: body.content || '',
+                created_at: Date.now(),
+                edited_at: null,
+                reactions: [],
+            };
+            fixtures.messagesByChannel[channelId] = fixtures.messagesByChannel[channelId] || [];
+            fixtures.messagesByChannel[channelId].push(message);
+            return fulfillJson(message, 201);
+        }
         if (apiPath === '/users/@me/messaging-settings' && method === 'GET') return fulfillJson(fixtures.messagingSettings);
         if (apiPath === '/users/@me/messaging-settings' && method === 'PATCH') return fulfillJson({ success: true });
         if (apiPath === '/users/@me/channels' && method === 'GET') return fulfillJson(fixtures.dmChannels);
@@ -304,6 +415,12 @@ async function mockPlexiApi(page, overrides = {}) {
             return fulfillJson(artifact || { error: { message: 'Artifact not found' } }, artifact ? 200 : 404);
         }
         if (apiPath === '/channels/ack/bulk' && method === 'POST') return fulfillJson({ success: true });
+        if (apiPath === '/reports/messages' && method === 'POST') return fulfillJson({ success: true });
+        const pinsMatch = apiPath.match(/^\/channels\/([^/]+)\/pins$/);
+        if (pinsMatch && method === 'GET') {
+            const channelId = decodeURIComponent(pinsMatch[1]);
+            return fulfillJson(overrides.pinnedMessages?.[channelId] ?? []);
+        }
 
         const serverChannelsMatch = apiPath.match(/^\/servers\/([^/]+)\/channels$/);
         if (serverChannelsMatch && method === 'GET') {
@@ -371,6 +488,14 @@ async function createSession(page, overrides = {}) {
         server_address: overrides.server_address || 'https://example.com',
     };
 
+    // Capture client-side errors so a bootstrap failure is diagnosable instead
+    // of a bare waitForFunction timeout.
+    const bootErrors = [];
+    page.on('pageerror', (error) => bootErrors.push(`pageerror: ${error.message}`));
+    page.on('console', (message) => {
+        if (message.type() === 'error') bootErrors.push(`console.error: ${message.text()}`);
+    });
+
     if (!page.__plexiApiMocked) {
         await mockPlexiApi(page, { user: sessionPayload.user });
     }
@@ -388,7 +513,12 @@ async function createSession(page, overrides = {}) {
         // redirect, which races page.goto()/waitForURL when tests run in
         // parallel. Visible login-flow tests still use /login explicitly.
         await page.goto('/app');
-        await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        try {
+            await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        } catch (waitError) {
+            const errorSummary = bootErrors.length ? `\nClient errors during bootstrap:\n${bootErrors.join('\n')}` : '';
+            throw new Error(`App did not finish bootstrapping within 10s.${errorSummary}`, { cause: waitError });
+        }
         return { status: 200, body: { success: true, mocked: true } };
     }
 
