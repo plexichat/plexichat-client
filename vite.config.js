@@ -100,44 +100,58 @@ function injectInitialRoute(source, route) {
   return source.replace(configPattern, `data-initial-route="${routeJson}"`);
 }
 
+// Map protected routes (``/app``, ``/settings`` and their sub-routes) to
+// their HTML entry file. Shared by the dev and preview middleware so the two
+// can never drift. ``built`` selects ``dist/`` (preview) vs ``src/`` (dev);
+// ``transform`` (dev only) rewrites module URLs via ``transformIndexHtml``.
+function protectedRouteMiddleware(built, transform) {
+  return async (req, res, nextInner) => {
+    const requestPath = (req.url || "").split("?")[0];
+    const isAppRoute = requestPath === "/app" || requestPath.startsWith("/app/");
+    const isSettingsRoute =
+      requestPath === "/settings" || requestPath.startsWith("/settings/");
+    if (!isAppRoute && !isSettingsRoute) {
+      nextInner();
+      return;
+    }
+    const entryFile = isAppRoute ? "app.html" : "settings.html";
+    const htmlPath = resolve(
+      __dirname,
+      built ? "dist" : "src",
+      entryFile,
+    );
+    if (!statSync(htmlPath, { throwIfNoExist: false })) {
+      nextInner();
+      return;
+    }
+    try {
+      let source = readFileSync(htmlPath, "utf8");
+      if (isAppRoute) {
+        source = injectInitialRoute(source, getInitialRoute(requestPath));
+      }
+      const html = transform ? await transform(req.url || requestPath, source) : source;
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "text/html");
+      res.end(html);
+    } catch (error) {
+      nextInner(error);
+    }
+  };
+}
+
 function protectedRoutePlugin() {
   return {
     name: "plexichat-protected-route-entry",
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        const requestPath = (req.url || "").split("?")[0];
-        const isAppRoute =
-          requestPath === "/app" ||
-          requestPath.startsWith("/app/");
-        const isSettingsRoute =
-          requestPath === "/settings" || requestPath.startsWith("/settings/");
-        const entryFile = isAppRoute
-          ? "src/app.html"
-          : isSettingsRoute
-            ? "src/settings.html"
-            : null;
-
-        if (!entryFile) {
-          next();
-          return;
-        }
-
-        try {
-          let source = readFileSync(resolve(__dirname, entryFile), "utf8");
-          if (entryFile === "src/app.html") {
-            source = injectInitialRoute(source, getInitialRoute(requestPath));
-          }
-          const html = await server.transformIndexHtml(
-            req.url || requestPath,
-            source,
-          );
-          res.statusCode = 200;
-          res.setHeader("Content-Type", "text/html");
-          res.end(html);
-        } catch (error) {
-          next(error);
-        }
-      });
+      server.middlewares.use(protectedRouteMiddleware(false, (url, source) =>
+        server.transformIndexHtml(url, source),
+      ));
+    },
+    // The production build replaces module URLs with content-hashed asset
+    // paths, so ``transformIndexHtml`` is a no-op here; the middleware only
+    // needs to map the protected routes to their built HTML entry files.
+    configurePreviewServer(server) {
+      server.middlewares.use(protectedRouteMiddleware(true, null));
     },
   };
 }
@@ -179,6 +193,13 @@ export default defineConfig({
             ) {
               return `editor-${packageName.replace("/", "-")}`;
             }
+            // Univer is loaded lazily by the PlexiSum renderer adapter and
+            // is never part of the always-loaded chat shell. Keep the whole
+            // @univerjs/* graph in one independently-cached chunk so the
+            // dynamic-import boundary stays a single network fetch.
+            if (packageName.startsWith("@univerjs/")) {
+              return "univer";
+            }
           }
 
           // These are the largest always-loaded local feature groups. Splitting
@@ -207,6 +228,23 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    proxy: {
+      "/api": {
+        target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
+        changeOrigin: true,
+      },
+      "/health": {
+        target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
+        changeOrigin: true,
+      },
+    },
+  },
+  // `vite preview` (the default e2e web server) does NOT inherit the
+  // `server.proxy` block above — it has its own `preview.proxy` config.
+  // Without this mirror, app-origin `/api` calls against a preview build
+  // would hit the static file handler instead of the backend.
+  preview: {
+    port: 4173,
     proxy: {
       "/api": {
         target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",

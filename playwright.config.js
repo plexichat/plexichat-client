@@ -27,12 +27,20 @@ if (process.env.PLAYWRIGHT_NO_BACKEND !== '1' && !process.env.TEST_BASE_URL && !
     );
 }
 const startBackend = canStartBackend;
+// Production-bundle serving is the default: the vite dev server transforms
+// hundreds of modules on every page load (~36% slower e2e wall-clock on the
+// reference box). ``PLAYWRIGHT_DEV=1`` opts back into the dev server for
+// interactive debugging.
+const useDevServer = process.env.PLAYWRIGHT_DEV === '1';
+const clientCommand = useDevServer
+    ? `npm run dev -- --host 127.0.0.1 --port ${defaultPort}`
+    : `npm run build && npx vite preview --host 127.0.0.1 --port ${defaultPort} --strictPort`;
 const webServers = [
     {
-        command: `npm run dev -- --host 127.0.0.1 --port ${defaultPort}`,
+        command: clientCommand,
         url: baseURL,
         reuseExistingServer: !process.env.CI,
-        timeout: 120000,
+        timeout: 240000,
     },
 ];
 
@@ -50,7 +58,21 @@ if (startBackend) {
 const projects = [
     {
         name: 'chromium',
-        use: { ...devices['Desktop Chrome'] },
+        use: {
+            ...devices['Desktop Chrome'],
+            // Headless Chromium defaults to software rendering; Univer's
+            // canvas renderer needs WebGL for part of its surface, so fall
+            // back to SwiftShader instead of failing the mount.
+            launchOptions: {
+                args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+            },
+            // Opt-in pre-authenticated storage (see tests/e2e/global-setup.cjs).
+            // Kept off by default so login-flow / session-expiry specs start
+            // logged-out exactly as before.
+            ...(process.env.PLAYWRIGHT_STORAGE_STATE === '1'
+                ? { storageState: './test-results/storage-state.json' }
+                : {}),
+        },
     },
     { name: 'mobile-chrome', use: { ...devices['Pixel 5'] } },
     { name: 'mobile-safari', use: { ...devices['iPhone 12'] } },
@@ -70,6 +92,7 @@ if (process.env.PLAYWRIGHT_ALL_PROJECTS) {
  */
 export default defineConfig({
     testDir: './tests/e2e',
+    globalSetup: './tests/e2e/global-setup.cjs',
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
     // One local retry absorbs CPU-starvation flakes (this 4-core box runs the
@@ -90,6 +113,12 @@ export default defineConfig({
         trace: 'on-first-retry',
         screenshot: 'only-on-failure',
         video: 'retain-on-failure',
+        // Container-friendly browser flags: avoids /dev/shm exhaustion and GPU
+        // contention when the suite runs alongside the vite dev server + backend
+        // on the same box. Measured neutral on the reference 4-core machine.
+        launchOptions: {
+            args: ['--disable-dev-shm-usage', '--disable-gpu'],
+        },
     },
 
     projects,
