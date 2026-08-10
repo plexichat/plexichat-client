@@ -77,6 +77,11 @@ function buildFixtures(overrides = {}) {
         stashItems: overrides.stashItems ?? [],
         emptyStashDetails: overrides.emptyStashDetails ?? [],
         sumWorkbooks: overrides.sumWorkbooks ?? [],
+        // In-memory PlexiSum cell store keyed by workbook id. Each entry holds
+        // { revision, [sheetId]: { 'row:col': cell } } plus optional viewport
+        // overrides (can_edit / read_only_ranges) so specs can drive both the
+        // renderer state and the permission UI without a real backend.
+        sumCells: overrides.sumCells ?? {},
         capabilities: overrides.capabilities ?? {
             version: 'playwright',
             features: [],
@@ -295,6 +300,53 @@ async function mockPlexiApi(page, overrides = {}) {
             fixtures.messagesByChannel[channelId].push(message);
             return fulfillJson(message, 201);
         }
+        const messageDetailMatch = apiPath.match(/^\/channels\/([^/]+)\/messages\/([^/]+)$/);
+        if (messageDetailMatch && method === 'PATCH') {
+            const channelId = decodeURIComponent(messageDetailMatch[1]);
+            const messageId = decodeURIComponent(messageDetailMatch[2]);
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const messages = fixtures.messagesByChannel[channelId] || [];
+            const idx = messages.findIndex(m => String(m.id) === String(messageId));
+            const message = idx !== -1
+                ? { ...messages[idx], content: body.content || messages[idx].content, edited_at: Date.now() }
+                : { id: messageId, channel_id: channelId, author_id: fixtures.user.id, author_username: fixtures.user.username, content: body.content || '', created_at: Date.now(), edited_at: Date.now(), reactions: [] };
+            if (idx !== -1) {
+                messages[idx] = message;
+            } else {
+                fixtures.messagesByChannel[channelId] = messages;
+                messages.push(message);
+            }
+            return fulfillJson(message);
+        }
+        if (messageDetailMatch && method === 'DELETE') {
+            const channelId = decodeURIComponent(messageDetailMatch[1]);
+            const messageId = decodeURIComponent(messageDetailMatch[2]);
+            fixtures.messagesByChannel[channelId] = (fixtures.messagesByChannel[channelId] || []).filter(m => String(m.id) !== String(messageId));
+            return fulfillJson({ success: true });
+        }
+        const reactionMatch = apiPath.match(/^\/channels\/([^/]+)\/messages\/([^/]+)\/reactions\/([^/]+)$/);
+        if (reactionMatch && ['PUT', 'DELETE'].includes(method)) {
+            const channelId = decodeURIComponent(reactionMatch[1]);
+            const messageId = decodeURIComponent(reactionMatch[2]);
+            const emoji = decodeURIComponent(reactionMatch[3]);
+            const messages = fixtures.messagesByChannel[channelId] || [];
+            const message = messages.find(m => String(m.id) === String(messageId));
+            if (message) {
+                message.reactions = message.reactions || [];
+                const existing = message.reactions.find(r => r.emoji === emoji);
+                if (method === 'PUT') {
+                    if (existing) { existing.count += 1; existing.me = true; }
+                    else message.reactions.push({ emoji, count: 1, me: true });
+                } else {
+                    if (existing) {
+                        existing.count -= 1;
+                        existing.me = false;
+                        if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== emoji);
+                    }
+                }
+            }
+            return fulfillJson({ success: true });
+        }
         if (apiPath === '/users/@me/messaging-settings' && method === 'GET') return fulfillJson(fixtures.messagingSettings);
         if (apiPath === '/users/@me/messaging-settings' && method === 'PATCH') return fulfillJson({ success: true });
         if (apiPath === '/users/@me/channels' && method === 'GET') return fulfillJson(fixtures.dmChannels);
@@ -376,6 +428,57 @@ async function mockPlexiApi(page, overrides = {}) {
             return workbook
                 ? fulfillJson({ ...workbook, sheets: workbook.sheets || [{ id: 'sheet-1', name: 'Sheet 1', position: 0 }] })
                 : fulfillJson({ error: { message: 'Workbook not found' } }, 404);
+        }
+        // PlexiSum viewport reads: seeded cells plus any ops applied during
+        // the session, with per-workbook permission overrides.
+        const sumViewportMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/viewport$/);
+        if (sumViewportMatch && method === 'GET') {
+            const workbookId = decodeURIComponent(sumViewportMatch[1]);
+            const sheetId = decodeURIComponent(sumViewportMatch[2]);
+            const store = fixtures.sumCells[workbookId] || (fixtures.sumCells[workbookId] = {});
+            const cells = store[sheetId] ? Object.values(store[sheetId]) : [];
+            return fulfillJson({
+                revision: store.revision || 0,
+                cells,
+                row_count: 50,
+                column_count: 12,
+                has_more: false,
+                can_edit: store.can_edit !== false,
+                read_only_ranges: store.read_only_ranges || [],
+                freeze: { freeze_rows: 0, freeze_columns: 0 },
+                validations: [],
+                conditional_formats: [],
+                comments: [],
+                filters: [],
+                hidden_rows: [],
+            });
+        }
+        // PlexiSum operations: apply cells into the store and advance revision.
+        const sumOpMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/operations$/);
+        if (sumOpMatch && method === 'POST') {
+            const workbookId = decodeURIComponent(sumOpMatch[1]);
+            const sheetId = decodeURIComponent(sumOpMatch[2]);
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const store = fixtures.sumCells[workbookId] || (fixtures.sumCells[workbookId] = {});
+            store.revision = (store.revision || 0) + 1;
+            store[sheetId] = store[sheetId] || {};
+            for (const cell of body.cells || []) {
+                store[sheetId][`${cell.row}:${cell.column}`] = {
+                    row: cell.row,
+                    column: cell.column,
+                    value_type: cell.value_type || 'blank',
+                    value: cell.value,
+                    formula: cell.formula || null,
+                    style: cell.style || null,
+                    revision: store.revision,
+                };
+            }
+            return fulfillJson({ revision: store.revision });
+        }
+        // PlexiSum presence heartbeats.
+        const sumPresenceMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/presence$/);
+        if (sumPresenceMatch) {
+            return fulfillJson({ users: [] });
         }
         if (apiPath === '/suite/sum/workbooks' && method === 'GET') return fulfillJson({ items: fixtures.sumWorkbooks, total: fixtures.sumWorkbooks.length, has_more: false });
         if (apiPath === '/suite/sum/workbooks' && method === 'POST') {
@@ -633,6 +736,28 @@ async function logoutSession(page) {
     });
 }
 
+/**
+ * Simulate a SUM_OP frame arriving from another client by pushing it through
+ * the in-page realtime hub — the exact path a gateway frame takes. The
+ * workspace's SumRealtime subscription fans it into applyRemoteOp, exercising
+ * the same merge/idempotency code as a live collaborator.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string} workbookId
+ * @param {Object} op - { operation_id, operation_type, sheet_id, base_revision, result_revision, cells }
+ */
+async function injectRemoteSumOp(page, workbookId, op, { actorId = 999 } = {}) {
+    await page.evaluate(({ workbookId, op, actorId }) => {
+        if (window.SumRealtime && typeof window.SumRealtime.handleGatewayOp === 'function') {
+            window.SumRealtime.handleGatewayOp({
+                workbook_id: workbookId,
+                actor_id: actorId,
+                op,
+            });
+        }
+    }, { workbookId, op, actorId });
+}
+
 module.exports = {
     APP_ORIGIN,
     BACKEND_ORIGIN,
@@ -641,4 +766,5 @@ module.exports = {
     seedLocalStorage,
     mockPlexiApi,
     authenticateWithMocks,
+    injectRemoteSumOp,
 };

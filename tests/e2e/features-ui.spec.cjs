@@ -222,7 +222,12 @@ test.describe('Feature surfaces', () => {
     test('edit profile modal saves via the profile endpoint', async ({ page }) => {
         await openChannel(page);
 
-        await page.locator('#user-avatar').dblclick();
+        // A real dblclick fires click then dblclick; the single click opens
+        // the status menu, the double click opens edit-profile. Dispatch both
+        // like the browser does so the handlers run in order deterministically.
+        const avatar = page.locator('#user-avatar');
+        await avatar.click();
+        await avatar.dblclick();
 
         const modal = page.locator('#edit-profile-modal');
         await expect(modal).toBeVisible();
