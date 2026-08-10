@@ -138,6 +138,19 @@ security:npm_audit:
   allow_failure: true
   resource_group: plexichat-ci
 
+security:license_audit:
+  extends: .node_base
+  stage: security
+  timeout: 1h
+  cache:
+    policy: pull
+  script:
+    - npm run audit:licenses
+  needs: []
+  # Hard-fail: a copyleft or unidentifiable dependency must never ship.
+  allow_failure: false
+  resource_group: plexichat-ci
+
 # =============================================================================
 # BUILD STAGE (triggered on version tags only)
 # =============================================================================

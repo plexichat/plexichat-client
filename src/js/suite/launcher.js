@@ -19,8 +19,10 @@ import {
 } from '../api/stash.js';
 import {
     createSumWorkbook,
+    createSumWorkbookFromTemplate,
     getSumWorkbook,
     getSumWorkbooks,
+    pinSumWorkbook,
 } from '../api/sum.js';
 import { mountSumWorkspace } from './apps/plexisum/workspace.js';
 import { mountStashWorkspace } from './apps/plexistash/workspace.js';
@@ -347,6 +349,35 @@ function setContainerLoading(container, loading, message) {
     } else {
         hideElementLoading(container);
     }
+}
+
+let sumUniverWarm = false;
+
+// Warm the lazy Univer renderer chunk so the first PlexiSum workbook open
+// doesn't pay the code-split chunk load. Prefers idle time after the suite
+// home renders, but a deep link straight into a plexisum workbook calls with
+// `immediate` so the chunk starts loading during the domain-home fetch
+// instead of waiting for idle. Fire-and-forget: if the prefetch fails
+// (offline, blocked), the workspace's own dynamic import still loads the
+// chunk on demand.
+function warmSumUniverChunk({ immediate = false } = {}) {
+    if (sumUniverWarm || typeof document === 'undefined') return;
+    const plexisum = state.apps.find((app) => app.id === 'plexisum');
+    if (!plexisum || !isAppOpenable(plexisum)) return;
+    sumUniverWarm = true;
+    const load = () => {
+        import('./apps/plexisum/univer-renderer.js')
+            .then((module) => module.preloadUniverRenderer?.())
+            .catch(() => {
+                // Best-effort prefetch only.
+            });
+    };
+    if (immediate) {
+        load();
+        return;
+    }
+    const schedule = window.requestIdleCallback || ((cb) => window.setTimeout(cb, 300));
+    schedule(load);
 }
 
 function setStatus(element, message, role = 'status') {
@@ -703,6 +734,44 @@ function renderDomainCard(item, appId) {
         });
         card.appendChild(pin);
     }
+    if (appId === 'plexisum') {
+        // Pin/unpin floats the workbook to the top of the Sum home.
+        const pin = document.createElement('button');
+        pin.type = 'button';
+        pin.className = 'icon-btn plexisuite-card-action';
+        pin.title = item.pinned ? 'Unpin workbook' : 'Pin workbook';
+        pin.setAttribute('aria-label', pin.title);
+        pin.appendChild(createIcon(item.pinned ? 'push-pin' : 'push-pin-simple'));
+        pin.addEventListener('click', async () => {
+            const result = await pinSumWorkbook(item.id, !item.pinned);
+            if (result?.error) {
+                showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            await loadDomainHome(appId);
+            showToast(item.pinned ? 'Workbook unpinned' : 'Workbook pinned', 'success');
+        });
+        card.appendChild(pin);
+        // Large-workbook / indexing status chips (server-reported).
+        const statuses = [];
+        if (item.index_state && item.index_state !== 'none') {
+            statuses.push({ key: item.index_state, label: item.index_state === 'indexed' ? 'Indexed' : 'Indexing' });
+        }
+        if (item.calculation_state && item.calculation_state !== 'none') {
+            statuses.push({ key: item.calculation_state, label: item.calculation_state === 'calculated' ? 'Formulas' : 'Calculating' });
+        }
+        if (statuses.length) {
+            const meta = document.createElement('div');
+            meta.className = 'plexisuite-sum-meta';
+            for (const status of statuses) {
+                const chip = document.createElement('span');
+                chip.className = `plexisuite-status-badge is-${status.key}`;
+                chip.textContent = status.label;
+                meta.appendChild(chip);
+            }
+            card.appendChild(meta);
+        }
+    }
     return card;
 }
 
@@ -746,6 +815,75 @@ function renderArtifactTemplates(appId, container) {
     }
     section.appendChild(grid);
     container.appendChild(section);
+}
+
+/**
+ * Render the PlexiSum template row on the Sum home: server-flagged template
+ * workbooks the user can instantiate copies from. Templates are fetched
+ * through the same workbooks endpoint with ``template=true``.
+ */
+async function renderSumTemplates(container) {
+    if (!container) return;
+    container.querySelectorAll('.plexisuite-sum-templates').forEach((el) => el.remove());
+    const result = await getSumWorkbooks({ limit: 12, template: true });
+    const templates = result?.error ? [] : (Array.isArray(result.items) ? result.items : []);
+    if (!templates.length) return;
+    const section = document.createElement('section');
+    section.className = 'plexisuite-templates plexisuite-sum-templates';
+    section.setAttribute('aria-label', 'Workbook templates');
+
+    const heading = document.createElement('div');
+    heading.className = 'plexisuite-section-heading';
+    const copy = document.createElement('div');
+    const kicker = document.createElement('p');
+    kicker.className = 'plexisuite-kicker';
+    kicker.textContent = 'Templates';
+    const title = document.createElement('h3');
+    title.textContent = 'Start from a template';
+    copy.append(kicker, title);
+    heading.appendChild(copy);
+    section.appendChild(heading);
+
+    const grid = document.createElement('div');
+    grid.className = 'plexisuite-template-grid';
+    for (const template of templates) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'plexisuite-template-card';
+        card.setAttribute('aria-label', `Create a workbook from ${template.title}`);
+        card.append(createIcon('table'));
+        const copyBlock = document.createElement('span');
+        copyBlock.className = 'plexisuite-template-copy';
+        const name = document.createElement('strong');
+        name.textContent = template.title;
+        const summary = document.createElement('span');
+        summary.textContent = `Revision ${template.current_revision || 0} · instantiate your own copy`;
+        copyBlock.append(name, summary);
+        card.appendChild(copyBlock);
+        card.addEventListener('click', () => void createSumFromTemplate(template));
+        grid.appendChild(card);
+    }
+    section.appendChild(grid);
+    container.appendChild(section);
+}
+
+async function createSumFromTemplate(template) {
+    const proposed = template.title ? `${template.title} copy` : 'Untitled workbook';
+    const title = window.prompt('Name your new workbook:', proposed);
+    if (!title || !title.trim()) return;
+    const { recentGrid } = elements();
+    setContainerLoading(recentGrid, true, 'Creating workbook from template...');
+    try {
+        const result = await createSumWorkbookFromTemplate(template.id, { title: title.trim() });
+        if (result?.error) {
+            showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        showToast('Workbook created from template', 'success');
+        await loadDomainHome('plexisum', result.id);
+    } finally {
+        setContainerLoading(recentGrid, false);
+    }
 }
 
 function renderArtifactDomainCard(item, appId) {
@@ -849,6 +987,12 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
         };
         const query = elements().search?.value.trim().toLowerCase() || '';
         renderDomainItems(appId, filterDomainItems(appId, items, query));
+        // Workbook templates ride along with the Sum home (the README home
+        // contract lists them); they are server-flagged workbooks the user can
+        // instantiate copies from.
+        if (appId === 'plexisum' && !query) {
+            void renderSumTemplates(recentGrid);
+        }
         const label = appId === 'plexistash' ? 'item' : 'workbook';
         setStatus(recentStatus, `${items.length} ${label}${items.length === 1 ? '' : 's'} shown`);
         if (selectedId) {
@@ -962,6 +1106,7 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
     const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
     if (!app) return;
 
+    setWorkspaceMode(false);
     state.activeAppId = appId;
     setUniversalHomeVisible(false);
     title.textContent = app.label;
@@ -993,6 +1138,11 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
     }
 
     if (appId === 'plexistash' || appId === 'plexisum') {
+        // A deep link into a plexisum workbook (or a direct open from a
+        // recent/shared card) heads straight to the workspace. Warm the lazy
+        // Univer chunk immediately — not idle-deferred — so the engine boot
+        // overlaps the domain-home fetch that follows.
+        if (appId === 'plexisum') warmSumUniverChunk({ immediate: true });
         void loadDomainHome(appId, selectedItem?.id || null, routeGeneration);
         return;
     }
@@ -1008,6 +1158,7 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
 
 function renderUniversalHome() {
     const { hero, title, subtitle, recentTitle, recentStatus, createButton } = elements();
+    setWorkspaceMode(false);
     state.activeAppId = null;
     setUniversalHomeVisible(true);
     title.textContent = 'PlexiSuite';
@@ -1065,6 +1216,13 @@ function renderDomainWorkspace(appId, item) {
     setContainerLoading(recentGrid, false);
     recentGrid.innerHTML = '';
     recentGrid.classList.add('plexisuite-workspace-grid');
+    // Workspace mode: the shell stops being a scrollable page and becomes a
+    // fixed viewport-height column (the workspace fills the remaining space).
+    // Scoped to PlexiSum — the spreadsheet canvas needs a real definite
+    // container. PlexiStash and the generic fallback workspace are content
+    // panels that must keep the page's scroll behavior (a fixed-height
+    // shell with overflow:hidden would clip their longer content).
+    setWorkspaceMode(appId === 'plexisum');
 
     if (appId === 'plexisum' && item.sheets) {
         // Real bounded-viewport grid workspace: the renderer adapter mounts
@@ -1215,6 +1373,10 @@ async function loadSuiteData() {
         state.apps = normalizeApps(appsResult?.apps);
         renderApps();
     }
+    // Prefetch the lazy Univer chunk during idle time (now that the app
+    // catalog is known, gate on PlexiSum being openable) so the first
+    // workbook open never waits on the code-split chunk.
+    warmSumUniverChunk();
     setContainerLoading(appGrid, false);
     appGrid?.setAttribute('aria-busy', 'false');
     setStatus(appStatus, appsResult?.error ? 'Using local app catalog' : 'PlexiSuite apps ready');
@@ -1280,6 +1442,15 @@ function updateHash(appId = null, objectId = null) {
         '',
         `${window.location.pathname}${window.location.search}${hash}`,
     );
+}
+
+// Domain workspaces (PlexiSum / PlexiStash) fill the viewport instead of
+// sitting inside the scrollable launcher page. The shell switches to a fixed
+// flex column so the workspace host gets a real height (a spreadsheet canvas
+// must not collapse to a 320px strip inside an auto-height page).
+function setWorkspaceMode(active) {
+    const shell = document.getElementById('plexisuite-shell');
+    if (shell) shell.classList.toggle('plexisuite-workspace-mode', Boolean(active));
 }
 
 function showSuiteShell() {

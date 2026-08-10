@@ -612,6 +612,24 @@
     background: color-mix(in srgb, var(--text-muted) 10%, transparent);
 }
 
+/* PlexiSum home-surface status chips (indexed / indexing / formulas). */
+.plexisuite-sum-meta {
+    display: flex;
+    gap: 6px;
+    padding: 0 var(--space-sm) var(--space-xs);
+}
+
+.plexisuite-status-badge.is-indexed,
+.plexisuite-status-badge.is-calculated {
+    color: #34d399;
+    background: rgb(52 211 153 / 0.12);
+}
+
+.plexisuite-status-badge.is-building {
+    color: #f59e0b;
+    background: rgb(245 158 11 / 0.12);
+}
+
 .plexisuite-artifact-meta time {
     color: var(--text-muted);
     font-size: var(--text-xs);
@@ -682,6 +700,101 @@
         top: 62px;
         right: var(--space-md);
         left: var(--space-md);
+    }
+}
+
+/* ── spreadsheet workspace mode (PlexiSum only) ────────────────────────
+   When the PlexiSum spreadsheet workspace is mounted, the shell stops
+   being a scrollable page and becomes a fixed viewport-height flex column.
+   The workspace host then gets a definite height instead of collapsing to
+   its min-height inside an auto-height page (a spreadsheet canvas needs a
+   real container). The launcher home chrome (hero, search toolbar, app
+   grid, feeds) is hidden so the workspace owns the surface. Deliberately
+   scoped to PlexiSum via setWorkspaceMode(appId === 'plexisum'): PlexiStash
+   and the fallback workspace are content panels that keep the page's scroll
+   behavior (a fixed-height shell with overflow:hidden would clip them). */
+.plexisuite-shell.plexisuite-workspace-mode {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-header {
+    flex: 0 0 auto;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-md);
+    overflow: hidden;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-hero,
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-toolbar,
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-apps-section,
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-home-feeds {
+    display: none;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-section-heading {
+    margin-bottom: var(--space-sm);
+}
+
+.plexisuite-shell.plexisuite-workspace-mode #plexisuite-recent-section {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin-top: 0;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode #plexisuite-recent-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisum-workspace {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
+}
+
+/* On narrow screens the spreadsheet toolbar (flex-wrap) can stack to two or
+   three rows, and the grid host floors at 320px. A fixed-height shell with
+   overflow:hidden would clip the stacked toolbar / status bar, so let the
+   content column scroll vertically instead. The spreadsheet itself still
+   owns its internal scroll; this only rescues the chrome above it. */
+@media (width <= 760px) {
+    .plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
+        /* x hidden, y auto — the shorthand's first value is x, so this is
+           NOT interchangeable with `auto hidden`. Vertical scroll lets the
+           stacked mobile toolbar + status bar stay reachable; horizontal
+           stays clipped to the workspace column. */
+        overflow: hidden auto;
+    }
+
+    /* On short landscape phones the 480px host floor exceeds the content
+       column; without this the workspace grid's overflow:hidden would clip
+       the sheet's bottom rows/status bar instead of scrolling them into
+       view. The desktop (>760px) rule keeps overflow:hidden so the sheet
+       canvas fills the workspace exactly. */
+    .plexisuite-shell.plexisuite-workspace-mode #plexisuite-recent-grid {
+        overflow: visible;
+    }
+
+    .plexisuite-shell.plexisuite-workspace-mode .plexisum-univer-host {
+        min-height: 480px;
     }
 }
 
