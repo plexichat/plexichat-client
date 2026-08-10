@@ -10,14 +10,11 @@
  */
 
 import {
-    addSumComment,
     applySumOperation,
     createSumSheet,
     createSumSnapshot,
-    deleteSumComment,
     deleteSumConditionalFormat,
     deleteSumSheet,
-    deleteSumValidation,
     deleteSumWorkbook,
     downloadSumWorkbookFile,
     exportSumCsv,
@@ -26,20 +23,17 @@ import {
     getSumWorkbook,
     importSumCsv,
     importSumXlsx,
-    listSumComments,
     listSumGrants,
     listSumRangePermissions,
     listSumSnapshots,
     pinSumWorkbook,
     renameSumSheet,
-    resolveSumComment,
     restoreSumSnapshot,
     revokeSumGrant,
     grantSumWorkbook,
     setSumConditionalFormat,
     setSumPresence,
     setSumRangePermission,
-    setSumValidation,
     removeSumRangePermission,
     uploadSumWorkbookFile,
 } from '../../../api/sum.js';
@@ -159,7 +153,6 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         freeze: { freeze_rows: 0, freeze_columns: 0 },
         validations: [],
         conditionalFormats: [],
-        comments: [],
         filters: [],
         hiddenRows: new Set(),
         conditionalStyleCache: new Map(),
@@ -1505,7 +1498,6 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         state.conditionalFormats = Array.isArray(result.conditional_formats)
             ? result.conditional_formats
             : [];
-        state.comments = Array.isArray(result.comments) ? result.comments : [];
         state.filters = Array.isArray(result.filters) ? result.filters : [];
         state.hiddenRows = new Set(
             Array.isArray(result.hidden_rows) ? result.hidden_rows.map(Number) : [],
@@ -1740,286 +1732,6 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             state.scrollObserver = null;
         }
         unmountUniver();
-    }
-
-    function openCommentsPanel() {
-        const panel = document.createElement('div');
-        panel.className = 'plexisum-panel';
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Cell comments');
-        panel.innerHTML = `
-            <div class="plexisum-panel-head">
-                <strong>Comments on ${cellAddress(state.selectedRow, state.selectedColumn)}</strong>
-                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
-            </div>
-            <div class="plexisum-panel-body"></div>
-        `;
-        const close = panel.querySelector('.plexisum-panel-close');
-        close.addEventListener('click', () => panel.remove());
-        const body = panel.querySelector('.plexisum-panel-body');
-        root.appendChild(panel);
-        void renderCommentsBody(body);
-    }
-
-    async function renderCommentsBody(body) {
-        body.innerHTML = renderSpinner('md', 'sweep');
-        const result = await listSumComments(
-            state.workbookId,
-            state.activeSheetId,
-            { row: state.selectedRow, column: state.selectedColumn },
-        );
-        body.innerHTML = '';
-        const comments = result?.error ? [] : (Array.isArray(result.items) ? result.items : []);
-        if (comments.length) {
-            const list = document.createElement('ul');
-            list.className = 'plexisum-comment-list';
-            comments.forEach((comment) => {
-                const item = document.createElement('li');
-                item.className = comment.resolved ? 'is-resolved' : '';
-                const author = document.createElement('strong');
-                author.textContent = `User ${comment.author_id}`;
-                const bodyText = document.createElement('p');
-                bodyText.textContent = comment.body;
-                item.append(author, bodyText);
-                const actions = document.createElement('div');
-                actions.className = 'plexisum-comment-actions';
-                const resolve = document.createElement('button');
-                resolve.type = 'button';
-                resolve.className = 'btn btn-secondary btn-sm';
-                resolve.textContent = comment.resolved ? 'Reopen' : 'Resolve';
-                resolve.addEventListener('click', async () => {
-                    const resultResolve = await resolveSumComment(
-                        state.workbookId,
-                        comment.id,
-                        !comment.resolved,
-                    );
-                    if (resultResolve?.error) {
-                        showToast(`Could not ${comment.resolved ? 'reopen' : 'resolve'} comment`, 'error');
-                        return;
-                    }
-                    await renderCommentsBody(body);
-                    await loadViewport();
-                });
-                const remove = document.createElement('button');
-                remove.type = 'button';
-                remove.className = 'btn btn-danger btn-sm';
-                remove.textContent = 'Delete';
-                remove.addEventListener('click', async () => {
-                    const resultDelete = await deleteSumComment(state.workbookId, comment.id);
-                    if (resultDelete?.error) {
-                        showToast(`Could not delete comment: ${resultDelete.error.message || 'request failed'}`, 'error');
-                        return;
-                    }
-                    await renderCommentsBody(body);
-                    await loadViewport();
-                });
-                actions.append(resolve, remove);
-                item.appendChild(actions);
-                list.appendChild(item);
-            });
-            body.appendChild(list);
-        }
-        const form = document.createElement('div');
-        form.className = 'plexisum-comment-form';
-        const textarea = document.createElement('textarea');
-        textarea.placeholder = 'Add a comment (use @username to mention someone)';
-        textarea.setAttribute('aria-label', 'Comment text');
-        const submit = document.createElement('button');
-        submit.type = 'button';
-        submit.className = 'btn btn-primary btn-sm';
-        submit.textContent = 'Comment';
-        submit.addEventListener('click', async () => {
-            const text = textarea.value.trim();
-            if (!text) {
-                showToast('Comment is empty', 'warning');
-                return;
-            }
-            const resultAdd = await addSumComment(state.workbookId, state.activeSheetId, {
-                row: state.selectedRow,
-                column: state.selectedColumn,
-                body: text,
-            });
-            if (resultAdd?.error) {
-                showToast(`Could not add comment: ${resultAdd.error.message || 'request failed'}`, 'error');
-                return;
-            }
-            showToast('Comment added', 'success');
-            await renderCommentsBody(body);
-            await loadViewport();
-        });
-        form.append(textarea, submit);
-        body.appendChild(form);
-    }
-
-    function openValidationPanel() {
-        const panel = document.createElement('div');
-        panel.className = 'plexisum-panel';
-        panel.setAttribute('role', 'dialog');
-        panel.setAttribute('aria-label', 'Data validation');
-        panel.innerHTML = `
-            <div class="plexisum-panel-head">
-                <strong>Data validation</strong>
-                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
-            </div>
-            <div class="plexisum-panel-body"></div>
-        `;
-        const close = panel.querySelector('.plexisum-panel-close');
-        close.addEventListener('click', () => panel.remove());
-        const body = panel.querySelector('.plexisum-panel-body');
-        root.appendChild(panel);
-        renderValidationBody(body);
-    }
-
-    function renderValidationBody(body) {
-        body.innerHTML = '';
-        const form = document.createElement('div');
-        form.className = 'plexisum-validation-form';
-        const ruleType = document.createElement('select');
-        ruleType.setAttribute('aria-label', 'Validation rule type');
-        ruleType.innerHTML = `
-            <option value="whole">Whole number</option>
-            <option value="decimal">Decimal</option>
-            <option value="list">List</option>
-            <option value="length">Text length</option>
-        `;
-        const min = document.createElement('input');
-        min.type = 'number';
-        min.placeholder = 'Min';
-        min.setAttribute('aria-label', 'Minimum');
-        const max = document.createElement('input');
-        max.type = 'number';
-        max.placeholder = 'Max';
-        max.setAttribute('aria-label', 'Maximum');
-        const listValues = document.createElement('input');
-        listValues.type = 'text';
-        listValues.placeholder = 'Comma-separated list values';
-        listValues.setAttribute('aria-label', 'Allowed list values');
-        const message = document.createElement('input');
-        message.type = 'text';
-        message.placeholder = 'Error message (optional)';
-        message.setAttribute('aria-label', 'Validation message');
-        const add = document.createElement('button');
-        add.type = 'button';
-        add.className = 'btn btn-primary btn-sm';
-        add.textContent = 'Add rule';
-        const rangeHint = document.createElement('p');
-        rangeHint.className = 'plexisum-panel-hint';
-        rangeHint.textContent = `Applies to ${cellAddress(state.selectedRow, state.selectedColumn)} on this sheet.`;
-        add.addEventListener('click', async () => {
-            const row = state.selectedRow;
-            const column = state.selectedColumn;
-            const criteria = {};
-            if (ruleType.value === 'list') {
-                criteria.allowed = listValues.value.split(',').map((v) => v.trim()).filter(Boolean);
-                if (!criteria.allowed.length) {
-                    showToast('Enter at least one list value', 'warning');
-                    return;
-                }
-            } else {
-                if (min.value !== '') criteria.min = Number(min.value);
-                if (max.value !== '') criteria.max = Number(max.value);
-            }
-            const result = await setSumValidation(state.workbookId, state.activeSheetId, {
-                rule_type: ruleType.value,
-                row_start: row,
-                row_end: row + 1,
-                column_start: column,
-                column_end: column + 1,
-                criteria,
-                allow_blank: true,
-                message: message.value.trim() || null,
-            });
-            if (result?.error) {
-                showToast(`Could not add validation: ${result.error.message || 'request failed'}`, 'error');
-                return;
-            }
-            showToast('Validation rule added', 'success');
-            await loadViewport();
-            renderValidationBody(body);
-        });
-        form.append(ruleType, min, max, listValues, message, add, rangeHint);
-        body.appendChild(form);
-        if (state.validations.length) {
-            const list = document.createElement('ul');
-            list.className = 'plexisum-grant-list';
-            state.validations.forEach((validation) => {
-                const item = document.createElement('li');
-                const label = document.createElement('span');
-                label.textContent = `${validation.rule_type} on ${cellAddress(validation.row_start, validation.column_start)}${validation.message ? ` — ${validation.message}` : ''}`;
-                item.appendChild(label);
-                const remove = document.createElement('button');
-                remove.type = 'button';
-                remove.className = 'btn btn-danger btn-sm';
-                remove.textContent = 'Remove';
-                remove.addEventListener('click', async () => {
-                    const result = await deleteSumValidation(state.workbookId, state.activeSheetId, validation.id);
-                    if (result?.error) {
-                        showToast(`Could not remove validation: ${result.error.message || 'request failed'}`, 'error');
-                        return;
-                    }
-                    showToast('Validation rule removed', 'success');
-                    await loadViewport();
-                    renderValidationBody(body);
-                });
-                item.appendChild(remove);
-                list.appendChild(item);
-            });
-            body.appendChild(list);
-        }
-    }
-
-    function openFilterMenu(triggerEvent, column) {
-        const existing = document.querySelector('.plexisum-context-menu');
-        if (existing) existing.remove();
-        const menu = document.createElement('div');
-        menu.className = 'plexisum-context-menu';
-        menu.setAttribute('role', 'menu');
-        menu.setAttribute('aria-label', `Filter column ${columnLabel(column)}`);
-        const operators = [
-            ['is_not_empty', 'Not empty'],
-            ['is_empty', 'Empty'],
-            ['gt', 'Greater than'],
-            ['lt', 'Less than'],
-            ['eq', 'Equals'],
-            ['contains', 'Contains'],
-        ];
-        operators.forEach(([op, label]) => {
-            const item = document.createElement('div');
-            item.className = 'plexisum-filter-row';
-            const operatorLabel = document.createElement('span');
-            operatorLabel.textContent = label;
-            const value = document.createElement('input');
-            value.type = 'text';
-            value.placeholder = 'Value…';
-            value.setAttribute('aria-label', `${label} value`);
-            const apply = document.createElement('button');
-            apply.type = 'button';
-            apply.className = 'btn btn-primary btn-sm';
-            apply.textContent = 'Apply';
-            apply.addEventListener('click', () => {
-                const filters = state.filters.filter((f) => Number(f.column) !== column);
-                filters.push({ column, operator: op, value: value.value.trim() || null });
-                state.filters = filters;
-                menu.remove();
-                void loadViewport();
-                setStatus(`Filtered column ${columnLabel(column)}`, 'success');
-            });
-            item.append(operatorLabel, value, apply);
-            menu.appendChild(item);
-        });
-        const clear = document.createElement('button');
-        clear.type = 'button';
-        clear.className = 'btn btn-secondary btn-sm plexisum-filter-clear';
-        clear.textContent = 'Clear filters';
-        clear.addEventListener('click', () => {
-            state.filters = [];
-            menu.remove();
-            void loadViewport();
-        });
-        menu.appendChild(clear);
-        document.body.appendChild(menu);
-        menu.style.left = `${Math.max(4, Math.min(triggerEvent.clientX, window.innerWidth - 220))}px`;
-        menu.style.top = `${Math.max(4, Math.min(triggerEvent.clientY, window.innerHeight - 320))}px`;
     }
 
     async function exportCsv() {
