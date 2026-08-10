@@ -14,6 +14,14 @@ const DEFAULT_USER = {
     avatar_url: null,
 };
 
+// Minimum bounding-box height (CSS px) for the largest PlexiSum sheet canvas.
+// The healthy canvas measures 177px at the desktop 1280x720 e2e viewport and
+// ~337px at the mobile 390x844 viewport, while a collapsed layout leaves a
+// 56px (desktop) / 97px (mobile) strip. 150px sits between with margin on
+// both sides, so a partial collapse fails loudly. Shared by both Sum specs so
+// the threshold cannot drift between them.
+const MIN_SUM_CANVAS_HEIGHT = 150;
+
 function buildFixtures(overrides = {}) {
     const user = { ...DEFAULT_USER, ...(overrides.user || {}) };
     const servers = overrides.servers ?? [
@@ -437,20 +445,26 @@ async function mockPlexiApi(page, overrides = {}) {
             const sheetId = decodeURIComponent(sumViewportMatch[2]);
             const store = fixtures.sumCells[workbookId] || (fixtures.sumCells[workbookId] = {});
             const cells = store[sheetId] ? Object.values(store[sheetId]) : [];
+            // Per-sheet presentation overrides ride on the store entry so
+            // specs can seed freeze panes, conditional formats, validations,
+            // filters, and hidden rows the same way they seed cells.
+            const sheetMeta = store[sheetId] && typeof store[sheetId] === 'object' && !Array.isArray(store[sheetId])
+                ? store[sheetId]
+                : {};
             return fulfillJson({
                 revision: store.revision || 0,
                 cells,
-                row_count: 50,
-                column_count: 12,
+                row_count: sheetMeta.row_count ?? 50,
+                column_count: sheetMeta.column_count ?? 12,
                 has_more: false,
                 can_edit: store.can_edit !== false,
                 read_only_ranges: store.read_only_ranges || [],
-                freeze: { freeze_rows: 0, freeze_columns: 0 },
-                validations: [],
-                conditional_formats: [],
-                comments: [],
-                filters: [],
-                hidden_rows: [],
+                freeze: sheetMeta.freeze ?? { freeze_rows: 0, freeze_columns: 0 },
+                validations: sheetMeta.validations ?? [],
+                conditional_formats: sheetMeta.conditional_formats ?? [],
+                comments: sheetMeta.comments ?? [],
+                filters: sheetMeta.filters ?? [],
+                hidden_rows: sheetMeta.hidden_rows ?? [],
             });
         }
         // PlexiSum operations: apply cells into the store and advance revision.
@@ -746,6 +760,31 @@ async function logoutSession(page) {
  * @param {string} workbookId
  * @param {Object} op - { operation_id, operation_type, sheet_id, base_revision, result_revision, cells }
  */
+/**
+ * Measure the largest canvas inside the PlexiSum Univer host (the main sheet,
+ * not the formula bar). Returns { width, height, backingWidth, backingHeight }
+ * in CSS px / backing-store px, or null when no host/canvas is present yet.
+ * Shared by both Sum specs so the reading cannot drift between them.
+ * @param {import('@playwright/test').Page} page
+ */
+async function largestSumCanvasBox(page) {
+    return page.evaluate(() => {
+        const host = document.querySelector('.plexisum-univer-host');
+        if (!host) return null;
+        const canvases = Array.from(host.querySelectorAll('canvas')).map((canvas) => {
+            const rect = canvas.getBoundingClientRect();
+            return {
+                width: rect.width,
+                height: rect.height,
+                backingWidth: canvas.width,
+                backingHeight: canvas.height,
+            };
+        });
+        if (!canvases.length) return null;
+        return canvases.reduce((a, b) => (a.width * a.height > b.width * b.height ? a : b));
+    });
+}
+
 async function injectRemoteSumOp(page, workbookId, op, { actorId = 999 } = {}) {
     await page.evaluate(({ workbookId, op, actorId }) => {
         if (window.SumRealtime && typeof window.SumRealtime.handleGatewayOp === 'function') {
@@ -761,8 +800,10 @@ async function injectRemoteSumOp(page, workbookId, op, { actorId = 999 } = {}) {
 module.exports = {
     APP_ORIGIN,
     BACKEND_ORIGIN,
+    MIN_SUM_CANVAS_HEIGHT,
     createSession,
     logoutSession,
+    largestSumCanvasBox,
     seedLocalStorage,
     mockPlexiApi,
     authenticateWithMocks,
