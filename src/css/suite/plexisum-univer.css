@@ -1,0 +1,74 @@
+/* Univer renderer host — theme integration for the PlexiSum workspace.
+ *
+ * Univer's design system consumes --univer-* tokens. We map the app's own
+ * theme variables onto the most impactful tokens so the Univer UI (toolbar,
+ * formula bar, sheet tabs, selection chrome) matches whichever of the seven
+ * app themes is active. Light themes get the default Univer palette with our
+ * accent; dark themes override the surfaces and borders.
+ */
+
+.plexisum-univer-host {
+    --univer-primary-color: var(--primary, #6c5ce7);
+    --univer-primary-color-hover: var(--primary-hover, #5a4bd1);
+    --univer-primary-color-light: color-mix(in srgb, var(--primary, #6c5ce7) 14%, transparent);
+    --univer-brand-color: var(--primary, #6c5ce7);
+    --univer-scrollbar-thumb-color: var(--border-color, #3a3f4b);
+    --univer-scrollbar-thumb-hover-color: var(--text-muted, #8b93a7);
+    --univer-font-family: inherit;
+
+    position: relative;
+    min-height: 320px;
+}
+
+.plexisum-univer-host .univer-app,
+.plexisum-univer-host .univer-container,
+.plexisum-univer-host .univer-render-canvas {
+    background: var(--surface, #1e2128);
+    color: var(--text, #e6e9f0);
+}
+
+.plexisum-univer-host .univer-toolbar,
+.plexisum-univer-host .univer-formula-bar,
+.plexisum-univer-host .univer-sheet-bar,
+.plexisum-univer-host .univer-statusbar {
+    background: var(--surface-elevated, #232733) !important;
+    border-color: var(--border-color, #2f3440) !important;
+    color: var(--text, #e6e9f0) !important;
+}
+
+.plexisum-univer-host .univer-button,
+.plexisum-univer-host .univer-menu-item {
+    color: var(--text, #e6e9f0) !important;
+}
+
+.plexisum-univer-host .univer-button:hover,
+.plexisum-univer-host .univer-menu-item:hover {
+    background: var(--hover, rgb(255, 255, 255, 0.06)) !important;
+}
+
+/* Selection chrome follows the app accent. */
+.plexisum-univer-host .univer-selection {
+    border-color: var(--primary, #6c5ce7) !important;
+    background: color-mix(in srgb, var(--primary, #6c5ce7) 18%, transparent) !important;
+}
+
+.plexisum-univer-host .univer-sheet-bar-tab.active {
+    color: var(--primary, #6c5ce7) !important;
+    border-bottom-color: var(--primary, #6c5ce7) !important;
+}
+
+/* Read-only host: subtle overlay hint without blocking view. */
+.plexisum-univer-host.is-readonly::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 14px,
+        rgb(127, 127, 127, 0.05) 14px,
+        rgb(127, 127, 127, 0.05) 28px
+    );
+    z-index: 3;
+}

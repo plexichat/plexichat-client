@@ -5,8 +5,8 @@
  * visible range plus a small lookahead window, captures edits as idempotent
  * range operations, and keeps the server revision as the source of truth.
  * This module is the renderer adapter boundary described in the Sum spike:
- * a real, themeable grid that can be replaced by the Univer renderer later
- * without changing the operation or permission contracts.
+ * a real, themeable grid and the Univer engine (default) share one operation
+ * and permission contract, so either can be swapped without server changes.
  */
 
 import {
@@ -15,6 +15,8 @@ import {
     createSumSheet,
     createSumSnapshot,
     deleteSumComment,
+    deleteSumConditionalFormat,
+    deleteSumSheet,
     deleteSumValidation,
     deleteSumWorkbook,
     downloadSumWorkbookFile,
@@ -28,10 +30,12 @@ import {
     listSumGrants,
     listSumRangePermissions,
     listSumSnapshots,
+    renameSumSheet,
     resolveSumComment,
     restoreSumSnapshot,
     revokeSumGrant,
     grantSumWorkbook,
+    setSumConditionalFormat,
     setSumFreeze,
     setSumPresence,
     setSumRangePermission,
@@ -115,6 +119,29 @@ function createIcon(name, className = '') {
     return element;
 }
 
+function loadRendererPreference() {
+    // Univer is the default renderer; a persisted 'grid' value opts back into
+    // the classic grid (which is also the automatic fallback if Univer fails
+    // to mount). Preferences persist across visits.
+    try {
+        return window.localStorage.getItem('plexisum.renderer') === 'grid' ? 'grid' : 'univer';
+    } catch {
+        return 'univer';
+    }
+}
+
+function saveRendererPreference(renderer) {
+    try {
+        window.localStorage.setItem('plexisum.renderer', renderer);
+    } catch {
+        // localStorage unavailable (private mode); the choice is session-only.
+    }
+}
+
+function newOperationId() {
+    return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /**
  * @param {HTMLElement} container
  * @param {Object} workbook - resolved workbook from getSumWorkbook()
@@ -161,6 +188,26 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         liveHandler: null,
         disposed: false,
         error: null,
+        // Permission metadata (server-authoritative; never client-claimed).
+        // The workbook response nests the viewer's effective access under
+        // ``my_permissions``; the viewport response exposes it at the top
+        // level, and loadViewport() refreshes both from there.
+        canEdit: workbook.my_permissions?.can_edit !== false,
+        readOnlyRanges: Array.isArray(workbook.my_permissions?.read_only_ranges)
+            ? workbook.my_permissions.read_only_ranges
+            : [],
+        // Renderer + edit pipeline.
+        renderer: loadRendererPreference(),
+        undoStack: [],
+        redoStack: [],
+        pendingOps: [],
+        pendingTimer: null,
+        pendingFlushing: false,
+        univerHandle: null,
+        univerMounting: false,
+        scrollObserver: null,
+        lastRemoteRevision: 0,
+        formatRulesPanel: null,
     };
 
     const root = document.createElement('section');
@@ -208,6 +255,91 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     csvImport.appendChild(document.createTextNode(' Import CSV'));
     csvImport.addEventListener('click', () => void importCsv());
     toolbar.appendChild(csvImport);
+
+    const undoBtn = document.createElement('button');
+    undoBtn.type = 'button';
+    undoBtn.className = 'btn btn-secondary btn-sm';
+    undoBtn.append(createIcon('arrow-counter-clockwise'));
+    undoBtn.appendChild(document.createTextNode(' Undo'));
+    undoBtn.title = 'Undo (Ctrl+Z)';
+    undoBtn.setAttribute('aria-label', 'Undo (Ctrl+Z)');
+    undoBtn.disabled = true;
+    undoBtn.addEventListener('click', () => void undoLastEdit());
+    toolbar.appendChild(undoBtn);
+
+    const redoBtn = document.createElement('button');
+    redoBtn.type = 'button';
+    redoBtn.className = 'btn btn-secondary btn-sm';
+    redoBtn.append(createIcon('arrow-clockwise'));
+    redoBtn.appendChild(document.createTextNode(' Redo'));
+    redoBtn.title = 'Redo (Ctrl+Shift+Z)';
+    redoBtn.setAttribute('aria-label', 'Redo (Ctrl+Shift+Z)');
+    redoBtn.disabled = true;
+    redoBtn.addEventListener('click', () => void redoLastEdit());
+    toolbar.appendChild(redoBtn);
+
+    const formatRulesBtn = document.createElement('button');
+    formatRulesBtn.type = 'button';
+    formatRulesBtn.className = 'btn btn-secondary btn-sm';
+    formatRulesBtn.append(createIcon('palette'));
+    formatRulesBtn.appendChild(document.createTextNode(' Format rules'));
+    formatRulesBtn.addEventListener('click', () => void openFormatRulesPanel());
+    toolbar.appendChild(formatRulesBtn);
+
+    const rendererBtn = document.createElement('button');
+    rendererBtn.type = 'button';
+    rendererBtn.className = 'btn btn-secondary btn-sm';
+    rendererBtn.setAttribute('aria-label', 'Switch spreadsheet renderer');
+    rendererBtn.addEventListener('click', () => void toggleRenderer());
+    toolbar.appendChild(rendererBtn);
+
+    function updateRendererButton() {
+        rendererBtn.innerHTML = '';
+        rendererBtn.append(
+            createIcon(state.renderer === 'univer' ? 'grid-four' : 'code'),
+        );
+        rendererBtn.appendChild(
+            document.createTextNode(state.renderer === 'univer' ? ' Grid' : ' Univer'),
+        );
+        // The classic grid's formatting toolbar is meaningless over the
+        // Univer canvas; hide it there and restore it when switching back.
+        if (formatBar) formatBar.style.display = state.renderer === 'univer' ? 'none' : '';
+    }
+
+    const readOnlyBanner = document.createElement('div');
+    readOnlyBanner.className = 'plexisum-readonly-banner';
+    readOnlyBanner.setAttribute('role', 'status');
+    readOnlyBanner.style.display = 'none';
+    root.appendChild(readOnlyBanner);
+
+    function updatePermissionUi() {
+        const canEdit = state.canEdit && !state.busy;
+        readOnlyBanner.style.display = state.canEdit ? 'none' : 'block';
+        readOnlyBanner.textContent = state.canEdit
+            ? ''
+            : 'This workbook is view-only. Ask the owner for edit access to make changes.';
+        // Edit-surface actions are disabled for view-only viewers. The server
+        // enforces permissions regardless; this is purely cosmetic.
+        const editActions = [
+            formatRulesBtn,
+            ...Array.from(formatBar.querySelectorAll('button')),
+        ];
+        editActions.forEach((button) => {
+            if (button && !button.hasAttribute('data-always-enabled')) {
+                button.disabled = !canEdit;
+            }
+        });
+        const formulaInput = root.querySelector('.plexisum-formula-input');
+        if (formulaInput) formulaInput.disabled = !state.canEdit;
+        if (state.canEdit) {
+            gridHostEl.classList.remove('is-readonly');
+        } else {
+            gridHostEl.classList.add('is-readonly');
+        }
+        if (state.univerHandle && typeof state.univerHandle.setReadOnly === 'function') {
+            state.univerHandle.setReadOnly(!state.canEdit);
+        }
+    }
 
     const snapshotBtn = document.createElement('button');
     snapshotBtn.type = 'button';
@@ -406,6 +538,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         gridHostEl.setAttribute('aria-busy', String(busy));
         statusEl.classList.toggle('is-busy', busy);
         if (busy) {
+            // Re-attach the spinner element if a renderer swap cleared the
+            // host; the busy overlay must keep working over the Univer canvas.
+            if (!gridHostEl.contains(gridLoading)) gridHostEl.appendChild(gridLoading);
             gridLoading.innerHTML = renderSpinner('md', 'sweep');
             gridLoading.style.display = 'flex';
         } else {
@@ -434,6 +569,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     function renderGrid() {
+        // When the Univer canvas owns gridHostEl, classic-grid re-renders
+        // must not wipe it; the Univer adapter receives the same state via
+        // setViewport() from loadViewport instead.
+        if (state.renderer === 'univer' && state.univerHandle) return;
         const { rowCount, columnCount } = state;
         gridHostEl.innerHTML = '';
         const table = document.createElement('div');
@@ -500,6 +639,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 if (isSelected) cell.classList.add('is-selected');
                 const isHidden = state.hiddenRows.has(row);
                 if (isHidden) cell.classList.add('is-filtered');
+                if (isProtectedCell(row, column)) cell.classList.add('is-protected');
                 const cellData = state.cells.get(cellKey(row, column));
                 if (cellData) {
                     if (cellData.value_type === 'number') cell.classList.add('is-number');
@@ -532,18 +672,25 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 cell.addEventListener('contextmenu', (event) => {
                     event.preventDefault();
                     selectCell(row, column);
-                    openContextMenu(event, [
+                    const items = [
                         { label: 'Copy', action: () => copyCell(row, column) },
-                        { label: 'Paste', action: () => pasteCell(row, column) },
-                        { label: 'Comment…', action: () => openCommentsPanel() },
-                        { label: 'Data validation…', action: () => openValidationPanel() },
-                        { label: 'Insert row above', action: () => void structuralOperation('insert_rows', row) },
-                        { label: 'Delete row', action: () => void structuralOperation('delete_rows', row) },
-                        { label: 'Insert column left', action: () => void structuralOperation('insert_columns', column) },
-                        { label: 'Delete column', action: () => void structuralOperation('delete_columns', column) },
-                    ]);
+                    ];
+                    if (canEditCell(row, column)) {
+                        items.push(
+                            { label: 'Paste', action: () => pasteCell(row, column) },
+                            { label: 'Comment…', action: () => openCommentsPanel() },
+                            { label: 'Data validation…', action: () => openValidationPanel() },
+                            { label: 'Insert row above', action: () => void structuralOperation('insert_rows', row) },
+                            { label: 'Delete row', action: () => void structuralOperation('delete_rows', row) },
+                            { label: 'Insert column left', action: () => void structuralOperation('insert_columns', column) },
+                            { label: 'Delete column', action: () => void structuralOperation('delete_columns', column) },
+                        );
+                    }
+                    openContextMenu(event, items);
                 });
-                cell.addEventListener('dblclick', () => startEdit(row, column));
+                cell.addEventListener('dblclick', () => {
+                    if (canEditCell(row, column)) startEdit(row, column);
+                });
                 cell.addEventListener('keydown', (event) => handleCellKeydown(event, row, column));
                 table.appendChild(cell);
             }
@@ -590,6 +737,19 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 footer.appendChild(growCols);
             }
             gridHostEl.appendChild(footer);
+            // Scroll-driven viewport loading: invisible sentinels at the
+            // grid edges trigger the next page fetch when scrolled into view.
+            const rowSentinel = document.createElement('div');
+            rowSentinel.className = 'plexisum-scroll-sentinel';
+            rowSentinel.dataset.deltaRows = '50';
+            gridHostEl.appendChild(rowSentinel);
+            if (state.serverColumnCount > state.columnCount) {
+                const colSentinel = document.createElement('div');
+                colSentinel.className = 'plexisum-scroll-sentinel';
+                colSentinel.dataset.deltaCols = '12';
+                gridHostEl.appendChild(colSentinel);
+            }
+            attachScrollSentinel();
         }
     }
 
@@ -605,6 +765,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             button.type = 'button';
             button.setAttribute('role', 'menuitem');
             button.textContent = item.label;
+            if (item.disabled) button.disabled = true;
             button.addEventListener('click', () => {
                 menu.remove();
                 item.action();
@@ -658,8 +819,12 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     async function structuralOperation(operationType, at) {
+        if (!state.canEdit) {
+            showToast('This workbook is view-only', 'warning');
+            return;
+        }
         const payload = {
-            operation_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            operation_id: newOperationId(),
             operation_type: operationType,
             base_revision: state.revision,
             cells: [{ row: 0, column: 0, count: 1 }],
@@ -738,6 +903,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     function startEdit(row, column) {
+        if (!canEditCell(row, column)) return;
         state.editing = true;
         state.selectedRow = row;
         state.selectedColumn = column;
@@ -773,13 +939,32 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     async function commitCell(row, column, raw) {
+        if (!state.canEdit) {
+            showToast('This workbook is view-only', 'warning');
+            return;
+        }
         const parsed = classifyValue(raw);
-        const previous = state.cells.get(cellKey(row, column));
-        // Build the envelope once and reuse it across a 409 retry so the
-        // operation_id stays stable: server-side idempotency is keyed on it,
-        // and the realtime relay dedupes on it too.
+        const previous = state.cells.get(cellKey(row, column)) || {};
+        const nextCell = {
+            value_type: parsed.value_type,
+            value: parsed.value,
+            formula: parsed.value_type === 'formula' ? parsed.value : null,
+            style: previous.style || null,
+            revision: state.revision,
+        };
+        // Optimistic local echo: paint the edit immediately, then queue the
+        // idempotent operation for the debounced flush below. The flush uses
+        // the SAME operation_id, so a retry or redelivery stays idempotent.
+        state.cells.set(cellKey(row, column), nextCell);
+        if (state.renderer === 'univer' && state.univerHandle) {
+            // The classic re-render is a no-op over the Univer canvas; push
+            // the painted cell straight into the engine instead.
+            state.univerHandle.setViewport({ cells: [{ row, column, ...nextCell }] });
+        }
+        renderGrid();
+        selectCell(row, column);
         const payload = {
-            operation_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            operation_id: newOperationId(),
             operation_type: 'set_cell',
             base_revision: state.revision,
             cells: [{
@@ -788,47 +973,20 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 value_type: parsed.value_type,
                 value: parsed.value,
                 formula: parsed.value_type === 'formula' ? parsed.value : null,
-                style: previous?.style || null,
+                style: previous.style || null,
             }],
         };
-        setBusy(true, 'Saving cell...');
-        let result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
-        if (result?.error && result.error.code === 409) {
-            // Another writer advanced the revision while we were typing; the
-            // edit would otherwise be silently lost. Refetch the current
-            // revision and re-apply the operation once.
-            const fresh = await getSumWorkbook(state.workbookId);
-            if (!fresh?.error) {
-                state.revision = Number(fresh.current_revision) || state.revision;
-                payload.base_revision = state.revision;
-                result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
-            }
-        }
-        setBusy(false);
-        if (result?.error) {
-            setStatus(result.error.message || 'Could not save cell', 'error');
-            showToast(`Could not save cell: ${result.error.message || 'request failed'}`, 'error');
-            selectCell(row, column);
-            return;
-        }
-        state.revision = Number(result.revision) || state.revision + 1;
-        state.cells.set(cellKey(row, column), {
-            value_type: parsed.value_type,
-            value: parsed.value,
-            formula: parsed.value_type === 'formula' ? parsed.value : null,
-            style: previous?.style || null,
-            revision: state.revision,
-        });
-        updateRevisionLabel();
-        setStatus(`Saved ${cellAddress(row, column)} at revision ${state.revision}`, 'success');
-        broadcastSumOp(payload.operation_id, payload.operation_type, payload.base_revision, payload.cells);
+        pushUndo(
+            'set_cell',
+            [cellEntry(row, column, nextCell)],
+            [cellEntry(row, column, previous)],
+        );
+        enqueueCellOp(payload);
         if (parsed.value_type === 'formula') {
-            // Formula cells display their computed value, which only the
-            // server can produce; reload the viewport so the grid shows it.
+            // The computed value is produced server-side; flush immediately
+            // and reload the viewport so the grid shows it.
+            await flushPendingOps();
             await loadViewport();
-        } else {
-            renderGrid();
-            selectCell(row, column);
         }
     }
 
@@ -860,42 +1018,29 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     async function applyFormat(stylePatch) {
-        if (state.busy) return;
+        if (state.busy || !state.canEdit) return;
         const row = state.selectedRow;
         const column = state.selectedColumn;
+        const previous = state.cells.get(cellKey(row, column)) || {};
         const merged = { ...currentCellStyle(), ...stylePatch };
+        const nextCell = { ...previous, style: merged, revision: state.revision };
+        // Optimistic echo for the format toggle, then debounced flush.
+        state.cells.set(cellKey(row, column), nextCell);
+        renderGrid();
+        selectCell(row, column);
+        syncFormatButtons(merged);
         const payload = {
-            operation_id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+            operation_id: newOperationId(),
             operation_type: 'set_format',
             base_revision: state.revision,
             cells: [{ row, column, style: merged }],
         };
-        setBusy(true, 'Applying format...');
-        let result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
-        if (result?.error && result.error.code === 409) {
-            const fresh = await getSumWorkbook(state.workbookId);
-            if (!fresh?.error) {
-                state.revision = Number(fresh.current_revision) || state.revision;
-                payload.base_revision = state.revision;
-                result = await applySumOperation(state.workbookId, state.activeSheetId, payload);
-            }
-        }
-        setBusy(false);
-        if (result?.error) {
-            showToast(`Could not format cell: ${result.error.message || 'request failed'}`, 'error');
-            return;
-        }
-        state.revision = Number(result.revision) || state.revision + 1;
-        state.cells.set(cellKey(row, column), {
-            ...(state.cells.get(cellKey(row, column)) || {}),
-            style: merged,
-            revision: state.revision,
-        });
-        updateRevisionLabel();
-        renderGrid();
-        selectCell(row, column);
-        syncFormatButtons(merged);
-        broadcastSumOp(payload.operation_id, payload.operation_type, payload.base_revision, payload.cells);
+        pushUndo(
+            'set_format',
+            [cellEntry(row, column, nextCell)],
+            [cellEntry(row, column, previous)],
+        );
+        enqueueCellOp(payload);
     }
 
     function syncFormatButtons(style) {
@@ -909,6 +1054,546 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         [alignLeft, alignCenter, alignRight].forEach((button) => {
             button.classList.toggle('is-active', button.dataset.align === (current.align || 'left'));
         });
+    }
+
+    // ── permission-aware editing ───────────────────────────────────────────
+
+    function isProtectedCell(row, column) {
+        const ranges = state.readOnlyRanges || [];
+        for (const range of ranges) {
+            if (
+                row >= Number(range.row_start) && row < Number(range.row_end)
+                && column >= Number(range.column_start) && column < Number(range.column_end)
+            ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function canEditCell(row, column) {
+        return state.canEdit && !isProtectedCell(row, column);
+    }
+
+    function cellEntry(row, column, cell) {
+        return {
+            row,
+            column,
+            value_type: cell?.value_type || 'blank',
+            value: cell?.value ?? null,
+            formula: cell?.formula || null,
+            style: cell?.style || null,
+            // Keep the server-computed formula value so undo/redo paints in
+            // Univer mode can render the computed result instead of the raw
+            // formula text (the engine has no formula worker).
+            computed: cell?.computed ?? null,
+        };
+    }
+
+    // ── optimistic edit pipeline (local echo + debounced flush) ─────────────
+
+    function enqueueCellOp(payload) {
+        if (state.disposed) return;
+        state.pendingOps.push(payload);
+        scheduleFlush();
+    }
+
+    function scheduleFlush() {
+        if (state.pendingTimer) window.clearTimeout(state.pendingTimer);
+        state.pendingTimer = window.setTimeout(() => void flushPendingOps(), 450);
+    }
+
+    async function flushPendingOps() {
+        if (state.pendingTimer) {
+            window.clearTimeout(state.pendingTimer);
+            state.pendingTimer = null;
+        }
+        // A flush is already draining the queue (the loop re-checks
+        // pendingOps.length, so ops enqueued since it started are included).
+        // Await its REAL outcome instead of optimistically reporting success,
+        // so an undo whose op fails in that run can still restore its stacks.
+        if (state.pendingFlushing && state.flushPromise) {
+            try {
+                return await state.flushPromise;
+            } catch {
+                return false;
+            }
+        }
+        // Resolves true when every queued op was persisted (or there was
+        // nothing to flush); callers like undo/redo restore their stacks and
+        // repaint from the server when it resolves false.
+        if (state.pendingFlushing || !state.pendingOps.length) return true;
+        state.pendingFlushing = true;
+        const count = state.pendingOps.length;
+        setBusy(true, `Saving ${count} cell${count === 1 ? '' : 's'}...`);
+        const run = async () => {
+            try {
+                while (state.pendingOps.length && !state.disposed) {
+                    const payload = state.pendingOps[0];
+                    let result = await applySumOperation(
+                        state.workbookId,
+                        state.activeSheetId,
+                        payload,
+                    );
+                    if (result?.error && result.error.code === 409) {
+                        // Another writer advanced the revision while we typed;
+                        // refetch and re-apply this op once. The operation_id
+                        // is stable, so idempotency is preserved server-side.
+                        const fresh = await getSumWorkbook(state.workbookId);
+                        if (!fresh?.error) {
+                            state.revision = Number(fresh.current_revision) || state.revision;
+                            payload.base_revision = state.revision;
+                            result = await applySumOperation(
+                                state.workbookId,
+                                state.activeSheetId,
+                                payload,
+                            );
+                        }
+                    }
+                    if (result?.error) {
+                        state.pendingOps.length = 0;
+                        setStatus(result.error.message || 'Could not save cell', 'error');
+                        showToast(`Could not save cell: ${result.error.message || 'request failed'}`, 'error');
+                        // The optimistic paint may now disagree with the server.
+                        void loadViewport();
+                        return false;
+                    }
+                    state.pendingOps.shift();
+                    state.revision = Number(result.revision) || state.revision + 1;
+                    broadcastSumOp(
+                        payload.operation_id,
+                        payload.operation_type,
+                        payload.base_revision,
+                        payload.cells,
+                    );
+                }
+                updateRevisionLabel();
+                setStatus(
+                    `Saved ${count} cell${count === 1 ? '' : 's'} at revision ${state.revision}`,
+                    'success',
+                );
+                renderGrid();
+                return true;
+            } finally {
+                setBusy(false);
+                state.pendingFlushing = false;
+            }
+        };
+        state.flushPromise = run();
+        try {
+            return await state.flushPromise;
+        } finally {
+            state.flushPromise = null;
+        }
+    }
+
+    // ── undo / redo (server-backed in both renderers) ──────────────────────
+
+    function pushUndo(operationType, forwardCells, inverseCells) {
+        if (!state.canEdit) return;
+        state.undoStack.push({ operation_type: operationType, forward: forwardCells, inverse: inverseCells });
+        if (state.undoStack.length > 100) state.undoStack.shift();
+        state.redoStack.length = 0;
+        updateUndoRedoButtons();
+    }
+
+    function updateUndoRedoButtons() {
+        undoBtn.disabled = !state.undoStack.length;
+        redoBtn.disabled = !state.redoStack.length;
+    }
+
+    function applyCellsLocally(cells) {
+        for (const cell of cells) {
+            state.cells.set(cellKey(cell.row, cell.column), {
+                value_type: cell.value_type || 'blank',
+                value: cell.value,
+                formula: cell.formula || null,
+                computed: cell.computed ?? null,
+                style: cell.style || null,
+                revision: state.revision,
+            });
+        }
+        // In Univer mode the canvas owns the grid surface, so paint the undo/
+        // redo delta into the engine directly (the classic re-render is a
+        // no-op there). The server still persists it via the pending flush.
+        if (state.renderer === 'univer' && state.univerHandle) {
+            state.univerHandle.setViewport({ cells });
+            return;
+        }
+        renderGrid();
+        selectCell(state.selectedRow, state.selectedColumn);
+    }    async function undoLastEdit() {
+        const entry = state.undoStack.pop();
+        if (!entry) return;
+        updateUndoRedoButtons();
+        state.redoStack.push(entry);
+        applyCellsLocally(entry.inverse);
+        enqueueCellOp({
+            operation_id: newOperationId(),
+            operation_type: entry.operation_type,
+            base_revision: state.revision,
+            cells: entry.inverse,
+        });
+        // The server is the history authority. If the inverse op was rejected
+        // (a 409 that survived the single retry, or a network failure), undo
+        // the local stack movement and repaint from the authoritative
+        // viewport so the grid never claims an undo the server did not
+        // persist. The operation_id is stable, so a later retry stays
+        // idempotent. Restore by identity: a concurrent undo/redo may have
+        // moved the stacks while the flush ran, and a blind pop() could then
+        // remove the wrong entry.
+        if (!(await flushPendingOps())) {
+            if (state.redoStack[state.redoStack.length - 1] === entry) {
+                state.redoStack.pop();
+                state.undoStack.push(entry);
+            }
+            updateUndoRedoButtons();
+            void loadViewport();
+        }
+    }
+    async function redoLastEdit() {
+        const entry = state.redoStack.pop();
+        if (!entry) return;
+        updateUndoRedoButtons();
+        state.undoStack.push(entry);
+        applyCellsLocally(entry.forward);
+        enqueueCellOp({
+            operation_id: newOperationId(),
+            operation_type: entry.operation_type,
+            base_revision: state.revision,
+            cells: entry.forward,
+        });
+        if (!(await flushPendingOps())) {
+            if (state.undoStack[state.undoStack.length - 1] === entry) {
+                state.undoStack.pop();
+                state.redoStack.push(entry);
+            }
+            updateUndoRedoButtons();
+            void loadViewport();
+        }
+    }
+
+    // ── renderer toggle (classic grid ↔ Univer) ────────────────────────────
+
+    async function toggleRenderer() {
+        if (state.univerMounting) return;
+        if (state.renderer === 'univer') {
+            state.renderer = 'grid';
+            saveRendererPreference('grid');
+            unmountUniver();
+            updateRendererButton();
+            renderGrid();
+            setStatus('Classic grid renderer', 'success');
+            return;
+        }
+        await mountUniver();
+    }
+
+    async function mountUniver() {
+        if (state.disposed) return;
+        state.univerMounting = true;
+        setBusy(true, 'Starting Univer renderer...');
+        // The Univer workbench renders its own DOM inside the host; drop the
+        // classic grid's table so the two surfaces never overlap.
+        gridHostEl.innerHTML = '';
+        try {
+            const { mountUniverRenderer } = await import('./univer-renderer.js');
+            state.univerHandle = await mountUniverRenderer(gridHostEl, {
+                viewport: stateToViewport(),
+                workbookId: state.workbookId,
+                sheetId: state.activeSheetId,
+                readOnly: !state.canEdit,
+                readOnlyRanges: state.readOnlyRanges,
+                onEdit: async (operation) => {
+                    if (!state.canEdit) return;
+                    // Protected ranges are enforced the same way as the
+                    // classic grid: drop cells that fall inside a
+                    // read-only range (structural ops keep their anchor
+                    // cell; the server rejects them if they touch a
+                    // protected area).
+                    const isStructural = [
+                        'insert_rows',
+                        'insert_columns',
+                        'delete_rows',
+                        'delete_columns',
+                    ].includes(operation.operation_type);
+                    const cells = isStructural
+                        ? operation.cells || []
+                        : (operation.cells || []).filter(
+                            (cell) => !isProtectedCell(Number(cell.row), Number(cell.column)),
+                        );
+                    if (!cells.length) return;
+                    const payload = {
+                        operation_id: newOperationId(),
+                        operation_type: operation.operation_type,
+                        base_revision: state.revision,
+                        cells,
+                    };
+                    // Univer has already painted the edit; just persist it.
+                    state.pendingOps.push(payload);
+                    scheduleFlush();
+                },
+                onReady: () => {
+                    state.renderer = 'univer';
+                    saveRendererPreference('univer');
+                    updateRendererButton();
+                    setStatus('Univer renderer active', 'success');
+                },
+            });
+        } catch (error) {
+            state.renderer = 'grid';
+            saveRendererPreference('grid');
+            updateRendererButton();
+            setStatus('Univer renderer could not start; using the classic grid', 'warning');
+            showToast(
+                `Univer renderer unavailable: ${error?.message || 'failed to load'}`,
+                'error',
+            );
+            // Log the full failure so engine/environment incompatibilities are
+            // diagnosable from the console instead of only a toast.
+            console.error('PlexiSum: Univer renderer mount failed', error);
+        } finally {
+            state.univerMounting = false;
+            setBusy(false);
+        }
+    }
+
+    function unmountUniver() {
+        if (state.univerHandle) {
+            try {
+                state.univerHandle.dispose();
+            } catch {
+                // ignore
+            }
+            state.univerHandle = null;
+        }
+        gridHostEl.innerHTML = '';
+    }
+
+    function stateToViewport() {
+        return {
+            revision: state.revision,
+            cells: Array.from(state.cells.entries()).map(([key, cell]) => {
+                const [row, column] = key.split(':').map(Number);
+                return { row, column, ...cell };
+            }),
+        };
+    }
+
+    // ── conditional formatting rules panel ──────────────────────────────────
+
+    async function openFormatRulesPanel() {
+        if (state.formatRulesPanel && document.contains(state.formatRulesPanel)) {
+            state.formatRulesPanel.remove();
+            state.formatRulesPanel = null;
+            return;
+        }
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Conditional formatting rules');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Conditional formatting</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body">
+                <div class="plexisum-format-rules-list"></div>
+                <hr>
+                <div class="plexisum-format-rules-form">
+                    <label>Rule type
+                        <select class="cf-rule-type">
+                            <option value="cell_value">Cell value</option>
+                            <option value="text_contains">Text contains</option>
+                            <option value="blank">Is blank</option>
+                            <option value="duplicate">Duplicate values</option>
+                        </select>
+                    </label>
+                    <label>Range
+                        <input class="cf-range" placeholder="A1:C20" value="A1:C20">
+                    </label>
+                    <label>Operator
+                        <select class="cf-operator">
+                            <option value="gt">&gt;</option>
+                            <option value="gte">≥</option>
+                            <option value="lt">&lt;</option>
+                            <option value="lte">≤</option>
+                            <option value="eq">=</option>
+                            <option value="neq">≠</option>
+                        </select>
+                    </label>
+                    <label>Value <input class="cf-value" type="text"></label>
+                    <label>Text <input class="cf-text" type="text" placeholder="substring"></label>
+                    <label>Fill color <input class="cf-fill" type="color" value="#ffd7a7"></label>
+                    <button type="button" class="btn btn-primary btn-sm cf-add">Add rule</button>
+                </div>
+            </div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => {
+            panel.remove();
+            state.formatRulesPanel = null;
+        });
+        root.appendChild(panel);
+        state.formatRulesPanel = panel;
+
+        const listEl = panel.querySelector('.plexisum-format-rules-list');
+        const ruleType = panel.querySelector('.cf-rule-type');
+        const operator = panel.querySelector('.cf-operator');
+        const valueInput = panel.querySelector('.cf-value');
+        const textInput = panel.querySelector('.cf-text');
+        const fillInput = panel.querySelector('.cf-fill');
+        const rangeInput = panel.querySelector('.cf-range');
+
+        const renderRules = () => {
+            listEl.innerHTML = '';
+            (state.conditionalFormats || []).forEach((rule) => {
+                const rowEl = document.createElement('div');
+                rowEl.className = 'plexisum-format-rule-row';
+                rowEl.textContent = `${rule.rule_type}: ${rule.criteria?.operator || ''} ${rule.criteria?.value ?? rule.criteria?.text ?? ''} @ ${cellAddress(Number(rule.row_start), Number(rule.column_start))}:${cellAddress(Math.max(0, Number(rule.row_end) - 1), Math.max(0, Number(rule.column_end) - 1))}`;
+                if (rule.style?.fill?.color) {
+                    rowEl.style.borderLeft = `4px solid ${rule.style.fill.color}`;
+                }
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-danger btn-sm';
+                remove.textContent = 'Delete';
+                remove.addEventListener('click', async () => {
+                    const result = await deleteSumConditionalFormat(
+                        state.workbookId,
+                        state.activeSheetId,
+                        rule.id,
+                    );
+                    if (result?.error) {
+                        showToast(`Could not delete rule: ${result.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== rule.id);
+                    renderRules();
+                    applyConditionalFormats();
+                    renderGrid();
+                });
+                rowEl.appendChild(remove);
+                listEl.appendChild(rowEl);
+            });
+        };
+        renderRules();
+
+        const typeToggle = () => {
+            const type = ruleType.value;
+            operator.style.display = type === 'cell_value' ? '' : 'none';
+            valueInput.style.display = type === 'cell_value' ? '' : 'none';
+            textInput.style.display = type === 'text_contains' ? '' : 'none';
+        };
+        ruleType.addEventListener('change', typeToggle);
+        typeToggle();
+
+        panel.querySelector('.cf-add').addEventListener('click', async () => {
+            const type = ruleType.value;
+            const parts = String(rangeInput.value || '').split(':');
+            const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
+            const end = parseCellAddress(parts[1] || parts[0]) || start;
+            const criteria = type === 'text_contains'
+                ? { text: textInput.value.trim() }
+                : { operator: operator.value, value: Number(valueInput.value) };
+            const style = { fill: { color: fillInput.value } };
+            const payload = {
+                rule_type: type,
+                row_start: Math.min(start.row, end.row),
+                row_end: Math.max(start.row, end.row) + 1,
+                column_start: Math.min(start.column, end.column),
+                column_end: Math.max(start.column, end.column) + 1,
+                criteria,
+                style,
+            };
+            const result = await setSumConditionalFormat(
+                state.workbookId,
+                state.activeSheetId,
+                payload,
+            );
+            if (result?.error) {
+                showToast(`Could not add rule: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== result.id);
+            state.conditionalFormats.push(result);
+            renderRules();
+            applyConditionalFormats();
+            renderGrid();
+            setStatus('Conditional format rule added', 'success');
+        });
+    }
+
+    // ── sheet tab context menu (rename / delete) ────────────────────────────
+
+    function openSheetMenu(event, sheet) {
+        event.preventDefault();
+        const items = [];
+        if (state.canEdit) {
+            items.push({
+                label: 'Rename…',
+                action: async () => {
+                    const name = window.prompt('Rename sheet:', sheet.name || '');
+                    if (!name || !name.trim()) return;
+                    const result = await renameSumSheet(state.workbookId, sheet.id, name.trim());
+                    if (result?.error) {
+                        showToast(`Could not rename sheet: ${result.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    const sheetIndex = state.sheets.findIndex((s) => String(s.id) === String(sheet.id));
+                    if (sheetIndex >= 0) state.sheets[sheetIndex].name = name.trim();
+                    renderSheetTabs();
+                },
+            });
+            items.push({
+                label: 'Delete sheet',
+                disabled: state.sheets.length <= 1,
+                action: async () => {
+                    if (state.sheets.length <= 1) {
+                        showToast('A workbook must keep at least one sheet', 'warning');
+                        return;
+                    }
+                    const result = await deleteSumSheet(state.workbookId, sheet.id);
+                    if (result?.error) {
+                        showToast(`Could not delete sheet: ${result.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    state.sheets = state.sheets.filter((s) => String(s.id) !== String(sheet.id));
+                    if (String(state.activeSheetId) === String(sheet.id)) {
+                        state.activeSheetId = state.sheets.length ? state.sheets[0].id : null;
+                    }
+                    renderSheetTabs();
+                    await loadViewport();
+                },
+            });
+        }
+        openContextMenu(event, items);
+    }
+
+    // ── scroll-driven viewport growth ───────────────────────────────────────
+
+    function attachScrollSentinel() {
+        if (typeof IntersectionObserver === 'undefined') return;
+        if (!state.scrollObserver) {
+            state.scrollObserver = new IntersectionObserver((entries) => {
+                if (state.disposed || state.busy || !state.hasMore) return;
+                for (const entry of entries) {
+                    if (!entry.isIntersecting) continue;
+                    const delta = Number(entry.target.dataset.deltaRows || 0);
+                    const cols = Number(entry.target.dataset.deltaCols || 0);
+                    state.scrollObserver.unobserve(entry.target);
+                    if (delta && state.serverRowCount > state.rowCount) void growGrid(50, 0);
+                    else if (cols && state.serverColumnCount > state.columnCount) void growGrid(0, 12);
+                }
+            }, { root: gridHostEl, rootMargin: '120px' });
+        }
+        gridHostEl.querySelectorAll('.plexisum-scroll-sentinel').forEach((el) => {
+            state.scrollObserver.unobserve(el);
+        });
+        const bottom = gridHostEl.querySelector('.plexisum-scroll-sentinel[data-delta-rows]');
+        if (bottom) state.scrollObserver.observe(bottom);
+        const right = gridHostEl.querySelector('.plexisum-scroll-sentinel[data-delta-cols]');
+        if (right) state.scrollObserver.observe(right);
     }
 
     function applyConditionalFormats() {
@@ -1040,9 +1725,15 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     function handleCellKeydown(event, row, column) {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+            event.preventDefault();
+            if (event.shiftKey) void redoLastEdit();
+            else void undoLastEdit();
+            return;
+        }
         if (event.key === 'Enter') {
             event.preventDefault();
-            startEdit(row, column);
+            if (canEditCell(row, column)) startEdit(row, column);
         } else if (event.key === 'ArrowDown') {
             event.preventDefault();
             moveSelection(row + 1, column);
@@ -1063,8 +1754,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             pasteCell(row, column);
         } else if (event.key === 'Backspace' || event.key === 'Delete') {
             event.preventDefault();
-            void commitCell(row, column, '');
+            if (canEditCell(row, column)) void commitCell(row, column, '');
         } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            if (!canEditCell(row, column)) return;
             event.preventDefault();
             startEdit(row, column);
             const inputEl = root.querySelector('.plexisum-formula-input');
@@ -1133,6 +1825,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         state.hiddenRows = new Set(
             Array.isArray(result.hidden_rows) ? result.hidden_rows.map(Number) : [],
         );
+        // Server-authoritative permission metadata rides on the viewport too,
+        // so a grant change takes effect without a full workbook reload.
+        if (typeof result.can_edit === 'boolean') state.canEdit = result.can_edit;
+        if (Array.isArray(result.read_only_ranges)) state.readOnlyRanges = result.read_only_ranges;
+        updatePermissionUi();
         // Auto-grow the visible grid toward the server-reported extent so
         // data beyond the initial window is reachable without manual
         // load-more; larger sheets keep the load-more buttons.
@@ -1160,8 +1857,17 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         applyConditionalFormats();
         updateRevisionLabel();
         setStatus(`Loaded ${cells.length} cell${cells.length === 1 ? '' : 's'} at revision ${state.revision}`);
+        if (state.renderer === 'univer' && state.univerHandle) {
+            state.univerHandle.setViewport(result);
+        }
         renderGrid();
         selectCell(state.selectedRow, state.selectedColumn);
+        // Univer is the default renderer: auto-mount it after the first
+        // viewport seeds data (so the engine has something to display), and
+        // fall back to the classic grid if the mount throws.
+        if (state.renderer === 'univer' && !state.univerHandle && !state.univerMounting) {
+            void mountUniver();
+        }
     }
 
     async function refreshPresence() {
@@ -1204,8 +1910,18 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // server applies ops sequentially, but relayed frames can arrive out
         // of order (or be redelivered after a reconnect). Skip anything we
         // have already applied so a stale delta can never clobber newer
-        // cell values in the local grid.
+        // cell values in the local grid (or the Univer view).
         if (resultRevision <= Number(state.lastRemoteRevision || 0)) {
+            return;
+        }
+        if (state.renderer === 'univer' && state.univerHandle) {
+            state.lastRemoteRevision = resultRevision;
+            if (resultRevision > state.revision) {
+                state.revision = resultRevision;
+                updateRevisionLabel();
+            }
+            const action = state.univerHandle.applyRemoteOp(payload);
+            if (action === 'reload') void loadViewport();
             return;
         }
         const targetSheet = op.sheet_id != null ? String(op.sheet_id) : null;
@@ -1348,6 +2064,16 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         if (state.liveHandler && window.LiveUpdate && typeof window.LiveUpdate.off === 'function') {
             window.LiveUpdate.off('WORKBOOK_UPDATE', state.liveHandler);
         }
+        if (state.pendingTimer) window.clearTimeout(state.pendingTimer);
+        if (state.keydownHandler) {
+            document.removeEventListener('keydown', state.keydownHandler, true);
+            state.keydownHandler = null;
+        }
+        if (state.scrollObserver) {
+            state.scrollObserver.disconnect();
+            state.scrollObserver = null;
+        }
+        unmountUniver();
     }
 
     function openCommentsPanel() {
@@ -2097,6 +2823,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 renderSheetTabs();
                 void loadViewport();
             });
+            tab.addEventListener('contextmenu', (event) => openSheetMenu(event, sheet));
             sheetTabs.appendChild(tab);
         }
         const add = document.createElement('button');
@@ -2128,8 +2855,29 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
 
     updateRevisionLabel();
     renderSheetTabs();
+    updateRendererButton();
+    updatePermissionUi();
+    updateUndoRedoButtons();
     void loadViewport();
     startRealtimeSync();
+    // Undo/redo is server-backed in both renderers (the same operation
+    // pipeline persists the inverse). The capture phase pre-empts Univer's
+    // own Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y shortcuts so its native undo stack
+    // (fed only by its local history) can never diverge from the server.
+    const keydownHandler = (event) => {
+        if (state.disposed || state.editing) return;
+        if (!root.contains(event.target) && event.target !== document.body) return;
+        const key = event.key.toLowerCase();
+        const mod = event.ctrlKey || event.metaKey;
+        if (!mod || (key !== 'z' && key !== 'y')) return;
+        const redo = (key === 'y') || (key === 'z' && event.shiftKey);
+        event.preventDefault();
+        event.stopPropagation();
+        if (redo) void redoLastEdit();
+        else void undoLastEdit();
+    };
+    state.keydownHandler = keydownHandler;
+    document.addEventListener('keydown', keydownHandler, true);
 
     // Clean up timers and live listeners if the workspace is replaced/removed.
     const cleanupObserver = new MutationObserver(() => {
