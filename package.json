@@ -16,6 +16,7 @@
     "test:report": "npx playwright show-report test-results/html-report",
     "playwright:install": "npx playwright install",
     "audit": "npm audit --audit-level=moderate",
+    "audit:licenses": "node scripts/license-audit.cjs",
     "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\""
   },
   "keywords": [
@@ -50,7 +51,17 @@
     "@codemirror/theme-one-dark": "^6.1.2",
     "@codemirror/view": "^6.28.0",
     "@univerjs/core": "0.25.1",
+    "@univerjs/design": "0.25.1",
+    "@univerjs/docs-ui": "0.25.1",
+    "@univerjs/engine-render": "0.25.1",
     "@univerjs/preset-sheets-core": "0.25.1",
+    "@univerjs/sheets-conditional-formatting": "0.25.1",
+    "@univerjs/sheets-data-validation": "0.25.1",
+    "@univerjs/sheets-filter": "0.25.1",
+    "@univerjs/sheets-formula-ui": "0.25.1",
+    "@univerjs/sheets-numfmt-ui": "0.25.1",
+    "@univerjs/sheets-ui": "0.25.1",
+    "@univerjs/ui": "0.25.1",
     "phosphor-icons": "^1.4.2"
   }
 }

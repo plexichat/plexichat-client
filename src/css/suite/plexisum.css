@@ -86,7 +86,7 @@
     position: relative;
     flex: 1;
     min-height: 320px;
-    overflow: auto;
+    overflow: hidden;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--bg-primary);
@@ -100,86 +100,6 @@
     justify-content: center;
     background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
     z-index: var(--z-overlay);
-}
-
-.plexisum-grid {
-    display: grid;
-    width: max-content;
-    min-width: 100%;
-    font-size: var(--text-sm);
-}
-
-.plexisum-cell {
-    min-width: 0;
-    padding: 6px 10px;
-    border-right: 1px solid var(--border);
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    outline: none;
-    user-select: none;
-    transition: background var(--transition-fast), box-shadow var(--transition-fast);
-}
-
-.plexisum-cell:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.plexisum-corner,
-.plexisum-col-header,
-.plexisum-row-header {
-    background: var(--bg-secondary);
-    color: var(--text-secondary);
-    font-weight: 600;
-    text-align: center;
-    position: sticky;
-    z-index: 1;
-}
-
-.plexisum-corner {
-    position: sticky;
-    left: 0;
-    top: 0;
-    z-index: 3;
-}
-
-.plexisum-col-header {
-    top: 0;
-    z-index: 2;
-    cursor: default;
-    user-select: none;
-}
-
-.plexisum-row-header {
-    left: 0;
-    z-index: 2;
-    cursor: default;
-    user-select: none;
-}
-
-.plexisum-data-cell {
-    cursor: cell;
-}
-
-.plexisum-data-cell:hover {
-    background: var(--bg-hover);
-}
-
-.plexisum-data-cell.is-selected {
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 2px var(--accent);
-}
-
-.plexisum-data-cell.is-number {
-    text-align: right;
-    font-family: var(--font-mono);
-}
-
-.plexisum-data-cell.is-formula {
-    color: var(--accent);
 }
 
 .plexisum-statusbar {
@@ -330,19 +250,6 @@
     font-size: var(--text-sm);
 }
 
-/* Sorted-column indicator on column headers. */
-.plexisum-col-header.is-sorted {
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-weight: 600;
-}
-
-.plexisum-sort-icon {
-    font-size: var(--text-sm);
-    margin-left: 2px;
-    vertical-align: middle;
-}
-
 /* Right-click context menu for grid actions (sort, insert, delete, copy). */
 .plexisum-context-menu {
     position: fixed;
@@ -378,13 +285,21 @@
     outline: none;
 }
 
-/* Load-more footer under the grid. */
+/* Load-more overlay inside the Univer host: the engine owns the host surface,
+   so the growth controls float above its bottom edge with a scrim. */
 .plexisum-load-more {
+    position: absolute;
+    left: 50%;
+    bottom: var(--space-sm);
+    transform: translateX(-50%);
     display: flex;
     gap: var(--space-sm);
-    justify-content: center;
-    padding: var(--space-sm);
-    border-top: 1px solid var(--border);
+    padding: var(--space-xs) var(--space-sm);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    box-shadow: var(--shadow-elevated);
+    z-index: var(--z-overlay);
 }
 
 /* Formatting toolbar under the main toolbar. */
@@ -461,74 +376,6 @@
     background: var(--accent-soft, var(--bg-hover));
     color: var(--accent);
     border: 1px solid var(--border);
-}
-
-/* Filtered (hidden) rows stay visible but dimmed. */
-.plexisum-data-cell.is-filtered {
-    opacity: 0.35;
-}
-
-.plexisum-data-cell.is-filtered::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: repeating-linear-gradient(
-        -45deg,
-        transparent 0 6px,
-        var(--bg-hover, rgb(127 127 127 / 0.15)) 6px 12px
-    );
-    pointer-events: none;
-}
-
-/* Comment markers on cells. */
-.plexisum-data-cell.has-comment {
-    position: relative;
-}
-
-.plexisum-data-cell.has-comment::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 0;
-    height: 0;
-    border-style: solid;
-    border-width: 0 8px 8px 0;
-    border-color: transparent var(--warning, #f59e0b) transparent transparent;
-}
-
-/* Freeze panes: sticky headers within the grid. */
-.plexisum-grid .plexisum-col-header.is-frozen {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-}
-
-.plexisum-grid .plexisum-row-header.is-frozen {
-    position: sticky;
-    left: 0;
-    z-index: 4;
-}
-
-.plexisum-grid .plexisum-corner {
-    position: sticky;
-    top: 0;
-    left: 0;
-    z-index: 5;
-}
-
-.plexisum-data-cell.is-frozen-row {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: var(--bg-elevated);
-}
-
-.plexisum-data-cell.is-frozen-col {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    background: var(--bg-elevated);
 }
 
 /* Filter menu rows inside the context menu. */
@@ -638,29 +485,6 @@
     color: var(--text-warning);
     background: color-mix(in srgb, var(--warning) 12%, transparent);
     border-bottom: 1px solid var(--border);
-}
-
-.plexisum-cell.is-protected {
-    background-image: repeating-linear-gradient(
-        -45deg,
-        transparent,
-        transparent 6px,
-        rgb(127, 127, 127, 0.07) 6px,
-        rgb(127, 127, 127, 0.07) 12px
-    );
-    cursor: not-allowed;
-}
-
-.plexisum-grid-host.is-readonly .plexisum-data-cell {
-    cursor: default;
-}
-
-/* ── scroll-driven viewport sentinels ────────────────────────────────────── */
-.plexisum-scroll-sentinel {
-    height: 1px;
-    width: 1px;
-    opacity: 0;
-    pointer-events: none;
 }
 
 /* ── conditional formatting rules panel ──────────────────────────────────── */

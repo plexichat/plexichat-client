@@ -23,6 +23,13 @@ const REMOVE_ROW_ID = 'sheet.command.remove-row';
 const REMOVE_COLUMN_ID = 'sheet.command.remove-column';
 const MAX_SEED_ROWS = 200;
 const MAX_SEED_COLUMNS = 40;
+// Univer renders every canvas at window.devicePixelRatio. On hi-DPI displays
+// (2x/3x) that is 4-9x the pixel fill of a 1x canvas, which dominates scroll
+// frame cost. The renderer caps the effective ratio (default 1.5x: noticeably
+// sharper than 1x, ~44% fewer pixels than 2x) by scoping a devicePixelRatio
+// override to the host element's lifetime; the engine re-reads it on every
+// resize. 0 disables the cap.
+const DEFAULT_MAX_PIXEL_RATIO = 1.5;
 
 function classifyValue(value) {
     if (value == null || value === '') return { value_type: 'blank', value: null };
@@ -41,14 +48,85 @@ function classifyValue(value) {
 function cellValue(cell) {
     // Formula cells render their server-computed value; the formula text is
     // still sent as the operation so the server recomputes on the next read.
+    let value;
     if (cell && cell.value_type === 'formula') {
         if (cell.computed !== undefined && cell.computed !== null) {
-            return { v: cell.computed };
+            value = { v: cell.computed };
+        } else {
+            value = cell.formula ? { v: cell.formula } : { v: '' };
         }
-        return cell.formula ? { v: cell.formula } : { v: '' };
+    } else if (cell && cell.value_type === 'blank' && cell.value == null) {
+        value = { v: '' };
+    } else {
+        value = { v: cell && cell.value !== undefined ? cell.value : '' };
     }
-    if (cell && cell.value_type === 'blank' && cell.value == null) return { v: '' };
-    return { v: cell && cell.value !== undefined ? cell.value : '' };
+    // Cell styles ride along as Univer's ICellData `s` key so the engine
+    // paints the same bold/italic/color/fill/alignment the classic grid did.
+    const style = sumStyleToUniver(cell?.style);
+    return style ? { ...value, s: style } : value;
+}
+
+/**
+ * Map a SUM cell/conditional-format style into Univer's IStyleBase. Univer
+ * uses short keys (bl=bold, it=italic, ul=underline, fs=font size, cl=color,
+ * bg=background, ht=horizontal alignment) with BooleanNumber values, so the
+ * mapping is a direct translation of the server's semantic style object.
+ */
+function sumStyleToUniver(style) {
+    if (!style || typeof style !== 'object') return undefined;
+    const s = {};
+    if (style.bold) s.bl = 1;
+    if (style.italic) s.it = 1;
+    if (style.underline) s.ul = { s: 1 };
+    if (style.fontSize) s.fs = Number(style.fontSize);
+    if (style.color) s.cl = { rgb: String(style.color) };
+    if (style.fill?.color) s.bg = { rgb: String(style.fill.color) };
+    if (style.align === 'center') s.ht = 2;
+    else if (style.align === 'right') s.ht = 3;
+    else if (style.align === 'left') s.ht = 1;
+    return Object.keys(s).length ? s : undefined;
+}
+
+/**
+ * Convert SUM cells into Univer's sparse object-matrix form plus the
+ * bounding box needed for a single setValues call.
+ *
+ * Univer's SetRangeValuesCommand accepts an IObjectMatrixPrimitiveType
+ * ({ [row]: { [col]: ICellData } }): only the cells present in the matrix
+ * are written, so a bounded range can carry a sparse delta without touching
+ * the cells between them. Batching a whole delta into ONE command (instead
+ * of one getRange().setValues() per cell) is the largest renderer win: the
+ * old per-cell loop fired a full command through Univer's pipeline for every
+ * cell (~223 ms for a 1k-cell remote delta).
+ *
+ * @returns {Object|null} { matrix, startRow, startColumn, numRows, numColumns }
+ */
+function cellsToSparseMatrix(cells, { maxRow = Infinity, maxColumn = Infinity } = {}) {
+    const matrix = {};
+    let minRow = Infinity;
+    let minColumn = Infinity;
+    let maxRowSeen = -1;
+    let maxColumnSeen = -1;
+    for (const cell of cells) {
+        const row = Number(cell?.row);
+        const column = Number(cell?.column);
+        if (Number.isNaN(row) || Number.isNaN(column) || row < 0 || column < 0) continue;
+        if (row >= maxRow || column >= maxColumn) continue;
+        if (!matrix[row]) matrix[row] = {};
+        matrix[row][column] = cellValue(cell);
+        if (row < minRow) minRow = row;
+        if (column < minColumn) minColumn = column;
+        if (row > maxRowSeen) maxRowSeen = row;
+        if (column > maxColumnSeen) maxColumnSeen = column;
+    }
+    if (maxRowSeen < 0) return null;
+    return {
+        matrix,
+        startRow: minRow,
+        startColumn: minColumn,
+        numRows: maxRowSeen - minRow + 1,
+        numColumns: maxColumnSeen - minColumn + 1,
+    };
 }
 
 function rangeToCells(range, value) {
@@ -98,6 +176,130 @@ function rangeToCells(range, value) {
     return cells;
 }
 
+/**
+ * Map a SUM conditional-format rule into Univer's IConditionFormattingRule.
+ * The server rules are semantic (rule_type + criteria + style); Univer wants
+ * a highlightCell config with a subType and optional operator/value. Ranges
+ * are converted from SUM's exclusive row_end/column_end to Univer's inclusive
+ * endRow/endColumn.
+ */
+function sumCfToUniverRule(rule) {
+    const rowEnd = Math.max(0, (Number(rule?.row_end) || 1) - 1);
+    const columnEnd = Math.max(0, (Number(rule?.column_end) || 1) - 1);
+    const ranges = [{
+        startRow: Number(rule?.row_start) || 0,
+        endRow: rowEnd,
+        startColumn: Number(rule?.column_start) || 0,
+        endColumn: columnEnd,
+    }];
+    const criteria = rule?.criteria || {};
+    const type = String(rule?.rule_type || 'cell_value');
+    const config = {
+        type: 'highlightCell',
+        subType: 'number',
+        style: sumStyleToUniver(rule?.style) || {},
+    };
+    if (type === 'text_contains') {
+        config.subType = 'text';
+        config.operator = 'containsText';
+        config.value = criteria.text ?? '';
+    } else if (type === 'blank') {
+        config.subType = 'text';
+        config.operator = 'containsBlanks';
+    } else if (type === 'duplicate') {
+        config.subType = 'duplicateValues';
+    } else if (type === 'formula') {
+        config.subType = 'formula';
+        config.value = String(criteria.formula || 'TRUE');
+    } else {
+        const operatorMap = {
+            gt: 'greaterThan',
+            gte: 'greaterThanOrEqual',
+            lt: 'lessThan',
+            lte: 'lessThanOrEqual',
+            eq: 'equal',
+            neq: 'notEqual',
+        };
+        config.operator = operatorMap[criteria.operator] || 'greaterThan';
+        config.value = Number(criteria.value);
+    }
+    return {
+        ranges,
+        cfId: `sum-cf-${String(rule?.id ?? Date.now())}`,
+        stopIfTrue: false,
+        rule: config,
+    };
+}
+
+/**
+ * Map a SUM validation rule into Univer's ISheetDataValidationRule.
+ * whole/decimal -> whole/decimal with an operator; list -> list with a JSON
+ * array in formula1; length -> textLength.
+ */
+function sumValidationToUniverRule(validation) {
+    const criteria = validation?.criteria || {};
+    const ranges = [{
+        startRow: Number(validation?.row_start) || 0,
+        endRow: Math.max(0, (Number(validation?.row_end) || 1) - 1),
+        startColumn: Number(validation?.column_start) || 0,
+        endColumn: Math.max(0, (Number(validation?.column_end) || 1) - 1),
+    }];
+    const ruleType = String(validation?.rule_type || 'whole');
+    const rule = {
+        uid: `sum-dv-${String(validation?.id ?? Date.now())}`,
+        type: ruleType === 'length' ? 'textLength' : ruleType,
+        allowBlank: validation?.allow_blank !== false,
+        showErrorMessage: true,
+        error: validation?.message || undefined,
+        ranges,
+    };
+    if (ruleType === 'list') {
+        rule.formula1 = JSON.stringify(
+            Array.isArray(criteria.allowed) ? criteria.allowed : [],
+        );
+    } else {
+        const hasMin = criteria.min !== undefined && criteria.min !== null && criteria.min !== '';
+        const hasMax = criteria.max !== undefined && criteria.max !== null && criteria.max !== '';
+        if (hasMin && hasMax) {
+            rule.operator = 'between';
+            rule.formula1 = String(criteria.min);
+            rule.formula2 = String(criteria.max);
+        } else if (hasMin) {
+            rule.operator = 'greaterThanOrEqual';
+            rule.formula1 = String(criteria.min);
+        } else if (hasMax) {
+            rule.operator = 'lessThanOrEqual';
+            rule.formula1 = String(criteria.max);
+        }
+    }
+    return rule;
+}
+
+/**
+ * Map a SUM filter criterion into an Univer IFilterColumn, or null when the
+ * operator is not expressible natively (is_empty/is_not_empty/contains are
+ * already handled by the server's hidden_rows, which the renderer applies
+ * separately, so they do not need a native criteria entry).
+ */
+function sumFilterToCriteria(filter) {
+    const operatorMap = {
+        eq: 'equal',
+        neq: 'notEqual',
+        gt: 'greaterThan',
+        gte: 'greaterThanOrEqual',
+        lt: 'lessThan',
+        lte: 'lessThanOrEqual',
+    };
+    const operator = operatorMap[String(filter?.operator || '')];
+    if (!operator) return null;
+    const value = filter?.value ?? '';
+    return {
+        customFilters: {
+            customFilters: [{ val: typeof value === 'number' ? value : String(value), operator }],
+        },
+    };
+}
+
 function structuralCells(range) {
     const startRow = Number(range?.startRow ?? 0);
     const endRow = Number(range?.endRow ?? startRow);
@@ -137,6 +339,100 @@ function isDarkTheme() {
     );
 }
 
+// Scope a devicePixelRatio cap to a single mount. The engine creates its
+// canvases with getDevicePixelRatio() and re-reads window.devicePixelRatio on
+// every resize, so capping the getter while a workbook is mounted reduces the
+// canvas backing-store size (and therefore scroll fill cost) without touching
+// the rest of the app. Restored on dispose.
+function installPixelRatioCap(maxPixelRatio) {
+    if (!maxPixelRatio || maxPixelRatio <= 0) return null;
+    if (typeof window === 'undefined' || !window.devicePixelRatio) return null;
+    try {
+        const original = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+        if (original && original.configurable === false) return null;
+        const fallback = window.devicePixelRatio;
+        Object.defineProperty(window, 'devicePixelRatio', {
+            configurable: true,
+            get() {
+                return Math.min(fallback, maxPixelRatio);
+            },
+        });
+        return () => {
+            try {
+                if (original) Object.defineProperty(window, 'devicePixelRatio', original);
+                else delete window.devicePixelRatio;
+            } catch {
+                // Restore is best-effort; a failed redefinition leaves the
+                // capped getter in place but does not break the host.
+            }
+        };
+    } catch {
+        return null;
+    }
+}
+
+let univerModulesPromise = null;
+
+/**
+ * Load (once) the lazy Univer module graph. mountUniverRenderer awaits this
+ * cached promise; preloadUniverRenderer() lets the suite warm it during idle
+ * time so the first workbook open never pays the chunk load.
+ */
+function loadUniverModules() {
+    if (!univerModulesPromise) {
+        univerModulesPromise = Promise.all([
+            import('@univerjs/core'),
+            import('@univerjs/preset-sheets-core'),
+            // FUniver is exported from the facade subpath, not the core entry;
+            // the preset's side-effect facade imports extend it with the
+            // workbook/sheet API used below.
+            import('@univerjs/core/facade'),
+            import('@univerjs/engine-render'),
+            // Univer's stylesheets are NOT bundled by the preset — each
+            // package ships its own lib/index.css (Tailwind-style univer-*
+            // utilities plus theme tokens). Without them the engine's layout
+            // containers collapse: the canvas mounts at 0 height and the
+            // sheet is invisible. Import them here so the lazy chunk carries
+            // the full stylesheet set. The locale bundles below also need the
+            // matching package loaded first (side-effect ordering in one
+            // chunk).
+            import('@univerjs/design/lib/index.css'),
+            import('@univerjs/ui/lib/index.css'),
+            import('@univerjs/sheets-ui/lib/index.css'),
+            import('@univerjs/docs-ui/lib/index.css'),
+            import('@univerjs/sheets-formula-ui/lib/index.css'),
+            import('@univerjs/sheets-numfmt-ui/lib/index.css'),
+            // The preset ships no locale data (and @univerjs/locale is not
+            // published at 0.25.1); each UI package bundles its own en-US
+            // strings, so assemble and merge them into the map Univer's
+            // LocaleService needs.
+            import('@univerjs/ui/locale/en-US'),
+            import('@univerjs/sheets-ui/locale/en-US'),
+            import('@univerjs/docs-ui/locale/en-US'),
+            import('@univerjs/sheets-formula-ui/locale/en-US'),
+            import('@univerjs/sheets-numfmt-ui/locale/en-US'),
+            import('@univerjs/design/locale/en-US'),
+            // Presentation-data plugins (all Apache-2.0): conditional
+            // formatting, data validation, and filters. They ship no own CSS
+            // at 0.25.1 and reuse the sheets-ui surface already loaded above.
+            import('@univerjs/sheets-conditional-formatting'),
+            import('@univerjs/data-validation'),
+            import('@univerjs/sheets-data-validation'),
+            import('@univerjs/sheets-filter'),
+        ]);
+    }
+    return univerModulesPromise;
+}
+
+/**
+ * Warm the Univer module graph without mounting anything. The suite launcher
+ * calls this during idle time after login so the first workbook open (which
+ * awaits the same cached promise) never pays the chunk load.
+ */
+export function preloadUniverRenderer() {
+    void loadUniverModules();
+}
+
 /**
  * Mount Univer into a container and return an adapter handle.
  *
@@ -149,6 +445,9 @@ function isDarkTheme() {
  * @param {Array} [options.readOnlyRanges]
  * @param {Function} options.onEdit - ({operation_type, cells}) for user edits
  * @param {Function} [options.onReady]
+ * @param {number} [options.maxPixelRatio] - cap the render devicePixelRatio
+ *   (default 1.5; 0 disables). Lowers canvas backing-store size on hi-DPI
+ *   displays, which is the dominant scroll-frame cost.
  * @returns {Promise<Object>} { dispose, applyRemoteOp, setReadOnly }
  */
 export async function mountUniverRenderer(container, options) {
@@ -158,6 +457,9 @@ export async function mountUniverRenderer(container, options) {
         sheetId,
         readOnly = false,
         onEdit,
+        maxSeedRows,
+        maxSeedColumns,
+        maxPixelRatio,
     } = options;
 
     if (!container || typeof onEdit !== 'function') {
@@ -168,24 +470,19 @@ export async function mountUniverRenderer(container, options) {
         { Univer, UniverInstanceType },
         { UniverSheetsCorePreset },
         { FUniver },
+        { IRenderManagerService },
         ...localeBundles
-    ] = await Promise.all([
-        import('@univerjs/core'),
-        import('@univerjs/preset-sheets-core'),
-        // FUniver is exported from the facade subpath, not the core entry;
-        // the preset's side-effect facade imports extend it with the
-        // workbook/sheet API used below.
-        import('@univerjs/core/facade'),
-        // The preset ships no locale data (and @univerjs/locale is not
-        // published at 0.25.1); each UI package bundles its own en-US strings,
-        // so assemble and merge them into the map Univer's LocaleService needs.
-        import('@univerjs/ui/locale/en-US'),
-        import('@univerjs/sheets-ui/locale/en-US'),
-        import('@univerjs/docs-ui/locale/en-US'),
-        import('@univerjs/sheets-formula-ui/locale/en-US'),
-        import('@univerjs/sheets-numfmt-ui/locale/en-US'),
-        import('@univerjs/design/locale/en-US'),
-    ]);
+    ] = await loadUniverModules();
+    // The four trailing entries of the module graph are the presentation
+    // plugins (conditional formatting / data-validation base / sheet
+    // validation / filter). Pull their classes and the commands the adapter
+    // uses to apply the server's viewport metadata.
+    const [
+        { UniverSheetsConditionalFormattingPlugin, AddCfCommand, ClearWorksheetCfCommand },
+        { UniverDataValidationPlugin },
+        { UniverSheetsDataValidationPlugin, AddSheetDataValidationCommand, RemoveSheetAllDataValidationCommand },
+        { UniverSheetsFilterPlugin, SetSheetFilterRangeCommand, SetSheetsFilterCriteriaCommand, RemoveSheetFilterCommand },
+    ] = localeBundles.splice(-4);
     // Each bundle's default is a namespace-keyed map ({ ui: {...},
     // 'sheets-ui': {...}, ... }). Merge per-namespace so a colliding
     // top-level namespace deep-merges instead of clobbering earlier bundles.
@@ -201,6 +498,12 @@ export async function mountUniverRenderer(container, options) {
     }
 
     container.classList.add('plexisum-univer-host');
+    // maxPixelRatio 0 explicitly disables the cap (engine renders at the
+    // device's full ratio); unset defaults to the DEFAULT_MAX_PIXEL_RATIO.
+    const pixelRatioOption = maxPixelRatio == null
+        ? DEFAULT_MAX_PIXEL_RATIO
+        : Number(maxPixelRatio);
+    const restorePixelRatio = installPixelRatioCap(pixelRatioOption);
     const preset = UniverSheetsCorePreset({
         container,
         // Hide Univer's native undo/redo toolbar buttons. The server is the
@@ -224,16 +527,38 @@ export async function mountUniverRenderer(container, options) {
     const plugins = preset.plugins.map((entry) =>
         Array.isArray(entry) ? entry : [entry],
     );
+    // Register the presentation plugins AFTER the preset's own graph so the
+    // services they build on (sheets, sheets-ui, formula engine) exist. The
+    // data-validation base plugin must precede the sheet-level plugin.
+    plugins.push(
+        [UniverSheetsConditionalFormattingPlugin],
+        [UniverDataValidationPlugin],
+        [UniverSheetsDataValidationPlugin],
+        [UniverSheetsFilterPlugin],
+    );
     univer.registerPlugins(plugins);
     // The preset never creates a workbook unit; without one the engine has no
     // active sheet and getActiveWorkbook() stays empty. Create the default
     // sheet workbook (an empty unit is fine; the bounded viewport seeds it).
-    univer.createUnit(UniverInstanceType.UNIVER_SHEET, {});
+    // createUnit returns the workbook MODEL, not the id; the model carries
+    // the autogenerated unit id, which keys the render unit
+    // (RenderManagerService) that getScrollPosition reads.
+    const unitModel = univer.createUnit(UniverInstanceType.UNIVER_SHEET, {});
+    const unitId = typeof unitModel?.getUnitId === 'function'
+        ? unitModel.getUnitId()
+        : String(unitModel?.getConfig?.()?.id || '');
 
     const univerAPI = FUniver.newAPI(univer);
     const workbook = await waitForWorkbook(univerAPI, 6000);
     if (!workbook) {
         univer.dispose();
+        if (restorePixelRatio) {
+            try {
+                restorePixelRatio();
+            } catch {
+                // ignore
+            }
+        }
         throw new Error('Univer did not initialize a workbook');
     }
 
@@ -241,34 +566,153 @@ export async function mountUniverRenderer(container, options) {
     let editable = !readOnly;
 
     // Seed the bounded viewport. The sheet starts as a fresh default unit, so
-    // we set the exact seed range and let the workspace grow it on demand.
+    // we set the exact data extent and let the workspace grow it on demand.
+    // The seed caps keep normal viewports bounded; the benchmark harness
+    // overrides them via mount options. The sparse matrix writes ONLY the
+    // cells the server actually returned (the old dense { v: '' } fill
+    // materialized the entire capped block — 100k cells in the benchmark —
+    // just to leave it blank), so the engine records no empty cells.
     const seedCells = Array.isArray(viewport?.cells) ? viewport.cells : [];
-    const seedRows = Math.min(MAX_SEED_ROWS, Math.max(1, seedCells.length ? Math.max(...seedCells.map((c) => Number(c.row))) + 1 : 0));
-    const seedColumns = Math.min(MAX_SEED_COLUMNS, Math.max(1, seedCells.length ? Math.max(...seedCells.map((c) => Number(c.column))) + 1 : 0));
-
+    const seedRowCap = Number(maxSeedRows) > 0 ? Number(maxSeedRows) : MAX_SEED_ROWS;
+    const seedColumnCap = Number(maxSeedColumns) > 0 ? Number(maxSeedColumns) : MAX_SEED_COLUMNS;
+    const seed = cellsToSparseMatrix(seedCells, {
+        maxRow: seedRowCap,
+        maxColumn: seedColumnCap,
+    });
     const sheet = workbook.getActiveSheet();
-    const matrix = [];
-    for (let row = 0; row < seedRows; row += 1) {
-        const rowValues = [];
-        for (let column = 0; column < seedColumns; column += 1) {
-            rowValues.push({ v: '' });
-        }
-        matrix.push(rowValues);
-    }
-    for (const cell of seedCells) {
-        const row = Number(cell.row);
-        const column = Number(cell.column);
-        if (row < seedRows && column < seedColumns) {
-            matrix[row][column] = cellValue(cell);
-        }
-    }
     suppress.current = true;
     try {
-        sheet.getRange(0, 0, seedRows, seedColumns).setValues(matrix);
+        if (seed) {
+            sheet
+                .getRange(seed.startRow, seed.startColumn, seed.numRows, seed.numColumns)
+                .setValues(seed.matrix);
+        }
     } catch {
         // Seeding is best-effort; the workspace syncs on load anyway.
     } finally {
         suppress.current = false;
+    }
+    // Paint the viewport's presentation metadata (freeze/CF/validations/
+    // filters/hidden rows) into the engine, mirroring the classic grid's
+    // surface. Fire-and-forget: the commands run through Univer's pipeline
+    // and the signature guard makes later identical viewports no-ops.
+    void applyPresentation(viewport);
+
+    // Apply the viewport's presentation metadata (freeze panes, hidden rows,
+    // conditional formats, data validations, filters) into the engine. The
+    // server remains the authority: this is a one-way paint that never emits
+    // edits (suppressed) and is guarded by a signature so repeated viewport
+    // reloads do not clear and re-add the rules on every poll.
+    const presentationSignature = { current: null };
+    const lastHiddenRows = { current: [] };
+    async function applyPresentation(viewportData) {
+        const freeze = viewportData?.freeze || {};
+        const freezeRows = Number(freeze.freeze_rows) || 0;
+        const freezeColumns = Number(freeze.freeze_columns) || 0;
+        const hiddenRows = Array.isArray(viewportData?.hidden_rows)
+            ? viewportData.hidden_rows.map(Number).filter((n) => Number.isFinite(n))
+            : [];
+        const cfRules = Array.isArray(viewportData?.conditional_formats)
+            ? viewportData.conditional_formats
+            : [];
+        const validations = Array.isArray(viewportData?.validations)
+            ? viewportData.validations
+            : [];
+        const filters = Array.isArray(viewportData?.filters)
+            ? viewportData.filters
+            : [];
+        const signature = JSON.stringify([freezeRows, freezeColumns, hiddenRows, cfRules, validations, filters]);
+        if (signature === presentationSignature.current) return;
+        presentationSignature.current = signature;
+        const activeSheet = workbook.getActiveSheet();
+        if (!activeSheet) return;
+        const subUnitId = activeSheet.getSheetId();
+        const shared = { unitId, subUnitId };
+        suppress.current = true;
+        try {
+            // ── freeze panes ──
+            try {
+                if (freezeRows > 0 || freezeColumns > 0) {
+                    activeSheet.setFreeze({
+                        startRow: freezeRows,
+                        startColumn: freezeColumns,
+                        xSplit: freezeColumns,
+                        ySplit: freezeRows,
+                    });
+                } else {
+                    activeSheet.cancelFreeze?.();
+                }
+            } catch {
+                // Best-effort; a failed freeze never breaks data rendering.
+            }
+            // ── hidden rows (server-filtered) ──
+            try {
+                const previously = lastHiddenRows.current;
+                for (const row of previously) {
+                    if (!hiddenRows.includes(row)) activeSheet.unhideRow(activeSheet.getRange(row, 0, 1, 1));
+                }
+                for (const row of hiddenRows) {
+                    if (!previously.includes(row)) activeSheet.hideRows(row, 1);
+                }
+                lastHiddenRows.current = hiddenRows;
+            } catch {
+                // Best-effort.
+            }
+            // ── conditional formats ──
+            try {
+                await univerAPI.executeCommand(ClearWorksheetCfCommand.id, shared);
+                for (const rule of cfRules) {
+                    await univerAPI.executeCommand(AddCfCommand.id, {
+                        ...shared,
+                        rule: sumCfToUniverRule(rule),
+                    });
+                }
+            } catch {
+                // Best-effort; the engine still renders cells without CF.
+            }
+            // ── data validations ──
+            try {
+                await univerAPI.executeCommand(RemoveSheetAllDataValidationCommand.id, shared);
+                for (const validation of validations) {
+                    await univerAPI.executeCommand(AddSheetDataValidationCommand.id, {
+                        ...shared,
+                        rule: sumValidationToUniverRule(validation),
+                    });
+                }
+            } catch {
+                // Best-effort.
+            }
+            // ── filters (range + expressible criteria; hidden_rows above
+            //    already applies the full result server-side) ──
+            try {
+                await univerAPI.executeCommand(RemoveSheetFilterCommand.id, shared);
+                if (filters.length) {
+                    await univerAPI.executeCommand(SetSheetFilterRangeCommand.id, {
+                        ...shared,
+                        range: {
+                            startRow: 0,
+                            endRow: Math.max(0, Number(viewportData?.row_count) - 1),
+                            startColumn: 0,
+                            endColumn: Math.max(0, Number(viewportData?.column_count) - 1),
+                        },
+                    });
+                    for (const filter of filters) {
+                        const criteria = sumFilterToCriteria(filter);
+                        if (criteria) {
+                            await univerAPI.executeCommand(SetSheetsFilterCriteriaCommand.id, {
+                                ...shared,
+                                col: Number(filter.column),
+                                criteria,
+                            });
+                        }
+                    }
+                }
+            } catch {
+                // Best-effort.
+            }
+        } finally {
+            suppress.current = false;
+        }
     }
 
     const disposeCommand = univerAPI.onCommandExecuted((command) => {
@@ -314,13 +758,14 @@ export async function mountUniverRenderer(container, options) {
         if (!active) return 'reload';
         suppress.current = true;
         try {
-            for (const cell of op.cells) {
-                const row = Number(cell.row);
-                const column = Number(cell.column);
-                if (Number.isNaN(row) || Number.isNaN(column) || row < 0 || column < 0) continue;
+            // One command for the whole delta instead of one per cell: a
+            // sparse object matrix writes only the cells present in it, so
+            // the bounding box never blanks the cells between them.
+            const delta = cellsToSparseMatrix(op.cells);
+            if (delta) {
                 active
-                    .getRange(row, column)
-                    .setValues([[cellValue(cell)]]);
+                    .getRange(delta.startRow, delta.startColumn, delta.numRows, delta.numColumns)
+                    .setValues(delta.matrix);
             }
         } catch {
             return 'reload';
@@ -355,6 +800,13 @@ export async function mountUniverRenderer(container, options) {
         } catch {
             // ignore
         }
+        if (restorePixelRatio) {
+            try {
+                restorePixelRatio();
+            } catch {
+                // ignore
+            }
+        }
         container.classList.remove('plexisum-univer-host');
         container.innerHTML = '';
     }
@@ -363,27 +815,78 @@ export async function mountUniverRenderer(container, options) {
         options.onReady({ workbookId, sheetId });
     }
 
-    return {
+    const handle = {
         dispose,
         applyRemoteOp,
         setReadOnly,
+        /**
+         * Read a single cell value back from the engine. Used by the bench
+         * harness and the e2e suite to verify sparse deltas write only the
+         * cells they carry (never blanking the untouched cells inside the
+         * bounding box).
+         */
+        getCellValue(row, column) {
+            try {
+                const active = workbook.getActiveSheet();
+                if (!active) return null;
+                return active.getRange(Number(row), Number(column)).getValue();
+            } catch {
+                return null;
+            }
+        },
+        /**
+         * Read the main viewport's scroll position (used by tests/bench to
+         * prove wheel input actually scrolls the sheet).
+         */
+        getScrollPosition() {
+            try {
+                const injector = univer.__getInjector();
+                const renderManager = injector.get(IRenderManagerService);
+                const render = renderManager.getRenderById(String(unitId));
+                if (!render) return null;
+                const scene = render.mainComponent?.getScene?.();
+                if (!scene) return null;
+                const viewport = scene.getViewport('viewMain');
+                if (!viewport) return null;
+                return { x: viewport.scrollX || 0, y: viewport.scrollY || 0 };
+            } catch {
+                return null;
+            }
+        },
         setViewport(nextViewport) {
             if (!nextViewport || !Array.isArray(nextViewport.cells)) return;
             suppress.current = true;
             try {
                 const active = workbook.getActiveSheet();
                 if (!active) return;
-                for (const cell of nextViewport.cells) {
-                    const row = Number(cell.row);
-                    const column = Number(cell.column);
-                    if (Number.isNaN(row) || Number.isNaN(column) || row < 0 || column < 0) continue;
-                    active.getRange(row, column).setValues([[cellValue(cell)]]);
+                const delta = cellsToSparseMatrix(nextViewport.cells);
+                if (delta) {
+                    active
+                        .getRange(delta.startRow, delta.startColumn, delta.numRows, delta.numColumns)
+                        .setValues(delta.matrix);
                 }
             } catch {
                 // ignore; next sync refreshes
             } finally {
                 suppress.current = false;
             }
+            // A full viewport payload also carries presentation metadata;
+            // local echo paints pass only `cells` and must not touch it.
+            if (
+                nextViewport.freeze !== undefined
+                || nextViewport.conditional_formats !== undefined
+                || nextViewport.validations !== undefined
+                || nextViewport.filters !== undefined
+                || nextViewport.hidden_rows !== undefined
+            ) {
+                void applyPresentation(nextViewport);
+            }
         },
     };
+    // Test-only escape hatch: the e2e/bench harness can introspect the live
+    // engine. Gated by the workspace's plexisum.test-hook flag.
+    if (options.debug) {
+        handle.__univer = univer;
+    }
+    return handle;
 }

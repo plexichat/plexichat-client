@@ -6,16 +6,28 @@ function boundedLimit(value = 50) {
     return Math.max(1, Math.min(100, Number(value) || 50));
 }
 
-async function getSumWorkbooks({ limit = 50, offset = 0 } = {}) {
+async function getSumWorkbooks({ limit = 50, offset = 0, template = false } = {}) {
     const params = new URLSearchParams({
         limit: String(boundedLimit(limit)),
         offset: String(Math.max(0, Number(offset) || 0)),
+        template: template ? 'true' : 'false',
     });
     return request('GET', `/suite/sum/workbooks?${params.toString()}`, null, false);
 }
 
 async function createSumWorkbook(body = {}) {
     return request('POST', '/suite/sum/workbooks', body, false);
+}
+
+async function createSumWorkbookFromTemplate(templateId, body = {}) {
+    return request('POST', '/suite/sum/workbooks/from-template', {
+        template_id: templateId,
+        ...body,
+    }, false);
+}
+
+async function pinSumWorkbook(workbookId, pinned = true) {
+    return request('PATCH', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/pin`, { pinned: Boolean(pinned) }, false);
 }
 
 async function getSumWorkbook(workbookId) {
@@ -201,6 +213,8 @@ async function removeSumRangePermission(workbookId, rangeId) {
 export {
     getSumWorkbooks,
     createSumWorkbook,
+    createSumWorkbookFromTemplate,
+    pinSumWorkbook,
     getSumWorkbook,
     deleteSumWorkbook,
     restoreSumWorkbook,
