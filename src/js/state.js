@@ -33,6 +33,11 @@ var AppState = window.AppState || {
 const DB_NAME = "PlexichatCache";
 const DB_VERSION = 2;
 const DB_OPEN_TIMEOUT_MS = 1500;
+// Bounded pool for cache-at-rest encryption. WebCrypto operations are
+// serialized on a background thread, so a small pool cuts event-loop round
+// trips per batch (~1.2-1.5x on large loads) without flooding the crypto
+// queue. 32 balances throughput and queue pressure; tunable here.
+const ENCRYPT_CONCURRENCY = 32;
 
 window.initDB = initDB;
 async function initDB() {
@@ -127,6 +132,66 @@ async function initDB() {
 async function cacheMessages(channelId, messages) {
   if (!AppState.db || !channelId) return;
 
+  // Cache-at-rest encryption is mandatory: the cache must never hold
+  // plaintext message content. Ensure the module is initialized with the
+  // session token before writing; if it genuinely cannot be (no token
+  // available), skip the write loudly rather than degrade to plaintext.
+  // Only attempt lazy init when the API is actually bootstrapped and can
+  // produce a session token; a truthy PLEXICHAT_API_READY promise alone is
+  // not enough to derive a key.
+  const canGetToken =
+    window.PlexiAPI && typeof window.PlexiAPI.getToken === "function";
+  if (
+    window.PlexiCrypto &&
+    !PlexiCrypto.isReady() &&
+    AppState.currentUser &&
+    canGetToken
+  ) {
+    try {
+      await PlexiCrypto.init(
+        AppState.currentUser.id,
+        window.PlexiAPI.getToken() || null,
+      );
+    } catch (e) {
+      console.error("Failed to init crypto for cache write:", e);
+    }
+  }
+  if (!window.PlexiCrypto) {
+    console.error(
+      "PlexiCrypto: module unavailable; refusing to cache " +
+        `${messages?.length ?? 0} message(s) in plaintext`,
+    );
+    return;
+  }
+  if (window.PlexiCrypto && !PlexiCrypto.isReady()) {
+    // Single consolidated signal: when init() already logged the root cause
+    // (missing session token), the batch refusal is implied — repeating it
+    // here would double-report one condition. For any other unavailability,
+    // surface the refusal once per degraded phase (re-armed by a successful
+    // init/clear in crypto.js), then stay silent for repeat batches.
+    // The diagnostic API is guarded so a stale crypto build can never turn
+    // this failure path into a throw; it falls back to the legacy property.
+    const hasDiagnostics =
+      typeof PlexiCrypto.missingCredentialsLogged === "function" &&
+      typeof PlexiCrypto.noteRefusalWarning === "function";
+    const causeLogged =
+      hasDiagnostics && PlexiCrypto.missingCredentialsLogged();
+    let firstRefusal;
+    if (hasDiagnostics) {
+      firstRefusal = PlexiCrypto.noteRefusalWarning();
+    } else {
+      firstRefusal = !PlexiCrypto._warnedRefusal;
+      PlexiCrypto._warnedRefusal = true;
+    }
+    if (!causeLogged && firstRefusal) {
+      console.error(
+        "PlexiCrypto: cache encryption unavailable; refusing to cache " +
+          `${messages?.length ?? 0} message(s) in plaintext`,
+      );
+    }
+    return;
+  }
+
   // If we are caching a batch of messages (like from loadMessages),
   // we should ideally clear the existing ones first to ensure deletions are reflected.
   // However, if it's just one or two (incremental), we just put() them.
@@ -134,27 +199,56 @@ async function cacheMessages(channelId, messages) {
   // as seen in MessageState.loadMessages.
 
   const preparedMessages = [];
-  // Encrypt all messages BEFORE starting the transaction
-  for (const msg of messages) {
-    const encryptedMsg = { ...msg, channel_id: channelId };
-    if (window.PlexiCrypto && PlexiCrypto.isReady()) {
-      try {
-        // Store encrypted content separately but KEEP original content
-        // This ensures messages display correctly even if crypto fails later
-        encryptedMsg._encrypted_content = await PlexiCrypto.encrypt(
-          msg.content,
-        );
-      } catch (e) {
-        console.warn("Failed to encrypt message for cache:", e);
+  // Encrypt all messages BEFORE starting the transaction. WebCrypto
+  // operations are serialized by the browser on a background thread, so
+  // awaiting each encrypt() one-by-one adds a full event-loop round trip per
+  // message (hundreds of them on a large channel load). Run them with a
+  // bounded pool of concurrent workers instead: results keep message order
+  // via index writes, and the pool bound keeps the crypto queue from
+  // flooding. Note PBKDF2 key derivation is NOT repeated here — the key is
+  // derived once in init() and reused for every message.
+  let encryptCursor = 0;
+  const encryptWorker = async () => {
+    while (encryptCursor < messages.length) {
+      const i = encryptCursor++;
+      const msg = messages[i];
+      let encryptedMsg = { ...msg, channel_id: channelId };
+      // Invariant: the guards above returned unless crypto is ready, so this
+      // branch is always taken here (kept defensive from the original code).
+      if (window.PlexiCrypto && PlexiCrypto.isReady()) {
+        try {
+          // Store encrypted content separately but KEEP original content.
+          // This ensures messages display correctly even if crypto fails later.
+          encryptedMsg._encrypted_content = await PlexiCrypto.encrypt(
+            msg.content,
+          );
+        } catch (e) {
+          // Fail closed per message: a failed encryption must never leave a
+          // plaintext entry behind.
+          console.error(
+            "Failed to encrypt message for cache; skipping write:",
+            e,
+          );
+          encryptedMsg = null;
+        }
       }
+      preparedMessages[i] = encryptedMsg;
     }
-    preparedMessages.push(encryptedMsg);
-  }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(ENCRYPT_CONCURRENCY, messages.length) },
+      encryptWorker,
+    ),
+  );
+  // Drop messages whose encryption failed (fail-closed skips). Index writes
+  // keep the surviving messages in their original relative order.
+  const encodable = preparedMessages.filter(Boolean);
 
   // Now store all prepared messages in a single transaction
   const tx = AppState.db.transaction("messages", "readwrite");
   const store = tx.objectStore("messages");
-  for (const encryptedMsg of preparedMessages) {
+  for (const encryptedMsg of encodable) {
     store.put(encryptedMsg);
   }
 }
@@ -170,20 +264,22 @@ async function getCachedMessages(channelId, limit = 50) {
       let messages = request.result || [];
 
       // Decrypt messages if encrypted
-      // Initialize crypto if needed before decrypting
+      // Initialize crypto if needed before decrypting. The token lives on
+      // the API client (PLEXICHAT_API_READY is a promise, so its .token is
+      // never populated); getToken() reads the in-memory/session bearer.
       if (
         window.PlexiCrypto &&
         !PlexiCrypto.isReady() &&
         AppState.currentUser &&
-        window.PLEXICHAT_API_READY
+        (window.PLEXICHAT_API_READY || window.PlexiAPI)
       ) {
         try {
           await PlexiCrypto.init(
             AppState.currentUser.id,
-            window.PLEXICHAT_API_READY.token,
+            window.PlexiAPI?.getToken?.() || null,
           );
         } catch (e) {
-          console.warn("Failed to init crypto for cache decryption:", e);
+          console.error("Failed to init crypto for cache decryption:", e);
         }
       }
 

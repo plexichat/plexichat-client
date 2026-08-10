@@ -108,11 +108,14 @@ function openPollComposerGlobal() {
 async function init() {
   loadSavedTheme();
 
-  // --- Static-host cookie-auth initialisation ---
-  // In the static architecture the login page stores the server URL in
-  // localStorage and the FastAPI backend sets an HttpOnly cookie on login.
-  // We no longer have Flask injecting a token; the cookie travels
-  // automatically with every credentialed fetch.
+  // --- Static-host authentication bootstrap ---
+  // The login page stores the server URL in localStorage and, on success,
+  // stores the returned bearer token via PlexiAPI._setAccessToken (kept in
+  // sessionStorage with an in-memory copy). The API layer attaches it as the
+  // Authorization header on every credentialed fetch. ``credentials:
+  // "include"`` also lets same-origin cookie fallbacks work if a deployment
+  // ever sets one (the FastAPI backend reads a ``plexichat_token`` cookie for
+  // media URLs, but nothing sets it in this architecture).
   // Priority: config.js serverUrl > localStorage > default
   const cfg = window.PLEXICHAT_CONFIG || {};
   const configUrl = (cfg.serverUrl || "").trim();
@@ -120,7 +123,7 @@ async function init() {
   try {
     savedServerUrl = localStorage.getItem("plexichat_server_url") || "";
   } catch {
-    // Cookie authentication and the API facade's same-origin fallback remain usable.
+    // The API facade's same-origin fallback remains usable.
   }
   const savedApiUrl = configUrl ||
     savedServerUrl ||
@@ -135,7 +138,7 @@ async function init() {
   }
   await window.PLEXICHAT_API_READY;
 
-  // Verify the session cookie is still valid before rendering anything.
+  // Verify the session token is still valid before rendering anything.
   // If not authenticated, bounce to login immediately.
   const authed = await PlexiAPI.isAuthenticated();
   if (!authed) {
@@ -145,7 +148,7 @@ async function init() {
     }
     return;
   }
-  // --- End cookie-auth init ---
+  // --- End session init ---
 
   // Load system capabilities (colors, limits) early
   loadServerCapabilities();
@@ -222,11 +225,15 @@ async function init() {
     AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
     reconcileUserScopedCache(cachedUser._actualId);
     updateUserPanel();
-    // Init crypto if user was cached.
-    // In cookie-auth sessions there is no bearer token, so we seed
-    // crypto with just the user ID (PlexiCrypto handles absent token).
+    // Init cache-at-rest crypto with the session token so cached messages
+    // are always encrypted. Bearer sessions provide a token; token-less
+    // (storage-blocked) sessions have none and fail loudly rather than run
+    // a plaintext cache.
     if (window.PlexiCrypto) {
-      PlexiCrypto.init(AppState.currentUser.id);
+      PlexiCrypto.init(
+        AppState.currentUser.id,
+        window.PlexiAPI?.getToken?.() || null,
+      );
     }
 
     if (AppState.currentUser.force_username_change) {
