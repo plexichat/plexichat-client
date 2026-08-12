@@ -15,6 +15,7 @@
     "test:debug": "npx playwright test --debug",
     "test:report": "npx playwright show-report test-results/html-report",
     "playwright:install": "npx playwright install",
+    "bench": "node scripts/bench.cjs",
     "audit": "npm audit --audit-level=moderate",
     "audit:licenses": "node scripts/license-audit.cjs",
     "lint": "eslint . && stylelint \"src/**/*.css\" && htmlhint \"src/**/*.html\""

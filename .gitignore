@@ -62,6 +62,7 @@ pytest-cache-files-*/
 .coverage
 htmlcov/
 test-results/
+test-results.xml
 coverage/
 junit.xml
 

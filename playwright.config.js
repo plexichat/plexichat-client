@@ -55,6 +55,12 @@ if (startBackend) {
     process.env.PLAYWRIGHT_NO_BACKEND = '1';
     process.env.BACKEND_TEST_BASE_URL ||= process.env.PLAYWRIGHT_BACKEND_URL || `http://127.0.0.1:${backendPort}`;
 }
+// Chromium-only container-friendly flags. Kept OUT of the global
+// ``use.launchOptions`` because WebKit rejects the Chromium-specific
+// ``--disable-dev-shm-usage`` argument at launch (``Unknown option``), which
+// broke every mobile-safari run. Each Chromium-based project opts in
+// explicitly instead.
+const chromiumLaunchArgs = ['--disable-dev-shm-usage', '--disable-gpu'];
 const projects = [
     {
         name: 'chromium',
@@ -64,7 +70,7 @@ const projects = [
             // canvas renderer needs WebGL for part of its surface, so fall
             // back to SwiftShader instead of failing the mount.
             launchOptions: {
-                args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
+                args: [...chromiumLaunchArgs, '--use-gl=swiftshader', '--enable-unsafe-swiftshader'],
             },
             // Opt-in pre-authenticated storage (see tests/e2e/global-setup.cjs).
             // Kept off by default so login-flow / session-expiry specs start
@@ -74,7 +80,13 @@ const projects = [
                 : {}),
         },
     },
-    { name: 'mobile-chrome', use: { ...devices['Pixel 5'] } },
+    {
+        name: 'mobile-chrome',
+        use: {
+            ...devices['Pixel 5'],
+            launchOptions: { args: chromiumLaunchArgs },
+        },
+    },
     { name: 'mobile-safari', use: { ...devices['iPhone 12'] } },
 ];
 
@@ -113,12 +125,6 @@ export default defineConfig({
         trace: 'on-first-retry',
         screenshot: 'only-on-failure',
         video: 'retain-on-failure',
-        // Container-friendly browser flags: avoids /dev/shm exhaustion and GPU
-        // contention when the suite runs alongside the vite dev server + backend
-        // on the same box. Measured neutral on the reference 4-core machine.
-        launchOptions: {
-            args: ['--disable-dev-shm-usage', '--disable-gpu'],
-        },
     },
 
     projects,
