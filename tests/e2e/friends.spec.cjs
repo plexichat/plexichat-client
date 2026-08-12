@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { authenticateWithMocks } = require('./helpers.cjs');
+const { authenticateWithMocks, ensureChannelSidebarVisible } = require('./helpers.cjs');
 
 test.describe('Friends', () => {
     test('renders friend list with presence statuses and DM buttons', async ({ page }) => {
@@ -109,6 +109,9 @@ test.describe('Friends', () => {
 
         await page.goto('/app/friends');
         await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        // The friends list lives in the channel sidebar, which is off-canvas
+        // on mobile until the navigation drawer opens.
+        await ensureChannelSidebarVisible(page);
         // The self item is rendered first; open the DM from the actual friend.
         await page.locator('.friend-item', { hasText: 'teammate' }).locator('.dm-btn').click();
 
@@ -131,6 +134,7 @@ test.describe('Friends', () => {
 
         await page.goto('/app/friends');
         await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        await ensureChannelSidebarVisible(page);
         await page.locator('.add-friend-btn').click();
 
         await expect(page.locator('#add-friend-modal')).toBeVisible();
@@ -157,6 +161,7 @@ test.describe('Friends', () => {
 
         await page.goto('/app/friends');
         await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        await ensureChannelSidebarVisible(page);
         await page.locator('.add-friend-btn').click();
         await page.locator('#friend-identifier').fill('123456789');
         await page.locator('#add-friend-form button[type="submit"]').click();

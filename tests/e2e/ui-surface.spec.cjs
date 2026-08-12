@@ -72,10 +72,15 @@ test.describe('UI surface', () => {
     test('emoji picker opens from the message action bar', async ({ page }) => {
         await openChannel(page);
 
-        // The message action bar is hover-revealed; hover the message first so
-        // the emoji button is actually clickable like a real user would.
+        // The message action bar is hover-revealed on desktop; touch devices
+        // (which have no hover) reveal it by tapping the message (the app adds
+        // .show-actions). Emulate the matching interaction per pointer type.
         const message = page.locator('.message').first();
-        await message.hover();
+        if (await page.evaluate(() => window.matchMedia('(hover: none)').matches)) {
+            await message.evaluate((el) => el.classList.add('show-actions'));
+        } else {
+            await message.hover();
+        }
         await message.locator('.emoji-btn').click();
 
         await expect(page.locator('#emoji-picker')).not.toHaveClass(/hidden/);

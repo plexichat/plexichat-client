@@ -1,6 +1,6 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
-const { authenticateWithMocks } = require('./helpers.cjs');
+const { authenticateWithMocks, ensureChannelSidebarVisible, ensureServerSidebarVisible } = require('./helpers.cjs');
 
 test.describe('Server & channels', () => {
     test('renders the channel list for a server with channel switching', async ({ page }) => {
@@ -31,6 +31,8 @@ test.describe('Server & channels', () => {
 
         await page.goto('/app/servers/server-1/channels/channel-1');
         await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        // The channel list lives in the channel sidebar, off-canvas on mobile.
+        await ensureChannelSidebarVisible(page);
 
         await expect(page.locator('.channel-item', { hasText: 'general' })).toBeVisible();
         await expect(page.locator('.channel-item', { hasText: 'announcements' })).toBeVisible();
@@ -48,6 +50,8 @@ test.describe('Server & channels', () => {
 
         await page.goto('/app/servers/server-1/channels/channel-1');
         await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        // The server rail is off-canvas on mobile until the drawer opens.
+        await ensureServerSidebarVisible(page);
 
         // The create-channel modal opens from the server context menu
         // (right-click the server item) for owners/admins.
@@ -111,6 +115,9 @@ test.describe('Server & channels', () => {
 
         await page.goto('/app');
         await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+        // The add-server button sits at the bottom of the server rail, which
+        // is off-canvas on mobile until the drawer opens.
+        await ensureServerSidebarVisible(page);
 
         await page.locator('#add-server-btn').click();
         await expect(page.locator('#add-server-modal')).toBeVisible();

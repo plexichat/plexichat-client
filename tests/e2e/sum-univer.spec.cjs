@@ -66,6 +66,58 @@ test.describe('PlexiSum renderer', () => {
         await expect(page.locator('.plexisum-revision')).toHaveText('Rev 4');
     });
 
+    test('persists freeze panes, validation rules, and comments through the workspace panels', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page, {
+            api: {
+                servers: [],
+                relationships: [],
+                sumWorkbooks: [REVENUE_WORKBOOK],
+                sumCells: {
+                    'workbook-1': {
+                        revision: 4,
+                        'sheet-1': {
+                            '0:0': { row: 0, column: 0, value_type: 'number', value: 42, style: null, revision: 4 },
+                        },
+                    },
+                },
+            },
+        });
+        expect(session.status).toBe(200);
+        await page.goto('/app.html#app=plexisum&workbook=workbook-1');
+        await expect(page.locator('.plexisum-univer-host canvas').first()).toBeAttached({ timeout: 45000 });
+
+        // Freeze panes: move the selection off the origin so the anchor is
+        // non-zero, then click the toolbar Freeze button. The workspace must
+        // persist the change through the REST write path (PUT /freeze) and
+        // reload the viewport.
+        const freezeRequest = page.waitForRequest((req) => req.url().includes('/freeze') && req.method() === 'PUT');
+        await page.keyboard.press('ArrowDown');
+        await page.getByRole('button', { name: 'Freeze panes' }).click();
+        await freezeRequest;
+
+        // Data validation: open the panel, add a whole-number rule over the
+        // seeded cell, and assert the mock list reflects it.
+        const validationRequest = page.waitForRequest((req) => req.url().includes('/validations') && req.method() === 'POST');
+        await page.getByRole('button', { name: 'Data validation rules' }).click();
+        await expect(page.locator('.plexisum-panel')).toContainText('Data validation');
+        await page.locator('.plexisum-validation-form .val-add').click();
+        await validationRequest;
+        await expect(page.locator('.plexisum-validation-list')).toContainText('whole');
+        // Close the panel so it no longer overlays the toolbar (each panel is
+        // a sibling positioned over the workspace chrome).
+        await page.locator('.plexisum-panel .plexisum-panel-close').click();
+        await expect(page.locator('.plexisum-panel')).toHaveCount(0);
+
+        // Comments: open the panel for the anchor cell and add a comment.
+        const commentRequest = page.waitForRequest((req) => req.url().includes('/comments') && req.method() === 'POST');
+        await page.getByRole('button', { name: 'Cell comments' }).click();
+        await expect(page.locator('.plexisum-panel')).toContainText('Comments on A1');
+        await page.locator('.plexisum-comment-form .comment-body').fill('Looks right to me');
+        await page.locator('.plexisum-comment-form .comment-add').click();
+        await commentRequest;
+        await expect(page.locator('.plexisum-comment-list')).toContainText('Looks right to me');
+    });
+
     test('shows the read-only banner when the viewport reports view-only access', async ({ page }) => {
         const { session } = await authenticateWithMocks(page, {
             api: {

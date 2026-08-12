@@ -85,6 +85,7 @@ function buildFixtures(overrides = {}) {
         stashItems: overrides.stashItems ?? [],
         emptyStashDetails: overrides.emptyStashDetails ?? [],
         sumWorkbooks: overrides.sumWorkbooks ?? [],
+        sumTemplates: overrides.sumTemplates ?? [],
         // In-memory PlexiSum cell store keyed by workbook id. Each entry holds
         // { revision, [sheetId]: { 'row:col': cell } } plus optional viewport
         // overrides (can_edit / read_only_ranges) so specs can drive both the
@@ -467,6 +468,155 @@ async function mockPlexiApi(page, overrides = {}) {
                 hidden_rows: sheetMeta.hidden_rows ?? [],
             });
         }
+        // PlexiSum presentation endpoints: freeze, validations, sort,
+        // comments, and the conditional-format list. All read/write the same
+        // per-sheet metadata object the viewport handler serves, so spec
+        // changes round-trip exactly like the real backend.
+        const sumSheetState = (workbookId, sheetId) => {
+            const store = fixtures.sumCells[workbookId] || (fixtures.sumCells[workbookId] = {});
+            store[sheetId] = store[sheetId] || {};
+            return store[sheetId];
+        };
+        const sumFreezeMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/freeze$/);
+        if (sumFreezeMatch && method === 'PUT') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const meta = sumSheetState(decodeURIComponent(sumFreezeMatch[1]), decodeURIComponent(sumFreezeMatch[2]));
+            meta.freeze = { freeze_rows: Number(body.freeze_rows) || 0, freeze_columns: Number(body.freeze_columns) || 0 };
+            return fulfillJson({ sheet_id: sumFreezeMatch[2], ...meta.freeze });
+        }
+        if (sumFreezeMatch && method === 'GET') {
+            const meta = sumSheetState(decodeURIComponent(sumFreezeMatch[1]), decodeURIComponent(sumFreezeMatch[2]));
+            return fulfillJson({ sheet_id: sumFreezeMatch[2], ...(meta.freeze || { freeze_rows: 0, freeze_columns: 0 }) });
+        }
+        const sumValidationMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/validations(?:\/([^/]+))?$/);
+        if (sumValidationMatch && method === 'GET') {
+            const meta = sumSheetState(decodeURIComponent(sumValidationMatch[1]), decodeURIComponent(sumValidationMatch[2]));
+            return fulfillJson({ items: meta.validations || [] });
+        }
+        if (sumValidationMatch && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const meta = sumSheetState(decodeURIComponent(sumValidationMatch[1]), decodeURIComponent(sumValidationMatch[2]));
+            meta.validations = meta.validations || [];
+            const rule = {
+                id: `validation-${meta.validations.length + 1}`,
+                sheet_id: sumValidationMatch[2],
+                row_start: Number(body.row_start) || 0,
+                row_end: Number(body.row_end) || 1,
+                column_start: Number(body.column_start) || 0,
+                column_end: Number(body.column_end) || 1,
+                rule_type: body.rule_type || 'whole',
+                criteria: body.criteria || {},
+                allow_blank: body.allow_blank !== false,
+                message: body.message || null,
+            };
+            meta.validations.push(rule);
+            return fulfillJson(rule, 201);
+        }
+        if (sumValidationMatch && method === 'DELETE' && sumValidationMatch[3]) {
+            const meta = sumSheetState(decodeURIComponent(sumValidationMatch[1]), decodeURIComponent(sumValidationMatch[2]));
+            meta.validations = (meta.validations || []).filter((rule) => String(rule.id) !== decodeURIComponent(sumValidationMatch[3]));
+            return fulfillJson(null, 204);
+        }
+        const sumSortMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/sort$/);
+        if (sumSortMatch && method === 'POST') {
+            const workbookId = decodeURIComponent(sumSortMatch[1]);
+            const sheetId = decodeURIComponent(sumSortMatch[2]);
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const store = fixtures.sumCells[workbookId] || (fixtures.sumCells[workbookId] = {});
+            store[sheetId] = store[sheetId] || {};
+            store.revision = (store.revision || 0) + 1;
+            const rows = new Map();
+            for (const [key, cell] of Object.entries(store[sheetId])) {
+                if (typeof cell !== 'object' || cell === null || Array.isArray(cell)) continue;
+                const [row, column] = key.split(':').map(Number);
+                // Mirror the backend: start_row inclusive, end_row exclusive.
+                if (row >= Number(body.start_row) && row < Number(body.end_row)) {
+                    rows.set(row, rows.get(row) || {});
+                    rows.get(row)[column] = cell;
+                }
+            }
+            const sortedKeys = [...rows.keys()];
+            const anchor = (row) => {
+                const cell = rows.get(row)[Number(body.column)];
+                return cell && cell.value != null ? cell.value : null;
+            };
+            sortedKeys.sort((a, b) => {
+                const av = anchor(a);
+                const bv = anchor(b);
+                const cmp = av == null ? (bv == null ? 0 : 1) : bv == null ? -1 : String(av).localeCompare(String(bv), undefined, { numeric: true });
+                return body.direction === 'desc' ? -cmp : cmp;
+            });
+            const reordered = {};
+            for (const key of Object.entries(store[sheetId])) {
+                if (key === 'revision') continue;
+                reordered[key] = store[sheetId][key];
+            }
+            for (let index = 0; index < sortedKeys.length; index++) {
+                const sourceRow = sortedKeys[index];
+                const targetRow = Number(body.start_row) + index;
+                if (sourceRow === targetRow) continue;
+                for (const [column, cell] of Object.entries(rows.get(sourceRow))) {
+                    reordered[`${targetRow}:${column}`] = { ...cell, row: targetRow };
+                    delete reordered[`${sourceRow}:${column}`];
+                }
+            }
+            store[sheetId] = reordered;
+            return fulfillJson({ operation_id: `sort-op-${store.revision}`, revision: store.revision, rows: sortedKeys.length });
+        }
+        const sumCommentsMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/comments$/);
+        if (sumCommentsMatch && method === 'GET') {
+            const meta = sumSheetState(decodeURIComponent(sumCommentsMatch[1]), decodeURIComponent(sumCommentsMatch[2]));
+            const row = url.searchParams.get('row');
+            const column = url.searchParams.get('column');
+            const all = meta.comments || [];
+            const filtered = row != null && column != null
+                ? all.filter((comment) => Number(comment.row) === Number(row) && Number(comment.column) === Number(column))
+                : all;
+            return fulfillJson({ items: filtered });
+        }
+        if (sumCommentsMatch && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const meta = sumSheetState(decodeURIComponent(sumCommentsMatch[1]), decodeURIComponent(sumCommentsMatch[2]));
+            meta.comments = meta.comments || [];
+            const comment = {
+                id: `comment-${meta.comments.length + 1}`,
+                sheet_id: sumCommentsMatch[2],
+                row: Number(body.row) || 0,
+                column: Number(body.column) || 0,
+                author_id: 1,
+                body: String(body.body || ''),
+                resolved: false,
+                created_at: Date.now(),
+                updated_at: 0,
+            };
+            meta.comments.push(comment);
+            return fulfillJson(comment, 201);
+        }
+        const sumCommentMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/comments\/([^/]+)$/);
+        if (sumCommentMatch) {
+            const workbookId = decodeURIComponent(sumCommentMatch[1]);
+            const commentId = decodeURIComponent(sumCommentMatch[2]);
+            for (const sheetStore of Object.values(fixtures.sumCells[workbookId] || {})) {
+                const comments = sheetStore.comments || [];
+                const comment = comments.find((entry) => String(entry.id) === commentId);
+                if (!comment) continue;
+                if (method === 'PATCH') {
+                    comment.resolved = url.searchParams.get('resolved') !== 'false';
+                    comment.updated_at = Date.now();
+                    return fulfillJson(null, 204);
+                }
+                if (method === 'DELETE') {
+                    sheetStore.comments = comments.filter((entry) => String(entry.id) !== commentId);
+                    return fulfillJson(null, 204);
+                }
+            }
+            return fulfillJson({ error: { message: 'Comment not found' } }, 404);
+        }
+        const sumCfListMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/conditional-formats$/);
+        if (sumCfListMatch && method === 'GET') {
+            const meta = sumSheetState(decodeURIComponent(sumCfListMatch[1]), decodeURIComponent(sumCfListMatch[2]));
+            return fulfillJson({ items: meta.conditional_formats || [] });
+        }
         // PlexiSum operations: apply cells into the store and advance revision.
         const sumOpMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/sheets\/([^/]+)\/operations$/);
         if (sumOpMatch && method === 'POST') {
@@ -494,12 +644,63 @@ async function mockPlexiApi(page, overrides = {}) {
         if (sumPresenceMatch) {
             return fulfillJson({ users: [] });
         }
-        if (apiPath === '/suite/sum/workbooks' && method === 'GET') return fulfillJson({ items: fixtures.sumWorkbooks, total: fixtures.sumWorkbooks.length, has_more: false });
-        if (apiPath === '/suite/sum/workbooks' && method === 'POST') {
+        // Mirror the backend ordering: pinned workbooks float to the top,
+        // then most recently updated first.
+        const sumSorted = (items) => [...items].sort((a, b) => {
+            const aPinned = a.pinned === true;
+            const bPinned = b.pinned === true;
+            if (aPinned !== bPinned) return aPinned ? -1 : 1;
+            return (Number(b.updated_at) || 0) - (Number(a.updated_at) || 0);
+        });
+        if (apiPath === '/suite/sum/workbooks' && method === 'GET') {
+            const templateOnly = url.searchParams.get('template') === 'true';
+            const items = templateOnly ? fixtures.sumTemplates : sumSorted(fixtures.sumWorkbooks);
+            return fulfillJson({ items, total: items.length, has_more: false });
+        }
+        // Next generated workbook id: monotonic beyond the highest seeded
+        // ``workbook-N`` id so repeated creation can never collide with a
+        // spec-seeded id sharing that prefix.
+        const nextWorkbookId = () => {
+            const max = fixtures.sumWorkbooks.reduce((acc, workbook) => {
+                const match = /^workbook-(\d+)$/.exec(String(workbook.id || ''));
+                return match ? Math.max(acc, Number(match[1])) : acc;
+            }, 0);
+            return `workbook-${max + 1}`;
+        };
+        if (apiPath === '/suite/sum/workbooks/from-template' && method === 'POST') {
             const body = request.postDataJSON ? request.postDataJSON() : {};
-            const workbook = { id: `workbook-${fixtures.sumWorkbooks.length + 1}`, title: body.title || 'Untitled workbook', scope: body.scope || 'personal', server_id: body.server_id || null, current_revision: 0, sheets: [{ id: `sheet-${fixtures.sumWorkbooks.length + 1}`, name: 'Sheet 1', position: 0 }] };
+            const template = fixtures.sumTemplates.find((entry) => String(entry.id) === String(body.template_id));
+            const id = nextWorkbookId();
+            const workbook = {
+                id,
+                title: body.title || (template?.title ? `${template.title} copy` : 'Untitled workbook'),
+                scope: body.scope || 'personal',
+                server_id: body.server_id || null,
+                current_revision: 0,
+                pinned: false,
+                updated_at: Date.now(),
+                sheets: template?.sheets?.length
+                    ? template.sheets.map((sheet, index) => ({ id: `sheet-${id}-${index}`, name: sheet.name || `Sheet ${index + 1}`, position: index }))
+                    : [{ id: `sheet-${id}`, name: 'Sheet 1', position: 0 }],
+            };
             fixtures.sumWorkbooks.unshift(workbook);
             return fulfillJson(workbook, 201);
+        }
+        if (apiPath === '/suite/sum/workbooks' && method === 'POST') {
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            const id = nextWorkbookId();
+            const workbook = { id, title: body.title || 'Untitled workbook', scope: body.scope || 'personal', server_id: body.server_id || null, current_revision: 0, pinned: false, updated_at: Date.now(), sheets: [{ id: `sheet-${id}`, name: 'Sheet 1', position: 0 }] };
+            fixtures.sumWorkbooks.unshift(workbook);
+            return fulfillJson(workbook, 201);
+        }
+        const sumPinMatch = apiPath.match(/^\/suite\/sum\/workbooks\/([^/]+)\/pin$/);
+        if (sumPinMatch && method === 'PATCH') {
+            const workbook = fixtures.sumWorkbooks.find((entry) => String(entry.id) === decodeURIComponent(sumPinMatch[1]));
+            const body = request.postDataJSON ? request.postDataJSON() : {};
+            if (!workbook) return fulfillJson({ error: { message: 'Workbook not found' } }, 404);
+            workbook.pinned = body.pinned === true;
+            fixtures.sumWorkbooks = sumSorted(fixtures.sumWorkbooks);
+            return fulfillJson({ ...workbook, pinned: workbook.pinned });
         }
         if (apiPath === '/artifacts' && method === 'GET') {
             const artifactType = url.searchParams.get('artifact_type') || '';
@@ -785,6 +986,56 @@ async function largestSumCanvasBox(page) {
     });
 }
 
+/**
+ * Ensure the channel sidebar (friends list, Add Friend button, DM list) is
+ * interactable. On mobile layouts the sidebar is an off-canvas overlay
+ * (translateX(-100vw)) until the user opens the navigation drawer; desktop
+ * layouts render it inline and hide the hamburger button. This helper only
+ * opens the drawer when the mobile hamburger is actually visible, so specs
+ * can interact with sidebar content on both viewports unchanged.
+ * @param {import('@playwright/test').Page} page
+ */
+async function ensureChannelSidebarVisible(page) {
+    const menuBtn = page.locator('#mobile-menu-btn');
+    if (!(await menuBtn.isVisible().catch(() => false))) return;
+    const isOpen = await page
+        .locator('.channel-sidebar')
+        .evaluate((el) => el.classList.contains('open'), null, { timeout: 2000 })
+        .catch(() => false);
+    if (!isOpen) {
+        await menuBtn.click();
+        await page.waitForFunction(() => (
+            document.querySelector('.channel-sidebar')?.classList.contains('open') === true
+        ));
+    }
+}
+
+/**
+ * Ensure the server rail (server items + add-server button) is interactable.
+ * On mobile layouts the server sidebar is an off-canvas overlay until it gets
+ * the ``open`` class (the same effect mobile.js toggleServerSidebarOnly()
+ * produces); desktop layouts render it inline. The helper no-ops on desktop
+ * (the mobile hamburger is hidden there).
+ * @param {import('@playwright/test').Page} page
+ */
+async function ensureServerSidebarVisible(page) {
+    const menuBtn = page.locator('#mobile-menu-btn');
+    if (!(await menuBtn.isVisible().catch(() => false))) return;
+    const isOpen = await page
+        .locator('.server-sidebar')
+        .evaluate((el) => el.classList.contains('open'), null, { timeout: 2000 })
+        .catch(() => false);
+    if (!isOpen) {
+        await page.locator('.server-sidebar').evaluate((el) => {
+            el.classList.add('open');
+            document.querySelector('.mobile-overlay')?.classList.add('active');
+        });
+        await page.waitForFunction(() => (
+            document.querySelector('.server-sidebar')?.classList.contains('open') === true
+        ));
+    }
+}
+
 async function injectRemoteSumOp(page, workbookId, op, { actorId = 999 } = {}) {
     await page.evaluate(({ workbookId, op, actorId }) => {
         if (window.SumRealtime && typeof window.SumRealtime.handleGatewayOp === 'function') {
@@ -808,4 +1059,6 @@ module.exports = {
     mockPlexiApi,
     authenticateWithMocks,
     injectRemoteSumOp,
+    ensureChannelSidebarVisible,
+    ensureServerSidebarVisible,
 };

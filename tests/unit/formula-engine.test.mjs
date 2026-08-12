@@ -1,0 +1,1272 @@
+/**
+ * Unit tests for the PlexiSum client-side formula engine.
+ *
+ * Run with: node --test tests/unit/
+ *
+ * The formula engine is a pure ESM module with no DOM dependencies, so it
+ * can be exercised directly under Node's built-in test runner.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+    createFormulaEngine,
+    evaluateFormula,
+    getFormulaCounts,
+    getAllFormulaNames,
+} from '../../src/js/suite/apps/plexisum/formula-engine/index.js';
+import { tokenize } from '../../src/js/suite/apps/plexisum/formula-engine/tokenizer.js';
+import { parseFormula } from '../../src/js/suite/apps/plexisum/formula-engine/parser.js';
+import { CellChangeTracker, IncrementalRecalcEngine, computeCellDiff } from '../../src/js/suite/apps/plexisum/diff-engine.js';
+import { detectContentType, formatSmartValue, autoFitColumn, estimateCellWidth } from '../../src/js/suite/apps/plexisum/dynamic-format.js';
+import { ClientFormulaRuntime, extractRefs } from '../../src/js/suite/apps/plexisum/client-formulas.js';
+import { createColumnStore } from '../../src/js/suite/apps/plexisum/formula-engine/column-store.js';
+
+// ── helpers ───────────────────────────────────────────────────────────────
+
+function makeCells(entries) {
+    const map = new Map();
+    for (const [key, cell] of Object.entries(entries)) {
+        map.set(key, {
+            value_type: 'number',
+            value: null,
+            formula: null,
+            ...cell,
+        });
+    }
+    return map;
+}
+
+function resolverFrom(map) {
+    return (sheet, row, col) => {
+        const cell = map.get(`${row}:${col}`);
+        if (!cell) return null;
+        return { value: cell.value, formula: cell.formula, value_type: cell.value_type };
+    };
+}
+
+function expectNumber(actual, expected, tolerance = 1e-9) {
+    assert.equal(typeof actual, 'number', `expected number, got ${JSON.stringify(actual)}`);
+    assert.ok(
+        Math.abs(actual - expected) < tolerance,
+        `expected ${expected}, got ${actual}`,
+    );
+}
+
+// ── tokenizer ─────────────────────────────────────────────────────────────
+
+test('tokenizer handles function names containing digits', () => {
+    const tokens = tokenize('BIN2DEC(1010)');
+    assert.equal(tokens[0].type, 'function');
+    assert.equal(tokens[0].value, 'BIN2DEC');
+});
+
+test('tokenizer keeps range references as single tokens', () => {
+    const tokens = tokenize('SUM(A1:B10)');
+    assert.equal(tokens[2].type, 'range_ref');
+    assert.equal(tokens[2].value, 'A1:B10');
+});
+
+test('tokenizer keeps sheet-qualified cell refs', () => {
+    const tokens = tokenize("'Sheet 1'!A1");
+    assert.equal(tokens[0].type, 'cell_ref');
+    const unquoted = tokenize('Sheet1!A1');
+    assert.equal(unquoted[0].type, 'cell_ref');
+    assert.equal(unquoted[0].value, 'Sheet1!A1');
+});
+
+test('tokenizer distinguishes boolean constants', () => {
+    const tokens = tokenize('IF(TRUE, 1, 2)');
+    // tokens: [function IF, lparen, boolean TRUE, comma, ...]
+    assert.equal(tokens[2].type, 'boolean');
+    assert.equal(tokens[2].value, true);
+    const bare = tokenize('TRUE');
+    assert.equal(bare[0].type, 'boolean');
+    assert.equal(bare[0].value, true);
+});
+
+test('tokenizer handles SUMX2MY2-style names', () => {
+    const tokens = tokenize('SUMX2MY2(A1:B2)');
+    assert.equal(tokens[0].type, 'function');
+    assert.equal(tokens[0].value, 'SUMX2MY2');
+});
+
+// ── parser ────────────────────────────────────────────────────────────────
+
+test('parser builds nested binary op tree with precedence', () => {
+    const ast = parseFormula('1 + 2 * 3');
+    assert.equal(ast.type, 'binary_op');
+    assert.equal(ast.value, '+');
+    assert.equal(ast.children[1].value, '*');
+});
+
+test('parser handles function calls with ranges', () => {
+    const ast = parseFormula('SUM(A1:B2)');
+    assert.equal(ast.type, 'function_call');
+    assert.equal(ast.value, 'SUM');
+    assert.equal(ast.children[0].type, 'range_ref');
+});
+
+// ── arithmetic + operators ────────────────────────────────────────────────
+
+test('arithmetic basics', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=1+2', r), 3);
+    expectNumber(engine.evaluate('=2*3+4', r), 10);
+    expectNumber(engine.evaluate('=2^10', r), 1024);
+    expectNumber(engine.evaluate('=10/4', r), 2.5);
+    expectNumber(engine.evaluate('=7%', r), 0.07);
+    expectNumber(engine.evaluate('=-(3+4)', r), -7);
+});
+
+test('division by zero returns #DIV/0!', () => {
+    const engine = createFormulaEngine();
+    assert.equal(engine.evaluate('=1/0', () => null), '#DIV/0!');
+});
+
+test('string concatenation with &', () => {
+    const engine = createFormulaEngine();
+    assert.equal(engine.evaluate('="a"&"b"&1', () => null), 'ab1');
+});
+
+test('comparison operators', () => {
+    const engine = createFormulaEngine();
+    assert.equal(engine.evaluate('=1<2', () => null), true);
+    assert.equal(engine.evaluate('=3>=3', () => null), true);
+    assert.equal(engine.evaluate('="a"="a"', () => null), true);
+});
+
+// ── logical ───────────────────────────────────────────────────────────────
+
+test('IF / AND / OR / NOT / IFERROR / IFNA', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    assert.equal(engine.evaluate('=IF(1>2, "yes", "no")', r), 'no');
+    assert.equal(engine.evaluate('=AND(TRUE, 1=1)', r), true);
+    assert.equal(engine.evaluate('=OR(FALSE, FALSE)', r), false);
+    assert.equal(engine.evaluate('=NOT(FALSE)', r), true);
+    assert.equal(engine.evaluate('=IFERROR(1/0, "oops")', r), 'oops');
+    assert.equal(engine.evaluate('=IFNA(NA(), "missing")', r), 'missing');
+});
+
+// ── aggregate over ranges ─────────────────────────────────────────────────
+
+test('SUM / AVERAGE / COUNT over a cell range', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 10 },
+        '0:1': { value_type: 'number', value: 20 },
+        '1:0': { value_type: 'number', value: 30 },
+        '1:1': { value_type: 'text', value: 'hi' },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=SUM(A1:B2)', r), 60);
+    expectNumber(engine.evaluate('=AVERAGE(A1:B2)', r), 20);
+    expectNumber(engine.evaluate('=COUNT(A1:B2)', r), 3);
+    expectNumber(engine.evaluate('=COUNTA(A1:B2)', r), 4);
+    expectNumber(engine.evaluate('=MIN(A1:B2)', r), 10);
+    expectNumber(engine.evaluate('=MAX(A1:B2)', r), 30);
+});
+
+test('conditional aggregates SUMIF / COUNTIF / AVERAGEIF', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 5 },
+        '0:1': { value_type: 'number', value: 10 },
+        '1:0': { value_type: 'number', value: 15 },
+        '1:1': { value_type: 'number', value: 20 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=SUMIF(A1:B2, ">10")', r), 35);
+    expectNumber(engine.evaluate('=COUNTIF(A1:B2, ">10")', r), 2);
+    expectNumber(engine.evaluate('=AVERAGEIF(A1:B2, ">10")', r), 17.5);
+});
+
+// ── lookup ────────────────────────────────────────────────────────────────
+
+test('VLOOKUP finds values in the first column', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'text', value: 'one' },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'text', value: 'two' },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    assert.equal(engine.evaluate('=VLOOKUP(2, A1:B2, 2, FALSE)', r), 'two');
+});
+
+test('XLOOKUP finds exact matches', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: 'a' },
+        '0:1': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'text', value: 'b' },
+        '1:1': { value_type: 'number', value: 2 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=XLOOKUP("b", A1:A2, B1:B2)', r), 2);
+});
+
+// ── text ──────────────────────────────────────────────────────────────────
+
+test('text functions', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    assert.equal(engine.evaluate('=UPPER("hello")', r), 'HELLO');
+    assert.equal(engine.evaluate('=LOWER("HELLO")', r), 'hello');
+    assert.equal(engine.evaluate('=LEN("hello")', r), 5);
+    assert.equal(engine.evaluate('=LEFT("hello", 2)', r), 'he');
+    assert.equal(engine.evaluate('=RIGHT("hello", 2)', r), 'lo');
+    assert.equal(engine.evaluate('=MID("hello", 2, 3)', r), 'ell');
+    assert.equal(engine.evaluate('=TRIM("  hi  ")', r), 'hi');
+    assert.equal(engine.evaluate('=CONCAT("a", "b", "c")', r), 'abc');
+    assert.equal(engine.evaluate('=REPT("ab", 3)', r), 'ababab');
+});
+
+test('SUBSTITUTE replaces a specific instance', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    assert.equal(engine.evaluate('=SUBSTITUTE("hello world", "l", "L", 2)', r), 'helLo world');
+    assert.equal(engine.evaluate('=SUBSTITUTE("aaa", "a", "b", 2)', r), 'aba');
+    assert.equal(engine.evaluate('=SUBSTITUTE("hello world", "l", "L")', r), 'heLLo worLd');
+});
+
+test('FIND is case-sensitive, SEARCH is not', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // FIND("L") against lowercase "hello" fails (case-sensitive), while
+    // SEARCH("L") finds it (case-insensitive). Both return the 1-based index.
+    assert.equal(engine.evaluate('=FIND("l", "hello", 1)', r), 3);
+    assert.equal(engine.evaluate('=FIND("L", "hello", 1)', r), '#VALUE!');
+    expectNumber(engine.evaluate('=SEARCH("L", "hello", 1)', r), 3);
+    assert.equal(engine.evaluate('=FIND("x", "hello")', r), '#VALUE!');
+});
+
+// ── date ──────────────────────────────────────────────────────────────────
+
+test('date functions', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=DATE(2024, 1, 15)', r), 45306);
+    expectNumber(engine.evaluate('=YEAR(45306)', r), 2024);
+    expectNumber(engine.evaluate('=MONTH(45306)', r), 1);
+    expectNumber(engine.evaluate('=DAY(45306)', r), 15);
+    expectNumber(engine.evaluate('=DAYS(45306, 45300)', r), 6);
+});
+
+test('date arithmetic helpers', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 2)', r), 1);
+    // End of February 2024: 2024 is a leap year, so the last day is the 29th.
+    // DATE(2024,1,15) is serial 45306; Jan 31 = 45322; Feb 29 = 45351.
+    expectNumber(engine.evaluate('=EOMONTH(DATE(2024, 1, 15), 1)', r), 45351);
+    // Jan 15 + 3 months = Apr 15, 2024 = serial 45397.
+    expectNumber(engine.evaluate('=EDATE(DATE(2024, 1, 15), 3)', r), 45397);
+});
+
+// ── financial ─────────────────────────────────────────────────────────────
+
+test('financial functions', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=PMT(0.01, 12, 1000)', r), -88.8487886783417);
+    expectNumber(engine.evaluate('=FV(0.05, 10, -100)', r), 1257.789253554884);
+    expectNumber(engine.evaluate('=NPV(0.1, 100, 100, 100)', r), 248.68519909842223);
+    expectNumber(engine.evaluate('=SLN(10000, 1000, 5)', r), 1800);
+});
+
+// ── statistical ───────────────────────────────────────────────────────────
+
+test('statistical functions', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=MEDIAN(3, 1, 2)', r), 2);
+    expectNumber(engine.evaluate('=AVERAGEA(1, 2, 3)', r), 2);
+    expectNumber(engine.evaluate('=STDEV(2, 4, 6)', r), 2);
+    expectNumber(engine.evaluate('=VAR(2, 4, 6)', r), 4);
+    expectNumber(engine.evaluate('=GEOMEAN(2, 8)', r), 4);
+    expectNumber(engine.evaluate('=COMBIN(5, 2)', r), 10);
+    expectNumber(engine.evaluate('=FACT(5)', r), 120);
+});
+
+test('LARGE / SMALL work over cell ranges', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 3 },
+        '0:1': { value_type: 'number', value: 1 },
+        '0:2': { value_type: 'number', value: 2 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=LARGE(A1:C1, 2)', r), 2);
+    expectNumber(engine.evaluate('=SMALL(A1:C1, 2)', r), 2);
+});
+
+test('LARGE / SMALL quickselect matches full-sort order statistics', () => {
+    // Deterministic pseudo-random-ish input (seeded LCG) so the median-of-three
+    // quickselect is exercised against every possible k, including duplicates
+    // and the extremes.
+    const n = 4096;
+    const cells = new Map();
+    let seed = 12345;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) % 1000;
+    const values = [];
+    for (let i = 0; i < n; i++) {
+        const v = next();
+        values.push(v);
+        cells.set(`${i}:0`, { value_type: 'number', value: v });
+    }
+    const sorted = [...values].sort((a, b) => a - b);
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    for (let k = 1; k <= n; k += 97) {
+        expectNumber(engine.evaluate(`=LARGE(A1:A${n}, ${k})`, r), sorted[n - k]);
+        expectNumber(engine.evaluate(`=SMALL(A1:A${n}, ${k})`, r), sorted[k - 1]);
+    }
+    // Extremes
+    expectNumber(engine.evaluate(`=LARGE(A1:A${n}, 1)`, r), sorted[n - 1]);
+    expectNumber(engine.evaluate(`=LARGE(A1:A${n}, ${n})`, r), sorted[0]);
+    expectNumber(engine.evaluate(`=SMALL(A1:A${n}, 1)`, r), sorted[0]);
+    expectNumber(engine.evaluate(`=SMALL(A1:A${n}, ${n})`, r), sorted[n - 1]);
+    // Out-of-range k -> #NUM
+    assert.equal(engine.evaluate(`=LARGE(A1:A${n}, 0)`, r), '#NUM!');
+    assert.equal(engine.evaluate(`=LARGE(A1:A${n}, ${n + 1})`, r), '#NUM!');
+    assert.equal(engine.evaluate('=LARGE(A1:A2, 3)', r), '#NUM!');
+});
+
+test('PERCENTILE / QUARTILE quickselect matches sort-based interpolation', () => {
+    const n = 2048;
+    const cells = new Map();
+    let seed = 987654321;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) % 10000;
+    const values = [];
+    for (let i = 0; i < n; i++) {
+        const v = next();
+        values.push(v);
+        cells.set(`${i}:0`, { value_type: 'number', value: v });
+    }
+    const sorted = [...values].sort((a, b) => a - b);
+    const reference = (p) => {
+        const rank = p * (n - 1);
+        const lo = Math.floor(rank);
+        const hi = Math.ceil(rank);
+        if (lo === hi) return sorted[lo];
+        return sorted[lo] + (sorted[hi] - sorted[lo]) * (rank - lo);
+    };
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    for (const p of [0, 0.001, 0.01, 0.25, 0.333, 0.5, 0.75, 0.9, 0.99, 1]) {
+        expectNumber(engine.evaluate(`=PERCENTILE(A1:A${n}, ${p})`, r), reference(p));
+    }
+    // QUARTILE q/4 must agree with PERCENTILE at the same points.
+    for (const q of [0, 1, 2, 3, 4]) {
+        const p = q / 4;
+        expectNumber(engine.evaluate(`=QUARTILE(A1:A${n}, ${q})`, r), reference(p));
+    }
+    // Single element: every percentile is that element.
+    const one = makeCells({ '0:0': { value_type: 'number', value: 42 } });
+    const r1 = resolverFrom(one);
+    expectNumber(engine.evaluate('=PERCENTILE(A1, 0.5)', r1), 42);
+    // Out-of-range p and bad q -> #NUM
+    assert.equal(engine.evaluate(`=PERCENTILE(A1:A${n}, -0.1)`, r), '#NUM!');
+    assert.equal(engine.evaluate(`=PERCENTILE(A1:A${n}, 1.5)`, r), '#NUM!');
+    assert.equal(engine.evaluate(`=QUARTILE(A1:A${n}, 5)`, r), '#NUM!');
+    // Empty range -> #NUM
+    const empty = makeCells({});
+    const re = resolverFrom(empty);
+    assert.equal(engine.evaluate('=PERCENTILE(A1:A10, 0.5)', re), '#NUM!');
+    assert.equal(engine.evaluate('=LARGE(A1:A10, 1)', re), '#NUM!');
+    assert.equal(engine.evaluate('=MEDIAN(A1:A10)', re), '#NUM!');
+});
+
+test('MEDIAN quickselect matches sort-based reference for odd and even n', () => {
+    // MEDIAN must agree with the full-sort result on both odd and even
+    // lengths (even n does two selections and averages them), including
+    // duplicates from the seeded LCG.
+    const n = 4096;
+    const cells = new Map();
+    let seed = 424242;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) % 1000;
+    const values = [];
+    for (let i = 0; i < n; i++) {
+        const v = next();
+        values.push(v);
+        cells.set(`${i}:0`, { value_type: 'number', value: v });
+    }
+    const reference = (slice) => {
+        const sorted = [...slice].sort((a, b) => a - b);
+        const mid = sorted.length >> 1;
+        if (sorted.length % 2 === 1) return sorted[mid];
+        return (sorted[mid - 1] + sorted[mid]) / 2;
+    };
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    for (const len of [1, 2, 3, 7, 100, 101, 999, 1000, 2047, 2048, n]) {
+        expectNumber(engine.evaluate(`=MEDIAN(A1:A${len})`, r), reference(values.slice(0, len)), 1e-9);
+    }
+    // Duplicates: [7, 7, 2, 2] -> median 4.5; [7, 7] -> 7. A FRESH engine is
+    // used here because the engine caches by formula string, and
+    // `=MEDIAN(A1:A2)` was already evaluated against the big map above.
+    const engine2 = createFormulaEngine();
+    const dup = makeCells({
+        '0:0': { value_type: 'number', value: 7 },
+        '0:1': { value_type: 'number', value: 7 },
+        '0:2': { value_type: 'number', value: 2 },
+        '1:0': { value_type: 'number', value: 2 },
+    });
+    const rd = resolverFrom(dup);
+    expectNumber(engine2.evaluate('=MEDIAN(A1:C2)', rd), 4.5);
+    expectNumber(engine2.evaluate('=MEDIAN(A1:B1)', rd), 7);
+    expectNumber(engine2.evaluate('=MEDIAN(A1:A2)', rd), 4.5);
+    // Text and blanks are ignored (Excel semantics, same as LARGE).
+    const mixed = makeCells({
+        '0:0': { value_type: 'number', value: 10 },
+        '0:1': { value_type: 'text', value: 'hello' },
+        '1:0': { value_type: 'number', value: 20 },
+        '1:1': { value_type: 'number', value: null },
+    });
+    const rm = resolverFrom(mixed);
+    expectNumber(engine2.evaluate('=MEDIAN(A1:B2)', rm), 15);
+});
+
+test('RANK matches sort-based competition ranking in both orders', () => {
+    const n = 4096;
+    const cells = new Map();
+    let seed = 777;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) % 1000;
+    const values = [];
+    for (let i = 0; i < n; i++) {
+        const v = next();
+        values.push(v);
+        cells.set(`${i}:0`, { value_type: 'number', value: v });
+    }
+    const desc = [...values].sort((a, b) => b - a);
+    const asc = [...values].sort((a, b) => a - b);
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    for (const t of [values[0], values[123], values[2048], 500, 999]) {
+        if (!desc.includes(t)) continue;
+        // Default order ranks the largest value 1; order=1 ranks the smallest 1.
+        expectNumber(engine.evaluate(`=RANK(${t}, A1:A${n})`, r), desc.indexOf(t) + 1);
+        expectNumber(engine.evaluate(`=RANK(${t}, A1:A${n}, 1)`, r), asc.indexOf(t) + 1);
+    }
+    // Missing targets -> #N/A
+    assert.equal(engine.evaluate(`=RANK(1000000, A1:A${n})`, r), '#N/A');
+    assert.equal(engine.evaluate(`=RANK(-1, A1:A${n})`, r), '#N/A');
+    // Ties share the top rank of their set: [7,7,2,2] -> 7 ranks 1, 2 ranks 3.
+    const dup = makeCells({
+        '0:0': { value_type: 'number', value: 7 },
+        '0:1': { value_type: 'number', value: 7 },
+        '0:2': { value_type: 'number', value: 2 },
+        '1:0': { value_type: 'number', value: 2 },
+    });
+    const rd = resolverFrom(dup);
+    const e2 = createFormulaEngine();
+    expectNumber(e2.evaluate('=RANK(7, A1:C2)', rd), 1);
+    expectNumber(e2.evaluate('=RANK(2, A1:C2)', rd), 3);
+    expectNumber(e2.evaluate('=RANK(2, A1:C2, 1)', rd), 1);
+});
+
+test('PERCENTRANK matches sort-based reference and handles bounds', () => {
+    const n = 4096;
+    const cells = new Map();
+    let seed = 31337;
+    const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648) % 1000;
+    const values = [];
+    for (let i = 0; i < n; i++) {
+        const v = next();
+        values.push(v);
+        cells.set(`${i}:0`, { value_type: 'number', value: v });
+    }
+    const sorted = [...values].sort((a, b) => a - b);
+    const reference = (x) => {
+        let less = 0, equal = 0;
+        for (const v of sorted) {
+            if (v < x) less++;
+            else if (v === x) equal++;
+        }
+        return (less + 0.5 * equal) / sorted.length;
+    };
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    const rounded = (x) => Math.round(reference(x) * 1000) / 1000;
+    const lo = sorted[0], hi = sorted[sorted.length - 1];
+    for (const x of [values[0], values[500], values[4000], 42, 999, lo, hi]) {
+        if (x < lo || x > hi) continue;
+        expectNumber(engine.evaluate(`=PERCENTRANK(A1:A${n}, ${x})`, r), rounded(x), 1e-12);
+    }
+    // Out of range -> #N/A; empty range -> #NUM
+    assert.equal(engine.evaluate(`=PERCENTRANK(A1:A${n}, 1000000)`, r), '#N/A');
+    const empty = makeCells({});
+    const re = resolverFrom(empty);
+    assert.equal(engine.evaluate('=PERCENTRANK(A1:A10, 5)', re), '#NUM!');
+    // Small deterministic set: (less + 0.5*equal) / n with default 3-digit rounding.
+    const small = makeCells({
+        '0:0': { value_type: 'number', value: 10 },
+        '0:1': { value_type: 'number', value: 20 },
+        '0:2': { value_type: 'number', value: 20 },
+        '0:3': { value_type: 'number', value: 30 },
+    });
+    const rs = resolverFrom(small);
+    const es = createFormulaEngine();
+    expectNumber(es.evaluate('=PERCENTRANK(A1:D1, 20)', rs), 0.5); // (1 + 0.5*2) / 4
+    expectNumber(es.evaluate('=PERCENTRANK(A1:D1, 10)', rs), 0.125); // (0 + 0.5) / 4
+    expectNumber(es.evaluate('=PERCENTRANK(A1:D1, 30)', rs), 0.875); // (3 + 0.5) / 4
+});
+
+test('RANK / PERCENTRANK stream ranges containing formula cells', () => {
+    // Formula cells inside the range evaluate through the deferred range
+    // reader; text is ignored. Numeric set is [10, 20, 30].
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 10 },
+        '1:0': { value_type: 'formula', formula: 'A1*2', value: null },
+        '2:0': { value_type: 'number', value: 30 },
+        '3:0': { value_type: 'text', value: 'nope' },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=RANK(20, A1:A4)', r), 2);
+    expectNumber(engine.evaluate('=RANK(30, A1:A4)', r), 1);
+    expectNumber(engine.evaluate('=RANK(10, A1:A4, 1)', r), 1);
+    expectNumber(engine.evaluate('=PERCENTRANK(A1:A4, 20)', r), 0.5); // (1 + 0.5) / 3
+    assert.equal(engine.evaluate('=RANK(99, A1:A4)', r), '#N/A');
+});
+
+test('quickselect survives already-sorted and reverse-sorted input', () => {
+    // Median-of-three pivoting must handle monotonic arrays (the classic
+    // worst case for naive quickselect) without degenerating or losing data.
+    const n = 4096;
+    const build = (vals) => {
+        const cells = new Map();
+        for (let i = 0; i < n; i++) {
+            cells.set(`${i}:0`, { value_type: 'number', value: vals[i] });
+        }
+        return cells;
+    };
+    const asc = Array.from({ length: n }, (_, i) => i + 1);
+    const desc = [...asc].reverse();
+    const engine = createFormulaEngine();
+    for (const vals of [asc, desc]) {
+        const r = resolverFrom(build(vals));
+        for (let k = 1; k <= n; k += 137) {
+            expectNumber(engine.evaluate(`=LARGE(A1:A${n}, ${k})`, r), n - k + 1, 1e-12);
+            expectNumber(engine.evaluate(`=SMALL(A1:A${n}, ${k})`, r), k, 1e-12);
+        }
+        expectNumber(engine.evaluate(`=PERCENTILE(A1:A${n}, 0.5)`, r), (n + 1) / 2, 1e-12);
+        // MEDIAN on monotonic input is the midpoint (even n -> 2048.5).
+        expectNumber(engine.evaluate(`=MEDIAN(A1:A${n})`, r), (n + 1) / 2, 1e-12);
+        // Extreme k on the boundary
+        expectNumber(engine.evaluate(`=LARGE(A1:A${n}, ${n})`, r), 1, 1e-12);
+        expectNumber(engine.evaluate(`=SMALL(A1:A${n}, ${n})`, r), n, 1e-12);
+    }
+});
+
+test('LARGE / SMALL / PERCENTILE handle duplicate values', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 7 },
+        '0:1': { value_type: 'number', value: 7 },
+        '0:2': { value_type: 'number', value: 7 },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'number', value: 2 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=LARGE(A1:C2, 1)', r), 7);
+    expectNumber(engine.evaluate('=LARGE(A1:C2, 5)', r), 2);
+    expectNumber(engine.evaluate('=SMALL(A1:C2, 1)', r), 2);
+    expectNumber(engine.evaluate('=SMALL(A1:C2, 5)', r), 7);
+    expectNumber(engine.evaluate('=PERCENTILE(A1:C2, 1)', r), 7);
+    expectNumber(engine.evaluate('=PERCENTILE(A1:C2, 0)', r), 2);
+    expectNumber(engine.evaluate('=PERCENTILE(A1:C2, 0.5)', r), 7);
+});
+
+test('LARGE / SMALL / PERCENTILE ignore text and blanks in ranges', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 10 },
+        '0:1': { value_type: 'text', value: 'hello' },
+        '1:0': { value_type: 'number', value: 20 },
+        '1:1': { value_type: 'number', value: null },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    // Only 10 and 20 count: k=2 is the smallest = 10.
+    expectNumber(engine.evaluate('=LARGE(A1:B2, 1)', r), 20);
+    expectNumber(engine.evaluate('=LARGE(A1:B2, 2)', r), 10);
+    expectNumber(engine.evaluate('=SMALL(A1:B2, 1)', r), 10);
+    expectNumber(engine.evaluate('=PERCENTILE(A1:B2, 0.5)', r), 15);
+    // k=3 with only 2 numeric values -> #NUM
+    assert.equal(engine.evaluate('=LARGE(A1:B2, 3)', r), '#NUM!');
+});
+
+test('GAMMAINV inverts the gamma CDF', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // GAMMADIST(GAMMAINV(p, a, b), a, b, TRUE) must return p for any p.
+    for (const p of [0.05, 0.25, 0.5, 0.75, 0.95]) {
+        const x = engine.evaluate(`=GAMMAINV(${p}, 2, 3)`, r);
+        const back = engine.evaluate(`=GAMMADIST(${x}, 2, 3, TRUE)`, r);
+        expectNumber(back, p, 1e-6);
+    }
+    // Gamma(shape=2, scale=3) has mean = a*b = 6, so the median is below it.
+    const med = engine.evaluate('=GAMMAINV(0.5, 2, 3)', r);
+    assert.ok(med > 0 && med < 6, `median ${med} should be within (0, 6)`);
+    assert.ok(engine.evaluate('=GAMMAINV(0.5, 2, 0)', r).startsWith('#NUM'), 'beta<=0 -> #NUM');
+});
+
+test('BETADIST / BETAINV are consistent inverses', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // BETADIST(0.5, 2, 3) has a closed form: I_0.5(2,3) = 0.6875.
+    expectNumber(engine.evaluate('=BETADIST(0.5, 2, 3)', r), 0.6875, 1e-9);
+    // Round trip through the inverse.
+    const x = engine.evaluate('=BETAINV(0.4, 2, 3)', r);
+    const back = engine.evaluate(`=BETADIST(${x}, 2, 3)`, r);
+    expectNumber(back, 0.4, 1e-6);
+    // Shifted/scaled domain [A, B].
+    const shifted = engine.evaluate('=BETAINV(0.5, 2, 3, 10, 20)', r);
+    assert.ok(shifted > 10 && shifted < 20, 'BETAINV respects [A, B]');
+    expectNumber(engine.evaluate('=BETADIST(10, 2, 3, 10, 20)', r), 0, 1e-9);
+    expectNumber(engine.evaluate('=BETADIST(20, 2, 3, 10, 20)', r), 1, 1e-9);
+});
+
+test('LINEST / LOGEST fit regression coefficients', () => {
+    // y = 2x + 1, x = 1..5
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 1 }, '0:1': { value_type: 'number', value: 3 },
+        '1:0': { value_type: 'number', value: 2 }, '1:1': { value_type: 'number', value: 5 },
+        '2:0': { value_type: 'number', value: 3 }, '2:1': { value_type: 'number', value: 7 },
+        '3:0': { value_type: 'number', value: 4 }, '3:1': { value_type: 'number', value: 9 },
+        '4:0': { value_type: 'number', value: 5 }, '4:1': { value_type: 'number', value: 11 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    const coefs = engine.evaluate('=LINEST(B1:B5, A1:A5, TRUE, FALSE)', r);
+    expectNumber(coefs[0][0], 2, 1e-9); // slope
+    expectNumber(coefs[0][1], 1, 1e-9); // intercept
+    // Through-the-origin fit of a pure proportional line.
+    const cells2 = makeCells({
+        '0:0': { value_type: 'number', value: 1 }, '0:1': { value_type: 'number', value: 2 },
+        '1:0': { value_type: 'number', value: 2 }, '1:1': { value_type: 'number', value: 4 },
+        '2:0': { value_type: 'number', value: 3 }, '2:1': { value_type: 'number', value: 6 },
+    });
+    const r2 = resolverFrom(cells2);
+    const forced = engine.evaluate('=LINEST(B1:B3, A1:A3, FALSE, FALSE)', r2);
+    expectNumber(forced[0][0], 2, 1e-9);
+});
+
+test('TREND / GROWTH predict at new x values', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 1 }, '0:1': { value_type: 'number', value: 3 },
+        '1:0': { value_type: 'number', value: 2 }, '1:1': { value_type: 'number', value: 5 },
+        '2:0': { value_type: 'number', value: 3 }, '2:1': { value_type: 'number', value: 7 },
+        '3:0': { value_type: 'number', value: 4 }, '3:1': { value_type: 'number', value: 9 },
+        '4:0': { value_type: 'number', value: 5 }, '4:1': { value_type: 'number', value: 11 },
+        '0:2': { value_type: 'number', value: 6 },
+        '1:2': { value_type: 'number', value: 7 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    const trend = engine.evaluate('=TREND(B1:B5, A1:A5, C1:C2)', r);
+    assert.deepEqual(trend.map(v => Math.round(v)), [13, 15]);
+    // Exponential growth y = 3 * 2^x
+    const expCells = makeCells({
+        '0:0': { value_type: 'number', value: 1 }, '0:1': { value_type: 'number', value: 6 },
+        '1:0': { value_type: 'number', value: 2 }, '1:1': { value_type: 'number', value: 12 },
+        '2:0': { value_type: 'number', value: 3 }, '2:1': { value_type: 'number', value: 24 },
+        '3:0': { value_type: 'number', value: 4 }, '3:1': { value_type: 'number', value: 48 },
+        '4:0': { value_type: 'number', value: 5 }, '4:1': { value_type: 'number', value: 96 },
+        '0:2': { value_type: 'number', value: 6 },
+        '1:2': { value_type: 'number', value: 7 },
+    });
+    const r2 = resolverFrom(expCells);
+    const growth = engine.evaluate('=GROWTH(B1:B5, A1:A5, C1:C2)', r2);
+    assert.deepEqual(growth.map(v => Math.round(v)), [192, 384]);
+    const logest = engine.evaluate('=LOGEST(B1:B5, A1:A5, TRUE, FALSE)', r2);
+    expectNumber(logest[0][0], 2, 1e-9); // base m = 2
+    expectNumber(logest[0][1], 3, 1e-9); // scale b = 3
+});
+
+// ── engineering ───────────────────────────────────────────────────────────
+
+test('engineering base conversions', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=BIN2DEC(1010)', r), 10);
+    assert.equal(engine.evaluate('=DEC2BIN(10)', r), '1010');
+    expectNumber(engine.evaluate('=HEX2DEC("FF")', r), 255);
+    assert.equal(engine.evaluate('=DEC2HEX(255)', r), 'FF');
+    assert.equal(engine.evaluate('=OCT2BIN(7)', r), '111');
+    assert.equal(engine.evaluate('=BIN2HEX(1111)', r), 'F');
+});
+
+test('engineering bitwise + complex + convert', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=BITAND(12, 10)', r), 8);
+    expectNumber(engine.evaluate('=BITOR(12, 10)', r), 14);
+    expectNumber(engine.evaluate('=BITLSHIFT(1, 4)', r), 16);
+    expectNumber(engine.evaluate('=BITRSHIFT(16, 2)', r), 4);
+    expectNumber(engine.evaluate('=IMABS("3+4i")', r), 5);
+    assert.equal(engine.evaluate('=IMSUM("1+2i", "3-4i")', r), '4-2i');
+    expectNumber(engine.evaluate('=CONVERT(1, "mi", "km")', r), 1.609344);
+    expectNumber(engine.evaluate('=CONVERT(1, "kg", "lb")', r), 2.2046226218487757);
+    expectNumber(engine.evaluate('=GESTEP(5, 3)', r), 1);
+});
+
+// ── named ranges ──────────────────────────────────────────────────────────
+
+test('named ranges resolve in formulas', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 42 },
+    });
+    const engine = createFormulaEngine({ namedRanges: { TAX: 'A1' } });
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=TAX*2', r), 84);
+});
+
+// ── errors & limits ───────────────────────────────────────────────────────
+
+test('unknown function returns #NAME?', () => {
+    const engine = createFormulaEngine();
+    assert.equal(engine.evaluate('=NOSUCHFUNC(1)', () => null), '#NAME?');
+});
+
+test('cycle detection prevents infinite recursion', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'formula', formula: 'A2' },
+        '1:0': { value_type: 'formula', formula: 'A1' },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    const result = engine.evaluate('=A1', r);
+    assert.equal(result, '#CYCLE!');
+});
+
+test('formula counts include all categories', () => {
+    const counts = getFormulaCounts();
+    assert.ok(counts.TOTAL >= 229, `expected >= 229 formulas, got ${counts.TOTAL}`);
+    for (const category of ['LOGICAL', 'LOOKUP', 'AGGREGATE', 'TEXT', 'DATE', 'MATH', 'TRIG', 'INFORMATION', 'FINANCIAL', 'STATISTICAL', 'ENGINEERING', 'ARRAY']) {
+        assert.ok(counts[category] > 0, `missing formulas in ${category}`);
+    }
+});
+
+test('every category formula is registered in the engine', () => {
+    const engine = createFormulaEngine();
+    for (const name of getAllFormulaNames()) {
+        assert.ok(
+            engine.functionRegistry.has(name),
+            `function ${name} not registered`,
+        );
+    }
+});
+
+// ── diff engine ───────────────────────────────────────────────────────────
+
+test('CellChangeTracker coalesces repeated changes', () => {
+    const tracker = new CellChangeTracker();
+    tracker.setChange(0, 0, 1, 2);
+    tracker.setChange(0, 0, 2, 3);
+    assert.equal(tracker.pendingCount, 1);
+    const [change] = tracker.getPendingChanges();
+    assert.equal(change.old, 1);
+    assert.equal(change.new, 3);
+});
+
+test('computeCellDiff returns only changed cells', () => {
+    const oldMap = makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'number', value: 2 },
+    });
+    const newMap = makeCells({
+        '0:0': { value_type: 'number', value: 9 },
+        '0:1': { value_type: 'number', value: 2 },
+    });
+    const diff = computeCellDiff(oldMap, newMap);
+    assert.equal(diff.length, 1);
+    assert.equal(diff[0].key, '0:0');
+});
+
+test('IncrementalRecalcEngine tracks transitive dependencies', () => {
+    const recalc = new IncrementalRecalcEngine();
+    // B2 = SUM(A1:A2), C1 = B2*2  => changing A1 affects B2 and C1
+    recalc.registerFormula(1, 1, 'SUM(A1:A2)', extractRefs);
+    recalc.registerFormula(0, 2, 'B2*2', extractRefs);
+    const affected = recalc.getAffectedFormulas([{ row: 0, col: 0 }]);
+    assert.ok(affected.has('1:1'), 'B2 should be affected');
+    assert.ok(affected.has('0:2'), 'C1 should be affected transitively');
+});
+
+// ── client formula runtime ────────────────────────────────────────────────
+
+test('ClientFormulaRuntime computes formulas against a live map', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 10 },
+        '0:1': { value_type: 'number', value: 20 },
+        '1:1': { value_type: 'formula', formula: 'SUM(A1:B1)', value: null },
+    });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+    const results = runtime.recomputeAll();
+    assert.ok(results.has('1:1'));
+    expectNumber(results.get('1:1'), 30);
+});
+
+test('ClientFormulaRuntime recomputeAffected is incremental', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 10 },
+        '1:1': { value_type: 'formula', formula: 'A1*2', value: null },
+        '0:2': { value_type: 'formula', formula: 'B2+1', value: null },
+    });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+    // Change A1 -> only B2 (1:1) and its transitive dependent C1 (0:2) recompute
+    const results = runtime.recomputeAffected([{ row: 0, col: 0 }]);
+    assert.ok(results.has('1:1'), 'B2 depends on A1');
+    assert.ok(results.has('0:2'), 'C1 depends transitively on A1');
+    expectNumber(results.get('1:1'), 20);
+    expectNumber(results.get('0:2'), 21);
+});
+
+test('extractRefs finds cell references in formulas', () => {
+    // A1:B2 expands to all four cells; C3 is a single ref.
+    const refs = extractRefs('SUM(A1:B2)*C3');
+    assert.deepEqual(refs.sort(), ['0:0', '0:1', '1:0', '1:1', '2:2']);
+    assert.deepEqual(extractRefs('A1'), ['0:0']);
+    assert.deepEqual(extractRefs('=1+2'), []);
+});
+
+// ── dynamic formatting ────────────────────────────────────────────────────
+
+test('detectContentType identifies values', () => {
+    assert.equal(detectContentType(42), 'number');
+    // Plain numbers are never auto-classified as currency (magnitude-based
+    // guessing misformats counts/IDs); only explicit currency strings are.
+    assert.equal(detectContentType(1500), 'number');
+    assert.equal(detectContentType('$1,200.50'), 'currency');
+    assert.equal(detectContentType('50%'), 'percent');
+    assert.equal(detectContentType('2024-01-15'), 'date');
+    assert.equal(detectContentType('14:30'), 'time');
+    assert.equal(detectContentType(true), 'boolean');
+    assert.equal(detectContentType('hello'), 'text');
+    assert.equal(detectContentType(null), 'blank');
+});
+
+test('formatSmartValue formats numbers with separators', () => {
+    assert.equal(formatSmartValue(1234567), '1,234,567');
+    assert.equal(formatSmartValue(1234.5), '1,234.5');
+    // Explicit currency strings render with the currency style.
+    assert.equal(formatSmartValue('$1,200.50'), '$1,200.50');
+});
+
+test('autoFitColumn measures widest content', () => {
+    const cells = [
+        { value: 'short', style: {} },
+        { value: 'a much longer value', style: {} },
+        { value: 'mid', style: {} },
+    ];
+    const width = autoFitColumn(cells);
+    assert.ok(width >= 'a much longer value'.length + 2);
+    assert.ok(width <= 50);
+});
+
+test('estimateCellWidth respects styles', () => {
+    // The 8-char minimum floors short strings; use a long value so the bold
+    // width penalty is observable above the floor.
+    const plain = estimateCellWidth('a-very-long-value-here');
+    const bold = estimateCellWidth('a-very-long-value-here', { bold: true });
+    assert.ok(bold > plain);
+});
+
+// ── evaluateFormula convenience API ───────────────────────────────────────
+
+test('evaluateFormula one-shot helper', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 5 },
+    });
+    const r = resolverFrom(cells);
+    expectNumber(evaluateFormula('=A1*3', r), 15);
+});
+
+// ── LET / LAMBDA scoping ──────────────────────────────────────────────────
+
+test('LET binds names then evaluates the final expression', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=LET(x, 5, x*2)', r), 10);
+    expectNumber(e.evaluate('=LET(a, 3, b, 4, a*b+1)', r), 13);
+    expectNumber(e.evaluate('=LET(x, 10, LET(y, 20, x+y))', r), 30);
+});
+
+test('LAMBDA creates invokable closures', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=LAMBDA(x, x*2)(21)', r), 42);
+    expectNumber(e.evaluate('=LAMBDA(a, b, a+b)(3, 4)', r), 7);
+    expectNumber(e.evaluate('=LAMBDA(x, x+1)(LAMBDA(y, y*2)(5))', r), 11);
+});
+
+test('LAMBDA bound via LET can be invoked by name', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=LET(f, LAMBDA(x, x*x), f(7))', r), 49);
+    expectNumber(e.evaluate('=LET(f, LAMBDA(a, b, a-b), f(10, 4))', r), 6);
+});
+
+test('ISOMITTED distinguishes omitted from provided arguments', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    assert.equal(e.evaluate('=LAMBDA(x, ISOMITTED(x))()', r), true);
+    assert.equal(e.evaluate('=LAMBDA(x, ISOMITTED(x))(5)', r), false);
+});
+
+// ── reference-aware information functions ─────────────────────────────────
+
+test('ISREF inspects the raw reference', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    assert.equal(e.evaluate('=ISREF(A1)', r), true);
+    assert.equal(e.evaluate('=ISREF(A1:B2)', r), true);
+    assert.equal(e.evaluate('=ISREF(5)', r), false);
+    assert.equal(e.evaluate('=ISREF("A1")', r), false);
+});
+
+test('ISFORMULA reports whether the referenced cell holds a formula', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 5, formula: '=1+1' },
+        '1:0': { value_type: 'number', value: 7 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    assert.equal(e.evaluate('=ISFORMULA(A1)', r), true);
+    assert.equal(e.evaluate('=ISFORMULA(A2)', r), false);
+});
+
+test('SHEET, SHEETS and INFO report the single-sheet workbook', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=SHEET()', r), 1);
+    expectNumber(e.evaluate('=SHEETS()', r), 1);
+    assert.equal(typeof e.evaluate('=INFO("system")', r), 'string');
+});
+
+test('ISERROR/ISNA catch errors raised inside their argument', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    assert.equal(e.evaluate('=ISERROR(1/0)', r), true);
+    assert.equal(e.evaluate('=ISERROR(5)', r), false);
+    assert.equal(e.evaluate('=ISERROR(NA())', r), true);
+    assert.equal(e.evaluate('=ISNA(NA())', r), true);
+    assert.equal(e.evaluate('=ISNA(1/0)', r), false);
+    assert.equal(e.evaluate('=ISNA(5)', r), false);
+});
+
+// ── lookup fixes ──────────────────────────────────────────────────────────
+
+test('LOOKUP returns the largest value <= lookup (last match)', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '0:1': { value: 10 },
+        '1:0': { value: 2 }, '1:1': { value: 20 },
+        '2:0': { value: 3 }, '2:1': { value: 30 },
+        '3:0': { value: 4 }, '3:1': { value: 40 },
+        '4:0': { value: 5 }, '4:1': { value: 50 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=LOOKUP(3, A1:A5, B1:B5)', r), 30);
+    expectNumber(e.evaluate('=LOOKUP(3.5, A1:A5, B1:B5)', r), 30);
+    expectNumber(e.evaluate('=LOOKUP(100, A1:A5, B1:B5)', r), 50);
+});
+
+test('XLOOKUP supports match modes, wildcards and not-found', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '0:1': { value: 10 }, '0:3': { value: 'item-1' },
+        '1:0': { value: 2 }, '1:1': { value: 20 }, '1:3': { value: 'item-2' },
+        '2:0': { value: 3 }, '2:1': { value: 30 }, '2:3': { value: 'item-3' },
+        '3:0': { value: 4 }, '3:1': { value: 40 }, '3:3': { value: 'item-4' },
+        '4:0': { value: 5 }, '4:1': { value: 50 }, '4:3': { value: 'item-5' },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=XLOOKUP(3, A1:A5, B1:B5)', r), 30);
+    // exact or next larger
+    expectNumber(e.evaluate('=XLOOKUP(2.5, A1:A5, B1:B5, "nf", 1)', r), 30);
+    // wildcard: first row whose text starts with item-3
+    expectNumber(e.evaluate('=XLOOKUP("item-3*", D1:D5, A1:A5, "nf", 2)', r), 3);
+    // not found
+    assert.equal(e.evaluate('=XLOOKUP(99, A1:A5, B1:B5, "missing")', r), 'missing');
+});
+
+test('OFFSET returns a scalar for a 1x1 block', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '1:0': { value: 2 }, '2:0': { value: 3 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=OFFSET(A1, 2, 0)', r), 3);
+    expectNumber(e.evaluate('=OFFSET(A1, 0, 0)', r), 1);
+});
+
+// ── array function fixes ──────────────────────────────────────────────────
+
+test('FILTER keeps rows whose include value is truthy', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '0:4': { value: true },
+        '1:0': { value: 2 }, '1:4': { value: false },
+        '2:0': { value: 3 }, '2:4': { value: true },
+        '3:0': { value: 4 }, '3:4': { value: false },
+        '4:0': { value: 5 }, '4:4': { value: true },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    assert.deepEqual(e.evaluate('=FILTER(A1:A5, E1:E5)', r), [[1], [3], [5]]);
+});
+
+// ── financial fixes ───────────────────────────────────────────────────────
+
+test('IRR/MIRR/XNPV accept cell ranges', () => {
+    const cells = makeCells({
+        '0:0': { value: -1000 }, '0:1': { value: 45292 },
+        '1:0': { value: 300 }, '1:1': { value: 45657 },
+        '2:0': { value: 400 }, '2:1': { value: 46022 },
+        '3:0': { value: 500 },
+        '4:0': { value: 600 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    const irr = e.evaluate('=IRR(A1:A5)', r);
+    assert.equal(typeof irr, 'number');
+    assert.ok(irr > 0.1 && irr < 0.3, `IRR out of range: ${irr}`);
+    const mirr = e.evaluate('=MIRR(A1:A4, 0.1, 0.12)', r);
+    assert.ok(mirr > 0.05 && mirr < 0.15, `MIRR out of range: ${mirr}`);
+    const xnpv = e.evaluate('=XNPV(0.1, A1:A3, B1:B3)', r);
+    assert.equal(typeof xnpv, 'number');
+    assert.ok(xnpv < 0, `XNPV should be negative: ${xnpv}`);
+});
+
+test('RATE converges to the annuity rate', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=RATE(12, -88.85, 1000)', r), 0.01, 1e-4);
+});
+
+// ── engineering fixes ─────────────────────────────────────────────────────
+
+test('BESSELY matches scipy reference values', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    const y0 = e.evaluate('=BESSELY(1.5, 0)', r);
+    expectNumber(y0, 0.38244892379775886, 1e-9);
+    const y1 = e.evaluate('=BESSELY(1.5, 1)', r);
+    expectNumber(y1, -0.4123086269739113, 1e-6);
+    const y2 = e.evaluate('=BESSELY(1.5, 2)', r);
+    expectNumber(y2, -0.9321937597629739, 1e-6);
+    // Large-x asymptotic behaviour stays correct
+    const y0b = e.evaluate('=BESSELY(10, 0)', r);
+    expectNumber(y0b, 0.05567116728359934, 1e-9);
+    const y2b = e.evaluate('=BESSELY(10, 2)', r);
+    expectNumber(y2b, -0.005868082442208563, 1e-8);
+});
+
+// ── aggregate & math range fixes ──────────────────────────────────────────
+
+test('SUMIFS/COUNTIFS/AVERAGEIFS stay correct with multiple criteria', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '0:1': { value: 10 },
+        '1:0': { value: 2 }, '1:1': { value: 20 },
+        '2:0': { value: 3 }, '2:1': { value: 30 },
+        '3:0': { value: 4 }, '3:1': { value: 40 },
+        '4:0': { value: 5 }, '4:1': { value: 50 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    // Sum of A where B > 25 => 3 + 4 + 5 = 12
+    expectNumber(e.evaluate('=SUMIFS(A1:A5, B1:B5, ">25")', r), 12);
+    // Count of A where A > 2 AND B < 50 => 3, 4 => 2
+    expectNumber(e.evaluate('=COUNTIFS(A1:A5, ">2", B1:B5, "<50")', r), 2);
+    // Average of A where B >= 30 => (3+4+5)/3 = 4
+    expectNumber(e.evaluate('=AVERAGEIFS(A1:A5, B1:B5, ">=30")', r), 4);
+});
+
+test('SUMSQ and SUMX2MY2 flatten range arguments', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '0:1': { value: 1 },
+        '1:0': { value: 2 }, '1:1': { value: 2 },
+        '2:0': { value: 3 }, '2:1': { value: 3 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=SUMSQ(A1:A3)', r), 14);
+    expectNumber(e.evaluate('=SUMX2MY2(A1:A3, B1:B3)', r), 0);
+    expectNumber(e.evaluate('=SUMX2PY2(A1:A3, B1:B3)', r), 28);
+});
+
+// ── incremental recalc + shadow index fixes ───────────────────────────────
+
+test('recomputeAffected accepts the workspace {row, column} shape', () => {
+    // The workspace edits cells with {row, column}; getAffectedFormulas used
+    // to read change.col (undefined) and never find dependents, silently
+    // skipping client-side recompute on every edit.
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 2 },
+        '1:0': { value_type: 'formula', formula: 'A1*2', value: null },
+    });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+    cells.set('0:0', { value_type: 'number', value: 3 });
+    runtime.syncCells([{ row: 0, column: 0 }]);
+    const results = runtime.recomputeAffected([{ row: 0, column: 0 }]);
+    assert.ok(results.has('1:0'), 'B1 must be recomputed when A1 changes');
+    expectNumber(results.get('1:0'), 6);
+});
+
+test('shadow index stays fresh across edits, formats and undo/redo', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'number', value: 2 },
+        '1:0': { value_type: 'number', value: 3 },
+    });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+
+    // Read through the runtime resolver (numeric-keyed shadow index).
+    const read = (row, col) => runtime._resolver(null, row, col);
+    expectNumber(read(0, 0).value, 1);
+
+    // Value edit replaces the object; syncCells must refresh the index.
+    cells.set('0:0', { value_type: 'number', value: 42 });
+    runtime.syncCells([{ row: 0, column: 0 }]);
+    expectNumber(read(0, 0).value, 42);
+
+    // Style-only patch (applyFormat path) also replaces the object.
+    cells.set('0:1', { value_type: 'number', value: 2, style: { bold: true } });
+    runtime.syncCells([{ row: 0, column: 1 }]);
+    assert.equal(read(0, 1).style.bold, true);
+
+    // Undo/redo path: applyCellsLocally replaces several objects at once.
+    const redo = [
+        { row: 1, column: 0, value_type: 'number', value: 99 },
+        { row: 0, column: 0, value_type: 'number', value: 7 },
+    ];
+    for (const cell of redo) {
+        cells.set(`${cell.row}:${cell.column}`, { ...cell });
+    }
+    runtime.syncCells(redo);
+    expectNumber(read(1, 0).value, 99);
+    expectNumber(read(0, 0).value, 7);
+
+    // A deleted cell (blanked) is removed from the shadow index.
+    cells.delete('0:1');
+    runtime.syncCells([{ row: 0, column: 1 }]);
+    assert.equal(read(0, 1), null);
+});
+
+test('value edits skip the full re-index and still recompute dependents', () => {
+    // Regression guard for the workspace optimization: a plain value edit no
+    // longer calls indexFormulas() (O(n) over the sheet); recomputeAffected
+    // alone must find the dependents via the {row, column} normalization.
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 5 },
+        '2:2': { value_type: 'formula', formula: 'A1+1', value: null },
+    });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+    cells.set('0:0', { value_type: 'number', value: 10 });
+    runtime.syncCells([{ row: 0, column: 0 }]);
+    const results = runtime.recomputeAffected([{ row: 0, column: 0 }]);
+    expectNumber(results.get('2:2'), 11);
+});
+
+test('recomputeAll rebuilds the shadow index after bulk loads', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'formula', formula: 'A1*10', value: null },
+    });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+    const results = runtime.recomputeAll();
+    expectNumber(results.get('0:1'), 10);
+    // New cells added after construction are visible to the resolver.
+    cells.set('5:5', { value_type: 'number', value: 123 });
+    runtime.indexFormulas();
+    expectNumber(runtime._resolver(null, 5, 5).value, 123);
+});
+
+test('large range aggregates read flat without a 2D matrix', () => {
+    // 20k cells: SUM must compute the correct total (the deferred RANGE_REF
+    // path reads the range once, flat, instead of building a 2D matrix).
+    const cells = new Map();
+    for (let i = 0; i < 20000; i++) {
+        cells.set(`${i}:0`, { value_type: 'number', value: i + 1 });
+    }
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    const total = (20000 * 20001) / 2;
+    expectNumber(e.evaluate('=SUM(A1:A20000)', r), total);
+    expectNumber(e.evaluate('=COUNT(A1:A20000)', r), 20000);
+    expectNumber(e.evaluate('=MAX(A1:A20000)', r), 20000);
+    expectNumber(e.evaluate('=MIN(A1:A20000)', r), 1);
+    expectNumber(e.evaluate('=COUNTIF(A1:A20000, ">10000")', r), 10000);
+});
+
+// ── column-major rangeReader fast path ───────────────────────────────────
+// The column-major store under test is the shared implementation
+// (formula-engine/column-store.js) that the app's ClientFormulaRuntime and
+// the bench harness also use.
+
+test('rangeReader fast path returns identical results to the resolver path', () => {
+    const cells = makeCells({
+        '0:0': { value: 10 }, '0:1': { value: 20 },
+        '1:0': { value: 30 }, '1:1': { value: 40 },
+        '2:0': { value: 50 }, '2:1': { value: 'hi' },
+    });
+    const store = createColumnStore(cells);
+    const fast = createFormulaEngine({ disableCache: true, rangeReader: store.rangeReader });
+    const slow = createFormulaEngine({ disableCache: true });
+    const formulas = [
+        '=SUM(A1:B3)', '=AVERAGE(A1:B3)', '=COUNT(A1:B3)', '=COUNTA(A1:B3)',
+        '=MIN(A1:B3)', '=MAX(A1:B3)', '=STDEV(A1:B3)', '=MEDIAN(A1:B3)',
+        '=VLOOKUP(30, A1:B3, 2, FALSE)', '=SUMPRODUCT(A1:B3)',
+        '=COUNTIF(A1:B3, ">20")', '=AVERAGEIFS(A1:A3, B1:B3, ">0")',
+    ];
+    for (const formula of formulas) {
+        const a = fast.evaluate(formula, store.resolver);
+        const b = slow.evaluate(formula, store.resolver);
+        assert.deepEqual(a, b, `rangeReader changed result for ${formula}`);
+    }
+});
+
+test('rangeReader handles single-column and multi-column shapes', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '0:1': { value: 5 },
+        '1:0': { value: 2 }, '1:1': { value: 6 },
+        '2:0': { value: 3 },
+    });
+    const store = createColumnStore(cells);
+    const fast = createFormulaEngine({ disableCache: true, rangeReader: store.rangeReader });
+    expectNumber(fast.evaluate('=SUM(A1:A3)', store.resolver), 6);
+    expectNumber(fast.evaluate('=SUM(A1:B2)', store.resolver), 14);
+    expectNumber(fast.evaluate('=SUMPRODUCT(A1:A3, B1:B3)', store.resolver), 17);
+    // Mismatched shapes follow Excel's rule: #VALUE!.
+    assert.equal(fast.evaluate('=SUMPRODUCT(A1:A3, B1:B2)', store.resolver), '#VALUE!');
+    // Sparse gap: C column absent entirely -> treated as empty.
+    expectNumber(fast.evaluate('=COUNT(C1:C100)', store.resolver), 0);
+});
+
+test('rangeReader streams formula cells through cycle detection', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'formula', formula: 'A2*2' },
+        '1:0': { value_type: 'number', value: 21 },
+    });
+    const store = createColumnStore(cells);
+    const fast = createFormulaEngine({ disableCache: true, rangeReader: store.rangeReader });
+    // A1 evaluates to A2*2 = 42; the range sum is 42 + 21 = 63.
+    expectNumber(fast.evaluate('=SUM(A1:A2)', store.resolver), 63);
+    // A1 -> A2 -> A1 cycle still detected through the bulk path.
+    cells.set('1:0', { value_type: 'formula', formula: 'A1' });
+    const store2 = createColumnStore(cells);
+    const fast2 = createFormulaEngine({ disableCache: true, rangeReader: store2.rangeReader });
+    assert.equal(fast2.evaluate('=SUM(A1:A2)', store2.resolver), '#CYCLE!');
+});
