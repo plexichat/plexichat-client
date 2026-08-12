@@ -1,0 +1,221 @@
+/**
+ * Logical Functions
+ *
+ * IF, AND, OR, NOT, IFERROR, IFNA, TRUE, FALSE, IFS, SWITCH.
+ *
+ * Short-circuiting functions (IF, AND, OR, IFERROR, IFNA, IFS, SWITCH,
+ * CHOOSE) receive their arguments lazily: the evaluator passes raw AST nodes
+ * in ctx.rawArgs and an evalArg(node) helper, so branches that should not be
+ * evaluated (e.g. 1/0 under a false condition) never run.
+ */
+
+import { toNumber, truthy, isError, ErrorCodes } from '../evaluator.js';
+
+export const LogicalFunctions = {
+    /**
+     * IF(logical_test, value_if_true, value_if_false)
+     */
+    IF: (args, ctx = {}) => {
+        const count = ctx.lazy ? ctx.rawArgs.length : args.length;
+        if (count !== 3) throw new Error(ErrorCodes.VALUE);
+        const condition = ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0];
+        if (isError(condition)) return condition;
+        if (truthy(condition)) {
+            return ctx.lazy ? ctx.evalArg(ctx.rawArgs[1]) : args[1];
+        }
+        return ctx.lazy ? ctx.evalArg(ctx.rawArgs[2]) : args[2];
+    },
+
+    /**
+     * AND(logical1, [logical2], ...)
+     */
+    AND: (args, ctx = {}) => {
+        if (ctx.lazy) {
+            for (const raw of ctx.rawArgs) {
+                const value = ctx.evalArg(raw);
+                if (isError(value)) return value;
+                if (!truthy(value)) return false;
+            }
+            return true;
+        }
+        if (args.length === 0) throw new Error(ErrorCodes.VALUE);
+        for (const arg of args) {
+            if (isError(arg)) return arg;
+            if (!truthy(arg)) return false;
+        }
+        return true;
+    },
+
+    /**
+     * OR(logical1, [logical2], ...)
+     */
+    OR: (args, ctx = {}) => {
+        if (ctx.lazy) {
+            for (const raw of ctx.rawArgs) {
+                const value = ctx.evalArg(raw);
+                if (isError(value)) return value;
+                if (truthy(value)) return true;
+            }
+            return false;
+        }
+        if (args.length === 0) throw new Error(ErrorCodes.VALUE);
+        for (const arg of args) {
+            if (isError(arg)) return arg;
+            if (truthy(arg)) return true;
+        }
+        return false;
+    },
+
+    /**
+     * NOT(logical)
+     */
+    NOT: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        if (isError(args[0])) return args[0];
+        return !truthy(args[0]);
+    },
+
+    /**
+     * IFERROR(value, value_if_error)
+     */
+    IFERROR: (args, ctx = {}) => {
+        const count = ctx.lazy ? ctx.rawArgs.length : args.length;
+        if (count !== 2) throw new Error(ErrorCodes.VALUE);
+        // Evaluate the first branch; any thrown error is caught and the
+        // fallback is returned instead.
+        if (ctx.lazy) {
+            try {
+                const value = ctx.evalArg(ctx.rawArgs[0]);
+                if (isError(value)) return ctx.evalArg(ctx.rawArgs[1]);
+                return value;
+            } catch (error) {
+                if (isError(error.message)) return ctx.evalArg(ctx.rawArgs[1]);
+                throw error;
+            }
+        }
+        if (isError(args[0])) return args[1];
+        return args[0];
+    },
+
+    /**
+     * IFNA(value, value_if_na)
+     */
+    IFNA: (args, ctx = {}) => {
+        const count = ctx.lazy ? ctx.rawArgs.length : args.length;
+        if (count !== 2) throw new Error(ErrorCodes.VALUE);
+        if (ctx.lazy) {
+            let value;
+            try {
+                value = ctx.evalArg(ctx.rawArgs[0]);
+            } catch (error) {
+                // NA() throws #N/A; treat a thrown NA like a returned one.
+                if (error && error.message === ErrorCodes.NA) {
+                    return ctx.evalArg(ctx.rawArgs[1]);
+                }
+                throw error;
+            }
+            if (value === ErrorCodes.NA) return ctx.evalArg(ctx.rawArgs[1]);
+            return value;
+        }
+        if (args[0] === ErrorCodes.NA) return args[1];
+        return args[0];
+    },
+
+    /**
+     * TRUE()
+     */
+    TRUE: () => true,
+
+    /**
+     * FALSE()
+     */
+    FALSE: () => false,
+
+    /**
+     * IFS(condition1, value1, [condition2, value2], ...)
+     */
+    IFS: (args, ctx = {}) => {
+        const count = ctx.lazy ? ctx.rawArgs.length : args.length;
+        if (count < 2 || count % 2 !== 0) throw new Error(ErrorCodes.VALUE);
+        if (ctx.lazy) {
+            for (let i = 0; i < ctx.rawArgs.length; i += 2) {
+                const condition = ctx.evalArg(ctx.rawArgs[i]);
+                if (isError(condition)) return condition;
+                if (truthy(condition)) return ctx.evalArg(ctx.rawArgs[i + 1]);
+            }
+        } else {
+            for (let i = 0; i < args.length; i += 2) {
+                if (isError(args[i])) return args[i];
+                if (truthy(args[i])) return args[i + 1];
+            }
+        }
+        throw new Error(ErrorCodes.NA);
+    },
+
+    /**
+     * SWITCH(expression, search1, result1, [search2, result2], ..., [default])
+     */
+    SWITCH: (args, ctx = {}) => {
+        const count = ctx.lazy ? ctx.rawArgs.length : args.length;
+        if (count < 3) throw new Error(ErrorCodes.VALUE);
+        let expression;
+        if (ctx.lazy) {
+            expression = ctx.evalArg(ctx.rawArgs[0]);
+            const pairs = ctx.rawArgs.slice(1);
+            for (let i = 0; i < pairs.length - 1; i += 2) {
+                const search = ctx.evalArg(pairs[i]);
+                if (expression === search) return ctx.evalArg(pairs[i + 1]);
+            }
+            if (pairs.length % 2 === 1) return ctx.evalArg(pairs[pairs.length - 1]);
+        } else {
+            expression = args[0];
+            const pairs = args.slice(1);
+            for (let i = 0; i < pairs.length - 1; i += 2) {
+                if (expression === pairs[i]) return pairs[i + 1];
+            }
+            if (pairs.length % 2 === 1) return pairs[pairs.length - 1];
+        }
+        throw new Error(ErrorCodes.NA);
+    },
+
+    /**
+     * CHOOSE(index_num, value1, [value2], ...)
+     * Returns the Nth value (1-based).
+     */
+    CHOOSE: (args, ctx = {}) => {
+        const count = ctx.lazy ? ctx.rawArgs.length : args.length;
+        if (count < 2) throw new Error(ErrorCodes.VALUE);
+        const index = Math.floor(ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : toNumber(args[0]));
+        const values = ctx.lazy ? ctx.rawArgs.slice(1) : args.slice(1);
+        if (index < 1 || index > values.length) throw new Error(ErrorCodes.VALUE);
+        return ctx.lazy ? ctx.evalArg(values[index - 1]) : values[index - 1];
+    },
+
+    /**
+     * AND(array), AND(range)
+     * Array version - returns true if all values in array are true
+     */
+    ANDARRAY: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const values = Array.isArray(args[0]) ? args[0] : [args[0]];
+        for (const val of values) {
+            if (isError(val)) return val;
+            if (!truthy(val)) return false;
+        }
+        return true;
+    },
+
+    /**
+     * OR(array), OR(range)
+     * Array version - returns true if any value in array is true
+     */
+    ORARRAY: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const values = Array.isArray(args[0]) ? args[0] : [args[0]];
+        for (const val of values) {
+            if (isError(val)) return val;
+            if (truthy(val)) return true;
+        }
+        return false;
+    }
+};

@@ -30,9 +30,60 @@
 .plexisuite-app-card,
 .plexisuite-recent-card,
 .plexisuite-switcher-item,
-.plexisuite-hero {
+.plexisuite-hero,
+.plexisuite-breadcrumb {
     display: flex;
     align-items: center;
+}
+
+/* Breadcrumb navigation */
+.plexisuite-breadcrumb {
+    margin-left: var(--space-lg);
+    padding: var(--space-xs) var(--space-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    font-size: var(--text-sm);
+}
+
+.plexisuite-breadcrumb-list {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.plexisuite-breadcrumb-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs);
+}
+
+.plexisuite-breadcrumb-item:not(:last-child)::after {
+    content: '/';
+    color: var(--text-muted);
+    margin-left: var(--space-xs);
+}
+
+.plexisuite-breadcrumb-link {
+    color: var(--text-secondary);
+    text-decoration: none;
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.plexisuite-breadcrumb-link:hover {
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.plexisuite-breadcrumb-link.is-current {
+    color: var(--text-primary);
+    font-weight: 500;
+    pointer-events: none;
 }
 
 .plexisuite-brand {
@@ -701,6 +752,15 @@
         right: var(--space-md);
         left: var(--space-md);
     }
+
+    /* Clear the fixed mobile navigation bar. The suite shell is a sibling of
+       .main-content, so the app's own mobile padding rule does not reach it;
+       without this the last row of cards (and their pin actions) sits under
+       the nav and intercepts pointer events. Workspace mode is excluded: its
+       fixed-height column manages its own scroll. */
+    .plexisuite-shell:not(.plexisuite-workspace-mode) {
+        padding-bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
+    }
 }
 
 /* ── spreadsheet workspace mode (PlexiSum only) ────────────────────────
@@ -806,4 +866,56 @@
     .plexisuite-feed-card {
         transition: none;
     }
+}
+
+/* Skeleton loaders for better perceived performance */
+.plexisuite-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--bg-secondary);
+    border-radius: var(--radius-lg);
+}
+
+.plexisuite-skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        color-mix(in srgb, var(--bg-primary) 30%, transparent),
+        transparent
+    );
+    animation: plexisuite-skeleton-shimmer 1.5s infinite;
+}
+
+@keyframes plexisuite-skeleton-shimmer {
+    0% {
+        transform: translateX(-100%);
+    }
+
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.plexisuite-skeleton-card {
+    height: 80px;
+    min-width: 230px;
+}
+
+.plexisuite-skeleton-text {
+    height: 14px;
+    border-radius: var(--radius-sm);
+    margin-bottom: 8px;
+}
+
+.plexisuite-skeleton-text.w-60 { width: 60%; }
+.plexisuite-skeleton-text.w-80 { width: 80%; }
+.plexisuite-skeleton-text.w-40 { width: 40%; }
+
+.plexisuite-skeleton-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: var(--radius-lg);
 }

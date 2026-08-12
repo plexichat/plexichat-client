@@ -3,16 +3,17 @@
  *
  * The renderer is NEVER the persistence authority: it renders a bounded
  * viewport seeded from the REST API, captures user edits as idempotent range
- * operations (the same contract as the classic grid), and applies remote
- * deltas. Formulas are computed server-side; Univer only displays the
- * server-computed values, so no formula worker is required (the preset runs
- * with `notExecuteFormula` when no `workerURL` is configured).
+ * operations, and applies remote deltas. Formulas are computed client-side by
+ * the workspace's ClientFormulaRuntime (the server's bounded evaluator
+ * recomputes on read as the durable authority); Univer only displays the
+ * computed values, so no formula worker is required (the preset runs with
+ * `notExecuteFormula` when no `workerURL` is configured).
  *
  * Univer is loaded lazily via dynamic `import()` so the chat shell never pays
- * for the Univer dependency graph. The workspace mounts this module by default
- * and falls back to the classic grid if mounting throws. Univer's native
- * undo/redo is hidden: the workspace's server-backed undo stack is the single
- * authority in both renderers.
+ * for the Univer dependency graph. Univer is the ONLY renderer (the classic
+ * HTML grid was removed); if mounting throws the workspace surfaces the error
+ * instead of swapping surfaces. Univer's native undo/redo is hidden: the
+ * workspace's server-backed undo stack is the single authority.
  */
 
 const SET_RANGE_VALUES_ID = 'sheet.command.set-range-values';
@@ -21,6 +22,16 @@ const INSERT_ROW_ID = 'sheet.command.insert-row';
 const INSERT_COLUMN_ID = 'sheet.command.insert-column';
 const REMOVE_ROW_ID = 'sheet.command.remove-row';
 const REMOVE_COLUMN_ID = 'sheet.command.remove-column';
+// Presentation write-back: Univer emits these commands when the user
+// changes freeze panes or data-validation rules through the engine's own
+// UI. The server is the persistence authority, so the adapter forwards the
+// change to the workspace, which persists it via the REST API (never
+// through the operation log).
+const SET_FROZEN_ID = 'sheet.command.set-frozen';
+const CANCEL_FROZEN_ID = 'sheet.command.cancel-frozen';
+const ADD_DATA_VALIDATION_ID = 'sheet.command.addDataValidation';
+const REMOVE_DATA_VALIDATION_ID = 'sheet.command.remove-data-validation-rule';
+const REMOVE_ALL_DATA_VALIDATION_ID = 'sheet.command.remove-all-data-validation';
 const MAX_SEED_ROWS = 200;
 const MAX_SEED_COLUMNS = 40;
 // Univer renders every canvas at window.devicePixelRatio. On hi-DPI displays
@@ -276,6 +287,70 @@ function sumValidationToUniverRule(validation) {
 }
 
 /**
+ * Map an Univer ISheetDataValidationRule back into the SUM validation shape
+ * so a user's engine-side rule change can be persisted to the server. The
+ * range is the rule's first range (Univer end indices are inclusive).
+ */
+function univerRuleToSumValidation(rule) {
+    const firstRange = Array.isArray(rule?.ranges) ? rule.ranges[0] : null;
+    const criteria = {};
+    const univerType = String(rule?.type || 'whole');
+    const formula1 = rule?.formula1;
+    const formula2 = rule?.formula2;
+    const num = (value) => {
+        if (value === undefined || value === null || value === '') return undefined;
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : undefined;
+    };
+    // The server enforces ``{min, max}`` bounds (not operators), so collapse
+    // Univer's operator/formula pairs back into min/max bounds. ``equal``
+    // becomes a pinned min=max; ``notEqual`` has no bound equivalent and is
+    // left as an unconstrained rule rather than silently mis-enforced.
+    if (univerType === 'textLength') {
+        criteria.min = num(formula1);
+    } else if (univerType === 'list') {
+        let allowed = null;
+        try {
+            const parsed = JSON.parse(String(formula1 || '[]'));
+            allowed = Array.isArray(parsed) ? parsed : null;
+        } catch {
+            // fall through to comma-splitting below
+        }
+        if (!allowed) {
+            allowed = String(formula1 || '').split(',').map((s) => s.trim()).filter(Boolean);
+        }
+        criteria.allowed = allowed;
+    } else {
+        const operator = String(rule?.operator || '');
+        if (operator === 'between' || (formula1 !== undefined && formula2 !== undefined)) {
+            criteria.min = num(formula1);
+            criteria.max = num(formula2);
+        } else if (operator === 'greaterThan' || operator === 'greaterThanOrEqual') {
+            criteria.min = num(formula1);
+        } else if (operator === 'lessThan' || operator === 'lessThanOrEqual') {
+            criteria.max = num(formula1);
+        } else if (operator === 'equal') {
+            const bound = num(formula1);
+            criteria.min = bound;
+            criteria.max = bound;
+        }
+        // notEqual / unset operator: no bounds expressible server-side.
+    }
+    const endRow = firstRange ? Number(firstRange.endRow) : -1;
+    const endColumn = firstRange ? Number(firstRange.endColumn) : -1;
+    return {
+        rule_type: univerType === 'textLength' ? 'length' : univerType,
+        row_start: Number(firstRange?.startRow) || 0,
+        row_end: Math.max(1, Number.isFinite(endRow) ? endRow + 1 : 1),
+        column_start: Number(firstRange?.startColumn) || 0,
+        column_end: Math.max(1, Number.isFinite(endColumn) ? endColumn + 1 : 1),
+        criteria,
+        allow_blank: rule?.allowBlank !== false,
+        message: typeof rule?.error === 'string' && rule.error ? rule.error : undefined,
+    };
+}
+
+/**
  * Map a SUM filter criterion into an Univer IFilterColumn, or null when the
  * operator is not expressible natively (is_empty/is_not_empty/contains are
  * already handled by the server's hidden_rows, which the renderer applies
@@ -457,6 +532,7 @@ export async function mountUniverRenderer(container, options) {
         sheetId,
         readOnly = false,
         onEdit,
+        onPresentationChange,
         maxSeedRows,
         maxSeedColumns,
         maxPixelRatio,
@@ -592,12 +668,6 @@ export async function mountUniverRenderer(container, options) {
     } finally {
         suppress.current = false;
     }
-    // Paint the viewport's presentation metadata (freeze/CF/validations/
-    // filters/hidden rows) into the engine, mirroring the classic grid's
-    // surface. Fire-and-forget: the commands run through Univer's pipeline
-    // and the signature guard makes later identical viewports no-ops.
-    void applyPresentation(viewport);
-
     // Apply the viewport's presentation metadata (freeze panes, hidden rows,
     // conditional formats, data validations, filters) into the engine. The
     // server remains the authority: this is a one-way paint that never emits
@@ -714,6 +784,9 @@ export async function mountUniverRenderer(container, options) {
             suppress.current = false;
         }
     }
+    // Paint the initial viewport's presentation metadata into the engine
+    // (fire-and-forget: the signature guard makes identical reloads no-ops).
+    void applyPresentation(viewport);
 
     const disposeCommand = univerAPI.onCommandExecuted((command) => {
         if (suppress.current || !editable) return;
@@ -740,6 +813,31 @@ export async function mountUniverRenderer(container, options) {
             onEdit({ operation_type: 'delete_rows', cells: structuralCells(params.range) });
         } else if (id === REMOVE_COLUMN_ID) {
             onEdit({ operation_type: 'delete_columns', cells: structuralCells(params.range) });
+        } else if (id === SET_FROZEN_ID && typeof onPresentationChange === 'function') {
+            // Freeze panes are not cell operations; persist them through the
+            // workspace's REST path (the server owns the freeze state).
+            onPresentationChange({
+                kind: 'freeze',
+                freeze_rows: Math.max(0, Number(params.ySplit) || 0),
+                freeze_columns: Math.max(0, Number(params.xSplit) || 0),
+            });
+        } else if (id === CANCEL_FROZEN_ID && typeof onPresentationChange === 'function') {
+            onPresentationChange({ kind: 'freeze', freeze_rows: 0, freeze_columns: 0 });
+        } else if (id === ADD_DATA_VALIDATION_ID && typeof onPresentationChange === 'function') {
+            // The engine has already painted the rule; forward it so the
+            // workspace can persist it to the server and reload the viewport.
+            const sumRule = univerRuleToSumValidation(params.rule);
+            if (sumRule) {
+                onPresentationChange({ kind: 'validation', action: 'set', rule: sumRule });
+            }
+        } else if (id === REMOVE_DATA_VALIDATION_ID && typeof onPresentationChange === 'function') {
+            onPresentationChange({
+                kind: 'validation',
+                action: 'delete',
+                ruleId: typeof params.ruleId === 'string' ? params.ruleId.replace(/^sum-dv-/, '') : null,
+            });
+        } else if (id === REMOVE_ALL_DATA_VALIDATION_ID && typeof onPresentationChange === 'function') {
+            onPresentationChange({ kind: 'validation', action: 'clear' });
         }
     });
 
@@ -881,6 +979,62 @@ export async function mountUniverRenderer(container, options) {
             ) {
                 void applyPresentation(nextViewport);
             }
+        },
+        /**
+         * Resize columns to a given pixel width (auto-fit bridge). Each entry
+         * is { column, width } where width is in pixels. Returns true when at
+         * least one column was resized.
+         */
+        setColumnWidths(entries) {
+            if (!Array.isArray(entries) || !entries.length) return false;
+            suppress.current = true;
+            let applied = 0;
+            try {
+                const active = workbook.getActiveSheet();
+                if (!active) return false;
+                for (const entry of entries) {
+                    const column = Number(entry?.column);
+                    const width = Number(entry?.width);
+                    if (Number.isNaN(column) || column < 0 || !Number.isFinite(width) || width <= 0) continue;
+                    active.setColumnWidth(column, width);
+                    applied += 1;
+                }
+            } catch {
+                // Best-effort; auto-fit is an ergonomic nicety, not data.
+            } finally {
+                suppress.current = false;
+            }
+            return applied > 0;
+        },
+        /**
+         * Set the number format for a range (dynamic formatting support).
+         * @param {Array} entries - [{startRow, startColumn, endRow, endColumn, pattern}]
+         */
+        setNumberFormats(entries) {
+            if (!Array.isArray(entries) || !entries.length) return false;
+            suppress.current = true;
+            let applied = 0;
+            try {
+                const active = workbook.getActiveSheet();
+                if (!active) return false;
+                for (const entry of entries) {
+                    const startRow = Number(entry?.startRow);
+                    const startColumn = Number(entry?.startColumn);
+                    const endRow = Number(entry?.endRow);
+                    const endColumn = Number(entry?.endColumn);
+                    const pattern = String(entry?.pattern || 'General');
+                    if ([startRow, startColumn, endRow, endColumn].some((n) => Number.isNaN(n))) continue;
+                    active
+                        .getRange(startRow, startColumn, endRow - startRow + 1, endColumn - startColumn + 1)
+                        .setNumberFormat(pattern);
+                    applied += 1;
+                }
+            } catch {
+                // Best-effort.
+            } finally {
+                suppress.current = false;
+            }
+            return applied > 0;
         },
     };
     // Test-only escape hatch: the e2e/bench harness can introspect the live

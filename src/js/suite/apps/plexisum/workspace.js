@@ -10,11 +10,14 @@
  */
 
 import {
+    addSumComment,
     applySumOperation,
     createSumSheet,
     createSumSnapshot,
+    deleteSumComment,
     deleteSumConditionalFormat,
     deleteSumSheet,
+    deleteSumValidation,
     deleteSumWorkbook,
     downloadSumWorkbookFile,
     exportSumCsv,
@@ -23,27 +26,40 @@ import {
     getSumWorkbook,
     importSumCsv,
     importSumXlsx,
+    listSumComments,
+    listSumConditionalFormats,
     listSumGrants,
     listSumRangePermissions,
     listSumSnapshots,
+    listSumValidations,
     pinSumWorkbook,
     renameSumSheet,
+    resolveSumComment,
     restoreSumSnapshot,
     revokeSumGrant,
     grantSumWorkbook,
     setSumConditionalFormat,
+    setSumFreeze,
     setSumPresence,
     setSumRangePermission,
+    setSumValidation,
     removeSumRangePermission,
+    sortSumRange,
     uploadSumWorkbookFile,
 } from '../../../api/sum.js';
 import { renderSpinner } from '../../../ui/loading.js';
 import { SumRealtime } from '../../shared/sum-realtime.js';
+import { ClientFormulaRuntime, extractRefs } from './client-formulas.js';
+import { estimateCellWidth } from './dynamic-format.js';
 
 const DEFAULT_ROWS = 50;
 const DEFAULT_COLUMNS = 12;
-const MAX_ROWS = 10_000;
-const MAX_COLUMNS = 256;
+// The grid is unbounded: rows/columns grow on demand up to the server's
+// viewport cell budget (MAX_VIEWPORT_CELLS). These caps only prevent a
+// single request from exceeding the server's read limit, not the overall
+// sheet size.
+const MAX_ROWS = 1_000_000;
+const MAX_COLUMNS = 16_384;
 
 function columnLabel(index) {
     let label = '';
@@ -80,9 +96,10 @@ function displayValue(cell) {
     if (!cell) return '';
     if (cell.value_type === 'blank' && cell.value == null) return '';
     if (cell.value_type === 'formula') {
-        // Formula cells render their server-computed value when the server
-        // provided one (viewport reads evaluate formulas on read); the raw
-        // formula text is only a fallback so offline/slow paths stay useful.
+        // Formula cells render their computed value. The client-side formula
+        // runtime provides it locally for instant feedback; the server-computed
+        // value (from viewport reads) is used when available. The raw formula
+        // text is only a fallback so offline/slow paths stay useful.
         if (cell.computed !== undefined && cell.computed !== null) {
             return formatDisplay(cell.computed);
         }
@@ -130,6 +147,10 @@ function newOperationId() {
 export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     if (!container || !workbook) return;
 
+    // Single live cell map shared by the workspace state and the client-side
+    // formula runtime, so formulas always resolve against the current grid.
+    const liveCells = new Map();
+
     const state = {
         workbookId: workbook.id,
         title: workbook.title || 'Untitled workbook',
@@ -137,7 +158,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         revision: Number(workbook.current_revision) || 0,
         sheets: Array.isArray(workbook.sheets) ? workbook.sheets : [],
         activeSheetId: Array.isArray(workbook.sheets) && workbook.sheets.length ? workbook.sheets[0].id : null,
-        cells: new Map(), // key: `${row}:${column}` -> cell object
+        cells: liveCells, // key: numeric (row * 16384 + column) -> cell object
         rowCount: DEFAULT_ROWS,
         columnCount: DEFAULT_COLUMNS,
         serverRowCount: DEFAULT_ROWS,
@@ -145,6 +166,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         hasMore: false,
         selectedRow: 0,
         selectedColumn: 0,
+        // Full selection bounds (start..end inclusive), used by the Sort
+        // toolbar action. Falls back to the anchor cell when Univer reports
+        // a single-cell selection.
+        selectedRange: { startRow: 0, startColumn: 0, endRow: 0, endColumn: 0 },
         busy: false,
         viewportSeq: 0,
         snapshots: [],
@@ -181,6 +206,14 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         scrollObserver: null,
         lastRemoteRevision: 0,
         formatRulesPanel: null,
+        validationPanel: null,
+        commentsPanel: null,
+        // Client-side formula runtime: formulas are evaluated locally for
+        // instant feedback (the server still persists the formula text and
+        // remains the source of truth for the stored value).
+        formulaRuntime: new ClientFormulaRuntime(liveCells),
+        // Dynamic formatting: content-aware display + auto-fit suggestions.
+        dynamicFormatting: true,
     };
 
     const root = document.createElement('section');
@@ -285,6 +318,74 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     formatRulesBtn.addEventListener('click', () => void openFormatRulesPanel());
     toolbar.appendChild(formatRulesBtn);
 
+    // Freeze panes at the current selection (toggle off when already frozen
+    // at that position). The server owns the freeze state; Univer's own
+    // freeze commands are also persisted through onPresentationChange.
+    const freezeBtn = document.createElement('button');
+    freezeBtn.type = 'button';
+    freezeBtn.className = 'btn btn-secondary btn-sm';
+    freezeBtn.append(createIcon('snowflake'));
+    freezeBtn.appendChild(document.createTextNode(' Freeze'));
+    freezeBtn.title = 'Freeze rows/columns above and left of the selection';
+    freezeBtn.setAttribute('aria-label', 'Freeze panes');
+    freezeBtn.addEventListener('click', () => void toggleFreeze());
+    toolbar.appendChild(freezeBtn);
+
+    // Sort the selected range by the anchor column. The server computes the
+    // sort and replies with a new revision; the workspace reloads the
+    // viewport so the engine repaints the sorted cells.
+    const sortAscBtn = document.createElement('button');
+    sortAscBtn.type = 'button';
+    sortAscBtn.className = 'btn btn-secondary btn-sm';
+    sortAscBtn.append(createIcon('sort-ascending'));
+    sortAscBtn.appendChild(document.createTextNode(' Sort A→Z'));
+    sortAscBtn.title = 'Sort the selected range by the first column, ascending';
+    sortAscBtn.setAttribute('aria-label', 'Sort ascending');
+    sortAscBtn.addEventListener('click', () => void sortSelection('asc'));
+    toolbar.appendChild(sortAscBtn);
+
+    const sortDescBtn = document.createElement('button');
+    sortDescBtn.type = 'button';
+    sortDescBtn.className = 'btn btn-secondary btn-sm';
+    sortDescBtn.append(createIcon('sort-descending'));
+    sortDescBtn.appendChild(document.createTextNode(' Sort Z→A'));
+    sortDescBtn.title = 'Sort the selected range by the first column, descending';
+    sortDescBtn.setAttribute('aria-label', 'Sort descending');
+    sortDescBtn.addEventListener('click', () => void sortSelection('desc'));
+    toolbar.appendChild(sortDescBtn);
+
+    // Auto-fit columns to their content (dynamic formatting). Measures the
+    // widest visible value per column and asks the renderer to resize.
+    const autoFitBtn = document.createElement('button');
+    autoFitBtn.type = 'button';
+    autoFitBtn.className = 'btn btn-secondary btn-sm';
+    autoFitBtn.append(createIcon('arrows-out-cardinal'));
+    autoFitBtn.appendChild(document.createTextNode(' Auto-fit'));
+    autoFitBtn.title = 'Resize columns to fit their content';
+    autoFitBtn.setAttribute('aria-label', 'Auto-fit columns');
+    autoFitBtn.addEventListener('click', () => void autoFitColumns());
+    toolbar.appendChild(autoFitBtn);
+
+    const validationBtn = document.createElement('button');
+    validationBtn.type = 'button';
+    validationBtn.className = 'btn btn-secondary btn-sm';
+    validationBtn.append(createIcon('check-square'));
+    validationBtn.appendChild(document.createTextNode(' Validation'));
+    validationBtn.title = 'Manage data-validation rules for this sheet';
+    validationBtn.setAttribute('aria-label', 'Data validation rules');
+    validationBtn.addEventListener('click', () => void openValidationPanel());
+    toolbar.appendChild(validationBtn);
+
+    const commentsBtn = document.createElement('button');
+    commentsBtn.type = 'button';
+    commentsBtn.className = 'btn btn-secondary btn-sm';
+    commentsBtn.append(createIcon('chat-circle'));
+    commentsBtn.appendChild(document.createTextNode(' Comments'));
+    commentsBtn.title = 'Comments on the selected cell';
+    commentsBtn.setAttribute('aria-label', 'Cell comments');
+    commentsBtn.addEventListener('click', () => void openCommentsPanel());
+    toolbar.appendChild(commentsBtn);
+
     const readOnlyBanner = document.createElement('div');
     readOnlyBanner.className = 'plexisum-readonly-banner';
     readOnlyBanner.setAttribute('role', 'status');
@@ -301,6 +402,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // enforces permissions regardless; this is purely cosmetic.
         const editActions = [
             formatRulesBtn,
+            freezeBtn,
+            sortAscBtn,
+            sortDescBtn,
+            validationBtn,
+            commentsBtn,
             ...Array.from(formatBar.querySelectorAll('button')),
         ];
         editActions.forEach((button) => {
@@ -546,7 +652,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     }
 
     function cellKey(row, column) {
-        return `${row}:${column}`;
+        return row * 16384 + column;
+    }
+
+    function parseCellKey(key) {
+        return { row: Math.floor(key / 16384), column: key % 16384 };
     }
 
     function openContextMenu(event, items) {
@@ -641,6 +751,32 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // idempotent operation for the debounced flush below. The flush uses
         // the SAME operation_id, so a retry or redelivery stays idempotent.
         state.cells.set(cellKey(row, column), nextCell);
+        // Client-side formula evaluation: compute the formula locally (and any
+        // dependents) so the grid shows the result instantly without waiting
+        // for the server round-trip. The server still persists the formula.
+        if (parsed.value_type === 'formula') {
+            state.formulaRuntime.recalc.registerFormula(row, column, parsed.value, extractRefs);
+            const results = state.formulaRuntime.recomputeAffected([{ row, column }]);
+            for (const [key, value] of results) {
+                const cell = state.cells.get(key);
+                if (cell) cell.computed = value;
+            }
+        } else {
+            // A value edit can invalidate formulas that referenced the old
+            // value; recompute just the dependents. Only a full re-index
+            // when the cell previously held a formula (its old dependency
+            // edges must be dropped); plain value edits leave the
+            // dependency graph untouched, so re-indexing the whole sheet
+            // on every keystroke would be O(n) work for a no-op.
+            if (previous.formula) {
+                state.formulaRuntime.indexFormulas();
+            }
+            const results = state.formulaRuntime.recomputeAffected([{ row, column }]);
+            for (const [key, value] of results) {
+                const cell = state.cells.get(key);
+                if (cell) cell.computed = value;
+            }
+        }
         if (state.univerHandle) {
             state.univerHandle.setViewport({ cells: [{ row, column, ...nextCell }] });
         }
@@ -664,11 +800,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             [cellEntry(row, column, previous)],
         );
         enqueueCellOp(payload);
+        // Formulas are now computed client-side, so there is no need to block
+        // on a server round-trip to display the result. The flush still
+        // persists the formula text in the background.
         if (parsed.value_type === 'formula') {
-            // The computed value is produced server-side; flush immediately
-            // and reload the viewport so the grid shows it.
-            await flushPendingOps();
-            await loadViewport();
+            void flushPendingOps();
         }
     }
 
@@ -690,6 +826,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // Univer mode the style is painted into the engine as the cell's `s`
         // key so bold/italic/color/fill/alignment apply to the canvas.
         state.cells.set(cellKey(row, column), nextCell);
+        // Keep the formula runtime's numeric-keyed shadow index in sync:
+        // the cell object was replaced (spread) even though only the style
+        // changed, so the fast resolver must see the new object.
+        state.formulaRuntime.syncCells([{ row, column }]);
         if (state.univerHandle) {
             state.univerHandle.setViewport({ cells: [{ row, column, ...nextCell }] });
         }
@@ -874,6 +1014,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 revision: state.revision,
             });
         }
+        // Keep the formula runtime's numeric-keyed shadow index in sync so
+        // range aggregates see the undo/redo state (objects were replaced).
+        state.formulaRuntime.syncCells(cells);
         // The canvas owns the grid surface, so paint the undo/redo delta into
         // the engine directly (the DOM re-render is a no-op). The server still
         // persists it via the pending flush.
@@ -995,16 +1138,87 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 // tracking the engine's active cell: Univer paints to canvas,
                 // so the workspace must learn selection changes through the
                 // adapter instead of DOM events.
+                // Univer emits freeze-pane and data-validation commands when
+                // the user changes them through the engine's own UI. The
+                // server owns those states, so persist each change via REST
+                // and reload the viewport to repaint from the authoritative
+                // snapshot (suppressed engine commands never reach here).
+                onPresentationChange: async (change) => {
+                    if (!state.canEdit || state.disposed) return;
+                    try {
+                        if (change?.kind === 'freeze') {
+                            const result = await setSumFreeze(
+                                state.workbookId,
+                                state.activeSheetId,
+                                Number(change.freeze_rows) || 0,
+                                Number(change.freeze_columns) || 0,
+                            );
+                            if (result?.error) {
+                                showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
+                                return;
+                            }
+                            state.freeze = {
+                                freeze_rows: Number(result.freeze_rows) || 0,
+                                freeze_columns: Number(result.freeze_columns) || 0,
+                            };
+                            await loadViewport();
+                            setStatus('Freeze panes updated', 'success');
+                        } else if (change?.kind === 'validation') {
+                            let savedMessage = null;
+                            if (change.action === 'set' && change.rule) {
+                                const result = await setSumValidation(
+                                    state.workbookId,
+                                    state.activeSheetId,
+                                    change.rule,
+                                );
+                                if (result?.error) {
+                                    showToast(`Could not save validation rule: ${result.error.message || 'request failed'}`, 'error');
+                                    return;
+                                }
+                                savedMessage = 'Validation rule saved';
+                            } else if (change.action === 'delete' && change.ruleId) {
+                                const result = await deleteSumValidation(
+                                    state.workbookId,
+                                    state.activeSheetId,
+                                    change.ruleId,
+                                );
+                                if (result?.error) {
+                                    showToast(`Could not remove validation rule: ${result.error.message || 'request failed'}`, 'error');
+                                    return;
+                                }
+                                savedMessage = 'Validation rule removed';
+                            } else if (change.action === 'clear') {
+                                const rules = state.validations || [];
+                                for (const rule of rules) {
+                                    await deleteSumValidation(state.workbookId, state.activeSheetId, rule.id);
+                                }
+                                savedMessage = 'Validation rules cleared';
+                            }
+                            await loadViewport();
+                            if (savedMessage) setStatus(savedMessage, 'success');
+                        }
+                    } catch (error) {
+                        showToast(`Could not save change: ${error?.message || 'request failed'}`, 'error');
+                    }
+                },
                 onSelectionChange: (ranges) => {
                     if (state.disposed) return;
                     const range = Array.isArray(ranges) ? ranges[0] : null;
                     if (!range) return;
                     const row = Number(range.startRow);
                     const column = Number(range.startColumn);
-                    if (
-                        Number.isNaN(row) || Number.isNaN(column)
-                        || (row === state.selectedRow && column === state.selectedColumn)
-                    ) {
+                    if (Number.isNaN(row) || Number.isNaN(column)) return;
+                    // Track the full selection bounds for the Sort action
+                    // (anchor + extent; Univer end indices are inclusive).
+                    const endRow = Number.isFinite(Number(range.endRow)) ? Number(range.endRow) : row;
+                    const endColumn = Number.isFinite(Number(range.endColumn)) ? Number(range.endColumn) : column;
+                    state.selectedRange = {
+                        startRow: Math.min(row, endRow),
+                        startColumn: Math.min(column, endColumn),
+                        endRow: Math.max(row, endRow),
+                        endColumn: Math.max(column, endColumn),
+                    };
+                    if (row === state.selectedRow && column === state.selectedColumn) {
                         return;
                     }
                     // selectCell syncs the formula bar + format bar; there is
@@ -1032,6 +1246,34 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             // diagnosable from the console instead of only a toast. Univer is
             // the only renderer: there is no fallback surface to switch to.
             console.error('PlexiSum: Univer renderer mount failed', error);
+            // Show a retry button so the user can recover without a full page
+            // reload. The button is placed inside the grid host so it
+            // integrates with the existing busy/error chrome.
+            const retryHost = gridHostEl;
+            retryHost.innerHTML = '';
+            const retryContainer = document.createElement('div');
+            retryContainer.className = 'plexisum-grid-loading';
+            retryContainer.style.display = 'flex';
+            retryContainer.style.flexDirection = 'column';
+            retryContainer.style.alignItems = 'center';
+            retryContainer.style.gap = '12px';
+            const retryIcon = createIcon('arrow-clockwise');
+            retryIcon.style.fontSize = '32px';
+            retryIcon.style.color = 'var(--error, #f87171)';
+            retryContainer.appendChild(retryIcon);
+            const retryMessage = document.createElement('span');
+            retryMessage.textContent = error?.message || 'Failed to load spreadsheet engine';
+            retryMessage.style.color = 'var(--text-secondary)';
+            retryMessage.style.fontSize = 'var(--text-sm)';
+            retryContainer.appendChild(retryMessage);
+            const retryButton = document.createElement('button');
+            retryButton.type = 'button';
+            retryButton.className = 'btn btn-primary btn-sm';
+            retryButton.append(createIcon('arrow-clockwise'));
+            retryButton.appendChild(document.createTextNode(' Retry'));
+            retryButton.addEventListener('click', () => void mountUniver());
+            retryContainer.appendChild(retryButton);
+            retryHost.appendChild(retryContainer);
         } finally {
             state.univerMounting = false;
             setBusy(false);
@@ -1055,7 +1297,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         return {
             revision: state.revision,
             cells: Array.from(state.cells.entries()).map(([key, cell]) => {
-                const [row, column] = key.split(':').map(Number);
+                const { row, column } = parseCellKey(key);
                 return { row, column, ...cell };
             }),
             // Presentation metadata so the FIRST mount paints freeze panes,
@@ -1137,6 +1379,16 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         const fillInput = panel.querySelector('.cf-fill');
         const rangeInput = panel.querySelector('.cf-range');
 
+        // Refresh the rule list from the server so the panel always shows the
+        // authoritative set (including rules added by collaborators).
+        void (async () => {
+            const result = await listSumConditionalFormats(state.workbookId, state.activeSheetId);
+            if (!result?.error) {
+                state.conditionalFormats = Array.isArray(result.items) ? result.items : state.conditionalFormats;
+            }
+            renderRules();
+        })();
+
         const renderRules = () => {
             listEl.innerHTML = '';
             (state.conditionalFormats || []).forEach((rule) => {
@@ -1215,6 +1467,397 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             // the authoritative server rule list (including the new rule).
             await loadViewport();
             setStatus('Conditional format rule added', 'success');
+        });
+    }
+
+    // ── freeze panes ─────────────────────────────────────────────────────────
+
+    async function toggleFreeze() {
+        if (!state.canEdit) return;
+        const current = state.freeze || { freeze_rows: 0, freeze_columns: 0 };
+        const rangeStartRow = Number(state.selectedRange?.startRow);
+        const rangeStartColumn = Number(state.selectedRange?.startColumn);
+        const anchorRow = Number.isFinite(rangeStartRow) ? rangeStartRow : state.selectedRow;
+        const anchorColumn = Number.isFinite(rangeStartColumn) ? rangeStartColumn : state.selectedColumn;
+        const alreadyFrozen = (
+            Number(current.freeze_rows) === anchorRow
+            && Number(current.freeze_columns) === anchorColumn
+        );
+        const freezeRows = alreadyFrozen ? 0 : anchorRow;
+        const freezeColumns = alreadyFrozen ? 0 : anchorColumn;
+        const result = await setSumFreeze(
+            state.workbookId,
+            state.activeSheetId,
+            freezeRows,
+            freezeColumns,
+        );
+        if (result?.error) {
+            showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        // Normalize the flat SumFreezeResponse into the viewport's nested
+        // ``{freeze: {freeze_rows, freeze_columns}}`` shape so the rest of
+        // the workspace reads one form consistently.
+        state.freeze = {
+            freeze_rows: Number(result.freeze_rows) || 0,
+            freeze_columns: Number(result.freeze_columns) || 0,
+        };
+        await loadViewport();
+        setStatus(alreadyFrozen ? 'Freeze panes cleared' : `Frozen at ${cellAddress(anchorRow, anchorColumn)}`, 'success');
+    }
+
+    // ── sort selected range ──────────────────────────────────────────────────
+
+    async function sortSelection(direction) {
+        if (!state.canEdit) return;
+        const range = state.selectedRange;
+        if (!range) {
+            showToast('Select a range to sort first', 'warning');
+            return;
+        }
+        // A single-cell selection sorts nothing; the backend needs at least
+        // two rows to reorder. Surface it instead of firing a no-op write.
+        if (Number(range.endRow) <= Number(range.startRow)) {
+            showToast('Select at least two rows to sort', 'warning');
+            return;
+        }
+        const result = await sortSumRange(state.workbookId, state.activeSheetId, {
+            column: Number(range.startColumn),
+            start_row: Number(range.startRow),
+            end_row: Math.max(Number(range.endRow) + 1, Number(range.startRow) + 1),
+            direction: direction === 'desc' ? 'desc' : 'asc',
+            base_revision: state.revision,
+        });
+        if (result?.error) {
+            showToast(`Could not sort range: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        await loadViewport();
+        setStatus(`Range sorted ${direction === 'desc' ? 'descending' : 'ascending'}`, 'success');
+    }
+
+    // ── dynamic formatting: auto-fit columns to content ────────────────────
+
+    async function autoFitColumns() {
+        if (!state.canEdit) {
+            showToast('This workbook is view-only', 'warning');
+            return;
+        }
+        // Measure every column that has any visible cell in the loaded grid.
+        const widths = new Map(); // column -> recommended width (chars)
+        for (const [key, cell] of state.cells) {
+            const { row, column } = parseCellKey(key);
+            if (Number.isNaN(row) || Number.isNaN(column)) continue;
+            if (cell.value_type === 'blank' && cell.value == null) continue;
+            const value = cell.value_type === 'formula' ? (cell.computed ?? cell.value) : cell.value;
+            if (value == null || value === '') continue;
+            const width = estimateCellWidth(value, cell.style || {});
+            const current = widths.get(column) || 0;
+            widths.set(column, Math.max(current, width));
+        }
+        if (!widths.size) {
+            showToast('Nothing to auto-fit yet', 'warning');
+            return;
+        }
+        // Ask the renderer to apply column widths; Univer exposes a
+        // setColumnWidths bridge for this. Fall back to a status message so
+        // the button stays useful even when the renderer lacks the bridge.
+        let applied = false;
+        if (state.univerHandle && typeof state.univerHandle.setColumnWidths === 'function') {
+            const widthsPayload = Array.from(widths.entries()).map(([column, width]) => ({
+                column,
+                width: Math.min(Math.round(width * 8), 400),
+            }));
+            const ok = state.univerHandle.setColumnWidths(widthsPayload);
+            if (ok !== false) {
+                applied = true;
+                setStatus(`Auto-fit ${widths.size} column${widths.size === 1 ? '' : 's'}`, 'success');
+            }
+        }
+        if (!applied) {
+            setStatus(`Auto-fit measured ${widths.size} column${widths.size === 1 ? '' : 's'} (renderer resize pending)`, 'success');
+        }
+    }
+
+    // ── data validation panel ───────────────────────────────────────────────
+
+    async function openValidationPanel() {
+        if (state.validationPanel && document.contains(state.validationPanel)) {
+            state.validationPanel.remove();
+            state.validationPanel = null;
+            return;
+        }
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Data validation rules');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Data validation</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body">
+                <div class="plexisum-validation-list"></div>
+                <hr>
+                <div class="plexisum-validation-form">
+                    <label>Rule type
+                        <select class="val-rule-type">
+                            <option value="whole">Whole number</option>
+                            <option value="decimal">Decimal</option>
+                            <option value="list">List</option>
+                            <option value="length">Text length</option>
+                            <option value="date">Date</option>
+                        </select>
+                    </label>
+                    <label>Range
+                        <input class="val-range" placeholder="A1:C20" value="A1:C20">
+                    </label>
+                    <label>Operator
+                        <select class="val-operator">
+                            <option value="between">between</option>
+                            <option value="gt">&gt;</option>
+                            <option value="gte">≥</option>
+                            <option value="lt">&lt;</option>
+                            <option value="lte">≤</option>
+                            <option value="eq">=</option>
+                            <option value="neq">≠</option>
+                        </select>
+                    </label>
+                    <label>Min <input class="val-min" type="text"></label>
+                    <label>Max <input class="val-max" type="text"></label>
+                    <label>Allowed values <input class="val-list" type="text" placeholder="a, b, c"></label>
+                    <label>Message <input class="val-message" type="text" placeholder="Error prompt (optional)"></label>
+                    <button type="button" class="btn btn-primary btn-sm val-add">Add rule</button>
+                </div>
+            </div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => {
+            panel.remove();
+            state.validationPanel = null;
+        });
+        root.appendChild(panel);
+        state.validationPanel = panel;
+
+        const listEl = panel.querySelector('.plexisum-validation-list');
+        const ruleType = panel.querySelector('.val-rule-type');
+        const operator = panel.querySelector('.val-operator');
+        const minInput = panel.querySelector('.val-min');
+        const maxInput = panel.querySelector('.val-max');
+        const listInput = panel.querySelector('.val-list');
+        const messageInput = panel.querySelector('.val-message');
+        const rangeInput = panel.querySelector('.val-range');
+
+        const refresh = async () => {
+            const result = await listSumValidations(state.workbookId, state.activeSheetId);
+            if (result?.error) {
+                listEl.innerHTML = `<div class="plexisum-panel-error">${result.error.message || 'Could not load validations'}</div>`;
+                return;
+            }
+            state.validations = Array.isArray(result.items) ? result.items : [];
+            listEl.innerHTML = '';
+            if (!state.validations.length) {
+                listEl.innerHTML = '<div class="plexisum-panel-empty">No validation rules yet.</div>';
+                return;
+            }
+            state.validations.forEach((rule) => {
+                const rowEl = document.createElement('div');
+                rowEl.className = 'plexisum-validation-rule-row';
+                rowEl.textContent = `${rule.rule_type} @ ${cellAddress(Number(rule.row_start), Number(rule.column_start))}:${cellAddress(Math.max(0, Number(rule.row_end) - 1), Math.max(0, Number(rule.column_end) - 1))}`;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-danger btn-sm';
+                remove.textContent = 'Delete';
+                remove.addEventListener('click', async () => {
+                    const del = await deleteSumValidation(state.workbookId, state.activeSheetId, rule.id);
+                    if (del?.error) {
+                        showToast(`Could not delete validation: ${del.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    await refresh();
+                    await loadViewport();
+                    setStatus('Validation rule removed', 'success');
+                });
+                rowEl.appendChild(remove);
+                listEl.appendChild(rowEl);
+            });
+        };
+        void refresh();
+
+        const typeToggle = () => {
+            const type = ruleType.value;
+            const numeric = type === 'whole' || type === 'decimal' || type === 'length' || type === 'date';
+            operator.style.display = numeric ? '' : 'none';
+            minInput.parentElement.style.display = numeric ? '' : 'none';
+            maxInput.parentElement.style.display = (numeric && operator.value === 'between') ? '' : 'none';
+            listInput.parentElement.style.display = type === 'list' ? '' : 'none';
+        };
+        ruleType.addEventListener('change', typeToggle);
+        operator.addEventListener('change', typeToggle);
+        typeToggle();
+
+        panel.querySelector('.val-add').addEventListener('click', async () => {
+            const type = ruleType.value;
+            const parts = String(rangeInput.value || '').split(':');
+            const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
+            const end = parseCellAddress(parts[1] || parts[0]) || start;
+            const criteria = {};
+            if (type === 'list') {
+                criteria.allowed = String(listInput.value || '').split(',').map((s) => s.trim()).filter(Boolean);
+            } else if (type === 'length') {
+                // Server enforces ``{min, max}`` character-count bounds.
+                if (minInput.value !== '') criteria.min = Number(minInput.value);
+                if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
+            } else if (type === 'date') {
+                // Server enforces ``{after, before}`` epoch-ms bounds.
+                if (minInput.value !== '') criteria.after = Number(minInput.value);
+                if (maxInput.value !== '' && operator.value === 'between') criteria.before = Number(maxInput.value);
+            } else {
+                // Server enforces ``{min, max}`` numeric bounds; the operator
+                // select only controls whether a max bound is sent.
+                if (minInput.value !== '') criteria.min = Number(minInput.value);
+                if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
+            }
+            const payload = {
+                rule_type: type,
+                row_start: Math.min(start.row, end.row),
+                row_end: Math.max(start.row, end.row) + 1,
+                column_start: Math.min(start.column, end.column),
+                column_end: Math.max(start.column, end.column) + 1,
+                criteria,
+                allow_blank: true,
+                message: messageInput.value.trim() || null,
+            };
+            const result = await setSumValidation(state.workbookId, state.activeSheetId, payload);
+            if (result?.error) {
+                showToast(`Could not add validation: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            await refresh();
+            await loadViewport();
+            setStatus('Validation rule added', 'success');
+        });
+    }
+
+    // ── cell comments panel ─────────────────────────────────────────────────
+
+    async function openCommentsPanel() {
+        if (state.commentsPanel && document.contains(state.commentsPanel)) {
+            state.commentsPanel.remove();
+            state.commentsPanel = null;
+            return;
+        }
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Cell comments');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Comments</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body">
+                <div class="plexisum-comment-cell"></div>
+                <div class="plexisum-comment-list"></div>
+                <hr>
+                <div class="plexisum-comment-form">
+                    <textarea class="comment-body" rows="3" placeholder="Write a comment…"></textarea>
+                    <button type="button" class="btn btn-primary btn-sm comment-add">Add comment</button>
+                </div>
+            </div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => {
+            panel.remove();
+            state.commentsPanel = null;
+        });
+        root.appendChild(panel);
+        state.commentsPanel = panel;
+
+        const cellEl = panel.querySelector('.plexisum-comment-cell');
+        const listEl = panel.querySelector('.plexisum-comment-list');
+        const bodyInput = panel.querySelector('.comment-body');
+        const cellLabel = () => `${cellAddress(state.selectedRow, state.selectedColumn)} — ${state.title}`;
+        cellEl.textContent = `Comments on ${cellLabel()}`;
+
+        const refresh = async () => {
+            const result = await listSumComments(state.workbookId, state.activeSheetId, {
+                row: state.selectedRow,
+                column: state.selectedColumn,
+            });
+            if (result?.error) {
+                listEl.innerHTML = `<div class="plexisum-panel-error">${result.error.message || 'Could not load comments'}</div>`;
+                return;
+            }
+            const comments = Array.isArray(result.items) ? result.items : [];
+            listEl.innerHTML = '';
+            if (!comments.length) {
+                listEl.innerHTML = '<div class="plexisum-panel-empty">No comments on this cell.</div>';
+                return;
+            }
+            comments.forEach((comment) => {
+                const rowEl = document.createElement('div');
+                rowEl.className = `plexisum-comment-item${comment.resolved ? ' is-resolved' : ''}`;
+                const meta = document.createElement('div');
+                meta.className = 'plexisum-comment-meta';
+                meta.textContent = `#${comment.id} · ${comment.resolved ? 'resolved' : 'open'}`;
+                const body = document.createElement('div');
+                body.className = 'plexisum-comment-body';
+                body.textContent = comment.body;
+                const actions = document.createElement('div');
+                actions.className = 'plexisum-comment-actions';
+                const toggleResolve = document.createElement('button');
+                toggleResolve.type = 'button';
+                toggleResolve.className = 'btn btn-secondary btn-sm';
+                toggleResolve.textContent = comment.resolved ? 'Reopen' : 'Resolve';
+                toggleResolve.addEventListener('click', async () => {
+                    const res = await resolveSumComment(state.workbookId, comment.id, !comment.resolved);
+                    if (res?.error) {
+                        showToast(`Could not update comment: ${res.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    await refresh();
+                });
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-danger btn-sm';
+                remove.textContent = 'Delete';
+                remove.addEventListener('click', async () => {
+                    const del = await deleteSumComment(state.workbookId, comment.id);
+                    if (del?.error) {
+                        showToast(`Could not delete comment: ${del.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                    await refresh();
+                });
+                actions.appendChild(toggleResolve);
+                actions.appendChild(remove);
+                rowEl.appendChild(meta);
+                rowEl.appendChild(body);
+                rowEl.appendChild(actions);
+                listEl.appendChild(rowEl);
+            });
+        };
+        void refresh();
+
+        panel.querySelector('.comment-add').addEventListener('click', async () => {
+            const body = bodyInput.value.trim();
+            if (!body) {
+                showToast('Write a comment first', 'warning');
+                return;
+            }
+            const result = await addSumComment(state.workbookId, state.activeSheetId, {
+                row: state.selectedRow,
+                column: state.selectedColumn,
+                body,
+            });
+            if (result?.error) {
+                showToast(`Could not add comment: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            bodyInput.value = '';
+            setStatus('Comment added', 'success');
+            await refresh();
         });
     }
 
@@ -1314,7 +1957,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             if (String(rule.rule_type) !== 'duplicate') continue;
             const counts = new Map();
             state.cells.forEach((cellData, key) => {
-                const [row, column] = key.split(':').map(Number);
+                const { row, column } = parseCellKey(key);
                 if (
                     row < Number(rule.row_start) || row >= Number(rule.row_end)
                     || column < Number(rule.column_start) || column >= Number(rule.column_end)
@@ -1327,7 +1970,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             duplicateCounts.set(rule.id, counts);
         }
         state.cells.forEach((cellData, key) => {
-            const [row, column] = key.split(':').map(Number);
+            const { row, column } = parseCellKey(key);
             for (const rule of sorted) {
                 if (
                     row < Number(rule.row_start) || row >= Number(rule.row_end)
@@ -1531,6 +2174,19 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 revision: Number(cell.revision) || 0,
             });
         }
+        // Client-side formula evaluation: index all formula cells and compute
+        // their values locally so the grid renders results instantly. The
+        // server-computed values (when present) are kept, but client
+        // evaluation guarantees a result even when the server payload omits
+        // them (e.g. fast offline or optimistic paths).
+        state.formulaRuntime.indexFormulas();
+        const computed = state.formulaRuntime.recomputeAll();
+        for (const [key, value] of computed) {
+            const cell = state.cells.get(key);
+            if (cell && (cell.computed === undefined || cell.computed === null)) {
+                cell.computed = value;
+            }
+        }
         applyConditionalFormats();
         updateRevisionLabel();
         setStatus(`Loaded ${cells.length} cell${cells.length === 1 ? '' : 's'} at revision ${state.revision}`);
@@ -1600,6 +2256,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             updateRevisionLabel();
         }
         const action = state.univerHandle.applyRemoteOp(payload);
+        const changedCells = [];
         for (const cell of op.cells) {
             const row = Number(cell.row);
             const column = Number(cell.column);
@@ -1613,6 +2270,30 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 style: cell.style || null,
                 revision: resultRevision,
             });
+            changedCells.push({ row, column });
+        }
+        // Incremental client-side recalc: only formulas that depend on the
+        // cells changed by the remote op are recomputed (the server may not
+        // include computed values in every delta frame).
+        if (changedCells.length) {
+            state.formulaRuntime.indexFormulas();
+            const results = state.formulaRuntime.recomputeAffected(changedCells);
+            let repainted = false;
+            for (const [key, value] of results) {
+                const cell = state.cells.get(key);
+                if (cell && (cell.computed === undefined || cell.computed === null)) {
+                    cell.computed = value;
+                    repainted = true;
+                }
+            }
+            if (repainted && state.univerHandle && typeof state.univerHandle.setViewport === 'function') {
+                const repaintCells = Array.from(results.keys()).map((key) => {
+                    const { row, column } = parseCellKey(key);
+                    const cell = state.cells.get(key);
+                    return { row, column, ...cell };
+                });
+                state.univerHandle.setViewport({ cells: repaintCells });
+            }
         }
         if (action === 'reload') void loadViewport();
     }
@@ -2131,6 +2812,60 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         });
         form.append(range, perm, apply);
         body.appendChild(form);
+
+        // Sheet-level protection: protect or unprotect the entire sheet by
+        // toggling a full-sheet read-only range (row 0..MAX_ROWS,
+        // col 0..MAX_COLUMNS). The server treats this exactly like any other
+        // protected range, so the existing enforcement path applies.
+        const sheetProtection = document.createElement('div');
+        sheetProtection.className = 'plexisum-panel-hint';
+        const sheetProtected = state.ranges.some((r) =>
+            Number(r.row_start) === 0
+            && Number(r.column_start) === 0
+            && Number(r.row_end) >= MAX_ROWS
+            && Number(r.column_end) >= MAX_COLUMNS
+        );
+        const sheetBtn = document.createElement('button');
+        sheetBtn.type = 'button';
+        sheetBtn.className = 'btn btn-secondary btn-sm';
+        sheetBtn.textContent = sheetProtected ? 'Unprotect entire sheet' : 'Protect entire sheet';
+        sheetBtn.setAttribute('aria-label', sheetBtn.textContent);
+        sheetBtn.addEventListener('click', async () => {
+            if (sheetProtected) {
+                // Remove the full-sheet protection range if present.
+                const full = state.ranges.find((r) =>
+                    Number(r.row_start) === 0
+                    && Number(r.column_start) === 0
+                    && Number(r.row_end) >= MAX_ROWS
+                    && Number(r.column_end) >= MAX_COLUMNS
+                );
+                if (full) {
+                    const del = await removeSumRangePermission(state.workbookId, full.id);
+                    if (del?.error) {
+                        showToast(`Could not unprotect sheet: ${del.error.message || 'request failed'}`, 'error');
+                        return;
+                    }
+                }
+            } else {
+                const result = await setSumRangePermission(state.workbookId, state.activeSheetId, {
+                    row_start: 0,
+                    row_end: MAX_ROWS,
+                    column_start: 0,
+                    column_end: MAX_COLUMNS,
+                    permission: 'read_only',
+                });
+                if (result?.error) {
+                    showToast(`Could not protect sheet: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+            }
+            showToast(sheetProtected ? 'Sheet unprotected' : 'Sheet protected', 'success');
+            await loadRanges();
+            renderRangeList(body);
+        });
+        sheetProtection.appendChild(sheetBtn);
+        body.appendChild(sheetProtection);
+        body.appendChild(document.createElement('hr'));
 
         const list = document.createElement('ul');
         list.className = 'plexisum-grant-list';

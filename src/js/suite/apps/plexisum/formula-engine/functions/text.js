@@ -1,0 +1,283 @@
+/**
+ * Text Functions
+ * 
+ * LEN, UPPER, LOWER, TRIM, LEFT, RIGHT, MID, CONCAT, CONCATENATE
+ * EXACT, PROPER, SUBSTITUTE, TEXT, VALUE, NUMBERVALUE, FIND, SEARCH
+ * REPLACE, REPT, CLEAN, T, N
+ */
+
+import { toNumber, toText, ErrorCodes } from '../evaluator.js';
+
+export const TextFunctions = {
+    /**
+     * LEN(text)
+     */
+    LEN: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        return toText(args[0]).length;
+    },
+    
+    /**
+     * UPPER(text)
+     */
+    UPPER: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        return toText(args[0]).toUpperCase();
+    },
+    
+    /**
+     * LOWER(text)
+     */
+    LOWER: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        return toText(args[0]).toLowerCase();
+    },
+    
+    /**
+     * TRIM(text)
+     */
+    TRIM: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        return toText(args[0]).trim();
+    },
+    
+    /**
+     * LEFT(text, [num_chars])
+     */
+    LEFT: (args) => {
+        if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
+        const text = toText(args[0]);
+        const numChars = args.length === 2 ? toNumber(args[1]) : 1;
+        return text.slice(0, numChars);
+    },
+    
+    /**
+     * RIGHT(text, [num_chars])
+     */
+    RIGHT: (args) => {
+        if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
+        const text = toText(args[0]);
+        const numChars = args.length === 2 ? toNumber(args[1]) : 1;
+        return text.slice(-numChars);
+    },
+    
+    /**
+     * MID(text, start_num, num_chars)
+     */
+    MID: (args) => {
+        if (args.length !== 3) throw new Error(ErrorCodes.VALUE);
+        const text = toText(args[0]);
+        const startNum = toNumber(args[1]);
+        const numChars = toNumber(args[2]);
+        
+        if (startNum < 1) throw new Error(ErrorCodes.VALUE);
+        
+        return text.slice(startNum - 1, startNum - 1 + numChars);
+    },
+    
+    /**
+     * CONCAT(text1, [text2], ...)
+     */
+    CONCAT: (args) => {
+        return args.map(a => toText(a)).join('');
+    },
+    
+    /**
+     * CONCATENATE(text1, [text2], ...)
+     */
+    CONCATENATE: (args) => {
+        return args.map(a => toText(a)).join('');
+    },
+    
+    /**
+     * EXACT(text1, text2)
+     */
+    EXACT: (args) => {
+        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
+        return toText(args[0]) === toText(args[1]);
+    },
+    
+    /**
+     * PROPER(text)
+     */
+    PROPER: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        return toText(args[0]).replace(/\b\w/g, c => c.toUpperCase());
+    },
+    
+    /**
+     * SUBSTITUTE(text, old_text, new_text, [instance_num])
+     */
+    SUBSTITUTE: (args) => {
+        if (args.length < 3 || args.length > 4) throw new Error(ErrorCodes.VALUE);
+        
+        const text = toText(args[0]);
+        const oldText = toText(args[1]);
+        const newText = toText(args[2]);
+        
+        if (oldText === '') return text;
+        
+        if (args.length === 4) {
+            const instanceNum = toNumber(args[3]);
+            if (instanceNum < 1) throw new Error(ErrorCodes.VALUE);
+            
+            // Replace only the Nth occurrence
+            let start = 0;
+            let count = 0;
+            while (count < instanceNum) {
+                const pos = text.indexOf(oldText, start);
+                if (pos === -1) return text;
+                count++;
+                if (count === instanceNum) {
+                    return text.slice(0, pos) + newText + text.slice(pos + oldText.length);
+                }
+                start = pos + 1;
+            }
+        }
+        
+        // Replace all occurrences
+        return text.split(oldText).join(newText);
+    },
+    
+    /**
+     * TEXT(value, format_text)
+     */
+    TEXT: (args) => {
+        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
+        
+        const value = args[0];
+        const format = toText(args[1]);
+        
+        if (typeof value === 'number') {
+            if (format === '0') return Math.round(value).toString();
+            if (format === '0.0') return value.toFixed(1);
+            if (format === '0.00') return value.toFixed(2);
+            if (format === ',') return value.toLocaleString('en-US', { maximumFractionDigits: 0 });
+            if (format === '$') return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            if (format === '%') return (value * 100).toFixed(1) + '%';
+            if (format.includes('yyyy')) {
+                // Date formatting
+                const date = new Date((value + 25569) * 86400 * 1000);
+                return date.toISOString().split('T')[0];
+            }
+        }
+        
+        return toText(value);
+    },
+    
+    /**
+     * VALUE(text)
+     */
+    VALUE: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const text = toText(args[0]).trim();
+        const num = parseFloat(text);
+        if (isNaN(num)) throw new Error(ErrorCodes.VALUE);
+        return num;
+    },
+    
+    /**
+     * NUMBERVALUE(text, [decimal_separator], [group_separator])
+     */
+    NUMBERVALUE: (args) => {
+        if (args.length < 1 || args.length > 3) throw new Error(ErrorCodes.VALUE);
+        
+        let text = toText(args[0]);
+        const decimalSep = args.length >= 2 ? toText(args[1]) : '.';
+        const groupSep = args.length === 3 ? toText(args[2]) : ',';
+        
+        // Remove group separators and replace decimal separator
+        text = text.split(groupSep).join('');
+        text = text.split(decimalSep).join('.');
+        
+        const num = parseFloat(text);
+        if (isNaN(num)) throw new Error(ErrorCodes.VALUE);
+        return num;
+    },
+    
+    /**
+     * FIND(find_text, within_text, [start_num])
+     */
+    FIND: (args) => {
+        if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
+        
+        const findText = toText(args[0]);
+        const withinText = toText(args[1]);
+        const startNum = args.length === 3 ? toNumber(args[2]) : 1;
+        
+        if (startNum < 1) throw new Error(ErrorCodes.VALUE);
+        
+        const pos = withinText.indexOf(findText, startNum - 1);
+        if (pos === -1) throw new Error(ErrorCodes.VALUE);
+        return pos + 1;
+    },
+    
+    /**
+     * SEARCH(find_text, within_text, [start_num])
+     */
+    SEARCH: (args) => {
+        if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
+        
+        const findText = toText(args[0]).toLowerCase();
+        const withinText = toText(args[1]).toLowerCase();
+        const startNum = args.length === 3 ? toNumber(args[2]) : 1;
+        
+        if (startNum < 1) throw new Error(ErrorCodes.VALUE);
+        
+        const pos = withinText.indexOf(findText, startNum - 1);
+        if (pos === -1) throw new Error(ErrorCodes.VALUE);
+        return pos + 1;
+    },
+    
+    /**
+     * REPLACE(old_text, start_num, num_chars, new_text)
+     */
+    REPLACE: (args) => {
+        if (args.length !== 4) throw new Error(ErrorCodes.VALUE);
+        
+        const oldText = toText(args[0]);
+        const startNum = toNumber(args[1]);
+        const numChars = toNumber(args[2]);
+        const newText = toText(args[3]);
+        
+        if (startNum < 1) throw new Error(ErrorCodes.VALUE);
+        
+        return oldText.slice(0, startNum - 1) + newText + oldText.slice(startNum - 1 + numChars);
+    },
+    
+    /**
+     * REPT(text, number_times)
+     */
+    REPT: (args) => {
+        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
+        
+        const text = toText(args[0]);
+        const times = toNumber(args[1]);
+        
+        if (times < 0) throw new Error(ErrorCodes.VALUE);
+        
+        return text.repeat(times);
+    },
+    
+    /**
+     * CLEAN(text)
+     */
+    CLEAN: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        // Stripping control characters is the whole point of CLEAN.
+        /* eslint-disable no-control-regex */
+        return toText(args[0]).replace(/[\x00-\x1f\x7f-\x9f]/g, '');
+        /* eslint-enable no-control-regex */
+    },
+    
+    /**
+     * T(value)
+     * Returns text if value is text, otherwise returns empty string
+     */
+    T: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        return typeof args[0] === 'string' ? args[0] : '';
+    },
+    
+
+};

@@ -1,0 +1,383 @@
+/**
+ * Lookup Functions
+ * 
+ * VLOOKUP, HLOOKUP, INDEX, MATCH, INDIRECT, OFFSET, LOOKUP, CHOOSE
+ */
+
+import { toNumber, toText, isError, truthy, ErrorCodes } from '../evaluator.js';
+import { parseCellRef } from '../parser.js';
+
+// Ranges evaluate as row-major 2D arrays ([[A1,B1],[A2,B2]]); vector-style
+// functions (MATCH, XLOOKUP, LOOKUP) want a flat list. A single row or
+// single column both flatten to the same 1D vector.
+function flattenRange(value) {
+    if (Array.isArray(value)) {
+        if (value.length > 0 && Array.isArray(value[0])) {
+            return value.flat();
+        }
+        return value;
+    }
+    return [value];
+}
+
+/**
+ * Read a rectangular block of cells anchored at (row + rowOffset,
+ * col + colOffset). Shared by both OFFSET code paths.
+ */
+function offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width) {
+    const values = [];
+    for (let r = row + rowOffset; r < row + rowOffset + height; r++) {
+        const rowValues = [];
+        for (let c = col + colOffset; c < col + colOffset + width; c++) {
+            const cell = ctx.resolver(sheet, r, c);
+            if (cell) {
+                rowValues.push(cell.formula ? ctx.evaluator.evaluate(cell.formula, ctx.resolver) : cell.value);
+            } else {
+                rowValues.push(null);
+            }
+        }
+        values.push(rowValues);
+    }
+    // A single-cell block collapses to its value; a single-row block to a
+    // flat row; anything larger stays a row-major matrix.
+    if (values.length === 1) {
+        return values[0].length === 1 ? values[0][0] : values[0];
+    }
+    return values;
+}
+
+export const LookupFunctions = {
+    /**
+     * VLOOKUP(lookup_value, table_array, col_index_num, [range_lookup])
+     */
+    VLOOKUP: (args, _ctx) => {
+        if (args.length < 3 || args.length > 4) throw new Error(ErrorCodes.VALUE);
+        
+        const lookupValue = args[0];
+        const table = Array.isArray(args[1]) ? args[1] : [args[1]];
+        const colIndex = toNumber(args[2]);
+        const rangeLookup = args.length === 4 ? truthy(args[3]) : true;
+        
+        if (colIndex < 1) throw new Error(ErrorCodes.VALUE);
+        
+        // Ranges are already row-major 2D; a scalar becomes a 1x1 matrix.
+        const matrix = Array.isArray(table[0]) ? table : table.map(v => [v]);
+        
+        // Find matching row
+        for (const row of matrix) {
+            if (row[0] === lookupValue) {
+                if (colIndex > row.length) throw new Error(ErrorCodes.REF);
+                return row[colIndex - 1];
+            }
+        }
+        
+        // Approximate match (sorted ascending)
+        if (rangeLookup) {
+            for (let i = 0; i < matrix.length; i++) {
+                if (toNumber(matrix[i][0]) > toNumber(lookupValue)) {
+                    if (i === 0) throw new Error(ErrorCodes.NA);
+                    if (colIndex > matrix[i - 1].length) throw new Error(ErrorCodes.REF);
+                    return matrix[i - 1][colIndex - 1];
+                }
+            }
+            if (matrix.length > 0) {
+                const lastRow = matrix[matrix.length - 1];
+                if (colIndex > lastRow.length) throw new Error(ErrorCodes.REF);
+                return lastRow[colIndex - 1];
+            }
+        }
+        
+        throw new Error(ErrorCodes.NA);
+    },
+    
+    /**
+     * HLOOKUP(lookup_value, table_array, row_index_num, [range_lookup])
+     */
+    HLOOKUP: (args, _ctx) => {
+        if (args.length < 3 || args.length > 4) throw new Error(ErrorCodes.VALUE);
+        
+        const lookupValue = args[0];
+        const table = Array.isArray(args[1]) ? args[1] : [args[1]];
+        const rowIndex = toNumber(args[2]);
+        const rangeLookup = args.length === 4 ? truthy(args[3]) : true;
+        
+        if (rowIndex < 1) throw new Error(ErrorCodes.VALUE);
+        
+        // Convert to 2D array
+        const matrix = Array.isArray(table[0]) ? table : [table];
+        
+        if (matrix.length === 0) throw new Error(ErrorCodes.NA);
+        
+        // Find matching column
+        for (let col = 0; col < matrix[0].length; col++) {
+            if (matrix[0][col] === lookupValue) {
+                if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
+                return matrix[rowIndex - 1][col];
+            }
+        }
+        
+        // Approximate match
+        if (rangeLookup) {
+            for (let col = 0; col < matrix[0].length; col++) {
+                if (toNumber(matrix[0][col]) > toNumber(lookupValue)) {
+                    if (col === 0) throw new Error(ErrorCodes.NA);
+                    if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
+                    return matrix[rowIndex - 1][col - 1];
+                }
+            }
+            if (matrix[0].length > 0) {
+                if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
+                return matrix[rowIndex - 1][matrix[0].length - 1];
+            }
+        }
+        
+        throw new Error(ErrorCodes.NA);
+    },
+    
+    /**
+     * INDEX(array, row_num, [col_num])
+     */
+    INDEX: (args, _ctx) => {
+        if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
+        
+        const array = Array.isArray(args[0]) ? args[0] : [args[0]];
+        const rowNum = toNumber(args[1]);
+        const colNum = args.length === 3 ? toNumber(args[2]) : 1;
+        
+        if (rowNum < 1 || colNum < 1) throw new Error(ErrorCodes.VALUE);
+        
+        // Handle 2D array
+        if (Array.isArray(array[0])) {
+            if (rowNum > array.length) throw new Error(ErrorCodes.REF);
+            if (colNum > array[0].length) throw new Error(ErrorCodes.REF);
+            return array[rowNum - 1][colNum - 1];
+        }
+        
+        // Handle 1D array
+        if (rowNum > array.length) throw new Error(ErrorCodes.REF);
+        return array[rowNum - 1];
+    },
+    
+    /**
+     * MATCH(lookup_value, lookup_array, [match_type])
+     */
+    MATCH: (args, _ctx) => {
+        if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
+        
+        const lookupValue = args[0];
+        const array = flattenRange(args[1]);
+        const matchType = args.length === 3 ? toNumber(args[2]) : 1;
+        
+        if (matchType === 0) {
+            // Exact match
+            for (let i = 0; i < array.length; i++) {
+                if (array[i] === lookupValue) {
+                    return i + 1;
+                }
+            }
+        } else if (matchType === 1) {
+            // Less than (sorted ascending)
+            for (let i = 0; i < array.length; i++) {
+                if (toNumber(array[i]) > toNumber(lookupValue)) {
+                    if (i === 0) throw new Error(ErrorCodes.NA);
+                    return i;
+                }
+            }
+            return array.length;
+        } else if (matchType === -1) {
+            // Greater than (sorted descending)
+            for (let i = 0; i < array.length; i++) {
+                if (toNumber(array[i]) < toNumber(lookupValue)) {
+                    if (i === 0) throw new Error(ErrorCodes.NA);
+                    return i;
+                }
+            }
+            return array.length;
+        }
+        
+        throw new Error(ErrorCodes.NA);
+    },
+    
+    /**
+     * INDIRECT(ref_text, [a1])
+     */
+    INDIRECT: (args, ctx) => {
+        if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
+        
+        const refText = toText(args[0]);
+        
+        try {
+            const { sheet, row, col } = parseCellRef(refText, ctx.evaluator.namedRanges);
+            const cell = ctx.resolver(sheet, row, col);
+            
+            if (!cell) return null;
+            if (cell.formula) {
+                return ctx.evaluator.evaluate(cell.formula, ctx.resolver);
+            }
+            return cell.value;
+        } catch (error) {
+            throw new Error(ErrorCodes.REF, { cause: error });
+        }
+    },
+    
+    /**
+     * OFFSET(reference, rows, cols, [height], [width])
+     */
+    OFFSET: (args, ctx) => {
+        // OFFSET is evaluated lazily so the reference argument is the raw
+        // AST node (a cell reference must not be dereferenced to a value
+        // before the offset is applied). The other arguments evaluate
+        // normally via ctx.evalArg.
+        if (ctx.lazy) {
+            const raw = ctx.rawArgs || [];
+            if (raw.length < 3 || raw.length > 5) throw new Error(ErrorCodes.VALUE);
+            const refNode = raw[0];
+            if (!refNode || (refNode.type !== 'cell_ref' && refNode.type !== 'range_ref')) {
+                throw new Error(ErrorCodes.VALUE);
+            }
+            // Ranges anchor at their top-left cell ("A1:B2" -> "A1"). The
+            // tokenizer gives RANGE_REF a value string, but the parser's
+            // colon operator can also produce a RANGE_REF whose children are
+            // the start/end CELL_REFs - fall back to the first child then.
+            let ref;
+            if (refNode.value && typeof refNode.value === 'string') {
+                ref = refNode.value.split(':')[0];
+            } else {
+                const first = (refNode.children || []).find(c => c && c.type === 'cell_ref');
+                if (!first) throw new Error(ErrorCodes.VALUE);
+                ref = String(first.value);
+            }
+            const { sheet, row, col } = parseCellRef(ref, ctx.evaluator.namedRanges);
+            const rowOffset = toNumber(ctx.evalArg(raw[1]));
+            const colOffset = toNumber(ctx.evalArg(raw[2]));
+            const height = raw.length >= 4 ? toNumber(ctx.evalArg(raw[3])) : 1;
+            const width = raw.length === 5 ? toNumber(ctx.evalArg(raw[4])) : 1;
+            return offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width);
+        }
+        
+        // Eager fallback (e.g. invoked through LET/LAMBDA closures): the
+        // reference arrives as a resolved string like "A1".
+        if (args.length < 3 || args.length > 5) throw new Error(ErrorCodes.VALUE);
+        const ref = String(args[0]).split(':')[0];
+        const { sheet, row, col } = parseCellRef(ref, ctx.evaluator.namedRanges);
+        const rowOffset = toNumber(args[1]);
+        const colOffset = toNumber(args[2]);
+        const height = args.length >= 4 ? toNumber(args[3]) : 1;
+        const width = args.length === 5 ? toNumber(args[4]) : 1;
+        return offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width);
+    },
+    
+    /**
+     * LOOKUP(lookup_value, lookup_vector, [result_vector])
+     * Approximate match: returns the entry whose lookup value is the largest
+     * value that is still <= lookup_value (vectors are assumed sorted
+     * ascending, matching Excel). Returns the last vector entry when the
+     * lookup value is larger than everything.
+     */
+    LOOKUP: (args, _ctx) => {
+        if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
+        
+        const lookupValue = args[0];
+        const lookupVector = flattenRange(args[1]);
+        const resultVector = args.length === 3 ? flattenRange(args[2]) : lookupVector;
+        
+        const target = toNumber(lookupValue);
+        let matchIdx = -1;
+        for (let i = 0; i < lookupVector.length; i++) {
+            const v = toNumber(lookupVector[i]);
+            if (v <= target) {
+                matchIdx = i;
+            } else {
+                // Sorted ascending: once the vector passes the target, every
+                // later entry does too, so the scan can stop.
+                break;
+            }
+        }
+        
+        if (matchIdx >= 0 && matchIdx < resultVector.length) {
+            return resultVector[matchIdx];
+        }
+        if (lookupVector.length > 0 && resultVector.length > 0) {
+            return resultVector[resultVector.length - 1];
+        }
+        
+        throw new Error(ErrorCodes.NA);
+    },
+    
+    /**
+     * CHOOSE(index_num, value1, [value2], ...)
+     */
+    /**
+     * XLOOKUP(lookup_value, lookup_array, return_array, [if_not_found],
+     *         [match_mode], [search_mode])
+     *
+     * match_mode: 0 exact (default), -1 exact or next smaller,
+     *             1 exact or next larger, 2 wildcard (* and ?).
+     * search_mode: 1 first-to-last (default), -1 last-to-first,
+     *              2 binary ascending, -2 binary descending.
+     *
+     * Returns a single value for a 1-column return array, or the whole
+     * matching row when return_array spans multiple columns.
+     */
+    XLOOKUP: (args, _ctx) => {
+        if (args.length < 3 || args.length > 6) throw new Error(ErrorCodes.VALUE);
+        
+        const lookupValue = args[0];
+        const lookupMatrix = Array.isArray(args[1]) && Array.isArray(args[1][0]) ? args[1] : [flattenRange(args[1])];
+        const returnMatrix = Array.isArray(args[2]) && Array.isArray(args[2][0]) ? args[2] : [flattenRange(args[2])];
+        const ifNotFound = args.length >= 4 ? args[3] : ErrorCodes.NA;
+        const matchMode = args.length >= 5 ? toNumber(args[4]) : 0;
+        const searchMode = args.length >= 6 ? toNumber(args[5]) : 1;
+        
+        if (lookupMatrix.length !== returnMatrix.length) throw new Error(ErrorCodes.VALUE);
+        
+        const wildcardMatch = (pattern, text) => {
+            if (pattern === text) return true;
+            if (typeof pattern !== 'string' || typeof text !== 'string') return false;
+            // Translate Excel wildcards (*, ?) to a regex; escape everything else.
+            const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
+                .replace(/\*/g, '.*')
+                .replace(/\?/g, '.');
+            return new RegExp(`^${escaped}$`, 'i').test(text);
+        };
+        
+        // Linear scan respecting search direction.
+        const indices = [];
+        if (searchMode === -1) {
+            for (let i = lookupMatrix.length - 1; i >= 0; i--) indices.push(i);
+        } else {
+            for (let i = 0; i < lookupMatrix.length; i++) indices.push(i);
+        }
+        
+        let matchedIndex = -1;
+        for (const i of indices) {
+            const probe = lookupMatrix[i][0];
+            if (matchMode === 0) {
+                if (probe === lookupValue) { matchedIndex = i; break; }
+            } else if (matchMode === 2) {
+                if (wildcardMatch(lookupValue, probe)) { matchedIndex = i; break; }
+            } else if (matchMode === 1) {
+                // Exact or next larger (requires ascending order).
+                const p = toNumber(probe);
+                const v = toNumber(lookupValue);
+                if (p === v) { matchedIndex = i; break; }
+                if (p > v) { matchedIndex = i; break; }
+            } else if (matchMode === -1) {
+                // Exact or next smaller (requires descending order).
+                const p = toNumber(probe);
+                const v = toNumber(lookupValue);
+                if (p === v) { matchedIndex = i; break; }
+                if (p < v) { matchedIndex = i; break; }
+            }
+        }
+        
+        if (matchedIndex === -1) {
+            if (isError(ifNotFound)) throw new Error(ifNotFound);
+            return ifNotFound;
+        }
+        
+        const resultRow = returnMatrix[matchedIndex];
+        if (resultRow.length === 1) return resultRow[0];
+        return resultRow;
+    }
+};

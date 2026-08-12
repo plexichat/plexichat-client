@@ -61,6 +61,30 @@ var SumRealtime = window.SumRealtime || (function () {
     function resubscribeAll() {
         for (const workbookId of Object.keys(subscriptions)) {
             const sub = subscriptions[workbookId];
+
+            if (window.ClientWAL) {
+                const wal = new window.ClientWAL(workbookId);
+                wal.open().then(() => wal.validate()).then(result => {
+                    if (!result.valid) {
+                        console.warn(`[SumRealtime] WAL corrupted for ${workbookId}, truncated`);
+                    }
+                    return wal.getPendingOps();
+                }).then(async (ops) => {
+                    if (ops.length > 0) {
+                        console.log(`[SumRealtime] Replaying ${ops.length} pending ops for ${workbookId}`);
+                        for (const op of ops) {
+                            try {
+                                await window.SumAPI?.applySumOperation?.(workbookId, op.sheet_id, op);
+                            } catch (e) {
+                                console.error('[SumRealtime] Failed to replay op:', e);
+                            }
+                        }
+                        await wal.clear();
+                    }
+                    wal.close();
+                }).catch(() => {});
+            }
+
             if (
                 typeof window.WebSocketManager !== "undefined" &&
                 typeof window.WebSocketManager.subscribeSumWorkbook === "function"

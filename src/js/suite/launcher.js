@@ -306,6 +306,7 @@ function elements() {
         hero: document.getElementById('plexisuite-hero'),
         title: document.getElementById('plexisuite-title'),
         subtitle: document.getElementById('plexisuite-subtitle'),
+        breadcrumb: document.getElementById('plexisuite-breadcrumb'),
         appGrid: document.getElementById('plexisuite-app-grid'),
         appStatus: document.getElementById('plexisuite-app-status'),
         recentGrid: document.getElementById('plexisuite-recent-grid'),
@@ -321,6 +322,54 @@ function elements() {
         activityGrid: document.getElementById('plexisuite-activity-grid'),
         activityStatus: document.getElementById('plexisuite-activity-status'),
     };
+}
+
+/**
+ * Update the breadcrumb navigation to reflect the current location.
+ * @param {Array<{label: string, action?: Function}>} items - Breadcrumb items
+ */
+function updateBreadcrumb(items = []) {
+    const { breadcrumb } = elements();
+    if (!breadcrumb) return;
+    const list = breadcrumb.querySelector('.plexisuite-breadcrumb-list');
+    if (!list) return;
+    list.innerHTML = '';
+    // Always start with Suite home
+    const homeItem = document.createElement('li');
+    homeItem.className = 'plexisuite-breadcrumb-item';
+    const homeLink = document.createElement('a');
+    homeLink.href = '#home';
+    homeLink.className = 'plexisuite-breadcrumb-link';
+    homeLink.textContent = 'Suite';
+    homeLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        openSuiteHome();
+    });
+    homeItem.appendChild(homeLink);
+    list.appendChild(homeItem);
+    // Add additional items
+    for (const item of items) {
+        const li = document.createElement('li');
+        li.className = 'plexisuite-breadcrumb-item';
+        if (item.action) {
+            const link = document.createElement('a');
+            link.href = '#';
+            link.className = 'plexisuite-breadcrumb-link';
+            link.textContent = item.label;
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                item.action();
+            });
+            li.appendChild(link);
+        } else {
+            const span = document.createElement('span');
+            span.className = 'plexisuite-breadcrumb-link is-current';
+            span.textContent = item.label;
+            li.appendChild(span);
+        }
+        list.appendChild(li);
+    }
+    breadcrumb.style.display = items.length > 0 ? '' : 'none';
 }
 
 function showToast(message, type = 'info') {
@@ -880,7 +929,8 @@ async function createSumFromTemplate(template) {
             return;
         }
         showToast('Workbook created from template', 'success');
-        await loadDomainHome('plexisum', result.id);
+        updateHash('plexisum', result.id || null);
+        await openSuiteHome('plexisum', result, false);
     } finally {
         setContainerLoading(recentGrid, false);
     }
@@ -1108,6 +1158,7 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
 
     setWorkspaceMode(false);
     state.activeAppId = appId;
+    updateBreadcrumb([{ label: app.label }]);
     setUniversalHomeVisible(false);
     title.textContent = app.label;
     subtitle.textContent = app.id === 'plexichat'
@@ -1160,6 +1211,7 @@ function renderUniversalHome() {
     const { hero, title, subtitle, recentTitle, recentStatus, createButton } = elements();
     setWorkspaceMode(false);
     state.activeAppId = null;
+    updateBreadcrumb([]);
     setUniversalHomeVisible(true);
     title.textContent = 'PlexiSuite';
     subtitle.textContent = 'Your apps, artifacts, and shared work in one place.';

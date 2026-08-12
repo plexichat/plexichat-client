@@ -378,100 +378,6 @@
     border: 1px solid var(--border);
 }
 
-/* Filter menu rows inside the context menu. */
-.plexisum-filter-row {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: var(--space-xs);
-    border-bottom: 1px solid var(--border);
-}
-
-.plexisum-filter-row span {
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-}
-
-.plexisum-filter-row input {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-    color: var(--text-primary);
-    padding: 4px 8px;
-    font-size: var(--text-sm);
-}
-
-.plexisum-filter-clear {
-    margin-top: var(--space-xs);
-}
-
-/* Comment list in the comments panel. */
-.plexisum-comment-list {
-    list-style: none;
-    margin: 0 0 var(--space-sm);
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-}
-
-.plexisum-comment-list li {
-    padding: var(--space-sm);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-}
-
-.plexisum-comment-list li.is-resolved {
-    opacity: 0.6;
-}
-
-.plexisum-comment-list p {
-    margin: 4px 0;
-    font-size: var(--text-sm);
-    color: var(--text-primary);
-}
-
-.plexisum-comment-actions {
-    display: flex;
-    gap: var(--space-xs);
-    margin-top: var(--space-xs);
-}
-
-.plexisum-comment-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-    margin-top: var(--space-sm);
-}
-
-.plexisum-comment-form textarea {
-    min-height: 70px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-    color: var(--text-primary);
-    padding: var(--space-xs);
-    resize: vertical;
-}
-
-/* Data validation form. */
-.plexisum-validation-form {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-xs);
-}
-
-.plexisum-validation-form input,
-.plexisum-validation-form select {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--bg-elevated);
-    color: var(--text-primary);
-    padding: 6px 8px;
-    font-size: var(--text-sm);
-}
-
 .plexisum-panel-hint {
     font-size: var(--text-xs);
     color: var(--text-secondary);
@@ -529,5 +435,114 @@
     border-radius: var(--radius-sm);
     font-size: var(--text-xs);
     color: var(--text-primary);
+}
+
+/* ── data validation panel ─────────────────────────────────────────────── */
+
+.plexisum-validation-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: var(--space-sm);
+}
+
+.plexisum-validation-rule-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+    color: var(--text-primary);
+}
+
+.plexisum-validation-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.plexisum-validation-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.plexisum-validation-form input,
+.plexisum-validation-form select {
+    width: 100%;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+    font-size: var(--text-sm);
+}
+
+/* ── cell comments panel ───────────────────────────────────────────────── */
+
+.plexisum-comment-cell {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--text-secondary);
+    margin-bottom: var(--space-sm);
+}
+
+.plexisum-comment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: var(--space-sm);
+}
+
+.plexisum-comment-item {
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-xs);
+}
+
+.plexisum-comment-item.is-resolved {
+    opacity: 0.6;
+    text-decoration: line-through;
+}
+
+.plexisum-comment-meta {
+    color: var(--text-secondary);
+    font-size: var(--text-xs);
+    margin-bottom: 2px;
+}
+
+.plexisum-comment-body {
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.plexisum-comment-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.plexisum-comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.plexisum-comment-form textarea {
+    width: 100%;
+    resize: vertical;
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+    font-size: var(--text-sm);
 }
 

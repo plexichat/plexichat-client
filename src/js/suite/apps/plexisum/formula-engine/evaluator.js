@@ -1,0 +1,759 @@
+/**
+ * Formula Evaluator
+ * 
+ * Evaluates parsed AST nodes against a cell resolver.
+ * Supports memoization, cycle detection, and named ranges.
+ */
+
+import { NodeType, parseCellRef, parseFormula } from './parser.js';
+
+// Error codes
+export const ErrorCodes = {
+    DIV_ZERO: '#DIV/0!',
+    VALUE: '#VALUE!',
+    REF: '#REF!',
+    NAME: '#NAME?',
+    NUM: '#NUM!',
+    CYCLE: '#CYCLE!',
+    NA: '#N/A',
+    NULL: '#NULL!'
+};
+
+// Constants
+const MAX_CALL_DEPTH = 100;
+const MAX_DEPENDENCIES = 200000;
+
+// Helper functions
+function toNumber(value) {
+    if (value === null || value === undefined) {
+        return 0;
+    }
+    if (typeof value === 'boolean') {
+        return value ? 1 : 0;
+    }
+    if (typeof value === 'number') {
+        return value;
+    }
+    if (typeof value === 'string') {
+        const num = parseFloat(value.trim());
+        if (!isNaN(num)) {
+            return num;
+        }
+        throw new Error(ErrorCodes.VALUE);
+    }
+    throw new Error(ErrorCodes.VALUE);
+}
+
+function toText(value) {
+    if (value === null || value === undefined) {
+        return '';
+    }
+    if (typeof value === 'boolean') {
+        return value ? 'TRUE' : 'FALSE';
+    }
+    if (typeof value === 'number') {
+        if (Number.isInteger(value)) {
+            return value.toString();
+        }
+        return value.toString();
+    }
+    return String(value);
+}
+
+function isNumeric(value) {
+    return typeof value === 'number' && !isNaN(value);
+}
+
+// Hoisted: isError() is called per cell in the hot aggregate/statistical
+// loops; Object.values(ErrorCodes) would allocate a fresh array every call.
+const ERROR_CODES = new Set(Object.values(ErrorCodes));
+
+// Hoisted: these sets are queried once per function-call evaluation.
+// Getters would allocate a fresh Set on every access - wasteful in the hot
+// loop that evaluateFunctionCall sits in.
+const FLAT_RANGE_FUNCTIONS = new Set(['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MIN', 'MAX',
+    'PRODUCT', 'COUNTBLANK', 'SUMPRODUCT', 'SUMIF', 'COUNTIF', 'AVERAGEIF',
+    'SUMIFS', 'COUNTIFS', 'AVERAGEIFS',
+    // Statistical range functions: their helpers (flattenValues/numericValues)
+    // accept ctx and stream deferred raw range nodes through the evaluator,
+    // so 100k-cell statistics no longer materialize 2D matrices first.
+    'AVERAGEA', 'MAXA', 'MINA', 'MEDIAN', 'MODE', 'LARGE', 'SMALL', 'RANK',
+    'PERCENTILE', 'QUARTILE', 'GEOMEAN', 'HARMEAN', 'AVEDEV', 'DEVSQ',
+    'STDEV', 'STDEVP', 'VAR', 'VARP', 'TRIMMEAN', 'PERCENTRANK',
+    'CORREL', 'RSQ', 'SLOPE', 'INTERCEPT', 'STEYX', 'FORECAST', 'FREQUENCY']);
+
+const LAZY_FUNCTIONS = new Set(['IF', 'IFERROR', 'IFNA', 'AND', 'OR', 'IFS', 'SWITCH', 'CHOOSE',
+    'LET', 'LAMBDA', 'ISREF', 'ISFORMULA', 'SHEET', 'SHEETS',
+    'ISERROR', 'ISNA', 'OFFSET']);
+
+function isError(value) {
+    return typeof value === 'string' && ERROR_CODES.has(value);
+}
+
+function truthy(value) {
+    if (typeof value === 'boolean') {
+        return value;
+    }
+    if (isNumeric(value)) {
+        return value !== 0;
+    }
+    if (typeof value === 'string' && !isError(value)) {
+        return value.length > 0;
+    }
+    return Boolean(value);
+}
+
+/**
+ * Formula Evaluator class
+ */
+export class FormulaEvaluator {
+    constructor(options = {}) {
+        this.namedRanges = options.namedRanges || {};
+        this.functionRegistry = new Map();
+        this.cache = new Map();
+        this.used = 0;
+        this.maxDependencies = options.maxDependencies || MAX_DEPENDENCIES;
+        this.maxCallDepth = options.maxCallDepth || MAX_CALL_DEPTH;
+        // When true, evaluate() skips the formula-string result cache. Used by
+        // the benchmark harness so repeated evaluations measure the real cost
+        // of parsing + evaluating instead of cache hits.
+        this.disableCache = Boolean(options.disableCache);
+        // Optional bulk range reader: (sheet, minRow, maxRow, minCol, maxCol)
+        // => row-major flat array of raw cell objects (or null to fall back
+        // to per-cell resolver calls). Lets a column-major / typed-array
+        // backing store serve a whole range in one pass - plain array index
+        // reads are ~40x cheaper than a Map.get per cell. Returning null for
+        // any range transparently falls back to the resolver loop.
+        this.rangeReader = options.rangeReader || null;
+        // Scoped name bindings for LET(...) and LAMBDA(...) parameter binding.
+        // Each entry is a plain object mapping NAME -> value; lookup walks the
+        // stack from innermost scope outwards.
+        this.scopeStack = [{}];
+    }
+
+    /**
+     * Push a new scope onto the name-binding stack.
+     * @param {Object} bindings - NAME -> value map
+     */
+    pushScope(bindings = {}) {
+        this.scopeStack.push(bindings);
+    }
+
+    /**
+     * Pop the innermost scope from the name-binding stack.
+     */
+    popScope() {
+        if (this.scopeStack.length > 1) this.scopeStack.pop();
+    }
+
+    /**
+     * Look up a bound name (LET variable or LAMBDA parameter) across the
+     * current scope stack. Returns undefined when not bound.
+     * @param {string} name - Uppercased name
+     */
+    lookupScoped(name) {
+        for (let i = this.scopeStack.length - 1; i >= 0; i--) {
+            if (Object.prototype.hasOwnProperty.call(this.scopeStack[i], name)) {
+                return this.scopeStack[i][name];
+            }
+        }
+        return undefined;
+    }
+
+    /**
+     * True when a name is bound anywhere in the scope stack. Unlike
+     * lookupScoped, this distinguishes "bound to undefined" (an omitted
+     * LAMBDA argument) from "not bound at all" - without it, an omitted
+     * parameter would fall through to parseCellRef() and blow up with
+     * #NUM! instead of letting ISOMITTED() report TRUE.
+     * @param {string} name - Uppercased name
+     */
+    hasScoped(name) {
+        for (let i = this.scopeStack.length - 1; i >= 0; i--) {
+            if (Object.prototype.hasOwnProperty.call(this.scopeStack[i], name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    
+    /**
+     * Register a function module
+     * @param {Object} module - Function module with execute methods
+     */
+    registerFunctions(module) {
+        for (const [name, func] of Object.entries(module)) {
+            this.functionRegistry.set(name.toUpperCase(), func);
+        }
+    }
+    
+    /**
+     * Register a single function
+     * @param {string} name - Function name
+     * @param {Function} func - Function implementation
+     */
+    registerFunction(name, func) {
+        this.functionRegistry.set(name.toUpperCase(), func);
+    }
+    
+    /**
+     * Evaluate a formula
+     * @param {string} formula - The formula text
+     * @param {Function} resolver - Cell resolver function
+     * @param {Object} [options] - { seen, depth } for nested formula evaluation
+     * @returns {*} The computed value
+     */
+    evaluate(formula, resolver, options = {}) {
+        // Remove leading = if present
+        if (formula.startsWith('=')) {
+            formula = formula.slice(1);
+        }
+        
+        // Check cache
+        const cacheKey = formula;
+        if (!this.disableCache && this.cache.has(cacheKey)) {
+            return this.cache.get(cacheKey);
+        }
+        
+        try {
+            // Parse and evaluate. Nested formula cells pass their "seen" set
+            // and depth through so cycles that span multiple cells are
+            // detected (A1 -> A2 -> A1) instead of recursing to the depth cap.
+            const ast = parseFormula(formula, this.namedRanges);
+            const seen = options.seen || new Set();
+            const depth = options.depth || 0;
+            const result = this.evaluateNode(ast, resolver, seen, depth);
+            
+            // Cache result
+            if (!this.disableCache) {
+                this.cache.set(cacheKey, result);
+            }
+            
+            return result;
+        } catch (error) {
+            if (ERROR_CODES.has(error.message)) {
+                return error.message;
+            }
+            return ErrorCodes.VALUE;
+        }
+    }
+    
+    /**
+     * Evaluate an AST node
+     * @param {ASTNode} node - The node to evaluate
+     * @param {Function} resolver - Cell resolver function
+     * @param {Set} seen - Set of seen nodes (for cycle detection)
+     * @param {number} depth - Current call depth
+     * @returns {*} The computed value
+     */
+    evaluateNode(node, resolver, seen, depth) {
+        // Check depth limit
+        if (depth > this.maxCallDepth) {
+            throw new Error(ErrorCodes.CYCLE);
+        }
+        
+        // Check dependency limit
+        this.used++;
+        if (this.used > this.maxDependencies) {
+            throw new Error(ErrorCodes.NUM);
+        }
+        
+        switch (node.type) {
+            case NodeType.NUMBER:
+                return node.value;
+                
+            case NodeType.STRING:
+                return node.value;
+                
+            case NodeType.BOOLEAN:
+                return node.value;
+                
+            case NodeType.CELL_REF:
+                return this.evaluateCellRef(node.value, resolver, seen, depth);
+                
+            case NodeType.RANGE_REF:
+                return this.evaluateRangeRef(node, resolver, seen, depth);
+                
+            case NodeType.BINARY_OP:
+                return this.evaluateBinaryOp(node, resolver, seen, depth);
+                
+            case NodeType.UNARY_OP:
+                return this.evaluateUnaryOp(node, resolver, seen, depth);
+                
+            case NodeType.FUNCTION_CALL:
+                return this.evaluateFunctionCall(node, resolver, seen, depth);
+                
+            case NodeType.INVOKE:
+                return this.evaluateInvoke(node, resolver, seen, depth);
+                
+            default:
+                throw new Error(ErrorCodes.VALUE);
+        }
+    }
+
+    /**
+     * Evaluate an invocation node: LAMBDA(x, body)(arg) applies a closure
+     * returned by the callee expression to the argument list. The callee must
+     * evaluate to a lambda closure; anything else is a #VALUE! error.
+     */
+    evaluateInvoke(node, resolver, seen, depth) {
+        const [calleeNode, ...argNodes] = node.children;
+        const closure = this.evaluateNode(calleeNode, resolver, seen, depth + 1);
+        if (!closure || typeof closure !== 'object' || !closure.__lambda) {
+            throw new Error(ErrorCodes.VALUE);
+        }
+        const args = argNodes.map(arg => this.evaluateNode(arg, resolver, seen, depth + 1));
+        const bindings = {};
+        for (let i = 0; i < closure.params.length; i++) {
+            bindings[closure.params[i]] = args[i];
+        }
+        this.pushScope(bindings);
+        try {
+            const result = this.evaluateNode(closure.body, resolver, seen, depth + 1);
+            return result;
+        } finally {
+            this.popScope();
+        }
+    }
+    
+    /**
+     * Evaluate a cell reference
+     */
+    evaluateCellRef(ref, resolver, seen, depth) {
+        // LET variables and LAMBDA parameters are plain names (e.g. "x").
+        // Resolve them from the scope stack before attempting cell parsing.
+        // hasScoped (not a value check) so a parameter bound to undefined
+        // (an omitted LAMBDA argument) is still resolved from scope.
+        const name = ref.toUpperCase();
+        if (this.hasScoped(name)) {
+            return this.lookupScoped(name);
+        }
+        try {
+            const { sheet, row, col } = parseCellRef(ref, this.namedRanges);
+            return this.readRangeCell(sheet, row, col, resolver, seen, depth);
+        } catch (error) {
+            if (isError(error.message)) {
+                throw error;
+            }
+            throw new Error(ErrorCodes.REF, { cause: error });
+        }
+    }
+
+    /**
+     * Read a single cell's value directly by coordinates - the hot path for
+     * every range read. Avoids re-building/parsing a "A123" reference string
+     * (and the scope walk + try/catch) for every cell in a range.
+     */
+    readRangeCell(sheet, row, col, resolver, seen, depth) {
+        const cell = resolver(sheet, row, col);
+        if (!cell) return null;
+        // Fast path: plain data cells cannot participate in a cycle, so skip
+        // the cache-key string and the three Set operations entirely. Only
+        // formula cells need cycle tracking. This is the hot loop for every
+        // 100k-cell aggregate/statistical/lookup evaluation.
+        if (!cell.formula) return cell.value;
+        const cacheKey = `${sheet || ''}:${row}:${col}`;
+        if (seen.has(cacheKey)) {
+            throw new Error(ErrorCodes.CYCLE);
+        }
+        seen.add(cacheKey);
+        try {
+            // Evaluate with the SAME seen set and an incremented depth so
+            // cross-cell cycles terminate correctly.
+            return this.evaluate(cell.formula, resolver, { seen, depth: depth + 1 });
+        } finally {
+            seen.delete(cacheKey);
+        }
+    }
+
+    /**
+     * Resolve a RANGE_REF node's bounds. Handles both AST shapes: a
+     * RANGE_REF created by the parser's colon operator (children
+     * [start, end]) and a RANGE_REF token created by the tokenizer for
+     * "A1:B2" (value carries the full range text).
+     */
+    rangeBounds(node) {
+        let startRef;
+        let endRef;
+        if (node.value && typeof node.value === 'string' && node.value.includes(':')) {
+            // Single token, e.g. "A1:B2" or "Sheet1!A1:B10".
+            const [startText, endText] = node.value.split(':');
+            startRef = parseCellRef(startText, this.namedRanges);
+            endRef = parseCellRef(endText, this.namedRanges);
+        } else {
+            const [startNode, endNode] = node.children || [];
+            startRef = startNode && startNode.type === NodeType.CELL_REF
+                ? parseCellRef(startNode.value, this.namedRanges)
+                : { sheet: null, row: 0, col: 0 };
+            endRef = endNode && endNode.type === NodeType.CELL_REF
+                ? parseCellRef(endNode.value, this.namedRanges)
+                : startRef;
+        }
+        return {
+            sheet: startRef.sheet || endRef.sheet || null,
+            minRow: Math.min(startRef.row, endRef.row),
+            maxRow: Math.max(startRef.row, endRef.row),
+            minCol: Math.min(startRef.col, endRef.col),
+            maxCol: Math.max(startRef.col, endRef.col),
+        };
+    }
+
+    /**
+     * Evaluate a range reference (returns a row-major 2D array). Lookup
+     * functions (VLOOKUP, INDEX, HLOOKUP) need the matrix shape; aggregate
+     * functions read ranges flat via getRangeValues instead.
+     */
+    evaluateRangeRef(node, resolver, seen, depth) {
+        const { sheet, minRow, maxRow, minCol, maxCol } = this.rangeBounds(node);
+        // Bulk fast path: a column-major backing store serves the whole block
+        // as a flat array in one call instead of N per-cell resolver lookups.
+        if (this.rangeReader) {
+            const cells = this.rangeReader(sheet, minRow, maxRow, minCol, maxCol);
+            if (cells) {
+                const values = [];
+                let idx = 0;
+                for (let r = minRow; r <= maxRow; r++) {
+                    const rowValues = [];
+                    for (let c = minCol; c <= maxCol; c++) {
+                        const cell = cells[idx++];
+                        if (cell && cell.formula) {
+                            rowValues.push(this.readFormulaCell(sheet, r, c, cell, resolver, seen, depth + 1));
+                        } else {
+                            rowValues.push(cell ? cell.value : null);
+                        }
+                    }
+                    values.push(rowValues);
+                }
+                return values;
+            }
+        }
+        const values = [];
+        for (let r = minRow; r <= maxRow; r++) {
+            const rowValues = [];
+            for (let c = minCol; c <= maxCol; c++) {
+                const cell = resolver(sheet, r, c);
+                if (cell && cell.formula) {
+                    rowValues.push(this.readFormulaCell(sheet, r, c, cell, resolver, seen, depth + 1));
+                } else {
+                    rowValues.push(cell ? cell.value : null);
+                }
+            }
+            values.push(rowValues);
+        }
+        return values;
+    }
+
+    /**
+     * Read a range node's cells directly into an existing flat array - the
+     * fast path behind getRangeValues, avoiding the intermediate row-major
+     * matrix allocation that SUM/COUNT/AVERAGE over 100k cells would pay.
+     */
+    readRangeInto(node, resolver, seen, depth, out) {
+        const { sheet, minRow, maxRow, minCol, maxCol } = this.rangeBounds(node);
+        // Bulk fast path: one call serves the whole block as a flat array.
+        if (this.rangeReader) {
+            const cells = this.rangeReader(sheet, minRow, maxRow, minCol, maxCol);
+            if (cells) {
+                const width = maxCol - minCol + 1;
+                for (let i = 0; i < cells.length; i++) {
+                    const cell = cells[i];
+                    if (cell && cell.formula) {
+                        const r = minRow + Math.floor(i / width);
+                        const c = minCol + (i % width);
+                        out.push(this.readFormulaCell(sheet, r, c, cell, resolver, seen, depth + 1));
+                    } else {
+                        out.push(cell ? cell.value : null);
+                    }
+                }
+                return;
+            }
+        }
+        for (let r = minRow; r <= maxRow; r++) {
+            for (let c = minCol; c <= maxCol; c++) {
+                // Inline the plain-data fast path: a resolver call plus a push
+                // for the common case, so the per-cell method dispatch and the
+                // formula branch only run for cells that actually have one.
+                const cell = resolver(sheet, r, c);
+                if (cell && cell.formula) {
+                    out.push(this.readFormulaCell(sheet, r, c, cell, resolver, seen, depth + 1));
+                } else {
+                    out.push(cell ? cell.value : null);
+                }
+            }
+        }
+    }
+
+    /**
+     * Visit every value in a range node with a callback - the single-pass
+     * aggregate path. Unlike getRangeValues/readRangeInto it never builds an
+     * intermediate array: SUM/AVERAGE/COUNT accumulate inline as the range is
+     * walked, halving memory traffic on 100k-cell aggregates.
+     * @param {Function} fn - Called with each cell value (or null).
+     */
+    forEachRangeCell(node, resolver, seen, depth, fn) {
+        const { sheet, minRow, maxRow, minCol, maxCol } = this.rangeBounds(node);
+        const width = maxCol - minCol + 1;
+        if (this.rangeReader) {
+            const cells = this.rangeReader(sheet, minRow, maxRow, minCol, maxCol);
+            if (cells) {
+                for (let i = 0; i < cells.length; i++) {
+                    const cell = cells[i];
+                    if (cell && cell.formula) {
+                        const r = minRow + Math.floor(i / width);
+                        const c = minCol + (i % width);
+                        fn(this.readFormulaCell(sheet, r, c, cell, resolver, seen, depth + 1));
+                    } else {
+                        fn(cell ? cell.value : null);
+                    }
+                }
+                return;
+            }
+        }
+        for (let r = minRow; r <= maxRow; r++) {
+            for (let c = minCol; c <= maxCol; c++) {
+                const cell = resolver(sheet, r, c);
+                if (cell && cell.formula) {
+                    fn(this.readFormulaCell(sheet, r, c, cell, resolver, seen, depth + 1));
+                } else {
+                    fn(cell ? cell.value : null);
+                }
+            }
+        }
+    }
+
+    /**
+     * Visit every value across a set of arguments (raw AST nodes, evaluated
+     * scalars, or nested arrays) with a callback. Mirrors getRangeValues but
+     * streams values to the callback instead of collecting them.
+     */
+    forEachRangeValue(args, resolver, seen, depth, fn) {
+        const walk = (arg) => {
+            if (arg && typeof arg === 'object' && typeof arg.type === 'string') {
+                // Raw AST node
+                if (arg.type === NodeType.RANGE_REF) {
+                    this.forEachRangeCell(arg, resolver, seen, depth + 1, fn);
+                } else {
+                    walk(this.evaluateNode(arg, resolver, seen, depth + 1));
+                }
+            } else if (Array.isArray(arg)) {
+                // Already-evaluated range values
+                for (const v of arg) walk(v);
+            } else {
+                fn(arg);
+            }
+        };
+        for (const arg of args) walk(arg);
+    }
+
+    /**
+     * Evaluate a formula-bearing cell inside a range, tracking it in the
+     * seen-set so cross-cell cycles terminate correctly.
+     */
+    readFormulaCell(sheet, row, col, cell, resolver, seen, depth) {
+        const cacheKey = `${sheet || ''}:${row}:${col}`;
+        if (seen.has(cacheKey)) {
+            throw new Error(ErrorCodes.CYCLE);
+        }
+        seen.add(cacheKey);
+        try {
+            return this.evaluate(cell.formula, resolver, { seen, depth: depth + 1 });
+        } finally {
+            seen.delete(cacheKey);
+        }
+    }
+    
+    /**
+     * Evaluate a binary operation
+     */
+    evaluateBinaryOp(node, resolver, seen, depth) {
+        const [left, right] = node.children;
+        const leftVal = this.evaluateNode(left, resolver, seen, depth + 1);
+        const rightVal = this.evaluateNode(right, resolver, seen, depth + 1);
+        
+        // Check for errors
+        if (isError(leftVal)) return leftVal;
+        if (isError(rightVal)) return rightVal;
+        
+        const op = node.value;
+        
+        switch (op) {
+            case '+':
+                return toNumber(leftVal) + toNumber(rightVal);
+            case '-':
+                return toNumber(leftVal) - toNumber(rightVal);
+            case '*':
+                return toNumber(leftVal) * toNumber(rightVal);
+            case '/': {
+                const divisor = toNumber(rightVal);
+                if (divisor === 0) throw new Error(ErrorCodes.DIV_ZERO);
+                return toNumber(leftVal) / divisor;
+            }
+            case '^':
+                return Math.pow(toNumber(leftVal), toNumber(rightVal));
+            case '&':
+                return toText(leftVal) + toText(rightVal);
+            case '=':
+                if (typeof leftVal === 'string' || typeof rightVal === 'string') {
+                    return toText(leftVal) === toText(rightVal);
+                }
+                return leftVal === rightVal;
+            case '<>':
+                if (typeof leftVal === 'string' || typeof rightVal === 'string') {
+                    return toText(leftVal) !== toText(rightVal);
+                }
+                return leftVal !== rightVal;
+            case '<':
+                return toNumber(leftVal) < toNumber(rightVal);
+            case '>':
+                return toNumber(leftVal) > toNumber(rightVal);
+            case '<=':
+                return toNumber(leftVal) <= toNumber(rightVal);
+            case '>=':
+                return toNumber(leftVal) >= toNumber(rightVal);
+            default:
+                throw new Error(ErrorCodes.VALUE);
+        }
+    }
+    
+    /**
+     * Evaluate a unary operation
+     */
+    evaluateUnaryOp(node, resolver, seen, depth) {
+        const [operand] = node.children;
+        const value = this.evaluateNode(operand, resolver, seen, depth + 1);
+        
+        if (isError(value)) return value;
+        
+        const op = node.value;
+        
+        switch (op) {
+            case '-':
+                return -toNumber(value);
+            case '+':
+                return toNumber(value);
+            case '%':
+                return toNumber(value) / 100;
+            default:
+                throw new Error(ErrorCodes.VALUE);
+        }
+    }
+    
+    /**
+     * Evaluate a function call
+     */
+    evaluateFunctionCall(node, resolver, seen, depth) {
+        const funcName = node.value;
+        
+        // Check if function exists
+        const func = this.functionRegistry.get(funcName);
+        
+        // A name bound by LET/LAMBDA may hold a closure and be invoked like a
+        // function (e.g. LET(f, LAMBDA(x, x*x), f(3))). Apply it directly.
+        if (!func) {
+            const scoped = this.lookupScoped(funcName);
+            if (scoped && typeof scoped === 'object' && scoped.__lambda) {
+                const args = node.children.map(arg =>
+                    this.evaluateNode(arg, resolver, seen, depth + 1)
+                );
+                const bindings = {};
+                for (let i = 0; i < scoped.params.length; i++) {
+                    bindings[scoped.params[i]] = args[i];
+                }
+                this.pushScope(bindings);
+                try {
+                    return this.evaluateNode(scoped.body, resolver, seen, depth + 1);
+                } finally {
+                    this.popScope();
+                }
+            }
+            throw new Error(ErrorCodes.NAME);
+        }
+        
+        const lazy = LAZY_FUNCTIONS.has(funcName);
+        let args;
+        if (lazy) {
+            // Defer evaluation; the function decides which branches to evaluate.
+            args = [];
+        } else {
+            // Aggregate functions read ranges flat via getRangeValues, which
+            // accepts raw AST nodes - defer RANGE_REF arguments for them so a
+            // 100k-cell range is read once instead of materialized as a 2D
+            // matrix and flattened again. All other functions keep the eager
+            // matrix evaluation they depend on (VLOOKUP, INDEX, SORT, ...).
+            const deferRanges = FLAT_RANGE_FUNCTIONS.has(funcName);
+            args = node.children.map(arg => {
+                if (deferRanges && arg.type === NodeType.RANGE_REF) {
+                    return arg;
+                }
+                return this.evaluateNode(arg, resolver, seen, depth + 1);
+            });
+        }
+        
+        // Execute function
+        try {
+            return func(args, {
+                evaluator: this,
+                resolver,
+                seen,
+                depth,
+                // Lazy evaluation support
+                lazy,
+                rawArgs: lazy ? node.children : null,
+                evalArg: (argNode) => this.evaluateNode(argNode, resolver, seen, depth + 1),
+            });
+        } catch (error) {
+            if (isError(error.message)) {
+                throw error;
+            }
+            throw new Error(ErrorCodes.VALUE, { cause: error });
+        }
+    }
+    
+    /**
+     * Get values from a range for aggregate functions.
+     *
+     * Accepts BOTH raw AST nodes (when a function is evaluated with unparsed
+     * arguments) and already-evaluated values (arrays of cell values from a
+     * range evaluation). Flattens nested arrays so SUM(A1:B2, 5) and
+     * SUM(A1:B2) both work.
+     */
+    getRangeValues(args, resolver, seen, depth) {
+        const values = [];
+        
+        const collect = (arg) => {
+            if (arg && typeof arg === 'object' && typeof arg.type === 'string') {
+                // Raw AST node
+                if (arg.type === NodeType.RANGE_REF) {
+                    this.readRangeInto(arg, resolver, seen, depth + 1, values);
+                } else {
+                    collect(this.evaluateNode(arg, resolver, seen, depth + 1));
+                }
+            } else if (Array.isArray(arg)) {
+                // Already-evaluated range values
+                for (const v of arg) collect(v);
+            } else {
+                values.push(arg);
+            }
+        };
+        
+        for (const arg of args) collect(arg);
+        return values;
+    }
+    
+    /**
+     * Clear the cache
+     */
+    clearCache() {
+        this.cache.clear();
+    }
+    
+    /**
+     * Reset dependency counter
+     */
+    resetCounter() {
+        this.used = 0;
+    }
+}
+
+// Export helper functions for use in function modules
+export { toNumber, toText, isNumeric, isError, truthy };

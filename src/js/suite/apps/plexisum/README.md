@@ -19,7 +19,7 @@ conversation context.
 ## Workspace
 
 - workbook/sheet navigation
-- formula bar and formatting toolbar supplied by the selected UI engine
+- formula bar and formatting toolbar supplied by the Univer UI engine
 - collaborators, comments, mentions, share, revision, and connection state
 - frozen panes, filters, validation, conditional formatting, and snapshots
 - explicit loading and partial-viewport states
@@ -37,6 +37,23 @@ The artifact is the sharing and identity root, not the entire workbook:
    and visual theme.
 
 The UI engine must never be the authoritative persistence model.
+
+## Formula engine
+
+Formula computation is client-side. The workspace's `ClientFormulaRuntime`
+(`client-formulas.js`) evaluates formulas live on edit, remote delta, and
+bulk load through the `formula-engine/` evaluator (~248 functions), reading
+ranges through a column-major index (`column-store.js`). The server keeps its
+own bounded evaluator (`plexichat/src/core/suite/sum/formulas.py`) that
+recomputes on viewport read as the durable authority (other clients, reloads,
+exports). Univer's bundled formula engine is not executed: the preset mounts
+with `notExecuteFormula`, and the adapter only writes computed values into
+the engine.
+
+A head-to-head benchmark (`plexichat-client/scripts/bench-univer.mjs`, run
+with the `scripts/shims` preload — see the file header) measures our engine
+against Univer's main-thread engine on 100k-cell ranges; our engine wins on
+the single-formula workloads it is built for.
 
 ## SQLite-inspired data layer
 
@@ -64,9 +81,9 @@ the last acknowledged revision; snapshots compact the operation log.
 
 ## Engine selection
 
-**Decision (2026-08): Univer (Apache-2.0)** is the renderer adapter.
-FortuneSheet (MIT) is the documented fallback; Luckysheet is excluded
-(archived October 2025).
+**Decision (2026-08): Univer (Apache-2.0)** is the renderer adapter and the
+ONLY renderer: the classic HTML grid was removed, and if mounting throws the
+workspace surfaces the error instead of swapping surfaces.
 
 The UI engine remains replaceable behind the adapter. The renderer is never
 the authoritative persistence model — it consumes bounded viewport data from

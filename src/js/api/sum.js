@@ -55,12 +55,23 @@ async function getSumViewport(workbookId, sheetId, bounds = {}) {
     return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/viewport?${params.toString()}`, null, false);
 }
 
-async function getSumFreeze(workbookId, sheetId) {
-    return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/freeze`, null, false);
+async function setSumConditionalFormat(workbookId, sheetId, body = {}) {
+    return request('POST', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/conditional-formats`, body, false);
 }
 
-async function setSumFreeze(workbookId, sheetId, body = {}) {
-    return request('PUT', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/freeze`, body, false);
+async function deleteSumConditionalFormat(workbookId, sheetId, ruleId) {
+    return request('DELETE', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/conditional-formats/${encodeURIComponent(ruleId)}`, null, false);
+}
+
+async function listSumConditionalFormats(workbookId, sheetId) {
+    return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/conditional-formats`, null, false);
+}
+
+async function setSumFreeze(workbookId, sheetId, freezeRows = 0, freezeColumns = 0) {
+    return request('PUT', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/freeze`, {
+        freeze_rows: Math.max(0, Number(freezeRows) || 0),
+        freeze_columns: Math.max(0, Number(freezeColumns) || 0),
+    }, false);
 }
 
 async function listSumValidations(workbookId, sheetId) {
@@ -75,22 +86,14 @@ async function deleteSumValidation(workbookId, sheetId, validationId) {
     return request('DELETE', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/validations/${encodeURIComponent(validationId)}`, null, false);
 }
 
-async function listSumConditionalFormats(workbookId, sheetId) {
-    return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/conditional-formats`, null, false);
-}
-
-async function setSumConditionalFormat(workbookId, sheetId, body = {}) {
-    return request('POST', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/conditional-formats`, body, false);
-}
-
-async function deleteSumConditionalFormat(workbookId, sheetId, ruleId) {
-    return request('DELETE', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/conditional-formats/${encodeURIComponent(ruleId)}`, null, false);
+async function sortSumRange(workbookId, sheetId, body = {}) {
+    return request('POST', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/sort`, body, false);
 }
 
 async function listSumComments(workbookId, sheetId, { row, column } = {}) {
     const params = new URLSearchParams();
-    if (row !== undefined && row !== null) params.set('row', String(row));
-    if (column !== undefined && column !== null) params.set('column', String(column));
+    if (row != null && Number.isFinite(Number(row))) params.set('row', String(Math.max(0, Number(row))));
+    if (column != null && Number.isFinite(Number(column))) params.set('column', String(Math.max(0, Number(column))));
     const query = params.toString();
     return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/comments${query ? `?${query}` : ''}`, null, false);
 }
@@ -167,10 +170,6 @@ async function exportSumCsv(workbookId, sheetId) {
     return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/csv`, null, false);
 }
 
-async function sortSumRange(workbookId, sheetId, body = {}) {
-    return request('POST', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/sort`, body, false);
-}
-
 async function importSumCsv(workbookId, sheetId, content, baseRevision = 0) {
     return request('POST', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/sheets/${encodeURIComponent(sheetId)}/csv`, { content: String(content), base_revision: Number(baseRevision) }, false);
 }
@@ -229,7 +228,6 @@ export {
     deleteSumSheet,
     exportSumCsv,
     importSumCsv,
-    sortSumRange,
     downloadSumWorkbookFile,
     uploadSumWorkbookFile,
     listSumGrants,
@@ -238,14 +236,14 @@ export {
     listSumRangePermissions,
     setSumRangePermission,
     removeSumRangePermission,
-    getSumFreeze,
+    setSumConditionalFormat,
+    deleteSumConditionalFormat,
+    listSumConditionalFormats,
     setSumFreeze,
     listSumValidations,
     setSumValidation,
     deleteSumValidation,
-    listSumConditionalFormats,
-    setSumConditionalFormat,
-    deleteSumConditionalFormat,
+    sortSumRange,
     listSumComments,
     addSumComment,
     resolveSumComment,
