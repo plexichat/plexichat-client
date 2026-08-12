@@ -4,6 +4,9 @@
 stages:
   - lint
   - security
+  - test
+  - performance
+  - metrics
   - build
   - timestamp
   - docker
@@ -149,6 +152,178 @@ security:license_audit:
   needs: []
   # Hard-fail: a copyleft or unidentifiable dependency must never ship.
   allow_failure: false
+  resource_group: plexichat-ci
+
+# =============================================================================
+# TEST STAGE (unit + bench + Playwright e2e)
+# =============================================================================
+
+test:unit:
+  extends: .node_base
+  stage: test
+  timeout: 30m
+  cache:
+    policy: pull
+  script:
+    # Explicit file glob (not a bare directory): newer Node treats a
+    # bare ``tests/unit/`` argument as a module path and errors with
+    # MODULE_NOT_FOUND. The spec reporter keeps human-readable CI output on
+    # stdout while the junit reporter writes per-test durations to a file
+    # that feeds the performance:no_slow_tests gate (Node >= 20.13).
+    - mkdir -p test-results
+    - node --test --test-reporter=spec --test-reporter-destination=stdout \
+        --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
+        'tests/unit/*.test.mjs'
+  artifacts:
+    when: always
+    paths:
+      - test-results/unit-junit.xml
+    expire_in: 1 week
+  needs: []
+  allow_failure: false
+  resource_group: plexichat-ci
+
+test:bench:
+  extends: .node_base
+  stage: test
+  timeout: 1h
+  cache:
+    policy: pull
+  script:
+    - node scripts/bench.cjs
+  needs: []
+  allow_failure: false
+  resource_group: plexichat-ci
+
+# Playwright chromium e2e. The config auto-starts the backend when
+# ../plexichat/main.py + ../plexichat/.venv/bin/python exist, so this job
+# clones the backend repo alongside and provisions its venv first.
+test:e2e:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.57.0-noble
+  timeout: 1h
+  variables:
+    # Backend requirements install from the internal PyPI mirror (same as
+    # the backend pipeline).
+    PIP_INDEX_URL: "http://192.168.3.133:3141/root/pypi/+simple/"
+    PIP_TRUSTED_HOST: "192.168.3.133"
+    PLAYWRIGHT_NO_BACKEND: "0"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3-venv libatomic1
+    - npm ci
+    - |
+      # Clone the backend repo next to the client so playwright.config.js
+      # auto-starts it on port 5411. CI_JOB_TOKEN grants read access to the
+      # backend project (same GitLab group).
+      BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
+      git clone --depth 1 "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git" ../plexichat
+      cd ../plexichat
+      python3 -m venv .venv
+      . .venv/bin/activate
+      pip install --upgrade pip
+      pip install --require-hashes -r requirements.txt
+      cd "$CI_PROJECT_DIR"
+  script:
+    # junit reporter (CLI override, so local runs keep the config reporters)
+    # writes test-results.xml with per-test durations for the
+    # performance:no_slow_tests gate.
+    - npx playwright test --project=chromium --reporter=list,junit
+  artifacts:
+    when: always
+    paths:
+      - test-results/
+      - test-results.xml
+    expire_in: 7 days
+  needs: []
+  allow_failure: false
+  resource_group: plexichat-ci
+
+# =============================================================================
+# PERFORMANCE STAGE (test-duration gate)
+# =============================================================================
+
+# Hard gate: the whole test stage is green, but any single unit or e2e test
+# slower than 5 seconds still fails the pipeline. Uses only the Node stdlib,
+# so it does not extend .node_base (no npm ci for a trivial parser).
+performance:no_slow_tests:
+  stage: performance
+  image: ${NODE_IMAGE}
+  needs:
+    - test:unit
+    - test:e2e
+  script:
+    # The metrics JSON (one entry per job, paired with the report order) is
+    # uploaded alongside the gate verdict and feeds the metrics:trend job in
+    # the next stage.
+    - node scripts/check-slow-tests.cjs --threshold 5 --job test:unit --job test:e2e --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml
+  artifacts:
+    when: always
+    paths:
+      - test-durations.json
+    expire_in: 1 week
+  allow_failure: false
+  resource_group: plexichat-ci
+
+# =============================================================================
+# METRICS STAGE (per-job duration trend)
+# =============================================================================
+
+# Accumulates the per-job test durations from the performance gate on the
+# ``ci-metrics`` branch (JSONL history + rendered index.html) so regressions
+# show over time. Mirrors the ots:push_proofs pattern: fetch the branch,
+# append, render, push back. allow_failure keeps a transient push race from
+# reddening the pipeline; the next run catches the branch up.
+metrics:trend:
+  stage: metrics
+  image: ${NODE_IMAGE}
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - git config --global user.email "ci@plexichat.com"
+    - git config --global user.name "Plexichat CI"
+  needs:
+    - performance:no_slow_tests
+  script:
+    # The ci-metrics branch only tracks ci-metrics.jsonl + index.html, so
+    # checking it out would delete scripts/ from the worktree.  Copy the
+    # publish script to /tmp first, and fetch the branch (CI only checks
+    # out the pipeline ref by default, so ci-metrics is not local).
+    - cp scripts/trend-publish.cjs /tmp/trend-publish.cjs
+    - git fetch origin ci-metrics || true
+    - |
+      if git rev-parse --verify origin/ci-metrics >/dev/null 2>&1; then
+        git checkout -B ci-metrics origin/ci-metrics
+      else
+        git checkout --orphan ci-metrics
+        git rm -rf . 2>/dev/null || true
+      fi
+    - node /tmp/trend-publish.cjs merge --metrics test-durations.json --history ci-metrics.jsonl --out ci-metrics.jsonl
+    - node /tmp/trend-publish.cjs render --history ci-metrics.jsonl --out index.html --project "$CI_PROJECT_PATH" --gate 5.0
+    - |
+      git add ci-metrics.jsonl index.html
+      if git diff --cached --quiet; then
+        echo "No new metrics to commit"
+      else
+        git commit -m "CI metrics: $CI_COMMIT_SHORT_SHA"
+        PUSHED=0
+        for attempt in 1 2 3; do
+          if git push origin ci-metrics 2>/dev/null; then
+            PUSHED=1
+            break
+          fi
+          echo "push attempt $attempt failed; rebasing onto remote"
+          git pull --rebase origin ci-metrics 2>/dev/null || true
+        done
+        if [ "$PUSHED" != "1" ]; then
+          echo "WARN: ci-metrics push failed after retries (trend catches up next run)"
+        fi
+      fi
+  artifacts:
+    when: always
+    paths:
+      - index.html
+      - ci-metrics.jsonl
+    expire_in: 1 year
+  allow_failure: true
   resource_group: plexichat-ci
 
 # =============================================================================
