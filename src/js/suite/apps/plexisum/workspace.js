@@ -2357,6 +2357,15 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             state.revision = resultRevision;
             updateRevisionLabel();
         }
+        // The renderer may not be mounted yet (the workspace subscribes to the
+        // realtime fabric before Univer finishes booting) or may have failed
+        // to mount. In those cases fall back to a full viewport reload rather
+        // than dereferencing a null handle — which would drop the remote edit
+        // after the idempotency watermark above had already advanced past it.
+        if (!state.univerHandle || typeof state.univerHandle.applyRemoteOp !== 'function') {
+            void loadViewport();
+            return;
+        }
         const action = state.univerHandle.applyRemoteOp(payload);
         const changedCells = [];
         for (const cell of op.cells) {
