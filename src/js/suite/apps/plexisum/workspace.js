@@ -2461,13 +2461,13 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         if (typeof window.showToast === 'function' && eventData.actor_id) {
             window.showToast(`Workbook updated by user ${eventData.actor_id}`, 'info');
         }
-        if (eventData.kind === 'comment' && eventData.mentions) {
-            const mentioned = String(eventData.mentions[0] || '');
+        if (eventData.kind === 'comment' && Array.isArray(eventData.mentions)) {
             const selfId = window.AppState?.currentUser?.id;
-            if (mentioned && selfId && mentioned === String(selfId)) {
-                if (typeof window.showToast === 'function') {
-                    window.showToast('You were mentioned in a workbook comment', 'warning');
-                }
+            const mentioned = selfId != null && eventData.mentions.some(
+                (id) => String(id) === String(selfId),
+            );
+            if (mentioned && typeof window.showToast === 'function') {
+                window.showToast('You were mentioned in a workbook comment', 'warning');
             }
         }
         // A SUM_OP delta may have already advanced state.revision for this
