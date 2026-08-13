@@ -2243,7 +2243,6 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         state.conditionalFormats = Array.isArray(result.conditional_formats)
             ? result.conditional_formats
             : [];
-        state.filters = Array.isArray(result.filters) ? result.filters : [];
         state.hiddenRows = new Set(
             Array.isArray(result.hidden_rows) ? result.hidden_rows.map(Number) : [],
         );
