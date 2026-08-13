@@ -830,6 +830,45 @@ test('ClientFormulaRuntime recomputeAffected is incremental', () => {
     expectNumber(results.get('0:2'), 21);
 });
 
+test('recomputeAffected works with numeric-keyed maps (production)', () => {
+    // The workspace's live cell map is keyed by packed numeric keys
+    // (row * 16384 + col), not "row:col" strings. recomputeAffected must
+    // decode the engine's string keys back to {row, col} correctly — the
+    // old numeric coercion produced NaN coordinates and silently skipped
+    // every dependent formula on incremental edits.
+    const MAX_COLUMNS = 16384;
+    const key = (r, c) => r * MAX_COLUMNS + c;
+    const cells = new Map();
+    cells.set(key(0, 0), { value_type: 'number', value: 10 });
+    cells.set(key(1, 1), { value_type: 'formula', formula: 'A1*2', value: null });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+    cells.set(key(0, 0), { value_type: 'number', value: 21 });
+    runtime.syncCells([{ row: 0, column: 0 }]);
+    const results = runtime.recomputeAffected([{ row: 0, column: 0 }]);
+    assert.ok(results.has(key(1, 1)), 'B2 must be recomputed when A1 changes');
+    expectNumber(results.get(key(1, 1)), 42);
+});
+
+test('editing a formula cell recomputes its own result', () => {
+    // Editing B1 = A1*4 must recompute B1's own value, not only its
+    // dependents. Before this fix, getAffectedFormulas only discovered
+    // downstream formulas, so the edited cell kept showing its raw formula.
+    const MAX_COLUMNS = 16384;
+    const key = (r, c) => r * MAX_COLUMNS + c;
+    const cells = new Map();
+    cells.set(key(0, 0), { value_type: 'number', value: 3 });
+    const runtime = new ClientFormulaRuntime(cells);
+    runtime.indexFormulas();
+    // Simulate the workspace edit path: set the formula cell, register it,
+    // then recompute affected cells for its own coordinate.
+    cells.set(key(1, 0), { value_type: 'formula', formula: 'A1*4', value: null });
+    runtime.recalc.registerFormula(1, 0, 'A1*4', extractRefs);
+    const results = runtime.recomputeAffected([{ row: 1, column: 0 }]);
+    assert.ok(results.has(key(1, 0)), 'the edited formula must recompute its own value');
+    expectNumber(results.get(key(1, 0)), 12);
+});
+
 test('extractRefs finds cell references in formulas', () => {
     // A1:B2 expands to all four cells; C3 is a single ref.
     const refs = extractRefs('SUM(A1:B2)*C3');
