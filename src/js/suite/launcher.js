@@ -1287,10 +1287,21 @@ function renderDomainWorkspace(appId, item) {
     // shell with overflow:hidden would clip their longer content).
     setWorkspaceMode(appId === 'plexisum');
 
-    if (appId === 'plexisum' && item.sheets) {
+    if (appId === 'plexisum') {
         // Real bounded-viewport grid workspace: the renderer adapter mounts
         // here with operation capture, revision tracking, CSV, sharing, and
         // range permissions — all backed by the Sum domain.
+        if (!Array.isArray(item.sheets) || !item.sheets.length) {
+            // A workbook must always carry at least one sheet. Surface an
+            // explicit error instead of falling through to the generic
+            // Stash-styled fallback surface (wrong labels + wrong affordances).
+            renderError(recentGrid, 'This workbook has no sheets and could not be opened.', () => {
+                void loadDomainWorkspace(appId, item.id, state.routeGeneration);
+            });
+            recentTitle.textContent = 'Workbook workspace';
+            setStatus(recentStatus, 'Unavailable', 'alert');
+            return;
+        }
         recentTitle.textContent = 'Workbook workspace';
         setStatus(recentStatus, 'Loaded');
         mountSumWorkspace(recentGrid, item, {
