@@ -64,5 +64,13 @@
     "@univerjs/sheets-ui": "0.25.1",
     "@univerjs/ui": "0.25.1",
     "phosphor-icons": "^1.4.2"
+  },
+  "overrides": {
+    "@univerjs/core": {
+      "nanoid": "5.1.16"
+    },
+    "postcss": {
+      "nanoid": "3.3.18"
+    }
   }
 }

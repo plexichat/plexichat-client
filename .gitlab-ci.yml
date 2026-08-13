@@ -171,7 +171,13 @@ test:unit:
     # stdout while the junit reporter writes per-test durations to a file
     # that feeds the performance:no_slow_tests gate (Node >= 20.13).
     - mkdir -p test-results
-    - node --test --test-reporter=spec --test-reporter-destination=stdout \
+    - |
+      # Literal block (not a folded scalar): YAML folds plain multi-line
+      # scalars to a single line, which turns the ``\`` line continuations
+      # into literal backslashes and merges arguments, making Node treat
+      # ``--test-reporter=junit`` as a file path.
+      node --test \
+        --test-reporter=spec --test-reporter-destination=stdout \
         --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
         'tests/unit/*.test.mjs'
   artifacts:
@@ -216,7 +222,9 @@ test:e2e:
       # auto-starts it on port 5411. CI_JOB_TOKEN grants read access to the
       # backend project (same GitLab group).
       BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
-      git clone --depth 1 "https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git" ../plexichat
+      # The runner's hosts file maps gitlab.plexichat.com to the local
+      # GitLab IP, which serves over HTTP (port 80), not HTTPS (443).
+      git clone --depth 1 "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git" ../plexichat
       cd ../plexichat
       python3 -m venv .venv
       . .venv/bin/activate
@@ -682,7 +690,7 @@ validate_master_and_tag:
     - git config --global user.email "automerge@plexichat.com"
     - git config --global user.name "Plexichat automerge dev into master"
     - git tag -a "$BUILD_TAG" -m "$COMMIT_MSG"
-    - REPO_URL="https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+    - REPO_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
     - git push "$REPO_URL" "$BUILD_TAG" -o ci.skip
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
