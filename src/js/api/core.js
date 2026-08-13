@@ -811,6 +811,7 @@ async function _invalidateRelatedCaches(endpoint) {
   if (endpoint.includes("/relationships")) await invalidateCache("/relationships");
   if (endpoint.includes("/users/@me")) await invalidateCache("/users/@me");
   if (endpoint.includes("/notifications")) await invalidateCache("/notifications");
+  if (endpoint.includes("/profile")) await invalidateCache("/features/users/");
 }
 
 // Export all core functions
