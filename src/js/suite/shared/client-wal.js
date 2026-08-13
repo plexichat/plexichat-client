@@ -10,6 +10,28 @@ const DB_NAME = 'plexisum-wal';
 const DB_VERSION = 1;
 const STORE_NAME = 'operations';
 
+/**
+ * Validate an ordered list of pending WAL records.
+ *
+ * Records are sorted by base_revision by ``getPendingOps`` before this runs,
+ * so validation only checks field integrity — NOT strict base_revision
+ * monotonicity. The previous strict check was false-positive-prone: several
+ * edits queued before the next acknowledgement all share the same
+ * base_revision, so a strictly-increasing check truncated perfectly valid
+ * WALs and dropped unsaved edits on reload.
+ */
+export function validateWalOps(ops) {
+    const records = Array.isArray(ops) ? ops : [];
+    const valid = records.every((op) => (
+        op
+        && typeof op.operation_id === 'string' && op.operation_id.length > 0
+        && typeof op.operation_type === 'string' && op.operation_type.length > 0
+        && op.base_revision !== undefined && op.base_revision !== null
+        && Number.isFinite(Number(op.base_revision))
+    ));
+    return { valid, truncated: !valid };
+}
+
 export class ClientWAL {
     constructor(workbookId) {
         this.workbookId = workbookId;
@@ -76,17 +98,21 @@ export class ClientWAL {
         });
     }
 
-    async getPendingOps(afterRevision = 0) {
+    async getPendingOps(afterRevision = null) {
         if (!this.db) throw new Error('WAL not open');
         return new Promise((resolve, reject) => {
             const tx = this.db.transaction(STORE_NAME, 'readonly');
             const store = tx.objectStore(STORE_NAME);
             const index = store.index('base_revision');
-            const range = IDBKeyRange.lowerBound(afterRevision, true);
-            const request = index.getAll(range);
+            // Default to "all pending ops": lowerBound(0, exclusive) would
+            // silently drop ops whose base_revision is 0 (a brand-new
+            // workbook's first edits), losing them on replay.
+            const request = afterRevision == null || Number(afterRevision) < 0
+                ? index.getAll()
+                : index.getAll(IDBKeyRange.lowerBound(Number(afterRevision), true));
             request.onsuccess = (event) => {
                 const results = event.target.result || [];
-                results.sort((a, b) => a.base_revision - b.base_revision);
+                results.sort((a, b) => Number(a.base_revision) - Number(b.base_revision));
                 resolve(results);
             };
             request.onerror = (event) => reject(event.target.error);
@@ -106,38 +132,20 @@ export class ClientWAL {
 
     async validate() {
         if (!this.db) throw new Error('WAL not open');
-        return new Promise((resolve, reject) => {
-            const tx = this.db.transaction(STORE_NAME, 'readonly');
-            const store = tx.objectStore(STORE_NAME);
-            const request = store.openCursor();
-            let lastRevision = -1;
-            let valid = true;
-
-            request.onsuccess = (event) => {
-                const cursor = event.target.result;
-                if (!cursor) {
-                    if (!valid) {
-                        this.clear().then(() => resolve({ valid: false, truncated: true }));
-                    } else {
-                        resolve({ valid: true });
-                    }
-                    return;
-                }
-
-                const op = cursor.value;
-                if (!op.operation_id || !op.operation_type || op.base_revision === undefined) {
-                    valid = false;
-                }
-                if (op.base_revision <= lastRevision) {
-                    valid = false;
-                }
-                lastRevision = op.base_revision;
-
-                cursor.continue();
-            };
-
-            request.onerror = (event) => reject(event.target.error);
-        });
+        let ops;
+        try {
+            ops = await this.getPendingOps();
+        } catch (error) {
+            return { valid: false, truncated: false };
+        }
+        const result = validateWalOps(ops);
+        if (!result.valid) {
+            // Await the truncation so a replay started right after validate()
+            // never races a still-in-flight clear().
+            await this.clear();
+            return { valid: false, truncated: true };
+        }
+        return { valid: true };
     }
 
     /**
