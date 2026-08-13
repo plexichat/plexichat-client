@@ -726,8 +726,19 @@ function renderDomainItems(appId, items) {
         const heading = document.createElement('strong');
         heading.textContent = appId === 'plexistash' ? 'No matching Stash items' : 'No matching workbooks';
         const detail = document.createElement('span');
-        detail.textContent = 'Try a different search or create something new.';
+        detail.textContent = appId === 'plexisum'
+            ? 'PlexiSum turns Plexichat conversations into collaborative spreadsheets. Create your first workbook to get started.'
+            : 'Try a different search or create something new.';
         empty.append(heading, detail);
+        if (appId === 'plexisum') {
+            const create = document.createElement('button');
+            create.type = 'button';
+            create.className = 'btn btn-primary';
+            create.append(createIcon('plus'));
+            create.appendChild(document.createTextNode(' Create workbook'));
+            create.addEventListener('click', () => void createDomainItem('plexisum'));
+            empty.appendChild(create);
+        }
         recentGrid.appendChild(empty);
         return;
     }

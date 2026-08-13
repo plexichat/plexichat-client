@@ -100,7 +100,7 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
     capability: 'plexisum',
     homePath: '/app.html#app=plexisum',
     workspacePath: '/app.html#app=plexisum&workbook=:artifactId',
-    settingsPath: '/settings.html#app=plexisum',
+    settingsPath: '/settings.html#plexisum',
     onboardingPath: '/app.html#app=plexisum&onboarding=1',
     createAction: 'create-plexisum-workbook',
     scopes: ['personal', 'server'],

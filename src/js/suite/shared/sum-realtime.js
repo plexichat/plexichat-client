@@ -17,11 +17,65 @@
  *   // ... on teardown:
  *   SumRealtime.unsubscribe(workbookId);
  */
+import { applySumOperation, getSumWorkbook } from '../../api/sum.js';
+import { ClientWAL } from './client-wal.js';
+
 var SumRealtime = window.SumRealtime || (function () {
     "use strict";
 
     /** @type {Object<string, {baseRevision: number, onOp: ?Function, onSync: ?Function}>} */
     var subscriptions = {};
+
+    /**
+     * Replay a workbook's pending client-WAL operations against the REST
+     * authority (idempotent by operation_id). Returns the workbook's revision
+     * after replay (or the initial revision when there was nothing to do).
+     * Used both on mount (page-reload durability) and on gateway reconnect.
+     * @param {string|number} workbookId
+     * @param {number} initialRevision - last known revision to rebase from.
+     * @returns {Promise<number>} final revision.
+     */
+    async function replayWorkbookWal(workbookId, initialRevision = 0) {
+        const wal = new ClientWAL(workbookId);
+        let base = Number(initialRevision) || 0;
+        try {
+            await wal.open();
+            const check = await wal.validate();
+            if (!check.valid) {
+                console.warn(`[SumRealtime] WAL corrupted for ${workbookId}, truncated`);
+            }
+            await wal.replay(async (op) => {
+                let body = {
+                    operation_id: op.operation_id,
+                    operation_type: op.operation_type,
+                    base_revision: base,
+                    cells: op.cells,
+                };
+                let result = await applySumOperation(workbookId, op.sheet_id, body);
+                if (result?.error && result.error.code === 409) {
+                    // Another writer advanced the revision while we were away;
+                    // rebase once and retry. Idempotency is still enforced by
+                    // operation_id server-side, so an already-applied op is
+                    // never double-applied.
+                    const fresh = await getSumWorkbook(workbookId);
+                    if (!fresh?.error) {
+                        base = Number(fresh.current_revision) || base;
+                    }
+                    body = { ...body, base_revision: base };
+                    result = await applySumOperation(workbookId, op.sheet_id, body);
+                }
+                if (result?.error) {
+                    console.warn('[SumRealtime] WAL replay failed for op:', result.error.message);
+                    return false;
+                }
+                base = Number(result.revision) || base + 1;
+                return true;
+            });
+        } finally {
+            wal.close();
+        }
+        return base;
+    }
 
     /**
      * Subscribe to a workbook's real-time fabric.
@@ -62,28 +116,16 @@ var SumRealtime = window.SumRealtime || (function () {
         for (const workbookId of Object.keys(subscriptions)) {
             const sub = subscriptions[workbookId];
 
-            if (window.ClientWAL) {
-                const wal = new window.ClientWAL(workbookId);
-                wal.open().then(() => wal.validate()).then(result => {
-                    if (!result.valid) {
-                        console.warn(`[SumRealtime] WAL corrupted for ${workbookId}, truncated`);
+            // Replay any pending WAL ops first (page reload or a failed
+            // flush while offline), then re-establish the subscription. The
+            // replay is idempotent by operation_id and rebases on conflict.
+            void replayWorkbookWal(workbookId, sub.baseRevision)
+                .then((revision) => {
+                    if (Number(revision) > (Number(sub.baseRevision) || 0)) {
+                        sub.baseRevision = Number(revision);
                     }
-                    return wal.getPendingOps();
-                }).then(async (ops) => {
-                    if (ops.length > 0) {
-                        console.log(`[SumRealtime] Replaying ${ops.length} pending ops for ${workbookId}`);
-                        for (const op of ops) {
-                            try {
-                                await window.SumAPI?.applySumOperation?.(workbookId, op.sheet_id, op);
-                            } catch (e) {
-                                console.error('[SumRealtime] Failed to replay op:', e);
-                            }
-                        }
-                        await wal.clear();
-                    }
-                    wal.close();
-                }).catch(() => {});
-            }
+                })
+                .catch(() => {});
 
             if (
                 typeof window.WebSocketManager !== "undefined" &&
@@ -154,6 +196,7 @@ var SumRealtime = window.SumRealtime || (function () {
         subscribe,
         unsubscribe,
         resubscribeAll,
+        replayWorkbookWal,
         handleGatewayOp,
         handleGatewaySync,
         has,

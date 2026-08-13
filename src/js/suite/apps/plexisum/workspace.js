@@ -42,6 +42,7 @@ import {
     setSumFreeze,
     setSumPresence,
     setSumRangePermission,
+    setSumWorkbookTemplate,
     setSumValidation,
     removeSumRangePermission,
     sortSumRange,
@@ -49,7 +50,11 @@ import {
 } from '../../../api/sum.js';
 import { renderSpinner } from '../../../ui/loading.js';
 import { SumRealtime } from '../../shared/sum-realtime.js';
+import { ClientWAL } from '../../shared/client-wal.js';
 import { ClientFormulaRuntime, extractRefs } from './client-formulas.js';
+import { ChartEngine } from './charts.js';
+import { PivotTableEngine, autoConfigurePivot, pivotToGrid } from './pivot.js';
+import { createSparkline } from './sparklines.js';
 import { estimateCellWidth } from './dynamic-format.js';
 
 const DEFAULT_ROWS = 50;
@@ -155,6 +160,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         workbookId: workbook.id,
         title: workbook.title || 'Untitled workbook',
         pinned: workbook.pinned === true,
+        isTemplate: workbook.is_template === true,
         revision: Number(workbook.current_revision) || 0,
         sheets: Array.isArray(workbook.sheets) ? workbook.sheets : [],
         activeSheetId: Array.isArray(workbook.sheets) && workbook.sheets.length ? workbook.sheets[0].id : null,
@@ -366,6 +372,36 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     autoFitBtn.addEventListener('click', () => void autoFitColumns());
     toolbar.appendChild(autoFitBtn);
 
+    const chartBtn = document.createElement('button');
+    chartBtn.type = 'button';
+    chartBtn.className = 'btn btn-secondary btn-sm';
+    chartBtn.append(createIcon('chart-bar'));
+    chartBtn.appendChild(document.createTextNode(' Chart'));
+    chartBtn.title = 'Chart the selected range';
+    chartBtn.setAttribute('aria-label', 'Chart the selected range');
+    chartBtn.addEventListener('click', () => void openChartPanel());
+    toolbar.appendChild(chartBtn);
+
+    const pivotBtn = document.createElement('button');
+    pivotBtn.type = 'button';
+    pivotBtn.className = 'btn btn-secondary btn-sm';
+    pivotBtn.append(createIcon('table'));
+    pivotBtn.appendChild(document.createTextNode(' Pivot'));
+    pivotBtn.title = 'Summarize the selected range as a pivot table';
+    pivotBtn.setAttribute('aria-label', 'Pivot table');
+    pivotBtn.addEventListener('click', () => void openPivotPanel());
+    toolbar.appendChild(pivotBtn);
+
+    const sparklineBtn = document.createElement('button');
+    sparklineBtn.type = 'button';
+    sparklineBtn.className = 'btn btn-secondary btn-sm';
+    sparklineBtn.append(createIcon('pulse'));
+    sparklineBtn.appendChild(document.createTextNode(' Sparklines'));
+    sparklineBtn.title = 'Preview in-cell sparklines for the selected range';
+    sparklineBtn.setAttribute('aria-label', 'Sparklines');
+    sparklineBtn.addEventListener('click', () => void openSparklinePanel());
+    toolbar.appendChild(sparklineBtn);
+
     const validationBtn = document.createElement('button');
     validationBtn.type = 'button';
     validationBtn.className = 'btn btn-secondary btn-sm';
@@ -407,6 +443,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             sortDescBtn,
             validationBtn,
             commentsBtn,
+            templateBtn,
             ...Array.from(formatBar.querySelectorAll('button')),
         ];
         editActions.forEach((button) => {
@@ -441,6 +478,36 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     shareBtn.appendChild(document.createTextNode(' Share'));
     shareBtn.addEventListener('click', () => void openSharePanel());
     toolbar.appendChild(shareBtn);
+
+    const templateBtn = document.createElement('button');
+    templateBtn.type = 'button';
+    templateBtn.className = 'btn btn-secondary btn-sm';
+    templateBtn.setAttribute('aria-label', 'Toggle template');
+    templateBtn.addEventListener('click', () => void toggleTemplate());
+    toolbar.appendChild(templateBtn);
+
+    function updateTemplateButton() {
+        templateBtn.innerHTML = '';
+        templateBtn.append(createIcon('copy'));
+        templateBtn.appendChild(document.createTextNode(
+            state.isTemplate ? ' Template' : ' Save as template',
+        ));
+        templateBtn.title = state.isTemplate
+            ? 'Unmark this workbook as a template'
+            : 'Mark this workbook as a reusable template';
+    }
+
+    async function toggleTemplate() {
+        const next = !state.isTemplate;
+        const result = await setSumWorkbookTemplate(state.workbookId, next);
+        if (result?.error) {
+            showToast(`Could not ${next ? 'save' : 'unmark'} template: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        state.isTemplate = result.is_template === true;
+        updateTemplateButton();
+        showToast(state.isTemplate ? 'Saved as a template' : 'Template removed', 'success');
+    }
 
     const lockBtn = document.createElement('button');
     lockBtn.type = 'button';
@@ -894,9 +961,41 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
 
     // ── optimistic edit pipeline (local echo + debounced flush) ─────────────
 
+    // Client-side write-ahead log: every queued op is persisted to IndexedDB
+    // before it is sent, and removed only once the server acks it. Survives
+    // page reloads; replayWorkbookWal() re-applies the survivors idempotently.
+    let wal = null;
+
+    async function openWal() {
+        if (wal) return wal;
+        wal = new ClientWAL(state.workbookId);
+        await wal.open();
+        return wal;
+    }
+
+    async function appendWal(payload) {
+        try {
+            const store = await openWal();
+            await store.appendOp({ ...payload, sheet_id: state.activeSheetId });
+        } catch (error) {
+            // Best-effort: a WAL write failure must never block an edit.
+            console.warn('[PlexiSum] WAL append failed:', error);
+        }
+    }
+
+    async function removeWal(operationId) {
+        if (!wal) return;
+        try {
+            await wal.removeOp(operationId);
+        } catch (error) {
+            console.warn('[PlexiSum] WAL remove failed:', error);
+        }
+    }
+
     function enqueueCellOp(payload) {
         if (state.disposed) return;
         state.pendingOps.push(payload);
+        void appendWal(payload);
         scheduleFlush();
     }
 
@@ -961,6 +1060,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                         return false;
                     }
                     state.pendingOps.shift();
+                    void removeWal(payload.operation_id);
                     state.revision = Number(result.revision) || state.revision + 1;
                     broadcastSumOp(
                         payload.operation_id,
@@ -1090,12 +1190,15 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         try {
             const { mountUniverRenderer } = await import('./univer-renderer.js');
             const testHookEnabled = window.localStorage.getItem('plexisum.test-hook') === '1';
-            // Test-only render override (bench DPR probe): an explicit
-            // maxPixelRatio from localStorage when the test hook is on.
+            // Render-quality preference: cap the engine's devicePixelRatio so
+            // large workbooks can trade fidelity for GPU/CPU headroom. 0 (or
+            // absent) disables the cap and renders at the device's native
+            // ratio. The render bench sets the same key, so it still works.
             let maxPixelRatio;
-            if (testHookEnabled) {
-                const override = Number(window.localStorage.getItem('plexisum.maxPixelRatio'));
-                if (Number.isFinite(override)) maxPixelRatio = override;
+            const pixelRatioSetting = window.localStorage.getItem('plexisum.maxPixelRatio');
+            if (pixelRatioSetting !== null) {
+                const override = Number(pixelRatioSetting);
+                if (Number.isFinite(override) && override >= 0) maxPixelRatio = override;
             }
             state.univerHandle = await mountUniverRenderer(gridHostEl, {
                 viewport: stateToViewport(),
@@ -1131,8 +1234,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                         cells,
                     };
                     // Univer has already painted the edit; just persist it.
-                    state.pendingOps.push(payload);
-                    scheduleFlush();
+                    enqueueCellOp(payload);
                 },
                 // Keep the workspace chrome (formula bar + format toolbar)
                 // tracking the engine's active cell: Univer paints to canvas,
@@ -2359,6 +2461,14 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 }
             }
         }
+        // A SUM_OP delta may have already advanced state.revision for this
+        // exact change (single-worker deployments deliver both the granular
+        // delta and this event). Skip the full viewport reload when we are
+        // already at (or past) the event's revision so one remote edit does
+        // not trigger two repaints. Cross-worker edits still reload because
+        // no SUM_OP reaches this client first.
+        const remoteRevision = Number(eventData.revision) || 0;
+        if (remoteRevision && remoteRevision <= state.revision) return;
         void loadViewport();
     }
 
@@ -2376,8 +2486,15 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         state.presenceTimer = window.setInterval(() => void refreshPresence(), 20000);
         // Poll fallback every 15s for deployments without a live gateway;
         // a revision bump triggers a viewport reload (remote edits land).
+        // When the gateway is connected, SUM_OP deltas and WORKBOOK_UPDATE
+        // events already keep the grid live, so skip the poll (it would only
+        // perform a redundant full workbook read).
         state.syncTimer = window.setInterval(async () => {
             if (state.disposed) return;
+            const connected = typeof window.WebSocketManager !== 'undefined'
+                && typeof window.WebSocketManager.isConnected === 'function'
+                && window.WebSocketManager.isConnected();
+            if (connected) return;
             const fresh = await getSumWorkbook(state.workbookId);
             if (!fresh?.error) {
                 const remoteRevision = Number(fresh.current_revision) || 0;
@@ -2917,6 +3034,186 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         }
     }
 
+    // ── charts / pivot / sparklines ────────────────────────────────────────
+
+    function readRangeData() {
+        const { startRow, startColumn, endRow, endColumn } = state.selectedRange;
+        const r0 = Math.min(startRow, endRow);
+        const r1 = Math.max(startRow, endRow);
+        const c0 = Math.min(startColumn, endColumn);
+        const c1 = Math.max(startColumn, endColumn);
+        const data = [];
+        for (let r = r0; r <= r1; r += 1) {
+            const row = [];
+            for (let c = c0; c <= c1; c += 1) {
+                const cell = state.cells.get(cellKey(r, c));
+                row.push(cell ? displayValue(cell) : '');
+            }
+            data.push(row);
+        }
+        return { data, rowStart: r0, columnStart: c0, rowEnd: r1, columnEnd: c1 };
+    }
+
+    function renderTable(grid) {
+        const table = document.createElement('table');
+        table.className = 'plexisum-data-table';
+        const thead = document.createElement('thead');
+        const tbody = document.createElement('tbody');
+        grid.forEach((row, rIdx) => {
+            const tr = document.createElement('tr');
+            row.forEach((value) => {
+                const cell = document.createElement(rIdx === 0 ? 'th' : 'td');
+                cell.textContent = value == null ? '' : String(value);
+                tr.appendChild(cell);
+            });
+            (rIdx === 0 ? thead : tbody).appendChild(tr);
+        });
+        table.append(thead, tbody);
+        return table;
+    }
+
+    function makePanel(title) {
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', title);
+        const head = document.createElement('div');
+        head.className = 'plexisum-panel-head';
+        const label = document.createElement('strong');
+        label.textContent = title;
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'icon-btn plexisum-panel-close';
+        close.setAttribute('aria-label', 'Close');
+        close.textContent = '×';
+        close.addEventListener('click', () => panel.remove());
+        head.append(label, close);
+        const body = document.createElement('div');
+        body.className = 'plexisum-panel-body';
+        panel.append(head, body);
+        root.appendChild(panel);
+        return { panel, body };
+    }
+
+    function selectedRangeLabel() {
+        const { data, rowStart, columnStart, rowEnd, columnEnd } = readRangeData();
+        if (data.length === 1 && data[0].length === 1) {
+            return cellAddress(rowStart, columnStart);
+        }
+        return `${cellAddress(rowStart, columnStart)}:${cellAddress(rowEnd, columnEnd)}`;
+    }
+
+    function openChartPanel() {
+        const { data } = readRangeData();
+        const { body } = makePanel('Chart');
+        const hint = document.createElement('p');
+        hint.className = 'plexisum-panel-hint';
+        hint.textContent = `Range ${selectedRangeLabel()} · first row is used as headers.`;
+        body.appendChild(hint);
+        const typeSel = document.createElement('select');
+        typeSel.setAttribute('aria-label', 'Chart type');
+        typeSel.innerHTML = ['column', 'bar', 'line', 'area', 'pie', 'donut']
+            .map((type) => `<option value="${type}">${type[0].toUpperCase()}${type.slice(1)}</option>`)
+            .join('');
+        body.appendChild(typeSel);
+        const stage = document.createElement('div');
+        stage.className = 'plexisum-chart-stage';
+        body.appendChild(stage);
+        const render = () => {
+            stage.innerHTML = new ChartEngine().create(data, {
+                type: typeSel.value,
+                title: state.title,
+                width: 360,
+                height: 220,
+            });
+        };
+        typeSel.addEventListener('change', render);
+        render();
+    }
+
+    function openPivotPanel() {
+        const { data } = readRangeData();
+        const { body } = makePanel('Pivot table');
+        const hint = document.createElement('p');
+        hint.className = 'plexisum-panel-hint';
+        hint.textContent = `Range ${selectedRangeLabel()} · first row is used as headers.`;
+        body.appendChild(hint);
+        const engine = new PivotTableEngine();
+        let config = autoConfigurePivot(data);
+        const stage = document.createElement('div');
+        stage.className = 'plexisum-pivot-stage';
+        body.appendChild(stage);
+        const render = () => {
+            if (!data.length || !config.values.length) {
+                stage.innerHTML = '';
+                const empty = document.createElement('p');
+                empty.className = 'plexisum-panel-empty';
+                empty.textContent = 'Select a range with at least one header row and one numeric column.';
+                stage.appendChild(empty);
+                return;
+            }
+            stage.replaceChildren(renderTable(pivotToGrid(engine.create(data, config))));
+        };
+        render();
+        if (config.values.length) {
+            const agg = document.createElement('select');
+            agg.setAttribute('aria-label', 'Aggregation');
+            agg.innerHTML = ['sum', 'count', 'avg', 'min', 'max']
+                .map((a) => `<option value="${a}"${config.values[0].agg === a ? ' selected' : ''}>${a.toUpperCase()}</option>`)
+                .join('');
+            agg.addEventListener('change', () => {
+                config = { ...config, values: config.values.map((v) => ({ ...v, agg: agg.value })) };
+                render();
+            });
+            body.insertBefore(agg, stage);
+        }
+    }
+
+    function openSparklinePanel() {
+        const { data } = readRangeData();
+        const { body } = makePanel('Sparklines');
+        const hint = document.createElement('p');
+        hint.className = 'plexisum-panel-hint';
+        hint.textContent = `Range ${selectedRangeLabel()} · one sparkline per row across its numeric cells.`;
+        body.appendChild(hint);
+        const typeSel = document.createElement('select');
+        typeSel.setAttribute('aria-label', 'Sparkline type');
+        typeSel.innerHTML = ['line', 'column', 'winloss']
+            .map((type) => `<option value="${type}">${type[0].toUpperCase()}${type.slice(1)}</option>`)
+            .join('');
+        body.appendChild(typeSel);
+        const stage = document.createElement('div');
+        stage.className = 'plexisum-sparkline-stage';
+        body.appendChild(stage);
+        const render = () => {
+            stage.innerHTML = '';
+            const svgs = [];
+            for (const row of data) {
+                const values = row
+                    .map((value) => (value === '' ? null : Number(value)))
+                    .filter((value) => value !== null && Number.isFinite(value));
+                if (values.length) {
+                    svgs.push(createSparkline(values, { type: typeSel.value, width: 340, height: 24 }));
+                }
+            }
+            if (!svgs.length) {
+                const empty = document.createElement('p');
+                empty.className = 'plexisum-panel-empty';
+                empty.textContent = 'No numeric values in the selected range.';
+                stage.appendChild(empty);
+                return;
+            }
+            for (const svg of svgs) {
+                const wrap = document.createElement('div');
+                wrap.className = 'plexisum-sparkline-row';
+                wrap.innerHTML = svg;
+                stage.appendChild(wrap);
+            }
+        };
+        typeSel.addEventListener('change', render);
+        render();
+    }
+
     function renderSheetTabs() {
         sheetTabs.innerHTML = '';
         for (const sheet of state.sheets) {
@@ -2968,6 +3265,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
 
     updateRevisionLabel();
     updatePinButton();
+    updateTemplateButton();
     renderSheetTabs();
     updatePermissionUi();
     updateUndoRedoButtons();
@@ -2982,8 +3280,32 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             // Best-effort preload; mountUniver's own try/catch handles a
             // real load failure.
         });
-    void loadViewport();
-    startRealtimeSync();
+    // Boot sequence: seed the viewport, replay any offline edits that survived
+    // in the client WAL (page-reload durability), then attach the real-time
+    // fabric. Replay is idempotent by operation_id and rebases on conflict.
+    void (async () => {
+        await loadViewport();
+        if (state.disposed) return;
+        const before = state.revision;
+        let replayed = before;
+        try {
+            replayed = await SumRealtime.replayWorkbookWal(
+                state.workbookId,
+                state.revision,
+            );
+        } catch (error) {
+            // Offline durability is best-effort: if IndexedDB is unavailable
+            // (e.g. private browsing), continue with the live grid instead of
+            // blocking the real-time fabric.
+            console.warn('[PlexiSum] WAL replay failed:', error);
+        }
+        state.revision = Number(replayed) || state.revision;
+        if (Number(replayed) > before) {
+            await loadViewport();
+        }
+        if (state.disposed) return;
+        startRealtimeSync();
+    })();
     // Undo/redo is server-backed in both renderers (the same operation
     // pipeline persists the inverse). The capture phase pre-empts Univer's
     // own Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y shortcuts so its native undo stack

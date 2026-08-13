@@ -10,11 +10,12 @@ conversation context.
 - recent workbooks
 - pinned workbooks
 - shared workbooks
-- templates
-- CSV import first, XLSX after the core model is stable
+- templates (server-flagged; instantiate copies, or save any workbook as a
+  template from the workspace)
+- CSV and XLSX import/export
 - large-workbook/indexing status
-- new workbook action
-- search by workbook/sheet metadata
+- new workbook action + first-run onboarding empty state
+- search by workbook/sheet metadata (server-side title search)
 
 ## Workspace
 
@@ -22,8 +23,13 @@ conversation context.
 - formula bar and formatting toolbar supplied by the Univer UI engine
 - collaborators, comments, mentions, share, revision, and connection state
 - frozen panes, filters, validation, conditional formatting, and snapshots
+- charts, pivot tables, and sparkline previews from the current selection
+- save-as-template toggle for the open workbook
 - explicit loading and partial-viewport states
 - safe read-only mode at workbook/sheet/range level
+- client write-ahead log (IndexedDB) for offline edit durability, replayed
+  idempotently on mount and reconnect
+- render-quality preference (pixel-ratio cap) from the PlexiSum settings
 
 ## Architecture
 

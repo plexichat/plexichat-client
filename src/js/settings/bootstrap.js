@@ -27,6 +27,7 @@ import { setupVoiceSettings } from '../modules/settings/settings-voice.js';
 import { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
 import { initPlexiscriptSettings } from './artifacts/plexiscript.js';
 import { initWhiteboardSettings } from './artifacts/whiteboard.js';
+import { initPlexisumSettings } from './artifacts/plexisum.js';
 
 /**
  * Main initialization function
@@ -188,6 +189,7 @@ export async function init() {
       if (typeof initPlexiscribeSettings === 'function') initPlexiscribeSettings();
       if (typeof initPlexiscriptSettings === 'function') initPlexiscriptSettings();
       if (typeof initWhiteboardSettings === 'function') initWhiteboardSettings();
+      if (typeof initPlexisumSettings === 'function') initPlexisumSettings();
     } catch (e) {
       console.error('Error setting up artifact settings:', e);
     }

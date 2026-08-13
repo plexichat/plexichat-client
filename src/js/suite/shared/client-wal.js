@@ -55,11 +55,23 @@ export class ClientWAL {
                 operation_id: op.operation_id || `wal-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
                 operation_type: op.operation_type || 'set_cell',
                 base_revision: op.base_revision || 0,
+                sheet_id: op.sheet_id ?? null,
                 cells: op.cells || [],
                 created_at: op.created_at || new Date().toISOString(),
             };
             const request = store.add(record);
             request.onsuccess = () => resolve(record);
+            request.onerror = (event) => reject(event.target.error);
+        });
+    }
+
+    async removeOp(operationId) {
+        if (!this.db) throw new Error('WAL not open');
+        return new Promise((resolve, reject) => {
+            const tx = this.db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.delete(String(operationId));
+            request.onsuccess = () => resolve();
             request.onerror = (event) => reject(event.target.error);
         });
     }
@@ -128,12 +140,27 @@ export class ClientWAL {
         });
     }
 
-    async replayOnBlob(blobBytes) {
+    /**
+     * Replay every pending op, in base_revision order, through an async apply
+     * function. ``applyFn`` receives the raw record (including ``sheet_id``)
+     * and must resolve true when the op is durably applied (or was already
+     * applied) so it can be removed from the WAL, or false to stop and keep
+     * it (and the remaining ops) for a later retry.
+     */
+    async replay(applyFn) {
+        if (!this.db) throw new Error('WAL not open');
         const pendingOps = await this.getPendingOps();
-        if (pendingOps.length === 0) return blobBytes;
-
-        console.log(`[ClientWAL] Replay of ${pendingOps.length} ops not yet implemented, returning original blob`);
-        return blobBytes;
+        for (const op of pendingOps) {
+            let applied = false;
+            try {
+                applied = Boolean(await applyFn(op));
+            } catch (error) {
+                console.warn('[ClientWAL] applyFn failed during replay:', error);
+            }
+            if (!applied) break;
+            await this.removeOp(op.operation_id);
+        }
+        return pendingOps.length;
     }
 }
 

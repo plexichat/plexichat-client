@@ -91,6 +91,9 @@
                         <a href="#whiteboard" class="settings-nav-link" data-section="whiteboard">
                             <i class="ph ph-chalkboard"></i> Whiteboard
                         </a>
+                        <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
+                            <i class="ph ph-table"></i> Plexisum
+                        </a>
                     </div>
                     <div class="nav-divider"></div>
                     <a href="#" class="danger" id="logout-btn">Log Out</a>
@@ -1557,6 +1560,24 @@
                       <input type="number" id="whiteboard-auto-save" value="10" min="3" max="120">
                     </div>
                   </div>
+                </section>
+
+                <!-- PlexiSum Section -->
+                <section id="plexisum-section" class="settings-section">
+                    <h2><i class="ph ph-table"></i> Plexisum</h2>
+                    <div class="settings-card">
+                        <h3>Workbook Preferences</h3>
+                        <p>Configure how PlexiSum workbooks render.</p>
+                        <div class="setting-field">
+                            <label for="plexisum-render-quality">Render quality</label>
+                            <select id="plexisum-render-quality">
+                                <option value="auto">Auto (best)</option>
+                                <option value="balanced">Balanced</option>
+                                <option value="low">Low (performance)</option>
+                            </select>
+                        </div>
+                        <p class="settings-hint">Lower quality reduces GPU and CPU load on large workbooks.</p>
+                    </div>
                 </section>
 
                 <!-- Connection Section -->

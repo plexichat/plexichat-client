@@ -30,6 +30,10 @@ async function pinSumWorkbook(workbookId, pinned = true) {
     return request('PATCH', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/pin`, { pinned: Boolean(pinned) }, false);
 }
 
+async function setSumWorkbookTemplate(workbookId, isTemplate = true) {
+    return request('PATCH', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/template`, { is_template: Boolean(isTemplate) }, false);
+}
+
 async function getSumWorkbook(workbookId) {
     return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}`, null, false);
 }
@@ -214,6 +218,7 @@ export {
     createSumWorkbook,
     createSumWorkbookFromTemplate,
     pinSumWorkbook,
+    setSumWorkbookTemplate,
     getSumWorkbook,
     deleteSumWorkbook,
     restoreSumWorkbook,

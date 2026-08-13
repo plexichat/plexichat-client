@@ -205,6 +205,7 @@ export { loadApplications, setupApplicationHandlers } from './applications/index
 export { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
 export { initPlexiscriptSettings } from './artifacts/plexiscript.js';
 export { initWhiteboardSettings } from './artifacts/whiteboard.js';
+export { initPlexisumSettings } from './artifacts/plexisum.js';
 
 export {
     showToast,

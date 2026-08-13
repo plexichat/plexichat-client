@@ -83,9 +83,14 @@ DOM mounted while switching surfaces. Stash and Sum have live clients:
 - **PlexiStash** — `apps/plexistash/workspace.js` renders an item workspace
   (metadata, tags, note editing, version history, grants, permission-checked
   download tickets) backed by the Stash REST API and `api/stash.js` wrappers.
-- **PlexiSum** — `apps/plexisum/workspace.js` (bounded-viewport grid) is wired
-  to the realtime fabric via `shared/sum-realtime.js` (gateway opcodes 64-67)
-  with a revision-poll fallback for deployments without a gateway.
+- **PlexiSum** — `apps/plexisum/workspace.js` renders through the lazy-loaded
+  Univer engine (the only renderer) and is wired to the realtime fabric via
+  `shared/sum-realtime.js` (gateway opcodes 64-67) with a revision-poll
+  fallback for deployments without a gateway. Edits are persisted through an
+  IndexedDB client WAL (`shared/client-wal.js`) and replayed on mount and
+  reconnect. Charts, pivot tables, and sparkline previews are surfaced from the
+  current selection; workbooks can be saved as templates; and render quality
+  is configurable from the PlexiSum settings section.
 
 This slice does not alter artifact migrations or the existing embedded editor
 entry points. Future app workspaces should extend the launcher rather than
