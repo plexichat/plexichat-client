@@ -1020,7 +1020,7 @@ function renderArtifactDomainView(appId, items, query) {
     recentGrid.appendChild(list);
 }
 
-async function loadDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration) {
+async function loadDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration, query = null) {
     const { recentGrid, recentStatus } = elements();
     const loadSeq = ++state.domainLoadSeq;
     const isCurrentRoute = () => (
@@ -1032,11 +1032,11 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
     try {
         const result = appId === 'plexistash'
             ? await getStashItems({ limit: 50 })
-            : await getSumWorkbooks({ limit: 50 });
+            : await getSumWorkbooks({ limit: 50, search: query });
         if (!isCurrentRoute()) return;
         if (result?.error) {
             renderError(recentGrid, result.error.message || `Could not load ${appId}`, () => {
-                void loadDomainHome(appId, selectedId, state.routeGeneration);
+                void loadDomainHome(appId, selectedId, state.routeGeneration, query);
             });
             setStatus(recentStatus, 'Unavailable', 'alert');
             return;
@@ -1046,12 +1046,18 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
             items,
             total: Number(result?.total || items.length),
         };
-        const query = elements().search?.value.trim().toLowerCase() || '';
-        renderDomainItems(appId, filterDomainItems(appId, items, query));
+        // A non-null ``query`` means the server already filtered by title;
+        // otherwise fall back to the search box (which may hold a stale query
+        // on retry/refresh). Either way the in-memory filter stays a cheap
+        // no-op on the server-filtered result set.
+        const activeQuery = query !== null
+            ? String(query || '').trim().toLowerCase()
+            : (elements().search?.value.trim().toLowerCase() || '');
+        renderDomainItems(appId, filterDomainItems(appId, items, activeQuery));
         // Workbook templates ride along with the Sum home (the README home
         // contract lists them); they are server-flagged workbooks the user can
         // instantiate copies from.
-        if (appId === 'plexisum' && !query) {
+        if (appId === 'plexisum' && !activeQuery) {
             void renderSumTemplates(recentGrid);
         }
         const label = appId === 'plexistash' ? 'item' : 'workbook';
@@ -1063,7 +1069,7 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
     } catch (error) {
         if (!isCurrentRoute()) return;
         renderError(recentGrid, `Could not load ${appId}: ${error.message || 'request failed'}`, () => {
-            void loadDomainHome(appId, selectedId, state.routeGeneration);
+            void loadDomainHome(appId, selectedId, state.routeGeneration, query);
         });
         setStatus(recentStatus, 'Unavailable', 'alert');
     } finally {
@@ -1827,19 +1833,31 @@ async function handleSearch(event) {
     const { recentGrid, recentStatus, recentTitle } = elements();
 
     if (DOMAIN_SEARCH_APPS.includes(state.activeAppId)) {
-        // This branch only filters already-loaded in-memory items, so clear
-        // any spinner/busy state and the universal "Search results" title that
-        // a previous universal search may have left behind.
+        // This branch filters already-loaded in-memory items for instant
+        // feedback. PlexiSum additionally fires a debounced server-side title
+        // search so results are not limited to the first loaded page.
         setContainerLoading(recentGrid, false);
         recentGrid?.setAttribute('aria-busy', 'false');
         const app = getSuiteAppManifest(state.activeAppId);
         if (app) recentTitle.textContent = app.label || 'Search results';
-        if (state.activeAppId === 'plexistash' || state.activeAppId === 'plexisum') {
-            const source = state[state.activeAppId === 'plexistash' ? 'stash' : 'sum'].items;
-            renderDomainItems(
-                state.activeAppId,
-                filterDomainItems(state.activeAppId, source, query),
-            );
+        if (state.activeAppId === 'plexisum') {
+            renderDomainItems('plexisum', filterDomainItems('plexisum', state.sum.items, query));
+            cancelSearchDebounce();
+            await new Promise((resolve) => {
+                state.searchDebounceResolve = resolve;
+                state.searchTimer = setTimeout(() => {
+                    state.searchTimer = null;
+                    state.searchDebounceResolve = null;
+                    resolve();
+                }, 250);
+            });
+            if (requestSeq !== state.searchRequestSeq || state.activeAppId !== 'plexisum') return;
+            await loadDomainHome('plexisum', null, state.routeGeneration, query);
+            return;
+        }
+        if (state.activeAppId === 'plexistash') {
+            const source = state.stash.items;
+            renderDomainItems('plexistash', filterDomainItems('plexistash', source, query));
         } else {
             const source = state.artifactItems[state.activeAppId] || [];
             renderArtifactDomainView(

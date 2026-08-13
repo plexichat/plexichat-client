@@ -6,12 +6,14 @@ function boundedLimit(value = 50) {
     return Math.max(1, Math.min(100, Number(value) || 50));
 }
 
-async function getSumWorkbooks({ limit = 50, offset = 0, template = false } = {}) {
+async function getSumWorkbooks({ limit = 50, offset = 0, template = false, search = '' } = {}) {
     const params = new URLSearchParams({
         limit: String(boundedLimit(limit)),
         offset: String(Math.max(0, Number(offset) || 0)),
         template: template ? 'true' : 'false',
     });
+    const query = String(search || '').trim();
+    if (query) params.set('search', query);
     return request('GET', `/suite/sum/workbooks?${params.toString()}`, null, false);
 }
 
