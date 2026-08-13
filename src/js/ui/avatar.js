@@ -4,10 +4,16 @@
 
 import { getAvatarUrl, getServerIconUrl } from './media.js';
 
-export function getAvatarColor(id) {
+export function getAvatarColor(seed) {
     const colors = window.PLEXICHAT_CAPABILITIES.avatars.default_colors;
-    const index = parseInt(String(id).slice(-2), 16) % colors.length;
-    return colors[index];
+    // Must match src/core/avatars/manager/defaults.py:_djb2 so the client
+    // placeholder colour equals the server-rendered default SVG colour.
+    const bytes = new TextEncoder().encode(String(seed).trim().toLowerCase());
+    let h = 5381;
+    for (let i = 0; i < bytes.length; i++) {
+        h = ((h << 5) + h + bytes[i]) >>> 0;
+    }
+    return colors[h % colors.length];
 }
 
 /**
@@ -43,7 +49,11 @@ export function renderAvatar(element, user, showInitials = true) {
     // Clear element
     element.textContent = '';
     element.style.backgroundImage = 'none';
-    element.style.background = getAvatarColor(userId);
+    // Use the username as the colour seed to match the server-rendered
+    // default SVG (which keys its colour off the username, falling back to
+    // the user id only when no username is available).
+    const colorSeed = username && username !== 'User' ? username : userId;
+    element.style.background = getAvatarColor(colorSeed);
 
     // Add initials as fallback (always present, hidden when image loads)
     if (showInitials) {

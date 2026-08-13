@@ -10,8 +10,11 @@
 
 import { renderSpinner } from '../../../ui/loading.js';
 import {
+    createStashCollection,
     createStashDownloadTicket,
+    createStashVersion,
     deleteStashItem,
+    getStashCollections,
     getStashItem,
     getStashVersions,
     grantStashItem,
@@ -19,6 +22,7 @@ import {
     redeemStashDownloadTicket,
     revokeStashGrant,
     updateStashItem,
+    uploadStashFile,
 } from '../../../api/stash.js';
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
@@ -31,6 +35,18 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         busy: false,
         disposed: false,
     };
+
+    // Re-fetch the full item so storage references (media_object_id) and the
+    // caller's active grants are authoritative rather than relying on the
+    // list-card projection (which omits storage for non-owners).
+    void getStashItem(state.itemId).then((result) => {
+        if (state.disposed) return;
+        if (!result?.error && result?.id) {
+            state.item = result;
+            renderFields();
+            syncDownloadVisibility();
+        }
+    });
 
     const root = document.createElement('section');
     // ``plexisuite-domain-workspace`` is the shared domain-workspace surface
@@ -77,6 +93,13 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     downloadBtn.addEventListener('click', () => void downloadItem());
     toolbar.appendChild(downloadBtn);
 
+    function syncDownloadVisibility() {
+        // Only items backed by a real media object can be downloaded. Notes
+        // and links have no bytes, so the button would otherwise always fail.
+        const hasMedia = Boolean(state.item && state.item.media_object_id);
+        downloadBtn.style.display = hasMedia ? '' : 'none';
+    }
+
     const shareBtn = document.createElement('button');
     shareBtn.type = 'button';
     shareBtn.className = 'btn btn-secondary btn-sm';
@@ -101,6 +124,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     body.className = 'plexistash-body';
     body.innerHTML = `
         <div class="plexistash-status" role="status" aria-live="polite"></div>
+        <div class="plexistash-preview hidden"></div>
         <div class="plexistash-fields">
             <div class="plexistash-field">
                 <span class="plexistash-field-label">Type</span>
@@ -117,6 +141,13 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             <div class="plexistash-field">
                 <span class="plexistash-field-label">Tags</span>
                 <input type="text" class="form-input plexistash-tags" aria-label="Tags (comma separated)" placeholder="tag1, tag2" />
+            </div>
+            <div class="plexistash-field">
+                <span class="plexistash-field-label">Collection</span>
+                <div class="plexistash-collection-row">
+                    <select class="form-input plexistash-collection" aria-label="Collection"></select>
+                    <button type="button" class="btn btn-secondary btn-sm plexistash-collection-new">New</button>
+                </div>
             </div>
             <div class="plexistash-field plexistash-field-note hidden">
                 <span class="plexistash-field-label">Note content</span>
@@ -135,7 +166,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             <button type="button" class="btn btn-primary btn-sm plexistash-save">Save changes</button>
         </div>
         <div class="plexistash-section">
-            <div class="plexistash-section-heading"><strong>Versions</strong><span class="plexistash-versions-status" role="status"></span></div>
+            <div class="plexistash-section-heading"><strong>Versions</strong><span class="plexistash-versions-status" role="status"></span><button type="button" class="btn btn-secondary btn-sm plexistash-version-upload">Upload version</button></div>
             <div class="plexistash-versions"></div>
         </div>
     `;
@@ -145,6 +176,26 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 
     const $ = (selector) => root.querySelector(selector);
     const statusEl = $('.plexistash-status');
+
+    async function populateCollections() {
+        const select = $('.plexistash-collection');
+        if (!select) return;
+        select.innerHTML = '<option value="">— No collection —</option>';
+        try {
+            const result = await getStashCollections();
+            const list = Array.isArray(result?.items) ? result.items : [];
+            for (const collection of list) {
+                const option = document.createElement('option');
+                option.value = String(collection.id);
+                option.textContent = collection.name;
+                select.appendChild(option);
+            }
+        } catch {
+            /* collections are optional */
+        }
+        const current = state.item?.collection_id;
+        if (current) select.value = String(current);
+    }
 
     function setStatus(message, kind = '') {
         if (!statusEl) return;
@@ -167,6 +218,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             : 'Personal';
         $('.plexistash-description').value = current.description || '';
         $('.plexistash-tags').value = Array.isArray(current.tags) ? current.tags.join(', ') : '';
+        void populateCollections();
 
         const metadata = current.metadata && typeof current.metadata === 'object' ? current.metadata : {};
         const isNote = current.item_type === 'note';
@@ -272,6 +324,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             .map((tag) => tag.trim())
             .filter(Boolean);
         const body = { description: description || null, tags };
+        const collectionValue = $('.plexistash-collection')?.value || null;
+        body.collection_id = collectionValue ? Number(collectionValue) : null;
         if (state.item.item_type === 'note') {
             const content = $('.plexistash-note-content').value;
             body.metadata = {
@@ -474,6 +528,8 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 
     function render() {
         renderFields();
+        renderPreview();
+        syncDownloadVisibility();
         const versionsEl = $('.plexistash-versions');
         versionsEl.innerHTML = renderSpinner('sm', 'sweep');
         void getStashVersions(state.itemId).then((result) => {
@@ -483,7 +539,115 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         });
     }
 
+    async function uploadNewVersion() {
+        if (state.busy) return;
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.addEventListener('change', async () => {
+            const file = input.files?.[0];
+            if (!file) return;
+            setBusy(true, 'Uploading version...');
+            try {
+                const bytes = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(new Uint8Array(reader.result));
+                    reader.onerror = () => reject(reader.error);
+                    reader.readAsArrayBuffer(file);
+                });
+                let binary = '';
+                const chunk = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunk) {
+                    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+                }
+                const media = await uploadStashFile({
+                    title: `${state.item.title} (version)`,
+                    filename: file.name,
+                    content: btoa(binary),
+                    content_type: file.type || 'application/octet-stream',
+                    scope: state.item.scope || 'personal',
+                });
+                if (media?.error) {
+                    showToast(`Could not upload version: ${media.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                const mediaObjectId = media?.media_object_id || media?.item?.media_object_id;
+                if (!mediaObjectId) {
+                    showToast('Could not resolve uploaded version', 'error');
+                    return;
+                }
+                const version = await createStashVersion(state.itemId, {
+                    media_object_id: String(mediaObjectId),
+                    content_type: file.type || 'application/octet-stream',
+                    size_bytes: bytes.length,
+                });
+                if (version?.error) {
+                    showToast(`Could not save version: ${version.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                showToast('Version uploaded', 'success');
+                const refreshed = await getStashItem(state.itemId);
+                if (!refreshed?.error && refreshed?.id) state.item = refreshed;
+                render();
+            } catch (error) {
+                showToast(`Version upload failed: ${error.message || 'request failed'}`, 'error');
+            } finally {
+                setBusy(false);
+                setStatus('');
+            }
+        });
+        input.click();
+    }
+
+    async function createNewCollection() {
+        const name = window.prompt('New collection name');
+        if (!name || !name.trim()) return;
+        try {
+            const result = await createStashCollection({ name: name.trim() });
+            if (result?.error) {
+                showToast(`Could not create collection: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            showToast('Collection created', 'success');
+            await populateCollections();
+            const id = result?.id || result?.item?.id || result?.data?.id;
+            if (id) $('.plexistash-collection').value = String(id);
+        } catch (error) {
+            showToast(`Could not create collection: ${error.message || 'request failed'}`, 'error');
+        }
+    }
+
+    // Safe, permission-checked image preview via a short-lived download ticket.
+    async function renderPreview() {
+        const previewEl = $('.plexistash-preview');
+        const metadata = state.item.metadata && typeof state.item.metadata === 'object' ? state.item.metadata : {};
+        const contentType = String(metadata.content_type || '');
+        const isFile = state.item.item_type === 'file' || state.item.item_type === 'shortcut';
+        if (!isFile || !contentType.startsWith('image/')) {
+            previewEl.classList.add('hidden');
+            previewEl.innerHTML = '';
+            return;
+        }
+        const ticket = await createStashDownloadTicket(state.itemId);
+        if (ticket?.error) return;
+        const redeemed = await redeemStashDownloadTicket(ticket.ticket || ticket.data?.ticket);
+        if (redeemed?.error) return;
+        const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
+        if (!mediaUrl) return;
+        const img = document.createElement('img');
+        img.className = 'plexistash-preview-image';
+        img.src = mediaUrl;
+        img.alt = state.item.title || 'Preview';
+        img.addEventListener('error', () => {
+            previewEl.classList.add('hidden');
+        });
+        previewEl.innerHTML = '';
+        previewEl.appendChild(img);
+        previewEl.classList.remove('hidden');
+    }
+
     $('.plexistash-save').addEventListener('click', () => void saveChanges());
+    $('.plexistash-version-upload').addEventListener('click', () => void uploadNewVersion());
+    $('.plexistash-collection-new').addEventListener('click', () => void createNewCollection());
     render();
 
     // ---- Teardown ---------------------------------------------------------

@@ -256,3 +256,21 @@
     flex: 1;
     min-width: 0;
 }
+
+/* ── per-item preview ──────────────────────────────────────────────────── */
+
+.plexistash-preview {
+    margin-bottom: var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--bg-elevated);
+}
+
+.plexistash-preview-image {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    object-fit: contain;
+    margin: 0 auto;
+}

@@ -43,6 +43,9 @@ async function createSticker(serverId, name, imageFile, tags = null) {
         headers: {
           Authorization: `Bearer ${state.accessToken}`,
         },
+        // Mirror the shared API client so cookie-based auth sessions do not
+        // get a spurious 401 when no bearer token is in play.
+        credentials: "include",
         body: formData,
       },
     );

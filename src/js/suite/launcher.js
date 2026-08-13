@@ -12,20 +12,31 @@ import {
     getArtifacts,
 } from '../api/artifacts.js';
 import {
+    createStashDownloadTicket,
     createStashItem,
+    getStashCollections,
     getStashItem,
     getStashItems,
     pinStashItem,
+    redeemStashDownloadTicket,
+    uploadStashFile,
 } from '../api/stash.js';
 import {
     createSumWorkbook,
     createSumWorkbookFromTemplate,
+    downloadSumWorkbookFile,
     getSumWorkbook,
     getSumWorkbooks,
     pinSumWorkbook,
 } from '../api/sum.js';
 import { mountSumWorkspace } from './apps/plexisum/workspace.js';
 import { mountStashWorkspace } from './apps/plexistash/workspace.js';
+import {
+    createThumbnailResolver,
+    isStashImage,
+    renderStashViewToolbar,
+} from './apps/plexistash/stash-home.js';
+import { mountLocalPlexisum } from './apps/plexisum/local-viewer.js';
 import { hideElementLoading, showElementLoading } from '../ui/dom-loading.js';
 import {
     PLEXISUITE_APP_MANIFESTS,
@@ -283,6 +294,7 @@ const state = {
     activeAppId: null,
     initialized: false,
     stash: { items: [], total: 0 },
+    stashViewMode: 'grid',
     sum: { items: [], total: 0 },
     artifactItems: { plexiscribe: [], plexiscript: [], plexiboard: [] },
     domainLoadSeq: 0,
@@ -471,6 +483,14 @@ function createIcon(icon, className = '') {
     element.className = `ph ph-${safeIconName(icon)}${className ? ` ${className}` : ''}`;
     element.setAttribute('aria-hidden', 'true');
     return element;
+}
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }
 
 function appAvailabilityLabel(app) {
@@ -714,11 +734,29 @@ function filterArtifactDomainItems(appId, items, query) {
     return items.filter((item) => haystack(item).includes(query));
 }
 
+// Permission-checked thumbnail URLs for image Stash items, cached by item id
+// until their signed-URL expiry. Ticket/redeem are the real API bindings.
+const resolveStashThumbnail = createThumbnailResolver({
+    createTicket: createStashDownloadTicket,
+    redeemTicket: redeemStashDownloadTicket,
+});
+
 function renderDomainItems(appId, items) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
-    recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid');
+    recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid', 'plexisuite-stash-home');
     recentGrid.innerHTML = '';
+    if (appId === 'plexistash') {
+        recentGrid.classList.add('plexisuite-stash-home');
+        recentGrid.classList.toggle('is-list', state.stashViewMode === 'list');
+        recentGrid.appendChild(renderStashViewToolbar({
+            viewMode: state.stashViewMode,
+            onChange: (mode) => {
+                state.stashViewMode = mode;
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+        }));
+    }
     if (!items.length) {
         const empty = document.createElement('div');
         empty.className = 'plexisuite-empty-state';
@@ -731,18 +769,37 @@ function renderDomainItems(appId, items) {
             : 'Try a different search or create something new.';
         empty.append(heading, detail);
         if (appId === 'plexisum') {
+            const actions = document.createElement('div');
+            actions.className = 'plexisuite-empty-actions';
             const create = document.createElement('button');
             create.type = 'button';
             create.className = 'btn btn-primary';
             create.append(createIcon('plus'));
             create.appendChild(document.createTextNode(' Create workbook'));
             create.addEventListener('click', () => void createDomainItem('plexisum'));
-            empty.appendChild(create);
+            actions.appendChild(create);
+            const openFile = document.createElement('button');
+            openFile.type = 'button';
+            openFile.className = 'btn btn-secondary';
+            openFile.append(createIcon('folder-open'));
+            openFile.appendChild(document.createTextNode(' Open .plexisum file'));
+            openFile.addEventListener('click', () => void openLocalPlexisumFile());
+            actions.appendChild(openFile);
+            empty.appendChild(actions);
         }
         recentGrid.appendChild(empty);
         return;
     }
     for (const item of items) recentGrid.appendChild(renderDomainCard(item, appId));
+    if (appId === 'plexisum') {
+        const importRow = document.createElement('button');
+        importRow.type = 'button';
+        importRow.className = 'plexisuite-import-action';
+        importRow.append(createIcon('folder-open'));
+        importRow.appendChild(document.createTextNode(' Open a .plexisum file from this device'));
+        importRow.addEventListener('click', () => void openLocalPlexisumFile());
+        recentGrid.appendChild(importRow);
+    }
 }
 
 function renderDomainCard(item, appId) {
@@ -774,6 +831,25 @@ function renderDomainCard(item, appId) {
     copy.append(title, detail);
     primary.appendChild(copy);
     primary.addEventListener('click', open);
+
+    if (appId === 'plexistash' && isStashImage(item)) {
+        const thumb = document.createElement('div');
+        thumb.className = 'plexisuite-card-thumb';
+        thumb.setAttribute('aria-hidden', 'true');
+        const img = document.createElement('img');
+        img.alt = '';
+        img.loading = 'lazy';
+        img.addEventListener('error', () => thumb.remove());
+        thumb.appendChild(img);
+        card.insertBefore(thumb, primary);
+        void resolveStashThumbnail(item.id).then((url) => {
+            if (url && document.contains(card)) {
+                img.src = url;
+                thumb.classList.add('is-loaded');
+            }
+        }).catch(() => {});
+    }
+
     card.appendChild(primary);
 
     if (appId === 'plexistash') {
@@ -1374,6 +1450,54 @@ function renderDomainWorkspace(appId, item) {
     setStatus(recentStatus, 'Loaded');
 }
 
+function base64ToBytes(base64) {
+    const binary = atob(String(base64 || ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+
+/** Best-effort: refresh the offline cache with the workbook's current file. */
+async function cacheSumWorkbookFile(workbook) {
+    try {
+        const file = await downloadSumWorkbookFile(workbook.id);
+        if (file?.error || !file?.content) return;
+        const bytes = base64ToBytes(file.content);
+        const { putCachedWorkbook } = await import('./apps/plexisum/local-cache.js');
+        await putCachedWorkbook(
+            workbook.id,
+            Number(workbook.current_revision) || 0,
+            workbook.title || 'Untitled workbook',
+            bytes,
+        );
+    } catch (error) {
+        console.warn('[PlexiSum] offline cache refresh failed:', error);
+    }
+}
+
+/** Cold-open a workbook from the offline cache when the server is unreachable. */
+async function openCachedWorkbookOffline(objectId) {
+    const { getCachedWorkbook } = await import('./apps/plexisum/local-cache.js');
+    const cached = await getCachedWorkbook(objectId);
+    if (!cached || !cached.bytes) return false;
+    const { openLocalWorkbook } = await import('./apps/plexisum/local-file.js');
+    const handle = await openLocalWorkbook(cached.bytes, { title: cached.title });
+    const { recentGrid, recentTitle, recentStatus } = elements();
+    setContainerLoading(recentGrid, false);
+    recentGrid.innerHTML = '';
+    recentGrid.classList.add('plexisuite-workspace-grid');
+    setWorkspaceMode(true);
+    recentTitle.textContent = 'Workbook (offline copy)';
+    setStatus(recentStatus, 'Opened from offline cache', 'alert');
+    mountLocalPlexisum(recentGrid, {
+        handle,
+        filename: `${cached.title || 'workbook'}.plexisum`,
+        onUpload: null,
+        onBack: () => void openSuiteHome('plexisum'),
+    });
+    return true;
+}
+
 async function loadDomainWorkspace(appId, objectId, routeGeneration = state.routeGeneration) {
     const { recentGrid } = elements();
     const isCurrentRoute = () => (
@@ -1388,6 +1512,13 @@ async function loadDomainWorkspace(appId, objectId, routeGeneration = state.rout
             : await getSumWorkbook(objectId);
         if (!isCurrentRoute()) return;
         if (result?.error) {
+            if (appId === 'plexisum' && isCurrentRoute()) {
+                try {
+                    if (await openCachedWorkbookOffline(objectId)) return;
+                } catch {
+                    // fall through to the inline error below
+                }
+            }
             renderError(recentGrid, result.error.message || 'Workspace unavailable', () => {
                 void loadDomainWorkspace(appId, objectId, state.routeGeneration);
             });
@@ -1401,8 +1532,17 @@ async function loadDomainWorkspace(appId, objectId, routeGeneration = state.rout
             return;
         }
         if (isCurrentRoute()) renderDomainWorkspace(appId, item);
+        // Warm the offline cache after a successful live load (non-blocking).
+        if (appId === 'plexisum') void cacheSumWorkbookFile(item);
     } catch (error) {
         if (!isCurrentRoute()) return;
+        if (appId === 'plexisum') {
+            try {
+                if (await openCachedWorkbookOffline(objectId)) return;
+            } catch {
+                // fall through to the inline error below
+            }
+        }
         renderError(recentGrid, error.message || 'Workspace unavailable', () => {
             void loadDomainWorkspace(appId, objectId, state.routeGeneration);
         });
@@ -1688,17 +1828,312 @@ async function openArtifactWorkspace(app, item, routeGeneration = state.routeGen
 }
 
 async function createDomainItem(appId) {
-    const result = appId === 'plexistash'
-        ? await createStashItem({ item_type: 'note', title: 'Untitled note', scope: 'personal', metadata: { content: '' } })
-        : await createSumWorkbook({ title: 'Untitled workbook', scope: 'personal' });
-    if (result?.error) {
-        showToast(`Could not create ${appId === 'plexistash' ? 'Stash item' : 'workbook'}: ${result.error.message || 'request failed'}`, 'error');
+    if (appId !== 'plexistash') {
+        const result = await createSumWorkbook({ title: 'Untitled workbook', scope: 'personal' });
+        if (result?.error) {
+            showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        updateHash(appId, result?.id || null);
+        void openSuiteHome(appId, result, false);
+        showToast('Workbook created', 'success');
         return;
     }
-    const item = result;
-    updateHash(appId, item?.id || null);
-    void openSuiteHome(appId, item, false);
-    showToast(appId === 'plexistash' ? 'Stash item created' : 'Workbook created', 'success');
+    await openStashCreator();
+}
+
+/**
+ * Creator dialog for PlexiStash items. Supports note / link / shortcut creation
+ * and file upload, all of which previously had no UI entry point.
+ */
+async function openStashCreator() {
+    const overlay = document.createElement('div');
+    overlay.className = 'plexisuite-dialog-overlay';
+    const dialog = document.createElement('div');
+    dialog.className = 'plexisuite-dialog plexistash-creator';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-label', 'Create Stash item');
+    dialog.innerHTML = `
+        <h3>New Stash item</h3>
+        <label class="plexisuite-field">
+            <span>Type</span>
+            <select class="form-input" data-field="type">
+                <option value="note">Note</option>
+                <option value="link">Link</option>
+                <option value="shortcut">Shortcut</option>
+                <option value="file">File upload</option>
+            </select>
+        </label>
+        <label class="plexisuite-field">
+            <span>Title</span>
+            <input type="text" class="form-input" data-field="title" maxlength="500" placeholder="Item title" />
+        </label>
+        <label class="plexisuite-field" data-only="link">
+            <span>URL</span>
+            <input type="url" class="form-input" data-field="url" placeholder="https://..." />
+        </label>
+        <label class="plexisuite-field" data-only="shortcut">
+            <span>Target item id</span>
+            <input type="text" class="form-input" data-field="target" placeholder="Stash item id" />
+        </label>
+        <label class="plexisuite-field">
+            <span>Collection</span>
+            <select class="form-input" data-field="collection">
+                <option value="">— No collection —</option>
+            </select>
+        </label>
+        <div class="plexisuite-field" data-only="file">
+            <span>File</span>
+            <input type="file" class="form-input" data-field="file" />
+        </div>
+        <p class="plexisuite-dialog-error" role="alert"></p>
+        <div class="plexisuite-dialog-actions">
+            <button type="button" class="btn btn-secondary" data-choice="cancel">Cancel</button>
+            <button type="button" class="btn btn-primary" data-choice="create">Create</button>
+        </div>
+    `;
+    const errorEl = dialog.querySelector('.plexisuite-dialog-error');
+    const typeSel = dialog.querySelector('[data-field="type"]');
+    const collectionSel = dialog.querySelector('[data-field="collection"]');
+
+    const syncVisibility = () => {
+        const type = typeSel.value;
+        dialog.querySelectorAll('[data-only]').forEach((el) => {
+            el.style.display = el.getAttribute('data-only') === type ? '' : 'none';
+        });
+    };
+    typeSel.addEventListener('change', syncVisibility);
+    syncVisibility();
+
+    // Populate collections (best-effort; ignored on failure).
+    try {
+        const collections = await getStashCollections();
+        const list = Array.isArray(collections?.items) ? collections.items : [];
+        for (const collection of list) {
+            const option = document.createElement('option');
+            option.value = String(collection.id);
+            option.textContent = collection.name;
+            collectionSel.appendChild(option);
+        }
+    } catch {
+        /* collections are optional */
+    }
+
+    const close = () => overlay.remove();
+    const fail = (message) => {
+        errorEl.textContent = message;
+    };
+
+    dialog.querySelector('[data-choice="cancel"]').addEventListener('click', close);
+    overlay.addEventListener('click', (event) => {
+        if (event.target === overlay) close();
+    });
+    dialog.querySelector('[data-choice="create"]').addEventListener('click', async () => {
+        errorEl.textContent = '';
+        const type = typeSel.value;
+        const title = dialog.querySelector('[data-field="title"]').value.trim();
+        const collectionId = collectionSel.value || null;
+        if (!title) {
+            fail('A title is required');
+            return;
+        }
+        try {
+            if (type === 'file') {
+                const fileInput = dialog.querySelector('[data-field="file"]');
+                const file = fileInput.files?.[0];
+                if (!file) {
+                    fail('Choose a file to upload');
+                    return;
+                }
+                const bytes = await readFileAsBytes(file);
+                const result = await uploadStashFile({
+                    title,
+                    filename: file.name,
+                    content: bytesToBase64(bytes),
+                    content_type: file.type || 'application/octet-stream',
+                    scope: 'personal',
+                    collection_id: collectionId ? Number(collectionId) : null,
+                });
+                if (result?.error) {
+                    fail(result.error.message || 'Upload failed');
+                    return;
+                }
+                const item = result?.item || result?.data || result;
+                close();
+                if (item?.id) {
+                    updateHash('plexistash', item.id);
+                    await openSuiteHome('plexistash', item, false);
+                }
+                showToast('Stash item uploaded', 'success');
+                return;
+            }
+            const metadata = {};
+            if (type === 'link') {
+                const url = dialog.querySelector('[data-field="url"]').value.trim();
+                if (!/^https?:\/\//i.test(url)) {
+                    fail('A valid http(s) URL is required for links');
+                    return;
+                }
+                metadata.url = url;
+            } else if (type === 'shortcut') {
+                const target = dialog.querySelector('[data-field="target"]').value.trim();
+                if (!target) {
+                    fail('A target item id is required for shortcuts');
+                    return;
+                }
+                metadata.target_item_id = target;
+            }
+            const result = await createStashItem({
+                item_type: type,
+                title,
+                scope: 'personal',
+                collection_id: collectionId ? Number(collectionId) : null,
+                metadata,
+            });
+            if (result?.error) {
+                fail(result.error.message || 'Could not create item');
+                return;
+            }
+            const item = result?.item || result?.data || result;
+            close();
+            if (item?.id) {
+                updateHash('plexistash', item.id);
+                await openSuiteHome('plexistash', item, false);
+            }
+            showToast('Stash item created', 'success');
+        } catch (error) {
+            fail(error.message || 'Could not create item');
+        }
+    });
+
+    overlay.appendChild(dialog);
+    document.body.appendChild(overlay);
+}
+
+function bytesToBase64(bytes) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+}
+
+function readFileAsBytes(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+/**
+ * Import/open a local ``.plexisum`` file without touching the server, greeting
+ * the user with the option to upload it to PlexiStash instead.
+ */
+async function openLocalPlexisumFile() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.plexisum,application/octet-stream';
+    input.addEventListener('change', async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        let bytes;
+        let handle;
+        try {
+            bytes = await readFileAsBytes(file);
+            const { openLocalWorkbook } = await import('./apps/plexisum/local-file.js');
+            handle = await openLocalWorkbook(bytes, { title: file.name.replace(/\.plexisum$/i, '') });
+        } catch (error) {
+            showToast(`Could not open .plexisum file: ${error.message || 'invalid file'}`, 'error');
+            return;
+        }
+        const choice = await askUploadToStash(file.name);
+        if (choice === 'upload') {
+            await uploadLocalToStash(handle, bytes, file.name);
+            handle.close();
+        } else if (choice === 'open') {
+            renderLocalPlexisum(handle, bytes, file.name);
+        } else {
+            handle.close();
+        }
+    });
+    input.click();
+}
+
+function askUploadToStash(filename) {
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'plexisuite-dialog-overlay';
+        const dialog = document.createElement('div');
+        dialog.className = 'plexisuite-dialog';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-label', 'Upload to PlexiStash?');
+        dialog.innerHTML = `
+            <h3>Upload to PlexiStash?</h3>
+            <p>“${escapeHtml(filename)}” is open locally. Upload it to PlexiStash to keep it in your vault, or keep it local only.</p>
+            <div class="plexisuite-dialog-actions">
+                <button type="button" class="btn btn-secondary" data-choice="open">Open locally</button>
+                <button type="button" class="btn btn-primary" data-choice="upload">Upload to PlexiStash</button>
+            </div>
+        `;
+        const done = (choice) => {
+            overlay.remove();
+            resolve(choice);
+        };
+        dialog.querySelector('[data-choice="open"]').addEventListener('click', () => done('open'));
+        dialog.querySelector('[data-choice="upload"]').addEventListener('click', () => done('upload'));
+        overlay.addEventListener('click', (event) => {
+            if (event.target === overlay) done(null);
+        });
+        overlay.appendChild(dialog);
+        document.body.appendChild(overlay);
+    });
+}
+
+async function uploadLocalToStash(handle, bytes, filename) {
+    const { recentGrid } = elements();
+    setContainerLoading(recentGrid, true, 'Uploading to PlexiStash...');
+    try {
+        const result = await uploadStashFile({
+            title: handle.workbook.title || filename.replace(/\.plexisum$/i, ''),
+            filename: filename || `${handle.workbook.title || 'workbook'}.plexisum`,
+            content: bytesToBase64(bytes),
+            content_type: 'application/x-plexisum',
+            scope: 'personal',
+            metadata: { kind: 'plexisum', revision: handle.workbook.current_revision },
+        });
+        if (result?.error) {
+            showToast(`Could not upload to PlexiStash: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        const item = result?.item || result?.data || result;
+        showToast('Uploaded to PlexiStash', 'success');
+        if (item?.id) {
+            updateHash('plexistash', item.id);
+            await openSuiteHome('plexistash', item, false);
+        }
+    } finally {
+        setContainerLoading(recentGrid, false);
+    }
+}
+
+function renderLocalPlexisum(handle, bytes, filename) {
+    const { recentGrid, recentTitle, recentStatus } = elements();
+    if (!recentGrid) return;
+    setContainerLoading(recentGrid, false);
+    recentGrid.innerHTML = '';
+    recentGrid.classList.add('plexisuite-workspace-grid');
+    setWorkspaceMode(true);
+    recentTitle.textContent = 'Local workbook';
+    setStatus(recentStatus, 'Local file');
+    mountLocalPlexisum(recentGrid, {
+        handle,
+        filename,
+        onUpload: () => void uploadLocalToStash(handle, bytes, filename),
+        onBack: () => void openSuiteHome('plexisum'),
+    });
 }
 
 async function openSuiteHome(appId = null, selectedItem = null, updateLocation = true) {

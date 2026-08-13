@@ -7,6 +7,21 @@ import { PlexiAPI } from '../../api.js';
 import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 
 /**
+ * Safely finds a radio/checkbox input by its name and value without injecting
+ * the (server-controlled) value into a CSS selector string.
+ * @param {string} name - Input group name (constant, not user-supplied)
+ * @param {string} value - Value to match against
+ * @returns {HTMLInputElement|null}
+ */
+function selectInputByValue(name, value) {
+    const inputs = document.querySelectorAll(`input[name="${name}"]`);
+    for (const input of inputs) {
+        if (input.value === String(value)) return input;
+    }
+    return null;
+}
+
+/**
  * Loads cloud settings and applies them to the UI
  * @async
  * @function
@@ -26,14 +41,14 @@ export async function loadCloudSettingsForSettingsPage() {
         if (settings.theme) {
             applyTheme(settings.theme);
             localStorage.setItem('plexichat-theme', settings.theme);
-            const themeInput = document.querySelector(`input[name="theme"][value="${settings.theme}"]`);
+            const themeInput = selectInputByValue('theme', settings.theme);
             if (themeInput) themeInput.checked = true;
         }
 
         if (settings.accent_color) {
             applyAccentColor(settings.accent_color);
             localStorage.setItem('plexichat-accent', settings.accent_color);
-            const accentInput = document.querySelector(`input[name="accent"][value="${settings.accent_color}"]`);
+            const accentInput = selectInputByValue('accent', settings.accent_color);
             if (accentInput) accentInput.checked = true;
         }
 
@@ -74,7 +89,7 @@ export async function loadCloudSettingsForSettingsPage() {
         if (settings.layout_mode) {
             applyLayoutMode(settings.layout_mode);
             localStorage.setItem('plexichat-layout-mode', settings.layout_mode);
-            const layoutModeInput = document.querySelector(`input[name="layout-mode"][value="${settings.layout_mode}"]`);
+            const layoutModeInput = selectInputByValue('layout-mode', settings.layout_mode);
             if (layoutModeInput) layoutModeInput.checked = true;
         }
 

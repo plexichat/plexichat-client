@@ -31,6 +31,16 @@ async function createStashItem(body = {}) {
     return request('POST', '/suite/stash/items', body, false);
 }
 
+/**
+ * Upload a file's bytes directly into Stash (creates a media object + a
+ * ``file`` item).
+ * @param {{title: string, filename: string, content: string, content_type?: string, scope?: string, description?: string, tags?: string[]}} body
+ * @returns {Promise<ApiResponse<StashItem>>}
+ */
+async function uploadStashFile(body = {}) {
+    return request('POST', '/suite/stash/upload', body, false);
+}
+
 async function updateStashItem(itemId, body = {}) {
     return request('PATCH', `/suite/stash/items/${encodeURIComponent(itemId)}`, body, false);
 }
@@ -112,6 +122,7 @@ export {
     getStashItems,
     getStashItem,
     createStashItem,
+    uploadStashFile,
     updateStashItem,
     pinStashItem,
     deleteStashItem,

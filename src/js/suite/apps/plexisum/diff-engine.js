@@ -343,6 +343,19 @@ export class IncrementalRecalcEngine {
         const affected = new Set();
         const queue = [...changes];
         
+        // A formula cell that itself changed must recompute its OWN result,
+        // not only its dependents: editing B2 = A1*2 changes B2's value even
+        // when nothing else references B2. The BFS below only discovers
+        // downstream dependents, so the edited formula cells are added
+        // explicitly. Non-formula changed cells are skipped (they have no
+        // result to recompute).
+        for (const change of changes) {
+            const key = change.row + ':' + change.col;
+            if (this._formulaCells.has(key)) {
+                affected.add(key);
+            }
+        }
+        
         // BFS through the reverse dependency graph. Every dependent found is
         // both recorded and enqueued, so formulas that depend on a formula
         // (transitive dependencies) are discovered on the next level.

@@ -214,6 +214,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         formatRulesPanel: null,
         validationPanel: null,
         commentsPanel: null,
+        filterPanel: null,
         // Client-side formula runtime: formulas are evaluated locally for
         // instant feedback (the server still persists the formula text and
         // remains the source of truth for the stored value).
@@ -422,6 +423,16 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     commentsBtn.addEventListener('click', () => void openCommentsPanel());
     toolbar.appendChild(commentsBtn);
 
+    const filterBtn = document.createElement('button');
+    filterBtn.type = 'button';
+    filterBtn.className = 'btn btn-secondary btn-sm';
+    filterBtn.append(createIcon('funnel'));
+    filterBtn.appendChild(document.createTextNode(' Filter'));
+    filterBtn.title = 'Filter rows by column value';
+    filterBtn.setAttribute('aria-label', 'Column filters');
+    filterBtn.addEventListener('click', () => void openFilterPanel());
+    toolbar.appendChild(filterBtn);
+
     const readOnlyBanner = document.createElement('div');
     readOnlyBanner.className = 'plexisum-readonly-banner';
     readOnlyBanner.setAttribute('role', 'status');
@@ -443,6 +454,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             sortDescBtn,
             validationBtn,
             commentsBtn,
+            filterBtn,
             templateBtn,
             ...Array.from(formatBar.querySelectorAll('button')),
         ];
@@ -661,6 +673,15 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     });
     formulaBar.append(address, fx, input);
     root.appendChild(formulaBar);
+
+    // Column-header strip: a filter affordance per visible column. Rendered
+    // above the Univer canvas so a user can click a column letter to filter
+    // without opening the toolbar panel first.
+    const columnHeaders = document.createElement('div');
+    columnHeaders.className = 'plexisum-column-headers';
+    columnHeaders.setAttribute('role', 'row');
+    columnHeaders.setAttribute('aria-label', 'Column headers');
+    root.appendChild(columnHeaders);
 
     const gridHost = document.createElement('div');
     gridHost.className = 'plexisum-grid-host';
@@ -2009,6 +2030,160 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         openContextMenu(event, items);
     }
 
+    // ── column filter panel ─────────────────────────────────────────────────
+
+    const FILTER_OPERATORS = [
+        { value: 'eq', label: 'equals', needsValue: true },
+        { value: 'neq', label: 'does not equal', needsValue: true },
+        { value: 'gt', label: 'greater than', needsValue: true },
+        { value: 'gte', label: 'greater than or equal', needsValue: true },
+        { value: 'lt', label: 'less than', needsValue: true },
+        { value: 'lte', label: 'less than or equal', needsValue: true },
+        { value: 'contains', label: 'contains', needsValue: true },
+        { value: 'not_contains', label: 'does not contain', needsValue: true },
+        { value: 'is_empty', label: 'is empty', needsValue: false },
+        { value: 'is_not_empty', label: 'is not empty', needsValue: false },
+    ];
+
+    function parseFilterColumn(input) {
+        const raw = String(input ?? '').trim();
+        if (!raw) return null;
+        // "B", "B1", or a raw 1-based number like "2".
+        if (/^\d+$/.test(raw)) {
+            const oneBased = Number(raw);
+            return oneBased >= 1 ? oneBased - 1 : null;
+        }
+        const parsed = parseCellAddress(/^[A-Z]+$/i.test(raw) ? `${raw}1` : raw);
+        return parsed ? parsed.column : null;
+    }
+
+    function filterDescription(criterion) {
+        const operator = FILTER_OPERATORS.find((o) => o.value === criterion.operator);
+        const label = operator ? operator.label : criterion.operator;
+        const column = columnLabel(Number(criterion.column));
+        if (!operator || !operator.needsValue) return `${column} ${label}`;
+        return `${column} ${label} "${formatDisplay(criterion.value)}"`;
+    }
+
+    async function openFilterPanel(scopedColumn = null) {
+        if (state.filterPanel && document.contains(state.filterPanel)) {
+            state.filterPanel.remove();
+            state.filterPanel = null;
+            return;
+        }
+        const scopedLabel = scopedColumn != null ? columnLabel(scopedColumn) : null;
+        const panel = document.createElement('div');
+        panel.className = 'plexisum-panel';
+        panel.setAttribute('role', 'dialog');
+        panel.setAttribute('aria-label', 'Column filters');
+        panel.innerHTML = `
+            <div class="plexisum-panel-head">
+                <strong>Column filters${scopedLabel ? ` — ${scopedLabel}` : ''}</strong>
+                <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+            </div>
+            <div class="plexisum-panel-body">
+                <div class="plexisum-filter-list"></div>
+                <hr>
+                <div class="plexisum-filter-form">
+                    <label>Column
+                        <input class="filter-column" type="text" placeholder="e.g. B or 2">
+                    </label>
+                    <label>Operator
+                        <select class="filter-operator">
+                            ${FILTER_OPERATORS.map((o) => `<option value="${o.value}">${o.label}</option>`).join('')}
+                        </select>
+                    </label>
+                    <label>Value <input class="filter-value" type="text" placeholder="Match value"></label>
+                    <button type="button" class="btn btn-primary btn-sm filter-add">Add filter</button>
+                </div>
+                <div class="plexisum-filter-actions">
+                    <button type="button" class="btn btn-secondary btn-sm filter-clear">Clear all</button>
+                </div>
+            </div>
+        `;
+        const close = panel.querySelector('.plexisum-panel-close');
+        close.addEventListener('click', () => {
+            panel.remove();
+            state.filterPanel = null;
+        });
+        root.appendChild(panel);
+        state.filterPanel = panel;
+
+        const listEl = panel.querySelector('.plexisum-filter-list');
+        const columnInput = panel.querySelector('.filter-column');
+        const operatorSelect = panel.querySelector('.filter-operator');
+        const valueInput = panel.querySelector('.filter-value');
+        const valueLabel = valueInput.closest('label');
+        if (scopedLabel) columnInput.value = scopedLabel;
+
+        const refresh = () => {
+            listEl.innerHTML = '';
+            const filters = Array.isArray(state.filters) ? state.filters : [];
+            if (!filters.length) {
+                listEl.innerHTML = '<div class="plexisum-panel-empty">No filters. All rows are shown.</div>';
+                return;
+            }
+            filters.forEach((criterion, index) => {
+                const rowEl = document.createElement('div');
+                rowEl.className = 'plexisum-filter-row';
+                const label = document.createElement('span');
+                label.className = 'plexisum-filter-label';
+                label.textContent = filterDescription(criterion);
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'btn btn-danger btn-sm';
+                remove.textContent = 'Remove';
+                remove.addEventListener('click', async () => {
+                    state.filters = filters.filter((_, i) => i !== index);
+                    refresh();
+                    setStatus('Filter removed', 'success');
+                    await loadViewport();
+                });
+                rowEl.appendChild(label);
+                rowEl.appendChild(remove);
+                listEl.appendChild(rowEl);
+            });
+        };
+        refresh();
+
+        const toggleValueField = () => {
+            const operator = FILTER_OPERATORS.find((o) => o.value === operatorSelect.value);
+            valueLabel.style.display = operator && operator.needsValue ? '' : 'none';
+        };
+        operatorSelect.addEventListener('change', toggleValueField);
+        toggleValueField();
+
+        panel.querySelector('.filter-add').addEventListener('click', async () => {
+            const column = parseFilterColumn(columnInput.value);
+            if (column == null) {
+                showToast('Enter a valid column (e.g. B or 2)', 'warning');
+                return;
+            }
+            const operator = operatorSelect.value;
+            let value = valueInput.value;
+            if (['gt', 'gte', 'lt', 'lte'].includes(operator)) {
+                value = value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : value;
+            }
+            state.filters = (Array.isArray(state.filters) ? state.filters : [])
+                .filter((c) => !(c.column === column && c.operator === operator))
+                .concat({ column, operator, value });
+            // Keep a scoped column sticky so multiple criteria can be added
+            // for the same column in one session.
+            columnInput.value = scopedLabel || '';
+            valueInput.value = '';
+            refresh();
+            setStatus('Filter added', 'success');
+            await loadViewport();
+        });
+
+        panel.querySelector('.filter-clear').addEventListener('click', async () => {
+            state.filters = [];
+            refresh();
+            setStatus('Filters cleared', 'success');
+            await loadViewport();
+        });
+    }
+
     // ── viewport growth (Univer surface) ────────────────────────────────────
 
     /**
@@ -2260,6 +2435,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         );
         state.rowCount = fitted.rows;
         state.columnCount = fitted.columns;
+        renderColumnHeaderStrip();
         state.cells.clear();
         const cells = Array.isArray(result.cells) ? result.cells : [];
         for (const cell of cells) {
@@ -3222,6 +3398,37 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         render();
     }
 
+    function renderColumnHeaderStrip() {
+        columnHeaders.innerHTML = '';
+        const filteredColumns = new Set(
+            (Array.isArray(state.filters) ? state.filters : []).map((f) => Number(f.column)),
+        );
+        // Cap at a sane number of columns; the strip is a quick filter affordance,
+        // not a full column navigator (the grid itself scrolls columns).
+        const count = Math.max(1, Math.min(state.columnCount, 52));
+        for (let col = 0; col < count; col += 1) {
+            const isFiltered = filteredColumns.has(col);
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'plexisum-col-header';
+            btn.setAttribute('role', 'columnheader');
+            if (isFiltered) btn.classList.add('is-filtered');
+            btn.title = isFiltered
+                ? `Column ${columnLabel(col)} has an active filter`
+                : `Filter column ${columnLabel(col)}`;
+            btn.setAttribute('aria-label', btn.title);
+            const label = document.createElement('span');
+            label.className = 'plexisum-col-header-label';
+            label.textContent = columnLabel(col);
+            const icon = document.createElement('i');
+            icon.className = `ph ph-${isFiltered ? 'funnel-simple-fill' : 'funnel'} plexisum-col-header-icon`;
+            icon.setAttribute('aria-hidden', 'true');
+            btn.append(label, icon);
+            btn.addEventListener('click', () => void openFilterPanel(col));
+            columnHeaders.appendChild(btn);
+        }
+    }
+
     function renderSheetTabs() {
         sheetTabs.innerHTML = '';
         for (const sheet of state.sheets) {
@@ -3275,6 +3482,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     updatePinButton();
     updateTemplateButton();
     renderSheetTabs();
+    renderColumnHeaderStrip();
     updatePermissionUi();
     updateUndoRedoButtons();
     // Start the lazy Univer chunk load NOW so the engine boot overlaps the

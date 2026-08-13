@@ -111,7 +111,7 @@ async function deleteServer(serverId) {
 async function leaveServer(serverId) {
     if (!confirm('Are you sure you want to leave this server?')) return;
 
-    const result = await PlexiAPI.kickMember(serverId, AppState.currentUser.id);
+    const result = await PlexiAPI.leaveServer(serverId);
     if (result.error) {
         showToast('Failed to leave server: ' + result.error.message, 'error');
         return;

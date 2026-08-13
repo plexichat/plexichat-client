@@ -118,6 +118,16 @@ async function kickMember(serverId, userId, reason = null) {
 }
 
 /**
+ * Leave a server (self-removal). Uses the dedicated leave endpoint which does
+ * not require the "kick members" permission.
+ * @param {string|number} serverId
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function leaveServer(serverId) {
+  return request("POST", `/servers/${serverId}/leave`);
+}
+
+/**
  * Ban a member from server.
  * @param {string|number} serverId
  * @param {string|number} userId
@@ -552,6 +562,7 @@ export {
   getMyPermissions,
   updateMember,
   kickMember,
+  leaveServer,
   banMember,
   unbanMember,
   getBans,

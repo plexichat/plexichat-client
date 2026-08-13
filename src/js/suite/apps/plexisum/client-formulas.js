@@ -83,9 +83,20 @@ export class ClientFormulaRuntime {
         return this._numericKeys ? row * MAX_COLUMNS + col : `${row}:${col}`;
     }
 
-    /** Decode a map key into {row, col} using the detected convention. */
+    /**
+     * Decode a cell key into {row, col}.
+     *
+     * The key's own type decides the convention, not the map's: the live
+     * cell map uses packed numeric keys (``row * MAX_COLUMNS + col``) while
+     * the IncrementalRecalcEngine always hands back ``"row:col"`` string
+     * keys. Branching on the key type (instead of ``_numericKeys``) lets
+     * ``recomputeAffected`` decode the engine's string keys even when the
+     * map itself is numeric-keyed (the production workspace). The previous
+     * numeric coercion produced NaN coordinates and silently skipped every
+     * dependent formula on incremental edits.
+     */
     _decode(key) {
-        if (this._numericKeys) {
+        if (typeof key === 'number') {
             return { row: Math.floor(key / MAX_COLUMNS), col: key % MAX_COLUMNS };
         }
         const sep = key.indexOf(':');
@@ -161,9 +172,11 @@ export class ClientFormulaRuntime {
     computeCell(row, col) {
         const cell = this.cells.get(this._encode(row, col));
         if (!cell || !cell.formula) return cell ? cell.value : null;
-        // Clear memo cache only for the changed cell so stale results for
-        // other cells stay valid (the evaluator caches by formula text).
-        this.engine.cache.clear();
+        // No per-cell cache clear: recomputeAffected/recomputeAll clear the
+        // evaluator's formula-string cache ONCE per batch. Clearing here was
+        // O(n^2) on bulk recompute and defeated memoization for repeated
+        // formula text (the cache key is the formula string, which is stable
+        // within a single recompute batch since the cell map is synced first).
         return this.engine.evaluate(`=${cell.formula}`, this._resolver);
     }
 
@@ -182,6 +195,11 @@ export class ClientFormulaRuntime {
             col: change.col !== undefined ? change.col : change.column,
         }));
         this._syncColumns(normalized);
+        // The evaluator memoizes by formula string; clear once up front so
+        // results cached before this batch (against stale cell values) never
+        // leak into it. Clearing once per batch (not per cell) keeps bulk
+        // recompute linear and lets repeated formula text reuse the cache.
+        this.engine.cache.clear();
         const affected = this.recalc.getAffectedFormulas(normalized);
         const results = new Map();
         for (const key of affected) {
@@ -199,6 +217,7 @@ export class ClientFormulaRuntime {
      */
     recomputeAll() {
         this._rebuildColumns();
+        this.engine.cache.clear();
         const results = new Map();
         for (const [key, cell] of this.cells) {
             if (cell && cell.formula) {

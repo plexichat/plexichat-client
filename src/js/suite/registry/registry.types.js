@@ -22,7 +22,7 @@
  * @property {string|null} capability Backend capability key.
  * @property {string} homePath Universal-home route for this app.
  * @property {string} workspacePath Route pattern for an artifact workspace.
- * @property {string} settingsPath App settings route.
+ * @property {string|null} settingsPath App settings route (null when no settings section exists).
  * @property {string} onboardingPath App onboarding route.
  * @property {string|null} createAction Stable action name handled by the app.
  * @property {SuiteScope[]} scopes Supported ownership/sharing scopes.
