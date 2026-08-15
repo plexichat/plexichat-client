@@ -9,11 +9,118 @@
 
 /** True when a Stash item is an image file that can render a thumbnail. */
 export function isStashImage(item) {
+    return stashPreviewKind(item) === 'image';
+}
+
+/**
+ * Classify a Stash file/shortcut item's content type into a card preview kind.
+ *
+ * @param {Object} item
+ * @returns {'image'|'video'|'audio'|'pdf'|null}
+ */
+export function stashPreviewKind(item) {
     if (!item || (item.item_type !== 'file' && item.item_type !== 'shortcut')) {
-        return false;
+        return null;
     }
     const metadata = item.metadata && typeof item.metadata === 'object' ? item.metadata : {};
-    return String(metadata.content_type || '').startsWith('image/');
+    const type = String(metadata.content_type || '').toLowerCase();
+    if (type.startsWith('image/')) return 'image';
+    if (type.startsWith('video/')) return 'video';
+    if (type.startsWith('audio/')) return 'audio';
+    if (type === 'application/pdf' || type.endsWith('/pdf')) return 'pdf';
+    return null;
+}
+
+/**
+ * Build a card preview element (image/video/audio/PDF) for a Stash item.
+ *
+ * The media element's URL is resolved through the injected resolver (the
+ * permission-checked download-ticket flow) and only attached once the signed
+ * URL arrives; load failures remove the preview so the card still opens.
+ *
+ * @param {Object} item
+ * @param {(itemId: string|number) => Promise<string|null>} [resolveUrl]
+ * @returns {HTMLElement|null} the ``.plexisuite-card-thumb`` container, or null
+ *   when the item has no previewable content type.
+ */
+export function createStashCardPreview(item, resolveUrl) {
+    const kind = stashPreviewKind(item);
+    if (!kind) return null;
+    const thumb = document.createElement('div');
+    thumb.className = 'plexisuite-card-thumb';
+    thumb.dataset.previewKind = kind;
+    thumb.setAttribute('aria-hidden', 'true');
+
+    const removeOnError = () => thumb.remove();
+    let media;
+    if (kind === 'image') {
+        media = document.createElement('img');
+        media.alt = '';
+        media.loading = 'lazy';
+        media.addEventListener('error', removeOnError);
+    } else if (kind === 'video') {
+        media = document.createElement('video');
+        media.preload = 'metadata';
+        media.muted = true;
+        media.playsInline = true;
+        media.addEventListener('error', removeOnError);
+    } else if (kind === 'audio') {
+        media = document.createElement('audio');
+        media.preload = 'metadata';
+        media.controls = true;
+        media.addEventListener('error', removeOnError);
+    } else if (kind === 'pdf') {
+        media = document.createElement('embed');
+        media.type = 'application/pdf';
+        media.title = item.title || 'PDF preview';
+        media.addEventListener('error', removeOnError);
+    }
+    thumb.appendChild(media);
+
+    if (resolveUrl) {
+        Promise.resolve(resolveUrl(item.id))
+            .then((url) => {
+                if (url && document.contains(thumb)) {
+                    media.src = url;
+                    thumb.classList.add('is-loaded');
+                }
+            })
+            .catch(() => {});
+    }
+    return thumb;
+}
+
+const STASH_VIEW_MODE_KEY = 'plexisuite.stash.viewMode';
+
+/**
+ * The saved grid/list view mode, falling back to ``'grid'`` when unset or
+ * corrupt. Bounded so a tampered value can never drive a broken layout class.
+ * @param {Storage} [storage] - injectable for tests (defaults to localStorage)
+ * @returns {'grid'|'list'}
+ */
+export function getStashViewMode(storage = null) {
+    let store = storage;
+    if (!store && typeof window !== 'undefined' && window.localStorage) store = window.localStorage;
+    if (!store) return 'grid';
+    try {
+        const value = store.getItem(STASH_VIEW_MODE_KEY);
+        return value === 'list' ? 'list' : 'grid';
+    } catch {
+        return 'grid';
+    }
+}
+
+/** @param {'grid'|'list'} mode */
+export function setStashViewMode(mode, storage = null) {
+    let store = storage;
+    if (!store && typeof window !== 'undefined' && window.localStorage) store = window.localStorage;
+    if (!store) return;
+    try {
+        if (mode === 'list') store.setItem(STASH_VIEW_MODE_KEY, 'list');
+        else store.removeItem(STASH_VIEW_MODE_KEY);
+    } catch {
+        // Persisting a preference must never break the toggle itself.
+    }
 }
 
 /**

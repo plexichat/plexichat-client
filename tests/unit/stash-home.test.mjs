@@ -10,9 +10,13 @@ globalThis.document = window.document;
 
 const {
     STASH_VIEW_MODES,
+    createStashCardPreview,
     createThumbnailResolver,
+    getStashViewMode,
     isStashImage,
     renderStashViewToolbar,
+    setStashViewMode,
+    stashPreviewKind,
 } = await import('../../src/js/suite/apps/plexistash/stash-home.js');
 
 test('isStashImage detects image file and shortcut items only', () => {
@@ -106,4 +110,76 @@ test('renderStashViewToolbar fires onChange for the inactive mode only', () => {
     // Clicking the inactive mode reports the new mode.
     buttons[1].dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
     assert.deepEqual(changes, ['list']);
+});
+
+test('stashPreviewKind classifies image/video/audio/pdf and rejects everything else', () => {
+    const file = (contentType) => ({ item_type: 'file', metadata: { content_type: contentType } });
+    assert.equal(stashPreviewKind(file('image/png')), 'image');
+    assert.equal(stashPreviewKind(file('video/mp4')), 'video');
+    assert.equal(stashPreviewKind(file('audio/mpeg')), 'audio');
+    assert.equal(stashPreviewKind(file('application/pdf')), 'pdf');
+    assert.equal(stashPreviewKind(file('application/json')), null);
+    assert.equal(stashPreviewKind({ item_type: 'note', metadata: { content_type: 'image/png' } }), null);
+    assert.equal(stashPreviewKind({ item_type: 'file', metadata: 'not-an-object' }), null);
+    assert.equal(stashPreviewKind(null), null);
+    // Shortcuts are previewable too.
+    assert.equal(stashPreviewKind({ item_type: 'shortcut', metadata: { content_type: 'video/webm' } }), 'video');
+});
+
+test('createStashCardPreview renders the right media element and resolves its URL', async () => {
+    const card = document.createElement('div');
+    document.body.appendChild(card);
+    const resolve = async (id) => (id === 7 ? 'https://cdn.example/7.mp4' : null);
+
+    const thumb = createStashCardPreview({ item_type: 'file', id: 7, metadata: { content_type: 'video/mp4' } }, resolve);
+    assert.ok(thumb, 'video items get a preview container');
+    assert.equal(thumb.dataset.previewKind, 'video');
+    const video = thumb.querySelector('video');
+    assert.ok(video, 'video element rendered');
+    card.appendChild(thumb);
+    // Resolve asynchronously, then assert the signed URL was attached.
+    await new Promise((r) => { setTimeout(r, 0); });
+    assert.equal(video.src, 'https://cdn.example/7.mp4');
+    assert.ok(thumb.classList.contains('is-loaded'));
+    card.remove();
+
+    // Unresolvable previews keep the container but never mark it loaded.
+    const thumb2 = createStashCardPreview({ item_type: 'file', id: 99, metadata: { content_type: 'image/png' } }, resolve);
+    card.appendChild(thumb2);
+    await new Promise((r) => { setTimeout(r, 0); });
+    assert.ok(!thumb2.classList.contains('is-loaded'));
+    card.remove();
+
+    // Non-previewable items return null.
+    assert.equal(createStashCardPreview({ item_type: 'note', title: 'x' }, resolve), null);
+});
+
+test('createStashCardPreview renders audio controls and pdf embeds', () => {
+    const audio = createStashCardPreview({ item_type: 'file', metadata: { content_type: 'audio/mpeg' } });
+    assert.ok(audio.querySelector('audio[controls]'), 'audio cards render a control');
+    const pdf = createStashCardPreview({ item_type: 'file', title: 'Doc', metadata: { content_type: 'application/pdf' } });
+    const embed = pdf.querySelector('embed');
+    assert.ok(embed, 'pdf cards render an embed');
+    assert.equal(embed.type, 'application/pdf');
+});
+
+test('getStashViewMode reads and validates the persisted mode', () => {
+    const storage = new Map();
+    const fakeStorage = {
+        getItem: (key) => (storage.has(key) ? storage.get(key) : null),
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: (key) => storage.delete(key),
+    };
+
+    assert.equal(getStashViewMode(fakeStorage), 'grid', 'unset defaults to grid');
+    fakeStorage.setItem('plexisuite.stash.viewMode', 'list');
+    assert.equal(getStashViewMode(fakeStorage), 'list');
+    // Corrupt / unexpected values are bounded back to grid.
+    fakeStorage.setItem('plexisuite.stash.viewMode', 'chart');
+    assert.equal(getStashViewMode(fakeStorage), 'grid');
+
+    setStashViewMode('list', fakeStorage);
+    assert.equal(fakeStorage.getItem('plexisuite.stash.viewMode'), 'list');
+    setStashViewMode('grid', fakeStorage);
+    assert.equal(fakeStorage.getItem('plexisuite.stash.viewMode'), null, 'grid removes the key');
 });
