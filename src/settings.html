@@ -15,28 +15,7 @@
         <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="settings-page">
-        <script>
-            var _pcCfg = window.PLEXICHAT_CONFIG || {};
-            window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl || "";
-            window.PLEXICHAT_VERSION = _pcCfg.version || window.PLEXICHAT_VERSION || "";
-            if (window.PLEXICHAT_LAYOUT_MODE) {
-                if (
-                    window.PlexiTheme &&
-                    typeof window.PlexiTheme.applyLayoutClass === "function"
-                ) {
-                    window.PlexiTheme.applyLayoutClass(
-                        document.body,
-                        window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                } else {
-                    document.body.classList.add(
-                        "theme-" + window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                    document.body.dataset.layoutMode =
-                        window.PLEXICHAT_LAYOUT_MODE;
-                }
-            }
-        </script>
+        <script src="/js/config-bootstrap.js"></script>
 
         <div class="settings-container">
             <aside class="settings-sidebar">
@@ -1820,41 +1799,7 @@
         <script type="module" src="/js/entry-main.js"></script>
         <script type="module" src="/js/entry-settings.js"></script>
 
-        <script>
-            // Mobile settings sidebar toggle
-            document.addEventListener("DOMContentLoaded", function () {
-                var mobileMenuBtn = document.getElementById(
-                    "settings-mobile-menu-btn",
-                );
-                var sidebar = document.querySelector(".settings-sidebar");
-                var overlay = document.querySelector(".mobile-overlay");
-
-                if (!overlay) {
-                    overlay = document.createElement("div");
-                    overlay.className = "mobile-overlay";
-                    document.body.appendChild(overlay);
-                }
-
-                function toggleSidebar() {
-                    var isOpen = sidebar.classList.contains("open");
-                    if (isOpen) {
-                        sidebar.classList.remove("open");
-                        overlay.classList.remove("active");
-                    } else {
-                        sidebar.classList.add("open");
-                        overlay.classList.add("active");
-                    }
-                }
-
-                if (mobileMenuBtn) {
-                    mobileMenuBtn.addEventListener("click", toggleSidebar);
-                }
-                overlay.addEventListener("click", function () {
-                    sidebar.classList.remove("open");
-                    overlay.classList.remove("active");
-                });
-            });
-        </script>
+        <script src="/js/settings-page.js"></script>
     </body>
 </html>
 

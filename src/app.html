@@ -12,11 +12,7 @@
         />
         <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/config.js?v=a.1.0-117-cfg1"></script>
-        <script>
-            // Capture Suite deep links before deferred module bootstrap can
-            // normalize the chat URL or replace the initial history entry.
-            window.PLEXISUITE_INITIAL_HASH = window.location.hash;
-        </script>
+        <script src="/js/suite-hash-capture.js"></script>
         <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="app-page">
