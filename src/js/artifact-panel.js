@@ -123,8 +123,14 @@ var ArtifactPanel = (function () {
   function sanitizeHtml(str) {
      if (typeof str !== 'string') return '';
      var doc = new DOMParser().parseFromString(str, 'text/html');
-     var allowedTags = ['p','div','h1','h2','h3','h4','h5','h6','blockquote','pre','code','ul','ol','li','a','img','figure','figcaption','table','thead','tbody','tr','th','td','hr','br','strong','em','b','i','u','s','span','span','mark'];
-     var allowedAttrs = ['href','src','alt','title','class','style','data-action','data-panel','data-tab','data-row','data-col','data-path','data-block-index','data-block-type','contenteditable'];
+     // Editor toolbars render via ArtifactPanel.createPanel, so the allowlist
+     // must include the interactive controls the editors actually emit
+     // (buttons, inputs, selects, canvases). These strings are developer-
+     // authored, not user content; the sanitizer remains defense-in-depth
+     // against a compromised editor bundle, and event-handler attributes are
+     // still stripped below.
+     var allowedTags = ['p','div','h1','h2','h3','h4','h5','h6','blockquote','pre','code','ul','ol','li','a','img','figure','figcaption','table','thead','tbody','tr','th','td','hr','br','strong','em','b','i','u','s','span','span','mark','button','input','label','select','option','textarea','canvas','fieldset','legend'];
+     var allowedAttrs = ['href','src','alt','title','class','style','contenteditable','id','type','value','min','max','step','accept','placeholder','checked','disabled','for','name','role','tabindex','spellcheck','selected','multiple','readonly','width','height','rows','cols','aria-hidden','aria-label','aria-labelledby','aria-expanded','aria-modal','aria-controls','aria-selected','aria-live','aria-valuemin','aria-valuemax','aria-valuenow'];
      var root = doc && doc.body;
      if (!root) {
        root = document.createElement('div');
@@ -141,7 +147,9 @@ var ArtifactPanel = (function () {
        var attrs = Array.from(el.attributes);
        for (var j = attrs.length - 1; j >= 0; j--) {
          var attrName = attrs[j].name.toLowerCase();
-         if (attrName.indexOf('on') === 0 || allowedAttrs.indexOf(attrName) === -1) {
+         var isDataAttr = attrName.indexOf('data-') === 0;
+         var isAriaAttr = attrName.indexOf('aria-') === 0;
+         if (attrName.indexOf('on') === 0 || (!isDataAttr && !isAriaAttr && allowedAttrs.indexOf(attrName) === -1)) {
            el.removeAttribute(attrs[j].name);
          }
        }

@@ -99,6 +99,30 @@ async function updateArtifact(id, body = {}) {
 }
 
 /**
+ * List an artifact's persisted operations (revision history).
+ * @param {string|number} id
+ * @param {Object} [opts]
+ * @param {number} [opts.afterSeq=0] Only return ops with seq > this.
+ * @param {number} [opts.limit=100]
+ * @returns {Promise<ApiResponse<{artifact_id: string, ops: Array}>>}
+ */
+async function getArtifactOps(id, { afterSeq = 0, limit = 100 } = {}) {
+  if (id === undefined || id === null || id === "") {
+    return { error: { code: 400, message: "Artifact id is required" } };
+  }
+  const params = new URLSearchParams({
+    after_seq: String(Math.max(0, Number(afterSeq) || 0)),
+    limit: String(Math.max(1, Math.min(2000, Number(limit) || 100))),
+  });
+  return request(
+    "GET",
+    `/artifacts/${encodeURIComponent(id)}/ops?${params.toString()}`,
+    null,
+    false,
+  );
+}
+
+/**
  * Delete an artifact.
  * @param {string|number} id
  * @returns {Promise<ApiResponse<{success: boolean}>>}
@@ -125,12 +149,99 @@ async function convertUpload(body = {}) {
   return request("POST", "/artifacts/convert-upload", body, false);
 }
 
+const EXPORT_FORMATS = new Set([
+  "html",
+  "pdf",
+  "md",
+  "odt",
+  "txt",
+  "plexiscribe",
+  "plexiscript",
+  "plexiboard",
+]);
+
+/**
+ * Export an artifact as a downloadable file rendered by the server.
+ *
+ * The server export endpoint streams raw bytes (not the JSON envelope the
+ * `request` helper parses), so this performs an authenticated fetch directly
+ * and triggers a browser download from the returned blob.
+ *
+ * @param {string|number} id
+ * @param {string} format One of the EXPORT_FORMATS values.
+ * @returns {Promise<ApiResponse<{success: boolean, filename?: string}>>}
+ */
+async function exportArtifact(id, format = "html") {
+  if (id === undefined || id === null || id === "") {
+    return { error: { code: 400, message: "Artifact id is required" } };
+  }
+  const fmt = EXPORT_FORMATS.has(String(format)) ? String(format) : "html";
+  const base = String(
+    window.PlexiAPI?.baseUrl || window.PLEXICHAT_API_URL || "",
+  ).replace(/\/+$/, "");
+  if (!base) {
+    return { error: { code: 0, message: "API base URL is unavailable" } };
+  }
+
+  const headers = {};
+  const token = window.PlexiAPI?.token || null;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  try {
+    const accessToken = sessionStorage.getItem("plexichat_api_access_token");
+    if (accessToken) headers["X-API-Access-Token"] = accessToken;
+  } catch {
+    // Storage may be blocked; cookie + bearer auth remain valid.
+  }
+
+  try {
+    const response = await fetch(
+      `${base}/artifacts/${encodeURIComponent(id)}/export?export_format=${fmt}`,
+      { method: "GET", headers, credentials: "include" },
+    );
+    if (!response.ok) {
+      let message = `Export failed (${response.status})`;
+      try {
+        const body = await response.json();
+        message = body?.error?.message || message;
+      } catch {
+        // Non-JSON error body; keep the status-based message.
+      }
+      return { error: { code: response.status, message } };
+    }
+    const blob = await response.blob();
+    let filename = `export.${fmt}`;
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = /filename\*?=(?:UTF-8''|["'])([^"';]+)/i.exec(disposition)
+      || /filename=["']?([^"';]+)["']?/i.exec(disposition);
+    if (match) {
+      try {
+        filename = decodeURIComponent(match[1].replace(/^UTF-8''/, ""));
+      } catch {
+        filename = match[1];
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { success: true, filename };
+  } catch (error) {
+    return { error: { code: 0, message: error.message || "Export failed" } };
+  }
+}
+
 export {
   getArtifacts,
   getArtifact,
+  getArtifactOps,
   createArtifact,
   updateArtifact,
   deleteArtifact,
   convertUpload,
+  exportArtifact,
   request,
 };

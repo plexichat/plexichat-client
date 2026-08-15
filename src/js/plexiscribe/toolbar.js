@@ -254,6 +254,7 @@ function buildReviewTab(container, _editor) {
     panel.appendChild(getGroup("Proofing", proofingChildren));
 
     var changesChildren = [
+        createElement("button", { className: "ribbon-btn", dataset: { action: "history" }, title: "Revision History", innerHTML: '<i class="ph ph-clock-counter-clockwise"></i><span>History</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "track-changes" }, title: "Track Changes", innerHTML: '<i class="ph ph-pencil-line"></i><span>Track Changes</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "add-comment" }, title: "Comment", innerHTML: '<i class="ph ph-chat-circle-text"></i><span>Comment</span>' }),
     ];
@@ -280,6 +281,20 @@ function wireRibbonActions() {
         var el = document.querySelector(".plexiscribe-editor");
         return el || null;
     }
+
+    // Wire ribbon tab switching (Home / Insert / Layout / Review) so the
+    // non-default tabs (including the Revision History action) are reachable.
+    container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (tab) {
+        tab.addEventListener("click", function () {
+            var target = tab.getAttribute("data-tab");
+            container.querySelectorAll(".plexiscribe-ribbon-tab").forEach(function (t) {
+                t.classList.toggle("active", t === tab);
+            });
+            container.querySelectorAll(".plexiscribe-ribbon-panel").forEach(function (panel) {
+                panel.classList.toggle("active", panel.getAttribute("data-panel") === target);
+            });
+        });
+    });
 
     container.querySelectorAll("[data-action]").forEach(function (el) {
         el.addEventListener("click", function (_e) {
@@ -457,6 +472,11 @@ case "insert-image": {
                 case "spell-check":
                     if (typeof window.showToast === "function") {
                         window.showToast("Spell check toggle.", "info");
+                    }
+                    break;
+                case "history":
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.openHistory === "function") {
+                        window.PlexiscribeManager.openHistory();
                     }
                     break;
                 case "track-changes":

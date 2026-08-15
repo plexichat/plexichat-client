@@ -81,6 +81,7 @@ function buildFixtures(overrides = {}) {
         ],
         suiteRecentItems: overrides.suiteRecentItems ?? [],
         suiteArtifactsById: overrides.suiteArtifactsById ?? {},
+        artifactOps: overrides.artifactOps ?? {},
         artifactItems: overrides.artifactItems ?? [],
         stashItems: overrides.stashItems ?? [],
         emptyStashDetails: overrides.emptyStashDetails ?? [],
@@ -725,6 +726,14 @@ async function mockPlexiApi(page, overrides = {}) {
             fixtures.artifactItems.unshift(artifact);
             fixtures.suiteArtifactsById[artifact.id] = artifact;
             return fulfillJson(artifact, 201);
+        }
+        // Artifact ops log (revision history for PlexiScribe / co-editing replay).
+        const artifactOpsMatch = apiPath.match(/^\/artifacts\/([^/]+)\/ops$/);
+        if (artifactOpsMatch && method === 'GET') {
+            const artifactId = decodeURIComponent(artifactOpsMatch[1]);
+            const ops = (fixtures.artifactOps && fixtures.artifactOps[artifactId]) || [];
+            const afterSeq = Number(url.searchParams.get('after_seq')) || 0;
+            return fulfillJson({ artifact_id: artifactId, ops: ops.filter((op) => Number(op.seq) > afterSeq) });
         }
         const suiteArtifactMatch = apiPath.match(/^\/artifacts\/([^/]+)$/);
         if (suiteArtifactMatch && method === 'GET') {

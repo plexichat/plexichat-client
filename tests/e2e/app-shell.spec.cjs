@@ -185,10 +185,12 @@ test.describe('App shell', () => {
 
         await page.goto('/app.html#app=plexiscribe&artifact=artifact-1');
         await expect(page.locator('#plexisuite-title')).toHaveText('PlexiScribe');
+        // Deep links land on the full-page workspace; opening it hands off to
+        // the embedded editor adapter rendered over the workspace.
+        await expect(page.locator('.plexisuite-artifact-workspace')).toBeVisible();
+        await page.getByRole('button', { name: 'Open in PlexiScribe' }).click();
         await expect(page.locator('#plexiscribe-modal')).toBeVisible();
-        await expect(page.locator('#plexisuite-shell')).toHaveClass(/hidden/);
-        await expect(page.locator('.main-content')).not.toHaveClass(/hidden/);
-        await expect(page.locator('#plexisuite-home-btn')).toHaveAttribute('aria-expanded', 'false');
+        await expect(page.locator('.plexiscribe-editor')).toBeVisible();
     });
 
     test('mobile layout enables the mobile shell navigation and overlay interactions', async ({ page }) => {

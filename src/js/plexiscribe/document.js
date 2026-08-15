@@ -3,12 +3,47 @@ export function serializeToContentXml(doc) {
     var xmlParts = ['<?xml version="1.0" encoding="UTF-8"?>', '<document>'];
     blocks.forEach(function (block) {
         var tag = blockTypeToXmlTag(block.type);
-        xmlParts.push('<' + tag + '>');
+        // Persist the stable block id so every collaborator loads the same
+        // block identity (required for block-level OT to converge), plus the
+        // block-level styles and inline marks so formatting survives a save /
+        // reload round-trip (previously it was silently dropped).
+        var attrs = block.id ? ' id="' + escapeXml(String(block.id)) + '"' : "";
+        var styles = cleanStyles(block.styles);
+        if (Object.keys(styles).length) {
+            attrs += ' styles="' + escapeXml(JSON.stringify(styles)) + '"';
+        }
+        var marks = serializeMarks(block.marks);
+        if (marks.length) {
+            attrs += ' marks="' + escapeXml(JSON.stringify(marks)) + '"';
+        }
+        xmlParts.push('<' + tag + attrs + '>');
         xmlParts.push(escapeXml(block.content || ""));
         xmlParts.push('</' + tag + '>');
     });
     xmlParts.push('</document>');
     return xmlParts.join("");
+}
+
+function cleanStyles(styles) {
+    var out = {};
+    for (var key of Object.keys(styles || {})) {
+        var value = styles[key];
+        if (value == null || value === "") continue;
+        out[key] = value;
+    }
+    return out;
+}
+
+// Inline marks are persisted as visible ranges only: clock/client_id are live
+// conflict-resolution metadata and tombstones are explicit clears, neither of
+// which belongs in a saved document.
+function serializeMarks(marks) {
+    var out = [];
+    (marks || []).forEach(function (m) {
+        if (!m || m.value == null || m.value === false) return;
+        out.push({ start: m.start, end: m.end, key: m.key, value: m.value });
+    });
+    return out;
 }
 
 function blockTypeToXmlTag(type) {
@@ -176,10 +211,31 @@ function parseXmlBlocks(container, blocks) {
         if (child.nodeType !== 1) continue;
         var tag = child.tagName.toLowerCase();
         var blockType = xmlTagToBlockType(tag);
+        var blockId = child.getAttribute("id") || undefined;
+        var styles = {};
+        var marks = [];
+        var stylesAttr = child.getAttribute("styles");
+        if (stylesAttr) {
+            try {
+                styles = JSON.parse(stylesAttr) || {};
+            } catch {
+                styles = {};
+            }
+        }
+        var marksAttr = child.getAttribute("marks");
+        if (marksAttr) {
+            try {
+                marks = JSON.parse(marksAttr) || [];
+            } catch {
+                marks = [];
+            }
+        }
         blocks.push({
+            id: blockId,
             type: blockType,
             content: child.textContent || "",
-            styles: {},
+            styles: styles,
+            marks: marks,
         });
     }
 }

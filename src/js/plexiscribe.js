@@ -15,10 +15,11 @@ import { FONTS } from './plexiscribe/styles.js';
 import { createEditor } from './plexiscribe/editor.js';
 import { buildHomeTab, buildInsertTab, buildLayoutTab, buildReviewTab, wireRibbonActions } from './plexiscribe/toolbar.js';
 import { serializeToPlexiscribe, loadFromPlexiscribe } from './plexiscribe/document.js';
+import { createOtClient, diffBlocks, normalizeBlocks } from './plexiscribe/ot.js';
 import { exportToMarkdown } from './plexiscribe/export.js';
-import { handleRemoteOp, handleRemoteSync } from './plexiscribe/collaboration.js';
 import {
   toggleInlineElement,
+  applyInlineStyle,
   formatBlock as formatBlockCommand,
   setBlockAlign,
   toggleList,
@@ -45,9 +46,13 @@ var PlexiscribeManager = (function () {
     snapshotTimer: null,
     autoSaveTimer: null,
     saveTimer: null,
+    emitTimer: null,
+    mutationObserver: null,
+    otClient: null,
     peers: new Map(),
     undoStack: [],
     redoStack: [],
+    lastUndoPush: 0,
     wordCount: 0,
     charCount: 0,
     pageCount: 1,
@@ -98,22 +103,11 @@ var PlexiscribeManager = (function () {
   }
 
   function loadFonts() {
-    const families = [];
-    Object.values(FONTS).forEach(function (category) {
-      // Keep app bootstrap resilient to partial or malformed font metadata.
-      // A bad optional font entry must not prevent chat and routing from
-      // initializing.
-      if (!Array.isArray(category)) return;
-      category.forEach(function (f) {
-        if (!f || typeof f.name !== "string" || !f.name.trim()) return;
-        families.push(f.name.replace(/ /g, "+") + ":" + (f.weights || "400"));
-      });
-    });
-    if (!families.length || document.querySelector('link[href*="fonts.googleapis.com/css2?family="]')) return;
-    var link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = "https://fonts.googleapis.com/css2?" + families.map(function (f) { return "family=" + f; }).join("&") + "&display=swap";
-    document.head.appendChild(link);
+    // Intentionally does not load external webfonts. Fetching fonts from
+    // fonts.googleapis.com would leak document-editing usage to Google and
+    // break air-gapped/offline self-hosted deployments. The font picker still
+    // lists the catalog; faces not present on the device fall back to the UI
+    // font stack.
   }
 
   function resolveScope(scope) {
@@ -136,10 +130,73 @@ var PlexiscribeManager = (function () {
 
   function onEditorChange() {
     updateWordCount();
+    pushUndoSnapshot();
     if (!state.readOnly) {
       clearTimeout(state.saveTimer);
       state.saveTimer = setTimeout(persistSnapshot, AUTO_SAVE_INTERVAL_MS);
+      emitGranularOps();
     }
+  }
+
+  // ---- Operational transform (character-level co-editing) ----
+  //
+  // The block model (``state.otClient.doc``) is the source of truth. On each
+  // local edit we diff the new DOM content against the model, turn the diff
+  // into granular ops (character-level text ops keyed by stable block id plus
+  // structural block ops), apply them optimistically, and ship them over the
+  // gateway (opcode 62). Peers transform incoming ops against their own
+  // pending queue before applying, so concurrent edits merge instead of
+  // clobbering — see plexiscribe/ot.js.
+
+  function ensureOtClient() {
+    if (state.otClient) return;
+    const blocks = state.editor
+      ? normalizeBlocks(state.editor.getContent().blocks)
+      : [];
+    state.otClient = createOtClient(currentUserId() || "anon", { blocks });
+  }
+
+  function emitGranularOps() {
+    if (state.readOnly || state.closed || !state.artifactId || !state.editor) return;
+    ensureOtClient();
+    const newBlocks = state.editor.getContent().blocks;
+    const ops = diffBlocks(state.otClient.doc.blocks, newBlocks);
+    for (const op of ops) {
+      const full = state.otClient.localOp(op);
+      sendLocalOp(full);
+    }
+  }
+
+  function sendLocalOp(op) {
+    if (
+      typeof window.WebSocketManager === "undefined" ||
+      typeof window.WebSocketManager.sendArtifactOp !== "function"
+    ) {
+      return;
+    }
+    // The wire op must not carry the private base snapshot.
+    const wireOp = Object.assign({}, op);
+    delete wireOp._base;
+    window.WebSocketManager.sendArtifactOp(state.artifactId, wireOp.op_type, wireOp);
+  }
+
+  // Inline formatting (bold/italic/color/...) mutates the DOM through
+  // Selection/Range primitives that never fire an ``input`` event, so a
+  // MutationObserver watches for those programmatic changes and emits granular
+  // ``set_marks`` ops. Typing already emits via the ``input`` listener; the
+  // diff is idempotent so overlapping notifications produce no extra ops.
+  function observeEditorMutations() {
+    if (typeof MutationObserver === "undefined" || !state.editor || !state.editor.element) return;
+    if (state.mutationObserver) state.mutationObserver.disconnect();
+    state.mutationObserver = new MutationObserver(function () {
+      clearTimeout(state.emitTimer);
+      state.emitTimer = setTimeout(emitGranularOps, 50);
+    });
+    state.mutationObserver.observe(state.editor.element, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
   }
 
   function onEditorKeydown(e) {
@@ -187,6 +244,7 @@ var PlexiscribeManager = (function () {
 
   function applyStyle(command, value) {
     if (state.readOnly || !state.editor) return;
+    pushUndoSnapshot();
     state.editor.element.focus();
     var editorEl = state.editor.element;
 
@@ -241,29 +299,8 @@ var PlexiscribeManager = (function () {
   }
 
   function toggleBold() { applyStyle("bold"); }
-    function toggleItalic() { applyStyle("italic"); }
-    function toggleUnderline() { applyStyle("underline"); }
-
-    function applyInlineStyle(style) {
-    if (!state.editor) return;
-    var sel = window.getSelection();
-    if (!sel.rangeCount) return;
-    var node = sel.anchorNode;
-    while (node && node !== state.editor.element) {
-      if (node.nodeType === 1) {
-        Object.assign(node.style, {
-          fontFamily: style.font,
-          fontSize: style.size + "pt",
-          fontWeight: style.weight,
-          color: style.color,
-          lineHeight: style.lineHeight,
-          textAlign: style.align || "left",
-        });
-        return;
-      }
-      node = node.parentNode;
-    }
-  }
+  function toggleItalic() { applyStyle("italic"); }
+  function toggleUnderline() { applyStyle("underline"); }
 
   // ---- Undo / Redo ----
 
@@ -277,43 +314,66 @@ var PlexiscribeManager = (function () {
 
   // ---- Undo / Redo ----
 
-  function undo() {
-     if (state.undoStack.length === 0 || !state.editor) return;
-     var editor = state.editor;
-     if (typeof editor.undo === 'function') {
-       editor.undo();
-       updateUndoButtons();
-       updateStatusBar();
-       return;
-     }
-     state.redoStack.push(editor.element.innerHTML);
-     editor.element.innerHTML = state.undoStack.pop();
-     editor.element.focus();
-     updateUndoButtons();
-     updateStatusBar();
-   }
-
-   function redo() {
-     if (state.redoStack.length === 0 || !state.editor) return;
-     var editor = state.editor;
-     if (typeof editor.redo === 'function') {
-       editor.redo();
-       updateUndoButtons();
-       updateStatusBar();
-       return;
-     }
-     state.undoStack.push(editor.element.innerHTML);
-     editor.element.innerHTML = state.redoStack.pop();
-     editor.element.focus();
-     updateUndoButtons();
-     updateStatusBar();
-   }
-
   function updateUndoButtons() {
     var undoBtn = $(MODAL_ID + "-undo");
     var redoBtn = $(MODAL_ID + "-redo");
-    if (undoBtn) undoBtn.disabled = state.undoStack.length === 0;
-    if (redoBtn) redoBtn.disabled = state.redoStack.length === 0;
+    if (undoBtn) undoBtn.disabled = state.undoStack.length === 0 || state.readOnly;
+    if (redoBtn) redoBtn.disabled = state.redoStack.length === 0 || state.readOnly;
+  }
+
+  // Record a document snapshot for undo. Coalesces rapid keystrokes into one
+  // undo step and caps history so long sessions stay bounded. Called on user
+  // input (typing/paste) and on formatting commands via ``applyStyle``. Remote
+  // op application goes through ``renderFromModel`` and intentionally does NOT
+  // push here, so a peer's edit is never accidentally undone by local undo.
+  function pushUndoSnapshot() {
+    if (!state.editor || !state.editor.element) return;
+    var html = state.editor.element.innerHTML;
+    var top = state.undoStack[state.undoStack.length - 1];
+    if (top === html) return;
+    var now = Date.now();
+    if (state.lastUndoPush && now - state.lastUndoPush < 400 && state.undoStack.length) {
+      state.undoStack[state.undoStack.length - 1] = html;
+    } else {
+      state.undoStack.push(html);
+      if (state.undoStack.length > 100) state.undoStack.shift();
+    }
+    state.lastUndoPush = now;
+    state.redoStack = [];
+    updateUndoButtons();
+  }
+
+  // After the DOM is restored from undo/redo history, bring the OT block model
+  // back in line so subsequent edits diff against the restored document.
+  function resyncOtFromDom() {
+    if (!state.editor) return;
+    ensureOtClient();
+    state.otClient.replaceAll(normalizeBlocks(state.editor.getContent().blocks));
+    updateWordCount();
+  }
+
+  function undo() {
+    if (state.undoStack.length === 0 || !state.editor) return;
+    var editor = state.editor;
+    state.redoStack.push(editor.element.innerHTML);
+    editor.element.innerHTML = state.undoStack.pop();
+    editor.element.focus();
+    resyncOtFromDom();
+    updateUndoButtons();
+    updateStatusBar();
+    if (!state.readOnly) persistSnapshot();
+  }
+
+  function redo() {
+    if (state.redoStack.length === 0 || !state.editor) return;
+    var editor = state.editor;
+    state.undoStack.push(editor.element.innerHTML);
+    editor.element.innerHTML = state.redoStack.pop();
+    editor.element.focus();
+    resyncOtFromDom();
+    updateUndoButtons();
+    updateStatusBar();
+    if (!state.readOnly) persistSnapshot();
   }
 
   // ---- Find & Replace ----
@@ -562,14 +622,16 @@ var PlexiscribeManager = (function () {
   // ---- Snapshot Persistence ----
 
   async function persistSnapshot() {
-    if (!state.artifactId || state.readOnly || state.closed) return;
-    var docData = serializeToPlexiscribe();
+    if (!state.artifactId || state.readOnly || state.closed || !state.editor) return;
+    ensureOtClient();
+    var docData = serializeToPlexiscribe(
+      state.otClient && state.otClient.doc ? state.otClient.doc : state.editor.getContent()
+    );
      try {
        if (typeof window.PlexiAPI !== "undefined" &&
            typeof window.PlexiAPI.updateArtifact === "function") {
          await window.PlexiAPI.updateArtifact(state.artifactId, {
            payload: { document: docData },
-           summary: state.wordCount + " words",
          });
        }
      } catch {
@@ -655,13 +717,20 @@ var PlexiscribeManager = (function () {
         onOpen: function () {
           var wrap = $(MODAL_ID + "-editor-wrap");
           if (wrap && !state.editor) {
-            createEditor(wrap);
-            if (state.artifact) {
-              loadFromPlexiscribe(state.artifact.payload && state.artifact.payload.document);
+            state.editor = createEditor(wrap);
+            if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
+              loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
+                if (state.editor && loaded && loaded.doc) {
+              state.editor.setContent(loaded.doc);
+              state.otClient = null;
+              ensureOtClient();
+            }
+              });
             }
             if (state.editor && state.editor.element) {
               state.editor.element.addEventListener("input", onEditorChange);
               state.editor.element.addEventListener("keydown", onEditorKeydown);
+              observeEditorMutations();
             }
             wireRibbonActions($(MODAL_ID));
             updateStatusBar();
@@ -714,13 +783,20 @@ var PlexiscribeManager = (function () {
 
       var wrap = $(MODAL_ID + "-editor-wrap");
       if (wrap && !state.editor) {
-        createEditor(wrap);
-        if (state.artifact) {
-          loadFromPlexiscribe(state.artifact.payload && state.artifact.payload.document);
+        state.editor = createEditor(wrap);
+        if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
+          loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
+            if (state.editor && loaded && loaded.doc) {
+              state.editor.setContent(loaded.doc);
+              state.otClient = null;
+              ensureOtClient();
+            }
+          });
         }
         if (state.editor && state.editor.element) {
           state.editor.element.addEventListener("input", onEditorChange);
           state.editor.element.addEventListener("keydown", onEditorKeydown);
+          observeEditorMutations();
         }
         wireRibbonActions(modal);
         updateStatusBar();
@@ -833,6 +909,14 @@ var PlexiscribeManager = (function () {
     if (state.saveTimer) {
       clearTimeout(state.saveTimer);
       state.saveTimer = null;
+    }
+    if (state.emitTimer) {
+      clearTimeout(state.emitTimer);
+      state.emitTimer = null;
+    }
+    if (state.mutationObserver) {
+      state.mutationObserver.disconnect();
+      state.mutationObserver = null;
     }
 
     if (state.artifactId && !state.readOnly) {
@@ -960,7 +1044,248 @@ function clientSideExport(format) {
 
     // ---- Collaboration (WebSocket) ----
 
-   // handleRemoteOp and handleRemoteSync are imported from collaboration.js
+  function renderFromModel() {
+    if (!state.editor || !state.otClient) return;
+    var caret = captureCaret();
+    state.editor.setContent({ blocks: state.otClient.doc.blocks });
+    restoreCaret(caret);
+    updateWordCount();
+    updateStatusBar();
+  }
+
+  function captureCaret() {
+    if (!state.editor || !state.editor.element) return null;
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    var node = sel.anchorNode;
+    if (!node || !state.editor.element.contains(node)) return null;
+    var blockNode = node.nodeType === 1 ? node : node.parentElement;
+    while (blockNode && blockNode !== state.editor.element) {
+      if (blockNode.getAttribute && blockNode.getAttribute("data-block-id")) break;
+      blockNode = blockNode.parentElement;
+    }
+    return {
+      blockId: blockNode && blockNode.getAttribute ? blockNode.getAttribute("data-block-id") : null,
+      offset: sel.anchorOffset,
+    };
+  }
+
+  function restoreCaret(caret) {
+    if (!caret || !caret.blockId || !state.editor || !state.editor.element) return;
+    var blockEl = null;
+    var candidates = state.editor.element.querySelectorAll("[data-block-id]");
+    for (var i = 0; i < candidates.length; i++) {
+      if (candidates[i].getAttribute("data-block-id") === caret.blockId) {
+        blockEl = candidates[i];
+        break;
+      }
+    }
+    if (!blockEl) return;
+    var textNode = blockEl.firstChild;
+    if (!textNode || textNode.nodeType !== 3) {
+      textNode = document.createTextNode("");
+      blockEl.appendChild(textNode);
+    }
+    var offset = Math.min(caret.offset || 0, (textNode.textContent || "").length);
+    var range = document.createRange();
+    var sel = window.getSelection();
+    range.setStart(textNode, offset);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+
+  // Apply a remote op (or a replayed one) to the OT model. Handles the legacy
+  // full-document ``replace_all`` shape (``fullContent`` serialized string)
+  // by parsing it into blocks first.
+  async function applyRemoteOpAsync(op, seq) {
+    ensureOtClient();
+    if (op.op_type === "replace_all" && op.blocks == null && typeof op.fullContent === "string") {
+      var loaded = await loadFromPlexiscribe(op.fullContent);
+      if (loaded && loaded.doc) {
+        state.otClient.receiveRemote(
+          { op_type: "replace_all", blocks: normalizeBlocks(loaded.doc.blocks), client_id: op.client_id },
+          seq
+        );
+      }
+    } else {
+      state.otClient.receiveRemote(op, seq);
+    }
+  }
+
+  // Gateway-shaped handler (opcode 62): (artifactId, actorId, op, seq). The
+  // ``seq`` is the server-assigned op order; our own ops echo back with the
+  // same ``client_id`` and are treated as acknowledgements.
+  function handleRemoteOp(artifactId, actorId, op, seq) {
+    if (state.closed) return;
+    if (String(artifactId) !== String(state.artifactId)) return;
+    if (!op || typeof op.op_type !== "string") return;
+    applyRemoteOpAsync(op, seq).then(function () {
+      renderFromModel();
+    });
+  }
+
+  // Gateway-shaped handler (opcode 63): (artifactId, snapshot, ops). The
+  // snapshot is the artifact payload dict (``{ document: "<serialized doc>"
+  // }``); ``ops`` are the persisted ops a late joiner must replay, in ``seq``
+  // order.
+  function handleRemoteSync(artifactId, snapshot, ops) {
+    if (state.closed) return;
+    if (String(artifactId) !== String(state.artifactId)) return;
+    ensureOtClient();
+    var docString = snapshot && (snapshot.document || (snapshot.payload && snapshot.payload.document));
+    var applySync = async function () {
+      await applyReplayOps(ops);
+      renderFromModel();
+    };
+    if (docString) {
+      loadFromPlexiscribe(docString).then(async function (loaded) {
+        if (!state.editor || !loaded || !loaded.doc) return;
+        state.otClient.replaceAll(normalizeBlocks(loaded.doc.blocks));
+        await applySync();
+      });
+    } else {
+      applySync();
+    }
+  }
+
+  async function applyReplayOps(ops) {
+    if (!state.otClient || !ops || !ops.length) return;
+    var sorted = ops.slice().sort(function (a, b) {
+      return (Number(a.seq) || 0) - (Number(b.seq) || 0);
+    });
+    for (var i = 0; i < sorted.length; i++) {
+      var entry = sorted[i];
+      var op = entry.op;
+      if (!op || typeof op.op_type !== "string") continue;
+      if (op.client_id == null && entry.actor_id != null) {
+        op.client_id = String(entry.actor_id);
+      }
+      await applyRemoteOpAsync(op, entry.seq);
+    }
+  }
+
+  // Restore a saved revision: replace the local model, broadcast an
+  // authoritative ``replace_all`` so peers converge, and flush a snapshot.
+  function restoreDocument(fullContent) {
+    if (!state.editor) return;
+    loadFromPlexiscribe(fullContent).then(function (loaded) {
+      if (!loaded || !loaded.doc) return;
+      ensureOtClient();
+      state.otClient.replaceAll(normalizeBlocks(loaded.doc.blocks));
+      renderFromModel();
+      if (
+        typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function"
+      ) {
+        window.WebSocketManager.sendArtifactOp(state.artifactId, "replace_all", {
+          blocks: state.otClient.doc.blocks,
+          actor_id: currentUserId(),
+        });
+      }
+      persistSnapshot();
+    });
+  }
+
+  // ---- Revision history ----
+
+  function openHistory() {
+    if (!state.artifactId) {
+      if (typeof window.showToast === "function") {
+        window.showToast("No document is open.", "warning");
+      }
+      return;
+    }
+    if (
+      typeof window.PlexiAPI === "undefined" ||
+      typeof window.PlexiAPI.getArtifactOps !== "function"
+    ) {
+      if (typeof window.showToast === "function") {
+        window.showToast("Revision history is unavailable.", "error");
+      }
+      return;
+    }
+    window.PlexiAPI.getArtifactOps(state.artifactId).then(function (res) {
+      var ops = (res && (res.ops || (res.data && res.data.ops))) || [];
+      renderHistoryPanel(ops);
+    });
+  }
+
+  function renderHistoryPanel(ops) {
+    closeHistory();
+    var panel = document.createElement("div");
+    panel.id = "plexiscribe-history-panel";
+    panel.className = "plexiscribe-history-panel";
+    var head = document.createElement("div");
+    head.className = "plexiscribe-history-head";
+    var title = document.createElement("h4");
+    title.textContent = "Revision history";
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "icon-btn";
+    closeBtn.title = "Close";
+    closeBtn.innerHTML = '<i class="ph ph-x"></i>';
+    closeBtn.addEventListener("click", closeHistory);
+    head.appendChild(title);
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+
+    var list = document.createElement("div");
+    list.className = "plexiscribe-history-list";
+    if (!ops.length) {
+      var empty = document.createElement("p");
+      empty.className = "plexiscribe-history-empty";
+      empty.textContent = "No saved revisions yet. Edits are recorded as you type.";
+      list.appendChild(empty);
+    } else {
+      // Newest first.
+      ops.slice().reverse().forEach(function (entry) {
+        var row = document.createElement("div");
+        row.className = "plexiscribe-history-row";
+        var meta = document.createElement("div");
+        meta.className = "plexiscribe-history-meta";
+        var label = document.createElement("span");
+        label.className = "plexiscribe-history-label";
+        var when = entry.created_at ? formatTimestamp(String(entry.created_at)) : "";
+        label.textContent = (entry.op_type || "edit") + (when ? " \u00b7 " + when : "");
+        var actor = document.createElement("span");
+        actor.className = "plexiscribe-history-actor";
+        actor.textContent = entry.actor_id != null ? "by user " + entry.actor_id : "";
+        meta.appendChild(label);
+        meta.appendChild(actor);
+        row.appendChild(meta);
+        var op = entry.op || {};
+        if (op.op_type === "replace_all" && typeof op.fullContent === "string") {
+          var restoreBtn = document.createElement("button");
+          restoreBtn.type = "button";
+          restoreBtn.className = "btn btn-secondary btn-sm";
+          restoreBtn.textContent = "Restore";
+          restoreBtn.addEventListener("click", function () {
+            restoreDocument(op.fullContent);
+            if (typeof window.showToast === "function") {
+              window.showToast("Revision restored", "success");
+            }
+          });
+          row.appendChild(restoreBtn);
+        }
+        list.appendChild(row);
+      });
+    }
+    panel.appendChild(list);
+    var host = document.body;
+    host.appendChild(panel);
+  }
+
+  function closeHistory() {
+    var panel = document.getElementById("plexiscribe-history-panel");
+    if (panel) panel.remove();
+  }
+
+  function formatTimestamp(value) {
+    var num = Number(value);
+    if (!Number.isFinite(num) || num <= 0) return "";
+    return new Date(num).toLocaleString();
+  }
 
   // ---- Init ----
 
@@ -994,6 +1319,7 @@ function clientSideExport(format) {
     close: closePlexiscribe,
     handleRemoteOp: handleRemoteOp,
     handleRemoteSync: handleRemoteSync,
+    openHistory: openHistory,
     exportDocument: exportDocument,
     printDocument: printDocument,
     undo: undo,

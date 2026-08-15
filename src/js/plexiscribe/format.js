@@ -99,6 +99,8 @@ export function replaceSelectionHtml(html) {
 export function wrapSelectionInLink(url) {
     var trimmed = String(url == null ? "" : url).trim();
     if (!trimmed) return false;
+    // Reject scriptable schemes before they ever reach the DOM (stored XSS).
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^(https?|mailto):/i.test(trimmed)) return false;
     var sel = getSelectionOrNull();
     if (!sel) return false;
     var range = sel.getRangeAt(0);

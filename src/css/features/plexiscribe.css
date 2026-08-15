@@ -645,3 +645,80 @@
     gap: 1px;
   }
 }
+
+/* ==================== Revision history ==================== */
+.plexiscribe-history-panel {
+  position: fixed;
+  right: 24px;
+  top: 72px;
+  z-index: 100000;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary, #16161f);
+  border: 1px solid var(--border-color, #2a2a36);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+
+.plexiscribe-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color, #2a2a36);
+}
+
+.plexiscribe-history-head h4 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-primary, #e6e6f0);
+}
+
+.plexiscribe-history-list {
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.plexiscribe-history-empty {
+  margin: 0;
+  padding: 20px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.plexiscribe-history-row:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.plexiscribe-history-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plexiscribe-history-label {
+  font-size: 13px;
+  color: var(--text-primary, #e6e6f0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plexiscribe-history-actor {
+  font-size: 11px;
+  color: var(--text-muted, #9a9aa8);
+}

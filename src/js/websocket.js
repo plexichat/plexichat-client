@@ -223,6 +223,14 @@ var WebSocketManager = window.WebSocketManager || {
                         typeof window.WhiteboardManager.handleRemoteOp === 'function') {
                         window.WhiteboardManager.handleRemoteOp(artifactId, d.actor_id, op);
                     }
+                    if (typeof window.PlexiscribeManager !== 'undefined' &&
+                        typeof window.PlexiscribeManager.handleRemoteOp === 'function') {
+                        window.PlexiscribeManager.handleRemoteOp(artifactId, d.actor_id, op, d.seq);
+                    }
+                    if (typeof window.PlexiscriptManager !== 'undefined' &&
+                        typeof window.PlexiscriptManager.handleRemoteOp === 'function') {
+                        window.PlexiscriptManager.handleRemoteOp(artifactId, d.actor_id, op);
+                    }
                 }
                 break;
             }
@@ -238,6 +246,14 @@ var WebSocketManager = window.WebSocketManager || {
                     if (typeof window.WhiteboardManager !== 'undefined' &&
                         typeof window.WhiteboardManager.handleRemoteSync === 'function') {
                         window.WhiteboardManager.handleRemoteSync(artifactId, snapshot);
+                    }
+                    if (typeof window.PlexiscribeManager !== 'undefined' &&
+                        typeof window.PlexiscribeManager.handleRemoteSync === 'function') {
+                        window.PlexiscribeManager.handleRemoteSync(artifactId, snapshot, d.ops);
+                    }
+                    if (typeof window.PlexiscriptManager !== 'undefined' &&
+                        typeof window.PlexiscriptManager.handleRemoteSync === 'function') {
+                        window.PlexiscriptManager.handleRemoteSync(artifactId, snapshot);
                     }
                 }
                 break;
