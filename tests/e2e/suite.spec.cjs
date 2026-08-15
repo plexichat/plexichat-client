@@ -83,7 +83,12 @@ test.describe('PlexiSuite domain homes', () => {
         await page.goto('/app.html#app=plexistash');
         await expect(page.locator('#plexisuite-title')).toHaveText('PlexiStash');
         await expect(page.locator('.plexisuite-empty-state')).toBeVisible();
+        // The header action opens the creator dialog; note is the default type.
         await page.locator('#plexisuite-create-btn').click();
+        const dialog = page.locator('.plexistash-creator');
+        await expect(dialog).toBeVisible();
+        await dialog.locator('[data-field="title"]').fill('Untitled note');
+        await dialog.locator('[data-choice="create"]').click();
         const request = await createRequest;
         expect(request.postDataJSON()).toMatchObject({
             item_type: 'note',

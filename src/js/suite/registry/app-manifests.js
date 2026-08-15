@@ -106,7 +106,10 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
     scopes: ['personal', 'server'],
     supportsEmbedded: false,
     supportsOffline: true,
-    offlineReady: false,
+    // PlexiSum has a real offline workspace: workbook files are cached in
+    // IndexedDB (local-cache.js) and recoverable drafts persist locally
+    // (local-drafts.js), so it stays openable when the catalog request fails.
+    offlineReady: true,
   }),
 ]);
 

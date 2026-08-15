@@ -31,9 +31,12 @@ import {
 } from '../api/sum.js';
 import { mountSumWorkspace } from './apps/plexisum/workspace.js';
 import { mountStashWorkspace } from './apps/plexistash/workspace.js';
+import { mountArtifactWorkspace } from './shared/artifact-workspace.js';
 import {
+    createStashCardPreview,
     createThumbnailResolver,
-    isStashImage,
+    getStashViewMode,
+    setStashViewMode,
     renderStashViewToolbar,
 } from './apps/plexistash/stash-home.js';
 import { mountLocalPlexisum } from './apps/plexisum/local-viewer.js';
@@ -293,9 +296,9 @@ const state = {
     feeds: { pinned: [], shared: [], activity: [] },
     activeAppId: null,
     initialized: false,
-    stash: { items: [], total: 0 },
-    stashViewMode: 'grid',
-    sum: { items: [], total: 0 },
+    stash: { items: [], total: 0, hasMore: false },
+    stashViewMode: getStashViewMode(),
+    sum: { items: [], total: 0, hasMore: false },
     artifactItems: { plexiscribe: [], plexiscript: [], plexiboard: [] },
     domainLoadSeq: 0,
     suiteDataPromise: null,
@@ -466,7 +469,11 @@ function normalizeApps(serverApps, offlineFallback = false) {
             ...app,
             availability: app.availability || (
                 offlineFallback
-                    ? (manifest.id === 'plexichat' ? 'available' : 'unavailable')
+                    ? (
+                        manifest.id === 'plexichat' || manifest.offlineReady === true
+                            ? (manifest.id === 'plexichat' ? 'available' : 'offline')
+                            : 'unavailable'
+                    )
                     : (serverAppIds.has(manifest.id) ? 'available' : 'unavailable')
             ),
         };
@@ -496,7 +503,15 @@ function escapeHtml(value) {
 function appAvailabilityLabel(app) {
     if (app.availability === 'contract_only') return 'Backend contract in progress';
     if (app.availability === 'offline') return 'Using local app catalog';
-    if (app.availability && app.availability !== 'available') return 'Unavailable';
+    if (app.availability && app.availability !== 'available') {
+        // Surface the server's reason (license vs config) instead of a bare
+        // "Unavailable" so users and admins know what to do.
+        const state = app.capabilityState;
+        if (state && state.message) return state.message;
+        if (state && state.state === 'disabled_by_license') return 'Requires a license';
+        if (state && state.state === 'disabled_by_config') return 'Disabled by server configuration';
+        return 'Unavailable';
+    }
     return app.id === 'plexichat' ? 'Core app' : 'Ready to explore';
 }
 
@@ -741,7 +756,7 @@ const resolveStashThumbnail = createThumbnailResolver({
     redeemTicket: redeemStashDownloadTicket,
 });
 
-function renderDomainItems(appId, items) {
+function renderDomainItems(appId, items, hasMore = false) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
     recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid', 'plexisuite-stash-home');
@@ -753,6 +768,7 @@ function renderDomainItems(appId, items) {
             viewMode: state.stashViewMode,
             onChange: (mode) => {
                 state.stashViewMode = mode;
+                setStashViewMode(mode);
                 void loadDomainHome('plexistash', null, state.routeGeneration, null);
             },
         }));
@@ -788,6 +804,7 @@ function renderDomainItems(appId, items) {
             empty.appendChild(actions);
         }
         recentGrid.appendChild(empty);
+        if (appId === 'plexisum') void renderLocalDrafts(recentGrid);
         return;
     }
     for (const item of items) recentGrid.appendChild(renderDomainCard(item, appId));
@@ -799,6 +816,19 @@ function renderDomainItems(appId, items) {
         importRow.appendChild(document.createTextNode(' Open a .plexisum file from this device'));
         importRow.addEventListener('click', () => void openLocalPlexisumFile());
         recentGrid.appendChild(importRow);
+        void renderLocalDrafts(recentGrid);
+    }
+    if (hasMore) {
+        const loadMore = document.createElement('button');
+        loadMore.type = 'button';
+        loadMore.className = 'btn btn-secondary plexisuite-load-more';
+        loadMore.append(createIcon('arrow-down'));
+        loadMore.appendChild(document.createTextNode(' Load more'));
+        loadMore.addEventListener('click', () => {
+            const q = elements().search?.value.trim().toLowerCase() || null;
+            void loadDomainHome(appId, null, state.routeGeneration, q, true);
+        });
+        recentGrid.appendChild(loadMore);
     }
 }
 
@@ -832,25 +862,17 @@ function renderDomainCard(item, appId) {
     primary.appendChild(copy);
     primary.addEventListener('click', open);
 
-    if (appId === 'plexistash' && isStashImage(item)) {
-        const thumb = document.createElement('div');
-        thumb.className = 'plexisuite-card-thumb';
-        thumb.setAttribute('aria-hidden', 'true');
-        const img = document.createElement('img');
-        img.alt = '';
-        img.loading = 'lazy';
-        img.addEventListener('error', () => thumb.remove());
-        thumb.appendChild(img);
-        card.insertBefore(thumb, primary);
-        void resolveStashThumbnail(item.id).then((url) => {
-            if (url && document.contains(card)) {
-                img.src = url;
-                thumb.classList.add('is-loaded');
-            }
-        }).catch(() => {});
+    // Image/video/audio/PDF items render a permission-checked preview on the
+    // card; everything else keeps the plain vault icon. The preview is created
+    // here but inserted only after ``primary`` is a child of the card, because
+    // ``insertBefore`` requires an in-tree reference node.
+    let cardThumb = null;
+    if (appId === 'plexistash') {
+        cardThumb = createStashCardPreview(item, resolveStashThumbnail);
     }
 
     card.appendChild(primary);
+    if (cardThumb) card.insertBefore(cardThumb, primary);
 
     if (appId === 'plexistash') {
         const pin = document.createElement('button');
@@ -1096,19 +1118,25 @@ function renderArtifactDomainView(appId, items, query) {
     recentGrid.appendChild(list);
 }
 
-async function loadDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration, query = null) {
+async function loadDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration, query = null, append = false) {
     const { recentGrid, recentStatus } = elements();
     const loadSeq = ++state.domainLoadSeq;
+    const bucket = appId === 'plexistash' ? 'stash' : 'sum';
     const isCurrentRoute = () => (
         loadSeq === state.domainLoadSeq
         && routeGeneration === state.routeGeneration
         && state.activeAppId === appId
     );
+    // ``append`` continues an already-rendered list; a fresh load starts from
+    // the top. Both Stash and Sum paginate server-side via offset/limit so
+    // large vaults/workspaces are not silently capped at the first page.
+    const offset = append ? (Array.isArray(state[bucket].items) ? state[bucket].items.length : 0) : 0;
+    const serverQuery = query || undefined;
     setContainerLoading(recentGrid, true, `Loading ${appId === 'plexistash' ? 'PlexiStash' : 'PlexiSum'}...`);
     try {
         const result = appId === 'plexistash'
-            ? await getStashItems({ limit: 50 })
-            : await getSumWorkbooks({ limit: 50, search: query });
+            ? await getStashItems({ limit: 50, offset, search: serverQuery })
+            : await getSumWorkbooks({ limit: 50, offset, search: serverQuery });
         if (!isCurrentRoute()) return;
         if (result?.error) {
             renderError(recentGrid, result.error.message || `Could not load ${appId}`, () => {
@@ -1117,11 +1145,12 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
             setStatus(recentStatus, 'Unavailable', 'alert');
             return;
         }
-        const items = Array.isArray(result?.items) ? result.items : [];
-        state[appId === 'plexistash' ? 'stash' : 'sum'] = {
-            items,
-            total: Number(result?.total || items.length),
-        };
+        const fetched = Array.isArray(result?.items) ? result.items : [];
+        const items = append && Array.isArray(state[bucket].items)
+            ? state[bucket].items.concat(fetched)
+            : fetched;
+        const total = Number(result?.total ?? items.length);
+        state[bucket] = { items, total, hasMore: offset + fetched.length < total };
         // A non-null ``query`` means the server already filtered by title;
         // otherwise fall back to the search box (which may hold a stale query
         // on retry/refresh). Either way the in-memory filter stays a cheap
@@ -1129,7 +1158,7 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
         const activeQuery = query !== null
             ? String(query || '').trim().toLowerCase()
             : (elements().search?.value.trim().toLowerCase() || '');
-        renderDomainItems(appId, filterDomainItems(appId, items, activeQuery));
+        renderDomainItems(appId, filterDomainItems(appId, items, activeQuery), state[bucket].hasMore);
         // Workbook templates ride along with the Sum home (the README home
         // contract lists them); they are server-flagged workbooks the user can
         // instantiate copies from.
@@ -1137,7 +1166,7 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
             void renderSumTemplates(recentGrid);
         }
         const label = appId === 'plexistash' ? 'item' : 'workbook';
-        setStatus(recentStatus, `${items.length} ${label}${items.length === 1 ? '' : 's'} shown`);
+        setStatus(recentStatus, `${items.length} of ${total} ${label}${total === 1 ? '' : 's'}`);
         if (selectedId) {
             recentGrid.querySelector(`[data-item-id="${CSS.escape(String(selectedId))}"]`)?.scrollIntoView({ block: 'nearest' });
             await loadDomainWorkspace(appId, selectedId, routeGeneration);
@@ -1275,7 +1304,7 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
         heading.textContent = app.label;
         const detail = document.createElement('p');
         detail.textContent = selectedItem
-            ? `You selected ${selectedItem.title || 'an item'}. The full workspace will open here as the app surface is completed.`
+            ? `You selected ${selectedItem.title || 'an item'}. Open it to edit, export, rename, or share.`
             : (heroCopy?.detail || 'A focused home for recent, pinned, shared, and newly created work.');
         copy.append(eyebrow, heading, detail);
         hero.appendChild(copy);
@@ -1292,7 +1321,14 @@ function renderAppHome(appId, selectedItem = null, routeGeneration = state.route
     }
 
     if (ARTIFACT_DOMAIN_APPS.includes(appId)) {
-        void loadArtifactDomainHome(appId, selectedItem?.id || null, routeGeneration);
+        if (selectedItem?.id) {
+            // A deep link / direct open heads straight to the full-page
+            // workspace (metadata, export, rename, delete) rather than the
+            // chat-modal editor.
+            void openArtifactWorkspace(app, selectedItem, routeGeneration);
+            return;
+        }
+        void loadArtifactDomainHome(appId, null, routeGeneration);
         return;
     }
 
@@ -1457,6 +1493,51 @@ function base64ToBytes(base64) {
     return bytes;
 }
 
+/**
+ * Prompt to merge a pending linked draft when the workbook is opened live.
+ *
+ * After a reconnect, the live copy is already on screen; if the same workbook
+ * still has an unsynced linked draft, surface a banner offering to merge the
+ * offline edits (or review/discard them). Best-effort — a storage failure
+ * must never break the live workspace.
+ */
+async function maybePromptForLinkedDraft(workbook) {
+    try {
+        const { recentGrid } = elements();
+        if (!recentGrid) return;
+        const { getDraft } = await import('./apps/plexisum/local-drafts.js');
+        const { renderMergePrompt, shouldPromptForDraft } = await import('./apps/plexisum/merge-prompt.js');
+        const draft = await getDraft(workbook.id);
+        if (!shouldPromptForDraft(draft)) return;
+        if (!recentGrid.isConnected || recentGrid.querySelector('.plexisuite-merge-prompt')) return;
+        const prompt = renderMergePrompt({
+            draft,
+            onMerge: () => {
+                prompt.remove();
+                void openLocalDraft(workbook.id, { autoSync: true });
+            },
+            onReview: () => {
+                prompt.remove();
+                void openLocalDraft(workbook.id);
+            },
+            onDiscard: async () => {
+                prompt.remove();
+                const { removeDraft } = await import('./apps/plexisum/local-drafts.js');
+                await removeDraft(workbook.id).catch(() => {});
+                showToast('Pending local edits discarded', 'success');
+            },
+        });
+        // Prepend, never append: in workspace mode #plexisuite-recent-grid is
+        // a flex column whose workspace child (flex: 1 1 0) consumes all the
+        // space, so an appended prompt is squeezed behind the sheet canvas and
+        // its buttons become unclickable. Prepending keeps it above the
+        // workspace, fully interactive.
+        recentGrid.prepend(prompt);
+    } catch {
+        // The prompt is an enhancement; the live workspace already rendered.
+    }
+}
+
 /** Best-effort: refresh the offline cache with the workbook's current file. */
 async function cacheSumWorkbookFile(workbook) {
     try {
@@ -1480,22 +1561,105 @@ async function openCachedWorkbookOffline(objectId) {
     const { getCachedWorkbook } = await import('./apps/plexisum/local-cache.js');
     const cached = await getCachedWorkbook(objectId);
     if (!cached || !cached.bytes) return false;
+    const { getDraft } = await import('./apps/plexisum/local-drafts.js');
+    const draft = await getDraft(objectId);
     const { openLocalWorkbook } = await import('./apps/plexisum/local-file.js');
-    const handle = await openLocalWorkbook(cached.bytes, { title: cached.title });
+    // A linked draft holds the user's un-synced edits plus the original
+    // baseline; restore it so the edits survive the reload and stay mergeable.
+    const handle = draft?.bytes
+        ? await openLocalWorkbook(draft.bytes, {
+            title: cached.title,
+            baseline: draft.baseline ?? cached.bytes,
+        })
+        : await openLocalWorkbook(cached.bytes, { title: cached.title });
     const { recentGrid, recentTitle, recentStatus } = elements();
     setContainerLoading(recentGrid, false);
     recentGrid.innerHTML = '';
     recentGrid.classList.add('plexisuite-workspace-grid');
     setWorkspaceMode(true);
-    recentTitle.textContent = 'Workbook (offline copy)';
+    recentTitle.textContent = draft?.bytes ? 'Workbook (offline copy · unsynced edits)' : 'Workbook (offline copy)';
     setStatus(recentStatus, 'Opened from offline cache', 'alert');
     mountLocalPlexisum(recentGrid, {
         handle,
         filename: `${cached.title || 'workbook'}.plexisum`,
         onUpload: null,
         onBack: () => void openSuiteHome('plexisum'),
+        onResyncFromServer: () => resyncWorkbookFromServer(handle.workbook.id, handle.workbook.title),
     });
     return true;
+}
+
+/** Reopen a recoverable local draft in the local viewer (no server). */
+async function openLocalDraft(id, { autoSync = false } = {}) {
+    const { getDraft } = await import('./apps/plexisum/local-drafts.js');
+    const draft = await getDraft(id);
+    if (!draft || !draft.bytes) return;
+    const { openLocalWorkbook } = await import('./apps/plexisum/local-file.js');
+    const handle = await openLocalWorkbook(draft.bytes, {
+        title: draft.title,
+        baseline: draft.baseline ?? undefined,
+    });
+    const { recentGrid, recentTitle, recentStatus } = elements();
+    setContainerLoading(recentGrid, false);
+    recentGrid.innerHTML = '';
+    recentGrid.classList.add('plexisuite-workspace-grid');
+    setWorkspaceMode(true);
+    recentTitle.textContent = draft.linked ? 'Workbook (local draft)' : 'Local draft';
+    setStatus(recentStatus, 'Local draft', 'alert');
+    mountLocalPlexisum(recentGrid, {
+        handle,
+        filename: `${draft.title || 'workbook'}.plexisum`,
+        onUpload: null,
+        onBack: () => void openSuiteHome('plexisum'),
+        onResyncFromServer: () => resyncWorkbookFromServer(handle.workbook.id, handle.workbook.title),
+        autoSyncOnce: autoSync && draft.linked,
+    });
+}
+
+/** Render the recoverable local drafts block on the PlexiSum home. */
+async function renderLocalDrafts(grid) {
+    let drafts;
+    try {
+        const { listDrafts } = await import('./apps/plexisum/local-drafts.js');
+        drafts = await listDrafts();
+    } catch {
+        return;
+    }
+    if (!Array.isArray(drafts) || !drafts.length) return;
+    if (!grid || !grid.isConnected) return;
+
+    const section = document.createElement('section');
+    section.className = 'plexisuite-local-drafts';
+    const heading = document.createElement('h4');
+    heading.textContent = 'Local drafts';
+    section.appendChild(heading);
+
+    const list = document.createElement('ul');
+    for (const draft of drafts) {
+        const row = document.createElement('li');
+        const label = document.createElement('span');
+        label.className = 'plexisuite-local-draft-label';
+        label.textContent = `${draft.title || 'Untitled workbook'}${draft.linked ? ' · linked' : ' · local only'}`;
+        const reopen = document.createElement('button');
+        reopen.type = 'button';
+        reopen.className = 'btn btn-secondary btn-sm';
+        reopen.textContent = 'Reopen';
+        reopen.addEventListener('click', () => void openLocalDraft(draft.id));
+        const discard = document.createElement('button');
+        discard.type = 'button';
+        discard.className = 'btn btn-secondary btn-sm';
+        discard.textContent = 'Discard';
+        discard.addEventListener('click', async () => {
+            const { removeDraft } = await import('./apps/plexisum/local-drafts.js');
+            await removeDraft(draft.id).catch(() => {});
+            row.remove();
+            if (!list.children.length) section.remove();
+        });
+        row.append(label, reopen, discard);
+        list.appendChild(row);
+    }
+    section.appendChild(list);
+    grid.appendChild(section);
 }
 
 async function loadDomainWorkspace(appId, objectId, routeGeneration = state.routeGeneration) {
@@ -1533,7 +1697,12 @@ async function loadDomainWorkspace(appId, objectId, routeGeneration = state.rout
         }
         if (isCurrentRoute()) renderDomainWorkspace(appId, item);
         // Warm the offline cache after a successful live load (non-blocking).
-        if (appId === 'plexisum') void cacheSumWorkbookFile(item);
+        if (appId === 'plexisum') {
+            void cacheSumWorkbookFile(item);
+            // A linked draft (edits made offline) that is still pending prompts
+            // the user to merge it now that the server is reachable again.
+            if (isCurrentRoute()) void maybePromptForLinkedDraft(item);
+        }
     } catch (error) {
         if (!isCurrentRoute()) return;
         if (appId === 'plexisum') {
@@ -1767,36 +1936,18 @@ function closeSuiteShell(updateLocation = true) {
     }
 }
 
-// When an artifact workspace was opened from the Suite app home
-// (#app=...&artifact=...), openArtifactWorkspace() calls closeSuiteShell(false)
-// so the legacy modal editor can render on top of the chat shell without
-// tearing the Suite route out of the address bar. Once that embedded modal
-// closes, drop the stale Suite deep link so the URL matches the chat UI the
-// user is actually looking at.
+// When the dedicated editor (opened from a Suite artifact workspace) closes
+// while a Suite deep link is still in the address bar, drop the stale Suite
+// route so the URL matches the UI the user is actually looking at.
 function resetEmbeddedArtifactHash() {
     const route = parseSuiteHash();
     if (!route?.appId) return;
     pushSuiteExitLocation(route);
 }
 
-async function waitForArtifactOpener(appId, timeoutMs = 5000) {
-    const startedAt = Date.now();
-    while (Date.now() - startedAt < timeoutMs) {
-        const opener = {
-            plexiscribe: window.openPlexiscribe,
-            plexiscript: window.openPlexiscript,
-            plexiboard: window.openWhiteboard,
-        }[appId];
-        if (typeof opener === 'function') return opener;
-        await new Promise((resolve) => {
-            setTimeout(resolve, 50);
-        });
-    }
-    return null;
-}
-
 async function openArtifactWorkspace(app, item, routeGeneration = state.routeGeneration) {
     const artifactId = item?.id;
+    const { recentGrid, recentTitle, recentStatus } = elements();
     const isCurrentRoute = () => routeGeneration === state.routeGeneration
         && state.activeAppId === app.id;
     if (!isCurrentRoute()) return;
@@ -1807,7 +1958,10 @@ async function openArtifactWorkspace(app, item, routeGeneration = state.routeGen
 
     // Launcher projections intentionally omit payload and permission-sensitive
     // fields. Always resolve the full artifact through the authorized API
-    // before handing it to an editor manager.
+    // before rendering a workspace. Invalidate any in-flight list load so it
+    // cannot overwrite the workspace with the list once it resolves.
+    state.domainLoadSeq += 1;
+    setContainerLoading(recentGrid, true, `Loading ${app.label}...`);
     const result = await getArtifact(artifactId);
     if (!isCurrentRoute()) return;
     if (result?.error) {
@@ -1816,15 +1970,19 @@ async function openArtifactWorkspace(app, item, routeGeneration = state.routeGen
     }
 
     const artifact = result?.artifact || result?.data || result;
-    const opener = await waitForArtifactOpener(app.id);
-    if (!isCurrentRoute()) return;
-    if (typeof opener !== 'function') {
-        showToast(`${app.label} workspace is not loaded yet.`, 'warning');
+    if (!artifact || artifact.id == null) {
+        showToast(`Could not open ${app.label}: artifact not found.`, 'error');
         return;
     }
 
-    closeSuiteShell(false);
-    opener(artifact);
+    setContainerLoading(recentGrid, false);
+    recentGrid?.setAttribute('aria-busy', 'false');
+    setWorkspaceMode(false);
+    recentTitle.textContent = `${app.label} workspace`;
+    setStatus(recentStatus, 'Loaded');
+    await mountArtifactWorkspace(recentGrid, artifact, app.id, {
+        onBack: () => void openSuiteHome(app.id),
+    });
 }
 
 async function createDomainItem(appId) {
@@ -2133,7 +2291,27 @@ function renderLocalPlexisum(handle, bytes, filename) {
         filename,
         onUpload: () => void uploadLocalToStash(handle, bytes, filename),
         onBack: () => void openSuiteHome('plexisum'),
+        onResyncFromServer: () => resyncWorkbookFromServer(handle.workbook.id, handle.workbook.title),
     });
+}
+
+/** Replace the current local copy with the live server copy of a workbook. */
+async function resyncWorkbookFromServer(workbookId, title) {
+    try {
+        const file = await downloadSumWorkbookFile(workbookId);
+        if (file?.error || !file?.content) {
+            showToast('Could not re-download the server copy', 'error');
+            return false;
+        }
+        const bytes = base64ToBytes(file.content);
+        const { openLocalWorkbook } = await import('./apps/plexisum/local-file.js');
+        const fresh = await openLocalWorkbook(bytes, { title });
+        renderLocalPlexisum(fresh, bytes, `${title || 'workbook'}.plexisum`);
+        return true;
+    } catch (error) {
+        showToast(`Could not re-download the server copy: ${error.message || 'request failed'}`, 'error');
+        return false;
+    }
 }
 
 async function openSuiteHome(appId = null, selectedItem = null, updateLocation = true) {
@@ -2213,9 +2391,6 @@ async function openSuiteHomeInner(appId = null, selectedItem = null, updateLocat
             return;
         }
         renderAppHome(appId, selectedItem, routeGeneration);
-        if (selectedItem && ['plexiscribe', 'plexiscript', 'plexiboard'].includes(app.id)) {
-            await openArtifactWorkspace(app, selectedItem, routeGeneration);
-        }
         if (routeGeneration !== state.routeGeneration) return;
     } else renderUniversalHome();
 }
@@ -2276,7 +2451,7 @@ async function handleSearch(event) {
         const app = getSuiteAppManifest(state.activeAppId);
         if (app) recentTitle.textContent = app.label || 'Search results';
         if (state.activeAppId === 'plexisum') {
-            renderDomainItems('plexisum', filterDomainItems('plexisum', state.sum.items, query));
+            renderDomainItems('plexisum', filterDomainItems('plexisum', state.sum.items, query), state.sum.hasMore);
             cancelSearchDebounce();
             await new Promise((resolve) => {
                 state.searchDebounceResolve = resolve;
@@ -2291,16 +2466,28 @@ async function handleSearch(event) {
             return;
         }
         if (state.activeAppId === 'plexistash') {
-            const source = state.stash.items;
-            renderDomainItems('plexistash', filterDomainItems('plexistash', source, query));
-        } else {
-            const source = state.artifactItems[state.activeAppId] || [];
-            renderArtifactDomainView(
-                state.activeAppId,
-                filterArtifactDomainItems(state.activeAppId, source, query),
-                query,
-            );
+            // Same as PlexiSum: instant in-memory feedback, then a debounced
+            // server-side search so results are not limited to the first page.
+            renderDomainItems('plexistash', filterDomainItems('plexistash', state.stash.items, query), state.stash.hasMore);
+            cancelSearchDebounce();
+            await new Promise((resolve) => {
+                state.searchDebounceResolve = resolve;
+                state.searchTimer = setTimeout(() => {
+                    state.searchTimer = null;
+                    state.searchDebounceResolve = null;
+                    resolve();
+                }, 250);
+            });
+            if (requestSeq !== state.searchRequestSeq || state.activeAppId !== 'plexistash') return;
+            await loadDomainHome('plexistash', null, state.routeGeneration, query);
+            return;
         }
+        const source = state.artifactItems[state.activeAppId] || [];
+        renderArtifactDomainView(
+            state.activeAppId,
+            filterArtifactDomainItems(state.activeAppId, source, query),
+            query,
+        );
         return;
     }
 
@@ -2394,12 +2581,28 @@ function init() {
     ui.createButton?.addEventListener('click', () => {
         if (state.activeAppId) {
             const app = getSuiteAppManifest(state.activeAppId);
-            if (app?.createAction === 'create-plexiscribe') window.createPlexiscribe?.();
-            else if (app?.createAction === 'create-plexiscript') window.createPlexiscript?.();
-            else if (app?.createAction === 'create-plexiboard') window.createWhiteboard?.();
-            else if (app?.createAction === 'create-plexistash-item') void createDomainItem('plexistash');
-            else if (app?.createAction === 'create-plexisum-workbook') void createDomainItem('plexisum');
-            else showToast(`${app?.label || 'This app'} creation is not wired yet.`, 'info');
+            const createAction = app?.createAction;
+            const editorCreators = {
+                'create-plexiscribe': window.createPlexiscribe,
+                'create-plexiscript': window.createPlexiscript,
+                'create-plexiboard': window.createWhiteboard,
+            };
+            if (createAction && createAction in editorCreators) {
+                const creator = editorCreators[createAction];
+                if (typeof creator === 'function') {
+                    creator();
+                } else {
+                    // Previously this was a silent no-op when the editor
+                    // adapter hadn't finished loading yet.
+                    showToast(`${app?.label || 'This app'} editor is still loading. Please try again.`, 'warning');
+                }
+            } else if (createAction === 'create-plexistash-item') {
+                void createDomainItem('plexistash');
+            } else if (createAction === 'create-plexisum-workbook') {
+                void createDomainItem('plexisum');
+            } else {
+                showToast(`${app?.label || 'This app'} creation is not wired yet.`, 'info');
+            }
         } else {
             showToast('Choose an app to create something new.', 'info');
         }

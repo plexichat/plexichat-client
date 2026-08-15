@@ -246,6 +246,54 @@ fabric (`ARTIFACT_SUBSCRIBE` 60 / `ARTIFACT_UNSUBSCRIBE` 61 / `ARTIFACT_OP` 62 /
 
 The module is fully implemented with no stubs.
 
+## `plexiscribe.js` — Collaborative document editor (OT)
+
+PlexiScribe is the rich-text word processor (`plexiscribe` artifact). It renders
+through `ArtifactPanel` as a modal editor and is the target of the PlexiSuite
+workspace "Open in PlexiScribe" action.
+
+### Co-editing model
+
+Concurrent edits are merged with **block-level operational transform** rather
+than last-writer-wins. The model lives in `plexiscribe/ot.js` (DOM-free, so it
+runs under `node --test`):
+
+- The document is an ordered list of blocks, each with a stable `id` plus
+  `type` / `content` / `styles` / `marks`.
+- A **text op** is an atomic retain/insert/delete component list keyed by block
+  id (the same representation as the well-known `ot.js`); **structural ops** are
+  single `ins_block` / `del_block` / `set_type` / `set_style` ops.
+- **Inline formatting** (bold/italic/underline/strike/sup/sub/color/highlight/
+  font/size/link) is carried as single-key mark ranges (`set_marks` ops). A
+  `set_marks` op resolves same-key overlap by Lamport clock (order-independent),
+  and `transform` splits a mark range around concurrent text insertions because
+  inserted text carries no mark — so `transform` returns op *lists*, and the
+  client (`createOtClient.receiveRemote`) transforms both the remote op and the
+  pending queue as lists.
+- `transform(a, b, base)` returns `[a', b']` (lists of ops) with the standard
+  convergence property, and a Lamport `(clock, client_id)` tiebreak makes
+  same-position inserts order deterministically across clients.
+
+On every local edit the editor diffs the DOM against the model
+(`diffBlocks`), applies the resulting ops optimistically, and ships them over
+opcode 62 (`sendArtifactOp`). Incoming remote ops are transformed against the
+pending queue before application (`createOtClient.receiveRemote`), so two users
+typing in different paragraphs (or the same paragraph) merge without clobbering.
+The server assigns each persisted op a `seq` and echoes it back so the actor can
+commit its optimistic edit; late joiners replay the persisted op log in `seq`
+order on `ARTIFACT_SYNC`.
+
+A periodic full-document snapshot (`persistSnapshot`, every 10s) and the
+`replace_all` op remain as the authoritative reconciliation path (restore /
+subscribe), complementing the granular OT path. Block styles and inline marks
+are serialized into the document XML (`serializeToContentXml`) so formatting
+survives a save/reload round-trip; the editor renders marks back to inline
+DOM in `editor.js` and re-extracts them on each edit.
+
+Unit coverage for the OT engine lives in `tests/unit/plexiscribe-ot.test.mjs`
+and `tests/unit/plexiscribe-marks.test.mjs`, including randomized multi-seed
+convergence for both text and mark interleavings.
+
 ## `websocket.js`
 
 The WebSocket client handles current events such as:

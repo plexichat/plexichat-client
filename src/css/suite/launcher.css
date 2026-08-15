@@ -620,6 +620,55 @@
     opacity: 1;
 }
 
+/* Non-image previews (video / audio / PDF) ride the same card thumbnail */
+.plexisuite-card-thumb video,
+.plexisuite-card-thumb embed {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    border: 0;
+    background: #0b0f19;
+}
+
+.plexisuite-card-thumb audio {
+    width: 100%;
+    height: 100%;
+}
+
+.plexisuite-card-thumb.is-loaded video {
+    background: #0b0f19;
+}
+
+.plexisuite-stash-home.is-list .plexisuite-card-thumb audio {
+    width: 88px;
+}
+
+.plexisuite-merge-prompt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    padding: var(--space-md) var(--space-lg);
+    margin-bottom: var(--space-lg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--bg-secondary) 55%, transparent);
+}
+
+.plexisuite-merge-prompt-copy {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.plexisuite-merge-prompt-actions {
+    display: flex;
+    gap: var(--space-sm);
+    flex-shrink: 0;
+}
+
 .plexisuite-stash-home.is-list {
     grid-template-columns: 1fr;
 }
@@ -1074,4 +1123,49 @@
     display: flex;
     justify-content: flex-end;
     gap: var(--space-sm);
+}
+
+/* ── local drafts (recoverable unsynced edits) ─────────────────────────── */
+
+.plexisuite-local-drafts {
+    margin-top: var(--space-lg);
+    padding: var(--space-md);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary, var(--bg-primary));
+}
+
+.plexisuite-local-drafts h4 {
+    margin: 0 0 var(--space-sm);
+    font-size: var(--text-sm);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+}
+
+.plexisuite-local-drafts ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.plexisuite-local-drafts li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) 0;
+    border-top: 1px solid var(--border);
+}
+
+.plexisuite-local-drafts li:first-child {
+    border-top: 0;
+}
+
+.plexisuite-local-draft-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--text-sm);
 }
