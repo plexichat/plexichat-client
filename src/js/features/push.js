@@ -19,13 +19,33 @@ export async function registerPushNotifications() {
 
     try {
         const registration = await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.getSubscription();
-
+        let subscription = await registration.pushManager.getSubscription();
         if (!subscription) {
-            showToast('Push notifications enabled! Token will be registered on next message.', 'success');
-        } else {
-            await PlexiAPI.registerPushToken(subscription.endpoint, 'web');
+            subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+            });
+        }
+
+        const sub = subscription.toJSON();
+        const deviceId =
+            localStorage.getItem('plexi_device_id') ||
+            ('web-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()));
+        localStorage.setItem('plexi_device_id', deviceId);
+
+        const res = await PlexiAPI.registerPushToken(
+            sub.endpoint,
+            'web',
+            deviceId,
+            null,
+            sub.keys ? sub.keys.p256dh : null,
+            sub.keys ? sub.keys.auth : null
+        );
+        if (res && res.success) {
+            // Persist the endpoint so the Disable flow can find it later.
+            localStorage.setItem('plexi_push_token', sub.endpoint);
             showToast('Push token registered!', 'success');
+        } else {
+            showToast('Failed to register push notifications', 'error');
         }
     } catch (err) {
         console.warn('Push registration failed:', err);
@@ -136,12 +156,17 @@ export async function showPushSettingsModal() {
             if (tokens.length === 0) {
                 devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';
             } else {
-                devicesEl.innerHTML = tokens.map((t, i) => `
+                devicesEl.innerHTML = tokens.map((t, i) => {
+                    const label = t.platform
+                        ? `${t.platform} · ${t.token ? t.token.slice(0, 24) + '…' : 'device ' + (i + 1)}`
+                        : `Device ${i + 1}`;
+                    return `
                     <div class="feature-list-item">
-                        <span>${escapeHtml(t.device_name || t.platform || 'Device ' + (i + 1))}</span>
+                        <span>${escapeHtml(label)}</span>
                         <button class="btn btn-secondary btn-sm unregister-device-btn" data-token="${escapeHtml(t.token)}">Remove</button>
                     </div>
-                `).join('');
+                    `;
+                }).join('');
                 devicesEl.querySelectorAll('.unregister-device-btn').forEach(btn => {
                     btn.addEventListener('click', async () => {
                         btn.disabled = true;
