@@ -120,6 +120,24 @@ test('openDbFromBytes deserializes bytes through the injected runtime', async ()
     );
 });
 
+test('serialize() round-trips through the fake runtime', async () => {
+    const { sqlite3, db, calls } = makeFakeRuntime();
+    const wrapped = wrapDb(sqlite3, db);
+    const exported = wrapped.serialize();
+    assert.ok(exported instanceof Uint8Array, 'serialize returns the exported bytes');
+
+    // Feeding those bytes back through openDbFromBytes must deserialize them
+    // into a working wrapped db — the same path the local-file codec uses when
+    // a saved .plexisum is re-opened.
+    const reopened = await openDbFromBytes(exported, sqlite3);
+    assert.equal(reopened.raw, db, 'round-trip yields a wrapped db over the same handle');
+    assert.ok(calls.some((c) => c[0] === 'db_export'), 'serialize delegated to sqlite3_js_db_export');
+    assert.ok(
+        calls.some((c) => c[0] === 'deserialize'),
+        're-open deserialized the exported bytes',
+    );
+});
+
 test('openDbFromBytes cleans up and rejects on a failed deserialize', async () => {
     const { sqlite3, calls } = makeFakeRuntime();
     sqlite3.capi.sqlite3_deserialize = (...args) => {

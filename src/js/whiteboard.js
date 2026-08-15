@@ -64,7 +64,12 @@ var WhiteboardManager = (function () {
     lastCursorSent: 0,
     peers: new Map(),
     lastPointerPos: { x: 0, y: 0 },
-    remoteStrokes: [],
+    // Roster of participants (announced via presence ops) and the shapes/text
+    // elements inserted from the template library (rendered above strokes).
+    participants: new Map(),
+    shapes: [],
+    textElements: [],
+    templatesOpen: false,
   };
 
   function $(id) {
@@ -229,8 +234,8 @@ var WhiteboardManager = (function () {
         grid: { enabled: false, size: 20 },
       },
       strokes: state.strokes || [],
-      text_elements: [],
-      shapes: [],
+      text_elements: state.textElements || [],
+      shapes: state.shapes || [],
       layers: [{ id: "layer-1", name: "Layer 1", visible: true, locked: false, z: 0 }],
       snapshot_png: serializeCanvas(state.canvas),
     };
@@ -245,11 +250,15 @@ var WhiteboardManager = (function () {
       const board = typeof boardData === "string" ? JSON.parse(boardData) : boardData;
       if (board.snapshot_png) applySnapshotDataUrl(board.snapshot_png);
       if (board.strokes && Array.isArray(board.strokes)) {
-        state.strokes = board.strokes;
+        state.strokes = board.strokes.slice();
+        state.undoStack = [];
+        state.redoStack = [];
       } else {
         // Rebuild strokes from canvas (legacy — no stroke data, canvas only)
         state.strokes = [];
       }
+      state.shapes = Array.isArray(board.shapes) ? board.shapes : [];
+      state.textElements = Array.isArray(board.text_elements) ? board.text_elements : [];
     } catch {
       // Fallback to old format
       if (typeof boardData === "string" && boardData.indexOf("data:image") === 0) {
@@ -320,10 +329,14 @@ var WhiteboardManager = (function () {
         if (!board || typeof board !== "object") throw new Error("Invalid board data");
         if (board.snapshot_png) applySnapshotDataUrl(board.snapshot_png);
         if (board.strokes && Array.isArray(board.strokes)) {
-          state.strokes = board.strokes;
+          state.strokes = board.strokes.slice();
+          state.undoStack = [];
+          state.redoStack = [];
         } else {
           state.strokes = [];
         }
+        state.shapes = Array.isArray(board.shapes) ? board.shapes : [];
+        state.textElements = Array.isArray(board.text_elements) ? board.text_elements : [];
         if (board.canvas && board.canvas.width && board.canvas.height) {
           resizeCanvasToDisplay();
         }
@@ -478,6 +491,11 @@ function isValidStrokeColor(color) {
     if (state.readOnly || state.undoStack.length === 0) return;
     const stroke = state.undoStack.pop();
     state.redoStack.push(stroke);
+    // Keep the persisted stroke list in sync so an undone stroke does not
+    // resurrect after reload: the snapshot serializes ``state.strokes``, which
+    // must always reflect exactly what is visible.
+    const idx = state.strokes.indexOf(stroke);
+    if (idx !== -1) state.strokes.splice(idx, 1);
     replayStrokes();
     updateUndoButtons();
     void persistSnapshot();
@@ -487,6 +505,7 @@ function isValidStrokeColor(color) {
     if (state.readOnly || state.redoStack.length === 0) return;
     const stroke = state.redoStack.pop();
     state.undoStack.push(stroke);
+    state.strokes.push(stroke);
     replayStrokes();
     updateUndoButtons();
     void persistSnapshot();
@@ -497,7 +516,7 @@ function replayStrokes() {
       const dpr = window.devicePixelRatio || 1;
       state.ctx.clearRect(0, 0, state.canvas.width, state.canvas.height);
       state.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var allStrokes = state.undoStack.concat(state.remoteStrokes);
+      var allStrokes = state.strokes;
       for (let i = 0; i < allStrokes.length; i++) {
         const s = allStrokes[i];
         const pts = s.points || [];
@@ -512,6 +531,76 @@ function replayStrokes() {
        }
        state.ctx.stroke();
      }
+     // Render template-library shapes and text elements above the strokes.
+     renderShapes();
+     renderTextElements();
+   }
+
+   function renderShapes() {
+     if (!state.ctx) return;
+     (state.shapes || []).forEach(function (shape) {
+       var color = isValidStrokeColor(shape.color) ? shape.color : "#e6e6e6";
+       state.ctx.strokeStyle = color;
+       state.ctx.fillStyle = shape.fill || "transparent";
+       state.ctx.lineWidth = shape.width || 3;
+       var x = Number(shape.x) || 0;
+       var y = Number(shape.y) || 0;
+       var w = Number(shape.w) || 0;
+       var h = Number(shape.h) || 0;
+       switch (shape.type) {
+         case "ellipse":
+           state.ctx.beginPath();
+           state.ctx.ellipse(x + w / 2, y + h / 2, Math.max(1, w / 2), Math.max(1, h / 2), 0, 0, Math.PI * 2);
+           if (shape.fill && shape.fill !== "transparent") state.ctx.fill();
+           state.ctx.stroke();
+           break;
+         case "arrow": {
+           state.ctx.beginPath();
+           state.ctx.moveTo(x, y);
+           state.ctx.lineTo(x + w, y + h);
+           state.ctx.stroke();
+           // Arrowhead at the destination.
+           var angle = Math.atan2(h, w);
+           var head = Math.max(8, (shape.width || 3) * 3);
+           state.ctx.beginPath();
+           state.ctx.moveTo(x + w, y + h);
+           state.ctx.lineTo(x + w - head * Math.cos(angle - Math.PI / 6), y + h - head * Math.sin(angle - Math.PI / 6));
+           state.ctx.lineTo(x + w - head * Math.cos(angle + Math.PI / 6), y + h - head * Math.sin(angle + Math.PI / 6));
+           state.ctx.closePath();
+           if (shape.fill && shape.fill !== "transparent") state.ctx.fill();
+           state.ctx.stroke();
+           break;
+         }
+         case "line":
+           state.ctx.beginPath();
+           state.ctx.moveTo(x, y);
+           state.ctx.lineTo(x + w, y + h);
+           state.ctx.stroke();
+           break;
+         case "rect":
+         default:
+           state.ctx.beginPath();
+           state.ctx.rect(x, y, w, h);
+           if (shape.fill && shape.fill !== "transparent") state.ctx.fill();
+           state.ctx.stroke();
+           break;
+       }
+     });
+   }
+
+   function renderTextElements() {
+     if (!state.ctx) return;
+     (state.textElements || []).forEach(function (el) {
+       var color = isValidStrokeColor(el.color) ? el.color : "#e6e6e6";
+       state.ctx.fillStyle = color;
+       state.ctx.font = (el.size || 16) + "px Inter, sans-serif";
+       state.ctx.textBaseline = "top";
+       var x = Number(el.x) || 0;
+       var y = Number(el.y) || 0;
+       String(el.text || "").split("\n").forEach(function (line, i) {
+         state.ctx.fillText(line, x, y + i * ((el.size || 16) + 2));
+       });
+     });
    }
 
   // ---- Live cursors ------------------------------------------------------
@@ -630,10 +719,17 @@ function replayStrokes() {
           actor_id: op.actor_id || actorId,
         };
         state.strokes.push(remoteStroke);
-        state.remoteStrokes.push(remoteStroke);
       }
     } else if (op.op_type === "cursor") {
       applyRemoteCursor(op);
+    } else if (op.op_type === "presence") {
+      applyRemotePresence(actorId, op);
+    } else if (op.op_type === "presence_leave") {
+      var leaveId = op.actor_id != null ? op.actor_id : actorId;
+      state.participants.delete(String(leaveId));
+      renderParticipants();
+    } else if (op.op_type === "template") {
+      applyRemoteTemplate(op);
     }
   }
 
@@ -650,6 +746,204 @@ function replayStrokes() {
     } else if (typeof snapshot.snapshot === "string") {
       applySnapshotDataUrl(snapshot.snapshot);
     }
+  }
+
+  // ---- Presence roster ---------------------------------------------------
+
+  function applyRemotePresence(actorId, op) {
+    var id = String(op.actor_id != null ? op.actor_id : actorId);
+    state.participants.set(id, {
+      name: op.name || ("User " + id),
+      color: op.color || colorForPeer(id),
+      ts: Date.now(),
+    });
+    renderParticipants();
+  }
+
+  function renderParticipants() {
+    var host = $(MODAL_ID + "-participants");
+    if (!host) return;
+    // Drop participants that haven't announced or moved a cursor recently.
+    var now = Date.now();
+    var stale = [];
+    state.participants.forEach(function (p, id) {
+      if (now - p.ts > MAX_CURSORS_AGE_MS) stale.push(id);
+    });
+    stale.forEach(function (id) { state.participants.delete(id); });
+    host.innerHTML = "";
+    state.participants.forEach(function (p) {
+      var chip = document.createElement("span");
+      chip.className = "whiteboard-participant";
+      chip.title = p.name;
+      var dot = document.createElement("span");
+      dot.className = "whiteboard-participant-dot";
+      dot.style.background = p.color;
+      chip.appendChild(dot);
+      chip.appendChild(document.createTextNode(" " + p.name));
+      host.appendChild(chip);
+    });
+  }
+
+  function announcePresence() {
+    if (state.readOnly || !state.artifactId) return;
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      var id = currentUserId();
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
+        name: currentUserName(),
+        color: colorForPeer(id),
+        actor_id: id,
+      });
+    }
+  }
+
+  function leavePresence() {
+    if (!state.artifactId) return;
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence_leave", {
+        actor_id: currentUserId(),
+      });
+    }
+  }
+
+  // ---- Template library --------------------------------------------------
+
+  let templateSeq = 0;
+
+  function nextTemplateId(prefix) {
+    templateSeq += 1;
+    return (prefix || "el") + "-" + Date.now() + "-" + templateSeq;
+  }
+
+  const TEMPLATES = [
+    { id: "sticky", label: "Sticky note", icon: "ph-note-blank" },
+    { id: "rect", label: "Rectangle", icon: "ph-square" },
+    { id: "ellipse", label: "Ellipse", icon: "ph-circle" },
+    { id: "arrow", label: "Arrow", icon: "ph-arrow-right" },
+    { id: "line", label: "Line", icon: "ph-minus" },
+    { id: "text", label: "Text", icon: "ph-text-t" },
+    { id: "flow", label: "Flow start", icon: "ph-flower" },
+  ];
+
+  function buildTemplateElements(templateId, x, y) {
+    var color = state.color || "#e6e6e6";
+    switch (templateId) {
+      case "sticky":
+        return {
+          shapes: [
+            { id: nextTemplateId("sh"), type: "rect", x: x, y: y, w: 140, h: 110, color: "#ffd166", fill: "rgba(255,209,102,0.85)", width: 2 },
+          ],
+          text: [
+            { id: nextTemplateId("tx"), x: x + 12, y: y + 12, text: "New note", color: "#3a2f0a", size: 15 },
+          ],
+        };
+      case "ellipse":
+        return { shapes: [{ id: nextTemplateId("sh"), type: "ellipse", x: x, y: y, w: 160, h: 100, color: color, width: 3 }], text: [] };
+      case "arrow":
+        return { shapes: [{ id: nextTemplateId("sh"), type: "arrow", x: x, y: y, w: 160, h: 0, color: color, fill: color, width: 3 }], text: [] };
+      case "line":
+        return { shapes: [{ id: nextTemplateId("sh"), type: "line", x: x, y: y, w: 160, h: 60, color: color, width: 3 }], text: [] };
+      case "text":
+        return { shapes: [], text: [{ id: nextTemplateId("tx"), x: x, y: y, text: "Text", color: color, size: 20 }] };
+      case "flow":
+        return {
+          shapes: [
+            { id: nextTemplateId("sh"), type: "ellipse", x: x, y: y, w: 130, h: 60, color: "#29d99b", fill: "rgba(41,217,155,0.15)", width: 2 },
+          ],
+          text: [
+            { id: nextTemplateId("tx"), x: x + 28, y: y + 18, text: "Start", color: "#e6e6f0", size: 15 },
+          ],
+        };
+      case "rect":
+      default:
+        return { shapes: [{ id: nextTemplateId("sh"), type: "rect", x: x, y: y, w: 160, h: 100, color: color, width: 3 }], text: [] };
+    }
+  }
+
+  function insertTemplate(templateId) {
+    if (state.readOnly) {
+      if (typeof window.showToast === "function") {
+        window.showToast("This whiteboard is read-only.", "info");
+      }
+      return;
+    }
+    var canvas = state.canvas;
+    var width = canvas ? (canvas.width / (window.devicePixelRatio || 1)) : 800;
+    var height = canvas ? (canvas.height / (window.devicePixelRatio || 1)) : 600;
+    var offset = (state.shapes.length + state.textElements.length) * 24;
+    var x = Math.max(24, width / 2 - 80 + offset);
+    var y = Math.max(24, height / 2 - 60 + offset);
+    var built = buildTemplateElements(templateId, x, y);
+    (built.shapes || []).forEach(function (s) { state.shapes.push(s); });
+    (built.text || []).forEach(function (t) { state.textElements.push(t); });
+    replayStrokes();
+    closeTemplates();
+    // Broadcast so peers render the same elements in real time.
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "template", {
+        shapes: built.shapes || [],
+        text_elements: built.text || [],
+        actor_id: currentUserId(),
+      });
+    }
+    void persistSnapshot();
+  }
+
+  function applyRemoteTemplate(op) {
+    (op.shapes || []).forEach(function (s) { state.shapes.push(s); });
+    (op.text_elements || []).forEach(function (t) { state.textElements.push(t); });
+    replayStrokes();
+  }
+
+  function toggleTemplates() {
+    if (state.templatesOpen) {
+      closeTemplates();
+      return;
+    }
+    closeTemplates();
+    state.templatesOpen = true;
+    var panel = document.createElement("div");
+    panel.id = MODAL_ID + "-templates";
+    panel.className = "whiteboard-templates";
+    TEMPLATES.forEach(function (tpl) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "whiteboard-template-btn";
+      btn.innerHTML = '<i class="ph ' + tpl.icon + '"></i><span>' + tpl.label + "</span>";
+      btn.addEventListener("click", function () { insertTemplate(tpl.id); });
+      panel.appendChild(btn);
+    });
+    document.body.appendChild(panel);
+    var anchor = $(MODAL_ID + "-templates-btn") || $(MODAL_ID + "-templates-btn-std");
+    if (anchor) {
+      var rect = anchor.getBoundingClientRect();
+      panel.style.top = (rect.bottom + 8) + "px";
+      panel.style.left = Math.min(rect.left, window.innerWidth - 220) + "px";
+    }
+    setTimeout(function () {
+      document.addEventListener("click", onTemplatesOutsideClick, true);
+    }, 0);
+  }
+
+  function onTemplatesOutsideClick(e) {
+    var panel = $(MODAL_ID + "-templates");
+    if (!panel) {
+      document.removeEventListener("click", onTemplatesOutsideClick, true);
+      return;
+    }
+    if (panel.contains(e.target)) return;
+    var btn = $(MODAL_ID + "-templates-btn") || $(MODAL_ID + "-templates-btn-std");
+    if (btn && btn.contains(e.target)) return;
+    closeTemplates();
+  }
+
+  function closeTemplates() {
+    state.templatesOpen = false;
+    var panel = $(MODAL_ID + "-templates");
+    if (panel) panel.remove();
+    document.removeEventListener("click", onTemplatesOutsideClick, true);
   }
 
   // ---- Modal lifecycle ---------------------------------------------------
@@ -680,7 +974,9 @@ function replayStrokes() {
           '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
           '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
           '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
+          '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates"><i class="ph ph-shapes"></i></button>' +
           '<span class="whiteboard-status" id="' + MODAL_ID + '-status">Connected</span>' +
+          '<span class="whiteboard-participants" id="' + MODAL_ID + '-participants"></span>' +
          '<span class="whiteboard-readonly-badge hidden" id="' + MODAL_ID + '-readonly"><i class="ph ph-lock"></i> Read-only</span>' +
        '</div>' +
        '<div class="whiteboard-stage">' +
@@ -722,7 +1018,9 @@ function replayStrokes() {
             '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
             '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
             '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
+            '<button id="' + MODAL_ID + '-templates-btn" class="whiteboard-tool-btn" title="Templates"><i class="ph ph-shapes"></i></button>' +
             '<span class="whiteboard-status" id="' + MODAL_ID + '-status">Connected</span>' +
+            '<span class="whiteboard-participants" id="' + MODAL_ID + '-participants"></span>' +
            '<span class="whiteboard-readonly-badge hidden" id="' + MODAL_ID + '-readonly"><i class="ph ph-lock"></i> Read-only</span>' +
          '</div>' +
          '<div class="whiteboard-stage" style="flex:1;position:relative;min-height:0;">' +
@@ -764,6 +1062,9 @@ function replayStrokes() {
     const saveBtn = $(MODAL_ID + "-save");
     if (saveBtn) saveBtn.addEventListener("click", function () { void persistSnapshot(); });
 
+    const templatesBtn = $(MODAL_ID + "-templates-btn");
+    if (templatesBtn) templatesBtn.addEventListener("click", toggleTemplates);
+
     const clearBtn = $(MODAL_ID + "-clear");
     if (clearBtn) {
       clearBtn.addEventListener("click", function () {
@@ -779,7 +1080,8 @@ function replayStrokes() {
          state.strokes = [];
          state.undoStack = [];
          state.redoStack = [];
-         state.remoteStrokes = [];
+         state.shapes = [];
+         state.textElements = [];
          updateUndoButtons();
          void persistSnapshot();
       });
@@ -883,7 +1185,9 @@ function replayStrokes() {
      state.strokes = [];
      state.undoStack = [];
      state.redoStack = [];
-     state.remoteStrokes = [];
+     state.participants = new Map();
+     state.shapes = [];
+     state.textElements = [];
  
      ensureModal();
     if (!$(MODAL_ID)) return;
@@ -949,11 +1253,10 @@ function replayStrokes() {
     if (typeof window.WebSocketManager !== "undefined" &&
         typeof window.WebSocketManager.sendArtifactOp === "function") {
       window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
-    }
-
-    if (!state.readOnly) {
+    }    if (!state.readOnly) {
       startSnapshotTimer();
       startCursorReaper();
+      announcePresence();
     }
   }
 
@@ -969,6 +1272,8 @@ function replayStrokes() {
     }
     // Flush the latest board before leaving so the persisted snapshot is fresh.
     void persistSnapshot();
+    leavePresence();
+    closeTemplates();
 
     if (state.subscribed && state.artifactId) {
       if (typeof window.WebSocketManager !== "undefined" &&
@@ -992,7 +1297,9 @@ function replayStrokes() {
      state.strokes = [];
      state.undoStack = [];
      state.redoStack = [];
-     state.remoteStrokes = [];
+     state.participants = new Map();
+     state.shapes = [];
+     state.textElements = [];
 
      if (typeof window.ArtifactPanel !== "undefined") {
       window.ArtifactPanel.closePanel(MODAL_ID);
@@ -1015,7 +1322,9 @@ function replayStrokes() {
      state.strokes = [];
      state.undoStack = [];
      state.redoStack = [];
-     state.remoteStrokes = [];
+     state.participants = new Map();
+     state.shapes = [];
+     state.textElements = [];
  
      document.body.innerHTML =
       '<div style="display:flex;flex-direction:column;height:100vh;background:#0e0e15;">' +
@@ -1037,6 +1346,8 @@ function replayStrokes() {
           '<button id="' + MODAL_ID + '-print-std" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
           '<input type="file" id="' + MODAL_ID + '-import-file-std" accept=".plexiboard" style="display:none">' +
           '<button id="' + MODAL_ID + '-import-std" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
+          '<button id="' + MODAL_ID + '-templates-btn-std" class="whiteboard-tool-btn" title="Templates"><i class="ph ph-shapes"></i></button>' +
+          '<span class="whiteboard-participants" id="' + MODAL_ID + '-participants"></span>' +
           '<span style="flex:1;"></span>' +
           '<span class="whiteboard-status live" id="' + MODAL_ID + '-status-std">Connected</span>' +
         '</div>' +
@@ -1078,11 +1389,18 @@ function replayStrokes() {
        state.strokes = [];
        state.undoStack = [];
        state.redoStack = [];
-       state.remoteStrokes = [];
        updateUndoButtons();
        void persistSnapshot();
     });
      $(MODAL_ID + "-save-std").addEventListener("click", function () { void persistSnapshot(); });
+
+     var templatesStdBtn = $(MODAL_ID + "-templates-btn-std");
+     if (templatesStdBtn) {
+       templatesStdBtn.addEventListener("click", function () {
+         // Standalone uses a ``-std``-suffixed anchor; reuse the shared panel.
+         toggleTemplates();
+       });
+     }
 
      const exportPngStdBtn = $(MODAL_ID + "-export-png-std");
      if (exportPngStdBtn) exportPngStdBtn.addEventListener("click", exportWhiteboardPNG);
@@ -1125,11 +1443,12 @@ function replayStrokes() {
     if (typeof window.WebSocketManager !== "undefined" &&
         typeof window.WebSocketManager.sendArtifactOp === "function") {
       window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
-    }
-
-    if (!state.readOnly) {
+    }    if (!state.readOnly) {
       startSnapshotTimer();
       startCursorReaper();
+      announcePresence();
+
+
     }
   }
 
