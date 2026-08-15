@@ -4,6 +4,7 @@
  */
 
 import { showToast, syncSettingToCloud } from '../utils.js';
+import { PlexiAPI } from '../../api.js';
 
 /**
  * Sets up privacy toggle handlers
@@ -28,18 +29,18 @@ export function setupPrivacyToggles() {
     });
 
     document.getElementById('read-receipts')?.addEventListener('change', (e) => {
-        syncSettingToCloud('read_receipts_enabled', e.target.checked.toString());
+        PlexiAPI.updateMessagingSettings({ read_receipts_enabled: e.target.checked });
         showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
-        syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
+        PlexiAPI.updateMessagingSettings({ typing_indicators_enabled: e.target.checked });
         showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('compact-messages')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-compact-messages-enabled', e.target.checked.toString());
-        syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
+        PlexiAPI.updateMessagingSettings({ compact_messages_enabled: e.target.checked });
         showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 

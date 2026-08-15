@@ -17,6 +17,7 @@ export function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyTheme(e.target.value, true);
+            syncSettingToCloud('theme', e.target.value);
             showToast('Theme updated', 'success');
         });
     });
@@ -24,6 +25,7 @@ export function setupTheme() {
     document.querySelectorAll('input[name="accent"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyAccentColor(e.target.value, true);
+            syncSettingToCloud('accent_color', e.target.value);
             showToast('Accent color updated', 'success');
         });
     });
@@ -92,6 +94,7 @@ export function setupTheme() {
     document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyLayoutMode(e.target.value, true);
+            syncSettingToCloud('layout_mode', e.target.value);
             showToast('Layout mode updated', 'success');
         });
     });

@@ -52,7 +52,7 @@ async function setSetting(key, value, coalesce = true) {
     );
   }
   return new Promise((resolve, reject) => {
-    _settingWaiters.push({ resolve, reject });
+    _settingWaiters.push({ key, resolve, reject });
     _settingQueue[key] = value;
 
     if (_settingTimeout) {
@@ -72,7 +72,16 @@ async function setSetting(key, value, coalesce = true) {
           "/users/@me/settings/bulk",
           batch,
         );
-        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
+        const failures = (result && result.failures) || {};
+        waiters.forEach(
+          ({ key: waiterKey, resolve: resolveWaiter, reject: rejectWaiter }) => {
+            if (failures[waiterKey]) {
+              rejectWaiter(new Error(failures[waiterKey] || "Failed to set setting"));
+            } else {
+              resolveWaiter(result);
+            }
+          },
+        );
       } catch (err) {
         waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
       }

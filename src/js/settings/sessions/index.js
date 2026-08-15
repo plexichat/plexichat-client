@@ -67,7 +67,7 @@ export async function loadSessions() {
 export async function revokeSession(sessionId) {
     if (!confirm('Revoke this session? The device will be logged out.')) return;
 
-    const btn = document.querySelector(`[data-session-id="${sessionId}"]`);
+    const btn = document.querySelector(`.revoke-session-btn[data-session-id="${sessionId}"]`);
     if (btn) { btn.disabled = true; btn.innerHTML = renderSpinner('sm'); }
 
     try {
