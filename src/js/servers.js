@@ -1558,7 +1558,7 @@ function openServerSettings(server) {
                             <h2>Stickers</h2>
                             <p class="settings-description">Upload and manage stickers for your server.</p>
                             <div class="emoji-upload-section">
-                                <input type="file" id="sticker-upload-input" accept="image/png,image/gif,image/jpeg,image/webp" hidden multiple>
+                                <input type="file" id="sticker-upload-input" accept="image/png,image/apng,application/json" hidden multiple>
                                 <button class="btn btn-primary" id="upload-sticker-btn">
                                     <i class="ph ph-plus"></i>
                                     Upload Sticker

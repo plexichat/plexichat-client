@@ -25,8 +25,8 @@ async function getServerStickers(serverId) {
  * @returns {Promise<ApiResponse<Sticker>>}
  */
 async function createSticker(serverId, name, imageFile, tags = null) {
-  if (!state.accessToken) {
-    console.error("No access token available for sticker creation");
+  if (!state.token) {
+    console.error("No session token available for sticker creation");
     return { error: { message: "Not authenticated" } };
   }
 
@@ -36,15 +36,16 @@ async function createSticker(serverId, name, imageFile, tags = null) {
     formData.append("image", imageFile);
     if (tags) formData.append("tags", tags);
 
+    const headers = {};
+    if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
+    const accessToken = state.accessToken;
+    if (accessToken) headers["X-API-Access-Token"] = accessToken;
+
     const response = await fetch(
       `${state.baseUrl}/servers/${serverId}/stickers`,
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${state.accessToken}`,
-        },
-        // Mirror the shared API client so cookie-based auth sessions do not
-        // get a spurious 401 when no bearer token is in play.
+        headers,
         credentials: "include",
         body: formData,
       },
