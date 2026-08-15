@@ -132,6 +132,32 @@
     color: var(--success);
 }
 
+.plexisum-conflict-banner {
+    display: none;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border));
+    border-left: 3px solid var(--warning);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--warning) 9%, var(--bg-secondary));
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+}
+
+.plexisum-conflict-banner.is-open {
+    display: flex;
+}
+
+.plexisum-conflict-copy {
+    flex: 1 1 auto;
+}
+
+.plexisum-conflict-dismiss {
+    flex-shrink: 0;
+}
+
 .plexisum-sheet-tabs {
     display: flex;
     align-items: center;
@@ -743,6 +769,10 @@
 }
 
 .plexisum-local-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
     padding: var(--space-sm) var(--space-md);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -751,12 +781,29 @@
     font-size: var(--text-xs);
 }
 
+.plexisum-local-banner .btn {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
 .plexisum-local-grid {
+    position: relative;
     overflow: auto;
     max-height: 70vh;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: var(--bg-primary);
+}
+
+.plexisum-fill-handle {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border: 1px solid var(--bg-primary);
+    background: var(--accent);
+    cursor: crosshair;
+    pointer-events: auto;
+    z-index: 2;
 }
 
 .plexisum-local-table {
@@ -801,6 +848,12 @@
 .plexisum-local-table td.is-selected {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
+}
+
+.plexisum-local-table td.is-fill-target {
+    outline: 1px dashed var(--accent);
+    outline-offset: -1px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .plexisum-local-table td {

@@ -11,6 +11,14 @@ const DB_NAME = 'plexisum-local-cache';
 const DB_VERSION = 1;
 const STORE_NAME = 'workbooks';
 
+// The cache is a convenience, not a mirror: bound IndexedDB usage by count and
+// total bytes, evicting least-recently-used workbooks (never the one just
+// written). Tests mutate these limits to exercise eviction cheaply.
+export const CACHE_LIMITS = {
+    count: 10,
+    totalBytes: 128 * 1024 * 1024,
+};
+
 function openDb() {
     return new Promise((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, DB_VERSION);
@@ -85,8 +93,44 @@ export async function getCachedWorkbook(id) {
 }
 
 /**
+ * Evict the least-recently-updated workbooks until the cache fits the count /
+ * total-bytes budget. The workbook that was just written is never evicted.
+ * @returns {Promise<void>}
+ */
+async function enforceCacheLimits(db, savedId) {
+    await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const request = store.getAll();
+        request.onsuccess = () => {
+            const rows = (request.result || []).sort(
+                (a, b) => (Number(a.updated_at) || 0) - (Number(b.updated_at) || 0),
+            );
+            let totalBytes = rows.reduce((sum, row) => sum + (row.bytes?.length || 0), 0);
+            let count = rows.length;
+            for (const row of rows) {
+                if (
+                    count <= CACHE_LIMITS.count
+                    && totalBytes <= CACHE_LIMITS.totalBytes
+                ) {
+                    break;
+                }
+                if (String(row.id) === String(savedId)) continue;
+                store.delete(String(row.id));
+                count -= 1;
+                totalBytes -= row.bytes?.length || 0;
+            }
+        };
+        request.onerror = (event) => reject(event.target.error);
+        tx.oncomplete = () => resolve();
+        tx.onerror = (event) => reject(event.target.error);
+    });
+}
+
+/**
  * Store a workbook's file bytes, only overwriting when the incoming revision is
- * at least as new (never regress the cache).
+ * at least as new (never regress the cache). Older entries beyond the LRU/
+ * size budget are evicted, oldest first.
  * @param {string|number} id
  * @param {number} revision
  * @param {string} title
@@ -113,6 +157,7 @@ export async function putCachedWorkbook(id, revision, title, bytes) {
             request.onsuccess = () => resolve();
             request.onerror = (event) => reject(event.target.error);
         });
+        await enforceCacheLimits(db, String(id));
         return true;
     } finally {
         db.close();

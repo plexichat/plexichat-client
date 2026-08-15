@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 
 import {
+    CACHE_LIMITS,
     clearCachedWorkbooks,
     getCachedWorkbook,
     listCachedWorkbooks,
@@ -87,4 +88,42 @@ test('clearCachedWorkbooks removes every entry', async () => {
     await putCachedWorkbook('b', 1, 'B', bytes(2));
     await clearCachedWorkbooks();
     assert.deepEqual(await listCachedWorkbooks(), []);
+});
+
+test('cache evicts the oldest workbooks beyond the count budget', async () => {
+    const original = CACHE_LIMITS.count;
+    CACHE_LIMITS.count = 3;
+    try {
+        await putCachedWorkbook('a', 1, 'A', bytes(1));
+        await new Promise((resolve) => { setTimeout(resolve, 2); });
+        await putCachedWorkbook('b', 1, 'B', bytes(2));
+        await new Promise((resolve) => { setTimeout(resolve, 2); });
+        await putCachedWorkbook('c', 1, 'C', bytes(3));
+        await new Promise((resolve) => { setTimeout(resolve, 2); });
+        // Exceeding the budget evicts the oldest (a), never the new write.
+        await putCachedWorkbook('d', 1, 'D', bytes(4));
+
+        const list = await listCachedWorkbooks();
+        assert.deepEqual(list.map((row) => row.id).sort(), ['b', 'c', 'd']);
+        assert.equal(await getCachedWorkbook('a'), null);
+        assert.ok(await getCachedWorkbook('d'), 'the just-written workbook survives');
+    } finally {
+        CACHE_LIMITS.count = original;
+    }
+});
+
+test('cache evicts oldest entries beyond the total-bytes budget', async () => {
+    const original = CACHE_LIMITS.totalBytes;
+    CACHE_LIMITS.totalBytes = 6;
+    try {
+        await putCachedWorkbook('a', 1, 'A', bytes(1, 1, 1, 1)); // 4 bytes
+        await new Promise((resolve) => { setTimeout(resolve, 2); });
+        await putCachedWorkbook('b', 1, 'B', bytes(2, 2, 2, 2)); // 4 bytes (8 total > 6)
+
+        // Oldest (a) is evicted so the total fits the 6-byte budget.
+        assert.equal(await getCachedWorkbook('a'), null);
+        assert.ok(await getCachedWorkbook('b'));
+    } finally {
+        CACHE_LIMITS.totalBytes = original;
+    }
 });

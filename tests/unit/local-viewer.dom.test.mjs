@@ -86,6 +86,51 @@ function fireClick(target) {
     target.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
 }
 
+test('editing a cell preserves its style so merged cells keep formatting', async () => {
+    const styledDb = new DatabaseSync(':memory:');
+    styledDb.exec(SCHEMA);
+    styledDb.exec("INSERT INTO sum_meta (key, value) VALUES ('workbook_id', '42')");
+    styledDb.exec("INSERT INTO sum_sheets (id, name, position, deleted, created_at, updated_at) VALUES ('s1', 'Sheet1', 0, 0, 1, 1)");
+    styledDb.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 0, 0, 'number', '10', NULL, '{\"bold\":true,\"fill\":{\"color\":\"#ffe08a\"}}', 1, 1)");
+    const styledBytes = styledDb.serialize();
+    styledDb.close();
+
+    const containerBytes = await encodeContainer(styledBytes, { compression: COMPRESS_NONE });
+    const handle = await openLocalWorkbook(containerBytes, { openDb: openNodeSqlite, title: 'Styled' });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const view = mountLocalPlexisum(host, { handle });
+    const root = host.querySelector('.plexisum-local-viewer');
+    const td = (row, col) => host.querySelector(`td[data-cell="${cellKey(row, col)}"]`);
+
+    // Overwrite the styled A1 value (10 → 55).
+    fireClick(td(0, 0));
+    fireKeydown(root, '5');
+    const editor = td(0, 0).querySelector('input.plexisum-local-cell-input');
+    editor.value = '55';
+    fireKeydown(editor, 'Enter');
+    assert.equal(td(0, 0).textContent, '55');
+
+    // The stored cell keeps its style alongside the new value.
+    const vp = handle.getViewport('s1', { rowStart: 0, rowEnd: 1, columnStart: 0, columnEnd: 1 });
+    const a1 = vp.cells.find((c) => c.row === 0 && c.column === 0);
+    assert.equal(a1.value, 55);
+    assert.deepEqual(a1.style, { bold: true, fill: { color: '#ffe08a' } }, 'style survives an edit');
+
+    // A formula edit also keeps the formatting.
+    fireClick(td(0, 1));
+    fireKeydown(root, '=');
+    const b1Editor = td(0, 1).querySelector('input.plexisum-local-cell-input');
+    b1Editor.value = '=A1*2';
+    fireKeydown(b1Editor, 'Enter');
+    const vp2 = handle.getViewport('s1', { rowStart: 0, rowEnd: 1, columnStart: 0, columnEnd: 2 });
+    const b1 = vp2.cells.find((c) => c.row === 0 && c.column === 1);
+    assert.equal(b1.value_type, 'formula');
+
+    view.dispose();
+    host.remove();
+});
+
 test('in-place edit persists to the workbook and is exported on download', async () => {
     const containerBytes = await encodeContainer(makeSeedBytes(), { compression: COMPRESS_NONE });
     const handle = await openLocalWorkbook(containerBytes, { openDb: openNodeSqlite, title: 'Test' });

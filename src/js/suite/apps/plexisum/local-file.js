@@ -37,15 +37,33 @@ export async function openLocalWorkbook(bytes, options = {}) {
     const workbook = readWorkbook(db, { title: options.title });
 
     // Snapshot every cell at open time so later local edits can be diffed and
-    // merged back to the server without resending the whole workbook.
+    // merged back to the server without resending the whole workbook. When a
+    // draft is being restored, the caller supplies the original (pre-edit)
+    // bytes as ``baseline`` so the merge only ever sends the user's own edits.
     const baseline = new Map();
-    for (const sheet of workbook.sheets) {
-        baseline.set(String(sheet.id), readAllCells(db, sheet.id));
+    if (options.baseline) {
+        const { dbBytes: baselineBytes } = await decodeContainer(options.baseline);
+        const baselineDb = await openDb(baselineBytes);
+        try {
+            for (const sheet of workbook.sheets) {
+                baseline.set(String(sheet.id), readAllCells(baselineDb, sheet.id));
+            }
+        } finally {
+            baselineDb.close();
+        }
+    } else {
+        for (const sheet of workbook.sheets) {
+            baseline.set(String(sheet.id), readAllCells(db, sheet.id));
+        }
     }
 
     const handle = {
         workbook,
         db,
+        // The bytes this handle was opened from, and the bytes its diff
+        // baseline is anchored to (used by draft auto-save).
+        sourceBytes: bytes,
+        baselineBytes: options.baseline ?? bytes,
         getViewport: (sheetId, bounds) => readViewport(db, sheetId, bounds),
         setCell: (sheetId, cell) => writeCell(db, sheetId, cell),
         clearCell: (sheetId, row, column) => clearCell(db, sheetId, row, column),

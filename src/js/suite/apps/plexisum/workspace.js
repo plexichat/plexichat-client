@@ -56,6 +56,7 @@ import { ChartEngine } from './charts.js';
 import { PivotTableEngine, autoConfigurePivot, pivotToGrid } from './pivot.js';
 import { createSparkline } from './sparklines.js';
 import { estimateCellWidth } from './dynamic-format.js';
+import { renderConflictBanner } from './workspace-conflict.js';
 
 const DEFAULT_ROWS = 50;
 const DEFAULT_COLUMNS = 12;
@@ -739,6 +740,36 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         revision.setAttribute('aria-label', `Revision ${state.revision}`);
     }
 
+    // ── conflict surfacing ────────────────────────────────────────────────
+    // A write conflict (a 409 that survived the single revision retry) is a
+    // real collision with another editor: the optimistic grid was reverted.
+    // Surface it as a persistent banner offering to reload the authoritative
+    // server copy — the live-workspace counterpart of the local viewer's
+    // merge-conflict banner.
+    let conflictBanner = null;
+
+    function surfaceConflict(message) {
+        if (!conflictBanner) {
+            conflictBanner = renderConflictBanner({
+                message,
+                onReload: () => {
+                    dismissConflict();
+                    void loadViewport();
+                },
+                onDismiss: dismissConflict,
+            });
+            root.insertBefore(conflictBanner, formulaBar);
+        } else {
+            const copy = conflictBanner.querySelector('.plexisum-conflict-copy');
+            if (copy) copy.textContent = message;
+        }
+        conflictBanner.classList.add('is-open');
+    }
+
+    function dismissConflict() {
+        if (conflictBanner) conflictBanner.classList.remove('is-open');
+    }
+
     function cellKey(row, column) {
         return row * 16384 + column;
     }
@@ -1076,6 +1107,14 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                         state.pendingOps.length = 0;
                         setStatus(result.error.message || 'Could not save cell', 'error');
                         showToast(`Could not save cell: ${result.error.message || 'request failed'}`, 'error');
+                        // A write conflict (409) means another editor advanced
+                        // the revision while we typed: the optimistic paint was
+                        // reverted, so surface it and offer the server copy.
+                        if (Number(result.error.code) === 409) {
+                            surfaceConflict(
+                                'Another editor changed this workbook, so your unsaved edits could not be saved and were reverted. Reload the server copy to continue.',
+                            );
+                        }
                         // The optimistic paint may now disagree with the server.
                         void loadViewport();
                         return false;
@@ -2355,6 +2394,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 if (result?.error) {
                     setStatus(result.error.message || 'Could not import XLSX', 'error');
                     showToast(`Could not import XLSX: ${result.error.message || 'request failed'}`, 'error');
+                    if (Number(result.error.code) === 409) {
+                        surfaceConflict('The XLSX import conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
+                    }
                     return;
                 }
                 state.revision = Number(result.revision) || state.revision;
@@ -2404,7 +2446,15 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             showToast(`Could not load viewport: ${state.error}`, 'error');
             return;
         }
-        state.revision = Number(result.revision) || state.revision;
+        // A relayed delta may have advanced the revision watermark while this
+        // read was in flight (viewport fetches are not transactional). Never
+        // regress below a frame we already applied — otherwise an in-flight
+        // read of an older revision would clobber a freshly merged delta.
+        state.revision = Math.max(
+            Number(result.revision) || 0,
+            state.revision,
+            state.lastRemoteRevision,
+        );
         state.hasMore = Boolean(result.has_more);
         state.serverRowCount = Math.max(1, Number(result.row_count) || 1);
         state.serverColumnCount = Math.max(1, Number(result.column_count) || 1);
@@ -2769,6 +2819,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 if (result?.error) {
                     setStatus(result.error.message || 'Could not import CSV', 'error');
                     showToast(`Could not import CSV: ${result.error.message || 'request failed'}`, 'error');
+                    if (Number(result.error.code) === 409) {
+                        surfaceConflict('The CSV import conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
+                    }
                     return;
                 }
                 state.revision = Number(result.revision) || state.revision;
@@ -2843,6 +2896,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 if (result?.error) {
                     setStatus(result.error.message || 'Could not upload workbook', 'error');
                     showToast(`Could not upload workbook: ${result.error.message || 'request failed'}`, 'error');
+                    if (Number(result.error.code) === 409) {
+                        surfaceConflict('The workbook upload conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
+                    }
                     return;
                 }
                 state.revision = Number(result.revision) || state.revision;
@@ -3496,9 +3552,19 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             // Best-effort preload; mountUniver's own try/catch handles a
             // real load failure.
         });
-    // Boot sequence: seed the viewport, replay any offline edits that survived
-    // in the client WAL (page-reload durability), then attach the real-time
-    // fabric. Replay is idempotent by operation_id and rebases on conflict.
+    // Attach the real-time fabric BEFORE the async boot work. The gateway can
+    // deliver a collaborator SUM_OP at any moment after the workbook is
+    // fetched, and handleGatewayOp only fans frames out to subscriptions that
+    // exist at delivery time — subscribing after loadViewport()/WAL replay
+    // would silently drop any delta that lands in that window (the root cause
+    // of the remote-delta flake: the delta was injected before the
+    // subscription registered). applyRemoteOp already tolerates an unmounted
+    // renderer by falling back to a full viewport reload, so registering
+    // up-front is safe.
+    startRealtimeSync();
+    // Boot sequence: seed the viewport, then replay any offline edits that
+    // survived in the client WAL (page-reload durability). Replay is
+    // idempotent by operation_id and rebases on conflict.
     void (async () => {
         await loadViewport();
         if (state.disposed) return;
@@ -3519,8 +3585,6 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         if (Number(replayed) > before) {
             await loadViewport();
         }
-        if (state.disposed) return;
-        startRealtimeSync();
     })();
     // Undo/redo is server-backed in both renderers (the same operation
     // pipeline persists the inverse). The capture phase pre-empts Univer's
