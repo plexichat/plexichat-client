@@ -183,3 +183,21 @@ test('getStashViewMode reads and validates the persisted mode', () => {
     setStashViewMode('grid', fakeStorage);
     assert.equal(fakeStorage.getItem('plexisuite.stash.viewMode'), null, 'grid removes the key');
 });
+
+test('stashFileIconName classifies non-media content types', async () => {
+    const { stashFileIconName, stashFileExtension } = await import('../../src/js/suite/apps/plexistash/stash-home.js');
+    assert.equal(stashFileIconName({ item_type: 'file', metadata: { content_type: 'text/plain' } }), 'file-text');
+    assert.equal(stashFileIconName({ item_type: 'file', metadata: { content_type: 'application/json' } }), 'file-code');
+    assert.equal(stashFileIconName({ item_type: 'file', metadata: { content_type: 'application/zip' } }), 'file-archive');
+    assert.equal(stashFileIconName({ item_type: 'file', title: 'data.csv', metadata: {} }), 'file-ts');
+    assert.equal(stashFileExtension({ item_type: 'file', title: 'report.docx', metadata: {} }), 'DOCX');
+});
+
+test('createStashFileTypePreview builds a safe non-media thumbnail', async () => {
+    const { createStashFileTypePreview } = await import('../../src/js/suite/apps/plexistash/stash-home.js');
+    const el = createStashFileTypePreview({ item_type: 'file', title: 'notes.md', metadata: { content_type: 'text/markdown' } });
+    assert.ok(el, 'returns an element for non-media files');
+    assert.equal(el.querySelector('i').className, 'ph ph-file-text');
+    assert.equal(el.querySelector('.plexisuite-card-thumb-badge').textContent, 'MD');
+    assert.equal(createStashFileTypePreview({ item_type: 'file', metadata: { content_type: 'image/png' } }), null, 'media types are skipped');
+});

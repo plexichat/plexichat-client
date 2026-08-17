@@ -11,7 +11,7 @@ function boundedLimit(value = 50) {
     return Math.max(1, Math.min(100, Number(value) || 50));
 }
 
-async function getStashItems({ limit = 50, offset = 0, search = '', scope = '', serverId = '', pinned } = {}) {
+async function getStashItems({ limit = 50, offset = 0, search = '', scope = '', serverId = '', pinned, collectionId = '' } = {}) {
     const params = new URLSearchParams({
         limit: String(boundedLimit(limit)),
         offset: String(Math.max(0, Number(offset) || 0)),
@@ -20,6 +20,7 @@ async function getStashItems({ limit = 50, offset = 0, search = '', scope = '', 
     if (scope) params.set('scope', String(scope));
     if (serverId !== '' && serverId !== null && serverId !== undefined) params.set('server_id', String(serverId));
     if (pinned !== undefined) params.set('pinned', pinned ? 'true' : 'false');
+    if (collectionId !== '' && collectionId !== null && collectionId !== undefined) params.set('collection_id', String(collectionId));
     return request('GET', `/suite/stash/items?${params.toString()}`, null, false);
 }
 

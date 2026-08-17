@@ -274,3 +274,81 @@
     object-fit: contain;
     margin: 0 auto;
 }
+
+/* ── home dashboard (tabs, collections, quick actions) ──────────────────── */
+
+.plexistash-dashboard {
+    border-bottom: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    padding-bottom: var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.plexistash-tabs {
+    display: flex;
+    gap: var(--space-xs);
+    flex-wrap: wrap;
+    margin-bottom: var(--space-sm);
+}
+
+.plexistash-tab {
+    border: 1px solid var(--border, rgb(255, 255, 255, 0.1));
+    background: transparent;
+    color: var(--text-muted, #9ca3af);
+    border-radius: 999px;
+    padding: 4px 14px;
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+
+.plexistash-tab.is-active {
+    background: var(--accent, #6366f1);
+    color: #fff;
+    border-color: transparent;
+    font-weight: 600;
+}
+
+.plexistash-dashboard-body {
+    display: flex;
+    gap: var(--space-lg);
+    flex-wrap: wrap;
+}
+
+.plexistash-collections {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 180px;
+}
+
+.plexistash-collection {
+    text-align: left;
+    border: none;
+    background: transparent;
+    color: var(--text, #e5e7eb);
+    padding: 4px 10px;
+    border-radius: var(--radius-sm, 6px);
+    font-size: var(--text-sm);
+    cursor: pointer;
+}
+
+.plexistash-collection:hover {
+    background: var(--bg-elevated, rgb(255, 255, 255, 0.04));
+}
+
+.plexistash-collection.is-active {
+    background: var(--accent, #6366f1);
+    color: #fff;
+    font-weight: 600;
+}
+
+.plexistash-collection-new {
+    color: var(--text-muted, #9ca3af);
+    font-style: italic;
+}
+
+.plexistash-actions {
+    display: flex;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    align-items: flex-start;
+}

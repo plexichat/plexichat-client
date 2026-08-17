@@ -31,6 +31,87 @@ export function stashPreviewKind(item) {
     return null;
 }
 
+const STASH_FILE_ICON_BY_KIND = {
+    text: 'file-text',
+    code: 'file-code',
+    sheet: 'file-ts',
+    slides: 'file-ppt',
+    archive: 'file-archive',
+    audio: 'file-audio',
+    video: 'file-video',
+    pdf: 'file-pdf',
+    image: 'file-image',
+};
+
+/**
+ * Classify a Stash file/shortcut into a generic file-kind icon (non-media
+ * types get a representative icon instead of a blank vault glyph).
+ * @param {Object} item
+ * @returns {string} Phosphor icon name (without the ``ph-`` prefix).
+ */
+export function stashFileIconName(item) {
+    const metadata = item && typeof item.metadata === 'object' ? item.metadata : {};
+    const type = String(metadata.content_type || '').toLowerCase();
+    const title = String(item?.title || '').toLowerCase();
+    if (type.startsWith('image/')) return STASH_FILE_ICON_BY_KIND.image;
+    if (type.startsWith('video/')) return STASH_FILE_ICON_BY_KIND.video;
+    if (type.startsWith('audio/')) return STASH_FILE_ICON_BY_KIND.audio;
+    if (type === 'application/pdf') return STASH_FILE_ICON_BY_KIND.pdf;
+    if (type.includes('spreadsheet') || type.includes('excel') || type.includes('csv')) return STASH_FILE_ICON_BY_KIND.sheet;
+    if (type.includes('presentation') || type.includes('powerpoint')) return STASH_FILE_ICON_BY_KIND.slides;
+    if (type.includes('zip') || type.includes('compressed') || type.includes('tar') || type.includes('archive')) return STASH_FILE_ICON_BY_KIND.archive;
+    if (type.includes('json') || type.includes('javascript') || type.includes('python') || type.includes('xml') || type.includes('html') || type.includes('css') || type.includes('yaml')) return STASH_FILE_ICON_BY_KIND.code;
+    if (type.startsWith('text/') || type === 'text/plain') return STASH_FILE_ICON_BY_KIND.text;
+    if (/\.(md|txt|csv|json|js|ts|py|html|css|xml|yaml|yml|zip|tar|gz|pdf|docx?|xlsx?|pptx?)$/i.test(title)) {
+        if (/\.(csv|xlsx?)$/i.test(title)) return STASH_FILE_ICON_BY_KIND.sheet;
+        if (/\.(docx?)$/i.test(title)) return STASH_FILE_ICON_BY_KIND.text;
+        if (/\.(pptx?)$/i.test(title)) return STASH_FILE_ICON_BY_KIND.slides;
+        if (/\.(zip|tar|gz)$/i.test(title)) return STASH_FILE_ICON_BY_KIND.archive;
+        if (/\.(js|ts|py|html|css|xml|yaml|yml|json)$/i.test(title)) return STASH_FILE_ICON_BY_KIND.code;
+        if (/\.(md|txt)$/i.test(title)) return STASH_FILE_ICON_BY_KIND.text;
+        if (/\.pdf$/i.test(title)) return STASH_FILE_ICON_BY_KIND.pdf;
+    }
+    return 'file';
+}
+
+/** Upper-cased file extension (or the content-type shorthand) for a badge. */
+export function stashFileExtension(item) {
+    const title = String(item?.title || '');
+    const dot = title.lastIndexOf('.');
+    if (dot !== -1 && dot < title.length - 1 && title.length - dot <= 8) {
+        return title.slice(dot + 1).toUpperCase();
+    }
+    const metadata = item && typeof item.metadata === 'object' ? item.metadata : {};
+    const type = String(metadata.content_type || '');
+    const slash = type.indexOf('/');
+    if (slash !== -1 && slash < type.length - 1) return type.slice(slash + 1).toUpperCase();
+    return 'FILE';
+}
+
+/**
+ * Build a file-type thumbnail badge for a Stash file that has no media preview
+ * (text/code/sheet/archive/...). Gives non-image types a representative
+ * thumbnail instead of a generic vault glyph.
+ * @param {Object} item
+ * @returns {HTMLElement|null}
+ */
+export function createStashFileTypePreview(item) {
+    if (!item || (item.item_type !== 'file' && item.item_type !== 'shortcut')) return null;
+    if (stashPreviewKind(item)) return null; // media types render a real preview
+    const thumb = document.createElement('div');
+    thumb.className = 'plexisuite-card-thumb plexisuite-card-thumb-file';
+    thumb.dataset.previewKind = 'file';
+    thumb.setAttribute('aria-hidden', 'true');
+    const icon = document.createElement('i');
+    const safe = String(stashFileIconName(item)).replace(/^ph-/, '');
+    icon.className = `ph ph-${/^[a-z0-9-]+$/.test(safe) ? safe : 'file'}`;
+    const badge = document.createElement('span');
+    badge.className = 'plexisuite-card-thumb-badge';
+    badge.textContent = String(stashFileExtension(item)).slice(0, 8);
+    thumb.append(icon, badge);
+    return thumb;
+}
+
 /**
  * Build a card preview element (image/video/audio/PDF) for a Stash item.
  *
@@ -208,4 +289,140 @@ export function renderStashViewToolbar({ viewMode = 'grid', onChange } = {}) {
     }
     toolbar.appendChild(group);
     return toolbar;
+}
+
+/** Default PlexiStash home filter tabs, in display order. */
+export const STASH_HOME_SCOPES = [
+    { id: '', label: 'All files' },
+    { id: 'pinned', label: 'Favorites' },
+    { id: 'personal', label: 'Personal' },
+    { id: 'server', label: 'Server' },
+];
+
+/**
+ * Render the PlexiStash home dashboard: filter tabs, collections navigation,
+ * and quick-create actions. The component is fully callback-driven so it stays
+ * decoupled from the launcher shell and is unit-testable in isolation.
+ *
+ * @param {Object} [opts]
+ * @param {Array<{id:string,label:string}>} [opts.scopes]
+ * @param {string} [opts.activeScope]
+ * @param {Array<{id:string|number,name:string,item_count?:number}>} [opts.collections]
+ * @param {string|null} [opts.activeCollectionId]
+ * @param {(scopeId: string) => void} [opts.onSelectScope]
+ * @param {(collectionId: string|null) => void} [opts.onSelectCollection]
+ * @param {() => void} [opts.onCreateCollection]
+ * @param {() => void} [opts.onUpload]
+ * @param {() => void} [opts.onNewLink]
+ * @param {() => void} [opts.onNewNote]
+ * @param {() => void} [opts.onNewFolder]
+ * @returns {HTMLElement}
+ */
+export function renderStashDashboard({
+    scopes = STASH_HOME_SCOPES,
+    activeScope = '',
+    collections = [],
+    activeCollectionId = null,
+    onSelectScope,
+    onSelectCollection,
+    onCreateCollection,
+    onUpload,
+    onNewLink,
+    onNewNote,
+    onNewFolder,
+} = {}) {
+    const dash = document.createElement('div');
+    dash.className = 'plexistash-dashboard';
+
+    // Filter tabs (All / Favorites / Personal / Server)
+    const tabs = document.createElement('div');
+    tabs.className = 'plexistash-tabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Stash filters');
+    for (const scope of scopes) {
+        const tab = document.createElement('button');
+        tab.type = 'button';
+        tab.className = 'plexistash-tab';
+        tab.dataset.scope = scope.id || 'all';
+        tab.setAttribute('role', 'tab');
+        tab.setAttribute('aria-selected', String((scope.id || '') === activeScope));
+        if ((scope.id || '') === activeScope) tab.classList.add('is-active');
+        tab.textContent = scope.label;
+        tab.addEventListener('click', () => {
+            if ((scope.id || '') === activeScope) return;
+            onSelectScope?.(scope.id || '');
+        });
+        tabs.appendChild(tab);
+    }
+    dash.appendChild(tabs);
+
+    const body = document.createElement('div');
+    body.className = 'plexistash-dashboard-body';
+
+    // Collections sidebar
+    const sidebar = document.createElement('nav');
+    sidebar.className = 'plexistash-collections';
+    sidebar.setAttribute('aria-label', 'Collections');
+
+    const allItem = document.createElement('button');
+    allItem.type = 'button';
+    allItem.className = 'plexistash-collection';
+    allItem.dataset.collectionId = '';
+    allItem.textContent = 'All collections';
+    if (activeCollectionId === null || activeCollectionId === '') allItem.classList.add('is-active');
+    allItem.addEventListener('click', () => {
+        if (activeCollectionId === null || activeCollectionId === '') return;
+        onSelectCollection?.(null);
+    });
+    sidebar.appendChild(allItem);
+
+    if (Array.isArray(collections) && collections.length) {
+        for (const col of collections) {
+            const colBtn = document.createElement('button');
+            colBtn.type = 'button';
+            colBtn.className = 'plexistash-collection';
+            colBtn.dataset.collectionId = String(col.id);
+            const count = col.item_count != null ? ` (${col.item_count})` : '';
+            colBtn.textContent = `${col.name || 'Untitled'}${count}`;
+            if (String(col.id) === String(activeCollectionId)) colBtn.classList.add('is-active');
+            colBtn.addEventListener('click', () => {
+                if (String(col.id) === String(activeCollectionId)) return;
+                onSelectCollection?.(String(col.id));
+            });
+            sidebar.appendChild(colBtn);
+        }
+    }
+
+    if (onCreateCollection) {
+        const newCol = document.createElement('button');
+        newCol.type = 'button';
+        newCol.className = 'plexistash-collection plexistash-collection-new';
+        newCol.textContent = '+ New collection';
+        newCol.addEventListener('click', () => onCreateCollection());
+        sidebar.appendChild(newCol);
+    }
+    body.appendChild(sidebar);
+
+    // Quick-create actions
+    const actions = document.createElement('div');
+    actions.className = 'plexistash-actions';
+    const actionDefs = [
+        { label: 'Upload', icon: 'upload-simple', fn: onUpload },
+        { label: 'New folder', icon: 'folder-plus', fn: onNewFolder },
+        { label: 'New link', icon: 'link', fn: onNewLink },
+        { label: 'New note', icon: 'note', fn: onNewNote },
+    ];
+    for (const def of actionDefs) {
+        if (!def.fn) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-secondary plexistash-action';
+        btn.append(iconElement(def.icon), document.createTextNode(` ${def.label}`));
+        btn.addEventListener('click', () => def.fn());
+        actions.appendChild(btn);
+    }
+    body.appendChild(actions);
+
+    dash.appendChild(body);
+    return dash;
 }
