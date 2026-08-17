@@ -1,4 +1,9 @@
 import { createEditor as createEditorModule, getContent as getContentModule, setContent as setContentModule, onHistoryChange as onHistoryChangeModule, setLanguage as setLanguageModule, setTheme as setThemeModule, setFontSize as setFontSizeModule, setTabSize as setTabSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule, getCursorPosition as getCursorPositionModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, getView as getViewModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, destroy as destroyEditorModule } from './plexiscript/editor.js';
+import { runCodeSandboxed, isRunnableInBrowser } from './plexiscript/runtime.js';
+import { suggestCompletions } from './plexiscript/intellisense.js';
+import { projectFromPayload, projectToPayload, upsertFile, removeFile, validateFileName } from './plexiscript/project.js';
+import { createCommit, pushCommit, sanitizeCommits, renderDiffText, diffFileBetween } from './plexiscript/vcs.js';
+import { insertTraceCalls, buildDebugWorkerSource, supportsPausing } from './plexiscript/debugger.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -97,6 +102,21 @@ var PlexiscriptManager = (function () {
     ignoreInput: false,
     findBarVisible: false,
     findBarEl: null,
+    // Bounded persistence: only flush a snapshot when the buffer changed since
+    // the last flush (replaces the old unconditional 10s full-payload save).
+    dirty: false,
+    // Multi-file project state, local version-control commits, and debugger
+    // state (breakpoints + step controls over an instrumented sandbox run).
+    files: [],
+    activeFileId: null,
+    commits: [],
+    breakpoints: [],
+    terminalVisible: false,
+    terminalEl: null,
+    debugWorker: null,
+    debugSAB: null,
+    debugState: null,
+    debugRunning: false,
   };
 
   var LANGUAGES = {
@@ -178,8 +198,13 @@ var PlexiscriptManager = (function () {
   }
 
   function canEdit(artifact) {
+    // Prefer the server's authoritative per-artifact projection when present;
+    // it is computed by the exact authorization path that enforces edits.
+    if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
+      return artifact.my_permissions.can_edit === true;
+    }
     var me = window.AppState && window.AppState.currentUser;
-    if (!me) return true;
+    if (!me) return false; // fail closed: unknown user is never editable
     var myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     var perms = me.permissions || me.server_permissions || {};
@@ -258,6 +283,7 @@ var PlexiscriptManager = (function () {
     state.editor = view;
 
     onHistoryChangeModule(function () {
+      state.dirty = true;
       updateUndoButtons();
     });
 
@@ -268,7 +294,7 @@ var PlexiscriptManager = (function () {
       view.dom.addEventListener("keydown", function (e) {
         if ((e.ctrlKey || e.metaKey) && e.key === "s") {
           e.preventDefault();
-          persistSnapshot();
+          persistSnapshot(true);
           if (typeof window.showToast === "function") {
             window.showToast("File saved", "success");
           }
@@ -353,6 +379,16 @@ var PlexiscriptManager = (function () {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)"><i class="ph ph-arrows-left-right"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)"><i class="ph ph-play"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-debug" title="Debug with breakpoints"><i class="ph ph-bug"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-breakpoint" title="Toggle breakpoint (F9)"><i class="ph ph-circle-dashed"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal" title="Toggle terminal"><i class="ph ph-terminal"></i></button>' +
+        '</div>' +
+        '<div class="plexiscript-toolbar-group">' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file"><i class="ph ph-file-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-commit" title="Commit (local version control)"><i class="ph ph-git-commit"></i></button>' +
+        '</div>' +
+        '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-minus" title="Decrease font size"><i class="ph ph-minus"></i></button>' +
           '<span class="plexiscript-tb-label" id="' + MODAL_ID + '-font-label">' + state.fontSize + '</span>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-plus" title="Increase font size"><i class="ph ph-plus"></i></button>' +
@@ -435,6 +471,11 @@ var PlexiscriptManager = (function () {
       openFindReplace(true);
     });
 
+    $(MODAL_ID + "-run").addEventListener("click", runCode);
+    $(MODAL_ID + "-terminal").addEventListener("click", toggleTerminal);
+    var clearTerminalBtn = $(MODAL_ID + "-terminal-clear");
+    if (clearTerminalBtn) clearTerminalBtn.addEventListener("click", clearTerminal);
+
     $(MODAL_ID + "-font-minus").addEventListener("click", function () {
       state.fontSize = Math.max(8, state.fontSize - 1);
       if (state.editor) setFontSizeModule(state.fontSize);
@@ -446,6 +487,148 @@ var PlexiscriptManager = (function () {
       if (state.editor) setFontSizeModule(state.fontSize);
       $(MODAL_ID + "-font-label").textContent = String(state.fontSize);
     });
+
+    // IntelliSense: Ctrl+Space shows completions for the current language.
+    var view = state.editor && state.editor.dom ? state.editor.dom : null;
+    if (view) {
+      view.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === " ") {
+          e.preventDefault();
+          showCompletions();
+        }
+      });
+    }
+  }
+
+  // ---- Run / terminal / IntelliSense ------------------------------------
+
+  function terminalOut() {
+    return $(MODAL_ID + "-terminal-out");
+  }
+
+  function appendTerminalLine(text, kind) {
+    var out = terminalOut();
+    if (!out) return;
+    var line = document.createElement("div");
+    line.className = "plexiscript-terminal-line" + (kind ? " " + kind : "");
+    line.textContent = text;
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function toggleTerminal() {
+    var term = $(MODAL_ID + "-terminal");
+    if (term) term.classList.toggle("hidden");
+  }
+
+  function clearTerminal() {
+    var out = terminalOut();
+    if (out) out.innerHTML = "";
+  }
+
+  function runCode() {
+    if (!state.editor) return;
+    var source = getContentModule();
+    var term = $(MODAL_ID + "-terminal");
+    if (term) term.classList.remove("hidden");
+    clearTerminal();
+    if (!isRunnableInBrowser(state.language)) {
+      appendTerminalLine("In-browser execution supports JavaScript, TypeScript, and JSON only. " + state.language + " cannot run in the sandbox.", "error");
+      return;
+    }
+    appendTerminalLine("$ run " + state.filename, "cmd");
+    runCodeSandboxed(source, {
+      onEvent: function (ev) {
+        if (!ev || ev.type === "done") return;
+        appendTerminalLine(ev.message || "", ev.type === "error" ? "error" : "log");
+      },
+    }).then(function () {
+      appendTerminalLine("$ exit", "cmd");
+    });
+  }
+
+  function showCompletions() {
+    if (!state.editor || !state.editor.dom) return;
+    var pos = getCursorPositionModule();
+    var content = getContentModule();
+    var lines = content.split("\n");
+    var lineText = lines[pos && pos.line != null ? pos.line : 0] || "";
+    var col = pos && pos.ch != null ? pos.ch : lineText.length;
+    var before = lineText.slice(0, col);
+    var match = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(before);
+    var prefix = match ? match[1] : "";
+    var suggestions = suggestCompletions(state.language, prefix, 20);
+    if (!suggestions.length) return;
+    closeCompletions();
+    var popup = document.createElement("div");
+    popup.id = "plexiscript-completions";
+    popup.className = "plexiscript-completions";
+    suggestions.forEach(function (s) {
+      var item = document.createElement("div");
+      item.className = "plexiscript-completion-item";
+      item.textContent = s.label;
+      item.addEventListener("mousedown", function (e) {
+        e.preventDefault();
+        insertCompletion(prefix, s.insert || s.label);
+      });
+      popup.appendChild(item);
+    });
+    var rect = state.editor.dom.getBoundingClientRect();
+    popup.style.left = rect.left + "px";
+    popup.style.top = (rect.top + 20) + "px";
+    document.body.appendChild(popup);
+    setTimeout(function () {
+      document.addEventListener("mousedown", onCompletionsOutside, true);
+      document.addEventListener("keydown", onCompletionsKeydown, true);
+    }, 0);
+  }
+
+  function insertCompletion(prefix, text) {
+    closeCompletions();
+    var pos = getCursorPositionModule();
+    var content = getContentModule();
+    var lines = content.split("\n");
+    var line = pos && pos.line != null ? pos.line : 0;
+    var col = pos && pos.ch != null ? pos.ch : 0;
+    var lineText = lines[line] || "";
+    var before = lineText.slice(0, col);
+    // Replace the typed prefix with the completion text.
+    var stripped = before.slice(0, before.length - (prefix ? prefix.length : 0));
+    var newLine = stripped + text + lineText.slice(col);
+    lines[line] = newLine;
+    setContentModule(lines.join("\n"));
+    var caret = stripped.length + text.length;
+    setCursorPositionModule(line, caret);
+    focusModule();
+  }
+
+  function onCompletionsOutside(e) {
+    var popup = document.getElementById("plexiscript-completions");
+    if (popup && !popup.contains(e.target)) closeCompletions();
+  }
+
+  function onCompletionsKeydown(e) {
+    if (e.key === "Escape") {
+      closeCompletions();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      var popup = document.getElementById("plexiscript-completions");
+      if (!popup) return;
+      e.preventDefault();
+      var items = popup.querySelectorAll(".plexiscript-completion-item");
+      var active = popup.querySelector(".active");
+      var idx = active ? Array.prototype.indexOf.call(items, active) : -1;
+      var delta = e.key === "ArrowDown" ? 1 : -1;
+      var next = (idx + delta + items.length) % items.length;
+      items.forEach(function (it) { it.classList.remove("active"); });
+      if (items[next]) items[next].classList.add("active");
+    }
+  }
+
+  function closeCompletions() {
+    var popup = document.getElementById("plexiscript-completions");
+    if (popup) popup.remove();
+    document.removeEventListener("mousedown", onCompletionsOutside, true);
+    document.removeEventListener("keydown", onCompletionsKeydown, true);
   }
 
   // ---- Find & Replace ----
@@ -783,8 +966,11 @@ var PlexiscriptManager = (function () {
 
   // ---- Snapshot Persistence ----
 
-  async function persistSnapshot() {
+  async function persistSnapshot(force) {
     if (state.readOnly || !state.artifactId || state.closed) return;
+    // Bounded persistence: skip the full-payload serialize/upload when the
+    // buffer hasn't changed since the last flush.
+    if (!force && !state.dirty) return;
     var payload = serializeToPayload();
     var summary = state.filename + " - " + state.language;
     try {
@@ -796,10 +982,14 @@ var PlexiscriptManager = (function () {
         });
         if (res && res.error && typeof window.showToast === "function") {
           window.showToast("Save failed: " + (res.error.message || "error"), "error");
+        } else {
+          state.dirty = false;
         }
+      } else {
+        state.dirty = false;
       }
     } catch {
-      // best-effort
+      // best-effort; retry on the next interval while still dirty
     }
   }
 
@@ -810,13 +1000,25 @@ var PlexiscriptManager = (function () {
 
   // ---- Modal Lifecycle ----
 
-   function ensureModal() {
+   function ensureModal(opts) {
      if ($(MODAL_ID)) return;
 
      var toolbarHtml = buildToolbarHtml();
 
      var editorHtml =
+       '<div class="plexiscript-file-tabs" id="' + MODAL_ID + '-file-tabs"></div>' +
        '<div class="plexiscript-container" id="' + MODAL_ID + '-container">' +
+       '</div>' +
+       '<div class="plexiscript-terminal hidden" id="' + MODAL_ID + '-terminal">' +
+         '<div class="plexiscript-terminal-head">' +
+           '<span>Terminal</span>' +
+           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-clear" title="Clear"><i class="ph ph-trash"></i></button>' +
+         '</div>' +
+         '<div class="plexiscript-terminal-out" id="' + MODAL_ID + '-terminal-out"></div>' +
+         '<div class="plexiscript-terminal-inputrow">' +
+           '<span class="plexiscript-terminal-prompt">&gt;</span>' +
+           '<input type="text" class="plexiscript-terminal-input" id="' + MODAL_ID + '-terminal-input" placeholder="Evaluate a JS expression…" />' +
+         '</div>' +
        '</div>';
 
      var statusHtml =
@@ -836,6 +1038,7 @@ var PlexiscriptManager = (function () {
        title: state.artifact && state.artifact.title ? state.artifact.title : "Plexiscript",
        icon: PHOSPHOR_ICON("code"),
        contentHtml: contentHtml,
+       attachTo: opts && opts.attachTo,
        onOpen: function () {
          var container = $(MODAL_ID + "-container");
            if (container && !state.editor) {
@@ -924,7 +1127,7 @@ var PlexiscriptManager = (function () {
 
   // ---- Open / Create / Close ----
 
-  function openPlexiscript(artifact) {
+  function openPlexiscript(artifact, opts) {
     if (!artifact || artifact.id == null) {
       if (typeof window.showToast === "function") {
         window.showToast("Cannot open: missing artifact.", "error");
@@ -956,7 +1159,7 @@ var PlexiscriptManager = (function () {
     state.filename = title;
     state.language = detectLanguage(title);
 
-    ensureModal();
+    ensureModal(opts);
     if (!$(MODAL_ID)) return;
 
     var titleEl = document.querySelector("#" + MODAL_ID + " .artifact-panel-title");
