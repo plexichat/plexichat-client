@@ -39,6 +39,7 @@ async function getArtifacts(filters = {}) {
     sort_order: "sort_order",
     limit: "limit",
     offset: "offset",
+    include_payload: "include_payload",
   };
   Object.keys(map).forEach((key) => {
     const value = filters[key];

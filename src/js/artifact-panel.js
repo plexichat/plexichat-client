@@ -398,6 +398,26 @@ var ArtifactPanel = (function () {
   "font-size:var(--text-xs,11px);" +
   "color:var(--text-muted,#8a8a96);" +
   "flex-shrink:0;" +
+"}" +
+".artifact-panel-embedded{" +
+  "position:relative!important;" +
+  "top:auto!important;" +
+  "left:auto!important;" +
+  "transform:none!important;" +
+  "width:100%!important;" +
+  "height:100%!important;" +
+  "min-width:0!important;" +
+  "min-height:0!important;" +
+  "max-width:none!important;" +
+  "max-height:none!important;" +
+  "border:none;" +
+  "border-radius:0;" +
+  "box-shadow:none;" +
+  "overflow:hidden;" +
+"}" +
+".artifact-panel-embedded .artifact-panel-header," +
+".artifact-panel-embedded .artifact-panel-resize-handle{" +
+  "display:none!important;" +
 "}";
     document.head.appendChild(style);
   }
@@ -439,15 +459,31 @@ var ArtifactPanel = (function () {
     if (!config || !config.modalId) return null;
     injectStyles();
 
+    // Embedded panels mount inline inside a caller-provided container (the
+    // full-page Suite workspace) instead of floating over the chat. They have
+    // no drag/resize/minimize/maximize chrome; the host renders its own
+    // header and back/close affordances.
+    var embedded = !!(config.attachTo && config.attachTo.nodeType === 1);
+
     if ($(config.modalId)) {
-      return getPanel(config.modalId);
+      var existingRecord = getPanel(config.modalId);
+      // If a floating modal for this editor already exists and a workspace now
+      // asks to embed it, re-home it into the workspace container.
+      if (embedded && existingRecord && existingRecord.element && config.attachTo && existingRecord.element.parentNode !== config.attachTo) {
+        existingRecord.embedded = true;
+        existingRecord.element.classList.add("artifact-panel-embedded");
+        existingRecord.element.classList.remove("hidden");
+        existingRecord.element.removeAttribute("aria-hidden");
+        config.attachTo.appendChild(existingRecord.element);
+      }
+      return existingRecord;
     }
 
     var panel = document.createElement("div");
     panel.id = config.modalId;
-    panel.className = "artifact-panel hidden";
+    panel.className = embedded ? "artifact-panel artifact-panel-embedded" : "artifact-panel hidden";
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-hidden", "true");
+    panel.setAttribute("aria-hidden", embedded ? "false" : "true");
 
     var icon = config.icon || "ph-cube";
     var title = config.title || "Artifact";
@@ -469,12 +505,17 @@ var ArtifactPanel = (function () {
       '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar"></div>' +
       '<div class="artifact-panel-resize-handle" data-direction="se"></div>';
 
-    document.body.appendChild(panel);
+    if (embedded) {
+      config.attachTo.appendChild(panel);
+    } else {
+      document.body.appendChild(panel);
+    }
 
      var record = {
        element: panel,
        config: config,
        state: PANEL_STATE.NORMAL,
+       embedded: embedded,
        dragData: null,
        resizeData: null,
        prevRect: null,
@@ -511,7 +552,7 @@ var ArtifactPanel = (function () {
     });
 
     var dragHandle = panel.querySelector(".artifact-panel-drag-handle");
-    if (dragHandle) {
+    if (!embedded && dragHandle) {
       dragHandle.addEventListener("mousedown", function (e) {
         if (record.state === PANEL_STATE.MAXIMIZED || record.state === PANEL_STATE.MINIMIZED) return;
         if (e.button !== 0) return;
@@ -558,7 +599,7 @@ var ArtifactPanel = (function () {
     }
 
     var resizeHandle = panel.querySelector(".artifact-panel-resize-handle");
-    if (resizeHandle) {
+    if (!embedded && resizeHandle) {
       resizeHandle.addEventListener("mousedown", function (e) {
         if (record.state !== PANEL_STATE.NORMAL) return;
         if (e.button !== 0) return;
@@ -630,7 +671,7 @@ var ArtifactPanel = (function () {
 
   function minimizePanel(panelId) {
     var record = getPanel(panelId);
-    if (!record || record.state === PANEL_STATE.MINIMIZED) return;
+    if (!record || record.embedded || record.state === PANEL_STATE.MINIMIZED) return;
     var el = record.element;
 
     if (record.state === PANEL_STATE.NORMAL) {
@@ -655,7 +696,7 @@ var ArtifactPanel = (function () {
 
   function maximizePanel(panelId) {
     var record = getPanel(panelId);
-    if (!record || record.state === PANEL_STATE.MAXIMIZED) return;
+    if (!record || record.embedded || record.state === PANEL_STATE.MAXIMIZED) return;
     var el = record.element;
 
     if (record.state === PANEL_STATE.NORMAL) {
@@ -681,7 +722,7 @@ var ArtifactPanel = (function () {
 
   function restorePanel(panelId) {
     var record = getPanel(panelId);
-    if (!record || record.state === PANEL_STATE.NORMAL) return;
+    if (!record || record.embedded || record.state === PANEL_STATE.NORMAL) return;
     var el = record.element;
 
     el.classList.remove("minimized", "maximized");
