@@ -19,6 +19,9 @@ import {
     deleteSumSheet,
     deleteSumValidation,
     deleteSumWorkbook,
+    createSumFeature,
+    deleteSumFeature,
+    listSumFeatures,
     downloadSumWorkbookFile,
     exportSumCsv,
     exportSumXlsx,
@@ -403,6 +406,16 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     sparklineBtn.setAttribute('aria-label', 'Sparklines');
     sparklineBtn.addEventListener('click', () => void openSparklinePanel());
     toolbar.appendChild(sparklineBtn);
+
+    const featuresBtn = document.createElement('button');
+    featuresBtn.type = 'button';
+    featuresBtn.className = 'btn btn-secondary btn-sm';
+    featuresBtn.append(createIcon('chart-pie'));
+    featuresBtn.appendChild(document.createTextNode(' Features'));
+    featuresBtn.title = 'Saved charts, pivots, and sparklines';
+    featuresBtn.setAttribute('aria-label', 'Saved features');
+    featuresBtn.addEventListener('click', () => void openFeaturesPanel());
+    toolbar.appendChild(featuresBtn);
 
     const validationBtn = document.createElement('button');
     validationBtn.type = 'button';
@@ -3343,8 +3356,30 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         return `${cellAddress(rowStart, columnStart)}:${cellAddress(rowEnd, columnEnd)}`;
     }
 
+    async function saveFeature(featureType, definition) {
+        try {
+            await createSumFeature(state.workbookId, {
+                feature_type: featureType,
+                definition,
+                sheet_id: state.activeSheetId,
+            });
+            showToast('Saved', 'success');
+        } catch (err) {
+            showToast(err?.detail || err?.message || 'Could not save', 'error');
+        }
+    }
+
+    function appendSaveButton(body, label, definitionGetter) {
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'btn btn-primary btn-sm';
+        save.textContent = label;
+        save.addEventListener('click', () => void saveFeature(definitionGetter().featureType, definitionGetter().definition));
+        body.appendChild(save);
+    }
+
     function openChartPanel() {
-        const { data } = readRangeData();
+        const { data, rowStart, columnStart, rowEnd, columnEnd } = readRangeData();
         const { body } = makePanel('Chart');
         const hint = document.createElement('p');
         hint.className = 'plexisum-panel-hint';
@@ -3369,10 +3404,18 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         };
         typeSel.addEventListener('change', render);
         render();
+        appendSaveButton(body, 'Save chart', () => ({
+            featureType: 'chart',
+            definition: {
+                type: typeSel.value,
+                title: state.title,
+                range: `${cellAddress(rowStart, columnStart)}:${cellAddress(rowEnd, columnEnd)}`,
+            },
+        }));
     }
 
     function openPivotPanel() {
-        const { data } = readRangeData();
+        const { data, rowStart, columnStart, rowEnd, columnEnd } = readRangeData();
         const { body } = makePanel('Pivot table');
         const hint = document.createElement('p');
         hint.className = 'plexisum-panel-hint';
@@ -3407,10 +3450,19 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             });
             body.insertBefore(agg, stage);
         }
+        appendSaveButton(body, 'Save pivot', () => ({
+            featureType: 'pivot',
+            definition: {
+                rows: config.rows || [],
+                columns: config.columns || [],
+                values: config.values || [],
+                range: `${cellAddress(rowStart, columnStart)}:${cellAddress(rowEnd, columnEnd)}`,
+            },
+        }));
     }
 
     function openSparklinePanel() {
-        const { data } = readRangeData();
+        const { data, rowStart, columnStart, rowEnd, columnEnd } = readRangeData();
         const { body } = makePanel('Sparklines');
         const hint = document.createElement('p');
         hint.className = 'plexisum-panel-hint';
@@ -3452,6 +3504,120 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         };
         typeSel.addEventListener('change', render);
         render();
+        appendSaveButton(body, 'Save sparklines', () => ({
+            featureType: 'sparkline',
+            definition: {
+                type: typeSel.value,
+                range: `${cellAddress(rowStart, columnStart)}:${cellAddress(rowEnd, columnEnd)}`,
+            },
+        }));
+    }
+
+    function readRangeCells(rangeText) {
+        const bounds = parseRangeBounds(rangeText);
+        if (!bounds) return null;
+        const data = [];
+        for (let r = bounds.rowStart; r < bounds.rowEnd; r += 1) {
+            const row = [];
+            for (let c = bounds.columnStart; c < bounds.columnEnd; c += 1) {
+                const cell = state.cells.get(cellKey(r, c));
+                row.push(cell ? displayValue(cell) : '');
+            }
+            data.push(row);
+        }
+        return data;
+    }
+
+    function renderFeaturePreview(feature, card) {
+        const definition = feature.definition || {};
+        const range = definition.range;
+        const data = range ? readRangeCells(range) : null;
+        const stage = document.createElement('div');
+        if (feature.feature_type === 'chart' && data) {
+            stage.className = 'plexisum-chart-stage';
+            stage.innerHTML = new ChartEngine().create(data, {
+                type: definition.type || 'column',
+                title: definition.title || state.title,
+                width: 340,
+                height: 200,
+            });
+        } else if (feature.feature_type === 'pivot' && data) {
+            stage.className = 'plexisum-pivot-stage';
+            const config = {
+                rows: definition.rows || [],
+                columns: definition.columns || [],
+                values: definition.values || [],
+            };
+            const engine = new PivotTableEngine();
+            if (config.values.length) {
+                stage.replaceChildren(renderTable(pivotToGrid(engine.create(data, config))));
+            } else {
+                stage.replaceChildren(renderTable(pivotToGrid(engine.create(data, autoConfigurePivot(data)))));
+            }
+        } else if (feature.feature_type === 'sparkline' && data) {
+            stage.className = 'plexisum-sparkline-stage';
+            for (const row of data) {
+                const values = row
+                    .map((value) => (value === '' ? null : Number(value)))
+                    .filter((value) => value !== null && Number.isFinite(value));
+                if (values.length) {
+                    const wrap = document.createElement('div');
+                    wrap.className = 'plexisum-sparkline-row';
+                    wrap.innerHTML = createSparkline(values, { type: definition.type || 'line', width: 320, height: 22 });
+                    stage.appendChild(wrap);
+                }
+            }
+        } else {
+            const note = document.createElement('p');
+            note.className = 'plexisum-panel-hint';
+            note.textContent = range
+                ? `Range ${range} is outside the loaded viewport.`
+                : 'Definition saved without a data range.';
+            stage.appendChild(note);
+        }
+        card.appendChild(stage);
+    }
+
+    async function openFeaturesPanel() {
+        const { body } = makePanel('Saved features');
+        const list = document.createElement('div');
+        list.className = 'plexisum-feature-list';
+        body.appendChild(list);
+        const result = await listSumFeatures(state.workbookId);
+        const features = (!result?.error && Array.isArray(result.items)) ? result.items : [];
+        if (!features.length) {
+            const empty = document.createElement('p');
+            empty.className = 'plexisum-panel-empty';
+            empty.textContent = 'No saved charts, pivots, or sparklines yet.';
+            list.appendChild(empty);
+            return;
+        }
+        for (const feature of features) {
+            const card = document.createElement('div');
+            card.className = 'plexisum-feature-card';
+            const head = document.createElement('div');
+            head.className = 'plexisum-feature-head';
+            const label = document.createElement('strong');
+            label.textContent = feature.feature_type[0].toUpperCase() + feature.feature_type.slice(1);
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'icon-btn';
+            del.textContent = '×';
+            del.setAttribute('aria-label', `Delete ${feature.feature_type}`);
+            del.addEventListener('click', async () => {
+                const res = await deleteSumFeature(state.workbookId, feature.id);
+                if (res?.error) {
+                    showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
+                } else {
+                    card.remove();
+                    showToast('Deleted', 'success');
+                }
+            });
+            head.append(label, del);
+            card.appendChild(head);
+            renderFeaturePreview(feature, card);
+            list.appendChild(card);
+        }
     }
 
     function renderColumnHeaderStrip() {

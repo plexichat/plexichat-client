@@ -243,6 +243,31 @@
     font-size: var(--text-sm);
 }
 
+.plexisum-feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
+}
+
+.plexisum-feature-card {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.plexisum-feature-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-xs) var(--space-sm);
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-muted);
+}
+
+.plexisum-feature-head strong {
+    text-transform: capitalize;
+}
+
 .plexisum-grant-form {
     display: flex;
     gap: var(--space-sm);

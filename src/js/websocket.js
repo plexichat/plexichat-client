@@ -833,12 +833,14 @@ var WebSocketManager = window.WebSocketManager || {
     /**
      * Subscribe this connection to an artifact's real-time fabric.
      * @param {string|number} artifactId - Artifact id to subscribe to.
+     * @param {number} [baseSeq=0] - Last op seq already applied; the server
+     *   replays only ops newer than this (bounded catch-up).
      */
-    subscribeArtifact(artifactId) {
+    subscribeArtifact(artifactId, baseSeq = 0) {
         if (artifactId == null) return;
         this.send({
             op: WS_OPCODES.ARTIFACT_SUBSCRIBE,
-            d: { artifact_id: Number(artifactId) }
+            d: { artifact_id: Number(artifactId), base_seq: Number(baseSeq) || 0 }
         });
     },
 

@@ -34,12 +34,16 @@ import { mountStashWorkspace } from './apps/plexistash/workspace.js';
 import { mountArtifactWorkspace } from './shared/artifact-workspace.js';
 import {
     createStashCardPreview,
+    createStashFileTypePreview,
     createThumbnailResolver,
     getStashViewMode,
     setStashViewMode,
     renderStashViewToolbar,
+    renderStashDashboard,
+    STASH_HOME_SCOPES,
 } from './apps/plexistash/stash-home.js';
 import { mountLocalPlexisum } from './apps/plexisum/local-viewer.js';
+import { artifactAppManifest } from './apps/artifact-apps.js';
 import { hideElementLoading, showElementLoading } from '../ui/dom-loading.js';
 import {
     PLEXISUITE_APP_MANIFESTS,
@@ -118,6 +122,41 @@ function statusTone(status) {
     return STATUS_TONES[String(status || '').toLowerCase()] || 'muted';
 }
 
+// Build a canonical plexiscribe template payload matching the editor's own
+// create flow (``payload.document`` = serialized JSON whose parsed value has
+// ``document.content_html``). This is what makes template documents open in
+// the editor with their starter HTML instead of a blank page.
+function scribeTemplatePayload(contentHtml) {
+    return {
+        document: JSON.stringify({
+            version: 1,
+            created_at: Date.now(),
+            metadata: { author_id: '', author_name: '', word_count: 0 },
+            document: { content_html: contentHtml },
+            media: [],
+        }),
+    };
+}
+
+// Build a canonical plexiscript template payload matching ``serializeToPayload``
+// in plexiscript.js (``payload.source`` = serialized editor metadata).
+function scriptTemplatePayload({ language, filename, content, theme = 'plexidark', tabSize = 4, fontSize = 13, wordWrap = false }) {
+    return {
+        source: JSON.stringify({
+            version: 1,
+            language,
+            filename,
+            content,
+            theme,
+            tab_size: tabSize,
+            font_size: fontSize,
+            word_wrap: wordWrap,
+        }),
+        language,
+        content,
+    };
+}
+
 // Starter content per app, keyed by app id. Payloads match the editor formats
 // produced by the legacy create flows (plexiscribe.js / plexiscript.js /
 // whiteboard.js) so a template artifact opens directly in the editor.
@@ -129,15 +168,7 @@ const ARTIFACT_TEMPLATES = {
             icon: 'notepad',
             summary: 'Agenda, decisions, and action items',
             artifactType: 'plexiscribe',
-            buildPayload: () => ({
-                version: 1,
-                created_at: Date.now(),
-                metadata: { author_id: '', author_name: '', word_count: 0 },
-                document: {
-                    content_html: '<h1>Meeting notes</h1><h2>Agenda</h2><ul><li>Item one</li><li>Item two</li></ul><h2>Decisions</h2><ul><li>Decision one</li></ul><h2>Action items</h2><ul><li>[ ] Owner — task</li></ul>',
-                },
-                media: [],
-            }),
+            buildPayload: () => scribeTemplatePayload('<h1>Meeting notes</h1><h2>Agenda</h2><ul><li>Item one</li><li>Item two</li></ul><h2>Decisions</h2><ul><li>Decision one</li></ul><h2>Action items</h2><ul><li>[ ] Owner — task</li></ul>'),
         },
         {
             id: 'scribe-project-brief',
@@ -145,15 +176,7 @@ const ARTIFACT_TEMPLATES = {
             icon: 'target',
             summary: 'Context, goals, scope, and milestones',
             artifactType: 'plexiscribe',
-            buildPayload: () => ({
-                version: 1,
-                created_at: Date.now(),
-                metadata: { author_id: '', author_name: '', word_count: 0 },
-                document: {
-                    content_html: '<h1>Project brief</h1><h2>Context</h2><p>Why this project exists.</p><h2>Goals</h2><ul><li>Goal one</li></ul><h2>Scope</h2><p>What is in and out of scope.</p><h2>Milestones</h2><ul><li>Milestone one</li></ul>',
-                },
-                media: [],
-            }),
+            buildPayload: () => scribeTemplatePayload('<h1>Project brief</h1><h2>Context</h2><p>Why this project exists.</p><h2>Goals</h2><ul><li>Goal one</li></ul><h2>Scope</h2><p>What is in and out of scope.</p><h2>Milestones</h2><ul><li>Milestone one</li></ul>'),
         },
         {
             id: 'scribe-daily-log',
@@ -161,15 +184,7 @@ const ARTIFACT_TEMPLATES = {
             icon: 'calendar-blank',
             summary: 'Highlights, blockers, and next steps',
             artifactType: 'plexiscribe',
-            buildPayload: () => ({
-                version: 1,
-                created_at: Date.now(),
-                metadata: { author_id: '', author_name: '', word_count: 0 },
-                document: {
-                    content_html: '<h1>Daily log</h1><h2>Highlights</h2><ul><li>What went well</li></ul><h2>Blockers</h2><ul><li>What is stuck</li></ul><h2>Next steps</h2><ul><li>What is next</li></ul>',
-                },
-                media: [],
-            }),
+            buildPayload: () => scribeTemplatePayload('<h1>Daily log</h1><h2>Highlights</h2><ul><li>What went well</li></ul><h2>Blockers</h2><ul><li>What is stuck</li></ul><h2>Next steps</h2><ul><li>What is next</li></ul>'),
         },
     ],
     plexiscript: [
@@ -179,15 +194,10 @@ const ARTIFACT_TEMPLATES = {
             icon: 'code',
             summary: 'A friendly console script',
             artifactType: 'plexiscript',
-            buildPayload: () => ({
-                version: 1,
+            buildPayload: () => scriptTemplatePayload({
                 language: 'javascript',
                 filename: 'main.js',
                 content: '// Welcome to PlexiScript\n// Edit this file and run it with the Run button.\n\nconst greeting = "Hello, PlexiSuite!";\nconsole.log(greeting);\n',
-                theme: 'plexidark',
-                tab_size: 4,
-                font_size: 13,
-                word_wrap: false,
             }),
         },
         {
@@ -196,15 +206,10 @@ const ARTIFACT_TEMPLATES = {
             icon: 'terminal-window',
             summary: 'A minimal Python script',
             artifactType: 'plexiscript',
-            buildPayload: () => ({
-                version: 1,
+            buildPayload: () => scriptTemplatePayload({
                 language: 'python',
                 filename: 'main.py',
                 content: '#!/usr/bin/env python3\n# Welcome to PlexiScript\n\nname = "PlexiSuite"\nprint(f"Hello, {name}!")\n',
-                theme: 'plexidark',
-                tab_size: 4,
-                font_size: 13,
-                word_wrap: false,
             }),
         },
         {
@@ -213,15 +218,10 @@ const ARTIFACT_TEMPLATES = {
             icon: 'database',
             summary: 'A read-only query starter',
             artifactType: 'plexiscript',
-            buildPayload: () => ({
-                version: 1,
+            buildPayload: () => scriptTemplatePayload({
                 language: 'sql',
                 filename: 'query.sql',
                 content: '-- Welcome to PlexiScript\n-- Write a read-only query, then share it with your team.\n\nSELECT *\nFROM users\nORDER BY created_at DESC\nLIMIT 25;\n',
-                theme: 'plexidark',
-                tab_size: 4,
-                font_size: 13,
-                word_wrap: false,
             }),
         },
     ],
@@ -298,8 +298,15 @@ const state = {
     initialized: false,
     stash: { items: [], total: 0, hasMore: false },
     stashViewMode: getStashViewMode(),
+    stashFilter: { scope: '', pinned: false, collectionId: null, serverId: '' },
+    stashCollections: [],
     sum: { items: [], total: 0, hasMore: false },
     artifactItems: { plexiscribe: [], plexiscript: [], plexiboard: [] },
+    artifactPages: {
+        plexiscribe: { offset: 0, total: 0, hasMore: false },
+        plexiscript: { offset: 0, total: 0, hasMore: false },
+        plexiboard: { offset: 0, total: 0, hasMore: false },
+    },
     domainLoadSeq: 0,
     suiteDataPromise: null,
     routeGeneration: 0,
@@ -764,6 +771,25 @@ function renderDomainItems(appId, items, hasMore = false) {
     if (appId === 'plexistash') {
         recentGrid.classList.add('plexisuite-stash-home');
         recentGrid.classList.toggle('is-list', state.stashViewMode === 'list');
+        recentGrid.appendChild(renderStashDashboard({
+            scopes: STASH_HOME_SCOPES,
+            activeScope: state.stashFilter.scope === 'pinned' ? 'pinned' : state.stashFilter.scope,
+            collections: state.stashCollections || [],
+            activeCollectionId: state.stashFilter.collectionId,
+            onSelectScope: (scope) => {
+                state.stashFilter = { scope, pinned: false, collectionId: null, serverId: '' };
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+            onSelectCollection: (collectionId) => {
+                state.stashFilter = { scope: '', pinned: false, collectionId, serverId: '' };
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+            onCreateCollection: () => void createStashCollectionFlow(),
+            onUpload: () => void createDomainItem('plexistash'),
+            onNewLink: () => void createDomainItem('plexistash'),
+            onNewNote: () => void createDomainItem('plexistash'),
+            onNewFolder: () => void createStashCollectionFlow(),
+        }));
         recentGrid.appendChild(renderStashViewToolbar({
             viewMode: state.stashViewMode,
             onChange: (mode) => {
@@ -868,7 +894,8 @@ function renderDomainCard(item, appId) {
     // ``insertBefore`` requires an in-tree reference node.
     let cardThumb = null;
     if (appId === 'plexistash') {
-        cardThumb = createStashCardPreview(item, resolveStashThumbnail);
+        cardThumb = createStashCardPreview(item, resolveStashThumbnail)
+            || createStashFileTypePreview(item);
     }
 
     card.appendChild(primary);
@@ -1088,7 +1115,70 @@ function renderArtifactDomainCard(item, appId) {
     return card;
 }
 
-function renderArtifactDomainView(appId, items, query) {
+// Render a real onboarding empty-state for an artifact-domain app: the app's
+// tagline, feature list, and onboarding steps, plus a create CTA. When the
+// user is searching, this degrades to a "no matches" notice instead.
+function buildArtifactOnboarding(appId, query) {
+    const manifest = artifactAppManifest(appId);
+    const empty = document.createElement('div');
+    empty.className = 'plexisuite-empty-state plexisuite-onboarding';
+    empty.appendChild(createIcon(manifest ? manifest.icon : artifactIconForApp(appId)));
+    const heading = document.createElement('strong');
+    heading.textContent = query
+        ? 'No matching documents'
+        : (manifest ? manifest.label : appLabelFor(appId)) + ' — welcome';
+    empty.appendChild(heading);
+    const detail = document.createElement('span');
+    detail.textContent = query
+        ? 'Try a different search or clear the search box.'
+        : (manifest ? manifest.tagline : 'Create a new document or start from a template above.');
+    empty.appendChild(detail);
+    if (!query && manifest && manifest.features && manifest.features.length) {
+        const features = document.createElement('ul');
+        features.className = 'plexisuite-onboarding-features';
+        manifest.features.forEach(function (feature) {
+            const li = document.createElement('li');
+            li.textContent = feature;
+            features.appendChild(li);
+        });
+        empty.appendChild(features);
+    }
+    if (!query && manifest && manifest.onboardingSteps && manifest.onboardingSteps.length) {
+        const steps = document.createElement('ol');
+        steps.className = 'plexisuite-onboarding-steps';
+        manifest.onboardingSteps.forEach(function (step) {
+            const li = document.createElement('li');
+            li.textContent = step;
+            steps.appendChild(li);
+        });
+        empty.appendChild(steps);
+    }
+    if (!query) {
+        const cta = document.createElement('button');
+        cta.type = 'button';
+        cta.className = 'btn btn-primary';
+        cta.textContent = manifest ? manifest.createLabel : 'Create';
+        cta.addEventListener('click', function () {
+            const app = getSuiteAppManifest(appId);
+            const createAction = app?.createAction;
+            const editorCreators = {
+                'create-plexiscribe': window.createPlexiscribe,
+                'create-plexiscript': window.createPlexiscript,
+                'create-plexiboard': window.createWhiteboard,
+            };
+            const creator = createAction && editorCreators[createAction];
+            if (typeof creator === 'function') {
+                creator();
+            } else {
+                showToast(`${manifest ? manifest.label : appId} editor is still loading. Please try again.`, 'warning');
+            }
+        });
+        empty.appendChild(cta);
+    }
+    return empty;
+}
+
+function renderArtifactDomainView(appId, items, query, hasMore = false, onLoadMore = null) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
     recentGrid.classList.remove('plexisuite-workspace-grid');
@@ -1101,21 +1191,24 @@ function renderArtifactDomainView(appId, items, query) {
     list.setAttribute('aria-label', RECENT_TITLES[appId] || `${appLabelFor(appId)} documents`);
 
     if (!items.length) {
-        const empty = document.createElement('div');
-        empty.className = 'plexisuite-empty-state';
-        empty.appendChild(createIcon(artifactIconForApp(appId)));
-        const heading = document.createElement('strong');
-        heading.textContent = query ? 'No matching documents' : `No ${appLabelFor(appId)} documents yet`;
-        const detail = document.createElement('span');
-        detail.textContent = query
-            ? 'Try a different search or clear the search box.'
-            : 'Create a new document or start from a template above.';
-        empty.append(heading, detail);
+        const empty = buildArtifactOnboarding(appId, query);
         list.appendChild(empty);
     } else {
         for (const item of items) list.appendChild(renderArtifactDomainCard(item, appId));
     }
     recentGrid.appendChild(list);
+
+    if (hasMore && !query) {
+        const loadMore = document.createElement('button');
+        loadMore.type = 'button';
+        loadMore.className = 'btn btn-secondary plexisuite-load-more';
+        loadMore.append(createIcon('arrow-down'));
+        loadMore.appendChild(document.createTextNode(' Load more'));
+        loadMore.addEventListener('click', () => {
+            if (typeof onLoadMore === 'function') onLoadMore();
+        });
+        recentGrid.appendChild(loadMore);
+    }
 }
 
 async function loadDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration, query = null, append = false) {
@@ -1134,8 +1227,25 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
     const serverQuery = query || undefined;
     setContainerLoading(recentGrid, true, `Loading ${appId === 'plexistash' ? 'PlexiStash' : 'PlexiSum'}...`);
     try {
+        if (appId === 'plexistash') {
+            try {
+                const collectionsResult = await getStashCollections();
+                if (!collectionsResult?.error && Array.isArray(collectionsResult?.collections)) {
+                    state.stashCollections = collectionsResult.collections;
+                }
+            } catch {
+                state.stashCollections = [];
+            }
+        }
         const result = appId === 'plexistash'
-            ? await getStashItems({ limit: 50, offset, search: serverQuery })
+            ? await getStashItems({
+                  limit: 50,
+                  offset,
+                  search: serverQuery,
+                  scope: state.stashFilter.scope,
+                  pinned: state.stashFilter.scope === 'pinned' ? true : undefined,
+                  collectionId: state.stashFilter.collectionId || '',
+              })
             : await getSumWorkbooks({ limit: 50, offset, search: serverQuery });
         if (!isCurrentRoute()) return;
         if (result?.error) {
@@ -1185,31 +1295,57 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
     }
 }
 
-async function loadArtifactDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration) {
+async function loadArtifactDomainHome(appId, selectedId = null, routeGeneration = state.routeGeneration, append = false) {
     const { recentGrid, recentStatus } = elements();
     const loadSeq = ++state.domainLoadSeq;
     const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
     const type = artifactTypeForApp(appId);
+    const pageState = state.artifactPages[appId]
+        || (state.artifactPages[appId] = { offset: 0, total: 0, hasMore: false });
     const isCurrentRoute = () => (
         loadSeq === state.domainLoadSeq
         && routeGeneration === state.routeGeneration
         && state.activeAppId === appId
     );
+    // ``append`` continues an already-rendered list; a fresh load starts from
+    // the top. Artifact-domain apps paginate server-side via offset/limit so
+    // large document/code/board libraries are not silently capped at one page.
+    const offset = append ? pageState.offset : 0;
     setContainerLoading(recentGrid, true, `Loading ${app?.label || appId} documents...`);
     try {
         const result = await getArtifacts({
             artifact_type: type,
             limit: 100,
+            offset,
             sort_by: 'updated_at',
             sort_order: 'desc',
+            // The Scribe/Script/Board libraries only render metadata cards;
+            // open via a full single-artifact GET. Skip the (up to 1 MB)
+            // payload so listing hundreds of documents stays cheap.
+            include_payload: false,
         });
         if (!isCurrentRoute()) return;
         if (result?.error) throw new Error(result.error.message || `Could not load ${app?.label || appId}`);
-        const items = Array.isArray(result?.items) ? result.items : [];
+        const fetched = Array.isArray(result?.items) ? result.items : [];
+        const items = append && Array.isArray(state.artifactItems[appId])
+            ? state.artifactItems[appId].concat(fetched)
+            : fetched;
+        const total = Number(result?.total ?? items.length);
         state.artifactItems[appId] = items;
+        state.artifactPages[appId] = {
+            offset: offset + fetched.length,
+            total,
+            hasMore: offset + fetched.length < total,
+        };
         const query = elements().search?.value.trim().toLowerCase() || '';
-        renderArtifactDomainView(appId, filterArtifactDomainItems(appId, items, query), query);
-        setStatus(recentStatus, `${items.length} document${items.length === 1 ? '' : 's'} shown`);
+        renderArtifactDomainView(
+            appId,
+            filterArtifactDomainItems(appId, items, query),
+            query,
+            state.artifactPages[appId].hasMore,
+            () => void loadArtifactDomainHome(appId, null, state.routeGeneration, true),
+        );
+        setStatus(recentStatus, `${items.length} of ${total} document${total === 1 ? '' : 's'}`);
         if (selectedId) {
             recentGrid.querySelector(`[data-item-id="${CSS.escape(String(selectedId))}"]`)?.scrollIntoView({ block: 'nearest' });
         }
@@ -1541,13 +1677,19 @@ async function maybePromptForLinkedDraft(workbook) {
 /** Best-effort: refresh the offline cache with the workbook's current file. */
 async function cacheSumWorkbookFile(workbook) {
     try {
+        const { getCachedWorkbook, putCachedWorkbook } = await import('./apps/plexisum/local-cache.js');
+        const currentRevision = Number(workbook.current_revision) || 0;
+        const cached = await getCachedWorkbook(workbook.id);
+        // Skip the full-file download when the cached copy is already current,
+        // so every live open does not re-download a large workbook over the
+        // wire for a cache that already holds this exact revision.
+        if (cached && Number(cached.revision) >= currentRevision) return;
         const file = await downloadSumWorkbookFile(workbook.id);
         if (file?.error || !file?.content) return;
         const bytes = base64ToBytes(file.content);
-        const { putCachedWorkbook } = await import('./apps/plexisum/local-cache.js');
         await putCachedWorkbook(
             workbook.id,
-            Number(workbook.current_revision) || 0,
+            currentRevision,
             workbook.title || 'Untitled workbook',
             bytes,
         );
@@ -1887,11 +2029,21 @@ function restoreChatContext(route) {
     if (!route) return;
     const serverId = route.serverId;
     const channelId = route.channelId || route.conversationId;
-    if (!channelId) return;
 
     // Start the callback in a promise microtask: Promise.resolve(fn()) still
     // evaluates fn() synchronously and would leak a throwing chat adapter.
     void Promise.resolve().then(async () => {
+        if (!channelId) {
+            // The Suite route carried no chat context (e.g. a cold deep link
+            // into an app before any channel was selected). Restore the last
+            // chat instead of dropping the user onto a blank surface.
+            if (typeof window.autoOpenLastChat === 'function') {
+                await window.autoOpenLastChat();
+            } else if (typeof window.selectServer === 'function') {
+                await window.selectServer('home', false);
+            }
+            return;
+        }
         if (serverId && typeof window.selectServer === 'function') {
             await window.selectServer(serverId, false);
         } else if (typeof window.selectServer === 'function') {
@@ -1977,12 +2129,36 @@ async function openArtifactWorkspace(app, item, routeGeneration = state.routeGen
 
     setContainerLoading(recentGrid, false);
     recentGrid?.setAttribute('aria-busy', 'false');
-    setWorkspaceMode(false);
+    // Scribe/Script/Board are full-page workspaces now: give them the same
+    // fixed-height, fill-the-viewport shell that PlexiSum uses, so the embedded
+    // editor occupies the remaining space instead of scrolling inline.
+    setWorkspaceMode(true);
     recentTitle.textContent = `${app.label} workspace`;
     setStatus(recentStatus, 'Loaded');
     await mountArtifactWorkspace(recentGrid, artifact, app.id, {
         onBack: () => void openSuiteHome(app.id),
     });
+}
+
+/**
+ * Minimal "new collection" flow for PlexiStash: prompt for a name and create
+ * a personal collection, then refresh the home so it appears in the sidebar.
+ */
+async function createStashCollectionFlow() {
+    const name = (window.prompt('Name your new collection:') || '').trim();
+    if (!name) return;
+    try {
+        const result = await createStashCollection({ name, scope: 'personal' });
+        if (result?.error) {
+            showToast(`Could not create collection: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        showToast('Collection created', 'success');
+        void loadDomainHome('plexistash', null, state.routeGeneration, null);
+    } catch (err) {
+        console.error('Failed to create collection:', err);
+        showToast('Could not create collection', 'error');
+    }
 }
 
 async function createDomainItem(appId) {

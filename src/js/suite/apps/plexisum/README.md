@@ -56,11 +56,6 @@ exports). Univer's bundled formula engine is not executed: the preset mounts
 with `notExecuteFormula`, and the adapter only writes computed values into
 the engine.
 
-A head-to-head benchmark (`plexichat-client/scripts/bench-univer.mjs`, run
-with the `scripts/shims` preload — see the file header) measures our engine
-against Univer's main-thread engine on 100k-cell ranges; our engine wins on
-the single-formula workloads it is built for.
-
 ## SQLite-inspired data layer
 
 Use a logical dynamic schema over stable physical tables. Do not create a SQL
@@ -98,25 +93,6 @@ log.
 
 The renderer adapter (see `univer-renderer.js`) keeps Univer behind a Facade-API
 boundary: the engine is never the persistence authority, it consumes bounded
-viewport data and emits range operations into the operation log, and
-benchmarks are reproducible via `plexichat-client/scripts/bench-sum.cjs`.
-Fork only if the bounded data source cannot be expressed through the Facade
-API; comply with Apache-2.0 attribution if that ever happens.
-
-## Benchmarks
-
-Reproduce with `node scripts/bench-sum.cjs` (dev server, source modules) or
-`BENCH_PREVIEW=1 node scripts/bench-sum.cjs` (production build served by
-`vite preview`; the adapter-level metrics are skipped there because they
-import source modules). Recorded 2026-08-10, headless Chromium, SwiftShader:
-
-| Metric | Original | Current (dev) | Current (prod build) |
-| --- | --- | --- | --- |
-| Workspace mount -> interactive (p50) | 1514 ms | 981 ms | 720 ms |
-| Large remote delta (1k cells) | 223.5 ms | 16.8 ms | n/a (source import) |
-| Scroll fps (100k cells) | 50 fps | 52.7 fps | n/a (source import) |
-
-Headless SwiftShader numbers are lower bounds for real-device runs; record
-the printed environment with every run. The remote-delta batching (one
-`setValues` command per delta instead of one per cell) is the 13x win on the
-1k-cell case.
+viewport data and emits range operations into the operation log. Fork only if
+the bounded data source cannot be expressed through the Facade API; comply
+with Apache-2.0 attribution if that ever happens.

@@ -215,6 +215,25 @@ async function removeSumRangePermission(workbookId, rangeId) {
     return request('DELETE', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/range-permissions/${encodeURIComponent(rangeId)}`, null, false);
 }
 
+async function listSumFeatures(workbookId, featureType = null) {
+    const params = new URLSearchParams();
+    if (featureType) params.set('feature_type', String(featureType));
+    const query = params.toString();
+    return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/features${query ? `?${query}` : ''}`, null, false);
+}
+
+async function createSumFeature(workbookId, body = {}) {
+    return request('POST', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/features`, body, false);
+}
+
+async function updateSumFeature(workbookId, featureId, body = {}) {
+    return request('PATCH', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/features/${encodeURIComponent(featureId)}`, body, false);
+}
+
+async function deleteSumFeature(workbookId, featureId) {
+    return request('DELETE', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/features/${encodeURIComponent(featureId)}`, null, false);
+}
+
 export {
     getSumWorkbooks,
     createSumWorkbook,
@@ -259,4 +278,8 @@ export {
     setSumPresence,
     exportSumXlsx,
     importSumXlsx,
+    listSumFeatures,
+    createSumFeature,
+    updateSumFeature,
+    deleteSumFeature,
 };
