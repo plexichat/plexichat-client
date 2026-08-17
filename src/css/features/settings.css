@@ -762,3 +762,92 @@
     z-index: 100;
     box-shadow: 0 4px 6px rgb(0,0,0,0.3);
 }
+
+/* ---- Data Export: intuitive guidance + lifecycle ---- */
+.data-export-intro {
+    border: 1px solid var(--border, rgb(255, 255, 255, 0.08));
+    border-radius: var(--radius, 8px);
+    background: var(--bg-elevated, rgb(255, 255, 255, 0.02));
+    padding: var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.data-export-intro h3 {
+    margin: 0 0 var(--space-xs);
+    font-size: var(--text-base);
+}
+
+.data-export-intro-copy {
+    margin: 0 0 var(--space-sm);
+    color: var(--text, #e5e7eb);
+    font-size: var(--text-sm);
+}
+
+.data-export-steps {
+    margin: 0 0 var(--space-sm);
+    padding-left: 1.2em;
+    color: var(--text-muted, #9ca3af);
+    font-size: var(--text-sm);
+}
+
+.data-export-steps li { margin-bottom: 2px; }
+
+.data-export-intro-note {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted, #9ca3af);
+    font-style: italic;
+}
+
+.data-export-item-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.data-export-item-header strong {
+    font-size: var(--text-sm);
+}
+
+.data-export-item-help {
+    margin: 2px 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted, #9ca3af);
+    flex-basis: 100%;
+}
+
+.data-export-timeline {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-xs);
+    margin: var(--space-xs) 0;
+    padding: 0;
+}
+
+.data-export-timeline-step {
+    font-size: var(--text-xs);
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border, rgb(255, 255, 255, 0.1));
+    color: var(--text-muted, #9ca3af);
+}
+
+.data-export-timeline-step[data-state="done"] {
+    background: rgb(40, 167, 69, 0.14);
+    color: #8ee0a1;
+    border-color: transparent;
+}
+
+.data-export-timeline-step[data-state="current"] {
+    background: var(--accent, #6366f1);
+    color: #fff;
+    border-color: transparent;
+    font-weight: 600;
+}
+
+.data-export-timeline-step[data-state="upcoming"] {
+    opacity: 0.55;
+}
