@@ -70,39 +70,53 @@ export function insertTraceCalls(source) {
 }
 
 /**
- * Build the worker source that runs an instrumented program with trace +
+ * Build the worker harness that runs an instrumented program with trace +
  * breakpoint pausing. Exported for tests (does not execute here).
  *
- * @param {string} instrumentedSource - output of insertTraceCalls().
- * @param {Array<number>} breakpoints - 1-based line numbers.
- * @returns {string}
+ * The instrumented source, breakpoints, and a SharedArrayBuffer-backed control
+ * word are passed to the worker via `postMessage` (see runDebugWorker). The
+ * main thread owns the SharedArrayBuffer, so it can Atomics.store/notify the
+ * control word to resume a paused worker — the previous design created the
+ * buffer inside the worker where the main thread could never reach it.
+ *
+ * @returns {string} a self-contained worker script (no arguments needed).
  */
-export function buildDebugWorkerSource(instrumentedSource, breakpoints) {
-    const bps = JSON.stringify((breakpoints || []).map(Number));
-    return (
-        '"use strict";\\n' +
-        'var __out = [];\\n' +
-        'function __post(t, m) { try { self.postMessage({ type: t, message: m }); } catch (e) {} }\\n' +
-        'var __bps = ' + bps + ';\\n' +
-        'var __line = function (n) {\\n' +
-        '  __post("line", String(n));\\n' +
-        '  if (__bps.indexOf(n) !== -1 && typeof SharedArrayBuffer !== "undefined") {\\n' +
-        '    try {\\n' +
-        '      if (!__sab) { __sab = new SharedArrayBuffer(4); __state = new Int32Array(__sab); }\\n' +
-        '      Atomics.store(__state, 0, 1);\\n' +
-        '      __post("paused", String(n));\\n' +
-        '      Atomics.wait(__state, 0, 1);\\n' +
-        '    } catch (e) {}\\n' +
-        '  }\\n' +
-        '};\\n' +
-        'var __sab = null; var __state = null;\\n' +
-        'var __console = { log: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); }, error: function () { __post("error", Array.prototype.map.call(arguments, String).join(" ")); }, warn: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); }, info: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); } };\\n' +
-        'try {\\n' +
-        '  var __fn = new Function("console", "fetch", "XMLHttpRequest", "WebSocket", "self", ' + JSON.stringify(instrumentedSource) + ');\\n' +
-        '  __fn(__console, undefined, undefined, undefined, undefined);\\n' +
-        '  __post("done", "");\\n' +
-        '} catch (e) { __post("error", (e && e.message) || String(e)); __post("done", ""); }\\n'
-    );
+export function buildDebugWorkerSource() {
+    return [
+        '"use strict";',
+        // The instrumented program is compiled with `new Function`, which only
+        // sees the worker's GLOBAL scope — so __line/__post/__bps/__state must
+        // live at the top level, not inside the onmessage callback.
+        'function __post(t, m) { try { self.postMessage({ type: t, message: m }); } catch (err) {} }',
+        'var __bps = [];',
+        'var __state = null;',
+        'var __line = function (n) {',
+        '  __post("line", String(n));',
+        '  if (__state && __bps.indexOf(n) !== -1) {',
+        '    try {',
+        '      Atomics.store(__state, 0, 1);',
+        '      __post("paused", String(n));',
+        '      Atomics.wait(__state, 0, 1);',
+        '    } catch (err) { /* pausing unsupported: fall through to trace-only */ }',
+        '  }',
+        '};',
+        'var __console = {',
+        '  log: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); },',
+        '  error: function () { __post("error", Array.prototype.map.call(arguments, String).join(" ")); },',
+        '  warn: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); },',
+        '  info: function () { __post("log", Array.prototype.map.call(arguments, String).join(" ")); }',
+        '};',
+        'self.onmessage = function (e) {',
+        '  var data = e.data || {};',
+        '  __bps = Array.isArray(data.breakpoints) ? data.breakpoints.map(Number) : [];',
+        '  __state = (data.sab && typeof Int32Array !== "undefined") ? new Int32Array(data.sab) : null;',
+        '  try {',
+        '    var __fn = new Function("console", "fetch", "XMLHttpRequest", "WebSocket", "self", String(data.instrumented || ""));',
+        '    __fn(__console, undefined, undefined, undefined, undefined);',
+        '    __post("done", "");',
+        '  } catch (err) { __post("error", (err && err.message) || String(err)); __post("done", ""); }',
+        '};',
+    ].join('\n');
 }
 
 /**

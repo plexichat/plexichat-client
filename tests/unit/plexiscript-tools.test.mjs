@@ -15,7 +15,7 @@ import {
     sanitizeCommits,
     diffFileBetween,
 } from "../../src/js/plexiscript/vcs.js";
-import { isContinuationLine, insertTraceCalls, supportsPausing } from "../../src/js/plexiscript/debugger.js";
+import { isContinuationLine, insertTraceCalls, supportsPausing, buildDebugWorkerSource } from "../../src/js/plexiscript/debugger.js";
 
 // ---- project.js ----
 
@@ -136,4 +136,19 @@ test("insertTraceCalls skips blank lines", () => {
 
 test("supportsPausing reflects SharedArrayBuffer availability", () => {
     assert.equal(typeof supportsPausing(), "boolean");
+});
+
+test("buildDebugWorkerSource keeps trace helpers in global scope", () => {
+    const src = buildDebugWorkerSource();
+    // `new Function` only sees worker-global scope, so __line/__state/__bps
+    // must be declared at the top level, BEFORE the onmessage callback.
+    const lineIdx = src.indexOf("var __line");
+    const onmessageIdx = src.indexOf("self.onmessage");
+    assert.ok(lineIdx !== -1, "declares __line");
+    assert.ok(onmessageIdx !== -1, "declares onmessage");
+    assert.ok(lineIdx < onmessageIdx, "__line is global, not scoped inside onmessage");
+    assert.ok(src.includes("data.instrumented"), "reads instrumented source from message");
+    assert.ok(src.includes("data.breakpoints"), "reads breakpoints from message");
+    assert.ok(src.includes("data.sab"), "reads the shared control buffer from message");
+    assert.ok(src.includes("Atomics.wait"), "pauses via Atomics.wait");
 });

@@ -45,6 +45,21 @@ test("acceptAll keeps text and drops markers", () => {
   assert.ok(accepted.includes("abXc"));
 });
 
+test("renderTrackedHtml preserves text after a deletion (regression)", () => {
+  const html = renderTrackedHtml("abcd", diffText("abcd", "abXd"), "Alice");
+  assert.ok(html.includes("<del"));
+  assert.ok(html.includes("<ins"));
+  assert.ok(acceptAll(html).includes("abXd"));
+  assert.ok(rejectAll(html).includes("abcd"));
+});
+
+test("acceptAll drops deleted text", () => {
+  const html = renderTrackedHtml("abcd", diffText("abcd", "abd"), "Alice");
+  const accepted = acceptAll(html);
+  assert.ok(!accepted.includes("c"));
+  assert.ok(accepted.includes("abd"));
+});
+
 test("rejectAll removes insertions and restores deletions", () => {
   const changes = toChangeRecords(diffText("abcd", "abXd"), "Alice", 1);
   const tracked = renderTrackedHtml("abcd", diffText("abcd", "abXd"), "Alice");

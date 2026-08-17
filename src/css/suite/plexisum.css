@@ -894,3 +894,75 @@
     font-size: var(--text-sm);
     padding: 2px 4px;
 }
+
+/* Data hub (what-if analysis, named ranges, print layout) */
+.plexisum-datahub-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--space-sm);
+}
+
+.plexisum-datahub-card {
+    appearance: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    padding: var(--space-md);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--transition-fast), background var(--transition-fast);
+}
+
+.plexisum-datahub-card:hover {
+    border-color: var(--accent);
+    background: var(--bg-elevated);
+}
+
+.plexisum-datahub-card i {
+    font-size: 1.35rem;
+    color: var(--accent);
+}
+
+.plexisum-datahub-card span {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
+.plexisum-panel-body > input,
+.plexisum-panel-body > select,
+.plexisum-panel-body > textarea,
+.plexisum-solver-stage,
+.plexisum-data-table-stage,
+.plexisum-print-preview {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.plexisum-panel-body > textarea {
+    min-height: 72px;
+    resize: vertical;
+    font-family: var(--font-mono, monospace);
+    font-size: var(--text-sm);
+}
+
+.plexisum-solver-stage,
+.plexisum-data-table-stage {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.plexisum-print-preview {
+    max-height: 280px;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: var(--space-xs);
+    background: var(--bg-primary);
+}

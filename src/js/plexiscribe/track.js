@@ -116,48 +116,35 @@ export function renderTrackedHtml(text, ops, author) {
       out.push('<ins data-tc-author="' + escapeHtml(author || "unknown") + '">' + escapeHtml(op.text) + "</ins>");
     } else if (op.type === "delete") {
       out.push('<del data-tc-author="' + escapeHtml(author || "unknown") + '">' + escapeHtml(op.text) + "</del>");
+      srcIdx += op.text.length;
     }
   }
   return out.join("");
 }
 
 /**
- * Accept all changes: strip ins/del markers, keeping the text.
+ * Accept all changes: keep inserted text, drop deleted text, and strip the
+ * ins/del markers entirely. The markers themselves carry the inserted/deleted
+ * content, so no external change log is required.
  * @param {string} html
  * @returns {string}
  */
 export function acceptAll(html) {
   return String(html == null ? "" : html)
     .replace(/<ins\b[^>]*>([\s\S]*?)<\/ins>/gi, "$1")
-    .replace(/<del\b[^>]*>([\s\S]*?)<\/del>/gi, "$1");
+    .replace(/<del\b[^>]*>([\s\S]*?)<\/del>/gi, "");
 }
 
 /**
- * Reject all changes: remove inserted text and restore deleted text.
+ * Reject all changes: remove inserted text and restore deleted text by
+ * unwrapping the del markers. Symmetric with acceptAll.
  * @param {string} html
- * @param {Array} changes - change records ({ type, text }) captured earlier.
- * @returns {string} HTML with markers resolved.
+ * @returns {string}
  */
-export function rejectAll(html, changes) {
-  let out = String(html == null ? "" : html);
-  // Remove inserted text.
-  out = out.replace(/<ins\b[^>]*>([\s\S]*?)<\/ins>/gi, "");
-  // Restore deleted text where we have records for it.
-  const dels = (changes || []).filter((c) => c && c.type === "delete");
-  for (const d of dels) {
-    if (!d.text) continue;
-    const needle = "<del" + (d.marker || "");
-    // Replace the first remaining del marker with the restored text.
-    const re = new RegExp(escapeRegExp(needle) + ">([\\s\\S]*?)<\\/del>", "i");
-    out = out.replace(re, escapeHtml(d.text));
-  }
-  // Any leftover del markers (no record) are removed entirely.
-  out = out.replace(/<del\b[^>]*>([\s\S]*?)<\/del>/gi, "");
-  return out;
-}
-
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function rejectAll(html) {
+  return String(html == null ? "" : html)
+    .replace(/<ins\b[^>]*>([\s\S]*?)<\/ins>/gi, "")
+    .replace(/<del\b[^>]*>([\s\S]*?)<\/del>/gi, "$1");
 }
 
 /**

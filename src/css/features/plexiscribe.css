@@ -632,6 +632,44 @@
   background: #4b5563;
 }
 
+/* ==================== Table context menu ==================== */
+.plexiscribe-table-menu {
+  position: fixed;
+  z-index: 100001;
+  min-width: 180px;
+  padding: 4px;
+  background: #111827;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plexiscribe-table-menu button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #e6e6e6;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.plexiscribe-table-menu button:hover {
+  background: rgb(99 102 241 / 0.2);
+}
+
+/* Page-number field marker in the header/footer dialogs. */
+.plexiscribe-page-field {
+  color: #6366f1;
+  font-weight: 600;
+}
+
 /* ==================== Responsive ==================== */
 @media (width <= 768px) {
   .plexiscribe-modal .modal-content.plexiscribe-content {
@@ -826,4 +864,275 @@
   background: rgb(99 102 241 / 0.25);
   color: #c7d2fe;
   border-radius: 6px;
+}
+
+/* ---- Popovers (symbol palette, equation, spellcheck, thesaurus) ---- */
+
+.plexiscribe-popover {
+  position: fixed;
+  z-index: 10000;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+  border-radius: 10px;
+  background: var(--surface-1, #1c1c24);
+  color: var(--text-primary, #e6e6f0);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+.plexiscribe-popover-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.plexiscribe-popover-empty {
+  font-size: 12px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-symbol-cat {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted, #9a9aa8);
+  margin: 10px 0 4px;
+}
+
+.plexiscribe-symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
+  gap: 4px;
+}
+
+.plexiscribe-symbol-btn {
+  padding: 4px 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.04);
+  color: var(--text-primary, #e6e6f0);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.plexiscribe-symbol-btn:hover {
+  background: rgb(99 102 241 / 0.25);
+  border-color: rgb(99 102 241 / 0.5);
+}
+
+.plexiscribe-equation-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--text-primary, #e6e6f0);
+}
+
+.plexiscribe-equation-popover .ribbon-btn {
+  margin-bottom: 8px;
+}
+
+/* ---- Inline spellcheck ---- */
+
+.plexiscribe-misspelled {
+  text-decoration: underline wavy #ef4444;
+  text-underline-offset: 3px;
+}
+
+.plexiscribe-spell-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border-subtle, rgb(255 255 255 / 0.06));
+}
+
+.plexiscribe-spell-word {
+  font-weight: 600;
+  color: #fca5a5;
+}
+
+.plexiscribe-spell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.plexiscribe-spell-fix {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 5px;
+  background: rgb(99 102 241 / 0.2);
+  color: #c7d2fe;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.plexiscribe-spell-fix:hover {
+  background: rgb(99 102 241 / 0.4);
+}
+
+.plexiscribe-spell-ignore {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 0.06);
+  color: var(--text-muted, #9a9aa8);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.plexiscribe-spell-no-suggest {
+  font-size: 11px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-spell-done {
+  margin-top: 8px;
+}
+
+/* ---- Thesaurus ---- */
+
+.plexiscribe-thesaurus-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plexiscribe-thesaurus-item {
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text-primary, #e6e6f0);
+  text-align: left;
+  cursor: pointer;
+}
+
+.plexiscribe-thesaurus-item:hover {
+  background: rgb(99 102 241 / 0.3);
+}
+
+/* ---- Web layout (full-width) vs print (paper) ---- */
+
+.plexiscribe-web-layout .plexiscribe-editor {
+  max-width: none;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 24px 32px;
+}
+
+/* ---- Table of contents ---- */
+
+.plexiscribe-toc {
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  background: rgb(255 255 255 / 0.02);
+}
+
+.plexiscribe-toc-title {
+  margin: 0 0 8px;
+}
+
+.plexiscribe-toc-row {
+  padding: 2px 0;
+}
+
+.plexiscribe-toc-row a {
+  color: var(--text-secondary, #b6b6c2);
+  text-decoration: none;
+}
+
+.plexiscribe-toc-row a:hover {
+  color: #c7d2fe;
+  text-decoration: underline;
+}
+
+/* ---- Mail merge ---- */
+
+.plexiscribe-mailmerge-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--text-primary, #e6e6f0);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.plexiscribe-mailmerge-actions {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.plexiscribe-mailmerge-result {
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: 12px;
+  color: var(--text-secondary, #b6b6c2);
+}
+
+.plexiscribe-mailmerge-meta {
+  margin-bottom: 6px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-mailmerge-preview {
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-left: 2px solid rgb(99 102 241 / 0.6);
+  background: rgb(255 255 255 / 0.03);
+  white-space: pre-wrap;
+}
+
+.plexiscribe-mailmerge-preview-label {
+  font-weight: 600;
+  color: #c7d2fe;
+  margin-bottom: 2px;
+}
+
+/* ---- Page header / footer strips (visual indicator; printed via fixed pos) ---- */
+
+.plexiscribe-page-header,
+.plexiscribe-page-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted, #9a9aa8);
+  pointer-events: none;
+  z-index: 2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plexiscribe-page-header {
+  top: 28px;
+}
+
+.plexiscribe-page-footer {
+  bottom: 6px;
+}
+
+.plexiscribe-page-header.hidden,
+.plexiscribe-page-footer.hidden {
+  display: none;
 }

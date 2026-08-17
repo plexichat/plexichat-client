@@ -164,6 +164,18 @@ export class ClientFormulaRuntime {
     }
 
     /**
+     * Replace the evaluator's named-range lookup map. Formulas are re-parsed
+     * against the new map on their next evaluation, so a created/deleted named
+     * range takes effect immediately. The formula-string cache is cleared so
+     * stale results (parsed under the old map) are never served.
+     * @param {Object} map - UPPERCASE name -> range text (e.g. "A1:B10")
+     */
+    setNamedRanges(map) {
+        this.engine.namedRanges = map && typeof map === 'object' ? map : {};
+        this.engine.cache.clear();
+    }
+
+    /**
      * Compute a single formula cell.
      * @param {number} row - Row index
      * @param {number} col - Column index

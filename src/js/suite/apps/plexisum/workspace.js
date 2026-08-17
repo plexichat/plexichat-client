@@ -60,6 +60,15 @@ import { PivotTableEngine, autoConfigurePivot, pivotToGrid } from './pivot.js';
 import { createSparkline } from './sparklines.js';
 import { estimateCellWidth } from './dynamic-format.js';
 import { renderConflictBanner } from './workspace-conflict.js';
+import {
+    STYLE_PRESETS,
+    validateNamedRange,
+    namedRangesFromFeatures,
+    validateScenario,
+} from './presets.js';
+import { goalSeek, minimize } from './solver.js';
+import { oneVariableDataTable, twoVariableDataTable, parseValueList } from './datatables.js';
+import { cellInReadOnlyRanges, isSheetProtected, isFullSheetProtection } from './protection.js';
 
 const DEFAULT_ROWS = 50;
 const DEFAULT_COLUMNS = 12;
@@ -447,6 +456,19 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     filterBtn.addEventListener('click', () => void openFilterPanel());
     toolbar.appendChild(filterBtn);
 
+    // Data hub: what-if analysis (goal seek, data tables, scenarios), named
+    // ranges, and print layout — Excel's Data tab, reachable from one button
+    // so the toolbar stays readable.
+    const dataBtn = document.createElement('button');
+    dataBtn.type = 'button';
+    dataBtn.className = 'btn btn-secondary btn-sm';
+    dataBtn.append(createIcon('calculator'));
+    dataBtn.appendChild(document.createTextNode(' Data'));
+    dataBtn.title = 'What-if analysis, named ranges, and print layout';
+    dataBtn.setAttribute('aria-label', 'Data tools');
+    dataBtn.addEventListener('click', () => void openDataHubPanel());
+    toolbar.appendChild(dataBtn);
+
     const readOnlyBanner = document.createElement('div');
     readOnlyBanner.className = 'plexisum-readonly-banner';
     readOnlyBanner.setAttribute('role', 'status');
@@ -469,6 +491,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             validationBtn,
             commentsBtn,
             filterBtn,
+            dataBtn,
             templateBtn,
             ...Array.from(formatBar.querySelectorAll('button')),
         ];
@@ -655,6 +678,31 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     [alignLeft, alignCenter, alignRight].forEach((button) => {
         button.addEventListener('click', () => void applyFormat({ align: button.dataset.align }));
     });
+
+    // Cell-style presets: apply a named style (Header/Accent/Currency/…)
+    // across the current selection in one click, mirroring Excel's cell
+    // styles gallery.
+    const stylePreset = document.createElement('select');
+    stylePreset.className = 'plexisum-format-select';
+    stylePreset.setAttribute('aria-label', 'Cell style presets');
+    stylePreset.title = 'Apply a named cell style to the selection';
+    const stylePlaceholder = document.createElement('option');
+    stylePlaceholder.value = '';
+    stylePlaceholder.textContent = 'Styles';
+    stylePreset.appendChild(stylePlaceholder);
+    for (const [id, style] of Object.entries(STYLE_PRESETS)) {
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = id;
+        stylePreset.appendChild(option);
+    }
+    stylePreset.addEventListener('change', () => {
+        const id = stylePreset.value;
+        if (!id) return;
+        void applyFormatRange(STYLE_PRESETS[id]);
+        stylePreset.value = '';
+    });
+    formatBar.appendChild(stylePreset);
 
     root.appendChild(formatBar);
 
@@ -981,6 +1029,61 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         enqueueCellOp(payload);
     }
 
+    async function applyFormatRange(stylePatch) {
+        if (state.busy || !state.canEdit) return;
+        const { startRow, startColumn, endRow, endColumn } = state.selectedRange;
+        const r0 = Math.min(startRow, endRow);
+        const r1 = Math.max(startRow, endRow);
+        const c0 = Math.min(startColumn, endColumn);
+        const c1 = Math.max(startColumn, endColumn);
+        const cellCount = (r1 - r0 + 1) * (c1 - c0 + 1);
+        // Bound a single style application so an accidental full-column
+        // selection can't generate a million-cell op.
+        if (cellCount > 10000) {
+            showToast('Select a smaller range (max 10,000 cells) to apply a style preset.', 'warning');
+            return;
+        }
+        const changes = [];
+        const forward = [];
+        const inverse = [];
+        for (let r = r0; r <= r1; r += 1) {
+            for (let c = c0; c <= c1; c += 1) {
+                if (isProtectedCell(r, c)) continue;
+                const previous = state.cells.get(cellKey(r, c)) || {};
+                const merged = { ...(previous.style || {}), ...stylePatch };
+                const nextCell = { ...previous, style: merged, revision: state.revision };
+                state.cells.set(cellKey(r, c), nextCell);
+                changes.push({ row: r, column: c });
+                forward.push(cellEntry(r, c, nextCell));
+                inverse.push(cellEntry(r, c, previous));
+            }
+        }
+        if (!changes.length) return;
+        state.formulaRuntime.syncCells(changes);
+        if (state.univerHandle) {
+            state.univerHandle.setViewport({
+                cells: changes.map(({ row, column }) => ({
+                    row,
+                    column,
+                    ...state.cells.get(cellKey(row, column)),
+                })),
+            });
+        }
+        selectCell(state.selectedRow, state.selectedColumn);
+        const payload = {
+            operation_id: newOperationId(),
+            operation_type: 'set_format',
+            base_revision: state.revision,
+            cells: changes.map(({ row, column }) => ({
+                row,
+                column,
+                style: state.cells.get(cellKey(row, column)).style,
+            })),
+        };
+        pushUndo('set_format', forward, inverse);
+        enqueueCellOp(payload);
+    }
+
     function syncFormatButtons(style) {
         const current = style || currentCellStyle();
         boldBtn.classList.toggle('is-active', Boolean(current.bold));
@@ -997,16 +1100,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     // ── permission-aware editing ───────────────────────────────────────────
 
     function isProtectedCell(row, column) {
-        const ranges = state.readOnlyRanges || [];
-        for (const range of ranges) {
-            if (
-                row >= Number(range.row_start) && row < Number(range.row_end)
-                && column >= Number(range.column_start) && column < Number(range.column_end)
-            ) {
-                return true;
-            }
-        }
-        return false;
+        return cellInReadOnlyRanges(row, column, state.readOnlyRanges);
     }
 
     function cellEntry(row, column, cell) {
@@ -3189,12 +3283,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // protected range, so the existing enforcement path applies.
         const sheetProtection = document.createElement('div');
         sheetProtection.className = 'plexisum-panel-hint';
-        const sheetProtected = state.ranges.some((r) =>
-            Number(r.row_start) === 0
-            && Number(r.column_start) === 0
-            && Number(r.row_end) >= MAX_ROWS
-            && Number(r.column_end) >= MAX_COLUMNS
-        );
+        const sheetProtected = isSheetProtected(state.ranges, MAX_ROWS, MAX_COLUMNS);
         const sheetBtn = document.createElement('button');
         sheetBtn.type = 'button';
         sheetBtn.className = 'btn btn-secondary btn-sm';
@@ -3204,10 +3293,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             if (sheetProtected) {
                 // Remove the full-sheet protection range if present.
                 const full = state.ranges.find((r) =>
-                    Number(r.row_start) === 0
-                    && Number(r.column_start) === 0
-                    && Number(r.row_end) >= MAX_ROWS
-                    && Number(r.column_end) >= MAX_COLUMNS
+                    isFullSheetProtection(r, MAX_ROWS, MAX_COLUMNS)
                 );
                 if (full) {
                     const del = await removeSumRangePermission(state.workbookId, full.id);
@@ -3567,6 +3653,17 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                     stage.appendChild(wrap);
                 }
             }
+        } else if (feature.feature_type === 'named_range') {
+            const note = document.createElement('p');
+            note.className = 'plexisum-panel-hint';
+            note.textContent = `${definition.name || '?'} → ${definition.range || '?'}`;
+            stage.appendChild(note);
+        } else if (feature.feature_type === 'scenario') {
+            const note = document.createElement('p');
+            note.className = 'plexisum-panel-hint';
+            const cells = definition.cells || [];
+            note.textContent = `${cells.length} cell${cells.length === 1 ? '' : 's'} snapshot`;
+            stage.appendChild(note);
         } else {
             const note = document.createElement('p');
             note.className = 'plexisum-panel-hint';
@@ -3576,6 +3673,20 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             stage.appendChild(note);
         }
         card.appendChild(stage);
+    }
+
+    function featureLabel(type) {
+        const labels = {
+            chart: 'Chart',
+            pivot: 'Pivot table',
+            sparkline: 'Sparklines',
+            named_range: 'Named range',
+            scenario: 'Scenario',
+        };
+        if (labels[type]) return labels[type];
+        return String(type || 'Feature')
+            .replace(/_/g, ' ')
+            .replace(/\b\w/g, (char) => char.toUpperCase());
     }
 
     async function openFeaturesPanel() {
@@ -3588,7 +3699,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         if (!features.length) {
             const empty = document.createElement('p');
             empty.className = 'plexisum-panel-empty';
-            empty.textContent = 'No saved charts, pivots, or sparklines yet.';
+            empty.textContent = 'No saved features yet.';
             list.appendChild(empty);
             return;
         }
@@ -3598,7 +3709,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             const head = document.createElement('div');
             head.className = 'plexisum-feature-head';
             const label = document.createElement('strong');
-            label.textContent = feature.feature_type[0].toUpperCase() + feature.feature_type.slice(1);
+            label.textContent = featureLabel(feature.feature_type);
             const del = document.createElement('button');
             del.type = 'button';
             del.className = 'icon-btn';
@@ -3618,6 +3729,714 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             renderFeaturePreview(feature, card);
             list.appendChild(card);
         }
+    }
+
+    // ── Data hub: what-if analysis, named ranges, print ────────────────────
+
+    /**
+     * Evaluate a formula against the live cell map with one or more cell
+     * values overridden (used by goal seek, solver, and data tables).
+     * Direct cell references see the substitution; range reads fall back to
+     * the live values (the input cells of a what-if model are single cells).
+     */
+    function evaluateFormulaWithSubstitutions(formula, substitutions) {
+        const runtime = state.formulaRuntime;
+        runtime.engine.cache.clear();
+        const resolver = (sheet, row, col) => {
+            const key = cellKey(row, col);
+            if (substitutions && substitutions.has(key)) {
+                const value = substitutions.get(key);
+                return {
+                    value_type: typeof value === 'number' ? 'number' : 'text',
+                    value,
+                    formula: null,
+                    computed: value,
+                };
+            }
+            return state.cells.get(key) || null;
+        };
+        return runtime.engine.evaluate(`=${formula}`, resolver);
+    }
+
+    function classifyLiteral(raw) {
+        const text = String(raw == null ? '' : raw).trim();
+        if (text === '') return { value_type: 'blank', value: null };
+        if (/^-?\d+(\.\d+)?$/.test(text)) return { value_type: 'number', value: Number(text) };
+        return { value_type: 'text', value: String(raw) };
+    }
+
+    /**
+     * Write a batch of cell values locally (optimistic), recompute affected
+     * formulas, and enqueue one idempotent set_cell op. Used by scenario
+     * apply and data-table insertion. When `literal` is true, values are
+     * written as numbers/text only (never formulas).
+     */
+    async function applyCellValues(cells, { literal = false } = {}) {
+        if (state.busy || !state.canEdit) return;
+        const changes = [];
+        const forward = [];
+        const inverse = [];
+        let needReindex = false;
+        for (const entry of cells) {
+            const row = Number(entry?.row);
+            const column = Number(entry?.column);
+            if (!Number.isInteger(row) || !Number.isInteger(column)) continue;
+            if (isProtectedCell(row, column)) continue;
+            const previous = state.cells.get(cellKey(row, column)) || {};
+            if (previous.formula) needReindex = true;
+            const parsed = literal
+                ? classifyLiteral(entry?.value)
+                : classifyValue(entry?.value == null || entry.value === '' ? '' : String(entry.value));
+            const nextCell = {
+                value_type: parsed.value_type,
+                value: parsed.value,
+                formula: parsed.value_type === 'formula' ? parsed.value : null,
+                computed: null,
+                style: previous.style || null,
+                revision: state.revision,
+            };
+            state.cells.set(cellKey(row, column), nextCell);
+            changes.push({ row, column });
+            forward.push(cellEntry(row, column, nextCell));
+            inverse.push(cellEntry(row, column, previous));
+        }
+        if (!changes.length) return;
+        if (needReindex) state.formulaRuntime.indexFormulas();
+        state.formulaRuntime.syncCells(changes);
+        const computed = state.formulaRuntime.recomputeAffected(changes);
+        for (const [key, value] of computed) {
+            const cell = state.cells.get(key);
+            if (cell) cell.computed = value;
+        }
+        if (state.univerHandle) {
+            state.univerHandle.setViewport({
+                cells: changes.map(({ row, column }) => ({
+                    row,
+                    column,
+                    ...state.cells.get(cellKey(row, column)),
+                })),
+            });
+        }
+        selectCell(state.selectedRow, state.selectedColumn);
+        const payload = {
+            operation_id: newOperationId(),
+            operation_type: 'set_cell',
+            base_revision: state.revision,
+            cells: changes.map(({ row, column }) => {
+                const cell = state.cells.get(cellKey(row, column));
+                return {
+                    row,
+                    column,
+                    value_type: cell.value_type,
+                    value: cell.value,
+                    formula: cell.formula,
+                    style: cell.style,
+                };
+            }),
+        };
+        pushUndo('set_cell', forward, inverse);
+        enqueueCellOp(payload);
+    }
+
+    function usedRange() {
+        let minRow = Infinity;
+        let maxRow = -1;
+        let minCol = Infinity;
+        let maxCol = -1;
+        for (const [key, cell] of state.cells) {
+            if (!cell) continue;
+            const isBlank = cell.value_type === 'blank' && cell.value == null && !cell.formula;
+            if (isBlank) continue;
+            const { row, column } = parseCellKey(key);
+            minRow = Math.min(minRow, row);
+            maxRow = Math.max(maxRow, row);
+            minCol = Math.min(minCol, column);
+            maxCol = Math.max(maxCol, column);
+        }
+        if (maxRow < 0) return { minRow: 0, maxRow: 0, minCol: 0, maxCol: 0 };
+        return { minRow, maxRow, minCol, maxCol };
+    }
+
+    async function refreshNamedRanges() {
+        const result = await listSumFeatures(state.workbookId);
+        const features = (!result?.error && Array.isArray(result.items)) ? result.items : [];
+        const map = namedRangesFromFeatures(features);
+        state.formulaRuntime.setNamedRanges(map);
+        state.formulaRuntime.indexFormulas();
+        const computed = state.formulaRuntime.recomputeAll();
+        for (const [key, value] of computed) {
+            const cell = state.cells.get(key);
+            if (cell && (cell.computed === undefined || cell.computed === null)) cell.computed = value;
+        }
+        return features;
+    }
+
+    function openDataHubPanel() {
+        const { body } = makePanel('Data tools');
+        const actions = [
+            { label: 'Goal Seek', icon: 'target', hint: 'Find the input that makes a formula reach a target value.', open: openGoalSeekPanel },
+            { label: 'Solver', icon: 'function', hint: 'Minimize or maximize a formula by changing several input cells.', open: openSolverPanel },
+            { label: 'Data Table', icon: 'table', hint: 'One- or two-variable what-if table.', open: openDataTablePanel },
+            { label: 'Scenarios', icon: 'stack', hint: 'Save and switch between what-if cell snapshots.', open: () => void openScenariosPanel() },
+            { label: 'Named Ranges', icon: 'tag', hint: 'Name a range and use it in formulas.', open: () => void openNamedRangesPanel() },
+            { label: 'Print Layout', icon: 'printer', hint: 'Paper size, orientation, margins, and print preview.', open: openPrintPanel },
+        ];
+        const grid = document.createElement('div');
+        grid.className = 'plexisum-datahub-grid';
+        for (const action of actions) {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'plexisum-datahub-card';
+            const icon = createIcon(action.icon);
+            const name = document.createElement('strong');
+            name.textContent = action.label;
+            const hint = document.createElement('span');
+            hint.textContent = action.hint;
+            card.append(icon, name, hint);
+            card.addEventListener('click', () => {
+                const open = action.open;
+                if (typeof open === 'function') open();
+            });
+            grid.appendChild(card);
+        }
+        body.appendChild(grid);
+    }
+
+    async function openNamedRangesPanel() {
+        const { body } = makePanel('Named ranges');
+        const form = document.createElement('div');
+        form.className = 'plexisum-grant-form';
+        const name = document.createElement('input');
+        name.type = 'text';
+        name.placeholder = 'Name (e.g. Sales)';
+        name.setAttribute('aria-label', 'Named range name');
+        const range = document.createElement('input');
+        range.type = 'text';
+        range.placeholder = 'Range (e.g. A1:B10)';
+        range.setAttribute('aria-label', 'Named range reference');
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'btn btn-primary btn-sm';
+        add.textContent = 'Add';
+        add.addEventListener('click', async () => {
+            const validated = validateNamedRange(name.value, range.value);
+            if (validated.error) {
+                showToast(validated.error, 'warning');
+                return;
+            }
+            await saveFeature('named_range', { name: validated.name, range: validated.range });
+            name.value = '';
+            range.value = '';
+            await refreshNamedRanges();
+            renderNamedRangeList(list);
+        });
+        form.append(name, range, add);
+        body.appendChild(form);
+        const list = document.createElement('ul');
+        list.className = 'plexisum-grant-list';
+        body.appendChild(list);
+        renderNamedRangeList(list);
+    }
+
+    async function renderNamedRangeList(list) {
+        list.innerHTML = '';
+        const result = await listSumFeatures(state.workbookId);
+        const features = (!result?.error && Array.isArray(result.items)) ? result.items : [];
+        const named = features.filter((f) => f.feature_type === 'named_range');
+        if (!named.length) {
+            const empty = document.createElement('li');
+            empty.textContent = 'No named ranges yet.';
+            list.appendChild(empty);
+            return;
+        }
+        for (const feature of named) {
+            const item = document.createElement('li');
+            const label = document.createElement('span');
+            label.textContent = `${feature.definition?.name || '?'} → ${feature.definition?.range || '?'}`;
+            item.appendChild(label);
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn btn-danger btn-sm';
+            del.textContent = 'Delete';
+            del.addEventListener('click', async () => {
+                const res = await deleteSumFeature(state.workbookId, feature.id);
+                if (res?.error) {
+                    showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                showToast('Named range deleted', 'success');
+                await refreshNamedRanges();
+                renderNamedRangeList(list);
+            });
+            item.appendChild(del);
+            list.appendChild(item);
+        }
+    }
+
+    async function openScenariosPanel() {
+        const { body } = makePanel('Scenarios');
+        const form = document.createElement('div');
+        form.className = 'plexisum-grant-form';
+        const name = document.createElement('input');
+        name.type = 'text';
+        name.placeholder = 'Scenario name';
+        name.setAttribute('aria-label', 'Scenario name');
+        const capture = document.createElement('button');
+        capture.type = 'button';
+        capture.className = 'btn btn-primary btn-sm';
+        capture.textContent = 'Capture selection';
+        capture.addEventListener('click', async () => {
+            const { data, rowStart, columnStart, rowEnd, columnEnd } = readRangeData();
+            const cells = [];
+            for (let r = 0; r < data.length; r += 1) {
+                for (let c = 0; c < data[r].length; c += 1) {
+                    const value = data[r][c];
+                    if (value === '') continue;
+                    cells.push({ row: rowStart + r, column: columnStart + c, value });
+                }
+            }
+            const validated = validateScenario(name.value, cells);
+            if (validated.error) {
+                showToast(validated.error, 'warning');
+                return;
+            }
+            await saveFeature('scenario', { name: validated.name, cells: validated.cells });
+            name.value = '';
+            renderScenarioList(list);
+        });
+        form.append(name, capture);
+        body.appendChild(form);
+        const list = document.createElement('ul');
+        list.className = 'plexisum-grant-list';
+        body.appendChild(list);
+        renderScenarioList(list);
+    }
+
+    async function renderScenarioList(list) {
+        list.innerHTML = '';
+        const result = await listSumFeatures(state.workbookId);
+        const features = (!result?.error && Array.isArray(result.items)) ? result.items : [];
+        const scenarios = features.filter((f) => f.feature_type === 'scenario');
+        if (!scenarios.length) {
+            const empty = document.createElement('li');
+            empty.textContent = 'No scenarios yet. Select input cells and capture them.';
+            list.appendChild(empty);
+            return;
+        }
+        for (const feature of scenarios) {
+            const item = document.createElement('li');
+            const label = document.createElement('span');
+            const cells = feature.definition?.cells || [];
+            label.textContent = `${feature.definition?.name || '?'} · ${cells.length} cell${cells.length === 1 ? '' : 's'}`;
+            item.appendChild(label);
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'btn btn-secondary btn-sm';
+            apply.textContent = 'Apply';
+            apply.addEventListener('click', async () => {
+                await applyCellValues(cells);
+                showToast(`Scenario "${feature.definition?.name}" applied`, 'success');
+            });
+            item.appendChild(apply);
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'btn btn-danger btn-sm';
+            del.textContent = 'Delete';
+            del.addEventListener('click', async () => {
+                const res = await deleteSumFeature(state.workbookId, feature.id);
+                if (res?.error) {
+                    showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                showToast('Scenario deleted', 'success');
+                renderScenarioList(list);
+            });
+            item.appendChild(del);
+            list.appendChild(item);
+        }
+    }
+
+    function formulaAtAddress(addressText) {
+        const addr = parseCellAddress(addressText);
+        if (!addr) return { error: 'Enter a valid cell address like A1.' };
+        const cell = state.cells.get(cellKey(addr.row, addr.column));
+        if (!cell || !cell.formula) return { error: 'That cell does not contain a formula.' };
+        return { row: addr.row, column: addr.column, formula: cell.formula };
+    }
+
+    function openGoalSeekPanel() {
+        const { body } = makePanel('Goal Seek');
+        const setCell = document.createElement('input');
+        setCell.type = 'text';
+        setCell.placeholder = 'Set cell (formula)';
+        setCell.value = cellAddress(state.selectedRow, state.selectedColumn);
+        const toValue = document.createElement('input');
+        toValue.type = 'number';
+        toValue.step = 'any';
+        toValue.placeholder = 'To value';
+        toValue.value = '0';
+        const byCell = document.createElement('input');
+        byCell.type = 'text';
+        byCell.placeholder = 'By changing cell';
+        const run = document.createElement('button');
+        run.type = 'button';
+        run.className = 'btn btn-primary btn-sm';
+        run.textContent = 'Goal Seek';
+        const stage = document.createElement('div');
+        stage.className = 'plexisum-solver-stage';
+        body.append(setCell, toValue, byCell, run, stage);
+
+        let lastResult = null;
+        run.addEventListener('click', () => {
+            const targetInfo = formulaAtAddress(setCell.value);
+            if (targetInfo.error) {
+                showToast(targetInfo.error, 'warning');
+                return;
+            }
+            const inputAddr = parseCellAddress(byCell.value);
+            if (!inputAddr) {
+                showToast('Enter a valid "by changing cell" address.', 'warning');
+                return;
+            }
+            const inputKey = cellKey(inputAddr.row, inputAddr.column);
+            const current = state.cells.get(inputKey);
+            const guess = Number(displayValue(current));
+            const fn = (x) => evaluateFormulaWithSubstitutions(
+                targetInfo.formula,
+                new Map([[inputKey, x]]),
+            );
+            const result = goalSeek({
+                fn,
+                target: Number(toValue.value),
+                guess: Number.isFinite(guess) ? guess : 0,
+            });
+            if (result.error) {
+                stage.textContent = result.error;
+                lastResult = null;
+                return;
+            }
+            lastResult = { ...result, inputRow: inputAddr.row, inputColumn: inputAddr.column };
+            stage.innerHTML = '';
+            const summary = document.createElement('p');
+            summary.className = 'plexisum-panel-hint';
+            summary.textContent = `${byCell.value} → ${Number(result.value).toPrecision(12)} · result ${Number(result.residual + Number(toValue.value)).toPrecision(12)} · ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
+            stage.appendChild(summary);
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'btn btn-secondary btn-sm';
+            apply.textContent = 'Apply value';
+            apply.addEventListener('click', () => {
+                void commitCell(lastResult.inputRow, lastResult.inputColumn, String(lastResult.value));
+            });
+            stage.appendChild(apply);
+        });
+    }
+
+    function openSolverPanel() {
+        const { body } = makePanel('Solver');
+        const objectiveCell = document.createElement('input');
+        objectiveCell.type = 'text';
+        objectiveCell.placeholder = 'Objective cell (formula)';
+        objectiveCell.value = cellAddress(state.selectedRow, state.selectedColumn);
+        const direction = document.createElement('select');
+        direction.setAttribute('aria-label', 'Optimize direction');
+        direction.innerHTML = '<option value="min">Minimize</option><option value="max">Maximize</option>';
+        const variables = document.createElement('input');
+        variables.type = 'text';
+        variables.placeholder = 'Variable cells (comma separated, e.g. B1, B2)';
+        const lower = document.createElement('input');
+        lower.type = 'text';
+        lower.placeholder = 'Lower bounds (optional, comma separated)';
+        const upper = document.createElement('input');
+        upper.type = 'text';
+        upper.placeholder = 'Upper bounds (optional, comma separated)';
+        const run = document.createElement('button');
+        run.type = 'button';
+        run.className = 'btn btn-primary btn-sm';
+        run.textContent = 'Solve';
+        const stage = document.createElement('div');
+        stage.className = 'plexisum-solver-stage';
+        body.append(objectiveCell, direction, variables, lower, upper, run, stage);
+
+        let lastResult = null;
+        run.addEventListener('click', () => {
+            const targetInfo = formulaAtAddress(objectiveCell.value);
+            if (targetInfo.error) {
+                showToast(targetInfo.error, 'warning');
+                return;
+            }
+            const variableAddrs = variables.value.split(',').map((v) => v.trim()).filter(Boolean).map(parseCellAddress);
+            if (!variableAddrs.length || variableAddrs.some((a) => !a)) {
+                showToast('Enter at least one valid variable cell.', 'warning');
+                return;
+            }
+            const keys = variableAddrs.map((a) => cellKey(a.row, a.column));
+            const parseBounds = (text) => {
+                const vals = text.split(',').map((v) => Number(v.trim())).filter((v) => Number.isFinite(v));
+                return vals.length === keys.length ? vals : undefined;
+            };
+            const maximize = direction.value === 'max';
+            const evaluateAt = (x) => {
+                const subs = new Map(keys.map((key, i) => [key, x[i]]));
+                const value = Number(evaluateFormulaWithSubstitutions(targetInfo.formula, subs));
+                return maximize ? -value : value;
+            };
+            const initial = keys.map((key) => {
+                const cell = state.cells.get(key);
+                const value = Number(displayValue(cell));
+                return Number.isFinite(value) ? value : 0;
+            });
+            const result = minimize({
+                objective: evaluateAt,
+                initial,
+                lower: parseBounds(lower.value),
+                upper: parseBounds(upper.value),
+            });
+            if (result.error) {
+                stage.textContent = result.error;
+                return;
+            }
+            lastResult = { ...result, variableAddrs, maximize };
+            stage.innerHTML = '';
+            const summary = document.createElement('p');
+            summary.className = 'plexisum-panel-hint';
+            const best = maximize ? -result.value : result.value;
+            summary.textContent = `${maximize ? 'Maximum' : 'Minimum'} ${Number(best).toPrecision(12)} after ${result.iterations} iteration${result.iterations === 1 ? '' : 's'}`;
+            stage.appendChild(summary);
+            const list = document.createElement('ul');
+            list.className = 'plexisum-grant-list';
+            result.point.forEach((value, i) => {
+                const item = document.createElement('li');
+                item.textContent = `${variables.value.split(',').map((v) => v.trim())[i]} = ${Number(value).toPrecision(12)}`;
+                list.appendChild(item);
+            });
+            stage.appendChild(list);
+            const apply = document.createElement('button');
+            apply.type = 'button';
+            apply.className = 'btn btn-secondary btn-sm';
+            apply.textContent = 'Apply values';
+            apply.addEventListener('click', () => {
+                const cells = lastResult.variableAddrs.map((addr, i) => ({
+                    row: addr.row,
+                    column: addr.column,
+                    value: lastResult.point[i],
+                }));
+                void applyCellValues(cells, { literal: true });
+            });
+            stage.appendChild(apply);
+        });
+    }
+
+    function openDataTablePanel() {
+        const { body } = makePanel('Data table');
+        const mode = document.createElement('select');
+        mode.setAttribute('aria-label', 'Data table type');
+        mode.innerHTML = '<option value="one">One variable</option><option value="two">Two variables</option>';
+        const formulaCell = document.createElement('input');
+        formulaCell.type = 'text';
+        formulaCell.placeholder = 'Formula cell';
+        formulaCell.value = cellAddress(state.selectedRow, state.selectedColumn);
+        const inputCell = document.createElement('input');
+        inputCell.type = 'text';
+        inputCell.placeholder = 'Input cell';
+        const rowInput = document.createElement('input');
+        rowInput.type = 'text';
+        rowInput.placeholder = 'Row input cell';
+        const colInput = document.createElement('input');
+        colInput.type = 'text';
+        colInput.placeholder = 'Column input cell';
+        const values = document.createElement('textarea');
+        values.placeholder = 'Values (comma or line separated)';
+        values.setAttribute('aria-label', 'Input values');
+        const run = document.createElement('button');
+        run.type = 'button';
+        run.className = 'btn btn-primary btn-sm';
+        run.textContent = 'Compute';
+        const stage = document.createElement('div');
+        stage.className = 'plexisum-data-table-stage';
+        body.append(mode, formulaCell, inputCell, rowInput, colInput, values, run, stage);
+
+        const syncVisibility = () => {
+            const two = mode.value === 'two';
+            inputCell.style.display = two ? 'none' : '';
+            rowInput.style.display = two ? '' : 'none';
+            colInput.style.display = two ? '' : 'none';
+        };
+        mode.addEventListener('change', syncVisibility);
+        syncVisibility();
+
+        let lastGrid = null;
+        run.addEventListener('click', () => {
+            const targetInfo = formulaAtAddress(formulaCell.value);
+            if (targetInfo.error) {
+                showToast(targetInfo.error, 'warning');
+                return;
+            }
+            const valueList = parseValueList(values.value);
+            if (!valueList.length) {
+                showToast('Enter at least one numeric value.', 'warning');
+                return;
+            }
+            let result;
+            if (mode.value === 'one') {
+                const addr = parseCellAddress(inputCell.value);
+                if (!addr) {
+                    showToast('Enter a valid input cell.', 'warning');
+                    return;
+                }
+                const key = cellKey(addr.row, addr.column);
+                result = oneVariableDataTable({
+                    formula: targetInfo.formula,
+                    inputCell: inputCell.value,
+                    values: valueList,
+                    evaluate: (value) => evaluateFormulaWithSubstitutions(
+                        targetInfo.formula,
+                        new Map([[key, value]]),
+                    ),
+                });
+            } else {
+                const rowAddr = parseCellAddress(rowInput.value);
+                const colAddr = parseCellAddress(colInput.value);
+                if (!rowAddr || !colAddr) {
+                    showToast('Enter valid row and column input cells.', 'warning');
+                    return;
+                }
+                const rowKey = cellKey(rowAddr.row, rowAddr.column);
+                const colKey = cellKey(colAddr.row, colAddr.column);
+                result = twoVariableDataTable({
+                    formula: targetInfo.formula,
+                    rowInput: rowInput.value,
+                    rowValues: valueList,
+                    columnInput: colInput.value,
+                    columnValues: valueList,
+                    evaluate: (rowValue, colValue) => evaluateFormulaWithSubstitutions(
+                        targetInfo.formula,
+                        new Map([[rowKey, rowValue], [colKey, colValue]]),
+                    ),
+                });
+            }
+            if (result.error) {
+                stage.textContent = result.error;
+                lastGrid = null;
+                return;
+            }
+            const grid = result.headers ? [result.headers, ...result.rows] : result.rows;
+            lastGrid = grid;
+            stage.innerHTML = '';
+            stage.appendChild(renderTable(grid));
+            const insert = document.createElement('button');
+            insert.type = 'button';
+            insert.className = 'btn btn-secondary btn-sm';
+            insert.textContent = 'Insert results at…';
+            insert.addEventListener('click', () => {
+                const topLeft = window.prompt('Top-left cell for the results:', cellAddress(
+                    targetInfo.row + 1,
+                    targetInfo.column,
+                ));
+                if (!topLeft) return;
+                const anchor = parseCellAddress(topLeft);
+                if (!anchor) {
+                    showToast('Enter a valid cell address.', 'warning');
+                    return;
+                }
+                const cells = [];
+                for (let r = 0; r < grid.length; r += 1) {
+                    for (let c = 0; c < grid[r].length; c += 1) {
+                        cells.push({ row: anchor.row + r, column: anchor.column + c, value: grid[r][c] });
+                    }
+                }
+                void applyCellValues(cells, { literal: true });
+            });
+            stage.appendChild(insert);
+        });
+    }
+
+    function openPrintPanel() {
+        const { body } = makePanel('Print layout');
+        const form = document.createElement('div');
+        form.className = 'plexisum-grant-form';
+        const size = document.createElement('select');
+        size.setAttribute('aria-label', 'Paper size');
+        size.innerHTML = ['A3', 'A4', 'A5', 'Letter', 'Legal', 'Tabloid']
+            .map((s) => `<option value="${s}"${s === 'A4' ? ' selected' : ''}>${s}</option>`)
+            .join('');
+        const orientation = document.createElement('select');
+        orientation.setAttribute('aria-label', 'Orientation');
+        orientation.innerHTML = '<option value="portrait">Portrait</option><option value="landscape">Landscape</option>';
+        const margins = document.createElement('input');
+        margins.type = 'number';
+        margins.min = '0';
+        margins.value = '15';
+        margins.setAttribute('aria-label', 'Margins (mm)');
+        form.append(size, orientation, margins);
+        body.appendChild(form);
+
+        const preview = document.createElement('div');
+        preview.className = 'plexisum-print-preview';
+        body.appendChild(preview);
+
+        const renderPreview = () => {
+            const { minRow, maxRow, minCol, maxCol } = usedRange();
+            const grid = [];
+            for (let r = minRow; r <= maxRow; r += 1) {
+                const row = [];
+                for (let c = minCol; c <= maxCol; c += 1) {
+                    const cell = state.cells.get(cellKey(r, c));
+                    row.push(cell ? displayValue(cell) : '');
+                }
+                grid.push(row);
+            }
+            preview.innerHTML = '';
+            preview.appendChild(renderTable(grid));
+        };
+        renderPreview();
+
+        const print = document.createElement('button');
+        print.type = 'button';
+        print.className = 'btn btn-primary btn-sm';
+        print.textContent = 'Print';
+        print.addEventListener('click', () => {
+            const { minRow, maxRow, minCol, maxCol } = usedRange();
+            const rows = [];
+            for (let r = minRow; r <= maxRow; r += 1) {
+                const cells = [];
+                for (let c = minCol; c <= maxCol; c += 1) {
+                    const cell = state.cells.get(cellKey(r, c));
+                    const value = cell ? displayValue(cell) : '';
+                    cells.push(`<td>${escapeHtml(String(value))}</td>`);
+                }
+                rows.push(`<tr>${cells.join('')}</tr>`);
+            }
+            const pageSize = size.value;
+            const orient = orientation.value;
+            const marginMm = Number(margins.value) || 0;
+            const printWindow = window.open('', '_blank');
+            if (!printWindow) {
+                showToast('Pop-up blocked; allow pop-ups to print.', 'warning');
+                return;
+            }
+            printWindow.document.write(`<!doctype html>
+<html><head><meta charset="utf-8"><title>${escapeHtml(state.title)}</title>
+<style>
+@page { size: ${pageSize} ${orient}; margin: ${marginMm}mm; }
+body { font-family: system-ui, sans-serif; }
+table { border-collapse: collapse; width: 100%; }
+td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
+</style></head><body><h1>${escapeHtml(state.title)}</h1><table>${rows.join('')}</table>
+<script>window.onload = function () { window.print(); };<\/script>
+</body></html>`);
+            printWindow.document.close();
+        });
+        body.appendChild(print);
+    }
+
+    function escapeHtml(text) {
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     function renderColumnHeaderStrip() {
@@ -3734,6 +4553,13 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     void (async () => {
         await loadViewport();
         if (state.disposed) return;
+        // Load named ranges so formulas that reference them evaluate against
+        // the current definitions (and recompute the grid with them applied).
+        try {
+            await refreshNamedRanges();
+        } catch (error) {
+            console.warn('[PlexiSum] named-range load failed:', error);
+        }
         const before = state.revision;
         let replayed = before;
         try {

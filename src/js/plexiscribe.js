@@ -26,13 +26,26 @@ import {
   indentBlock,
   outdentBlock,
   replaceSelectionText,
+  getSelectedText,
+  setLineSpacing,
+  clearInlineFormatting,
+  copyFormatting,
+  applyFormattingSnapshot,
+  insertTableRow,
+  deleteTableRow,
+  insertTableColumn,
+  deleteTableColumn,
+  deleteTable,
+  insertPageNumberField,
 } from './plexiscribe/format.js';
+import { changeCase as changeTextCase } from './plexiscribe/case.js';
 import {
   clampMargin,
   countDocument,
   estimatePages,
   resolvePageDimensions,
 } from './plexiscribe/proofing.js';
+import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords } from './plexiscribe/track.js';
 
 var PlexiscribeManager = (function () {
   "use strict";
@@ -81,6 +94,14 @@ var PlexiscribeManager = (function () {
     // Comments (durable, per-document) and tracked-changes (suggestion) mode.
     comments: [],
     trackChanges: false,
+    // While track-changes is on we keep a per-block text baseline; toggling it
+    // off diffs the baseline against the live document and renders <ins>/<del>
+    // markers that accept/reject then resolve.
+    trackBaseline: null,
+    trackRecords: [],
+    // Page header/footer text, repeated on every printed/exported page.
+    headerText: "",
+    footerText: "",
   };
 
   function $(id) {
@@ -259,7 +280,11 @@ var PlexiscribeManager = (function () {
     }
     if ((e.ctrlKey || e.metaKey) && e.key === "f") {
       e.preventDefault();
-      openFindReplace();
+      openFindReplace(false);
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === "h") {
+      e.preventDefault();
+      openFindReplace(true);
     }
     if (e.key === "Escape") {
       closeFindReplace();
@@ -407,7 +432,7 @@ var PlexiscribeManager = (function () {
   var findBarVisible = false;
   var findBarEl = null;
 
-  function openFindReplace() {
+  function openFindReplace(replaceMode) {
     if (findBarVisible) {
       closeFindReplace();
       return;
@@ -429,6 +454,13 @@ var PlexiscribeManager = (function () {
         '<button id="' + MODAL_ID + '-find-replace-all">Replace All</button>' +
         '<button id="' + MODAL_ID + '-find-close"><i class="ph ph-x"></i></button>';
     }
+    var repInput = $(MODAL_ID + "-replace-input");
+    var repBtn = $(MODAL_ID + "-find-replace");
+    var repAllBtn = $(MODAL_ID + "-find-replace-all");
+    var showReplace = replaceMode === true;
+    [repInput, repBtn, repAllBtn].forEach(function (el) {
+        if (el) el.style.display = showReplace ? "" : "none";
+    });
     if (!findBarEl.parentNode) {
       container.parentNode.insertBefore(findBarEl, container);
     }
@@ -665,6 +697,8 @@ var PlexiscribeManager = (function () {
     var payload = Object.assign({}, existing, {
       document: docData,
       comments: state.comments || [],
+      header: state.headerText || "",
+      footer: state.footerText || "",
       seq: state.lastAppliedSeq || 0,
       updated_at: Date.now(),
     });
@@ -834,6 +868,7 @@ var PlexiscribeManager = (function () {
           if (wrap && !state.editor) {
             state.editor = createEditor(wrap);
             applyPageSetup();
+            renderHeaderFooter();
             if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
               loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
                 if (state.editor && loaded && loaded.doc) {
@@ -849,6 +884,7 @@ var PlexiscribeManager = (function () {
               observeEditorMutations();
             }
             wireRibbonActions($(MODAL_ID));
+            wireTableContextMenu();
             updateStatusBar();
             if (!state.readOnly) {
               startSnapshotTimer();
@@ -901,6 +937,7 @@ var PlexiscribeManager = (function () {
       if (wrap && !state.editor) {
         state.editor = createEditor(wrap);
         applyPageSetup();
+        renderHeaderFooter();
         if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
           loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
             if (state.editor && loaded && loaded.doc) {
@@ -951,6 +988,7 @@ var PlexiscribeManager = (function () {
     state.redoStack = [];
     state.peers = new Map();
     loadCommentsFromPayload(artifact);
+    loadHeaderFooterFromPayload(artifact);
 
     ensureModal(opts);
 
@@ -1119,6 +1157,17 @@ var PlexiscribeManager = (function () {
       }
    }
 
+function buildHeaderFooterHtml() {
+      var parts = "";
+      if (state.headerText) {
+        parts += '<div style="text-align:center;font-size:10pt;color:#333;padding:4px;">' + escapeHtmlText(renderFieldText(state.headerText)) + "</div>";
+      }
+      if (state.footerText) {
+        parts += '<div style="text-align:center;font-size:10pt;color:#333;padding:4px;">' + escapeHtmlText(renderFieldText(state.footerText)) + "</div>";
+      }
+      return parts;
+    }
+
 function clientSideExport(format) {
       if (!state.editor) return;
       var content = state.editor.element.innerHTML;
@@ -1128,7 +1177,7 @@ function clientSideExport(format) {
       switch (format) {
         case "html":
           downloadBlob(
-            '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtmlText(title) + '</title></head><body>' + content + "</body></html>",
+            '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtmlText(title) + '</title></head><body>' + buildHeaderFooterHtml() + content + "</body></html>",
             "document.html",
             "text/html"
           );
@@ -1160,8 +1209,13 @@ function clientSideExport(format) {
       var title = state.artifact ? state.artifact.title : "Document";
       var win = window.open("", "_blank");
       if (!win) return;
+      // Header/footer (including {PAGE}/{PAGES} page-number fields) render via
+      // @page margin boxes, which give real per-page counters in Chromium.
+      var marginBoxes = "";
+      if (state.headerText) marginBoxes += "@top-center{content:" + cssContentFor(state.headerText) + ";font-size:10pt;color:#333}";
+      if (state.footerText) marginBoxes += "@bottom-center{content:" + cssContentFor(state.footerText) + ";font-size:10pt;color:#333}";
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
-      win.document.write("<style>@page{margin:2cm}body{font-family:serif;line-height:1.6;color:#000}h1,h2,h3{page-break-after:avoid}pre,blockquote{page-break-inside:avoid}</style>");
+      win.document.write("<style>@page{margin:2cm" + (marginBoxes ? ";" + marginBoxes : "") + "}body{font-family:serif;line-height:1.6;color:#000}h1,h2,h3{page-break-after:avoid}pre,blockquote{page-break-inside:avoid}</style>");
       win.document.write("</head><body>" + content + "</body></html>");
       win.document.close();
       win.focus();
@@ -1437,6 +1491,86 @@ function clientSideExport(format) {
     state.comments = (pl && Array.isArray(pl.comments)) ? pl.comments.slice(0, 5000) : [];
   }
 
+  function loadHeaderFooterFromPayload(artifact) {
+    var pl = artifact && artifact.payload;
+    state.headerText = (pl && typeof pl.header === "string") ? pl.header.slice(0, 2000) : "";
+    state.footerText = (pl && typeof pl.footer === "string") ? pl.footer.slice(0, 2000) : "";
+  }
+
+  function getHeaderFooter() {
+    return { header: state.headerText || "", footer: state.footerText || "" };
+  }
+
+  // Replace {PAGE}/{PAGES} fields with on-screen page numbers.
+  function renderFieldText(text) {
+    return String(text == null ? "" : text)
+      .replace(/\{PAGE\}/g, String(state.currentPage || 1))
+      .replace(/\{PAGES\}/g, String(state.pageCount || 1));
+  }
+
+  // Build a CSS `content:` value list mapping {PAGE} -> counter(page) and
+  // {PAGES} -> counter(pages) for @page margin boxes (real page numbering).
+  function cssContentFor(text) {
+    if (!text) return null;
+    var parts = [];
+    var re = /\{PAGE\}|\{PAGES\}/g;
+    var last = 0;
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) parts.push(JSON.stringify(text.slice(last, m.index)));
+      parts.push(m[0] === "{PAGE}" ? "counter(page)" : "counter(pages)");
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) parts.push(JSON.stringify(text.slice(last)));
+    return parts.length ? parts.join(" ") : JSON.stringify(text);
+  }
+
+  function setHeaderFooter(header, footer) {
+    if (state.readOnly) {
+      if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
+      return;
+    }
+    state.headerText = String(header == null ? "" : header).slice(0, 2000);
+    state.footerText = String(footer == null ? "" : footer).slice(0, 2000);
+    renderHeaderFooter();
+    state.dirty = true;
+    void persistSnapshot(true);
+    if (typeof window.showToast === "function") window.showToast("Header & footer saved.", "success");
+  }
+
+  function ensureHeaderFooterEls(container) {
+    if (!$(MODAL_ID + "-header")) {
+      var header = document.createElement("div");
+      header.id = MODAL_ID + "-header";
+      header.className = "plexiscribe-page-header hidden";
+      header.setAttribute("aria-hidden", "true");
+      container.appendChild(header);
+    }
+    if (!$(MODAL_ID + "-footer")) {
+      var footer = document.createElement("div");
+      footer.id = MODAL_ID + "-footer";
+      footer.className = "plexiscribe-page-footer hidden";
+      footer.setAttribute("aria-hidden", "true");
+      container.appendChild(footer);
+    }
+  }
+
+  function renderHeaderFooter() {
+    var container = document.querySelector(".plexiscribe-page-container");
+    if (!container) return;
+    ensureHeaderFooterEls(container);
+    var header = $(MODAL_ID + "-header");
+    var footer = $(MODAL_ID + "-footer");
+    if (header) {
+      header.textContent = renderFieldText(state.headerText);
+      header.classList.toggle("hidden", !state.headerText);
+    }
+    if (footer) {
+      footer.textContent = renderFieldText(state.footerText);
+      footer.classList.toggle("hidden", !state.footerText);
+    }
+  }
+
   function addComment() {
     if (state.readOnly || !state.editor || !state.editor.element) {
       if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
@@ -1470,17 +1604,97 @@ function clientSideExport(format) {
     if (typeof window.showToast === "function") window.showToast("Comment added", "success");
   }
 
+  function editorRoot() {
+    return state.editor && state.editor.element ? state.editor.element : null;
+  }
+
+  // Snapshot each block's text so later edits can be diffed into tracked
+  // markup. Keyed by the block's stable data-block-id.
+  function snapshotTrackBaseline() {
+    var el = editorRoot();
+    if (!el) return;
+    var map = {};
+    el.querySelectorAll("[data-block-id]").forEach(function (block) {
+      var id = block.getAttribute("data-block-id");
+      if (id) map[id] = block.textContent || "";
+    });
+    state.trackBaseline = map;
+  }
+
+  // Diff the live document against the captured baseline and render <ins>/<del>
+  // markers into each changed block. Returns the number of change records.
+  function renderTrackedChanges() {
+    var el = editorRoot();
+    if (!el || !state.trackBaseline) return 0;
+    var author = currentUserName();
+    var records = [];
+    el.querySelectorAll("[data-block-id]").forEach(function (block) {
+      var id = block.getAttribute("data-block-id");
+      if (!id) return;
+      var oldText = state.trackBaseline[id] != null ? state.trackBaseline[id] : "";
+      var newText = block.textContent || "";
+      if (oldText === newText) return;
+      var ops = diffText(oldText, newText);
+      records = records.concat(toChangeRecords(ops, author));
+      block.innerHTML = renderTrackedHtml(oldText, ops, author);
+    });
+    state.trackRecords = records;
+    state.trackBaseline = null;
+    state.dirty = true;
+    return records.length;
+  }
+
+  function setTrackButtonActive(active) {
+    var btn = document.querySelector('[data-action="track-changes"]');
+    if (btn) btn.classList.toggle("active", !!active);
+  }
+
   function toggleTrackChanges() {
     if (state.readOnly) {
       if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
       return;
     }
-    state.trackChanges = !state.trackChanges;
-    var btn = document.querySelector('[data-action="track-changes"]');
-    if (btn) btn.classList.toggle("active", state.trackChanges);
-    if (typeof window.showToast === "function") {
-      window.showToast(state.trackChanges ? "Track changes on — select text to mark it as a suggestion." : "Track changes off.", "info");
+    if (state.trackChanges) {
+      // Turning OFF: resolve the baseline into tracked markup for review.
+      var count = renderTrackedChanges();
+      state.trackChanges = false;
+      setTrackButtonActive(false);
+      if (typeof window.showToast === "function") {
+        window.showToast(count ? ("Tracked " + count + " change(s). Use Accept All or Reject All to resolve.") : "No changes detected.", "info");
+      }
+    } else {
+      snapshotTrackBaseline();
+      state.trackChanges = true;
+      setTrackButtonActive(true);
+      if (typeof window.showToast === "function") {
+        window.showToast("Track changes on — edits are being tracked. Toggle off to review.", "info");
+      }
     }
+  }
+
+  function resolveTrackedChanges(accept) {
+    if (state.readOnly) {
+      if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
+      return;
+    }
+    var el = editorRoot();
+    if (!el) return;
+    var resolved = accept ? acceptAll(el.innerHTML) : rejectAll(el.innerHTML);
+    el.innerHTML = resolved;
+    state.trackRecords = [];
+    state.dirty = true;
+    void persistSnapshot(true);
+    if (typeof window.showToast === "function") {
+      window.showToast(accept ? "All changes accepted." : "All changes rejected.", "success");
+    }
+  }
+
+  function acceptAllChanges() {
+    resolveTrackedChanges(true);
+  }
+
+  function rejectAllChanges() {
+    resolveTrackedChanges(false);
   }
 
   function renderComments() {
@@ -1539,6 +1753,132 @@ function clientSideExport(format) {
     if (panel) panel.remove();
   }
 
+  // ---- Home-tab editing commands (Word parity) ----------------------------
+
+  function findReplace(showReplace) {
+    openFindReplace(showReplace === true);
+  }
+
+  function changeCase(mode) {
+    if (state.readOnly || !state.editor) return;
+    var text = getSelectedText();
+    if (!text) {
+      if (typeof window.showToast === "function") window.showToast("Select text first.", "info");
+      return;
+    }
+    replaceSelectionText(changeTextCase(text, mode));
+    state.dirty = true;
+  }
+
+  function setLineSpacingCommand(spacing) {
+    if (state.readOnly || !state.editor) return;
+    setLineSpacing(state.editor.element, spacing);
+    state.dirty = true;
+  }
+
+  function clearFormatting() {
+    if (state.readOnly || !state.editor) return;
+    clearInlineFormatting(state.editor.element);
+    state.dirty = true;
+  }
+
+  var painterSnapshot = null;
+
+  function formatPainter() {
+    if (state.readOnly || !state.editor) return;
+    if (painterSnapshot) {
+      applyFormattingSnapshot(painterSnapshot);
+      painterSnapshot = null;
+      var painterBtn = document.querySelector('[data-action="format-painter"]');
+      if (painterBtn) painterBtn.classList.remove("active");
+    } else {
+      painterSnapshot = copyFormatting();
+      var btn = document.querySelector('[data-action="format-painter"]');
+      if (btn) btn.classList.add("active");
+      if (typeof window.showToast === "function") window.showToast("Format copied. Select text to apply.", "info");
+    }
+  }
+
+  function insertPageNumber() {
+    if (state.readOnly) {
+      if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
+      return;
+    }
+    var header = document.querySelector(".plexiscribe-page-header");
+    if (header && !header.classList.contains("hidden")) {
+      // Place the page number in the footer by default (Word's bottom-of-page).
+      var footerText = state.footerText ? state.footerText + "  {PAGE}" : "{PAGE}";
+      setHeaderFooter(state.headerText, footerText);
+      return;
+    }
+    var footerText = state.footerText ? state.footerText + "  {PAGE}" : "{PAGE}";
+    setHeaderFooter(state.headerText, footerText);
+  }
+
+  // ---- Table context menu ------------------------------------------------
+
+  function wireTableContextMenu() {
+    if (!state.editor || !state.editor.element) return;
+    state.editor.element.addEventListener("contextmenu", function (e) {
+      var target = e.target;
+      var table = null;
+      var node = target;
+      while (node && node !== state.editor.element && node.nodeType === 1) {
+        if (node.tagName.toLowerCase() === "table") {
+          table = node;
+          break;
+        }
+        node = node.parentElement;
+      }
+      if (!table) return;
+      e.preventDefault();
+      openTableMenu(e);
+    });
+  }
+
+  function openTableMenu(event) {
+    closeTableMenu();
+    var menu = document.createElement("div");
+    menu.className = "plexiscribe-table-menu";
+    var items = [
+      { label: "Insert row above", action: function () { insertTableRow("above"); } },
+      { label: "Insert row below", action: function () { insertTableRow("below"); } },
+      { label: "Delete row", action: function () { deleteTableRow(); } },
+      { label: "Insert column left", action: function () { insertTableColumn("left"); } },
+      { label: "Insert column right", action: function () { insertTableColumn("right"); } },
+      { label: "Delete column", action: function () { deleteTableColumn(); } },
+      { label: "Delete table", action: function () { deleteTable(); } },
+    ];
+    items.forEach(function (item) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = item.label;
+      btn.addEventListener("click", function () {
+        item.action();
+        state.dirty = true;
+        closeTableMenu();
+      });
+      menu.appendChild(btn);
+    });
+    document.body.appendChild(menu);
+    menu.style.left = Math.min(event.clientX, window.innerWidth - 180) + "px";
+    menu.style.top = Math.min(event.clientY, window.innerHeight - items.length * 34 - 12) + "px";
+    setTimeout(function () {
+      document.addEventListener("mousedown", onTableMenuOutside, true);
+    }, 0);
+  }
+
+  function onTableMenuOutside(e) {
+    var menu = document.querySelector(".plexiscribe-table-menu");
+    if (menu && !menu.contains(e.target)) closeTableMenu();
+  }
+
+  function closeTableMenu() {
+    var menu = document.querySelector(".plexiscribe-table-menu");
+    if (menu) menu.remove();
+    document.removeEventListener("mousedown", onTableMenuOutside, true);
+  }
+
   // ---- Init ----
 
   function init() {
@@ -1578,6 +1918,10 @@ function clientSideExport(format) {
     redo: redo,
     addComment: addComment,
     toggleTrackChanges: toggleTrackChanges,
+    acceptAllChanges: acceptAllChanges,
+    rejectAllChanges: rejectAllChanges,
+    getHeaderFooter: getHeaderFooter,
+    setHeaderFooter: setHeaderFooter,
     renderComments: renderComments,
     setPageSize: setPageSize,
     setOrientation: setOrientation,
@@ -1585,6 +1929,12 @@ function clientSideExport(format) {
     showWordCount: showWordCount,
     changeZoom: changeZoom,
     applyPageSetup: applyPageSetup,
+    findReplace: findReplace,
+    changeCase: changeCase,
+    setLineSpacing: setLineSpacingCommand,
+    clearFormatting: clearFormatting,
+    formatPainter: formatPainter,
+    insertPageNumber: insertPageNumber,
   };
 })();
 
