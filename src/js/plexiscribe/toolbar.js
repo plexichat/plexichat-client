@@ -417,7 +417,11 @@ case "insert-image": {
                     break;
                 case "insert-comment":
                 case "add-comment":
-                    replaceSelectionHtml('<span style="background: rgba(99,102,241,0.2); border-bottom: 2px solid #6366f1; padding: 0 2px;" contenteditable="false">[Comment]</span>&nbsp;');
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.addComment === "function") {
+                        window.PlexiscribeManager.addComment();
+                    } else {
+                        replaceSelectionHtml('<span style="background: rgba(99,102,241,0.2); border-bottom: 2px solid #6366f1; padding: 0 2px;" contenteditable="false">[Comment]</span>&nbsp;');
+                    }
                     break;
                 case "textcolor":
                     applyInlineStyle("foreColor", el.value, editorElement());
@@ -465,8 +469,8 @@ case "insert-image": {
                     if (ruler) ruler.classList.toggle("hidden");
                     break;
                 case "word-count":
-                    if (typeof window.showToast === "function") {
-                        window.showToast("Word count feature.", "info");
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.showWordCount === "function") {
+                        window.PlexiscribeManager.showWordCount();
                     }
                     break;
                 case "spell-check":
@@ -480,7 +484,9 @@ case "insert-image": {
                     }
                     break;
                 case "track-changes":
-                    if (typeof window.showToast === "function") {
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.toggleTrackChanges === "function") {
+                        window.PlexiscribeManager.toggleTrackChanges();
+                    } else if (typeof window.showToast === "function") {
                         window.showToast("Track changes not yet implemented.", "info");
                     }
                     break;
@@ -491,11 +497,19 @@ case "insert-image": {
                     break;
                 case "portrait":
                 case "landscape":
-                    if (typeof window.showToast === "function") {
-                        window.showToast("Page orientation: " + action, "info");
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.setOrientation === "function") {
+                        window.PlexiscribeManager.setOrientation(action);
                     }
                     break;
+                case "margins": {
+                    var mm = prompt("Margins (mm):", "20");
+                    if (mm != null && typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.setMargins === "function") {
+                        window.PlexiscribeManager.setMargins(mm);
+                    }
+                    break;
+                }
                 case "page-size":
+                    // Handled by the dedicated change listener below.
                     break;
                 case "paste":
                     break;
@@ -545,15 +559,8 @@ case "insert-image": {
     });
     container.querySelectorAll('[data-action="page-size"]').forEach(function (sel) {
         sel.addEventListener("change", function () {
-            var pageIdx = sel.selectedIndex;
-            var sizes = PAGE_SIZES;
-            if (pageIdx >= 0 && pageIdx < sizes.length) {
-                var size = sizes[pageIdx];
-                var editor = document.querySelector(".plexiscribe-editor");
-                if (editor) {
-                    editor.style.maxWidth = size.width + "mm";
-                    editor.style.minHeight = size.height + "mm";
-                }
+            if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.setPageSize === "function") {
+                window.PlexiscribeManager.setPageSize(sel.value);
             }
         });
     });

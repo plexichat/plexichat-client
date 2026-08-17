@@ -41,8 +41,45 @@ function blockTag(type) {
         case "list_item": return "li";
         case "checklist_item": return "li";
         case "horizontal_rule": return "hr";
+        case "image": return "figure";
+        case "table": return "table";
         default: return "p";
     }
+}
+
+function buildImageBlockEl(block) {
+    var fig = document.createElement("figure");
+    fig.className = "plexiscribe-image-block";
+    var img = document.createElement("img");
+    var safe = sanitizeImageUrl(block.src);
+    img.src = safe || "";
+    if (block.alt) img.alt = String(block.alt).slice(0, 500);
+    img.setAttribute("data-image-src", block.src ? String(block.src).slice(0, 2000) : "");
+    fig.appendChild(img);
+    if (block.caption) {
+        var cap = document.createElement("figcaption");
+        cap.contentEditable = "true";
+        cap.textContent = String(block.caption).slice(0, 2000);
+        fig.appendChild(cap);
+    }
+    return fig;
+}
+
+function buildTableBlockEl(block) {
+    var table = document.createElement("table");
+    table.className = "plexiscribe-table-block";
+    var rows = Array.isArray(block.rows) ? block.rows.slice(0, 200) : [];
+    rows.forEach(function (row) {
+        var tr = document.createElement("tr");
+        (Array.isArray(row) ? row.slice(0, 50) : []).forEach(function (cell) {
+            var td = document.createElement("td");
+            td.contentEditable = "true";
+            td.textContent = String(cell == null ? "" : cell).slice(0, 5000);
+            tr.appendChild(td);
+        });
+        table.appendChild(tr);
+    });
+    return table;
 }
 
 function createBlockElement(block, index) {
@@ -50,14 +87,20 @@ function createBlockElement(block, index) {
     var el;
     if (tag === "hr") {
         el = document.createElement("hr");
+    } else if (block.type === "image") {
+        el = buildImageBlockEl(block);
+    } else if (block.type === "table") {
+        el = buildTableBlockEl(block);
     } else {
         el = document.createElement(tag);
     }
     el.setAttribute("data-block-index", String(index));
     el.setAttribute("data-block-type", block.type);
     el.setAttribute("data-block-id", blockIdFor(block));
-    el.contentEditable = "true";
     el.spellcheck = true;
+    if (block.type !== "image" && block.type !== "table") {
+        el.contentEditable = "true";
+    }
     if (block.styles) {
         if (block.styles.fontFamily) el.style.fontFamily = block.styles.fontFamily;
         if (block.styles.fontSize) el.style.fontSize = block.styles.fontSize + "pt";
@@ -73,7 +116,7 @@ function createBlockElement(block, index) {
             el.style.textDecoration = "line-through";
             el.style.opacity = "0.6";
         }
-    } else {
+    } else if (block.type !== "image" && block.type !== "table") {
         el.innerHTML = renderBlockInnerHtml(block);
     }
     return el;
@@ -81,7 +124,7 @@ function createBlockElement(block, index) {
 
 // === Inline mark rendering (marks -> HTML) ===
 
-const MARK_WRAP_ORDER = ["link", "bold", "italic", "underline", "strike", "superscript", "subscript", "color", "highlight", "font", "size"];
+const MARK_WRAP_ORDER = ["link", "bold", "italic", "underline", "strike", "superscript", "subscript", "suggestion", "color", "highlight", "font", "size"];
 
 function escapeHtmlText(text) {
     return String(text == null ? "" : text)
@@ -96,7 +139,14 @@ function escapeHtmlAttr(text) {
 }
 
 function safeCss(value) {
-    return String(value == null ? "" : value).replace(/[<>;&"']/g, "").trim();
+    var v = String(value == null ? "" : value).replace(/[<>;&"']/g, "").trim();
+    // Defense-in-depth: a style attribute is built by string concatenation, so
+    // reject anything that could smuggle a scriptable URL, a legacy CSS
+    // expression, or an escape sequence through the remaining characters.
+    if (/url\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding|\\/i.test(v)) {
+        return "";
+    }
+    return v;
 }
 
 function sanitizeLinkHref(value) {
@@ -107,6 +157,17 @@ function sanitizeLinkHref(value) {
     // XSS). Scheme-less paths (relative URLs, ``#`` anchors) are allowed.
     if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^(https?|mailto):/i.test(v)) return "#";
     return v;
+}
+
+function sanitizeImageUrl(url) {
+    if (typeof url !== "string") return null;
+    var trimmed = url.trim();
+    // Allow http(s), root-relative, and image data URLs only; reject anything
+    // else (javascript:, vbscript:, non-image data:, etc.).
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (/^\//i.test(trimmed)) return trimmed;
+    if (/^data:image\//i.test(trimmed)) return trimmed;
+    return null;
 }
 
 function marksActiveAt(marks, pos) {
@@ -138,6 +199,7 @@ function wrapInMarks(text, markSet) {
             case "italic": wrapped = "<i>" + wrapped + "</i>"; break;
             case "underline": wrapped = "<u>" + wrapped + "</u>"; break;
             case "strike": wrapped = "<s>" + wrapped + "</s>"; break;
+            case "suggestion": wrapped = '<span class="plexiscribe-suggestion">' + wrapped + "</span>"; break;
             case "superscript": wrapped = "<sup>" + wrapped + "</sup>"; break;
             case "subscript": wrapped = "<sub>" + wrapped + "</sub>"; break;
             case "link": wrapped = '<a href="' + escapeHtmlAttr(sanitizeLinkHref(value)) + '" target="_blank" rel="noopener noreferrer">' + wrapped + "</a>"; break;
@@ -207,6 +269,9 @@ function extractMarks(el) {
         else if (tag === "sub") childInherited.subscript = true;
         else if (tag === "a") childInherited.link = node.getAttribute("href") || "";
         else if (tag === "span") {
+            if (node.classList && node.classList.contains("plexiscribe-suggestion")) {
+                childInherited.suggestion = true;
+            }
             const style = node.getAttribute("style") || "";
             if (style) {
                 const color = extractCssProp(style, "color");
@@ -292,13 +357,30 @@ function getContent() {
             var blockType = mapTagToBlockType(tag);
             var childText = node.textContent || "";
             var styles = extractStyles(node);
-            blocks.push({
+            var block = {
                 id: node.getAttribute("data-block-id") || nextBlockId(),
                 type: blockType,
                 content: childText,
                 styles: styles,
-                marks: extractMarks(node),
-            });
+            };
+            if (blockType === "image") {
+                var imgEl = node.querySelector("img");
+                block.src = imgEl ? (imgEl.getAttribute("data-image-src") || imgEl.getAttribute("src") || "") : "";
+                var capEl = node.querySelector("figcaption");
+                block.caption = capEl ? capEl.textContent : "";
+            } else if (blockType === "table") {
+                block.rows = [];
+                node.querySelectorAll("tr").forEach(function (tr) {
+                    var row = [];
+                    tr.querySelectorAll("td,th").forEach(function (td) {
+                        row.push(td.textContent || "");
+                    });
+                    block.rows.push(row);
+                });
+            } else {
+                block.marks = extractMarks(node);
+            }
+            blocks.push(block);
         }
     }
     return { blocks: blocks };
@@ -317,6 +399,8 @@ function mapTagToBlockType(tag) {
         case "li": return "list_item";
         case "hr": return "horizontal_rule";
         case "table": return "table";
+        case "figure": return "image";
+        case "img": return "image";
         default: return "paragraph";
     }
 }
@@ -418,6 +502,7 @@ export {
     updateBlockContent,
     getBlockAtPosition,
     sanitizeLinkHref,
+    sanitizeImageUrl,
     BLOCK_TYPES,
     DEFAULT_BLOCKS,
 };

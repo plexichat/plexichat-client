@@ -1,3 +1,5 @@
+import { importFromHTML } from './import.js';
+
 export function serializeToContentXml(doc) {
     var blocks = (doc && doc.blocks) || [];
     var xmlParts = ['<?xml version="1.0" encoding="UTF-8"?>', '<document>'];
@@ -16,9 +18,24 @@ export function serializeToContentXml(doc) {
         if (marks.length) {
             attrs += ' marks="' + escapeXml(JSON.stringify(marks)) + '"';
         }
-        xmlParts.push('<' + tag + attrs + '>');
-        xmlParts.push(escapeXml(block.content || ""));
-        xmlParts.push('</' + tag + '>');
+        if (block.type === "image") {
+            // Durable image blocks: persist src/caption so they survive a save
+            // / reload round-trip (previously only the text content was kept).
+            if (block.src) attrs += ' src="' + escapeXml(String(block.src)) + '"';
+            if (block.alt) attrs += ' alt="' + escapeXml(String(block.alt)) + '"';
+            if (block.caption) attrs += ' caption="' + escapeXml(String(block.caption)) + '"';
+            xmlParts.push('<' + tag + attrs + '/>');
+        } else if (block.type === "table") {
+            // Durable table blocks: persist the grid as a JSON attribute.
+            if (block.rows && block.rows.length) {
+                attrs += ' rows="' + escapeXml(JSON.stringify(block.rows)) + '"';
+            }
+            xmlParts.push('<' + tag + attrs + '/>');
+        } else {
+            xmlParts.push('<' + tag + attrs + '>');
+            xmlParts.push(escapeXml(block.content || ""));
+            xmlParts.push('</' + tag + '>');
+        }
     });
     xmlParts.push('</document>');
     return xmlParts.join("");
@@ -32,6 +49,99 @@ function cleanStyles(styles) {
         out[key] = value;
     }
     return out;
+}
+
+// Block-level style keys the renderer actually consumes. Anything else in an
+// imported document is dropped so a crafted file cannot smuggle a key that a
+// future renderer might interpret as a raw style/attribute assignment.
+var SAFE_BLOCK_STYLE_KEYS = [
+    "fontFamily", "fontSize", "fontWeight", "lineHeight",
+    "alignment", "color", "textAlign",
+];
+
+// Inline mark keys the renderer wraps. Unknown keys are dropped so a hostile
+// document cannot introduce a mark whose key collides with a future feature.
+var SAFE_MARK_KEYS = [
+    "link", "bold", "italic", "underline", "strike",
+    "superscript", "subscript", "suggestion", "color", "highlight", "font", "size",
+];
+
+function sanitizeCssValue(value) {
+    var v = String(value == null ? "" : value).replace(/[<>;&"']/g, "").trim();
+    if (/url\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding|\\/i.test(v)) {
+        return "";
+    }
+    return v;
+}
+
+function sanitizeLinkHref(value) {
+    var v = String(value == null ? "" : value).trim();
+    if (!v) return "";
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^(https?|mailto):/i.test(v)) return "";
+    return v;
+}
+
+export function sanitizeStyles(styles) {
+    var out = {};
+    if (!styles || typeof styles !== "object") return out;
+    SAFE_BLOCK_STYLE_KEYS.forEach(function (key) {
+        var value = styles[key];
+        if (value == null || value === "") return;
+        var cleaned = sanitizeCssValue(value);
+        if (cleaned) out[key] = cleaned;
+    });
+    return out;
+}
+
+export function sanitizeMarks(marks) {
+    var out = [];
+    if (!Array.isArray(marks)) return out;
+    marks.forEach(function (m) {
+        if (!m || typeof m !== "object") return;
+        if (SAFE_MARK_KEYS.indexOf(m.key) === -1) return;
+        var value = m.value;
+        if (value == null || value === false) return;
+        var start = Number(m.start);
+        var end = Number(m.end);
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) return;
+        if (m.key === "link") {
+            value = sanitizeLinkHref(value);
+            if (!value) return;
+        } else if (m.key === "color" || m.key === "highlight" || m.key === "font" || m.key === "size") {
+            value = sanitizeCssValue(value);
+            if (!value) return;
+        }
+        out.push({ start: start, end: end, key: m.key, value: value });
+    });
+    return out;
+}
+
+export function sanitizeBlocks(blocks) {
+    if (!Array.isArray(blocks)) return [];
+    return blocks.map(function (block) {
+        if (!block || typeof block !== "object") return { type: "paragraph", content: "", styles: {}, marks: [] };
+        var out = {
+            id: typeof block.id === "string" ? block.id : undefined,
+            type: typeof block.type === "string" ? block.type : "paragraph",
+            content: typeof block.content === "string" ? block.content : "",
+            styles: sanitizeStyles(block.styles),
+            marks: sanitizeMarks(block.marks),
+            checked: block.checked === true,
+        };
+        if (out.type === "image") {
+            out.src = sanitizeImageBlockUrl(block.src);
+            out.alt = typeof block.alt === "string" ? block.alt.slice(0, 500) : "";
+            out.caption = typeof block.caption === "string" ? block.caption.slice(0, 2000) : "";
+        } else if (out.type === "table") {
+            var rows = Array.isArray(block.rows) ? block.rows.slice(0, 200) : [];
+            out.rows = rows.map(function (row) {
+                return (Array.isArray(row) ? row.slice(0, 50) : []).map(function (cell) {
+                    return String(cell == null ? "" : cell).slice(0, 5000);
+                });
+            });
+        }
+        return out;
+    });
 }
 
 // Inline marks are persisted as visible ranges only: clock/client_id are live
@@ -164,17 +274,50 @@ export async function loadFromPlexiscribe(arrayBuffer) {
             data = arrayBuffer;
         }
 
-        var doc = data.document || data.doc || { blocks: [] };
         var styles = data.styles || data.stylesConfig || {};
+        var doc = resolveDocumentBlocks(data);
 
-        if (data.document && data.document.content_xml) {
-            doc = parseContentXml(data.document.content_xml);
-        }
+        // Sanitize every imported block so crafted styles/marks JSON cannot
+        // reach the renderer with unknown keys or dangerous values.
+        doc = { blocks: sanitizeBlocks(doc && doc.blocks) };
 
         return { doc: doc, styles: styles };
     } catch {
         return { doc: { blocks: [] }, styles: {} };
     }
+}
+
+// Normalize every historical plexiscribe payload shape into a block list:
+//  * editor shape:  ``document`` is a serialized JSON string containing
+//    ``document.content_xml`` (and/or ``content_html``).
+//  * nested shape:  ``document.document.{content_xml,content_html,blocks}``
+//  * template shape: top-level ``content_html`` (raw HTML from the launcher
+//    template gallery) or ``document.content_html``.
+//  * classic shape: ``document.blocks``.
+// Previously only ``content_xml`` was read, so template-created documents
+// (which store raw HTML) opened blank.
+function resolveDocumentBlocks(data) {
+    var doc = data && data.document;
+    if (typeof doc === "string") {
+        try {
+            doc = JSON.parse(doc).document || doc;
+        } catch {
+            doc = null;
+        }
+    }
+    if (doc && doc.content_xml) {
+        return parseContentXml(doc.content_xml);
+    }
+    if (doc && doc.content_html) {
+        return importFromHTML(doc.content_html);
+    }
+    if (data && data.content_html) {
+        return importFromHTML(data.content_html);
+    }
+    if (doc && Array.isArray(doc.blocks)) {
+        return doc;
+    }
+    return { blocks: [] };
 }
 
 export function parseContentXml(xmlString) {
@@ -230,14 +373,34 @@ function parseXmlBlocks(container, blocks) {
                 marks = [];
             }
         }
-        blocks.push({
+        var block = {
             id: blockId,
             type: blockType,
             content: child.textContent || "",
-            styles: styles,
-            marks: marks,
-        });
+            styles: sanitizeStyles(styles),
+            marks: sanitizeMarks(marks),
+        };
+        if (blockType === "image") {
+            block.src = sanitizeImageBlockUrl(child.getAttribute("src"));
+            block.alt = child.getAttribute("alt") || "";
+            block.caption = child.getAttribute("caption") || "";
+        } else if (blockType === "table") {
+            var rowsAttr = child.getAttribute("rows");
+            try {
+                block.rows = rowsAttr ? JSON.parse(rowsAttr) : [];
+            } catch {
+                block.rows = [];
+            }
+            if (!Array.isArray(block.rows)) block.rows = [];
+        }
+        blocks.push(block);
     }
+}
+
+function sanitizeImageBlockUrl(value) {
+    var v = String(value == null ? "" : value).trim();
+    if (/^https?:\/\//i.test(v) || /^\//i.test(v) || /^data:image\//i.test(v)) return v;
+    return "";
 }
 
 function xmlTagToBlockType(tag) {

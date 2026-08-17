@@ -27,6 +27,12 @@ import {
   outdentBlock,
   replaceSelectionText,
 } from './plexiscribe/format.js';
+import {
+  clampMargin,
+  countDocument,
+  estimatePages,
+  resolvePageDimensions,
+} from './plexiscribe/proofing.js';
 
 var PlexiscribeManager = (function () {
   "use strict";
@@ -61,6 +67,20 @@ var PlexiscribeManager = (function () {
     showRuler: true,
     darkMode: true,
     currentStyle: "Body_Text",
+    // Page setup: paper size, orientation, and margins (mm) applied to the
+    // editor page element. Mirrors the Word Layout tab.
+    pageSize: "A4",
+    orientation: "portrait",
+    margins: 20,
+    // Bounded persistence: snapshots are only flushed when the document has
+    // actually changed since the last flush, and the last applied op sequence
+    // is recorded so a reload can resume replay from the right point instead
+    // of re-applying the whole (capped) op log.
+    dirty: false,
+    lastAppliedSeq: 0,
+    // Comments (durable, per-document) and tracked-changes (suggestion) mode.
+    comments: [],
+    trackChanges: false,
   };
 
   function $(id) {
@@ -89,8 +109,13 @@ var PlexiscribeManager = (function () {
   }
 
   function canEdit(artifact) {
+    // Prefer the server's authoritative per-artifact projection when present;
+    // it is computed by the exact authorization path that enforces edits.
+    if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
+      return artifact.my_permissions.can_edit === true;
+    }
     const me = window.AppState && window.AppState.currentUser;
-    if (!me) return true;
+    if (!me) return false; // fail closed: unknown user is never editable
     const myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     const perms = me.permissions || me.server_permissions || {};
@@ -132,6 +157,7 @@ var PlexiscribeManager = (function () {
     updateWordCount();
     pushUndoSnapshot();
     if (!state.readOnly) {
+      state.dirty = true;
       clearTimeout(state.saveTimer);
       state.saveTimer = setTimeout(persistSnapshot, AUTO_SAVE_INTERVAL_MS);
       emitGranularOps();
@@ -621,21 +647,42 @@ var PlexiscribeManager = (function () {
 
   // ---- Snapshot Persistence ----
 
-  async function persistSnapshot() {
+  async function persistSnapshot(force) {
     if (!state.artifactId || state.readOnly || state.closed || !state.editor) return;
+    // Bounded persistence: skip the (expensive) full-document serialize and
+    // upload unless the document changed since the last flush. This replaces
+    // the old unconditional 10s full-payload replacement with a write-on-
+    // change model, so idle collaborators never clobber each other.
+    if (!force && !state.dirty) return;
     ensureOtClient();
     var docData = serializeToPlexiscribe(
       state.otClient && state.otClient.doc ? state.otClient.doc : state.editor.getContent()
     );
+    // Merge (not replace) the payload so any other keys the server or other
+    // editors rely on survive, and record the last applied op seq so the next
+    // load can resume replay from this snapshot's exact position.
+    var existing = (state.artifact && state.artifact.payload) || {};
+    var payload = Object.assign({}, existing, {
+      document: docData,
+      comments: state.comments || [],
+      seq: state.lastAppliedSeq || 0,
+      updated_at: Date.now(),
+    });
      try {
        if (typeof window.PlexiAPI !== "undefined" &&
            typeof window.PlexiAPI.updateArtifact === "function") {
-         await window.PlexiAPI.updateArtifact(state.artifactId, {
-           payload: { document: docData },
+         var res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+           payload: payload,
          });
+         if (!res || !res.error) {
+           if (state.artifact) state.artifact.payload = payload;
+           state.dirty = false;
+         }
+       } else {
+         state.dirty = false;
        }
      } catch {
-       // best-effort
+       // best-effort; retry on the next interval while still dirty
      }
   }
 
@@ -654,6 +701,73 @@ var PlexiscribeManager = (function () {
       '<span><i class="ph ph-scribble"></i> ' + state.charCount + ' chars</span>' +
       '<span><i class="ph ph-file"></i> Page ' + state.currentPage + '</span>' +
       '<span><i class="ph ph-magnifying-glass-plus"></i> ' + state.zoom + '%</span>';
+  }
+
+  // ---- Page Setup (Layout tab) ----
+
+  function editorPageElement() {
+    return state.editor && state.editor.element ? state.editor.element : null;
+  }
+
+  // Apply the current paper size, orientation, and margins to the page element.
+  function applyPageSetup() {
+    var el = editorPageElement();
+    if (!el) return;
+    var dims = resolvePageDimensions(state.pageSize, state.orientation);
+    var m = clampMargin(state.margins);
+    el.style.maxWidth = dims.width + "mm";
+    el.style.width = "100%";
+    el.style.minHeight = dims.height + "mm";
+    el.style.padding = m + "mm";
+    el.style.margin = "0 auto";
+  }
+
+  function setPageSize(id) {
+    state.pageSize = String(id || "A4");
+    applyPageSetup();
+    if (typeof window.showToast === "function") {
+      window.showToast("Page size: " + state.pageSize, "info");
+    }
+  }
+
+  function setOrientation(orientation) {
+    state.orientation = orientation === "landscape" ? "landscape" : "portrait";
+    applyPageSetup();
+    if (typeof window.showToast === "function") {
+      window.showToast("Orientation: " + state.orientation, "info");
+    }
+  }
+
+  function setMargins(mm) {
+    state.margins = clampMargin(mm);
+    applyPageSetup();
+    if (typeof window.showToast === "function") {
+      window.showToast("Margins: " + state.margins + " mm", "info");
+    }
+  }
+
+  function showWordCount() {
+    var el = editorPageElement();
+    var text = el ? (el.innerText || "") : "";
+    var counts = countDocument(text);
+    var pages = estimatePages(counts.words);
+    if (typeof window.showToast === "function") {
+      window.showToast(
+        counts.words + " words · " + counts.characters + " characters · " +
+          counts.paragraphs + " paragraphs · " + pages + " page" + (pages === 1 ? "" : "s"),
+        "info"
+      );
+    }
+  }
+
+  function changeZoom(delta) {
+    state.zoom = Math.max(50, Math.min(200, state.zoom + (Number(delta) || 0)));
+    var el = editorPageElement();
+    if (el) {
+      el.style.transform = "scale(" + (state.zoom / 100) + ")";
+      el.style.transformOrigin = "top center";
+    }
+    updateStatusBar();
   }
 
   // ---- Ribbon Toolbar ----
@@ -681,7 +795,7 @@ var PlexiscribeManager = (function () {
 
    // ---- Modal Setup ----
 
-  function ensureModal() {
+  function ensureModal(opts) {
     if ($(MODAL_ID)) return;
 
     var ribbonHtml = buildRibbonToolbarHtml(state.editor);
@@ -714,10 +828,12 @@ var PlexiscribeManager = (function () {
         title: state.artifact && state.artifact.title ? state.artifact.title : "Plexiscribe",
         icon: PHOSPHOR_ICON,
         contentHtml: contentHtml,
+        attachTo: opts && opts.attachTo,
         onOpen: function () {
           var wrap = $(MODAL_ID + "-editor-wrap");
           if (wrap && !state.editor) {
             state.editor = createEditor(wrap);
+            applyPageSetup();
             if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
               loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
                 if (state.editor && loaded && loaded.doc) {
@@ -784,6 +900,7 @@ var PlexiscribeManager = (function () {
       var wrap = $(MODAL_ID + "-editor-wrap");
       if (wrap && !state.editor) {
         state.editor = createEditor(wrap);
+        applyPageSetup();
         if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
           loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
             if (state.editor && loaded && loaded.doc) {
@@ -812,7 +929,7 @@ var PlexiscribeManager = (function () {
 
   // ---- Open / Create / Close ----
 
-  function openPlexiscribe(artifact) {
+  function openPlexiscribe(artifact, opts) {
     if (!artifact || artifact.id == null) {
       if (typeof window.showToast === "function") {
         window.showToast("Cannot open: missing artifact.", "error");
@@ -833,8 +950,9 @@ var PlexiscribeManager = (function () {
     state.undoStack = [];
     state.redoStack = [];
     state.peers = new Map();
+    loadCommentsFromPayload(artifact);
 
-    ensureModal();
+    ensureModal(opts);
 
     if (typeof window.ArtifactPanel !== "undefined" &&
         typeof window.ArtifactPanel.openPanel === "function") {
@@ -845,9 +963,17 @@ var PlexiscribeManager = (function () {
       startSnapshotTimer();
     }
 
+    // Resume replay from the snapshot's recorded op seq so a reload only
+    // re-applies changes made after the last snapshot instead of the full
+    // (capped) op log.
+    var baseSeq = 0;
+    var pl = artifact && artifact.payload;
+    if (pl && pl.seq != null) baseSeq = Number(pl.seq) || 0;
+    state.lastAppliedSeq = baseSeq;
+
     if (typeof window.WebSocketManager !== "undefined" &&
         typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId);
+      window.WebSocketManager.subscribeArtifact(state.artifactId, baseSeq);
       state.subscribed = true;
     }
   }
@@ -1120,8 +1246,13 @@ function clientSideExport(format) {
     if (state.closed) return;
     if (String(artifactId) !== String(state.artifactId)) return;
     if (!op || typeof op.op_type !== "string") return;
+    if (seq != null) {
+      var n = Number(seq);
+      if (Number.isFinite(n) && n > state.lastAppliedSeq) state.lastAppliedSeq = n;
+    }
     applyRemoteOpAsync(op, seq).then(function () {
       renderFromModel();
+      state.dirty = true;
     });
   }
 
@@ -1138,6 +1269,13 @@ function clientSideExport(format) {
       await applyReplayOps(ops);
       renderFromModel();
     };
+    // Record the snapshot's own op sequence so a later reload resumes replay
+    // from this exact position instead of re-applying the whole op log.
+    var snapSeq = snapshot && (snapshot.seq != null ? snapshot.seq : (snapshot.payload && snapshot.payload.seq));
+    if (snapSeq != null) {
+      var ns = Number(snapSeq);
+      if (Number.isFinite(ns) && ns > state.lastAppliedSeq) state.lastAppliedSeq = ns;
+    }
     if (docString) {
       loadFromPlexiscribe(docString).then(async function (loaded) {
         if (!state.editor || !loaded || !loaded.doc) return;
@@ -1174,6 +1312,7 @@ function clientSideExport(format) {
       ensureOtClient();
       state.otClient.replaceAll(normalizeBlocks(loaded.doc.blocks));
       renderFromModel();
+      state.dirty = true;
       if (
         typeof window.WebSocketManager !== "undefined" &&
         typeof window.WebSocketManager.sendArtifactOp === "function"
@@ -1183,7 +1322,7 @@ function clientSideExport(format) {
           actor_id: currentUserId(),
         });
       }
-      persistSnapshot();
+      persistSnapshot(true);
     });
   }
 
@@ -1287,6 +1426,119 @@ function clientSideExport(format) {
     return new Date(num).toLocaleString();
   }
 
+  // ---- Comments & tracked changes ---------------------------------------
+
+  function nextCommentId() {
+    return "cmt-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function loadCommentsFromPayload(artifact) {
+    var pl = artifact && artifact.payload;
+    state.comments = (pl && Array.isArray(pl.comments)) ? pl.comments.slice(0, 5000) : [];
+  }
+
+  function addComment() {
+    if (state.readOnly || !state.editor || !state.editor.element) {
+      if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
+      return;
+    }
+    var text = typeof window.prompt === "function" ? window.prompt("Comment text:") : null;
+    if (text == null) return;
+    var body = String(text).slice(0, 2000);
+    if (!body.trim()) return;
+    // Anchor the comment to the current selection via a stable block id.
+    var selection = window.getSelection && window.getSelection();
+    var blockId = null;
+    if (selection && selection.anchorNode) {
+      var node = selection.anchorNode.nodeType === 3 ? selection.anchorNode.parentNode : selection.anchorNode;
+      var blockEl = node && node.closest ? node.closest("[data-block-id]") : null;
+      blockId = blockEl ? blockEl.getAttribute("data-block-id") : null;
+    }
+    var comment = {
+      id: nextCommentId(),
+      block_id: blockId,
+      author_id: currentUserId(),
+      author_name: currentUserName(),
+      created_at: Date.now(),
+      body: body,
+      resolved: false,
+    };
+    state.comments.push(comment);
+    state.dirty = true;
+    renderComments();
+    void persistSnapshot(true);
+    if (typeof window.showToast === "function") window.showToast("Comment added", "success");
+  }
+
+  function toggleTrackChanges() {
+    if (state.readOnly) {
+      if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
+      return;
+    }
+    state.trackChanges = !state.trackChanges;
+    var btn = document.querySelector('[data-action="track-changes"]');
+    if (btn) btn.classList.toggle("active", state.trackChanges);
+    if (typeof window.showToast === "function") {
+      window.showToast(state.trackChanges ? "Track changes on — select text to mark it as a suggestion." : "Track changes off.", "info");
+    }
+  }
+
+  function renderComments() {
+    closeComments();
+    var panel = document.createElement("div");
+    panel.id = "plexiscribe-comments-panel";
+    panel.className = "plexiscribe-comments-panel";
+    var head = document.createElement("div");
+    head.className = "plexiscribe-comments-head";
+    var title = document.createElement("h4");
+    title.textContent = "Comments (" + state.comments.length + ")";
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "icon-btn";
+    closeBtn.title = "Close";
+    closeBtn.innerHTML = '<i class="ph ph-x"></i>';
+    closeBtn.addEventListener("click", closeComments);
+    head.appendChild(title);
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+    var list = document.createElement("div");
+    list.className = "plexiscribe-comments-list";
+    if (!state.comments.length) {
+      var empty = document.createElement("p");
+      empty.className = "plexiscribe-comments-empty";
+      empty.textContent = "No comments yet.";
+      list.appendChild(empty);
+    } else {
+      state.comments.slice().reverse().forEach(function (c) {
+        var row = document.createElement("div");
+        row.className = "plexiscribe-comment-row";
+        var meta = document.createElement("div");
+        meta.className = "plexiscribe-comment-meta";
+        var who = document.createElement("span");
+        who.className = "plexiscribe-comment-author";
+        who.textContent = (c.author_name || "User") + " ";
+        var when = document.createElement("span");
+        when.className = "plexiscribe-comment-time";
+        when.textContent = formatTimestamp(c.created_at);
+        meta.appendChild(who);
+        meta.appendChild(when);
+        var body = document.createElement("p");
+        body.className = "plexiscribe-comment-body";
+        body.textContent = c.body || "";
+        row.appendChild(meta);
+        row.appendChild(body);
+        list.appendChild(row);
+      });
+    }
+    panel.appendChild(list);
+    document.body.appendChild(panel);
+  }
+
+  function closeComments() {
+    var panel = document.getElementById("plexiscribe-comments-panel");
+    if (panel) panel.remove();
+  }
+
   // ---- Init ----
 
   function init() {
@@ -1324,6 +1576,15 @@ function clientSideExport(format) {
     printDocument: printDocument,
     undo: undo,
     redo: redo,
+    addComment: addComment,
+    toggleTrackChanges: toggleTrackChanges,
+    renderComments: renderComments,
+    setPageSize: setPageSize,
+    setOrientation: setOrientation,
+    setMargins: setMargins,
+    showWordCount: showWordCount,
+    changeZoom: changeZoom,
+    applyPageSetup: applyPageSetup,
   };
 })();
 
