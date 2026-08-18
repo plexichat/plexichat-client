@@ -531,7 +531,7 @@ var PlexiscriptManager = (function () {
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-run" title="Run (sandboxed)"><i class="ph ph-play"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-debug" title="Debug with breakpoints"><i class="ph ph-bug"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-breakpoint" title="Toggle breakpoint (F9)"><i class="ph ph-circle-dashed"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal" title="Toggle terminal"><i class="ph ph-terminal"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-terminal-toggle" title="Toggle terminal"><i class="ph ph-terminal"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file"><i class="ph ph-file-plus"></i></button>' +
@@ -623,7 +623,7 @@ var PlexiscriptManager = (function () {
     });
 
     $(MODAL_ID + "-run").addEventListener("click", runCode);
-    $(MODAL_ID + "-terminal").addEventListener("click", toggleTerminal);
+    $(MODAL_ID + "-terminal-toggle").addEventListener("click", toggleTerminal);
     var clearTerminalBtn = $(MODAL_ID + "-terminal-clear");
     if (clearTerminalBtn) clearTerminalBtn.addEventListener("click", clearTerminal);
 
