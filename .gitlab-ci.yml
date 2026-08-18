@@ -16,7 +16,7 @@ stages:
 
 variables:
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
-  NODE_IMAGE: node:20-slim
+  NODE_IMAGE: node:22-slim
   PIP_INDEX_URL: "http://192.168.3.133:3141/root/pypi/+simple/"
   PIP_TRUSTED_HOST: "192.168.3.133"
 
@@ -165,21 +165,16 @@ test:unit:
   cache:
     policy: pull
   script:
-    # Explicit file glob (not a bare directory): newer Node treats a
-    # bare ``tests/unit/`` argument as a module path and errors with
-    # MODULE_NOT_FOUND. The spec reporter keeps human-readable CI output on
-    # stdout while the junit reporter writes per-test durations to a file
-    # that feeds the performance:no_slow_tests gate (Node >= 20.13).
+    # Run the unit suite. The glob is left unquoted so the shell expands it
+    # (Node 20's test runner does not expand globs itself); the spec reporter
+    # keeps human-readable output on stdout while the junit reporter writes
+    # per-test durations for the performance:no_slow_tests gate.
     - mkdir -p test-results
     - |
-      # Literal block (not a folded scalar): YAML folds plain multi-line
-      # scalars to a single line, which turns the ``\`` line continuations
-      # into literal backslashes and merges arguments, making Node treat
-      # ``--test-reporter=junit`` as a file path.
       node --test \
         --test-reporter=spec --test-reporter-destination=stdout \
         --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
-        'tests/unit/*.test.mjs'
+        tests/unit/*.test.mjs
   artifacts:
     when: always
     paths:
@@ -218,14 +213,25 @@ test:e2e:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3-venv libatomic1
     - npm ci
     - |
-      # Clone the backend repo next to the client so playwright.config.js
-      # auto-starts it on port 5411. CI_JOB_TOKEN grants read access to the
-      # backend project (same GitLab group).
       BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
-      # The runner's hosts file maps gitlab.plexichat.com to the local
-      # GitLab IP, which serves over HTTP (port 80), not HTTPS (443).
-      git clone --depth 1 "http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git" ../plexichat
+      BACKEND_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git"
+      # The runner reuses the build directory across pipelines, so a prior
+      # e2e run can leave a stale ../plexichat and make `git clone` abort with
+      # "destination path already exists". Reuse it when it is a git repo,
+      # otherwise remove and clone fresh.
+      if [ -d ../plexichat/.git ]; then
+        git -C ../plexichat fetch --depth 1 origin || true
+      else
+        rm -rf ../plexichat
+        git clone --depth 1 "${BACKEND_URL}" ../plexichat
+      fi
       cd ../plexichat
+      # Align the backend to the same branch the client is testing so the e2e
+      # specs exercise the matching server endpoints. Falls back to the
+      # cloned default branch when the branch does not exist on the backend.
+      if git fetch --depth 1 origin "${CI_COMMIT_REF_NAME}" 2>/dev/null; then
+        git checkout -f "origin/${CI_COMMIT_REF_NAME}"
+      fi
       python3 -m venv .venv
       . .venv/bin/activate
       pip install --upgrade pip
