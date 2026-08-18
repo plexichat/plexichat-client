@@ -2740,6 +2740,37 @@ function handleHashChange() {
     );
 }
 
+/**
+ * Resolve a create-action string to an executable creator, using an
+ * extensible registry so suite apps can wire their own create handlers
+ * without editing the launcher's dispatch ladder.
+ *
+ * Returns a function to invoke for a known action, the string 'loading'
+ * when the editor adapter hasn't finished loading yet, or null when no
+ * handler is registered (caller surfaces a "not wired yet" toast).
+ */
+function resolveSuiteCreator(createAction) {
+    if (!createAction) return null;
+    const editorCreators = {
+        'create-plexiscribe': window.createPlexiscribe,
+        'create-plexiscript': window.createPlexiscript,
+        'create-plexiboard': window.createWhiteboard,
+    };
+    if (createAction in editorCreators) {
+        const creator = editorCreators[createAction];
+        return typeof creator === 'function' ? creator : 'loading';
+    }
+    if (createAction === 'create-plexistash-item') return () => void createDomainItem('plexistash');
+    if (createAction === 'create-plexisum-workbook') return () => void createDomainItem('plexisum');
+    if (
+        window.SuiteAppCreators
+        && typeof window.SuiteAppCreators[createAction] === 'function'
+    ) {
+        return window.SuiteAppCreators[createAction];
+    }
+    return null;
+}
+
 function init() {
     if (state.initialized || typeof document === 'undefined') return;
     const ui = elements();
@@ -2758,24 +2789,11 @@ function init() {
         if (state.activeAppId) {
             const app = getSuiteAppManifest(state.activeAppId);
             const createAction = app?.createAction;
-            const editorCreators = {
-                'create-plexiscribe': window.createPlexiscribe,
-                'create-plexiscript': window.createPlexiscript,
-                'create-plexiboard': window.createWhiteboard,
-            };
-            if (createAction && createAction in editorCreators) {
-                const creator = editorCreators[createAction];
-                if (typeof creator === 'function') {
-                    creator();
-                } else {
-                    // Previously this was a silent no-op when the editor
-                    // adapter hadn't finished loading yet.
-                    showToast(`${app?.label || 'This app'} editor is still loading. Please try again.`, 'warning');
-                }
-            } else if (createAction === 'create-plexistash-item') {
-                void createDomainItem('plexistash');
-            } else if (createAction === 'create-plexisum-workbook') {
-                void createDomainItem('plexisum');
+            const creator = resolveSuiteCreator(createAction);
+            if (typeof creator === 'function') {
+                creator();
+            } else if (creator === 'loading') {
+                showToast(`${app?.label || 'This app'} editor is still loading. Please try again.`, 'warning');
             } else {
                 showToast(`${app?.label || 'This app'} creation is not wired yet.`, 'info');
             }

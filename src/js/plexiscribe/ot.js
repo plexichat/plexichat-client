@@ -580,6 +580,18 @@ function valueAt(ranges, pos) {
     return null;
 }
 
+// Value equality that treats mark value objects (e.g. a ``note`` mark's
+// {type,id,text,number} payload) by deep equality, so a note whose content
+// did not change is not re-emitted as a spurious set_marks op on every edit.
+function valuesEqual(a, b) {
+    if (a === b) return true;
+    if (a == null || b == null) return false;
+    if (typeof a === "object" || typeof b === "object") {
+        return JSON.stringify(a) === JSON.stringify(b);
+    }
+    return false;
+}
+
 /**
  * Diff the visible marks of one block (old vs new), emitting ``set_marks``
  * ops for each maximal run where a mark key's value changed. ``textComponents``
@@ -618,7 +630,7 @@ export function diffMarksForBlock(oldBlock, newBlock, textComponents) {
             if (e == null || e <= s) continue;
             const oldVal = valueAt(oldRanges, s);
             const newVal = valueAt(newRanges, s);
-            if (oldVal === newVal) continue;
+            if (valuesEqual(oldVal, newVal)) continue;
             const last = ops[ops.length - 1];
             if (
                 last &&
@@ -626,7 +638,7 @@ export function diffMarksForBlock(oldBlock, newBlock, textComponents) {
                 last.block_id === newBlock.id &&
                 last.key === key &&
                 last.end === s &&
-                (last.value == null ? newVal == null : last.value === newVal)
+                (last.value == null ? newVal == null : valuesEqual(last.value, newVal))
             ) {
                 last.end = e;
             } else {

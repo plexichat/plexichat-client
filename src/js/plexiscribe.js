@@ -13,7 +13,7 @@
 
 import { FONTS } from './plexiscribe/styles.js';
 import { createEditor } from './plexiscribe/editor.js';
-import { buildHomeTab, buildInsertTab, buildLayoutTab, buildReviewTab, wireRibbonActions } from './plexiscribe/toolbar.js';
+import { buildHomeTab, buildInsertTab, buildLayoutTab, buildReviewTab, buildReferencesTab, wireRibbonActions } from './plexiscribe/toolbar.js';
 import { serializeToPlexiscribe, loadFromPlexiscribe } from './plexiscribe/document.js';
 import { createOtClient, diffBlocks, normalizeBlocks } from './plexiscribe/ot.js';
 import { exportToMarkdown } from './plexiscribe/export.js';
@@ -45,6 +45,7 @@ import {
   resolvePageDimensions,
 } from './plexiscribe/proofing.js';
 import { diffText, renderTrackedHtml, acceptAll, rejectAll, toChangeRecords } from './plexiscribe/track.js';
+import { generateNoteId, renumberNotes, buildNotesSectionHtml, NOTE_REF_CLASS } from './plexiscribe/notes.js';
 
 var PlexiscribeManager = (function () {
   "use strict";
@@ -101,6 +102,8 @@ var PlexiscribeManager = (function () {
     // Page header/footer text, repeated on every printed/exported page.
     headerText: "",
     footerText: "",
+    // Footnotes/endnotes: navigation is wired once per editor instance.
+    noteNavWired: false,
   };
 
   function $(id) {
@@ -810,7 +813,7 @@ var PlexiscribeManager = (function () {
     root.innerHTML =
       '<div class="plexiscribe-ribbon">' +
       '<div class="plexiscribe-ribbon-tabs">' +
-      ['Home', 'Insert', 'Layout', 'Review'].map(function (name, i) {
+      ['Home', 'Insert', 'Layout', 'References', 'Review'].map(function (name, i) {
         return '<button class="plexiscribe-ribbon-tab' + (i === 0 ? " active" : "") + '" data-tab="' + name.toLowerCase() + '">' + name + "</button>";
       }).join("") +
       "</div>" +
@@ -821,6 +824,7 @@ var PlexiscribeManager = (function () {
     panelContainer.appendChild(buildHomeTab(panelContainer, editor));
     panelContainer.appendChild(buildInsertTab(panelContainer, editor));
     panelContainer.appendChild(buildLayoutTab(panelContainer, editor));
+    panelContainer.appendChild(buildReferencesTab(panelContainer, editor));
     panelContainer.appendChild(buildReviewTab(panelContainer, editor));
 
     return root.innerHTML;
@@ -871,11 +875,14 @@ var PlexiscribeManager = (function () {
             if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
               loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
                 if (state.editor && loaded && loaded.doc) {
-              state.editor.setContent(loaded.doc);
-              state.otClient = null;
-              ensureOtClient();
-            }
+                  state.editor.setContent({ blocks: renumberNotes(loaded.doc.blocks) });
+                  state.otClient = null;
+                  ensureOtClient();
+                  renderNotes();
+                }
               });
+            } else {
+              renderNotes();
             }
             if (state.editor && state.editor.element) {
               state.editor.element.addEventListener("input", onEditorChange);
@@ -940,11 +947,14 @@ var PlexiscribeManager = (function () {
         if (state.artifact && state.artifact.payload && state.artifact.payload.document) {
           loadFromPlexiscribe(state.artifact.payload.document).then(function (loaded) {
             if (state.editor && loaded && loaded.doc) {
-              state.editor.setContent(loaded.doc);
+              state.editor.setContent({ blocks: renumberNotes(loaded.doc.blocks) });
               state.otClient = null;
               ensureOtClient();
+              renderNotes();
             }
           });
+        } else {
+          renderNotes();
         }
         if (state.editor && state.editor.element) {
           state.editor.element.addEventListener("input", onEditorChange);
@@ -1099,6 +1109,7 @@ var PlexiscribeManager = (function () {
     state.artifactId = null;
     state.artifact = null;
     state.editor = null;
+    state.noteNavWired = false;
 
     if (typeof window.ArtifactPanel !== "undefined" &&
         typeof window.ArtifactPanel.closePanel === "function") {
@@ -1878,6 +1889,235 @@ function clientSideExport(format) {
     document.removeEventListener("mousedown", onTableMenuOutside, true);
   }
 
+  // ---- Footnotes / Endnotes -----------------------------------------------
+
+  function collectNotesFromDom() {
+    var el = editorRoot();
+    if (!el) return [];
+    var notes = [];
+    el.querySelectorAll("." + NOTE_REF_CLASS).forEach(function (sup) {
+      notes.push({
+        type: sup.getAttribute("data-note-type") === "endnote" ? "endnote" : "footnote",
+        id: sup.getAttribute("data-note-id") || "",
+        number: parseInt(sup.getAttribute("data-note-number"), 10) || 0,
+        text: sup.getAttribute("data-note-text") || "",
+      });
+    });
+    return notes;
+  }
+
+  // Renumber all note markers in document order (footnotes and endnotes are
+  // numbered independently), keeping the visible digit in sync with the
+  // data-note-number attribute so a reload/parse re-derives the same model.
+  function renumberNotesInDom() {
+    var el = editorRoot();
+    if (!el) return;
+    ["footnote", "endnote"].forEach(function (type) {
+      var sups = el.querySelectorAll('.' + NOTE_REF_CLASS + '[data-note-type="' + type + '"]');
+      var n = 0;
+      sups.forEach(function (sup) {
+        n += 1;
+        sup.setAttribute("data-note-number", String(n));
+        sup.textContent = String(n);
+      });
+    });
+  }
+
+  function insertNoteRefAtCaret(sup) {
+    var sel = window.getSelection && window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    var range = sel.getRangeAt(0);
+    range.collapse(false);
+    range.insertNode(sup);
+    range.setStartAfter(sup);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return true;
+  }
+
+  function insertNote(type) {
+    if (state.readOnly || !state.editor) {
+      if (typeof window.showToast === "function") window.showToast("This document is read-only.", "info");
+      return;
+    }
+    var el = editorRoot();
+    if (!el) return;
+    var t = type === "endnote" ? "endnote" : "footnote";
+    el.focus();
+    pushUndoSnapshot();
+    var id = generateNoteId();
+    var existing = el.querySelectorAll('.' + NOTE_REF_CLASS + '[data-note-type="' + t + '"]');
+    var number = existing.length + 1;
+    var sup = document.createElement("sup");
+    sup.className = NOTE_REF_CLASS;
+    sup.contentEditable = "false";
+    sup.setAttribute("data-note-type", t);
+    sup.setAttribute("data-note-id", id);
+    sup.setAttribute("data-note-number", String(number));
+    sup.setAttribute("data-note-text", "");
+    sup.textContent = String(number);
+    if (!insertNoteRefAtCaret(sup)) {
+      if (typeof window.showToast === "function") window.showToast("Place the cursor in the document first.", "info");
+      return;
+    }
+    renumberNotesInDom();
+    renderNotes();
+    state.dirty = true;
+    emitGranularOps();
+    void persistSnapshot(true);
+    if (typeof window.showToast === "function") window.showToast((t === "endnote" ? "Endnote" : "Footnote") + " inserted.", "success");
+  }
+
+  function updateNoteText(id, text) {
+    if (state.readOnly) return;
+    var el = editorRoot();
+    if (!el) return;
+    var sup = el.querySelector('.' + NOTE_REF_CLASS + '[data-note-id="' + id + '"]');
+    if (sup) sup.setAttribute("data-note-text", String(text == null ? "" : text).slice(0, 10000));
+    state.dirty = true;
+    emitGranularOps();
+    void persistSnapshot(true);
+  }
+
+  function deleteNote(id) {
+    if (state.readOnly) return;
+    var el = editorRoot();
+    if (!el) return;
+    var sup = el.querySelector('.' + NOTE_REF_CLASS + '[data-note-id="' + id + '"]');
+    if (sup && sup.parentNode) sup.parentNode.removeChild(sup);
+    renumberNotesInDom();
+    renderNotes();
+    state.dirty = true;
+    emitGranularOps();
+    void persistSnapshot(true);
+    if (typeof window.showToast === "function") window.showToast("Note deleted.", "success");
+  }
+
+  function jumpToNote(id) {
+    var section = $(MODAL_ID + "-notes");
+    if (!section) return;
+    var item = section.querySelector('.plexiscribe-note-item[data-note-id="' + id + '"]');
+    if (item) item.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  function jumpToReference(id) {
+    var el = editorRoot();
+    if (!el) return;
+    var sup = el.querySelector('.' + NOTE_REF_CLASS + '[data-note-id="' + id + '"]');
+    if (!sup) return;
+    var sel = window.getSelection && window.getSelection();
+    var range = document.createRange();
+    range.selectNodeContents(sup);
+    range.collapse(false);
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    sup.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  function renderNotes() {
+    var wrap = $(MODAL_ID + "-editor-wrap");
+    var el = editorRoot();
+    if (!wrap || !el) return;
+    var section = $(MODAL_ID + "-notes");
+    if (!section) {
+      section = document.createElement("div");
+      section.id = MODAL_ID + "-notes";
+      section.className = "plexiscribe-notes-section";
+      wrap.appendChild(section);
+    }
+    var notes = collectNotesFromDom();
+    section.innerHTML = buildNotesSectionHtml(notes);
+    section.classList.toggle("hidden", notes.length === 0);
+
+    section.querySelectorAll(".plexiscribe-note-item").forEach(function (item) {
+      var id = item.getAttribute("data-note-id");
+      var jump = item.querySelector(".plexiscribe-note-jump");
+      var del = item.querySelector(".plexiscribe-note-delete");
+      var body = item.querySelector(".plexiscribe-note-item-body");
+      if (jump) jump.addEventListener("click", function () { jumpToReference(id); });
+      if (del) del.addEventListener("click", function () { deleteNote(id); });
+      if (body) {
+        var syncBody = function () {
+          updateNoteText(id, body.innerText != null ? body.innerText : body.textContent || "");
+        };
+        body.addEventListener("input", syncBody);
+        body.addEventListener("blur", syncBody);
+      }
+    });
+
+    wireNoteRefNavigation();
+  }
+
+  function wireNoteRefNavigation() {
+    if (state.noteNavWired) return;
+    var el = editorRoot();
+    if (!el) return;
+    state.noteNavWired = true;
+    el.addEventListener("click", function (e) {
+      var sup = e.target && e.target.closest ? e.target.closest("." + NOTE_REF_CLASS) : null;
+      if (!sup || !el.contains(sup)) return;
+      e.preventDefault();
+      jumpToNote(sup.getAttribute("data-note-id"));
+    });
+  }
+
+  function showNotes() {
+    var el = editorRoot();
+    if (!el) return;
+    renderNotes();
+    if (!collectNotesFromDom().length) {
+      if (typeof window.showToast === "function") window.showToast("No footnotes or endnotes yet.", "info");
+      return;
+    }
+    var section = $(MODAL_ID + "-notes");
+    if (section) section.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  function navigateNotes(direction) {
+    var el = editorRoot();
+    if (!el) return;
+    var refs = el.querySelectorAll("." + NOTE_REF_CLASS);
+    if (!refs.length) {
+      if (typeof window.showToast === "function") window.showToast("No footnotes or endnotes.", "info");
+      return;
+    }
+    var sel = window.getSelection && window.getSelection();
+    var idx = -1;
+    if (sel && sel.rangeCount) {
+      var node = sel.anchorNode;
+      var cur = node && node.nodeType === 3 ? node.parentNode : node;
+      while (cur && cur !== el) {
+        if (cur.classList && cur.classList.contains(NOTE_REF_CLASS)) {
+          idx = Array.prototype.indexOf.call(refs, cur);
+          break;
+        }
+        cur = cur.parentNode;
+      }
+    }
+    var target;
+    if (idx === -1) {
+      target = direction < 0 ? refs[refs.length - 1] : refs[0];
+    } else {
+      var ni = idx + direction;
+      if (ni < 0) ni = 0;
+      if (ni >= refs.length) ni = refs.length - 1;
+      target = refs[ni];
+    }
+    if (!target) return;
+    var range = document.createRange();
+    range.selectNodeContents(target);
+    range.collapse(false);
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    jumpToNote(target.getAttribute("data-note-id"));
+  }
+
   // ---- Init ----
 
   function init() {
@@ -1934,6 +2174,11 @@ function clientSideExport(format) {
     clearFormatting: clearFormatting,
     formatPainter: formatPainter,
     insertPageNumber: insertPageNumber,
+    insertNote: insertNote,
+    nextNote: function () { navigateNotes(1); },
+    prevNote: function () { navigateNotes(-1); },
+    showNotes: showNotes,
+    renderNotes: renderNotes,
   };
 })();
 

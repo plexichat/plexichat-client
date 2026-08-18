@@ -1,4 +1,5 @@
 import { importFromHTML } from './import.js';
+import { sanitizeNoteValue } from './notes.js';
 
 export function serializeToContentXml(doc) {
     var blocks = (doc && doc.blocks) || [];
@@ -63,7 +64,7 @@ var SAFE_BLOCK_STYLE_KEYS = [
 // document cannot introduce a mark whose key collides with a future feature.
 var SAFE_MARK_KEYS = [
     "link", "bold", "italic", "underline", "strike",
-    "superscript", "subscript", "suggestion", "color", "highlight", "font", "size",
+    "superscript", "subscript", "suggestion", "color", "highlight", "font", "size", "note",
 ];
 
 function sanitizeCssValue(value) {
@@ -106,6 +107,9 @@ export function sanitizeMarks(marks) {
         if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) return;
         if (m.key === "link") {
             value = sanitizeLinkHref(value);
+            if (!value) return;
+        } else if (m.key === "note") {
+            value = sanitizeNoteValue(value);
             if (!value) return;
         } else if (m.key === "color" || m.key === "highlight" || m.key === "font" || m.key === "size") {
             value = sanitizeCssValue(value);

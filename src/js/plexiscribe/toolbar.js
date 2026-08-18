@@ -349,6 +349,25 @@ var exportChildren = [
     return panel;
 }
 
+function buildReferencesTab(container, _editor) {
+    var panel = createElement("div", {
+        className: "plexiscribe-ribbon-panel",
+        dataset: { panel: "references" },
+    });
+
+    var footnotesChildren = [
+        createElement("button", { className: "ribbon-btn", dataset: { action: "insert-footnote" }, title: "Insert footnote at the cursor", innerHTML: '<i class="ph ph-arrow-down-left"></i><span>Footnote</span>' }),
+        createElement("button", { className: "ribbon-btn", dataset: { action: "insert-endnote" }, title: "Insert endnote at the cursor", innerHTML: '<i class="ph ph-arrow-down-right"></i><span>Endnote</span>' }),
+        createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "prev-note" }, title: "Previous note", innerHTML: '<i class="ph ph-arrow-up"></i>' }),
+        createElement("button", { className: "ribbon-btn ribbon-btn-icon", dataset: { action: "next-note" }, title: "Next note", innerHTML: '<i class="ph ph-arrow-down"></i>' }),
+        createElement("button", { className: "ribbon-btn", dataset: { action: "show-notes" }, title: "Show notes", innerHTML: '<i class="ph ph-list-numbers"></i><span>Show Notes</span>' }),
+    ];
+    panel.appendChild(getGroup("Footnotes", footnotesChildren));
+
+    container.appendChild(panel);
+    return panel;
+}
+
 // ---- Popover + proofing helpers (real implementations, not stubs) ----
 
 var _popoverEl = null;
@@ -1227,6 +1246,31 @@ case "insert-image": {
                 case "insert-date-time":
                     openDateTimePopover(el);
                     break;
+                case "insert-footnote":
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.insertNote === "function") {
+                        window.PlexiscribeManager.insertNote("footnote");
+                    }
+                    break;
+                case "insert-endnote":
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.insertNote === "function") {
+                        window.PlexiscribeManager.insertNote("endnote");
+                    }
+                    break;
+                case "next-note":
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.nextNote === "function") {
+                        window.PlexiscribeManager.nextNote();
+                    }
+                    break;
+                case "prev-note":
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.prevNote === "function") {
+                        window.PlexiscribeManager.prevNote();
+                    }
+                    break;
+                case "show-notes":
+                    if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.showNotes === "function") {
+                        window.PlexiscribeManager.showNotes();
+                    }
+                    break;
             }
         });
     });
@@ -1300,5 +1344,6 @@ export {
     buildInsertTab,
     buildLayoutTab,
     buildReviewTab,
+    buildReferencesTab,
     wireRibbonActions,
 };

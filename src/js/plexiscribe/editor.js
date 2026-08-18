@@ -4,6 +4,7 @@ const BLOCK_TYPES = [
 ];
 
 import { normalizeMarks, visibleMarks } from './ot.js';
+import { buildNoteReferenceHtml, isNoteMark, sanitizeNoteValue } from './notes.js';
 
 const DEFAULT_BLOCKS = [
     { id: "doc-title", type: "heading1", content: "Untitled Document", styles: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, alignment: "left", fontFamily: "Playfair Display" } },
@@ -124,7 +125,7 @@ function createBlockElement(block, index) {
 
 // === Inline mark rendering (marks -> HTML) ===
 
-const MARK_WRAP_ORDER = ["link", "bold", "italic", "underline", "strike", "superscript", "subscript", "suggestion", "color", "highlight", "font", "size"];
+const MARK_WRAP_ORDER = ["link", "bold", "italic", "underline", "strike", "superscript", "subscript", "suggestion", "color", "highlight", "font", "size", "note"];
 
 function escapeHtmlText(text) {
     return String(text == null ? "" : text)
@@ -207,6 +208,13 @@ function wrapInMarks(text, markSet) {
             case "highlight": wrapped = '<span style="background-color:' + safeCss(value) + '">' + wrapped + "</span>"; break;
             case "font": wrapped = '<span style="font-family:' + safeCss(value) + '">' + wrapped + "</span>"; break;
             case "size": wrapped = '<span style="font-size:' + safeCss(value) + '">' + wrapped + "</span>"; break;
+            case "note": {
+                const noteValue = sanitizeNoteValue(value);
+                if (!noteValue) break;
+                const noteNumber = noteValue.number != null ? noteValue.number : wrapped;
+                wrapped = buildNoteReferenceHtml(noteValue.type, noteValue.id, noteNumber, noteValue.text);
+                break;
+            }
         }
     }
     return wrapped;
@@ -265,7 +273,19 @@ function extractMarks(el) {
         else if (tag === "i" || tag === "em") childInherited.italic = true;
         else if (tag === "u") childInherited.underline = true;
         else if (tag === "s" || tag === "strike" || tag === "del") childInherited.strike = true;
-        else if (tag === "sup") childInherited.superscript = true;
+        else if (tag === "sup") {
+            if (node.classList && node.classList.contains("plexiscribe-note-ref")) {
+                const noteValue = sanitizeNoteValue({
+                    type: node.getAttribute("data-note-type"),
+                    id: node.getAttribute("data-note-id"),
+                    text: node.getAttribute("data-note-text"),
+                    number: node.getAttribute("data-note-number"),
+                });
+                if (noteValue) childInherited.note = noteValue;
+            } else {
+                childInherited.superscript = true;
+            }
+        }
         else if (tag === "sub") childInherited.subscript = true;
         else if (tag === "a") childInherited.link = node.getAttribute("href") || "";
         else if (tag === "span") {

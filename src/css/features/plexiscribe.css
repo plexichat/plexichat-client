@@ -315,7 +315,8 @@
   min-height: 0;
   overflow: hidden auto;
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   padding: 40px 20px;
   background: #0b0f19;
 }
@@ -1135,4 +1136,113 @@
 .plexiscribe-page-header.hidden,
 .plexiscribe-page-footer.hidden {
   display: none;
+}
+
+/* ---- Footnotes / Endnotes ------------------------------------------------ */
+
+.plexiscribe-editor .plexiscribe-note-ref {
+  font-size: 0.7em;
+  line-height: 1;
+  vertical-align: super;
+  color: #818cf8;
+  cursor: pointer;
+  user-select: none;
+  margin: 0 1px;
+}
+
+.plexiscribe-editor .plexiscribe-note-ref:hover {
+  text-decoration: underline;
+}
+
+.plexiscribe-notes-section {
+  width: 100%;
+  max-width: 210mm;
+  margin-top: 18px;
+  background: #0f1520;
+  border: 1px solid #1f2937;
+  border-top: 3px solid #374151;
+  border-radius: 4px;
+  padding: 16px 24px;
+  box-sizing: border-box;
+  color: #e6e6e6;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+.plexiscribe-notes-section.hidden {
+  display: none;
+}
+
+.plexiscribe-notes-group + .plexiscribe-notes-group {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid #1f2937;
+}
+
+.plexiscribe-notes-heading {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9a9aa8;
+  margin-bottom: 10px;
+}
+
+.plexiscribe-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plexiscribe-note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11pt;
+  line-height: 1.55;
+}
+
+.plexiscribe-note-item-number {
+  flex-shrink: 0;
+  font-size: 0.75em;
+  vertical-align: super;
+  color: #818cf8;
+  min-width: 1.5em;
+  text-align: right;
+}
+
+.plexiscribe-note-item-body {
+  flex: 1;
+  min-height: 1.5em;
+  outline: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.15s ease;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.plexiscribe-note-item-body:focus {
+  border-bottom-color: #4f46e5;
+}
+
+.plexiscribe-note-jump,
+.plexiscribe-note-delete {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: #9a9aa8;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 3px;
+}
+
+.plexiscribe-note-jump:hover {
+  color: #818cf8;
+  background: rgb(99 102 241 / 0.12);
+}
+
+.plexiscribe-note-delete:hover {
+  color: #f87171;
+  background: rgb(239 68 68 / 0.12);
 }
