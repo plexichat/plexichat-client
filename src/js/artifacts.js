@@ -17,6 +17,8 @@ var ArtifactsPane = (function () {
     "whiteboard",
     "plexiscribe",
     "plexiscript",
+    "sum",
+    "stash",
     "upload",
     "file",
     "future",
@@ -28,6 +30,8 @@ var ArtifactsPane = (function () {
     whiteboard: { label: "Whiteboard", icon: "ph-chalkboard", plural: "Whiteboards" },
     plexiscribe: { label: "Plexiscribe", icon: "ph-file-text", plural: "Plexiscribe Docs" },
     plexiscript: { label: "Plexiscript", icon: "ph-code-block", plural: "Plexiscript Files" },
+    sum: { label: "Plexisum", icon: "ph-table", plural: "Plexisum Workbooks" },
+    stash: { label: "Plexistash", icon: "ph-archive", plural: "Plexistash Items" },
     upload: { label: "Upload", icon: "ph-upload-simple", plural: "Uploads" },
     file: { label: "File", icon: "ph-file", plural: "Files" },
     future: { label: "Other", icon: "ph-cube", plural: "Other" },
@@ -679,18 +683,44 @@ var ArtifactsPane = (function () {
     if (btn) btn.classList.toggle("hidden", !currentCanCreate());
   }
 
-  function wireControls() {
+  function renderTypeFilter() {
+    // Build the type segmented control from TYPE_META so the filter can never
+    // drift out of sync with the type metadata (the static HTML previously
+    // omitted plexiscribe/plexiscript/sum/stash).
     const typeSeg = $("artifacts-type-filter");
-    if (typeSeg) {
-      typeSeg.querySelectorAll("[data-type]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          uiState.type = btn.dataset.type;
-          typeSeg.querySelectorAll("[data-type]").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          renderList();
-        });
+    if (!typeSeg) return;
+    typeSeg.innerHTML = "";
+
+    const all = document.createElement("button");
+    all.className = "artifact-type-btn active";
+    all.type = "button";
+    all.dataset.type = "all";
+    all.innerHTML = '<i class="ph ph-squares-four"></i>All';
+    typeSeg.appendChild(all);
+
+    TYPE_ORDER.forEach((t) => {
+      const meta = TYPE_META[t];
+      if (!meta) return;
+      const btn = document.createElement("button");
+      btn.className = "artifact-type-btn";
+      btn.type = "button";
+      btn.dataset.type = t;
+      btn.innerHTML = `<i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.label)}`;
+      typeSeg.appendChild(btn);
+    });
+
+    typeSeg.querySelectorAll("[data-type]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        uiState.type = btn.dataset.type;
+        typeSeg.querySelectorAll("[data-type]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderList();
       });
-    }
+    });
+  }
+
+  function wireControls() {
+    renderTypeFilter();
 
     const search = $("artifacts-search");
     if (search) {
