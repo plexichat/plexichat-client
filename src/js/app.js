@@ -39,6 +39,45 @@ function getInitialSuiteHash() {
   return window.PLEXISUITE_INITIAL_HASH || window.location.hash;
 }
 
+/**
+ * Show a prominent, dismissible banner when the server is running on a
+ * provisional/test license (used by the CI self-test pipeline). The banner is
+ * purely informational and is never displayed for a real license.
+ */
+async function showProvisionalLicenseBanner() {
+  try {
+    const res = await fetch("/api/v1/public/license/info", { credentials: "include" });
+    if (!res.ok) return;
+    const info = await res.json();
+    if (!info || !info.provisional) return;
+
+    const existing = document.getElementById("provisional-license-banner");
+    if (existing) return;
+
+    const banner = document.createElement("div");
+    banner.id = "provisional-license-banner";
+    banner.className = "provisional-license-banner";
+    banner.setAttribute("role", "alert");
+
+    const text = document.createElement("span");
+    text.className = "provisional-license-banner__text";
+    text.textContent = "RUNNING ON PROVISIONAL TEST LICENSE — NOT FOR PRODUCTION USE";
+
+    const close = document.createElement("button");
+    close.className = "provisional-license-banner__close";
+    close.setAttribute("aria-label", "Dismiss banner");
+    close.textContent = "×";
+    close.addEventListener("click", () => banner.remove());
+
+    banner.appendChild(text);
+    banner.appendChild(close);
+    document.body.insertBefore(banner, document.body.firstChild);
+    document.body.classList.add("has-provisional-banner");
+  } catch {
+    // Non-fatal: a missing/blocked endpoint simply means no banner.
+  }
+}
+
 if (!window.PLEXICHAT_APP_READY) {
   window.PLEXICHAT_APP_READY = true;
   window.PLEXICHAT_APP_BOOTSTRAPPED = false;
@@ -152,6 +191,10 @@ async function init() {
 
   // Load system capabilities (colors, limits) early
   loadServerCapabilities();
+
+  // Surface a prominent banner when running on a provisional/test license
+  // (CI self-test pipeline). Never shown for real licenses.
+  showProvisionalLicenseBanner();
 
   // Check for HTTP connection and show warning
   checkHttpConnection();

@@ -62,3 +62,51 @@
 @import url('./utilities/effects.css');
 @import url('./utilities/helpers.css');
 @import url('./utilities/responsive.css');
+
+/* ==================== Provisional License Banner ==================== */
+.provisional-license-banner {
+  position: sticky;
+  top: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 16px;
+  background: repeating-linear-gradient(
+    45deg,
+    #b45309,
+    #b45309 16px,
+    #92400e 16px,
+    #92400e 32px
+  );
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-align: center;
+  border-bottom: 2px solid #fbbf24;
+}
+
+.provisional-license-banner__text {
+  flex: 1 1 auto;
+}
+
+.provisional-license-banner__close {
+  flex: 0 0 auto;
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.provisional-license-banner__close:hover {
+  color: #fbbf24;
+}
+
+body.has-provisional-banner {
+  /* No layout shift hack; banner is sticky at top. */
+}
