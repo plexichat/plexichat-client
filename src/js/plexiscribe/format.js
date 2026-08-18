@@ -587,6 +587,31 @@ export function deleteTable() {
 }
 
 /**
+ * Remove the <a> wrapper around the selection (Word's "Remove Link").
+ */
+export function unlinkSelection() {
+    var sel = getSelectionOrNull();
+    if (!sel) return false;
+    var range = sel.getRangeAt(0);
+    var node = range.commonAncestorContainer;
+    var root = node && node.nodeType === 1 ? node : node.parentElement;
+    if (!root) return false;
+    var anchors = [];
+    if (root.tagName && root.tagName.toLowerCase() === "a") {
+        anchors.push(root);
+    } else if (root.querySelectorAll) {
+        root.querySelectorAll("a").forEach(function (a) { anchors.push(a); });
+    }
+    anchors.forEach(function (a) {
+        var parent = a.parentNode;
+        if (!parent) return;
+        while (a.firstChild) parent.insertBefore(a.firstChild, a);
+        parent.removeChild(a);
+    });
+    return true;
+}
+
+/**
  * Insert a page-number field ({PAGE}) at the caret. Rendered as "Page N"
  * on-screen by the editor and as a true page counter in print/export.
  */
@@ -629,5 +654,6 @@ export default {
     deleteTableColumn: deleteTableColumn,
     deleteTable: deleteTable,
     insertPageNumberField: insertPageNumberField,
+    unlinkSelection: unlinkSelection,
     escapeHtml: escapeHtml,
 };

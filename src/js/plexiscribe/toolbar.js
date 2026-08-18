@@ -10,6 +10,8 @@ import {
   insertHorizontalRule,
   wrapSelectionInLink,
   replaceSelectionHtml,
+  replaceSelectionText,
+  unlinkSelection,
 } from './format.js';
 import { CASE_LABELS } from './case.js';
 import { SYMBOL_CATEGORIES, escapeForHtml } from './symbols.js';
@@ -248,6 +250,8 @@ function buildInsertTab(container, _editor) {
         createElement("button", { className: "ribbon-btn", dataset: { action: "insert-table" }, title: "Table", innerHTML: '<i class="ph ph-table"></i><span>Table</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "insert-image" }, title: "Image", innerHTML: '<i class="ph ph-image"></i><span>Image</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "insert-link" }, title: "Link", innerHTML: '<i class="ph ph-link"></i><span>Link</span>' }),
+        createElement("button", { className: "ribbon-btn", dataset: { action: "unlink" }, title: "Remove Link", innerHTML: '<i class="ph ph-link-break"></i><span>Unlink</span>' }),
+        createElement("button", { className: "ribbon-btn", dataset: { action: "insert-date-time" }, title: "Date & Time", innerHTML: '<i class="ph ph-calendar"></i><span>Date & Time</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "insert-hr" }, title: "Divider", innerHTML: '<i class="ph ph-minus"></i><span>Divider</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "insert-code" }, title: "Code Block", innerHTML: '<i class="ph ph-code"></i><span>Code</span>' }),
         createElement("button", { className: "ribbon-btn", dataset: { action: "insert-quote" }, title: "Quote", innerHTML: '<i class="ph ph-quotes"></i><span>Quote</span>' }),
@@ -887,6 +891,37 @@ function openHeaderFooterDialog(anchor) {
     setTimeout(function () { headerInput.focus(); }, 0);
 }
 
+function openDateTimePopover(anchor) {
+    var container = document.createElement("div");
+    container.className = "plexiscribe-headerfooter-popover";
+
+    var title = document.createElement("div");
+    title.className = "plexiscribe-popover-title";
+    title.textContent = "Date & time";
+    container.appendChild(title);
+
+    var now = new Date();
+    var formats = [
+        now.toLocaleDateString(),
+        now.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }),
+        now.toLocaleTimeString(),
+        now.toLocaleString(),
+    ];
+    formats.forEach(function (value) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ribbon-btn";
+        btn.textContent = value;
+        btn.addEventListener("click", function () {
+            replaceSelectionText(value);
+            closePopover();
+        });
+        container.appendChild(btn);
+    });
+
+    showPopover(anchor, container);
+}
+
 function wireRibbonActions() {
     var container = document.querySelector(".plexiscribe-ribbon");
     if (!container) return;
@@ -1185,6 +1220,12 @@ case "insert-image": {
                     if (typeof window.PlexiscribeManager === "object" && typeof window.PlexiscribeManager.insertPageNumber === "function") {
                         window.PlexiscribeManager.insertPageNumber();
                     }
+                    break;
+                case "unlink":
+                    unlinkSelection();
+                    break;
+                case "insert-date-time":
+                    openDateTimePopover(el);
                     break;
             }
         });

@@ -36,7 +36,6 @@ import {
   insertTableColumn,
   deleteTableColumn,
   deleteTable,
-  insertPageNumberField,
 } from './plexiscribe/format.js';
 import { changeCase as changeTextCase } from './plexiscribe/case.js';
 import {
