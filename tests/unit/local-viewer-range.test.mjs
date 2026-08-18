@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { DatabaseSync } from 'node:sqlite';
+import { serializeDb } from './test-db.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -64,7 +65,7 @@ function openNodeSqlite(dbBytes) {
         get: (sql, ...params) => db.prepare(sql).get(...params),
         run,
         exec: (sql) => db.exec(sql),
-        serialize: () => db.serialize(),
+        serialize: () => serializeDb(db),
         close: () => db.close(),
     };
 }
@@ -78,7 +79,7 @@ function makeSeedContainer(cells = []) {
     for (const [row, column, value] of cells) {
         seed.run('s1', row, column, 'number', JSON.stringify(value), null, null, 1, 1);
     }
-    const bytes = db.serialize();
+    const bytes = serializeDb(db);
     db.close();
     return encodeContainer(bytes, { compression: COMPRESS_NONE });
 }
@@ -167,7 +168,7 @@ test('copy of a multi-cell range pastes types and formulas at the target', async
     const { dbBytes } = await decodeContainer(exported);
     formulaDb.deserialize(dbBytes);
     formulaDb.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 1, 1, 'formula', NULL, 'A1*4', NULL, 1, 1)");
-    const withFormula = formulaDb.serialize();
+    const withFormula = serializeDb(formulaDb);
     formulaDb.close();
     handle.close();
     host.remove();

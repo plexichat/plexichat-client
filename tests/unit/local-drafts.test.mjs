@@ -2,6 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import { DatabaseSync } from 'node:sqlite';
+import { serializeDb } from './test-db.mjs';
 
 import { encodeContainer, COMPRESS_NONE } from '../../src/js/suite/apps/plexisum/container.js';
 import { openLocalWorkbook } from '../../src/js/suite/apps/plexisum/local-file.js';
@@ -57,7 +58,7 @@ function openNodeSqlite(dbBytes) {
             return { changes: Number(info.changes), lastInsertRowid: Number(info.lastInsertRowid) };
         },
         exec: (sql) => db.exec(sql),
-        serialize: () => db.serialize(),
+        serialize: () => serializeDb(db),
         close: () => db.close(),
     };
 }
@@ -69,7 +70,7 @@ function makeSeedContainer() {
     db.exec("INSERT INTO sum_sheets (id, name, position, deleted, created_at, updated_at) VALUES ('s1', 'Main', 0, 0, 1, 1)");
     db.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 0, 0, 'number', '5', NULL, NULL, 1, 1)");
     db.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 0, 1, 'text', '\"keep\"', NULL, NULL, 1, 1)");
-    const bytes = db.serialize();
+    const bytes = serializeDb(db);
     db.close();
     return encodeContainer(bytes, { compression: COMPRESS_NONE });
 }

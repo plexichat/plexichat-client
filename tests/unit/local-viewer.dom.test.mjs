@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { DatabaseSync } from 'node:sqlite';
+import { serializeDb } from './test-db.mjs';
 
 // Set up a DOM before the local-viewer module is *called* (it only touches
 // document/window inside mountLocalPlexisum, so hoisted imports are safe).
@@ -54,7 +55,7 @@ function makeSeedBytes() {
     db.exec("INSERT INTO sum_meta (key, value) VALUES ('workbook_id', '42')");
     db.exec("INSERT INTO sum_sheets (id, name, position, deleted, created_at, updated_at) VALUES ('s1', 'Sheet1', 0, 0, 1, 1)");
     db.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 0, 0, 'number', '10', NULL, NULL, 1, 1)");
-    const bytes = db.serialize();
+    const bytes = serializeDb(db);
     db.close();
     return bytes;
 }
@@ -73,7 +74,7 @@ function openNodeSqlite(dbBytes) {
         get: (sql, ...params) => db.prepare(sql).get(...params),
         run,
         exec: (sql) => db.exec(sql),
-        serialize: () => db.serialize(),
+        serialize: () => serializeDb(db),
         close: () => db.close(),
     };
 }
@@ -92,7 +93,7 @@ test('editing a cell preserves its style so merged cells keep formatting', async
     styledDb.exec("INSERT INTO sum_meta (key, value) VALUES ('workbook_id', '42')");
     styledDb.exec("INSERT INTO sum_sheets (id, name, position, deleted, created_at, updated_at) VALUES ('s1', 'Sheet1', 0, 0, 1, 1)");
     styledDb.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 0, 0, 'number', '10', NULL, '{\"bold\":true,\"fill\":{\"color\":\"#ffe08a\"}}', 1, 1)");
-    const styledBytes = styledDb.serialize();
+    const styledBytes = serializeDb(styledDb);
     styledDb.close();
 
     const containerBytes = await encodeContainer(styledBytes, { compression: COMPRESS_NONE });

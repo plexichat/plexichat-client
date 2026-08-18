@@ -2,6 +2,7 @@ import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import 'fake-indexeddb/auto';
 import { DatabaseSync } from 'node:sqlite';
+import { serializeDb } from './test-db.mjs';
 
 import { getCachedWorkbook, putCachedWorkbook, clearCachedWorkbooks } from '../../src/js/suite/apps/plexisum/local-cache.js';
 import { openLocalWorkbook } from '../../src/js/suite/apps/plexisum/local-file.js';
@@ -47,7 +48,7 @@ function buildContainerBytes() {
     db.exec("INSERT INTO sum_operations (operation_id, actor_id, base_revision, result_revision, operation_type, payload_json, created_at) VALUES ('op1', 1, 0, 9, 'set_cell', '{}', 1)");
     db.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 0, 0, 'number', '10', NULL, NULL, 9, 1)");
     db.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 0, 1, 'text', '\"hello\"', NULL, NULL, 9, 1)");
-    const bytes = db.serialize();
+    const bytes = serializeDb(db);
     db.close();
     return encodeContainer(bytes, { compression: COMPRESS_NONE });
 }

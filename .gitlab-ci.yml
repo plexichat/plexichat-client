@@ -228,9 +228,14 @@ test:e2e:
       cd ../plexichat
       # Align the backend to the same branch the client is testing so the e2e
       # specs exercise the matching server endpoints. Falls back to the
-      # cloned default branch when the branch does not exist on the backend.
-      if git fetch --depth 1 origin "${CI_COMMIT_REF_NAME}" 2>/dev/null; then
+      # cloned default branch when the branch does not exist (or is not
+      # fetchable) on the backend, so the job never hard-fails at checkout.
+      if git fetch --depth 1 origin "+refs/heads/${CI_COMMIT_REF_NAME}:refs/remotes/origin/${CI_COMMIT_REF_NAME}"; then
         git checkout -f "origin/${CI_COMMIT_REF_NAME}"
+        echo "Aligned backend to ${CI_COMMIT_REF_NAME}"
+      else
+        echo "Backend branch ${CI_COMMIT_REF_NAME} not available; using default branch for e2e"
+        git checkout -f "${CI_DEFAULT_BRANCH}"
       fi
       python3 -m venv .venv
       . .venv/bin/activate
