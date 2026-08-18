@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { DatabaseSync } from 'node:sqlite';
-import { serializeDb } from './test-db.mjs';
+import { serializeDb, deserializeDb } from './test-db.mjs';
 
 // Set up a DOM before the local-viewer module is *called*.
 const window = new Window();
@@ -59,8 +59,7 @@ function makeSeedBytes() {
 }
 
 function openNodeSqlite(dbBytes) {
-    const db = new DatabaseSync(':memory:');
-    db.deserialize(dbBytes);
+    const db = deserializeDb(dbBytes);
     const run = (sql, ...params) => {
         const stmt = db.prepare(sql);
         const info = stmt.run(...params);

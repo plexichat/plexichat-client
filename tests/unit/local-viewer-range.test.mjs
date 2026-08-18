@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { DatabaseSync } from 'node:sqlite';
-import { serializeDb } from './test-db.mjs';
+import { serializeDb, deserializeDb } from './test-db.mjs';
 
 const window = new Window();
 globalThis.window = window;
@@ -52,8 +52,7 @@ CREATE TABLE sum_conditional_formats (
 `;
 
 function openNodeSqlite(dbBytes) {
-    const db = new DatabaseSync(':memory:');
-    db.deserialize(dbBytes);
+    const db = deserializeDb(dbBytes);
     const run = (sql, ...params) => {
         const stmt = db.prepare(sql);
         const info = stmt.run(...params);
@@ -161,12 +160,10 @@ test('splitTsvRow and parseClipboardGrid handle tabs, newlines, and quoted cells
 
 test('copy of a multi-cell range pastes types and formulas at the target', async () => {
     const { handle, host } = await mountViewer([[0, 0, 10], [0, 1, 20]]);
-    const formulaDb = new DatabaseSync(':memory:');
-    // B2 is a formula =A1*4 (computed 40) — verify paste preserves value_type.
     const { decodeContainer } = await import('../../src/js/suite/apps/plexisum/container.js');
     const exported = await handle.exportBytes();
     const { dbBytes } = await decodeContainer(exported);
-    formulaDb.deserialize(dbBytes);
+    const formulaDb = deserializeDb(dbBytes);
     formulaDb.exec("INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('s1', 1, 1, 'formula', NULL, 'A1*4', NULL, 1, 1)");
     const withFormula = serializeDb(formulaDb);
     formulaDb.close();

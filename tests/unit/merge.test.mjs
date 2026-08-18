@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { serializeDb } from './test-db.mjs';
+import { serializeDb, deserializeDb } from './test-db.mjs';
 
 import { encodeContainer, COMPRESS_NONE } from '../../src/js/suite/apps/plexisum/container.js';
 import { openLocalWorkbook } from '../../src/js/suite/apps/plexisum/local-file.js';
@@ -43,8 +43,7 @@ CREATE TABLE sum_conditional_formats (
 `;
 
 function openNodeSqlite(dbBytes) {
-    const db = new DatabaseSync(':memory:');
-    db.deserialize(dbBytes);
+    const db = deserializeDb(dbBytes);
     return {
         raw: db,
         all: (sql, ...params) => db.prepare(sql).all(...params),

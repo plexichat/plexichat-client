@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { DatabaseSync } from 'node:sqlite';
-import { serializeDb } from './test-db.mjs';
+import { serializeDb, deserializeDb } from './test-db.mjs';
 
 // Set up a DOM before the local-viewer module is *called* (it only touches
 // document/window inside mountLocalPlexisum, so hoisted imports are safe).
@@ -61,8 +61,7 @@ function makeSeedBytes() {
 }
 
 function openNodeSqlite(dbBytes) {
-    const db = new DatabaseSync(':memory:');
-    db.deserialize(dbBytes);
+    const db = deserializeDb(dbBytes);
     const run = (sql, ...params) => {
         const stmt = db.prepare(sql);
         const info = stmt.run(...params);
@@ -173,8 +172,7 @@ test('in-place edit persists to the workbook and is exported on download', async
     // Download: export the container and read the edits straight from SQLite.
     const exported = await handle.exportBytes();
     const { dbBytes } = await decodeContainer(exported);
-    const check = new DatabaseSync(':memory:');
-    check.deserialize(dbBytes);
+    const check = deserializeDb(dbBytes);
     const rows = check.prepare('SELECT row_index, column_index, value_type, value_json, formula FROM sum_cells ORDER BY row_index, column_index').all();
     assert.equal(rows.length, 2);
     assert.equal(rows[0].value_json, '55');
