@@ -10,7 +10,7 @@
 
 /** @typedef {'personal'|'conversation'|'server'} SuiteScope */
 
-/** @typedef {'available'|'disabled_by_config'|'disabled_by_license'|'dependency_missing'|'misconfigured'} SuiteCapabilityState */
+/** @typedef {'available'|'evaluation'|'disabled_by_config'|'disabled_by_license'|'dependency_missing'|'misconfigured'} SuiteCapabilityState */
 
 /**
  * @typedef {Object} SuiteAppManifest

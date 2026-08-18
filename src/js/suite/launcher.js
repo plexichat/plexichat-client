@@ -510,10 +510,13 @@ function escapeHtml(value) {
 function appAvailabilityLabel(app) {
     if (app.availability === 'contract_only') return 'Backend contract in progress';
     if (app.availability === 'offline') return 'Using local app catalog';
+    const state = app.capabilityState;
+    if (state && state.state === 'evaluation') {
+        return 'Evaluation mode — content auto-expires';
+    }
     if (app.availability && app.availability !== 'available') {
         // Surface the server's reason (license vs config) instead of a bare
         // "Unavailable" so users and admins know what to do.
-        const state = app.capabilityState;
         if (state && state.message) return state.message;
         if (state && state.state === 'disabled_by_license') return 'Requires a license';
         if (state && state.state === 'disabled_by_config') return 'Disabled by server configuration';
@@ -525,6 +528,15 @@ function appAvailabilityLabel(app) {
 function isAppOpenable(app) {
     if (!app) return false;
     if (app.availability === 'available') return true;
+    // Evaluation mode is usable (ephemeral), so it must open. The server
+    // normally folds it into ``available``, but older/edge responses may still
+    // surface ``evaluation`` directly.
+    if (
+        app.availability === 'evaluation' ||
+        app.capabilityState?.state === 'evaluation'
+    ) {
+        return true;
+    }
     // A server may report an offline-capable app, but that does not mean this
     // client has a usable local workspace. Keep that decision local and
     // explicit so Stash/Sum do not become clickable without their backend.
