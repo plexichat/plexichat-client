@@ -1051,13 +1051,6 @@ var PlexiscriptManager = (function () {
     return btoa(bin);
   }
 
-  function base64ToUtf8(b64) {
-    var bin = atob(String(b64 || ""));
-    var bytes = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
-  }
-
   function insertFileIntoProject(name, content, sourceLabel) {
     var result = upsertFile(state.files, { name: name, content: content || "" });
     if (result.error) {
