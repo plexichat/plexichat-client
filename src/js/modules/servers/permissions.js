@@ -64,6 +64,11 @@ const AVAILABLE_PERMISSIONS = {
     'stickers.manage': 'Upload and manage stickers',
     'audit.view': 'View audit logs',
     'bots.add': 'Add bots to the server',
+    'artifact.view': 'View artifacts (whiteboards, docs, code)',
+    'artifact.create': 'Create artifacts in the server',
+    'artifact.edit': 'Edit artifacts',
+    'artifact.delete': 'Delete artifacts',
+    'artifact.manage_retention': 'Manage artifact retention',
     '*': 'Wildcard — grants all current and future permissions',
 };
 
