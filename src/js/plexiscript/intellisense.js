@@ -118,6 +118,53 @@ export function suggestCompletions(language, prefix, limit) {
 }
 
 /**
+ * Expand a TextMate-style snippet template into plain text plus its tab-stop
+ * map. Placeholders like `${1:name}`, `${1}`, and `$1` become editable stops;
+ * `$0`/`${0}` is the final caret position.
+ * @returns {{text:string, stops:Array<{index:number,start:number,end:number,placeholder:string}>, final:number|null}}
+ */
+export function expandSnippet(template) {
+    const source = String(template == null ? '' : template);
+    let text = '';
+    const occurrences = [];
+    let final = null;
+    const re = /\$\{(\d+)(?::([^}]*))?\}|\$(\d+)/g;
+    let last = 0;
+    let m;
+    while ((m = re.exec(source)) !== null) {
+        text += source.slice(last, m.index);
+        const index = Number(m[1] != null ? m[1] : m[3]);
+        const placeholder = m[2] != null ? m[2] : '';
+        if (index === 0) {
+            final = text.length;
+        } else {
+            const start = text.length;
+            text += placeholder;
+            occurrences.push({ index, start, end: text.length, placeholder });
+        }
+        last = re.lastIndex;
+    }
+    text += source.slice(last);
+
+    // Link every occurrence of the same index into a single multi-range stop
+    // (so `for ($1 = 0; $1 < $2; $1++)` yields two stops, not four).
+    const byIndex = new Map();
+    occurrences.forEach(function (o) {
+        if (!byIndex.has(o.index)) byIndex.set(o.index, []);
+        byIndex.get(o.index).push(o);
+    });
+    const stops = [];
+    byIndex.forEach(function (list, index) {
+        stops.push({
+            index,
+            ranges: list.map(function (o) { return { start: o.start, end: o.end }; }),
+        });
+    });
+    stops.sort(function (a, b) { return a.index - b.index; });
+    return { text, stops, final };
+}
+
+/**
  * Determine whether a completion should be triggered automatically after
  * typing `char` following `prev` (e.g. a word character after 2+ letters).
  * @param {string} prev

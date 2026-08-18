@@ -14,8 +14,18 @@ import {
     pushCommit,
     sanitizeCommits,
     diffFileBetween,
+    diffReplaceOp,
 } from "../../src/js/plexiscript/vcs.js";
-import { isContinuationLine, insertTraceCalls, supportsPausing, buildDebugWorkerSource } from "../../src/js/plexiscript/debugger.js";
+import {
+    isContinuationLine,
+    insertTraceCalls,
+    supportsPausing,
+    buildDebugWorkerSource,
+    decidePause,
+    scanToMatchingBrace,
+    findNamedFunctions,
+    instrumentForDebug,
+} from "../../src/js/plexiscript/debugger.js";
 
 // ---- project.js ----
 
@@ -151,4 +161,60 @@ test("buildDebugWorkerSource keeps trace helpers in global scope", () => {
     assert.ok(src.includes("data.breakpoints"), "reads breakpoints from message");
     assert.ok(src.includes("data.sab"), "reads the shared control buffer from message");
     assert.ok(src.includes("Atomics.wait"), "pauses via Atomics.wait");
+});
+
+test("decidePause implements step-over/into/out semantics", () => {
+    assert.equal(decidePause(1, 0, 2), true); // step-into: always pause
+    assert.equal(decidePause(2, 2, 2), true); // step-over: same depth
+    assert.equal(decidePause(2, 1, 2), true); // step-over: shallower
+    assert.equal(decidePause(2, 3, 2), false); // step-over: deeper (skip)
+    assert.equal(decidePause(3, 1, 2), true); // step-out: shallower
+    assert.equal(decidePause(3, 2, 2), false); // step-out: same depth
+    assert.equal(decidePause(0, 3, 2), false); // run mode never steps
+});
+
+test("scanToMatchingBrace skips strings and comments", () => {
+    const src = "function f() { var s = '}'; /* } */ return 1; }";
+    const open = src.indexOf("{");
+    const close = scanToMatchingBrace(src, open);
+    assert.equal(src[close], "}");
+    assert.equal(close, src.length - 1);
+});
+
+test("findNamedFunctions locates named function bodies", () => {
+    const funcs = findNamedFunctions("function add(a, b) { return a + b; }\nconst x = function inner() { return 1; };");
+    assert.equal(funcs.length, 2);
+    assert.equal(funcs[0].name, "add");
+    assert.equal(funcs[1].name, "inner");
+});
+
+test("instrumentForDebug adds line, depth, stack and var hooks without shifting lines", () => {
+    const src = "let a = 1;\nfunction inc(n) {\n  let r = n + a;\n  return r;\n}\nconsole.log(inc(a));\n";
+    const { instrumented } = instrumentForDebug(src);
+    const lines = instrumented.split("\n");
+    assert.equal(lines.length, src.split("\n").length, "line count preserved");
+    assert.ok(lines[0].includes("__line(1") && lines[0].includes("__var(\"a\", a)"), "declaration hook");
+    assert.ok(lines[1].includes("__enter(\"inc\", 2)"), "enter hook");
+    assert.ok(lines[2].includes("__line(3") && lines[2].includes("__var(\"r\", r)"), "inner declaration hook");
+    assert.ok(lines[4].includes("__leave()"), "leave hook before closing brace");
+    assert.ok(lines[5].includes("__line(6"), "trace resumes after function");
+});
+
+// ---- vcs.js diffReplaceOp (live-collaboration op) ----
+
+test("diffReplaceOp returns null for identical strings", () => {
+    assert.equal(diffReplaceOp("same", "same"), null);
+    assert.equal(diffReplaceOp("", ""), null);
+});
+
+test("diffReplaceOp computes a minimal middle replacement", () => {
+    assert.deepEqual(diffReplaceOp("hello world", "hello there world"), { index: 6, length: 0, text: "there " });
+    assert.deepEqual(diffReplaceOp("hello", "heXXo"), { index: 2, length: 2, text: "XX" });
+});
+
+test("diffReplaceOp handles insertions, deletions, and edge cases", () => {
+    assert.deepEqual(diffReplaceOp("abc", "abcd"), { index: 3, length: 0, text: "d" });
+    assert.deepEqual(diffReplaceOp("abcd", "abc"), { index: 3, length: 1, text: "" });
+    assert.deepEqual(diffReplaceOp("", "abc"), { index: 0, length: 0, text: "abc" });
+    assert.deepEqual(diffReplaceOp("abc", ""), { index: 0, length: 3, text: "" });
 });

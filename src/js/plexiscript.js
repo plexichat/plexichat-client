@@ -1,9 +1,12 @@
-import { createEditor as createEditorModule, getContent as getContentModule, setContent as setContentModule, onHistoryChange as onHistoryChangeModule, setLanguage as setLanguageModule, setTheme as setThemeModule, setFontSize as setFontSizeModule, setTabSize as setTabSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule, getCursorPosition as getCursorPositionModule, setCursorPosition as setCursorPositionModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, getView as getViewModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, destroy as destroyEditorModule } from './plexiscript/editor.js';
+import { createEditor as createEditorModule, getContent as getContentModule, setContent as setContentModule, onHistoryChange as onHistoryChangeModule, onChange as onChangeModule, setLanguage as setLanguageModule, setTheme as setThemeModule, setFontSize as setFontSizeModule, setTabSize as setTabSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule, getCursorPosition as getCursorPositionModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, getView as getViewModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, setRemoteCursor as setRemoteCursorModule, clearRemoteCursor as clearRemoteCursorModule, lineChToOffset as lineChToOffsetModule, getSelectionOffset as getSelectionOffsetModule, setCursorOffset as setCursorOffsetModule, selectRanges as selectRangesModule, destroy as destroyEditorModule } from './plexiscript/editor.js';
 import { runCodeSandboxed, isRunnableInBrowser } from './plexiscript/runtime.js';
-import { suggestCompletions } from './plexiscript/intellisense.js';
-import { projectFromPayload, projectToPayload, upsertFile, removeFile, validateFileName } from './plexiscript/project.js';
-import { createCommit, pushCommit, sanitizeCommits, renderDiffText, diffFileBetween } from './plexiscript/vcs.js';
-import { insertTraceCalls, buildDebugWorkerSource, supportsPausing } from './plexiscript/debugger.js';
+import { suggestCompletions, expandSnippet } from './plexiscript/intellisense.js';
+import { projectFromPayload, projectToPayload, upsertFile, removeFile } from './plexiscript/project.js';
+import { createCommit, pushCommit, sanitizeCommits, renderDiffText, diffFileBetween, diffReplaceOp } from './plexiscript/vcs.js';
+import { instrumentForDebug, buildDebugWorkerSource, supportsPausing } from './plexiscript/debugger.js';
+import { openFileFromDisk } from './plexiscript/file-handlers.js';
+import { sanitizePath, isPathTraversal, detectBinary, MAX_FILE_SIZE, MAX_FILENAME_LENGTH } from './plexiscript/security.js';
+import { getStashItems, uploadStashFile, createStashDownloadTicket, redeemStashDownloadTicket } from './api/stash.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -117,6 +120,19 @@ var PlexiscriptManager = (function () {
     debugSAB: null,
     debugState: null,
     debugRunning: false,
+    debugSource: null,
+    debugDepths: null,
+    // Live collaboration: the last content shipped over the fabric (so each
+    // local edit emits a minimal single-range op), remote presence, and the
+    // throttled cursor broadcast state.
+    lastEmittedContent: null,
+    remotePeers: new Map(),
+    presenceSentAt: 0,
+    presenceTimer: null,
+    minimapEl: null,
+    minimapTimer: null,
+    // Active snippet (tab-stop navigation after inserting a completion).
+    activeSnippet: null,
   };
 
   var LANGUAGES = {
@@ -267,10 +283,27 @@ var PlexiscriptManager = (function () {
     state.currentLine = pos.line;
     state.currentCol = pos.ch;
     updateStatusBar();
+    broadcastPresence();
   }
 
   function createEditor(container) {
-    var view = createEditorModule(container, {
+    container.classList.add("plexiscript-container");
+    container.innerHTML = "";
+
+    // Editor main area + an optional minimap sidebar (a scaled, scrollable
+    // silhouette of the document with a draggable viewport indicator).
+    var main = document.createElement("div");
+    main.className = "plexiscript-editor-main";
+    container.appendChild(main);
+
+    var minimap = document.createElement("div");
+    minimap.className = "plexiscript-minimap";
+    minimap.id = MODAL_ID + "-minimap";
+    minimap.style.display = "none";
+    container.appendChild(minimap);
+    state.minimapEl = minimap;
+
+    var view = createEditorModule(main, {
       language: state.language,
       theme: state.theme,
       fontSize: state.fontSize,
@@ -286,6 +319,13 @@ var PlexiscriptManager = (function () {
       state.dirty = true;
       updateUndoButtons();
     });
+
+    // Local edits (typing/paste) are diffed against the last shipped content
+    // and broadcast as minimal single-range ops over the collaboration fabric.
+    onChangeModule(function (newContent) {
+      onLocalContentChange(newContent);
+    });
+    syncContentBaseline();
 
     applyTheme();
 
@@ -315,11 +355,28 @@ var PlexiscriptManager = (function () {
           closeFindReplace();
         }
       });
+      // Capture-phase Tab/Escape handling for active snippet tab-stops (runs
+      // before CodeMirror's keymap so Tab does not insert spaces).
+      view.dom.addEventListener("keydown", function (e) {
+        if (e.key === "Tab" && state.activeSnippet) {
+          e.preventDefault();
+          e.stopPropagation();
+          jumpToNextSnippetStop(e.shiftKey);
+        } else if (e.key === "Escape" && state.activeSnippet) {
+          state.activeSnippet = null;
+        }
+      }, true);
       view.dom.addEventListener("keyup", updateCursorPosition);
       view.dom.addEventListener("click", updateCursorPosition);
       view.dom.addEventListener("mousedown", updateCursorPosition);
       view.dom.addEventListener("scroll", updateCursorPosition);
     }
+
+    if (view && view.scrollDOM) {
+      view.scrollDOM.addEventListener("scroll", updateMinimapViewport);
+    }
+    renderMinimap();
+    wireMinimapInteraction();
 
     return view;
   }
@@ -334,6 +391,98 @@ var PlexiscriptManager = (function () {
     view.dom.style.background = theme.bg;
     view.dom.style.color = theme.fg;
     setThemeModule(state.theme);
+  }
+
+  // ---- Minimap ------------------------------------------------------------
+
+  function toggleMinimap() {
+    state.showMinimap = !state.showMinimap;
+    var btn = $(MODAL_ID + "-toggle-minimap");
+    if (btn) btn.classList.toggle("active", state.showMinimap);
+    renderMinimap();
+  }
+
+  function scheduleMinimapRefresh() {
+    if (state.minimapTimer) clearTimeout(state.minimapTimer);
+    state.minimapTimer = setTimeout(renderMinimap, 250);
+  }
+
+  // Sync the collaboration emit baseline with the current content and refresh
+  // the minimap after any programmatic (non-typing) content change.
+  function syncContentBaseline() {
+    state.lastEmittedContent = getContentModule();
+    state.activeSnippet = null;
+    scheduleMinimapRefresh();
+  }
+
+  function renderMinimap() {
+    var el = state.minimapEl;
+    var view = getViewModule();
+    if (!el || !view) return;
+    if (!state.showMinimap) {
+      el.style.display = "none";
+      return;
+    }
+    el.style.display = "block";
+    var code = el.querySelector(".plexiscript-minimap-code");
+    var vp = el.querySelector(".plexiscript-minimap-viewport");
+    if (!code) {
+      code = document.createElement("pre");
+      code.className = "plexiscript-minimap-code";
+      el.appendChild(code);
+    }
+    if (!vp) {
+      vp = document.createElement("div");
+      vp.className = "plexiscript-minimap-viewport";
+      el.appendChild(vp);
+    }
+    code.textContent = getContentModule();
+    updateMinimapViewport();
+  }
+
+  function updateMinimapViewport() {
+    var el = state.minimapEl;
+    var view = getViewModule();
+    if (!el || !view || !state.showMinimap) return;
+    var code = el.querySelector(".plexiscript-minimap-code");
+    var vp = el.querySelector(".plexiscript-minimap-viewport");
+    if (!code || !vp) return;
+    var scroller = view.scrollDOM;
+    if (!scroller) return;
+    var total = code.scrollHeight;
+    if (!total) return;
+    var scrollable = Math.max(1, scroller.scrollHeight - scroller.clientHeight);
+    var ratioTop = scroller.scrollTop / scrollable;
+    var ratioH = scroller.clientHeight / Math.max(1, scroller.scrollHeight);
+    vp.style.top = Math.min(1, ratioTop) * total + "px";
+    vp.style.height = Math.max(10, ratioH * total) + "px";
+  }
+
+  function wireMinimapInteraction() {
+    var el = state.minimapEl;
+    if (!el || el._minimapWired) return;
+    el._minimapWired = true;
+    var dragging = false;
+    function scrollFromEvent(e) {
+      var view = getViewModule();
+      if (!view || !view.scrollDOM) return;
+      var rect = el.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      var ratio = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      var scroller = view.scrollDOM;
+      scroller.scrollTop = ratio * (scroller.scrollHeight - scroller.clientHeight);
+    }
+    el.addEventListener("mousedown", function (e) {
+      dragging = true;
+      scrollFromEvent(e);
+      e.preventDefault();
+    });
+    document.addEventListener("mousemove", function (e) {
+      if (dragging) scrollFromEvent(e);
+    });
+    document.addEventListener("mouseup", function () {
+      dragging = false;
+    });
   }
 
   function buildToolbarHtml() {
@@ -386,6 +535,9 @@ var PlexiscriptManager = (function () {
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-new-file" title="New file"><i class="ph ph-file-plus"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-file" title="Open file from disk"><i class="ph ph-folder-open"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-open-stash" title="Open file from PlexiStash"><i class="ph ph-archive"></i></button>' +
+          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save-stash" title="Save to PlexiStash"><i class="ph ph-cloud-arrow-up"></i></button>' +
           '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-commit" title="Commit (local version control)"><i class="ph ph-git-commit"></i></button>' +
         '</div>' +
         '<div class="plexiscript-toolbar-group">' +
@@ -457,8 +609,7 @@ var PlexiscriptManager = (function () {
     wrapBtn.classList.toggle("active", state.wordWrap);
 
     $(MODAL_ID + "-toggle-minimap").addEventListener("click", function () {
-      state.showMinimap = !state.showMinimap;
-      this.classList.toggle("active", state.showMinimap);
+      toggleMinimap();
     });
     var minimapBtn = $(MODAL_ID + "-toggle-minimap");
     minimapBtn.classList.toggle("active", state.showMinimap);
@@ -506,6 +657,12 @@ var PlexiscriptManager = (function () {
     // Multi-file project + local version control + debugger.
     var newFileBtn = $(MODAL_ID + "-new-file");
     if (newFileBtn) newFileBtn.addEventListener("click", addNewFile);
+    var openFileBtn = $(MODAL_ID + "-open-file");
+    if (openFileBtn) openFileBtn.addEventListener("click", openFileFromDiskAction);
+    var openStashBtn = $(MODAL_ID + "-open-stash");
+    if (openStashBtn) openStashBtn.addEventListener("click", openFromStash);
+    var saveStashBtn = $(MODAL_ID + "-save-stash");
+    if (saveStashBtn) saveStashBtn.addEventListener("click", saveToStash);
     var commitBtn = $(MODAL_ID + "-commit");
     if (commitBtn) commitBtn.addEventListener("click", openCommitPanel);
     var debugBtn = $(MODAL_ID + "-debug");
@@ -605,21 +762,67 @@ var PlexiscriptManager = (function () {
 
   function insertCompletion(prefix, text) {
     closeCompletions();
-    var pos = getCursorPositionModule();
     var content = getContentModule();
-    var lines = content.split("\n");
-    var line = pos && pos.line != null ? pos.line : 0;
-    var col = pos && pos.ch != null ? pos.ch : 0;
-    var lineText = lines[line] || "";
-    var before = lineText.slice(0, col);
-    // Replace the typed prefix with the completion text.
-    var stripped = before.slice(0, before.length - (prefix ? prefix.length : 0));
-    var newLine = stripped + text + lineText.slice(col);
-    lines[line] = newLine;
-    setContentModule(lines.join("\n"));
-    var caret = stripped.length + text.length;
-    setCursorPositionModule(line, caret);
+    var selFrom = getSelectionOffsetModule();
+    var prefixStart = Math.max(0, selFrom - (prefix ? prefix.length : 0));
+    var expanded = expandSnippet(text);
+    var newContent = content.slice(0, prefixStart) + expanded.text + content.slice(selFrom);
+    setContentModule(newContent);
+    onLocalContentChange(newContent);
+
+    // Activate tab-stop navigation. Stops are stored as absolute offsets and
+    // shifted as the user types so Tab keeps landing on the right placeholder.
+    state.activeSnippet = {
+      stops: expanded.stops.map(function (s) {
+        return {
+          ranges: s.ranges.map(function (r) {
+            return { from: prefixStart + r.start, to: prefixStart + r.end };
+          }),
+        };
+      }),
+      final: expanded.final != null ? prefixStart + expanded.final : null,
+      current: 0,
+    };
+    if (state.activeSnippet.stops.length) {
+      var first = state.activeSnippet.stops[0];
+      selectRangesModule(first.ranges);
+    } else if (state.activeSnippet.final != null) {
+      setCursorOffsetModule(state.activeSnippet.final);
+    } else {
+      setCursorOffsetModule(prefixStart + expanded.text.length);
+    }
     focusModule();
+  }
+
+  function adjustActiveSnippet(op) {
+    var s = state.activeSnippet;
+    if (!s) return;
+    var delta = op.text.length - op.length;
+    var editEnd = op.index + op.length;
+    s.stops.forEach(function (st) {
+      st.ranges.forEach(function (r) {
+        if (r.from >= editEnd) {
+          r.from += delta;
+          r.to += delta;
+        }
+      });
+    });
+    if (s.final != null && s.final >= editEnd) s.final += delta;
+  }
+
+  function jumpToNextSnippetStop(backward) {
+    var s = state.activeSnippet;
+    if (!s) return false;
+    s.current = backward ? Math.max(0, s.current - 1) : s.current + 1;
+    if (s.current >= s.stops.length) {
+      var finalPos = s.final != null ? s.final : (s.stops.length ? s.stops[s.stops.length - 1].ranges[0].to : 0);
+      setCursorOffsetModule(finalPos);
+      state.activeSnippet = null;
+      return true;
+    }
+    var st = s.stops[s.current];
+    selectRangesModule(st.ranges);
+    return true;
   }
 
   function onCompletionsOutside(e) {
@@ -671,22 +874,81 @@ var PlexiscriptManager = (function () {
       (function (file) {
         var tab = document.createElement("div");
         tab.className = "plexiscript-file-tab" + (file.id === state.activeFileId ? " active" : "");
-        tab.title = file.name;
+        tab.title = file.name + " (double-click to rename)";
+        tab.draggable = true;
         var label = document.createElement("span");
         label.className = "plexiscript-file-tab-label";
         label.textContent = file.name;
         label.addEventListener("click", function () { switchActiveFile(file.id); });
+        label.addEventListener("dblclick", function () { renameFile(file.id); });
         var close = document.createElement("button");
         close.type = "button";
         close.className = "plexiscript-file-tab-close";
         close.setAttribute("aria-label", "Close " + file.name);
         close.textContent = "\u00d7";
         close.addEventListener("click", function () { deleteFile(file.id); });
+        tab.addEventListener("dragstart", function (e) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", file.id);
+          tab.classList.add("dragging");
+        });
+        tab.addEventListener("dragend", function () {
+          tab.classList.remove("dragging");
+        });
+        tab.addEventListener("dragover", function (e) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+        });
+        tab.addEventListener("drop", function (e) {
+          e.preventDefault();
+          var fromId = e.dataTransfer.getData("text/plain");
+          if (fromId && fromId !== file.id) reorderFiles(fromId, file.id);
+        });
         tab.appendChild(label);
         tab.appendChild(close);
         tabs.appendChild(tab);
       })(state.files[i]);
     }
+  }
+
+  function renameFile(id) {
+    var file = state.files.find(function (f) { return f.id === id; });
+    if (!file) return;
+    var raw = window.prompt("Rename file:", file.name);
+    if (raw == null || raw === file.name) return;
+    if (isPathTraversal(raw) || raw.length > MAX_FILENAME_LENGTH) {
+      if (typeof window.showToast === "function") window.showToast("Invalid file name: no path separators or '..', max " + MAX_FILENAME_LENGTH + " characters.", "error");
+      return;
+    }
+    var name = sanitizePath(raw);
+    if (!name) return;
+    var result = upsertFile(state.files, { id: id, name: name });
+    if (result.error) {
+      if (typeof window.showToast === "function") window.showToast(result.error, "error");
+      return;
+    }
+    state.files = result.files;
+    if (id === state.activeFileId) {
+      state.filename = name;
+      state.language = detectLanguage(name);
+      setLanguageModule(state.language);
+      var langSelect = $(MODAL_ID + "-language");
+      if (langSelect) langSelect.value = state.language;
+    }
+    renderFileTabs();
+    updateStatusBar();
+    state.dirty = true;
+  }
+
+  function reorderFiles(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    var fromIdx = state.files.findIndex(function (f) { return f.id === fromId; });
+    var toIdx = state.files.findIndex(function (f) { return f.id === toId; });
+    if (fromIdx === -1 || toIdx === -1) return;
+    var moved = state.files.splice(fromIdx, 1)[0];
+    state.files.splice(toIdx, 0, moved);
+    renderFileTabs();
+    state.dirty = true;
   }
 
   function switchActiveFile(id) {
@@ -696,6 +958,7 @@ var PlexiscriptManager = (function () {
     var file = currentActiveFile();
     if (file) {
       setContentModule(file.content || "");
+      syncContentBaseline();
       state.filename = file.name;
       state.language = detectLanguage(file.name);
       setLanguageModule(state.language);
@@ -709,8 +972,14 @@ var PlexiscriptManager = (function () {
   }
 
   function addNewFile() {
-    var name = window.prompt("New file name:", "file-" + (state.files.length + 1) + ".js");
-    if (name == null) return;
+    var raw = window.prompt("New file name:", "file-" + (state.files.length + 1) + ".js");
+    if (raw == null) return;
+    if (isPathTraversal(raw) || raw.length > MAX_FILENAME_LENGTH) {
+      if (typeof window.showToast === "function") window.showToast("Invalid file name: no path separators or '..', max " + MAX_FILENAME_LENGTH + " characters.", "error");
+      return;
+    }
+    var name = sanitizePath(raw);
+    if (!name) name = "file-" + (state.files.length + 1) + ".txt";
     var result = upsertFile(state.files, { name: name, content: "" });
     if (result.error) {
       if (typeof window.showToast === "function") window.showToast(result.error, "error");
@@ -722,6 +991,7 @@ var PlexiscriptManager = (function () {
     var file = currentActiveFile();
     if (file) {
       setContentModule("");
+      syncContentBaseline();
       state.filename = file.name;
       state.language = detectLanguage(file.name);
       setLanguageModule(state.language);
@@ -732,6 +1002,185 @@ var PlexiscriptManager = (function () {
     updateCursorPosition();
     updateStatusBar();
     state.dirty = true;
+  }
+
+  function openFileFromDiskAction() {
+    openFileFromDisk().then(function (file) {
+      if (!file) return;
+      if (file.size != null && file.size > MAX_FILE_SIZE) {
+        if (typeof window.showToast === "function") window.showToast("File exceeds the " + (MAX_FILE_SIZE / 1024 / 1024) + "MB limit.", "error");
+        return;
+      }
+      if (detectBinary(file.content)) {
+        if (typeof window.showToast === "function") window.showToast("Binary files cannot be opened in the editor.", "error");
+        return;
+      }
+      var name = sanitizePath(file.name) || "imported.txt";
+      var result = upsertFile(state.files, { name: name, content: file.content || "" });
+      if (result.error) {
+        if (typeof window.showToast === "function") window.showToast(result.error, "error");
+        return;
+      }
+      flushActiveFileContent();
+      state.files = result.files;
+      state.activeFileId = result.id;
+      var opened = currentActiveFile();
+      if (opened) {
+        setContentModule(opened.content || "");
+        syncContentBaseline();
+        state.filename = opened.name;
+        state.language = detectLanguage(opened.name);
+        setLanguageModule(state.language);
+        var langSelect = $(MODAL_ID + "-language");
+        if (langSelect) langSelect.value = state.language;
+      }
+      renderFileTabs();
+      updateCursorPosition();
+      updateStatusBar();
+      state.dirty = true;
+      if (typeof window.showToast === "function") window.showToast("Opened " + name, "success");
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not open file: " + (err && err.message ? err.message : "unknown"), "error");
+    });
+  }
+
+  function utf8ToBase64(str) {
+    var bytes = new TextEncoder().encode(String(str == null ? "" : str));
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToUtf8(b64) {
+    var bin = atob(String(b64 || ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  function insertFileIntoProject(name, content, sourceLabel) {
+    var result = upsertFile(state.files, { name: name, content: content || "" });
+    if (result.error) {
+      if (typeof window.showToast === "function") window.showToast(result.error, "error");
+      return;
+    }
+    flushActiveFileContent();
+    state.files = result.files;
+    state.activeFileId = result.id;
+    var file = currentActiveFile();
+    if (file) {
+      setContentModule(file.content || "");
+      syncContentBaseline();
+      state.filename = file.name;
+      state.language = detectLanguage(file.name);
+      setLanguageModule(state.language);
+      var langSelect = $(MODAL_ID + "-language");
+      if (langSelect) langSelect.value = state.language;
+    }
+    renderFileTabs();
+    updateCursorPosition();
+    updateStatusBar();
+    state.dirty = true;
+    if (typeof window.showToast === "function") window.showToast(sourceLabel + ": " + name, "success");
+  }
+
+  function saveToStash() {
+    if (!state.editor) return;
+    var content = getContentModule();
+    var filename = state.filename || "untitled.txt";
+    uploadStashFile({
+      title: filename,
+      filename: filename,
+      content: utf8ToBase64(content),
+      content_type: "text/plain",
+      scope: "personal",
+    }).then(function (res) {
+      if (res && res.error) {
+        if (typeof window.showToast === "function") window.showToast("Could not save to Stash: " + (res.error.message || "request failed"), "error");
+        return;
+      }
+      if (typeof window.showToast === "function") window.showToast("Saved " + filename + " to PlexiStash", "success");
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not save to Stash: " + (err && err.message ? err.message : "unknown"), "error");
+    });
+  }
+
+  function openFromStash() {
+    getStashItems({ limit: 50 }).then(function (res) {
+      if (res && res.error) {
+        if (typeof window.showToast === "function") window.showToast("Could not list Stash items: " + (res.error.message || "request failed"), "error");
+        return;
+      }
+      var items = Array.isArray(res && res.items) ? res.items : [];
+      items = items.filter(function (it) { return it && it.item_type === "file" && it.media_object_id; });
+      if (!items.length) {
+        if (typeof window.showToast === "function") window.showToast("No Stash files to open.", "info");
+        return;
+      }
+      openStashPicker(items);
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not list Stash items: " + (err && err.message ? err.message : "unknown"), "error");
+    });
+  }
+
+  function openStashPicker(items) {
+    closeStashPicker();
+    var panel = document.createElement("div");
+    panel.className = "plexiscript-overlay plexiscript-stash-picker";
+    panel.id = "plexiscript-stash-picker";
+    var head = document.createElement("div");
+    head.className = "plexiscript-overlay-head";
+    head.innerHTML = "<span>Open from PlexiStash</span>";
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "icon-btn";
+    closeBtn.textContent = "\u00d7";
+    closeBtn.addEventListener("click", closeStashPicker);
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+    var list = document.createElement("div");
+    list.className = "plexiscript-stash-list";
+    items.forEach(function (it) {
+      var meta = it.metadata && typeof it.metadata === "object" ? it.metadata : {};
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "plexiscript-stash-row";
+      var title = document.createElement("span");
+      title.className = "plexiscript-stash-row-title";
+      title.textContent = it.title || "Untitled";
+      var sub = document.createElement("span");
+      sub.className = "plexiscript-stash-row-sub";
+      sub.textContent = meta.content_type || "file";
+      row.appendChild(title);
+      row.appendChild(sub);
+      row.addEventListener("click", function () { fetchStashFile(it); });
+      list.appendChild(row);
+    });
+    panel.appendChild(list);
+    document.body.appendChild(panel);
+  }
+
+  function closeStashPicker() {
+    var panel = document.getElementById("plexiscript-stash-picker");
+    if (panel) panel.remove();
+  }
+
+  function fetchStashFile(item) {
+    closeStashPicker();
+    createStashDownloadTicket(item.id).then(function (res) {
+      if (res && res.error) throw new Error(res.error.message || "could not create download ticket");
+      var ticket = res.ticket || (res.data && res.data.ticket);
+      return redeemStashDownloadTicket(ticket);
+    }).then(function (redeemed) {
+      if (redeemed && redeemed.error) throw new Error(redeemed.error.message || "download denied");
+      var mediaUrl = redeemed.media_url || (redeemed.data && redeemed.data.media_url);
+      if (!mediaUrl) throw new Error("no downloadable content");
+      return fetch(mediaUrl).then(function (r) { return r.text(); });
+    }).then(function (text) {
+      insertFileIntoProject(item.title || "stash.txt", text, "Opened from Stash");
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not open from Stash: " + (err && err.message ? err.message : "unknown"), "error");
+    });
   }
 
   function deleteFile(id) {
@@ -746,6 +1195,7 @@ var PlexiscriptManager = (function () {
       var file = currentActiveFile();
       if (file) {
         setContentModule(file.content || "");
+        syncContentBaseline();
         state.filename = file.name;
         state.language = detectLanguage(file.name);
         setLanguageModule(state.language);
@@ -897,6 +1347,7 @@ var PlexiscriptManager = (function () {
     state.activeFileId = restored[0].id;
     var file = restored[0];
     setContentModule(file.content || "");
+    syncContentBaseline();
     state.filename = file.name;
     state.language = detectLanguage(file.name);
     setLanguageModule(state.language);
@@ -955,7 +1406,8 @@ var PlexiscriptManager = (function () {
       return;
     }
     var source = getContentModule();
-    var instrumented = insertTraceCalls(source);
+    var prepared = instrumentForDebug(source);
+    var instrumented = prepared.instrumented;
     var worker;
     try {
       var blob = new Blob([buildDebugWorkerSource()], { type: "application/javascript" });
@@ -970,18 +1422,23 @@ var PlexiscriptManager = (function () {
     var ctrl = null;
     if (supportsPausing()) {
       try {
-        sab = new SharedArrayBuffer(4);
+        // Control block: [0] paused flag, [1] step mode, [2] step depth.
+        sab = new SharedArrayBuffer(12);
         ctrl = new Int32Array(sab);
         Atomics.store(ctrl, 0, 0);
-      } catch (e) {
+        Atomics.store(ctrl, 1, 0);
+        Atomics.store(ctrl, 2, 0);
+      } catch {
         sab = null;
         ctrl = null;
       }
     }
     state.debugWorker = worker;
     state.debugSAB = ctrl;
-    state.debugState = { paused: false, line: 0 };
+    state.debugState = { paused: false, line: 0, depth: 0, mode: 0, stack: [], vars: {} };
     state.debugRunning = true;
+    state.debugSource = source;
+    state.debugDepths = prepared.depths;
     var term = $(MODAL_ID + "-terminal");
     if (term) term.classList.remove("hidden");
     clearTerminal();
@@ -995,6 +1452,9 @@ var PlexiscriptManager = (function () {
         if (state.debugState) {
           state.debugState.paused = true;
           state.debugState.line = Number(data.message) || 0;
+          state.debugState.depth = data.depth != null ? data.depth : state.debugState.depth;
+          state.debugState.stack = Array.isArray(data.stack) ? data.stack : [];
+          state.debugState.vars = data.vars || {};
         }
         appendTerminalLine("Paused at line " + data.message, "warn");
         updateDebugOverlay();
@@ -1016,28 +1476,50 @@ var PlexiscriptManager = (function () {
     updateDebugOverlay();
   }
 
-  function resumeDebug() {
-    if (!state.debugSAB || !state.debugState || !state.debugState.paused) return;
+  function signalDebugResume(mode, depth) {
+    if (!state.debugSAB) return;
     try {
+      Atomics.store(state.debugSAB, 1, mode);
+      Atomics.store(state.debugSAB, 2, depth);
       Atomics.store(state.debugSAB, 0, 0);
       Atomics.notify(state.debugSAB, 0);
-    } catch (e) {
+    } catch {
       // Pausing may be unsupported (no cross-origin isolation); ignore.
     }
+  }
+
+  function resumeDebug() {
+    if (!state.debugSAB || !state.debugState || !state.debugState.paused) return;
+    signalDebugResume(0, 0);
     state.debugState.paused = false;
+    state.debugState.mode = 0;
     appendTerminalLine("Resumed", "cmd");
     updateDebugOverlay();
   }
+
+  function stepDebug(mode) {
+    if (!state.debugSAB || !state.debugState || !state.debugState.paused) return;
+    var depth = state.debugState.depth != null ? state.debugState.depth : 0;
+    signalDebugResume(mode, depth);
+    state.debugState.paused = false;
+    state.debugState.mode = mode;
+    appendTerminalLine(mode === 1 ? "Step into" : mode === 2 ? "Step over" : "Step out", "cmd");
+    updateDebugOverlay();
+  }
+
+  function stepIntoDebug() { stepDebug(1); }
+  function stepOverDebug() { stepDebug(2); }
+  function stepOutDebug() { stepDebug(3); }
 
   function stopDebug() {
     if (state.debugSAB && state.debugState && state.debugState.paused) {
       try {
         Atomics.store(state.debugSAB, 0, 0);
         Atomics.notify(state.debugSAB, 0);
-      } catch (e) {}
+      } catch {}
     }
     if (state.debugWorker) {
-      try { state.debugWorker.terminate(); } catch (e) {}
+      try { state.debugWorker.terminate(); } catch {}
     }
     appendTerminalLine("Debugger stopped", "cmd");
     cleanupDebugWorker();
@@ -1045,12 +1527,14 @@ var PlexiscriptManager = (function () {
 
   function cleanupDebugWorker() {
     if (state.debugWorker) {
-      try { state.debugWorker.terminate(); } catch (e) {}
+      try { state.debugWorker.terminate(); } catch {}
     }
     state.debugWorker = null;
     state.debugSAB = null;
     state.debugState = null;
     state.debugRunning = false;
+    state.debugSource = null;
+    state.debugDepths = null;
     closeDebugOverlay();
   }
 
@@ -1059,35 +1543,161 @@ var PlexiscriptManager = (function () {
     var panel = document.createElement("div");
     panel.className = "plexiscript-overlay plexiscript-debug-overlay";
     panel.id = "plexiscript-debug-overlay";
-    panel.innerHTML = "<strong>Debugging</strong>";
-    var resumeBtn = document.createElement("button");
-    resumeBtn.type = "button";
-    resumeBtn.className = "btn btn-primary btn-sm";
-    resumeBtn.textContent = "Resume";
-    resumeBtn.addEventListener("click", resumeDebug);
-    var stopBtn = document.createElement("button");
-    stopBtn.type = "button";
-    stopBtn.className = "btn btn-secondary btn-sm";
-    stopBtn.textContent = "Stop";
-    stopBtn.addEventListener("click", stopDebug);
-    panel.appendChild(resumeBtn);
-    panel.appendChild(stopBtn);
+
+    var header = document.createElement("div");
+    header.className = "plexiscript-debug-header";
+    var title = document.createElement("strong");
+    title.textContent = "Debugging";
+    header.appendChild(title);
+    panel.appendChild(header);
+
+    var controls = document.createElement("div");
+    controls.className = "plexiscript-debug-controls";
+    function addControl(label, cls, handler) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn btn-sm " + cls;
+      b.textContent = label;
+      b.addEventListener("click", handler);
+      controls.appendChild(b);
+      return b;
+    }
+    addControl("Step into", "btn-secondary plexiscript-debug-step", stepIntoDebug);
+    addControl("Step over", "btn-secondary plexiscript-debug-step", stepOverDebug);
+    addControl("Step out", "btn-secondary plexiscript-debug-step", stepOutDebug);
+    addControl("Resume", "btn-primary plexiscript-debug-resume", resumeDebug);
+    addControl("Stop", "btn-secondary", stopDebug);
+    panel.appendChild(controls);
+
+    var grid = document.createElement("div");
+    grid.className = "plexiscript-debug-grid";
+    grid.innerHTML =
+      '<div class="plexiscript-debug-col"><h4>Breakpoints</h4><div class="plexiscript-debug-bps"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Call stack</h4><div class="plexiscript-debug-stack"></div></div>' +
+      '<div class="plexiscript-debug-col"><h4>Locals</h4><div class="plexiscript-debug-vars"></div></div>' +
+      '<div class="plexiscript-debug-col plexiscript-debug-source"><h4>Source</h4><pre class="plexiscript-debug-code"></pre></div>';
+    panel.appendChild(grid);
+
     document.body.appendChild(panel);
     updateDebugOverlay();
+  }
+
+  function renderDebugBreakpoints(panel) {
+    var box = panel.querySelector(".plexiscript-debug-bps");
+    if (!box) return;
+    box.innerHTML = "";
+    var bps = (state.breakpoints || []).slice().sort(function (a, b) { return a - b; });
+    if (!bps.length) {
+      box.textContent = "None";
+      return;
+    }
+    bps.forEach(function (line) {
+      var item = document.createElement("div");
+      item.className = "plexiscript-debug-bp";
+      var label = document.createElement("span");
+      label.textContent = "line " + line;
+      var x = document.createElement("button");
+      x.type = "button";
+      x.className = "plexiscript-debug-bp-x";
+      x.textContent = "×";
+      x.title = "Remove breakpoint";
+      x.addEventListener("click", function () {
+        var idx = state.breakpoints.indexOf(line);
+        if (idx !== -1) state.breakpoints.splice(idx, 1);
+        renderBreakpointMarks();
+        updateDebugOverlay();
+      });
+      item.appendChild(label);
+      item.appendChild(x);
+      box.appendChild(item);
+    });
+  }
+
+  function renderDebugStack(panel) {
+    var box = panel.querySelector(".plexiscript-debug-stack");
+    if (!box) return;
+    box.innerHTML = "";
+    var stack = state.debugState && state.debugState.stack ? state.debugState.stack : [];
+    if (!stack.length) {
+      box.textContent = state.debugState && state.debugState.paused ? "(top level)" : "";
+      return;
+    }
+    stack.slice().reverse().forEach(function (f) {
+      var item = document.createElement("div");
+      item.className = "plexiscript-debug-frame";
+      item.textContent = (f.name || "(anonymous)") + "() : line " + f.line;
+      box.appendChild(item);
+    });
+  }
+
+  function renderDebugVars(panel) {
+    var box = panel.querySelector(".plexiscript-debug-vars");
+    if (!box) return;
+    box.innerHTML = "";
+    var vars = state.debugState && state.debugState.vars ? state.debugState.vars : {};
+    var keys = Object.keys(vars);
+    if (!keys.length) {
+      box.textContent = state.debugState && state.debugState.paused ? "(no locals observed)" : "";
+      return;
+    }
+    keys.forEach(function (k) {
+      var item = document.createElement("div");
+      item.className = "plexiscript-debug-var";
+      var name = document.createElement("span");
+      name.className = "plexiscript-debug-var-name";
+      name.textContent = k;
+      var val = document.createElement("span");
+      val.className = "plexiscript-debug-var-val";
+      val.textContent = vars[k];
+      item.appendChild(name);
+      item.appendChild(val);
+      box.appendChild(item);
+    });
+  }
+
+  function renderDebugSource(panel) {
+    var pre = panel.querySelector(".plexiscript-debug-code");
+    if (!pre) return;
+    var line = state.debugState && state.debugState.line;
+    var src = state.debugSource;
+    if (line == null || !src) {
+      pre.textContent = "";
+      return;
+    }
+    var lines = src.split("\n");
+    var start = Math.max(1, line - 4);
+    var end = Math.min(lines.length, line + 4);
+    var out = [];
+    for (var i = start; i <= end; i++) {
+      out.push((i === line ? "▶ " : "  ") + String(i).padStart(3, " ") + " | " + (lines[i - 1] || ""));
+    }
+    pre.textContent = out.join("\n");
   }
 
   function updateDebugOverlay() {
     var panel = document.getElementById("plexiscript-debug-overlay");
     if (!panel) return;
-    var strong = panel.querySelector("strong");
-    if (!strong) return;
-    if (state.debugState && state.debugState.paused) {
-      strong.textContent = "Paused at line " + state.debugState.line;
-      panel.classList.add("is-paused");
-    } else if (state.debugRunning) {
-      strong.textContent = "Debugging…";
-      panel.classList.remove("is-paused");
+    var strong = panel.querySelector(".plexiscript-debug-header strong");
+    if (strong) {
+      if (state.debugState && state.debugState.paused) {
+        strong.textContent = "Paused at line " + state.debugState.line;
+        panel.classList.add("is-paused");
+      } else if (state.debugRunning) {
+        strong.textContent = "Debugging…";
+        panel.classList.remove("is-paused");
+      } else {
+        strong.textContent = "Debugging";
+      }
     }
+    var canStep = !!(state.debugSAB && state.debugState && state.debugState.paused);
+    var resumeBtn = panel.querySelector(".plexiscript-debug-resume");
+    if (resumeBtn) resumeBtn.disabled = !canStep;
+    var stepBtns = panel.querySelectorAll(".plexiscript-debug-step");
+    stepBtns.forEach(function (b) { b.disabled = !canStep; });
+    renderDebugBreakpoints(panel);
+    renderDebugStack(panel);
+    renderDebugVars(panel);
+    renderDebugSource(panel);
   }
 
   function closeDebugOverlay() {
@@ -1316,6 +1926,7 @@ var PlexiscriptManager = (function () {
     var regex = new RegExp(escapeRegExp(query), "gi");
     var newText = text.replace(regex, replacement);
     setContentModule(newText);
+    onLocalContentChange(getContentModule());
 
     updateCursorPosition();
     var countEl = $(MODAL_ID + "-find-count");
@@ -1450,6 +2061,7 @@ var PlexiscriptManager = (function () {
       } else if (data.content !== undefined && state.editor) {
         setContentModule(data.content);
       }
+      syncContentBaseline();
       if (data.language) state.language = data.language;
       if (activeFile) state.filename = activeFile.name;
       else if (data.filename) state.filename = data.filename;
@@ -1703,6 +2315,9 @@ var PlexiscriptManager = (function () {
       state.subscribed = true;
     }
 
+    if (state.presenceTimer) clearInterval(state.presenceTimer);
+    state.presenceTimer = setInterval(pruneRemotePeers, 15000);
+
     if (!state.readOnly) {
       startSnapshotTimer();
     }
@@ -1767,6 +2382,11 @@ var PlexiscriptManager = (function () {
       state.snapshotTimer = null;
     }
 
+    if (state.presenceTimer) {
+      clearInterval(state.presenceTimer);
+      state.presenceTimer = null;
+    }
+
     if (state.artifactId && !state.readOnly) {
       persistSnapshot();
     }
@@ -1781,7 +2401,7 @@ var PlexiscriptManager = (function () {
 
     // Stop any in-flight debug run before tearing down the editor.
     if (state.debugWorker) {
-      try { state.debugWorker.terminate(); } catch (e) {}
+      try { state.debugWorker.terminate(); } catch {}
       state.debugWorker = null;
     }
     state.debugSAB = null;
@@ -1790,6 +2410,8 @@ var PlexiscriptManager = (function () {
     closeDebugOverlay();
 
     state.peers = new Map();
+    state.remotePeers = new Map();
+    state.lastEmittedContent = null;
     state.closed = true;
     state.artifactId = null;
     state.artifact = null;
@@ -1803,6 +2425,7 @@ var PlexiscriptManager = (function () {
     state.activeFileId = null;
     state.commits = [];
     state.breakpoints = [];
+    state.activeSnippet = null;
 
     if (typeof window.ArtifactPanel !== "undefined") {
       window.ArtifactPanel.closePanel(MODAL_ID);
@@ -1872,35 +2495,122 @@ var PlexiscriptManager = (function () {
       window.WebSocketManager.subscribeArtifact(state.artifactId);
       state.subscribed = true;
     }
+
+    if (state.presenceTimer) clearInterval(state.presenceTimer);
+    state.presenceTimer = setInterval(pruneRemotePeers, 15000);
   }
 
-  // ---- Remote Operations ----
+  // ---- Remote Operations + live collaboration ----------------------------
+
+  function onLocalContentChange(newContent) {
+    if (state.readOnly || state.closed || !state.artifactId) {
+      state.lastEmittedContent = newContent;
+      return;
+    }
+    var prev = state.lastEmittedContent == null ? "" : state.lastEmittedContent;
+    state.lastEmittedContent = newContent;
+    scheduleMinimapRefresh();
+    var op = diffReplaceOp(prev, newContent);
+    if (!op) return;
+    adjustActiveSnippet(op);
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "edit", {
+        type: "replace",
+        index: op.index,
+        length: op.length,
+        text: op.text,
+      });
+    }
+  }
+
+  function broadcastPresence(force) {
+    if (state.readOnly || state.closed || !state.artifactId) return;
+    if (typeof window.WebSocketManager === "undefined" ||
+        typeof window.WebSocketManager.sendArtifactOp !== "function") return;
+    var now = Date.now();
+    if (!force && now - state.presenceSentAt < 500) return;
+    state.presenceSentAt = now;
+    var pos = getCursorPositionModule();
+    window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
+      cursor: { line: pos.line, ch: pos.ch },
+      name: currentUserName(),
+    });
+  }
+
+  function pruneRemotePeers() {
+    var cutoff = Date.now() - 15000;
+    var changed = false;
+    state.remotePeers.forEach(function (p, id) {
+      if (p.ts < cutoff) {
+        state.remotePeers.delete(id);
+        clearRemoteCursorModule(id);
+        changed = true;
+      }
+    });
+    if (changed) renderPresenceBadge();
+  }
+
+  function renderPresenceBadge() {
+    var statusEl = $(MODAL_ID + "-status");
+    if (!statusEl) return;
+    var badge = statusEl.querySelector(".presence-badge");
+    var count = state.remotePeers.size;
+    if (!count) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "presence-badge";
+      statusEl.appendChild(badge);
+    }
+    var names = [];
+    state.remotePeers.forEach(function (p) { names.push(p.name); });
+    badge.textContent = count + " editing: " + names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : "");
+  }
+
+  function flashRemoteEditBadge() {
+    var statusEl = $(MODAL_ID + "-status");
+    if (!statusEl) return;
+    var existing = statusEl.querySelector(".remote-active");
+    if (!existing) {
+      var badge = document.createElement("span");
+      badge.className = "remote-active";
+      badge.style.color = "#29d99b";
+      badge.style.fontSize = "11px";
+      badge.textContent = "Remote edit…";
+      statusEl.appendChild(badge);
+      setTimeout(function () {
+        if (badge.parentNode) badge.parentNode.removeChild(badge);
+      }, 2000);
+    }
+  }
 
   function handleRemoteOp(artifactId, actorId, op) {
     if (state.closed) return;
     if (String(artifactId) !== String(state.artifactId)) return;
     if (String(actorId) === currentUserId()) return;
+    if (!state.editor || !op || typeof op.op_type !== "string") return;
 
-    if (!state.editor) return;
-
-    applyRemoteOpModule(op);
-
-    updateCursorPosition();
-    updateUndoButtons();
-
-    var statusEl = $(MODAL_ID + "-status");
-    if (statusEl) {
-      var existing = statusEl.querySelector(".remote-active");
-      if (!existing) {
-        var badge = document.createElement("span");
-        badge.className = "remote-active";
-        badge.style.color = "#29d99b";
-        badge.style.fontSize = "11px";
-        badge.textContent = "Remote edit…";
-        statusEl.appendChild(badge);
-        setTimeout(function () {
-          if (badge.parentNode) badge.parentNode.removeChild(badge);
-        }, 2000);
+    if (op.op_type === "edit") {
+      applyRemoteOpModule({
+        type: op.type,
+        index: op.index,
+        length: op.length,
+        text: op.text,
+        content: op.content,
+      });
+      syncContentBaseline();
+      updateCursorPosition();
+      updateUndoButtons();
+      flashRemoteEditBadge();
+    } else if (op.op_type === "presence") {
+      if (op.cursor && op.cursor.line != null) {
+        var pos = lineChToOffsetModule(op.cursor.line, op.cursor.ch);
+        state.remotePeers.set(String(actorId), { name: op.name || "User", ts: Date.now() });
+        setRemoteCursorModule(actorId, op.name || "User", pos);
+        renderPresenceBadge();
       }
     }
   }
@@ -1923,6 +2633,7 @@ var PlexiscriptManager = (function () {
     if (!state.editor) return;
 
     applyRemoteContentModule(fullContent);
+    syncContentBaseline();
 
     updateCursorPosition();
     updateStatusBar();

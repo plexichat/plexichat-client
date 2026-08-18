@@ -10,6 +10,27 @@
 const MAX_COMMITS = 50;
 
 /**
+ * Compute the minimal single-range replacement that turns `oldText` into
+ * `newText` (common prefix/suffix retained). Returns
+ * `{index, length, text}` or null when the strings are identical. This is the
+ * op shape the live-collaboration fabric ships on each local edit.
+ */
+export function diffReplaceOp(oldText, newText) {
+    const a = String(oldText == null ? '' : oldText);
+    const b = String(newText == null ? '' : newText);
+    if (a === b) return null;
+    let start = 0;
+    while (start < a.length && start < b.length && a[start] === b[start]) start++;
+    let aEnd = a.length;
+    let bEnd = b.length;
+    while (aEnd > start && bEnd > start && a[aEnd - 1] === b[bEnd - 1]) {
+        aEnd--;
+        bEnd--;
+    }
+    return { index: start, length: aEnd - start, text: b.slice(start, bEnd) };
+}
+
+/**
  * Diff two strings into a unified-style line diff.
  * @returns {Array<{type:'add'|'del'|'ctx', line:string, num?:number}>}
  */
