@@ -38,6 +38,7 @@ import {
   deleteTable,
 } from './plexiscribe/format.js';
 import { changeCase as changeTextCase } from './plexiscribe/case.js';
+import { sanitizeExportedHtml } from './plexiscribe/export-sanitize.js';
 import {
   clampMargin,
   countDocument,
@@ -1187,7 +1188,7 @@ function clientSideExport(format) {
       switch (format) {
         case "html":
           downloadBlob(
-            '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtmlText(title) + '</title></head><body>' + buildHeaderFooterHtml() + content + "</body></html>",
+            '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>' + escapeHtmlText(title) + '</title></head><body>' + buildHeaderFooterHtml() + sanitizeExportedHtml(content) + "</body></html>",
             "document.html",
             "text/html"
           );
@@ -1215,7 +1216,7 @@ function clientSideExport(format) {
 
     function printDocument() {
       if (!state.editor) return;
-      var content = state.editor.element.innerHTML;
+      var content = sanitizeExportedHtml(state.editor.element.innerHTML);
       var title = state.artifact ? state.artifact.title : "Document";
       var win = window.open("", "_blank");
       if (!win) return;
