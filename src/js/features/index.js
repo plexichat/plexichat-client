@@ -145,6 +145,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const voiceMsgBtn = document.getElementById('voice-msg-btn');
     if (voiceMsgBtn) voiceMsgBtn.addEventListener('click', () => PlexiFeatures.showVoiceRecorder());
 
+    // Thread pane trigger (header or channel header)
+    const threadsBtn = document.getElementById('threads-btn');
+    if (threadsBtn) threadsBtn.addEventListener('click', () => PlexiFeatures.showThreadsPane());
+    // auto-fetch threads when channel changes
+    const _origSel = window.selectChannel;
+    if (typeof _origSel === 'function' && !_origSel._threadsWrapped) {
+        window.selectChannel = async function(cid) {
+            const r = await _origSel(cid);
+            try { PlexiFeatures.fetchThreadsForChannel(cid); } catch {}
+            return r;
+        };
+        window.selectChannel._threadsWrapped = true;
+    }
+
     // Wire voice controls
     wireVoiceControls();
 
