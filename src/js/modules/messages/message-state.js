@@ -336,26 +336,63 @@ window.MessageState = window.MessageState || (function() {
             if (typeof showToast === 'function') showToast("Message unpinned", "success");
         },
 
-        async searchMessages(query, forceServer = false) {
-            if (!AppState.currentChannel) {
-                if (typeof showToast === 'function') showToast("Select a channel first", "error");
-                return [];
+        async searchMessages(query, opts = {}) {
+            let forceServer = false;
+            let searchOpts = {};
+            if (typeof opts === 'boolean') {
+                forceServer = opts;
+            } else if (opts && typeof opts === 'object') {
+                forceServer = !!opts.forceServer;
+                searchOpts = opts;
             }
             if (!query || query.trim().length < 2) {
                 if (typeof showToast === 'function') showToast("Search query must be at least 2 characters", "error");
                 return [];
             }
-            const searchTerm = query.trim().toLowerCase();
-            const channelId = AppState.currentChannel.id;
+            const trimmed = query.trim();
+            const searchTerm = trimmed.toLowerCase();
 
-            if (!forceServer) {
-                const cachedMessages = AppState.messages[channelId] || [];
-                const indexedDbMessages = (typeof getCachedMessages === 'function') ? await getCachedMessages(channelId, 500) : [];
+            // Try global search first (supports advanced filters like from:, has:, etc.)
+            // Pass current channel/server as scope when not explicitly overridden
+            const scopeChannelId = searchOpts.channelId || AppState.currentChannel?.id || null;
+            const scopeServerId = searchOpts.serverId || AppState.currentServer?.id || null;
+            const useGlobal = typeof PlexiAPI.searchMessagesGlobal === 'function';
+            if (useGlobal) {
+                try {
+                    const globalParams = { limit: 25 };
+                    // Auto-scope: if user hasn't used explicit filters, scope to current channel/server
+                    // when in a channel context, otherwise search globally
+                    const hasExplicitScope = trimmed.includes('in:') || trimmed.includes('from:') || searchOpts.serverId || searchOpts.channelId;
+                    if (!hasExplicitScope && scopeChannelId && !forceServer) {
+                        globalParams.channelId = scopeChannelId;
+                    } else if (!hasExplicitScope && scopeServerId && !scopeChannelId) {
+                        globalParams.serverId = scopeServerId;
+                    } else {
+                        if (searchOpts.channelId) globalParams.channelId = searchOpts.channelId;
+                        if (searchOpts.serverId) globalParams.serverId = scopeServerId;
+                        if (searchOpts.authorId) globalParams.authorId = searchOpts.authorId;
+                    }
+                    if (searchOpts.cursor) globalParams.cursor = searchOpts.cursor;
+                    const page = await PlexiAPI.searchMessagesGlobal(trimmed, globalParams);
+                    if (page && !page.error) {
+                        const results = page.results || page;
+                        if (Array.isArray(results) && results.length > 0) return results.slice(0, 25);
+                        // If global returned structured page with no results, fall through to local/legacy
+                        if (Array.isArray(results) && results.length === 0 && hasExplicitScope) return [];
+                    }
+                } catch (e) {
+                    console.warn('Global search failed, falling back:', e);
+                }
+            }
+
+            // Local cache fast-path (client-side filtering) when not forced to server
+            if (!forceServer && scopeChannelId) {
+                const cachedMessages = AppState.messages[scopeChannelId] || [];
+                const indexedDbMessages = (typeof getCachedMessages === 'function') ? await getCachedMessages(scopeChannelId, 500) : [];
                 const allMessages = [...cachedMessages];
                 for (const msg of indexedDbMessages) {
                     if (!allMessages.find((m) => String(m.id) === String(msg.id))) allMessages.push(msg);
                 }
-
                 if (allMessages.length > 0) {
                     const clientResults = allMessages.filter((msg) => {
                         const content = (msg.content || "").toLowerCase();
@@ -375,12 +412,17 @@ window.MessageState = window.MessageState || (function() {
                 }
             }
 
-            const result = await PlexiAPI.searchMessages(channelId, query.trim());
+            // Legacy per-channel endpoint fallback
+            if (!scopeChannelId) {
+                if (typeof showToast === 'function') showToast("Select a channel first", "error");
+                return [];
+            }
+            const result = await PlexiAPI.searchMessages(scopeChannelId, trimmed);
             if (result.error) {
                 if (typeof showToast === 'function') showToast("Search failed: " + result.error.message, "error");
                 return [];
             }
-            return Array.isArray(result) ? result : [];
+            return Array.isArray(result) ? result : (result.results || []);
         },
 
         async voteOnPoll(messageId, pollId, optionIds) {

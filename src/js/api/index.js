@@ -48,6 +48,7 @@ import * as push from './push.js';
 import * as audit from './audit.js';
 import * as health from './health.js';
 import * as artifacts from './artifacts.js';
+import * as search from './search.js';
 import * as features from './features.js';
 
 /**
@@ -95,6 +96,7 @@ const methods = {
   ...audit,
   ...health,
   ...artifacts,
+  ...search,
   ...features,
 };
 
@@ -160,8 +162,8 @@ const PlexiAPI = {
   // from the underlying module export names.
   createBotRequest: bots.requestBot,
   updateSettings: settings.setSettingsBulk,
-  getChannelSlowmode: thread.getThreadSlowmode,
-  setChannelSlowmode: thread.setThreadSlowmode,
+  getChannelSlowmode: channelMgmt.getChannelSlowmode,
+  setChannelSlowmode: channelMgmt.setChannelSlowmode,
 };
 
 if (typeof window !== "undefined") {

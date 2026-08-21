@@ -240,18 +240,113 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "search-modal";
                 modal.className = "modal hidden";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Search Messages</h2><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="form-group"><input type="text" id="search-input" placeholder="Search messages..." autocomplete="off"></div><div class="search-results" id="search-results"></div></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel">This channel</button><button class="scope-btn" data-scope="server">This server</button><button class="scope-btn" data-scope="global">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden"></div><div class="search-results" id="search-results"></div></div></div>`;
                 document.body.appendChild(modal);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
                 modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
                 let searchTimeout = null;
+                let suggTimeout = null;
                 const input = modal.querySelector("#search-input");
-                const updateResults = async () => { const query = input.value; const results = await window.searchMessages(query); this.renderSearchResults(results); };
-                input.addEventListener("input", () => { clearTimeout(searchTimeout); searchTimeout = setTimeout(updateResults, 300); });
-                input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimeout); updateResults(); } });
+                const suggEl = modal.querySelector("#search-suggestions");
+                let activeScope = "channel";
+                modal.querySelectorAll(".scope-btn").forEach(btn => btn.addEventListener("click", () => {
+                    modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    activeScope = btn.dataset.scope;
+                    if (input.value.trim().length >= 2) updateResults();
+                }));
+                const renderSuggestions = (items) => {
+                    if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
+                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("");
+                    suggEl.classList.remove("hidden");
+                    suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
+                        input.value = b.dataset.sugg;
+                        suggEl.classList.add("hidden");
+                        updateResults();
+                    }));
+                };
+                const updateSuggestions = async () => {
+                    const q = input.value;
+                    if (!q || q.length < 1) { suggEl.classList.add("hidden"); return; }
+                    if (typeof PlexiAPI.getSearchSuggestions === "function") {
+                        try {
+                            const res = await PlexiAPI.getSearchSuggestions(q, 6);
+                            const list = res?.suggestions || res?.results || (Array.isArray(res) ? res : []);
+                            renderSuggestions(list);
+                        } catch {}
+                    }
+                    // Fallback: local filter hints based on prefix
+                    if (suggEl.classList.contains("hidden") && q.endsWith(":")) {
+                        renderSuggestions(["from:", "has:image", "has:file", "before:", "after:", "in:", "mentions:"]);
+                    }
+                };
+                const updateResults = async () => {
+                    const query = input.value.trim();
+                    if (query.length < 2) {
+                        container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
+                        return;
+                    }
+                    container.innerHTML = '<div class="empty-state"><p>Searching...</p></div>';
+                    const opts = {};
+                    if (activeScope === "channel" && window.AppState?.currentChannel?.id) opts.channelId = window.AppState.currentChannel.id;
+                    else if (activeScope === "server" && window.AppState?.currentServer?.id) opts.serverId = window.AppState.currentServer.id;
+                    const results = await window.searchMessages(query, opts);
+                    this.renderSearchResults(results);
+                    suggEl.classList.add("hidden");
+                };
+                const container = modal.querySelector("#search-results");
+                input.addEventListener("input", () => {
+                    clearTimeout(searchTimeout);
+                    clearTimeout(suggTimeout);
+                    suggTimeout = setTimeout(updateSuggestions, 150);
+                    searchTimeout = setTimeout(updateResults, 350);
+                });
+                input.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimeout); clearTimeout(suggTimeout); suggEl.classList.add("hidden"); updateResults(); }
+                    if (e.key === "Escape") { suggEl.classList.add("hidden"); }
+                });
+                input.addEventListener("blur", () => setTimeout(() => suggEl.classList.add("hidden"), 200));
             }
-            modal.querySelector("#search-input").value = "";
-            modal.querySelector("#search-results").innerHTML = '<div class="empty-state"><p>Type to search messages...</p></div>';
+            const searchResultsEl = modal.querySelector("#search-results");
+            const searchInputEl = modal.querySelector("#search-input");
+            if (searchInputEl) searchInputEl.value = "";
+            const defaultScopeBtn = modal.querySelector('[data-scope="channel"]');
+            modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
+            if (defaultScopeBtn) defaultScopeBtn.classList.add("active");
+            modal.querySelector("#search-suggestions")?.classList.add("hidden");
+            const suggEl2 = modal.querySelector("#search-suggestions");
+            if (suggEl2) suggEl2.innerHTML = "";
+            // fetch backend health for low-resource vs high-resource indicator
+            (async () => {
+                const badge = modal.querySelector("#search-backend-badge");
+                const note = modal.querySelector("#search-health-note");
+                if (!badge) return;
+                badge.textContent = "...";
+                try {
+                    if (typeof PlexiAPI.getSearchHealth === "function") {
+                        const h = await PlexiAPI.getSearchHealth();
+                        const backend = h?.backend || h?.indexer || "unknown";
+                        const isLow = /postgres|sqlite/i.test(backend || "");
+                        badge.textContent = isLow ? "low-resource" : backend;
+                        badge.title = `Backend: ${backend} (${h?.indexer || ""}) healthy=${h?.healthy}`;
+                        badge.className = "search-backend-badge " + (isLow ? "low" : "high");
+                        if (note) {
+                            if (!h?.healthy) {
+                                note.textContent = "Search backend degraded — results may be limited to recent messages.";
+                                note.classList.remove("hidden");
+                            } else if (isLow) {
+                                note.textContent = "Low-resource mode (Postgres/SQLite FTS). Typo tolerance disabled.";
+                                note.classList.remove("hidden");
+                            } else {
+                                note.classList.add("hidden");
+                            }
+                        }
+                    } else {
+                        badge.textContent = "";
+                    }
+                } catch { badge.textContent = ""; }
+            })();
+            if (searchResultsEl) searchResultsEl.innerHTML = '<div class="empty-state"><p>Type to search messages... Use filters for precise queries.</p></div>';
             modal.classList.remove("hidden");
             modal.querySelector("#search-input").focus();
         },
@@ -259,9 +354,25 @@ window.MessageUI = window.MessageUI || (function () {
         renderSearchResults(messages) {
             const container = document.getElementById("search-results");
             if (!container) return;
-            if (messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
-            container.innerHTML = messages.map(msg => `<div class="search-result" data-message-id="${msg.id}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || "Unknown")}</span><span class="search-time">${formatTimestamp(msg.created_at)}</span></div><div class="search-content">${escapeHtml(msg.content || "")}</div></div>`).join("");
-            container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", () => { document.getElementById("search-modal").classList.add("hidden"); window.scrollToMessage(el.dataset.messageId); }));
+            if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
+            container.innerHTML = messages.map(msg => {
+                const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
+                const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
+                const snippet = escapeHtml((msg.content || msg.text || "").substring(0, 240));
+                const highlighted = msg.highlight || null;
+                return `<div class="search-result" data-message-id="${msg.id}" data-channel-id="${msg.channel_id || ''}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${highlighted ? highlighted : snippet}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+            }).join("");
+            container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
+                const chanId = el.dataset.channelId;
+                const msgId = el.dataset.messageId;
+                document.getElementById("search-modal").classList.add("hidden");
+                if (chanId && String(chanId) !== String(window.AppState?.currentChannel?.id)) {
+                    if (typeof window.selectChannel === 'function') {
+                        try { await window.selectChannel(chanId); } catch {}
+                    }
+                }
+                setTimeout(() => window.scrollToMessage(msgId), 250);
+            }));
         },
 
         updateTypingIndicator() {
