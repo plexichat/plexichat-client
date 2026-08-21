@@ -60,6 +60,7 @@
                 window.location.href = "/index.html";
             }
         } catch (err) {
+            console.warn("Password reset failed:", err);
             errorMessage.textContent =
                 "An error occurred. Please try again later.";
         } finally {

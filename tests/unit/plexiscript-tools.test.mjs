@@ -57,7 +57,7 @@ test("validateFileName rejects bad names", () => {
 });
 
 test("upsertFile adds then updates, and enforces size limit", () => {
-    let files = [];
+    const files = [];
     const added = upsertFile(files, { name: "a.js", content: "x" });
     assert.equal(added.files.length, 1);
     const updated = upsertFile(added.files, { id: added.id, name: "a.js", content: "xy" });

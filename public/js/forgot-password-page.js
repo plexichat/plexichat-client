@@ -38,11 +38,15 @@
                 body: JSON.stringify({ email: email }),
             });
 
+            if (!response.ok) {
+                throw new Error("Request failed with status " + response.status);
+            }
             // The API always returns success for privacy
             successMessage.textContent =
                 "If an account exists with that email, a reset token has been sent.";
             form.reset();
         } catch (err) {
+            console.warn("Forgot password request failed:", err);
             errorMessage.textContent =
                 "An error occurred. Please try again later.";
         } finally {

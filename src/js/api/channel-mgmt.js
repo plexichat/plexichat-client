@@ -149,6 +149,28 @@ async function markAllServerRead(serverId) {
   return request("POST", `/servers/${serverId}/messages/read-all`);
 }
 
+/**
+ * Get channel slowmode.
+ * @param {string|number} channelId
+ * @returns {Promise<ApiResponse<{channel_id: string|number, slowmode_seconds: number}>>}
+ */
+async function getChannelSlowmode(channelId) {
+  return request("GET", `/features/channels/${channelId}/slowmode`);
+}
+
+/**
+ * Set channel slowmode.
+ * @param {string|number} channelId
+ * @param {number} intervalSeconds 0 to disable
+ * @returns {Promise<ApiResponse<{success: boolean, channel_id: string|number, slowmode_seconds: number}>>}
+ */
+async function setChannelSlowmode(channelId, intervalSeconds = 0) {
+  const seconds = Math.max(0, Math.floor(Number(intervalSeconds) || 0));
+  return request("PUT", `/features/channels/${channelId}/slowmode`, {
+    interval_ms: seconds * 1000,
+  });
+}
+
 export {
   createChannel,
   getPinnedMessages,
@@ -161,6 +183,8 @@ export {
   getLastRead,
   markUnread,
   markAllServerRead,
+  getChannelSlowmode,
+  setChannelSlowmode,
   _ackQueue,
   _ackTimeout,
   request,
