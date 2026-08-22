@@ -284,9 +284,29 @@ async function smartUpload(file, onProgress = null) {
     const chunk = file.slice(start, end);
     const chunkData = await chunk.arrayBuffer();
 
-    const result = await uploadChunk(session.session_id, i, chunkData);
-    if (!result.success) {
-      return { error: { message: result.error || "Chunk upload failed" } };
+    // Send a SHA-256 checksum so the server can verify chunk integrity.
+    const digest = await crypto.subtle.digest("SHA-256", chunkData);
+    const checksum = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    let result = null;
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      result = await uploadChunk(session.session_id, i, chunkData, checksum);
+      if (result && result.success) break;
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 500 * attempt);
+        });
+      }
+    }
+    if (!result || !result.success) {
+      const errDetail = result && result.error;
+      const errMsg =
+        (errDetail && (errDetail.message || errDetail.error?.message)) ||
+        String(errDetail ?? "Chunk upload failed");
+      return { error: { message: errMsg } };
     }
 
     uploadedChunks++;

@@ -32,7 +32,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 code,
                 state,
                 redirect_uri: redirectUri || window.location.origin + '/oauth-callback.html',
-                code_verifier: localStorage.getItem('plexichat_oauth_code_verifier') || undefined,
+                code_verifier: sessionStorage.getItem('plexichat_oauth_code_verifier') || undefined,
             }),
         });
 
@@ -41,7 +41,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Clean up OAuth state
         localStorage.removeItem('plexichat_oauth_provider');
         localStorage.removeItem('plexichat_oauth_redirect_uri');
-        localStorage.removeItem('plexichat_oauth_code_verifier');
+        sessionStorage.removeItem('plexichat_oauth_code_verifier');
 
         if (result.error) {
             if (statusEl) statusEl.textContent = 'Sign-in failed: ' + (result.error.message || 'Unknown error');
@@ -49,7 +49,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // Cookie set by server — redirect to app
+        // Persist the returned bearer token, then redirect to app
+        if (result.token && window.PlexiAPI) {
+            window.PlexiAPI.token = result.token;
+            if (typeof window.PlexiAPI._setAccessToken === 'function') {
+                window.PlexiAPI._setAccessToken(result.token);
+            }
+        }
         window.location.href = '/app.html';
     } catch (err) {
         if (statusEl) statusEl.textContent = 'Sign-in failed: ' + err.message;

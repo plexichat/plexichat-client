@@ -119,7 +119,10 @@ var WebSocketManager = window.WebSocketManager || {
     onOpen() {
         console.log('WebSocket connected');
         AppState.wsReconnectAttempts = 0;
-        this.canResume = false; // Reset resume flag
+        // NOTE: canResume is deliberately NOT reset here. The flag must
+        // survive the socket-open event so that HELLO-after-reconnect takes
+        // the resume() branch; it is only cleared when the server invalidates
+        // the session (INVALID_SESSION) or a fresh READY replaces it.
         this._certWarningShown = false; // Reset cert-warning flag after a successful connect
         // Auto-close the certificate warning modal if it was showing
         const certModal = document.getElementById('cert-warning-modal');
@@ -156,9 +159,17 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             case WS_OPCODES.HEARTBEAT_ACK:
+                this._lastHeartbeatAckAt = Date.now();
                 break;
 
             case WS_OPCODES.DISPATCH:
+                // De-duplicate replayed events: after a RESUME the server
+                // replays buffered events with s > client_seq, but any event
+                // delivered live during that window is also streamed again.
+                if (s && this.lastAppliedSequence && s <= this.lastAppliedSequence) {
+                    break;
+                }
+                if (s) this.lastAppliedSequence = s;
                 this.handleDispatch(t, d);
                 break;
 
@@ -168,7 +179,14 @@ var WebSocketManager = window.WebSocketManager || {
 
             case WS_OPCODES.INVALID_SESSION:
                 this.sessionId = null;
+                this.canResume = false; // Server rejected the session; must re-identify
                 setTimeout(() => this.identify(), 1000);
+                break;
+
+            case WS_OPCODES.RATCHET_UPDATE:
+                // The server sends ratchet rotations as a raw op-50 frame
+                // (not a DISPATCH), so route it explicitly.
+                this.handleDispatch(t || 'RATCHET_UPDATE', d);
                 break;
 
             case WS_OPCODES.SERVER_STATUS:
@@ -356,11 +374,17 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             case 'RATCHET_UPDATE': {
-                if (window.PlexiRatchet && typeof window.PlexiRatchet === 'function' && data && data.channel_id !== undefined) {
+                // The server sends `conversation_id`; older clients expected
+                // `channel_id`. Accept both so key caches are always cleared.
+                const ratchetChannelId = data && (data.conversation_id !== undefined ? data.conversation_id : data.channel_id);
+                if (ratchetChannelId !== undefined && ratchetChannelId !== null) {
                     try {
+                        if (window.RatchetIntervalCache && typeof window.RatchetIntervalCache.delete === 'function') {
+                            window.RatchetIntervalCache.delete(ratchetChannelId);
+                        }
                         const inst = window.__plexiRatchetInstance;
                         if (inst && typeof inst.invalidate === 'function') {
-                            inst.invalidate(data.channel_id);
+                            inst.invalidate(ratchetChannelId);
                         }
                     } catch (err) {
                         void err;
@@ -721,7 +745,18 @@ var WebSocketManager = window.WebSocketManager || {
 
     startHeartbeat(interval) {
         this.stopHeartbeat();
+        this._lastHeartbeatAckAt = Date.now();
         this.heartbeatInterval = setInterval(() => {
+            // Zombie-socket detection: if no HEARTBEAT_ACK has arrived within
+            // two intervals, the TCP connection is likely half-open. Force a
+            // reconnect instead of silently dropping sends into a dead socket.
+            const now = Date.now();
+            if (this._lastHeartbeatAckAt && now - this._lastHeartbeatAckAt > interval * 2) {
+                console.warn('No heartbeat ACK received - forcing reconnect');
+                this.stopHeartbeat();
+                this.reconnect();
+                return;
+            }
             this.send({ op: WS_OPCODES.HEARTBEAT, d: this.lastSequence });
         }, interval);
     },

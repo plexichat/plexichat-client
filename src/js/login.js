@@ -181,8 +181,11 @@ async function startOAuth(provider) {
     showStatus(result.error.message || "OAuth init failed");
     return;
   }
-  if (result.pkce_verifier)
-    localStorage.setItem("plexichat_oauth_code_verifier", result.pkce_verifier);
+  // The server serializes the PKCE verifier as `code_verifier`. Store it in
+  // sessionStorage (cleared when the tab closes) since it is a short-lived
+  // secret that must not outlive the login flow.
+  if (result.code_verifier)
+    sessionStorage.setItem("plexichat_oauth_code_verifier", result.code_verifier);
   if (result.auth_url) window.location.href = result.auth_url;
 }
 
@@ -237,15 +240,13 @@ async function handleLoginSubmit() {
       return;
     }
 
-    // The server may return a bearer token (API/bot clients) in
-    // addition to setting the HttpOnly session cookie. Persist it so
-    // the WebSocket gateway can authenticate without an extra round-trip.
+    // The server returns a bearer session token; persist it in memory /
+    // sessionStorage so REST and the WebSocket gateway can authenticate.
     if (result.token) {
       window.PlexiAPI.token = result.token;
       window.PlexiAPI._setAccessToken(result.token);
     }
 
-    // Cookie set by server — go to app
     window.location.href = "/app.html";
   } catch (err) {
     showStatus("Network error: " + (err.message || err));

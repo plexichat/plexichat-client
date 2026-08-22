@@ -193,12 +193,14 @@ const MessageRenderer = {
         }
         if (message.reactions && message.reactions.length > 0) {
             reactions = `<div class="message-reactions">
-                ${message.reactions.map(r => `
-                    <div class="reaction${r.me ? " me" : ""}" data-emoji="${r.emoji}">
+                ${message.reactions.map(r => {
+                    const safeEmoji = typeof escapeAttribute === 'function' ? escapeAttribute(r.emoji) : escapeHtml(r.emoji);
+                    return `
+                    <div class="reaction${r.me ? " me" : ""}" data-emoji="${safeEmoji}">
                         <span class="reaction-emoji">${this.renderEmoji(r.emoji, r.url)}</span>
-                        <span class="reaction-count">${r.count}</span>
-                    </div>
-                `).join("")}
+                        <span class="reaction-count">${Number(r.count) || 0}</span>
+                    </div>`;
+                }).join("")}
             </div>`;
         }
 

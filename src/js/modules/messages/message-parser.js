@@ -47,7 +47,10 @@ const MessageParser = {
             }
             return `:${name}:`;
         }
-        return emojiStr;
+        // Unicode emoji passes through verbatim for display, but must be
+        // escaped so a loosened server-side validation can never turn this
+        // into an HTML injection sink.
+        return escapeHtml(emojiStr);
     },
 
     /**

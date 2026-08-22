@@ -359,8 +359,17 @@ window.MessageUI = window.MessageUI || (function () {
                 const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
                 const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
                 const snippet = escapeHtml((msg.content || msg.text || "").substring(0, 240));
-                const highlighted = msg.highlight || null;
-                return `<div class="search-result" data-message-id="${msg.id}" data-channel-id="${msg.channel_id || ''}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${highlighted ? highlighted : snippet}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+                // SECURITY: never trust server-provided highlight HTML. Escape
+                // it fully, then restore only the literal <mark> tags the
+                // search backend is documented to emit; any other markup in a
+                // malicious highlight becomes inert text instead of stored XSS.
+                let snippetHtml = snippet;
+                if (msg.highlight) {
+                    snippetHtml = escapeHtml(String(msg.highlight))
+                        .replace(/&lt;mark&gt;/g, "<mark>")
+                        .replace(/&lt;\/mark&gt;/g, "</mark>");
+                }
+                return `<div class="search-result" data-message-id="${msg.id}" data-channel-id="${msg.channel_id || ''}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
             }).join("");
             container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
                 const chanId = el.dataset.channelId;
