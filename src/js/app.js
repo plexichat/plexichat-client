@@ -151,10 +151,9 @@ async function init() {
   // The login page stores the server URL in localStorage and, on success,
   // stores the returned bearer token via PlexiAPI._setAccessToken (kept in
   // sessionStorage with an in-memory copy). The API layer attaches it as the
-  // Authorization header on every credentialed fetch. ``credentials:
-  // "include"`` also lets same-origin cookie fallbacks work if a deployment
-  // ever sets one (the FastAPI backend reads a ``plexichat_token`` cookie for
-  // media URLs, but nothing sets it in this architecture).
+  // Authorization header on every credentialed fetch. The backend also sets
+  // an HttpOnly ``plexichat_token`` cookie (readable only by the server) as
+  // a resilient fallback; ``credentials: "include"`` keeps that path alive.
   // Priority: config.js serverUrl > localStorage > default
   const cfg = window.PLEXICHAT_CONFIG || {};
   const configUrl = (cfg.serverUrl || "").trim();

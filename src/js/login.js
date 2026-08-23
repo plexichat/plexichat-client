@@ -165,14 +165,44 @@ function showOAuthButtons(providers, base) {
   if (oauthSep) oauthSep.style.display = anyVisible ? "" : "none";
 }
 
+function base64urlEncode(bytes) {
+  let binary = "";
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * Generate a PKCE code pair client-side (RFC 7636): the verifier is a
+ * secret only this browser ever holds; the server receives just the
+ * S256 challenge.
+ */
+async function generatePkcePair() {
+  const random = new Uint8Array(32); // -> 43-char base64url verifier
+  crypto.getRandomValues(random);
+  const verifier = base64urlEncode(random);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier),
+  );
+  return { verifier, challenge: base64urlEncode(new Uint8Array(digest)) };
+}
+
 async function startOAuth(provider) {
   const redirectUri = window.location.origin + "/oauth-callback.html";
   localStorage.setItem("plexichat_oauth_provider", provider);
   localStorage.setItem("plexichat_oauth_redirect_uri", redirectUri);
 
+  // SECURITY: generate the PKCE verifier here so the server never sees the
+  // secret half of the pair (code interception defense per RFC 7636).
+  const pkce = await generatePkcePair();
+
   const result = await window.PlexiAPI.request(
     "GET",
-    `/auth/oauth/${provider}/login?redirect_uri=${encodeURIComponent(redirectUri)}`,
+    `/auth/oauth/${provider}/login?redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&code_challenge=${encodeURIComponent(pkce.challenge)}` +
+      `&code_challenge_method=S256`,
     null,
     false,
   );
@@ -181,11 +211,10 @@ async function startOAuth(provider) {
     showStatus(result.error.message || "OAuth init failed");
     return;
   }
-  // The server serializes the PKCE verifier as `code_verifier`. Store it in
-  // sessionStorage (cleared when the tab closes) since it is a short-lived
-  // secret that must not outlive the login flow.
-  if (result.code_verifier)
-    sessionStorage.setItem("plexichat_oauth_code_verifier", result.code_verifier);
+  // Keep the verifier in sessionStorage (cleared when the tab closes) — it
+  // must be presented at the OAuth callback. The server never sees it; it
+  // receives only the S256 challenge sent with the request above.
+  sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
   if (result.auth_url) window.location.href = result.auth_url;
 }
 
@@ -280,6 +309,15 @@ async function handleTwoFaSubmit() {
       showStatus(result.error.message || "2FA failed");
       return;
     }
+
+    // SECURITY: the completed 2FA response carries the session token —
+    // persist it exactly like the password-login path does, otherwise the
+    // user lands on /app.html unauthenticated.
+    if (result.token) {
+      window.PlexiAPI.token = result.token;
+      window.PlexiAPI._setAccessToken(result.token);
+    }
+
     window.location.href = "/app.html";
   } catch (err) {
     showStatus("Network error: " + (err.message || err));

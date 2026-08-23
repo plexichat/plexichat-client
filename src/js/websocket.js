@@ -768,12 +768,31 @@ var WebSocketManager = window.WebSocketManager || {
         }
     },
 
-    identify() {
-        // Get token from PlexiAPI (set during init from the bearer
-        // token returned by login/register, or from the cookie-based
-        // /auth/ws-ticket exchange). Fall back to the legacy window
-        // variable for compatibility with embedders.
-        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
+    /**
+     * Fetch a short-lived, single-use gateway ticket from the server.
+     * SECURITY: the long-lived bearer token never leaves the page for the
+     * WebSocket handshake — a `wst.*` ticket is consumed on first use and
+     * expires in seconds. Falls back to the bearer token (or the legacy
+     * window variable) only when the ticket endpoint is unavailable.
+     */
+    async getGatewayToken() {
+        try {
+            if (typeof PlexiAPI !== 'undefined' && typeof PlexiAPI.request === 'function') {
+                const result = await PlexiAPI.request('POST', '/auth/ws-ticket', null, false);
+                if (result && !result.error && result.ticket) {
+                    return result.ticket;
+                }
+            }
+        } catch (e) {
+            console.warn('WS ticket request failed, falling back to bearer token:', e);
+        }
+        return (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
+    },
+
+    async identify() {
+        // Get a gateway ticket (or fall back to the bearer token set during
+        // init from login/register/2FA).
+        const token = await this.getGatewayToken();
         if (!token) {
             console.warn('No auth token available for WebSocket connection - attempting refresh');
             if (typeof PlexiAPI !== 'undefined') {
@@ -808,8 +827,8 @@ var WebSocketManager = window.WebSocketManager || {
         });
     },
 
-    resume() {
-        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
+    async resume() {
+        const token = await this.getGatewayToken();
         if (!token || !this.sessionId) {
             console.warn('Cannot resume: missing token or session ID');
             this.identify();
