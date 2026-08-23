@@ -68,6 +68,7 @@ import {
 } from './presets.js';
 import { goalSeek, minimize } from './solver.js';
 import { oneVariableDataTable, twoVariableDataTable, parseValueList } from './datatables.js';
+import '../../../../css/features/suite-workspace-fixes.css';
 import { cellInReadOnlyRanges, isSheetProtected, isFullSheetProtection } from './protection.js';
 
 const DEFAULT_ROWS = 50;

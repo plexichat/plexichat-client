@@ -1,0 +1,100 @@
+/* Suite workspace layout fixes — cross-cutting rules for the full-page
+ * PlexiSuite workspaces (PlexiScribe / PlexiScript / PlexiBoard / PlexiSum,
+ * plus the Stash-style content workspaces).
+ *
+ * Loaded (and therefore only needed) when a suite workspace is actually
+ * mounted: imported by src/js/suite/shared/artifact-workspace.js and
+ * src/js/suite/apps/plexisum/workspace.js.
+ *
+ * Problems fixed here:
+ *   1. Workspace pages did not own their container height: the embedded
+ *      editors collapsed (~195px host, ~53px editor, 69px whiteboard canvas)
+ *      whenever the shell-level "workspace mode" height chain was incomplete.
+ *   2. Workspace pages could neither fill the viewport nor scroll their
+ *      overflow (header rows + Rename/Delete/Export actions pushed content
+ *      out of view).
+ *
+ * These rules are additive and scoped: they never override design tokens and
+ * they leave chat/artifact-modal surfaces untouched.
+ */
+
+/* ── 1. Every full-page suite workspace is a flex column that owns its
+ *      container height: header fixed on top, content below it.
+ *      (The doubled class bumps specificity above launcher.css's
+ *      ``display: grid`` regardless of stylesheet injection order.) ────── */
+.plexisuite-domain-workspace.plexisuite-domain-workspace {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.plexisuite-domain-workspace > .plexisuite-workspace-heading,
+.plexisuite-domain-workspace > .plexisum-toolbar,
+.plexisuite-domain-workspace > .plexistash-toolbar {
+    flex: 0 0 auto;
+}
+
+/* Inside the fixed-viewport shell ("workspace mode") the workspace fills the
+ * remaining lane instead of growing the page; long metadata/content scrolls
+ * inside the workspace. Editor-backed surfaces opt out of page scrolling
+ * because their internal panes own the scroll. */
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-domain-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+.plexisuite-shell.plexisuite-workspace-mode .plexisuite-artifact-workspace,
+.plexisuite-shell.plexisuite-workspace-mode .plexisum-workspace {
+    overflow-y: hidden;
+}
+
+/* ── 2. Artifact editor hosts (PlexiScribe / PlexiScript / PlexiBoard):
+ *      the host must get the entire viewport section below the header. The
+ *      floor keeps the editor usable even if an ancestor height chain is
+ *      broken (e.g. shell classes not applied yet or restructured). Doubled
+ *      class outranks launcher.css's ``min-height: 0`` on the same host. ── */
+.plexisuite-artifact-editor-host.plexisuite-artifact-editor-host {
+    flex: 1 1 auto;
+    min-height: max(360px, 60vh);
+}
+
+@media (height <= 700px) {
+    /* Short viewports: don't let the floor exceed the available column and
+     * clip the status bar behind overflow:hidden. */
+    .plexisuite-artifact-editor-host.plexisuite-artifact-editor-host {
+        min-height: max(280px, 50vh);
+    }
+}
+
+/* Whatever panel landed in the host stretches to fill it. The ArtifactPanel's
+ * own `.artifact-panel-embedded` rule already forces width/height 100%; the
+ * flex sizing makes that robust even when percentage resolution against a
+ * flex-derived host fails (same Chrome behavior documented for Univer). */
+.plexisuite-artifact-editor-host > .artifact-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+/* Inner editing areas of each dedicated editor: toolbars/tabs stay fixed at
+ * the top of the embedded panel; the actual editor surface takes the rest. */
+.artifact-panel-embedded .artifact-panel-body > .plexiscript-file-tabs,
+.artifact-panel-embedded .artifact-panel-body > .whiteboard-toolbar,
+.artifact-panel-embedded .artifact-panel-body > .plexiscribe-ribbon {
+    flex: 0 0 auto;
+}
+
+.artifact-panel-embedded .artifact-panel-body > .plexiscript-container,
+.artifact-panel-embedded .artifact-panel-body > .whiteboard-stage,
+.artifact-panel-embedded .artifact-panel-body > .plexiscribe-page-container {
+    flex: 1 1 auto;
+    min-height: 120px;
+}
+
+/* ── 3. PlexiSum workbook workspace: same guarantee — toolbar chrome fixed,
+ *      grid area fills. The Univer host is absolutely filled by its own
+ *      stylesheet; this only ensures its box gets real height. ──────────── */
+.plexisuite-shell.plexisuite-workspace-mode .plexisum-grid-host {
+    flex: 1 1 auto;
+    min-height: 0;
+}

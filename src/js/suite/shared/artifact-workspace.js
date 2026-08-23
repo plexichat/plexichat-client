@@ -17,8 +17,7 @@ import {
   getArtifact,
   updateArtifact,
 } from '../../api/artifacts.js';
-
-const SAFE_ICON = /^[a-z0-9-]+$/;
+import '../../../css/features/suite-workspace-fixes.css';
 
 const APP_META = {
   plexiscribe: { label: 'PlexiScribe', icon: 'notebook', opener: 'openPlexiscribe', native: 'plexiscribe', modalId: 'plexiscribe-modal' },
@@ -26,12 +25,12 @@ const APP_META = {
   plexiboard: { label: 'PlexiBoard', icon: 'chalkboard', opener: 'openWhiteboard', native: 'plexiboard', modalId: 'whiteboard-modal' },
 };
 
-function icon(name, className = '') {
-  const node = document.createElement('i');
-  const safe = SAFE_ICON.test(String(name || '')) ? String(name) : 'file';
-  node.className = `ph ph-${safe}${className ? ` ${className}` : ''}`;
-  node.setAttribute('aria-hidden', 'true');
-  return node;
+function statusTone(status) {
+  const tone = String(status || 'draft').toLowerCase();
+  if (tone === 'completed' || tone === 'live' || tone === 'published') return 'success';
+  if (tone === 'draft') return 'warning';
+  if (tone === 'deleted' || tone === 'archived') return 'danger';
+  return 'muted';
 }
 
 function el(tag, className = '', text = null) {
@@ -45,45 +44,17 @@ function toast(message, type = 'info') {
   if (typeof window.showToast === 'function') window.showToast(message, type);
 }
 
-function statusTone(status) {
-  const tone = String(status || 'draft').toLowerCase();
-  if (tone === 'completed' || tone === 'live' || tone === 'published') return 'success';
-  if (tone === 'draft') return 'warning';
-  if (tone === 'deleted' || tone === 'archived') return 'danger';
-  return 'muted';
-}
+const EXPORT_FORMAT_SUFFIXES = [
+  { id: 'html', label: 'HTML' },
+  { id: 'pdf', label: 'PDF' },
+  { id: 'md', label: 'Markdown' },
+  { id: 'txt', label: 'Text' },
+  { id: 'odt', label: 'ODT' },
+];
 
-function formatDate(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num) || num <= 0) return '';
-  return new Date(num).toLocaleString();
-}
-
-function renderExportMenu(artifact, meta) {
-  const formats = [
-    { id: meta.native, label: 'Native' },
-    { id: 'html', label: 'HTML' },
-    { id: 'pdf', label: 'PDF' },
-    { id: 'md', label: 'Markdown' },
-    { id: 'txt', label: 'Text' },
-    { id: 'odt', label: 'ODT' },
-  ];
-  const row = el('div', 'plexisuite-workspace-export');
-  row.appendChild(el('span', 'plexisuite-workspace-label', 'Export:'));
-  for (const format of formats) {
-    const btn = el('button', 'btn btn-secondary btn-sm', format.label);
-    btn.type = 'button';
-    btn.addEventListener('click', async () => {
-      const result = await exportArtifact(artifact.id, format.id);
-      if (result?.error) {
-        toast(`Export failed: ${result.error.message || 'request failed'}`, 'error');
-        return;
-      }
-      toast(`Exported as ${format.label}`, 'success');
-    });
-    row.appendChild(btn);
-  }
-  return row;
+/** Export formats for an app: its native type plus the shared conversions. */
+function exportFormatsFor(meta) {
+  return [{ id: meta.native, label: 'Native' }, ...EXPORT_FORMAT_SUFFIXES];
 }
 
 /**
@@ -100,6 +71,42 @@ function closeEmbeddedEditor(modalId) {
       // The editor may not be mounted yet; nothing to close.
     }
   }
+}
+
+/**
+ * Reveal the editor panel that the dedicated opener just mounted (or re-homed)
+ * inside ``host``.
+ *
+ * The ArtifactPanel API can leave an embedded panel carrying the ``hidden``
+ * class: a panel record created earlier as a floating chat modal is created
+ * with ``hidden``, and only some code paths (the re-home branch, openPanel)
+ * clear it. The suite workspace must never show a blank editor host, so after
+ * mounting we explicitly reopen the panel via the shared lifecycle and — as a
+ * belt-and-braces guard for any path that bypasses it — strip ``hidden`` from
+ * whatever panel element actually landed in the host.
+ */
+function revealEmbeddedEditor(host, modalId) {
+  const unhide = () => {
+    const api = window.ArtifactPanel;
+    if (api && typeof api.openPanel === 'function' && modalId && document.getElementById(modalId)) {
+      try {
+        api.openPanel(modalId);
+      } catch {
+        // Lifecycle failure must not break the DOM-level fallback below.
+      }
+    }
+    host.querySelectorAll('.artifact-panel').forEach((panel) => {
+      if (panel.classList.contains('hidden')) {
+        panel.classList.remove('hidden');
+        panel.removeAttribute('aria-hidden');
+        panel.setAttribute('aria-hidden', 'false');
+      }
+    });
+  };
+  unhide();
+  // Run again after layout: openers that rebuild/replace the panel on the
+  // next frame (or that were waiting on lazy module imports) settle by then.
+  requestAnimationFrame(unhide);
 }
 
 /**
@@ -123,79 +130,64 @@ export async function mountArtifactWorkspace(container, artifact, appId, opts = 
   container.classList.add('plexisuite-domain-workspace', 'plexisuite-artifact-workspace');
   container.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid');
 
-  // Header: back, icon + title, status badge, and lifecycle actions.
-  const header = el('div', 'plexisuite-workspace-heading');
-  const back = el('button', 'btn btn-secondary');
-  back.type = 'button';
-  back.append(icon('arrow-left'));
-  back.appendChild(document.createTextNode(' Back'));
-  back.addEventListener('click', () => {
-    closeEmbeddedEditor(meta.modalId);
-    if (typeof opts.onBack === 'function') opts.onBack();
+  // Header (shared renderer): back, icon + title, status badge, and lifecycle
+  // actions. Export is ONE "Export ▾" dropdown instead of a button row.
+  const header = renderWorkspaceHeader({
+    title: artifact.title || 'Untitled',
+    subtitle: artifact.summary || 'No summary.',
+    icon: meta.icon,
+    chipLabel: meta.label,
+    badge: { text: artifact.status || 'draft', tone: statusTone(artifact.status) },
+    onBack: () => {
+      closeEmbeddedEditor(meta.modalId);
+      if (typeof opts.onBack === 'function') opts.onBack();
+    },
+    actions: [
+      {
+        label: 'Rename',
+        icon: 'pencil-simple',
+        onClick: async () => {
+          const proposed = window.prompt('Rename this item:', artifact.title || '');
+          if (!proposed || !proposed.trim()) return;
+          const result = await updateArtifact(artifact.id, { title: proposed.trim() });
+          if (result?.error) {
+            toast(`Could not rename: ${result.error.message || 'request failed'}`, 'error');
+            return;
+          }
+          artifact.title = proposed.trim();
+          titleEl.textContent = proposed.trim();
+          toast('Renamed', 'success');
+        },
+      },
+      {
+        label: 'Delete',
+        icon: 'trash',
+        className: 'plexisuite-danger',
+        onClick: async () => {
+          if (!window.confirm(`Delete "${artifact.title || 'Untitled'}"? This cannot be undone.`)) return;
+          const result = await deleteArtifact(artifact.id);
+          if (result?.error) {
+            toast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
+            return;
+          }
+          toast('Deleted', 'success');
+          closeEmbeddedEditor(meta.modalId);
+          if (typeof opts.onBack === 'function') opts.onBack();
+        },
+      },
+    ],
+    exports: exportFormatsFor(meta),
+    onExport: async (format) => {
+      const result = await exportArtifact(artifact.id, format.id);
+      if (result?.error) {
+        toast(`Export failed: ${result.error.message || 'request failed'}`, 'error');
+        return;
+      }
+      toast(`Exported as ${format.label}`, 'success');
+    },
   });
-  header.appendChild(back);
-
-  const headingCopy = el('div');
-  const titleLine = el('div', 'plexisuite-workspace-title-line');
-  const appChip = el('span', 'plexisuite-workspace-app-chip');
-  appChip.appendChild(icon(meta.icon));
-  appChip.appendChild(document.createTextNode(` ${meta.label}`));
-  titleLine.appendChild(appChip);
-  const titleEl = el('h3', '', artifact.title || 'Untitled');
-  titleLine.appendChild(titleEl);
-  headingCopy.appendChild(titleLine);
-  headingCopy.appendChild(el('p', 'plexisuite-workspace-subtitle', artifact.summary || 'No summary.'));
-  header.appendChild(headingCopy);
-
-  const badge = el(
-    'span',
-    `plexisuite-status-badge is-${statusTone(artifact.status)}`,
-    artifact.status || 'draft',
-  );
-  header.appendChild(badge);
-
-  // Lifecycle actions (rename/delete/export) live in the header so the editor
-  // gets the full remaining viewport height.
-  const actions = el('div', 'plexisuite-workspace-actions');
-
-  const renameBtn = el('button', 'btn btn-secondary');
-  renameBtn.type = 'button';
-  renameBtn.append(icon('pencil-simple'));
-  renameBtn.appendChild(document.createTextNode(' Rename'));
-  renameBtn.addEventListener('click', async () => {
-    const proposed = window.prompt('Rename this item:', artifact.title || '');
-    if (!proposed || !proposed.trim()) return;
-    const result = await updateArtifact(artifact.id, { title: proposed.trim() });
-    if (result?.error) {
-      toast(`Could not rename: ${result.error.message || 'request failed'}`, 'error');
-      return;
-    }
-    artifact.title = proposed.trim();
-    titleEl.textContent = proposed.trim();
-    toast('Renamed', 'success');
-  });
-  actions.appendChild(renameBtn);
-
-  const deleteBtn = el('button', 'btn btn-secondary plexisuite-danger');
-  deleteBtn.type = 'button';
-  deleteBtn.append(icon('trash'));
-  deleteBtn.appendChild(document.createTextNode(' Delete'));
-  deleteBtn.addEventListener('click', async () => {
-    if (!window.confirm(`Delete "${artifact.title || 'Untitled'}"? This cannot be undone.`)) return;
-    const result = await deleteArtifact(artifact.id);
-    if (result?.error) {
-      toast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
-      return;
-    }
-    toast('Deleted', 'success');
-    closeEmbeddedEditor(meta.modalId);
-    if (typeof opts.onBack === 'function') opts.onBack();
-  });
-  actions.appendChild(deleteBtn);
-
-  // Export (server-rendered formats) also lives in the header.
-  actions.appendChild(renderExportMenu(artifact, meta));
-  header.appendChild(actions);
+  // Keep a live reference so Rename can update the rendered title in place.
+  const titleEl = header.querySelector('.plexisuite-workspace-title-line h3');
   container.appendChild(header);
 
   // Editor host: embed the dedicated editor inline so the app behaves like a
@@ -211,6 +203,7 @@ export async function mountArtifactWorkspace(container, artifact, appId, opts = 
     return;
   }
   opener(artifact, { attachTo: editorHost });
+  revealEmbeddedEditor(editorHost, meta.modalId);
 }
 
 /**

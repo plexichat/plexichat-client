@@ -611,6 +611,36 @@ var WhiteboardManager = (function () {
     }
   }
 
+  // Keep the canvas backing-store resolution in sync with its CSS box even
+  // when the box changes after the initial rAF sizing (embedded suite
+  // workspaces reveal/resize the stage after mount; window resizes; toolbars
+  // rewrap). Without this the canvas renders as a thin strip whose width /
+  // height attributes match a stale, collapsed CSS size.
+  function ensureStageResizeObserver() {
+    if (typeof ResizeObserver === "undefined" || !state.canvas) return;
+    const target = state.canvas.parentElement || state.canvas;
+    if (!target) return;
+    if (state.stageResizeObserver && state.stageResizeObserverTarget === target) return;
+    if (state.stageResizeObserver) state.stageResizeObserver.disconnect();
+    state.stageResizeObserver = new ResizeObserver(function () {
+      // Guard: skip while the panel is display:none / not laid out (a
+      // getBoundingClientRect of 0 would clobber the backing store).
+      const box = target.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1) return;
+      resizeCanvasToDisplay();
+    });
+    state.stageResizeObserver.observe(target);
+    state.stageResizeObserverTarget = target;
+  }
+
+  function stopStageResizeObserver() {
+    if (state.stageResizeObserver) {
+      state.stageResizeObserver.disconnect();
+      state.stageResizeObserver = null;
+      state.stageResizeObserverTarget = null;
+    }
+  }
+
   // World-coordinate pointer position (screen -> world, view-aware).
   function pointerPos(e) {
     return screenToWorld(e);
@@ -3402,6 +3432,7 @@ function replayStrokes() {
     // Size the canvases once laid out, then paint the last saved snapshot.
     requestAnimationFrame(function () {
       resizeCanvasToDisplay();
+      ensureStageResizeObserver();
       loadBoardFromPayload(artifact);
       renderCursors();
       updateUndoButtons();
@@ -3454,6 +3485,7 @@ function replayStrokes() {
     state.closed = true;
     state.artifactId = null;
     state.artifact = null;
+    stopStageResizeObserver();
     state.canvas = null;
     state.ctx = null;
     state.overlay = null;
