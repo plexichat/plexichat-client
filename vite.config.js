@@ -237,6 +237,11 @@ export default defineConfig({
         target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
         changeOrigin: true,
       },
+      "/gateway": {
+        target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
   // `vite preview` (the default e2e web server) does NOT inherit the
@@ -253,6 +258,11 @@ export default defineConfig({
       "/health": {
         target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
         changeOrigin: true,
+      },
+      "/gateway": {
+        target: process.env.PLAYWRIGHT_BACKEND_URL || "http://127.0.0.1:5411",
+        changeOrigin: true,
+        ws: true,
       },
     },
   },
