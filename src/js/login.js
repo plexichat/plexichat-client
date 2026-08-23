@@ -251,18 +251,25 @@ async function handleLoginSubmit() {
   setSubmitLoading(true, "login-form", "Signing in…");
 
   try {
+    // SECURITY/CONTRACT: the server middleware requires the access token as
+    // an X-API-Access-Token header — sending it in the JSON body is ignored,
+    // so register it with the API client (which attaches the header).
+    // Capture any previously persisted token first so a failed attempt can
+    // restore it instead of wiping an unrelated still-valid value.
+    const priorAccessToken = window.PlexiAPI._getAccessToken();
+    if (accessToken) window.PlexiAPI._setAccessToken(accessToken);
+
     const result = await window.PlexiAPI.request(
       "POST",
       "/auth/login",
-      {
-        username,
-        password,
-        ...(accessToken ? { access_token: accessToken } : {}),
-      },
+      { username, password },
       false,
     );
 
     if (result.error) {
+      // Only touch the slot when this form actually overwrote it, and then
+      // restore the prior value rather than clearing it unconditionally.
+      if (accessToken) window.PlexiAPI._setAccessToken(priorAccessToken);
       showStatus(result.error.message || "Login failed");
       return;
     }
@@ -274,11 +281,12 @@ async function handleLoginSubmit() {
       return;
     }
 
-    // The server returns a bearer session token; persist it in memory /
-    // sessionStorage so REST and the WebSocket gateway can authenticate.
+    // The server returns a bearer SESSION token; store it ONLY in the bearer
+    // slot. The X-API-Access-Token header is validated against API access
+    // tokens, so putting the session token there would 401 every call when
+    // access_token_required=true (and clobber the user-entered access token).
     if (result.token) {
       window.PlexiAPI.token = result.token;
-      window.PlexiAPI._setAccessToken(result.token);
     }
 
     window.location.href = "/app.html";
@@ -315,12 +323,11 @@ async function handleTwoFaSubmit() {
       return;
     }
 
-    // SECURITY: the completed 2FA response carries the session token —
-    // persist it exactly like the password-login path does, otherwise the
-    // user lands on /app.html unauthenticated.
+    // SECURITY: the completed 2FA response carries the bearer session token —
+    // store it ONLY in the bearer slot (see handleLoginSubmit); the
+    // X-API-Access-Token slot keeps the API access token registered earlier.
     if (result.token) {
       window.PlexiAPI.token = result.token;
-      window.PlexiAPI._setAccessToken(result.token);
     }
 
     window.location.href = "/app.html";

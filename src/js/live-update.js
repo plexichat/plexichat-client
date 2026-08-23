@@ -20,6 +20,15 @@ var LiveUpdate = window.LiveUpdate || (function () {
         (listeners[event] = listeners[event] || []).push(handler);
     }
 
+    function off(event, handler) {
+        var hs = listeners[event];
+        if (!hs || typeof handler !== 'function') return;
+        for (var i = hs.length - 1; i >= 0; i--) {
+            if (hs[i] === handler) hs.splice(i, 1);
+        }
+        if (!hs.length) delete listeners[event];
+    }
+
     function emit(event, data) {
         var hs = listeners[event];
         if (!hs || !hs.length) return;
@@ -370,6 +379,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
 
     return {
         on: on,
+        off: off,
         emit: emit,
         handleGateway: handleGateway,
         _handlers: GATEWAY_HANDLERS
