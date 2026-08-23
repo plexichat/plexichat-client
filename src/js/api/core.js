@@ -545,6 +545,44 @@ function cleanupCache() {
 }
 
 /**
+ * Silent token refresh for non-critical 401 recovery (throttled to one
+ * attempt per 10s). Uses a raw fetch to avoid re-entering request()'s
+ * auth-failure handling. Returns true when a fresh bearer token was stored.
+ */
+let _silentRefreshInFlight = null;
+let _lastSilentRefreshAt = 0;
+async function _trySilentTokenRefresh() {
+  const now = Date.now();
+  if (now - _lastSilentRefreshAt < 10000) return false;
+  if (_silentRefreshInFlight) return _silentRefreshInFlight;
+  _lastSilentRefreshAt = now;
+  _silentRefreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${state.baseUrl}/auth/refresh`, {
+        method: "POST",
+        headers: { "X-Plexichat-Request": "1" },
+        credentials: "include",
+      });
+      if (!res.ok) return false;
+      const body = await res.json().catch(() => null);
+      const token =
+        body && (body.token || body.access_token || body.data?.token);
+      if (!token) return false;
+      state.token = token;
+      _setAccessToken(token);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  try {
+    return await _silentRefreshInFlight;
+  } finally {
+    _silentRefreshInFlight = null;
+  }
+}
+
+/**
  * Core HTTP request method.
  * @param {string} method - HTTP method
  * @param {string} endpoint - API endpoint
@@ -664,21 +702,41 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 
         const publicAuthPage = ["/", "/login", "/register", "/forgot-password", "/reset-password"]
           .some((path) => window.location.pathname === path || window.location.pathname === `${path}.html`);
-        if (response.status === 401 && endpoint !== "/auth/refresh" && !publicAuthPage) {
-          console.log("Session expired, signing out...");
+        if (response.status === 401 && !publicAuthPage) {
+          // Only auth-critical endpoints may force a global sign-out on 401:
+          // the identity check (/users/@me) and the refresh endpoint itself.
+          // Background polls such as /users/@me/notifications fire during
+          // startup before the token attach/refresh completes; treating a
+          // single 401 from those as "session expired" used to destroy live
+          // sessions. For non-critical endpoints, silently refresh once and
+          // retry; if it still fails, surface the error without logging out.
+          const authCritical = endpoint === "/users/@me" || endpoint === "/users/me";
 
-          clearSessionState();
+          if (authCritical) {
+            console.log("Session expired, signing out...");
 
-          fetch(`${state.baseUrl}/auth/logout`, {
-            method: "POST",
-            headers: { "X-Plexichat-Request": "1" },
-            credentials: "include",
-          }).finally(() => {
-            const loginPage = "/";
-            if (window.location.pathname !== loginPage) {
-              window.location.href = loginPage;
+            clearSessionState();
+
+            fetch(`${state.baseUrl}/auth/logout`, {
+              method: "POST",
+              headers: { "X-Plexichat-Request": "1" },
+              credentials: "include",
+            }).finally(() => {
+              const loginPage = "/";
+              if (window.location.pathname !== loginPage) {
+                window.location.href = loginPage;
+              }
+            });
+          } else {
+            const refreshed = await _trySilentTokenRefresh();
+            if (refreshed && retryCount < 1) {
+              // Drop our own pending-dedup entry first: recursing with the
+              // same cacheKey would otherwise find THIS in-flight promise and
+              // await itself forever.
+              if (method === "GET") _pendingRequests.delete(cacheKey);
+              return request(method, endpoint, data, false, retryCount + 1);
             }
-          });
+          }
         }
 
         const errorResult = await response.json().catch(() => ({}));

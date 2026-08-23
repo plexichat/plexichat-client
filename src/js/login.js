@@ -28,7 +28,12 @@ async function initLoginPage() {
   const hideField = cfg.hideServerField === true;
 
   // Priority: config.js serverUrl > localStorage saved value
-  const saved = localStorage.getItem("plexichat_server_url") || "";
+  // (plexichat_server_url is the current key; plexichat_server_address is
+  // the legacy fallback so an old saved address still restores).
+  const saved =
+    localStorage.getItem("plexichat_server_url") ||
+    localStorage.getItem("plexichat_server_address") ||
+    "";
   const initial = configuredUrl || saved;
 
   if (serverInput) serverInput.value = initial;

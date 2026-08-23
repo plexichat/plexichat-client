@@ -543,6 +543,10 @@ async function clearCache() {
       if (
         key &&
         key.startsWith("plexichat") &&
+        // Preserve the server address across forced sign-outs so the login
+        // page can restore it (login.js reads plexichat_server_url; older
+        // builds wrote plexichat_server_address).
+        key !== "plexichat_server_url" &&
         key !== "plexichat_server_address"
       ) {
         keysToRemove.push(key);

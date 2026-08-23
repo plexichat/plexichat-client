@@ -463,7 +463,21 @@ var ArtifactPanel = (function () {
     // full-page Suite workspace) instead of floating over the chat. They have
     // no drag/resize/minimize/maximize chrome; the host renders its own
     // header and back/close affordances.
-    var embedded = !!(config.attachTo && config.attachTo.nodeType === 1);
+    //
+    // Hard guard: the chat transcript must never host a panel, embedded or
+    // floating-window chrome alike. If a caller passes a container inside
+    // #messages-list, silently degrade to the document.body floating mount.
+    function isInsideChatTranscript(node) {
+      return !!(
+        node &&
+        node.closest &&
+        node.closest("#messages-list, .messages-list")
+      );
+    }
+
+    var embedded =
+      !!(config.attachTo && config.attachTo.nodeType === 1) &&
+      !isInsideChatTranscript(config.attachTo);
 
     if ($(config.modalId)) {
       var existingRecord = getPanel(config.modalId);

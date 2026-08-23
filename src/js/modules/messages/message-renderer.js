@@ -118,6 +118,9 @@ const MessageRenderer = {
             if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
                 loadAvatarByUserId(avatarEl, msg.author_id);
             }
+            if (msg && typeof MessageUI !== 'undefined' && typeof MessageUI.hydrateMessageAuthor === 'function') {
+                MessageUI.hydrateMessageAuthor(el, msg);
+            }
         });
     },
 

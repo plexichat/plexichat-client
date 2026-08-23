@@ -8,6 +8,8 @@
  * renderer to show inline artifact cards in chat history.
  */
 
+import { filterByText } from "./suite/shared/search.js";
+
 var ArtifactsPane = (function () {
   "use strict";
 
@@ -46,12 +48,12 @@ var ArtifactsPane = (function () {
     { value: "duration:desc", label: "Duration", sort_by: "duration", sort_order: "desc" },
   ];
 
-  // Mutable UI state for the pane.
+  // Mutable UI state for the pane. The type grid (All default) + sort dropdown
+  // are the only filter systems; "Recorded only" / "Has transcript" checkboxes
+  // were removed as duplicates of the Voice/Transcript type categories.
   const uiState = {
     type: ALL_TYPE,
     search: "",
-    recordedOnly: false,
-    hasTranscriptOnly: false,
     sort: "created_at:desc",
     artifacts: [],
     capabilities: null,
@@ -294,18 +296,11 @@ var ArtifactsPane = (function () {
     if (uiState.type !== ALL_TYPE && artifact.artifact_type !== uiState.type) {
       return false;
     }
-    if (uiState.recordedOnly && !artifact.recorded) return false;
-    if (uiState.hasTranscriptOnly && !artifact.has_transcript) return false;
     if (uiState.search) {
-      const q = uiState.search.toLowerCase();
-      const hay = (
-        (artifact.title || "") +
-        " " +
-        (artifact.summary || "") +
-        " " +
-        (artifact.payload?.filename || "")
-      ).toLowerCase();
-      if (!hay.includes(q)) return false;
+      const matches = filterByText([artifact], uiState.search, (a) =>
+        ((a.title || "") + " " + (a.summary || "") + " " + (a.payload?.filename || ""))
+      );
+      if (matches.length === 0) return false;
     }
     return true;
   }
@@ -358,11 +353,7 @@ var ArtifactsPane = (function () {
     const sorted = sortArtifacts(filtered);
 
     if (sorted.length === 0) {
-      const isFiltered =
-        uiState.type !== ALL_TYPE ||
-        uiState.search ||
-        uiState.recordedOnly ||
-        uiState.hasTranscriptOnly;
+      const isFiltered = uiState.type !== ALL_TYPE || uiState.search;
       listEl.innerHTML = `<div class="artifacts-empty">${
         isFiltered
           ? "No artifacts match your filters."
@@ -459,28 +450,12 @@ var ArtifactsPane = (function () {
       focusInlineMessage(artifact.id);
       return;
     }
-    if (type === "whiteboard") {
-      if (typeof window.openWhiteboard === "function") {
-        window.openWhiteboard(artifact);
-      } else {
-        openDetailModal(artifact);
-      }
-      return;
-    }
-    if (type === "plexiscribe") {
-      if (typeof window.openPlexiscribe === "function") {
-        window.openPlexiscribe(artifact);
-      } else {
-        openDetailModal(artifact);
-      }
-      return;
-    }
-    if (type === "plexiscript") {
-      if (typeof window.openPlexiscript === "function") {
-        window.openPlexiscript(artifact);
-      } else {
-        openDetailModal(artifact);
-      }
+    // Editor-backed types are owned by their Suite apps. Opening the floating
+    // editor windows here used to mount full document editors over the chat;
+    // deep-link to the Suite workspace instead so chat stays chrome-free.
+    const suiteApp = suiteAppForType(type);
+    if (suiteApp && artifact.id != null) {
+      openArtifactInSuite(suiteApp.id, artifact.id);
       return;
     }
     openDetailModal(artifact);
@@ -569,14 +544,28 @@ var ArtifactsPane = (function () {
     if (!pane) return;
     if (pane.classList.contains("hidden")) {
       pane.classList.remove("hidden");
-      const btn = $("artifacts-toggle-btn");
-      if (btn) btn.classList.add("active");
       refresh();
     } else {
       pane.classList.add("hidden");
-      const btn = $("artifacts-toggle-btn");
-      if (btn) btn.classList.remove("active");
     }
+    syncToggleLabel();
+  }
+
+  /**
+   * Keep the chat-header toggle in sync with the pane state. The pane's own
+   * close button (#artifacts-close-btn) stays the single explicit close
+   * control; the header button is a toggle whose label always reflects what
+   * clicking it will do ("Show artifacts" / "Hide artifacts").
+   */
+  function syncToggleLabel() {
+    const btn = $("artifacts-toggle-btn");
+    if (!btn) return;
+    const open = isOpen();
+    const label = open ? "Hide artifacts" : "Show artifacts";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.classList.toggle("active", open);
   }
 
   function whiteboardAvailableFromCaps() {
@@ -730,22 +719,6 @@ var ArtifactsPane = (function () {
       });
     }
 
-    const recorded = $("artifacts-recorded-toggle");
-    if (recorded) {
-      recorded.addEventListener("change", () => {
-        uiState.recordedOnly = recorded.checked;
-        renderList();
-      });
-    }
-
-    const hasTranscript = $("artifacts-transcript-toggle");
-    if (hasTranscript) {
-      hasTranscript.addEventListener("change", () => {
-        uiState.hasTranscriptOnly = hasTranscript.checked;
-        renderList();
-      });
-    }
-
     const sortSel = $("artifacts-sort");
     if (sortSel) {
       sortSel.addEventListener("change", () => {
@@ -776,23 +749,112 @@ var ArtifactsPane = (function () {
     }
     wireControls();
     syncCreateButton();
+    syncToggleLabel();
     document.addEventListener("click", (e) => {
       const toggle = e.target.closest("#artifacts-toggle-btn");
       if (toggle) {
         togglePane();
+        return;
+      }
+      // Preview-only chat artifact cards: route to the Suite app. Editors
+      // must never mount inside the chat transcript.
+      const openBtn = e.target.closest(".message-artifact-open");
+      if (openBtn) {
+        const card = openBtn.closest(".message-artifact-card");
+        openArtifactInSuite(
+          openBtn.dataset.suiteApp,
+          openBtn.dataset.artifactId ||
+            (card && card.dataset && card.dataset.artifactId) ||
+            null,
+        );
       }
     });
   }
 
   // ---- Inline message rendering (used by message-renderer) ---------------
 
+  // Chat artifact cards are PREVIEW-ONLY: they never host an editor. Each
+  // editable type routes to its PlexiSuite app via a single primary action.
+  const SUITE_APP_BY_TYPE = {
+    plexiscribe: { id: "plexiscribe", label: "PlexiScribe" },
+    plexiscript: { id: "plexiscript", label: "PlexiScript" },
+    whiteboard: { id: "plexiboard", label: "PlexiBoard" },
+    sum: { id: "plexisum", label: "PlexiSum" },
+    stash: { id: "plexistash", label: "PlexiStash" },
+    upload: { id: "plexistash", label: "PlexiStash" },
+    file: { id: "plexistash", label: "PlexiStash" },
+  };
+
+  function suiteAppForType(type) {
+    return SUITE_APP_BY_TYPE[type] || null;
+  }
+
+  /**
+   * Build a Suite deep-link hash (`#app=<appId>&<objParam>=<id>` plus the
+   * current chat context) so the launcher restores the chat context when the
+   * user comes back. Both the old and new shells understand this scheme.
+   */
+  function suiteRouteHash(appId, objectId) {
+    const params = new URLSearchParams({ app: appId });
+    const objParam =
+      appId === "plexistash"
+        ? "item"
+        : appId === "plexisum"
+          ? "workbook"
+          : "artifact";
+    const safeId = objectId != null && String(objectId) !== ""
+      ? String(objectId)
+      : null;
+    if (safeId) params.set(objParam, safeId);
+
+    const channel = window.AppState?.currentChannel;
+    const server = window.AppState?.currentServer;
+    const serverId = server?.id || channel?.server_id;
+    const channelType = channel?.channel_type;
+    const isConversation =
+      channelType === "dm" ||
+      channelType === "group_dm" ||
+      channelType === "notes" ||
+      !serverId ||
+      String(serverId) === "0";
+    if (!isConversation && serverId != null) params.set("server", String(serverId));
+    if (channel?.id != null) {
+      params.set(isConversation ? "conversation" : "channel", String(channel.id));
+    }
+    return `#${params.toString()}`;
+  }
+
+  /** Route to the Suite workspace for an artifact (never opens an editor in chat). */
+  function openArtifactInSuite(appId, objectId) {
+    if (!appId) return;
+    window.location.hash = suiteRouteHash(appId, objectId);
+  }
+
+  function artifactPreviewText(message, type) {
+    const raw = String(
+      message.artifact_preview ||
+        message.metadata?.preview ||
+        message.content ||
+        "",
+    )
+      .replace(/^📎\s*/, "")
+      .trim();
+    if (!raw) return "";
+    const max =
+      type === "plexiscript" || type === "transcript" ? 160 : 140;
+    return raw.length > max ? raw.slice(0, max).trimEnd() + "…" : raw;
+  }
+
   function renderInlineArtifactCard(message) {
     const artifactId =
-      (message.metadata && message.metadata.artifact_id) || null;
+      (message.metadata && message.metadata.artifact_id) ||
+      message.artifact_id ||
+      null;
     if (!artifactId) return "";
     const type = message.artifact_type || "artifact";
     const meta = typeMeta(type);
     const title = message.artifact_title || message.title || (message.content || "").replace(/^📎\s*/, "") || "Artifact";
+    const preview = artifactPreviewText(message, type);
     const extra = [];
     if (message.recorded) extra.push({ icon: "ph-record", text: "Recorded" });
     if (message.has_transcript) extra.push({ icon: "ph-text-align-left", text: "Transcript" });
@@ -802,14 +864,29 @@ var ArtifactsPane = (function () {
           `<span class="artifact-inline-badge"><i class="ph ${m.icon}"></i>${escapeHtmlText(m.text)}</span>`,
       )
       .join("");
+    // Exactly ONE primary action per card, routed to the owning Suite app.
+    // Voice/transcript artifacts have no suite surface and stay preview-only.
+    const suiteApp = suiteAppForType(type);
+    const actionHtml = suiteApp
+      ? `<button type="button" class="btn btn-primary btn-sm message-artifact-open"` +
+        ` data-suite-app="${escapeHtmlText(suiteApp.id)}"` +
+        ` data-artifact-id="${escapeHtmlText(String(artifactId))}"` +
+        ` title="Open in ${escapeHtmlText(suiteApp.label)}"` +
+        ` aria-label="Open in ${escapeHtmlText(suiteApp.label)}">` +
+        `<i class="ph ph-arrow-up-right"></i> Open in ${escapeHtmlText(suiteApp.label)}</button>`
+      : "";
     return `
-      <div class="message-artifact-card" data-artifact-id="${escapeHtmlText(String(artifactId))}" data-artifact-type="${escapeHtmlText(type)}">
-        <div class="message-artifact-icon"><i class="ph ${meta.icon}"></i></div>
-        <div class="message-artifact-body">
-          <div class="message-artifact-label">${escapeHtmlText(meta.label)}</div>
-          <div class="message-artifact-title">${escapeHtmlText(title)}</div>
-          <div class="message-artifact-badges">${metaHtml}</div>
+      <div class="message-artifact-card message-artifact-preview" data-artifact-id="${escapeHtmlText(String(artifactId))}" data-artifact-type="${escapeHtmlText(type)}">
+        <div class="message-artifact-head">
+          <div class="message-artifact-icon"><i class="ph ${meta.icon}"></i></div>
+          <div class="message-artifact-body">
+            <div class="message-artifact-label">${escapeHtmlText(meta.label)}</div>
+            <div class="message-artifact-title">${escapeHtmlText(title)}</div>
+          </div>
         </div>
+        ${preview ? `<div class="message-artifact-preview-text">${escapeHtmlText(preview)}</div>` : ""}
+        ${extra.length ? `<div class="message-artifact-badges">${metaHtml}</div>` : ""}
+        ${actionHtml ? `<div class="message-artifact-actions">${actionHtml}</div>` : ""}
       </div>
     `;
   }
@@ -860,6 +937,8 @@ var ArtifactsPane = (function () {
     renderInlineArtifactCard,
     serializeArtifactMessages,
     getScope,
+    suiteAppForType,
+    openArtifactInSuite,
   };
 })();
 

@@ -201,7 +201,63 @@ window.MessageUI = window.MessageUI || (function () {
             if (avatarEl && typeof loadAvatarByUserId === 'function') {
                 loadAvatarByUserId(avatarEl, msg.author_id);
             }
+
+            this.hydrateMessageAuthor(el, msg);
             return el;
+        },
+
+        /**
+         * Resolve a missing author name (rendered as "Unknown User") from the
+         * user cache, falling back to a one-time API fetch. Artifact messages
+         * frequently arrive without author_username; without hydration they
+         * permanently showed "Unknown User" even for known senders.
+         * Only leaves "Unknown User" if the lookup genuinely fails.
+         */
+        _authorFetchAttempted: null,
+        hydrateMessageAuthor(element, message) {
+            if (!element || !message || message.author_username) return;
+            if (message.author_id == null || String(message.author_id) === "0") return;
+            const authorEl = element.querySelector(".message-author");
+            if (!authorEl || authorEl.textContent !== "Unknown User") return;
+
+            const authorId = String(message.author_id);
+            if (!this._authorFetchAttempted) this._authorFetchAttempted = new Set();
+
+            const apply = (name) => {
+                if (!name) return;
+                message.author_username = name;
+                document
+                    .querySelectorAll(`.message[data-author-id="${window.escapeCssSelector ? window.escapeCssSelector(authorId) : authorId}"] .message-author`)
+                    .forEach((el) => {
+                        if (el.textContent === "Unknown User") el.textContent = name;
+                    });
+            };
+
+            // 1) IndexedDB users cache (populated by server/member loads).
+            const finish = async () => {
+                let name = null;
+                try {
+                    if (typeof window.getCachedUser === "function") {
+                        const cached = await window.getCachedUser(authorId);
+                        name = cached && (cached.nickname || cached.username || cached.display_name || null);
+                    }
+                } catch { /* cache unavailable */ }
+                if (!name && !this._authorFetchAttempted.has(authorId)) {
+                    this._authorFetchAttempted.add(authorId);
+                    try {
+                        if (typeof PlexiAPI !== "undefined" && typeof PlexiAPI.getUser === "function") {
+                            const res = await PlexiAPI.getUser(authorId);
+                            const user = res && !res.error ? (res.user || res) : null;
+                            if (user) {
+                                name = user.nickname || user.username || user.display_name || null;
+                                if (name && typeof window.cacheUser === "function") window.cacheUser(user);
+                            }
+                        }
+                    } catch { /* network error — leave Unknown User */ }
+                }
+                apply(name);
+            };
+            void finish();
         },
 
         createMessageHTML(message, shouldCompact = false) {
