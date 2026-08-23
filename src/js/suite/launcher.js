@@ -2215,18 +2215,31 @@ async function createStashCollectionFlow() {
 }
 
 async function createDomainItem(appId) {
-    if (appId !== 'plexistash') {
-        const result = await createSumWorkbook({ title: 'Untitled workbook', scope: 'personal' });
-        if (result?.error) {
-            showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
-            return;
-        }
-        updateHash(appId, result?.id || null);
-        void openSuiteHome(appId, result, false);
-        showToast('Workbook created', 'success');
+    if (appId === 'plexistash') {
+        await openStashCreator();
         return;
     }
-    await openStashCreator();
+    // Scribe/Script/Board each route to their own editor creation flow (the
+    // same handlers their home empty-state CTAs use) — never to a Sum workbook.
+    if (ARTIFACT_DOMAIN_APPS.includes(appId)) {
+        const app = getSuiteAppManifest(appId);
+        const creator = resolveSuiteCreator(app?.createAction);
+        if (typeof creator === 'function') {
+            creator();
+        } else {
+            showToast(`${app?.label || appId} editor is still loading. Please try again.`, 'warning');
+        }
+        return;
+    }
+    // PlexiSum: create a workbook through the Sum domain API.
+    const result = await createSumWorkbook({ title: 'Untitled workbook', scope: 'personal' });
+    if (result?.error) {
+        showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
+        return;
+    }
+    updateHash('plexisum', result?.id || null);
+    void openSuiteHome('plexisum', result, false);
+    showToast('Workbook created', 'success');
 }
 
 /**

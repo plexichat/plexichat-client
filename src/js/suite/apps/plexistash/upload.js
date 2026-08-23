@@ -8,14 +8,16 @@
  * - {@link ensureStashDropzone}: document-level drag-and-drop that activates
  *   whenever the Stash app home is visible.
  *
- * The API layer's ``uploadStashFile`` is a plain JSON POST with no progress
- * events, so each queue row shows an indeterminate working state and flips to
- * success/error on completion. When the batch finishes, the Stash home is
- * refreshed through the launcher (dynamically imported to avoid a static
- * import cycle) and a ``plexistash:items-updated`` event is dispatched.
+ * Uploads go through the XHR-based ``uploadStashFileWithProgress`` so each
+ * queue row shows a real percent (progress bar + percent text). If XHR fails
+ * before any bytes were sent (``error.before_upload``), the upload transparently
+ * falls back to the plain fetch path (``uploadStashFile``). When the batch
+ * finishes, the Stash home is refreshed through the launcher (dynamically
+ * imported to avoid a static import cycle) and a
+ * ``plexistash:items-updated`` event is dispatched.
  */
 
-import { uploadStashFile } from '../../../api/stash.js';
+import { uploadStashFile, uploadStashFileWithProgress } from '../../../api/stash.js';
 
 /** How long a succeeded queue row lingers before auto-dismiss (ms). */
 const QUEUE_SUCCESS_LINGER_MS = 6000;
@@ -181,16 +183,59 @@ function addQueueRow(filename, size) {
     state.className = 'plexistash-upload-state';
     state.textContent = 'Uploading…';
 
+    // Real upload progress: a thin bar pinned to the row's bottom edge plus a
+    // percent readout in the state slot. Inline styles keep this self-contained
+    // (the CSS agent hooks may style .plexistash-upload-bar later; width is
+    // always driven from JS).
+    const barTrack = document.createElement('span');
+    barTrack.className = 'plexistash-upload-bar-track';
+    barTrack.setAttribute('aria-hidden', 'true');
+    Object.assign(barTrack.style, {
+        position: 'absolute',
+        left: '0',
+        right: '0',
+        bottom: '0',
+        height: '3px',
+        borderRadius: '999px',
+        background: 'transparent',
+        pointerEvents: 'none',
+    });
+    const bar = document.createElement('span');
+    bar.className = 'plexistash-upload-bar';
+    Object.assign(bar.style, {
+        display: 'block',
+        width: '0%',
+        height: '100%',
+        borderRadius: 'inherit',
+        background: 'var(--accent-color, #4f8cff)',
+        transition: 'width 120ms linear',
+        opacity: '0',
+    });
+    barTrack.appendChild(bar);
+
     row.append(icon, copy, state);
+    row.style.position = row.style.position || 'relative';
+    row.appendChild(barTrack);
     list.appendChild(row);
     updateQueueCount();
 
     return {
+        setProgress(percent) {
+            const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+            bar.style.opacity = '1';
+            bar.style.width = `${value}%`;
+            if (value > 0 && value < 100) {
+                icon.className = 'ph ph-upload-simple';
+                state.textContent = `${value}%`;
+            }
+        },
         markDone(message = 'Done') {
             row.classList.remove('is-working', 'is-error');
             row.classList.add('is-done');
             icon.className = 'ph ph-check-circle';
             state.textContent = message;
+            bar.style.width = '100%';
+            barTrack.style.display = 'none';
             updateQueueCount();
             scheduleQueueDismiss();
         },
@@ -199,6 +244,7 @@ function addQueueRow(filename, size) {
             row.classList.add('is-error');
             icon.className = 'ph ph-warning-circle';
             state.textContent = message;
+            bar.style.background = 'var(--danger-color, #e5484d)';
             updateQueueCount();
             // Keep failures visible until dismissed; cancel any pending auto-hide.
             if (queueHideTimer) {
@@ -255,7 +301,7 @@ export async function uploadStashFiles(files, options = {}) {
             // Fire-and-forget the byte read so the spinner paints first.
             await Promise.resolve();
             const bytes = await readFileAsBytes(file);
-            const result = await uploadStashFile({
+            const payload = {
                 title: file.name,
                 filename: file.name,
                 content: bytesToBase64(bytes),
@@ -264,7 +310,19 @@ export async function uploadStashFiles(files, options = {}) {
                 collection_id: collectionId != null && collectionId !== ''
                     ? Number(collectionId)
                     : null,
-            });
+            };
+            // Real progress via XHR; fall back to the plain fetch path only
+            // when XHR failed before any bytes were sent (unsupported or a
+            // network-level error before the request started streaming).
+            let result = await uploadStashFileWithProgress(
+                payload,
+                (progress) => row.setProgress(progress.percent),
+            );
+            if (result?.error?.before_upload) {
+                delete result.error.before_upload;
+                row.setProgress(0);
+                result = await uploadStashFile(payload);
+            }
             if (result?.error) {
                 failed += 1;
                 row.markFailed(result.error.message || 'Upload failed');

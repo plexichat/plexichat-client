@@ -3,6 +3,11 @@
  * Handles HTML generation, DOM manipulation, and event listeners.
  */
 
+// One debounce implementation shared with every suite/chat search surface
+// (see src/js/suite/shared/search.js) — the message-search modal previously
+// re-implemented debouncing with ad-hoc setTimeout pairs.
+import { createDebounceGate } from '../../suite/shared/search.js';
+
 window.MessageUI = window.MessageUI || (function () {
     return {
         _lastRenderTime: 0,
@@ -300,8 +305,13 @@ window.MessageUI = window.MessageUI || (function () {
                 document.body.appendChild(modal);
                 modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
                 modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
-                let searchTimeout = null;
-                let suggTimeout = null;
+                // Shared debounce gates (suite/shared/search.js): one for the
+                // server search, one for suggestions. A sequence counter per
+                // gate discards superseded waits (cancel() resolves them early).
+                const resultsGate = createDebounceGate();
+                const suggGate = createDebounceGate();
+                let resultsWaitSeq = 0;
+                let suggWaitSeq = 0;
                 const input = modal.querySelector("#search-input");
                 const suggEl = modal.querySelector("#search-suggestions");
                 let activeScope = "channel";
@@ -352,13 +362,26 @@ window.MessageUI = window.MessageUI || (function () {
                 };
                 const container = modal.querySelector("#search-results");
                 input.addEventListener("input", () => {
-                    clearTimeout(searchTimeout);
-                    clearTimeout(suggTimeout);
-                    suggTimeout = setTimeout(updateSuggestions, 150);
-                    searchTimeout = setTimeout(updateResults, 350);
+                    const suggSeq = ++suggWaitSeq;
+                    void suggGate.wait(150).then(() => {
+                        if (suggSeq === suggWaitSeq) void updateSuggestions();
+                    });
+                    const seq = ++resultsWaitSeq;
+                    void resultsGate.wait(350).then(() => {
+                        if (seq === resultsWaitSeq) void updateResults();
+                    });
                 });
                 input.addEventListener("keydown", (e) => {
-                    if (e.key === "Enter") { e.preventDefault(); clearTimeout(searchTimeout); clearTimeout(suggTimeout); suggEl.classList.add("hidden"); updateResults(); }
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        // Invalidate any pending debounced waits, then run now.
+                        resultsGate.cancel();
+                        suggGate.cancel();
+                        resultsWaitSeq += 1;
+                        suggWaitSeq += 1;
+                        suggEl.classList.add("hidden");
+                        void updateResults();
+                    }
                     if (e.key === "Escape") { suggEl.classList.add("hidden"); }
                 });
                 input.addEventListener("blur", () => setTimeout(() => suggEl.classList.add("hidden"), 200));

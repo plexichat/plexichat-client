@@ -24,6 +24,7 @@ import {
     uploadStashFile,
 } from '../../../api/stash.js';
 import { searchUsersGlobal } from '../../../api/search.js';
+import { createDebounceGate } from '../../shared/search.js';
 import { renderStashItemPreview } from './preview.js';
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
@@ -469,7 +470,11 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         addHeading.textContent = 'Add people';
         addSection.appendChild(addHeading);
 
-        const pickerState = { selected: null, timer: null };
+        const pickerState = { selected: null };
+        // Shared suite debounce gate (suite/shared/search.js) instead of an
+        // ad-hoc setTimeout — one debounce implementation across surfaces.
+        const userSearchGate = createDebounceGate();
+        let userSearchSeq = 0;
 
         const searchRow = document.createElement('div');
         searchRow.className = 'plexistash-share-searchrow';
@@ -597,13 +602,17 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 
         searchInput.addEventListener('input', () => {
             const query = searchInput.value.trim();
-            if (pickerState.timer) clearTimeout(pickerState.timer);
             if (query.length < 2) {
+                userSearchGate.cancel();
+                userSearchSeq += 1;
                 resultsEl.classList.add('hidden');
                 resultsEl.innerHTML = '';
                 return;
             }
-            pickerState.timer = setTimeout(() => void runSearch(query), 300);
+            const seq = ++userSearchSeq;
+            void userSearchGate.wait(300).then(() => {
+                if (seq === userSearchSeq) void runSearch(query);
+            });
         });
 
         grantBtn.addEventListener('click', async () => {
@@ -650,9 +659,25 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             entry.className = 'plexistash-share';
             const chip = document.createElement('span');
             chip.className = 'plexistash-share-chip';
-            chip.append(createIcon('user-circle'));
+            // The backend may or may not resolve subject_id to a username /
+            // avatar yet; render whichever is available (defensive).
+            const displayName = grant.username || grant.subject_id;
+            const avatarUrl = typeof grant.avatar_url === 'string' && grant.avatar_url
+                ? grant.avatar_url
+                : null;
+            if (avatarUrl && /^(https?:\/\/|data:image\/)/i.test(avatarUrl)) {
+                const avatar = document.createElement('img');
+                avatar.className = 'plexistash-share-avatar';
+                avatar.src = avatarUrl;
+                avatar.alt = '';
+                avatar.referrerPolicy = 'no-referrer';
+                chip.appendChild(avatar);
+            } else {
+                chip.append(createIcon('user-circle'));
+            }
             const who = document.createElement('span');
-            who.textContent = ` User ${grant.subject_id}`;
+            who.textContent = grant.username ? ` @${grant.username}` : ` User ${grant.subject_id}`;
+            who.title = String(displayName ?? '');
             const what = document.createElement('span');
             what.className = 'plexistash-share-permslabel';
             what.textContent =

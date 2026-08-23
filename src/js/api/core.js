@@ -797,6 +797,105 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 }
 
 /**
+ * XHR-based request with upload progress events (fetch cannot report them).
+ *
+ * Conventions mirror {@link request}: it resolves (never rejects) with the
+ * parsed JSON body on success, or ``{error: {code, message}}`` on failure.
+ * Errors that happen before any bytes were sent carry
+ * ``error.before_upload === true`` so callers can fall back to the fetch
+ * path (e.g. {@link request}) without losing the original semantics.
+ *
+ * @param {string} method - HTTP method (uploads are typically POST)
+ * @param {string} endpoint - API endpoint (appended to the base URL)
+ * @param {*} [data=null] - JSON-serializable request body
+ * @param {Object} [options]
+ * @param {({loaded: number, total: number, percent: number}) => void} [options.onProgress]
+ *   Called on every ``xhr.upload.onprogress`` tick.
+ * @param {number} [options.timeoutMs=0] - Optional XHR timeout in ms (0 = none).
+ * @returns {Promise<ApiResponse>}
+ */
+function requestWithProgress(method, endpoint, data = null, { onProgress = null, timeoutMs = 0 } = {}) {
+  return new Promise((resolve) => {
+    /** @type {boolean} */
+    let uploadStarted = false;
+    /**
+     * Resolve with the standard error shape, tagging failures that occurred
+     * before the upload began so the caller can retry over plain fetch.
+     */
+    const fail = (code, message) => {
+      resolve({
+        error: { code, message, before_upload: !uploadStarted },
+      });
+    };
+
+    try {
+      if (typeof XMLHttpRequest === "undefined") {
+        resolve({ error: { code: 0, message: "XMLHttpRequest unavailable", before_upload: true } });
+        return;
+      }
+
+      const headers = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      };
+      if (state.token) {
+        headers["Authorization"] = `Bearer ${state.token}`;
+      }
+      const accessToken = _getAccessToken();
+      if (accessToken) {
+        headers["X-API-Access-Token"] = accessToken;
+      }
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+        headers["X-Plexichat-Request"] = "1";
+      }
+
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, state.baseUrl + endpoint, true);
+      xhr.withCredentials = true;
+      Object.entries(headers).forEach(([name, value]) => xhr.setRequestHeader(name, value));
+      if (timeoutMs > 0) xhr.timeout = timeoutMs;
+
+      xhr.upload.onprogress = (event) => {
+        uploadStarted = true;
+        if (typeof onProgress !== "function") return;
+        const total = event.lengthComputable ? Number(event.total) : 0;
+        onProgress({
+          loaded: Number(event.loaded) || 0,
+          total,
+          percent: total > 0
+            ? Math.min(100, Math.round((Number(event.loaded) / total) * 100))
+            : 0,
+        });
+      };
+
+      xhr.onload = () => {
+        let body;
+        try {
+          body = xhr.status === 204 ? { success: true } : JSON.parse(xhr.responseText);
+        } catch {
+          body = null;
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && body && !body.error) {
+          resolve(body);
+          return;
+        }
+        fail(
+          xhr.status || 0,
+          body?.error?.message || `Request failed (${xhr.status || "network error"})`,
+        );
+      };
+      xhr.onerror = () => fail(0, "Network error during upload");
+      xhr.ontimeout = () => fail(0, "Upload timed out");
+      xhr.onabort = () => fail(0, "Upload aborted");
+
+      xhr.send(data == null ? null : JSON.stringify(data));
+    } catch (error) {
+      fail(0, error.message);
+    }
+  });
+}
+
+/**
  * Parse Retry-After header.
  * @param {Response} response
  * @returns {number}
@@ -910,6 +1009,7 @@ export {
   getCacheStats,
   cleanupCache,
   request,
+  requestWithProgress,
   _parseRetryAfter,
   _notifyRateLimit,
   _updateRateLimitInfo,

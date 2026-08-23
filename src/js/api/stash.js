@@ -5,7 +5,7 @@
  * manage the Stash metadata and authorization domain.
  */
 
-import { request } from './core.js';
+import { request, requestWithProgress } from './core.js';
 
 function boundedLimit(value = 50) {
     return Math.max(1, Math.min(100, Number(value) || 50));
@@ -40,6 +40,20 @@ async function createStashItem(body = {}) {
  */
 async function uploadStashFile(body = {}) {
     return request('POST', '/suite/stash/upload', body, false);
+}
+
+/**
+ * Same endpoint as {@link uploadStashFile} but via XHR so callers get real
+ * upload progress events. Errors that occur before any bytes were sent carry
+ * ``error.before_upload === true`` (see core.requestWithProgress) so callers
+ * can fall back to the plain fetch path.
+ *
+ * @param {Object} body - Same payload as {@link uploadStashFile}.
+ * @param {({loaded: number, total: number, percent: number}) => void} [onProgress]
+ * @returns {Promise<ApiResponse<StashItem>>}
+ */
+async function uploadStashFileWithProgress(body = {}, onProgress = null) {
+    return requestWithProgress('POST', '/suite/stash/upload', body, { onProgress });
 }
 
 async function updateStashItem(itemId, body = {}) {
@@ -124,6 +138,7 @@ export {
     getStashItem,
     createStashItem,
     uploadStashFile,
+    uploadStashFileWithProgress,
     updateStashItem,
     pinStashItem,
     deleteStashItem,
