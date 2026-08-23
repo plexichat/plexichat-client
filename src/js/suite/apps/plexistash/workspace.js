@@ -10,7 +10,6 @@
 
 import { renderSpinner } from '../../../ui/loading.js';
 import {
-    createStashCollection,
     createStashDownloadTicket,
     createStashVersion,
     deleteStashItem,
@@ -24,6 +23,8 @@ import {
     updateStashItem,
     uploadStashFile,
 } from '../../../api/stash.js';
+import { searchUsersGlobal } from '../../../api/search.js';
+import { renderStashItemPreview } from './preview.js';
 
 export function mountStashWorkspace(container, item, { onBack } = {}) {
     if (!container || !item) return;
@@ -144,10 +145,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             </div>
             <div class="plexistash-field">
                 <span class="plexistash-field-label">Collection</span>
-                <div class="plexistash-collection-row">
-                    <select class="form-input plexistash-collection" aria-label="Collection"></select>
-                    <button type="button" class="btn btn-secondary btn-sm plexistash-collection-new">New</button>
-                </div>
+                <select class="form-input plexistash-collection" aria-label="Collection"></select>
             </div>
             <div class="plexistash-field plexistash-field-note hidden">
                 <span class="plexistash-field-label">Note content</span>
@@ -426,7 +424,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
 
     async function openSharePanel() {
         const panel = document.createElement('div');
-        panel.className = 'plexistash-panel';
+        panel.className = 'plexistash-panel plexistash-share-panel';
         panel.setAttribute('role', 'dialog');
         panel.setAttribute('aria-label', 'Share item');
         panel.innerHTML = `
@@ -444,16 +442,45 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
     }
 
     async function renderShareBody(body) {
-        body.innerHTML = renderSpinner('md', 'sweep');
-        const form = document.createElement('div');
-        form.className = 'plexistash-share-form';
-        const userId = document.createElement('input');
-        userId.type = 'text';
-        userId.className = 'form-input';
-        userId.placeholder = 'User ID to share with';
-        userId.setAttribute('aria-label', 'User ID');
+        body.innerHTML = '';
+
+        // ---- "Shared with" section ----------------------------------------
+        const sharedSection = document.createElement('div');
+        sharedSection.className = 'plexistash-share-section plexistash-share-shared';
+
+        const sharedHeading = document.createElement('strong');
+        sharedHeading.className = 'plexistash-share-heading';
+        sharedHeading.textContent = 'Shared with';
+        sharedSection.appendChild(sharedHeading);
+
+        const sharedStatus = document.createElement('div');
+        sharedStatus.className = 'plexistash-share-status';
+        sharedStatus.setAttribute('role', 'status');
+        sharedStatus.textContent = 'Loading…';
+        sharedSection.appendChild(sharedStatus);
+        body.appendChild(sharedSection);
+
+        // ---- Add-people section -------------------------------------------
+        const addSection = document.createElement('div');
+        addSection.className = 'plexistash-share-section plexistash-share-add';
+
+        const addHeading = document.createElement('strong');
+        addHeading.className = 'plexistash-share-heading';
+        addHeading.textContent = 'Add people';
+        addSection.appendChild(addHeading);
+
+        const pickerState = { selected: null, timer: null };
+
+        const searchRow = document.createElement('div');
+        searchRow.className = 'plexistash-share-searchrow';
+        const searchInput = document.createElement('input');
+        searchInput.type = 'text';
+        searchInput.className = 'form-input';
+        searchInput.placeholder = 'Search users by name or username…';
+        searchInput.setAttribute('aria-label', 'Search users to share with');
+        searchInput.autocomplete = 'off';
         const perms = document.createElement('select');
-        perms.className = 'form-input';
+        perms.className = 'form-input plexistash-share-perms';
         perms.setAttribute('aria-label', 'Permission');
         ['view_metadata', 'preview', 'download', 'edit'].forEach((permission) => {
             const option = document.createElement('option');
@@ -464,36 +491,156 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const grantBtn = document.createElement('button');
         grantBtn.type = 'button';
         grantBtn.className = 'btn btn-primary btn-sm';
-        grantBtn.textContent = 'Share';
-        grantBtn.addEventListener('click', async () => {
-            const subjectId = userId.value.trim();
-            if (!subjectId) {
-                showToast('Enter a user id', 'warning');
+        grantBtn.textContent = 'Grant access';
+        searchRow.append(searchInput, perms, grantBtn);
+        addSection.appendChild(searchRow);
+
+        const resultsEl = document.createElement('ul');
+        resultsEl.className = 'plexistash-share-results hidden';
+        resultsEl.setAttribute('role', 'listbox');
+        resultsEl.setAttribute('aria-label', 'User search results');
+        addSection.appendChild(resultsEl);
+
+        const selectedChip = document.createElement('div');
+        selectedChip.className = 'plexistash-share-selected hidden';
+        addSection.appendChild(selectedChip);
+
+        const note = document.createElement('p');
+        note.className = 'plexistash-share-note';
+        note.textContent =
+            'People you add receive the selected permission on this item only. '
+            + 'You can revoke access at any time from the list above.';
+        addSection.appendChild(note);
+
+        function setSelected(user) {
+            pickerState.selected = user;
+            resultsEl.classList.add('hidden');
+            resultsEl.innerHTML = '';
+            if (!user) {
+                selectedChip.classList.add('hidden');
                 return;
             }
+            selectedChip.innerHTML = '';
+            const chip = document.createElement('span');
+            chip.className = 'plexistash-share-chip';
+            chip.append(createIcon('user-circle'));
+            chip.appendChild(document.createTextNode(` ${user.username}`));
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'icon-btn';
+            removeBtn.setAttribute('aria-label', `Remove ${user.username} selection`);
+            removeBtn.textContent = '×';
+            removeBtn.addEventListener('click', () => {
+                pickerState.selected = null;
+                setSelected(null);
+                searchInput.focus();
+            });
+            chip.appendChild(removeBtn);
+            selectedChip.innerHTML = '';
+            selectedChip.appendChild(chip);
+            selectedChip.classList.remove('hidden');
+        }
+
+        async function runSearch(query) {
+            if (!query || query.length < 2) return;
+            try {
+                const result = await searchUsersGlobal(query, { limit: 8 });
+                const users = extractSearchUsers(result);
+                resultsEl.innerHTML = '';
+                if (!users.length) {
+                    const none = document.createElement('li');
+                    none.className = 'plexistash-share-result-empty';
+                    none.textContent = query.length >= 2 && !result?.error
+                        ? 'No matching users found.'
+                        : 'User search is unavailable right now.';
+                    resultsEl.appendChild(none);
+                    resultsEl.classList.remove('hidden');
+                    return;
+                }
+                for (const user of users) {
+                    const entry = document.createElement('li');
+                    entry.className = 'plexistash-share-result';
+                    entry.setAttribute('role', 'option');
+                    entry.tabIndex = 0;
+                    const avatarIcon = createIcon('user-circle');
+                    const label = document.createElement('span');
+                    label.textContent = user.display_name && user.display_name !== user.username
+                        ? `${user.display_name} (@${user.username})`
+                        : `@${user.username}`;
+                    const idBadge = document.createElement('span');
+                    idBadge.className = 'plexistash-share-result-id';
+                    idBadge.textContent = String(user.id);
+                    entry.append(avatarIcon, label, idBadge);
+                    const pick = () => {
+                        setSelected(user);
+                        searchInput.value = '';
+                    };
+                    entry.addEventListener('click', pick);
+                    entry.addEventListener('keydown', (event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            pick();
+                        }
+                    });
+                    resultsEl.appendChild(entry);
+                }
+                resultsEl.classList.remove('hidden');
+            } catch {
+                resultsEl.innerHTML = '';
+                const failed = document.createElement('li');
+                failed.className = 'plexistash-share-result-empty';
+                failed.textContent = 'User search failed. Try again.';
+                resultsEl.appendChild(failed);
+                resultsEl.classList.remove('hidden');
+            }
+        }
+
+        searchInput.addEventListener('input', () => {
+            const query = searchInput.value.trim();
+            if (pickerState.timer) clearTimeout(pickerState.timer);
+            if (query.length < 2) {
+                resultsEl.classList.add('hidden');
+                resultsEl.innerHTML = '';
+                return;
+            }
+            pickerState.timer = setTimeout(() => void runSearch(query), 300);
+        });
+
+        grantBtn.addEventListener('click', async () => {
+            if (state.busy) return;
+            const subject = pickerState.selected;
+            if (!subject) {
+                showToast('Search for and select a user first', 'warning');
+                return;
+            }
+            setBusy(true, 'Sharing...');
             const result = await grantStashItem(state.itemId, {
-                subject_id: subjectId,
+                subject_id: String(subject.id),
                 permissions: [perms.value],
             });
+            setBusy(false);
             if (result?.error) {
                 showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
-            showToast('Shared', 'success');
+            showToast(`Shared with @${subject.username}`, 'success');
+            setSelected(null);
             await renderShareBody(body);
         });
-        form.append(userId, perms, grantBtn);
 
-        body.innerHTML = '';
-        body.appendChild(form);
+        body.appendChild(addSection);
 
+        // ---- Load current grants ------------------------------------------
         const result = await getStashItem(state.itemId);
-        const grants = Array.isArray(result?.grants) ? result.grants : [];
+        sharedStatus.remove();
+        const grants = Array.isArray(result?.grants)
+            ? result.grants
+            : (Array.isArray(result?.data?.grants) ? result.data.grants : []);
         if (!grants.length) {
             const none = document.createElement('p');
             none.className = 'plexistash-panel-note';
-            none.textContent = 'Not shared yet.';
-            body.appendChild(none);
+            none.textContent = 'Not shared with anyone yet.';
+            sharedSection.appendChild(none);
             return;
         }
         const list = document.createElement('ul');
@@ -501,15 +648,23 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         grants.forEach((grant) => {
             const entry = document.createElement('li');
             entry.className = 'plexistash-share';
-            const meta = document.createElement('span');
-            meta.textContent =
-                `User ${grant.subject_id} · ${(grant.permissions || []).join(', ')}` +
+            const chip = document.createElement('span');
+            chip.className = 'plexistash-share-chip';
+            chip.append(createIcon('user-circle'));
+            const who = document.createElement('span');
+            who.textContent = ` User ${grant.subject_id}`;
+            const what = document.createElement('span');
+            what.className = 'plexistash-share-permslabel';
+            what.textContent =
+                `${(grant.permissions || []).join(', ') || 'access'}` +
                 `${grant.expires_at ? ` · expires ${new Date(Number(grant.expires_at)).toLocaleString()}` : ''}`;
+            chip.append(who, what);
             const revoke = document.createElement('button');
             revoke.type = 'button';
             revoke.className = 'btn btn-danger btn-sm';
             revoke.textContent = 'Revoke';
             revoke.addEventListener('click', async () => {
+                if (state.busy) return;
                 const resultRevoke = await revokeStashGrant(grant.id);
                 if (resultRevoke?.error) {
                     showToast(`Could not revoke: ${resultRevoke.error.message || 'request failed'}`, 'error');
@@ -518,10 +673,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                 showToast('Grant revoked', 'success');
                 await renderShareBody(body);
             });
-            entry.append(meta, revoke);
+            entry.append(chip, revoke);
             list.appendChild(entry);
         });
-        body.appendChild(list);
+        sharedSection.appendChild(list);
     }
 
     // ---- Bootstrap --------------------------------------------------------
@@ -598,56 +753,25 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         input.click();
     }
 
-    async function createNewCollection() {
-        const name = window.prompt('New collection name');
-        if (!name || !name.trim()) return;
-        try {
-            const result = await createStashCollection({ name: name.trim() });
-            if (result?.error) {
-                showToast(`Could not create collection: ${result.error.message || 'request failed'}`, 'error');
-                return;
-            }
-            showToast('Collection created', 'success');
-            await populateCollections();
-            const id = result?.id || result?.item?.id || result?.data?.id;
-            if (id) $('.plexistash-collection').value = String(id);
-        } catch (error) {
-            showToast(`Could not create collection: ${error.message || 'request failed'}`, 'error');
-        }
-    }
-
-    // Safe, permission-checked image preview via a short-lived download ticket.
+    // Safe, permission-checked inline preview (images, video/audio players,
+    // PDF embed, text/code snippets) via a short-lived download ticket.
     async function renderPreview() {
         const previewEl = $('.plexistash-preview');
-        const metadata = state.item.metadata && typeof state.item.metadata === 'object' ? state.item.metadata : {};
-        const contentType = String(metadata.content_type || '');
-        const isFile = state.item.item_type === 'file' || state.item.item_type === 'shortcut';
-        if (!isFile || !contentType.startsWith('image/')) {
-            previewEl.classList.add('hidden');
-            previewEl.innerHTML = '';
-            return;
-        }
-        const ticket = await createStashDownloadTicket(state.itemId);
-        if (ticket?.error) return;
-        const redeemed = await redeemStashDownloadTicket(ticket.ticket || ticket.data?.ticket);
-        if (redeemed?.error) return;
-        const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
-        if (!mediaUrl) return;
-        const img = document.createElement('img');
-        img.className = 'plexistash-preview-image';
-        img.src = mediaUrl;
-        img.alt = state.item.title || 'Preview';
-        img.addEventListener('error', () => {
-            previewEl.classList.add('hidden');
-        });
+        if (!previewEl) return;
+        previewEl.classList.add('hidden');
         previewEl.innerHTML = '';
-        previewEl.appendChild(img);
+        const node = await renderStashItemPreview(state.item, {
+            createTicket: createStashDownloadTicket,
+            redeemTicket: redeemStashDownloadTicket,
+        });
+        if (!node || state.disposed) return;
+        previewEl.innerHTML = '';
+        previewEl.appendChild(node);
         previewEl.classList.remove('hidden');
     }
 
     $('.plexistash-save').addEventListener('click', () => void saveChanges());
     $('.plexistash-version-upload').addEventListener('click', () => void uploadNewVersion());
-    $('.plexistash-collection-new').addEventListener('click', () => void createNewCollection());
     render();
 
     // ---- Teardown ---------------------------------------------------------
@@ -674,6 +798,30 @@ function escapeHtmlText(text) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+}
+
+/**
+ * Normalize the possible user-search response shapes into
+ * ``{id, username, display_name}`` entries. The global search endpoint has no
+ * documented stable envelope, so every reasonable key is tolerated.
+ * @param {*} result ApiResponse from searchUsersGlobal (or a plain array).
+ * @returns {Array<{id: string|number, username: string, display_name?: string}>}
+ */
+function extractSearchUsers(result) {
+    const raw = Array.isArray(result)
+        ? result
+        : (result?.items || result?.results || result?.users || result?.data?.items || result?.data?.users || []);
+    if (!Array.isArray(raw)) return [];
+    const users = [];
+    for (const user of raw) {
+        if (!user || typeof user !== 'object') continue;
+        const id = user.id ?? user.user_id ?? user.userId;
+        if (id === undefined || id === null || id === '') continue;
+        const username = String(user.username || user.name || '').trim() || `User ${id}`;
+        const displayName = String(user.display_name || user.full_name || '').trim();
+        users.push({ id, username, display_name: displayName });
+    }
+    return users;
 }
 
 function showToast(message, kind) {

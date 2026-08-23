@@ -7,6 +7,14 @@
  * and API bindings.
  */
 
+import { ensureStashDropzone } from './upload.js';
+
+// Activate drag-and-drop upload for the Stash home as soon as this module is
+// loaded in a browser context (no-op outside the DOM, idempotent).
+if (typeof document !== 'undefined') {
+    ensureStashDropzone();
+}
+
 /** True when a Stash item is an image file that can render a thumbnail. */
 export function isStashImage(item) {
     return stashPreviewKind(item) === 'image';
@@ -300,6 +308,81 @@ export const STASH_HOME_SCOPES = [
 ];
 
 /**
+ * One-line metadata summary for list rows: type, size, modified date.
+ * @param {Object} item
+ * @returns {string} e.g. ``"text/plain · 20 B · Aug 23, 2026"``
+ */
+export function stashItemMetaLine(item) {
+    const metadata = item && typeof item.metadata === 'object' ? item.metadata : {};
+    const parts = [];
+    const type = String(metadata.content_type || item.item_type || '').trim();
+    if (type) parts.push(type);
+    const size = Number(metadata.size || 0);
+    if (size > 0) {
+        if (size < 1024) parts.push(`${size} B`);
+        else if (size < 1024 * 1024) parts.push(`${(size / 1024).toFixed(1)} KB`);
+        else parts.push(`${(size / (1024 * 1024)).toFixed(1)} MB`);
+    }
+    const modifiedAt = Number(item.updated_at || item.modified_at || 0);
+    if (modifiedAt > 0) {
+        try {
+            parts.push(new Date(modifiedAt).toLocaleDateString());
+        } catch {
+            /* malformed timestamps are skipped */
+        }
+    }
+    return parts.join(' · ');
+}
+
+/**
+ * Render the collection breadcrumb shown when the home is filtered down to a
+ * single collection: ``All collections > <name>``. Clicking the root clears
+ * the filter via {@link onSelectCollection}.
+ *
+ * @param {{collections?: Array<{id:string|number,name:string}>, activeCollectionId?: string|null, onSelectCollection?: (collectionId: string|null) => void}} [options]
+ * @returns {HTMLElement|null} null when no collection is active
+ */
+export function renderStashBreadcrumb({
+    collections = [],
+    activeCollectionId = null,
+    onSelectCollection,
+} = {}) {
+    if (activeCollectionId === null || activeCollectionId === undefined || activeCollectionId === '') {
+        return null;
+    }
+    const active = (Array.isArray(collections) ? collections : [])
+        .find((col) => String(col.id) === String(activeCollectionId));
+
+    const nav = document.createElement('nav');
+    nav.className = 'plexistash-breadcrumb';
+    nav.setAttribute('aria-label', 'Collection path');
+
+    const root = document.createElement('button');
+    root.type = 'button';
+    root.className = 'plexistash-breadcrumb-root';
+    root.textContent = 'All collections';
+    root.addEventListener('click', () => onSelectCollection?.(null));
+    nav.appendChild(root);
+
+    const separator = document.createElement('span');
+    separator.className = 'plexistash-breadcrumb-separator';
+    separator.textContent = '/';
+    separator.setAttribute('aria-hidden', 'true');
+    nav.appendChild(separator);
+
+    const current = document.createElement('span');
+    current.className = 'plexistash-breadcrumb-current';
+    current.setAttribute('aria-current', 'location');
+    current.textContent = active?.name || `Collection ${activeCollectionId}`;
+    nav.appendChild(current);
+
+    return nav;
+}
+
+/**
+ * Build a permission-checked thumbnail URL resolver with an in-memory cache.
+
+/**
  * Render the PlexiStash home dashboard: filter tabs, collections navigation,
  * and quick-create actions. The component is fully callback-driven so it stays
  * decoupled from the launcher shell and is unit-testable in isolation.
@@ -355,6 +438,14 @@ export function renderStashDashboard({
         tabs.appendChild(tab);
     }
     dash.appendChild(tabs);
+
+    // Collection breadcrumb when the home is filtered to one collection.
+    const breadcrumb = renderStashBreadcrumb({
+        collections,
+        activeCollectionId,
+        onSelectCollection,
+    });
+    if (breadcrumb) dash.appendChild(breadcrumb);
 
     const body = document.createElement('div');
     body.className = 'plexistash-dashboard-body';

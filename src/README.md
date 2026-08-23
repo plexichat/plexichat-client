@@ -133,9 +133,9 @@ current conversation / channel / server. It is backed by the backend Artifacts A
 (`GET/POST/PATCH/DELETE /api/v1/artifacts`, `/artifacts/convert-upload`, and
 `GET /api/v1/capabilities`).
 
-- **Filters** — type segmented control (All / Voice / Whiteboard / Upload / Transcript /
-  File), free-text search, Recorded-only and Has-transcript toggles, and a sort
-  dropdown (Newest / Oldest / Duration / Type).
+- **Filters** — type segmented control (All / Voice / Whiteboard / Plexiscribe /
+  Plexiscript / Plexisum / Plexistash / Upload / File / Other), free-text search, and a
+  sort dropdown (Newest / Oldest / Duration / Type).
 - **Cards** — grouped by type under section headers; each card shows a type icon, title,
   author + timestamp, and type-specific meta (voice: duration + recorded/transcript
   badges; whiteboard: participant count + live pulse; upload/file: content type + size).
