@@ -2,6 +2,8 @@
  * Plexichat WebSocket Connection Handler
  */
 
+import { handleGatewayDispatch } from './websocket-dispatch';
+
 var WS_OPCODES = window.WS_OPCODES || {
     DISPATCH: 0,
     HEARTBEAT: 1,
@@ -163,13 +165,27 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             case WS_OPCODES.DISPATCH:
+                // A brand-new session (READY) restarts the server-side
+                // sequence at 1. Any dedup floor left over from a previous
+                // session would swallow the new READY and every subsequent
+                // low-numbered dispatch, so discard it as soon as the new
+                // session begins (covers re-identify after INVALID_SESSION,
+                // non-resumable closes, and failed resumes).
+                if (t === 'READY') {
+                    this.lastAppliedSequence = null;
+                }
                 // De-duplicate replayed events: after a RESUME the server
                 // replays buffered events with s > client_seq, but any event
                 // delivered live during that window is also streamed again.
-                if (s && this.lastAppliedSequence && s <= this.lastAppliedSequence) {
+                else if (s && this.lastAppliedSequence && s <= this.lastAppliedSequence) {
                     break;
                 }
-                if (s) this.lastAppliedSequence = s;
+                // RESUMED carries the session's LATEST sequence (M), while
+                // the replayed events that follow carry s in (N, M]. Raising
+                // the dedup floor to M here would discard every replayed
+                // event as a duplicate; instead leave the floor untouched so
+                // the buffered events replay naturally and advance it.
+                if (s && t !== 'RESUMED') this.lastAppliedSequence = s;
                 this.handleDispatch(t, d);
                 break;
 
@@ -295,380 +311,10 @@ var WebSocketManager = window.WebSocketManager || {
         }
     },
 
+    // DISPATCH event routing lives in ./websocket-dispatch.js (extracted
+    // to keep this facade module small); the public contract is unchanged.
     handleDispatch(eventType, data) {
-        switch (eventType) {
-            case 'READY': {
-                this.sessionId = data.session_id;
-                if (data.user) {
-                    AppState.currentUser = data.user;
-                    updateUserPanel();
-                }
-                // Update the user panel status display based on server-provided data or local fallback
-                const status = data.user?.presence?.status || localStorage.getItem('plexichat-connected-status') || 'online';
-                const displayStatus = status === 'invisible' ? 'offline' : status;
-
-                const statusDisplay = document.getElementById('status-display');
-                const presenceDot = document.getElementById('user-presence-dot');
-                if (statusDisplay) {
-                    statusDisplay.textContent = typeof formatUserStatus !== 'undefined' ? formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
-                }
-                if (presenceDot) {
-                    presenceDot.className = `presence-dot ${displayStatus}`;
-                }
-
-                AppState.currentUserStatus = status;
-                // A fresh session (initial connect or full re-identify after a
-                // reconnect) also drops server-side Sum subscriptions; re-pin
-                // any that an open workspace still holds.
-                if (typeof window.SumRealtime !== 'undefined' &&
-                    typeof window.SumRealtime.resubscribeAll === 'function') {
-                    window.SumRealtime.resubscribeAll();
-                }
-                break;
-            }
-
-            case 'RESUMED': {
-                // A resumed session is a fresh connection: re-establish any
-                // active PlexiSum workbook subscriptions that the server
-                // dropped when the previous connection closed.
-                if (typeof window.SumRealtime !== 'undefined' &&
-                    typeof window.SumRealtime.resubscribeAll === 'function') {
-                    window.SumRealtime.resubscribeAll();
-                }
-                break;
-            }
-
-            case 'MESSAGE_CREATE': {
-                handleNewMessage(data);
-                // Mark server activity indicator
-                if (data.guild_id && typeof markServerActivity === 'function') {
-                    // Only mark if not the current channel/server
-                    const isCurrentChannel = AppState.currentChannel && String(AppState.currentChannel.id) === String(data.channel_id);
-                    if (!isCurrentChannel) {
-                        markServerActivity(data.guild_id, true);
-                    }
-                }
-                // Trigger notification
-                if (typeof NotificationManager !== 'undefined') {
-                    NotificationManager.onNewMessage(data);
-                }
-                break;
-            }
-
-            case 'MESSAGE_UPDATE':
-                handleMessageUpdate(data);
-                break;
-
-            case 'MESSAGE_DELETE':
-                handleMessageDelete(data, {
-                    onMessageDeleteRender: (data) => {
-                        const activeChannelId = AppState.currentChannel?.id;
-                        const eventChannelId = data.channel_id;
-                        if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
-                            const msgId = data.id || data.message_id;
-                            const el = document.querySelector(`[data-message-id="${escapeCssSelector(msgId)}"]`);
-                            if (el) el.remove();
-                        }
-                    }
-                });
-                break;
-
-            case 'RATCHET_UPDATE': {
-                // The server sends `conversation_id`; older clients expected
-                // `channel_id`. Accept both so key caches are always cleared.
-                const ratchetChannelId = data && (data.conversation_id !== undefined ? data.conversation_id : data.channel_id);
-                if (ratchetChannelId !== undefined && ratchetChannelId !== null) {
-                    try {
-                        if (window.RatchetIntervalCache && typeof window.RatchetIntervalCache.delete === 'function') {
-                            window.RatchetIntervalCache.delete(ratchetChannelId);
-                        }
-                        const inst = window.__plexiRatchetInstance;
-                        if (inst && typeof inst.invalidate === 'function') {
-                            inst.invalidate(ratchetChannelId);
-                        }
-                    } catch (err) {
-                        void err;
-                    }
-                }
-                break;
-            }
-
-            case 'MESSAGE_ACK':
-                if (typeof handleMessageAck === 'function') {
-                    handleMessageAck(data);
-                } else if (window.MessageState && typeof window.MessageState.handleMessageAck === 'function') {
-                    window.MessageState.handleMessageAck(data);
-                }
-                break;
-
-            case 'MESSAGE_REACTION_ADD': {
-                if (window.MessageState && typeof window.MessageState.handleReactionAdd === 'function') {
-                    window.MessageState.handleReactionAdd(data, (messageOrId) => {
-                        const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
-                        if (typeof window.renderMessages === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
-                            window.renderMessages(channelId);
-                        }
-                    });
-                }
-                break;
-            }
-
-            case 'MESSAGE_REACTION_REMOVE': {
-                if (window.MessageState && typeof window.MessageState.handleReactionRemove === 'function') {
-                    window.MessageState.handleReactionRemove(data, (messageOrId) => {
-                        const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
-                        if (typeof window.renderMessages === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
-                            window.renderMessages(channelId);
-                        }
-                    });
-                }
-                break;
-            }
-
-            case 'MESSAGE_BOOKMARK_ADD': {
-                // Live-update the bookmarks modal if it's open
-                const bmModal = document.getElementById('bookmarks-modal');
-                if (bmModal && !bmModal.classList.contains('hidden')) {
-                    const list = bmModal.querySelector('#bookmarks-list');
-                    if (list) {
-                        const empty = list.querySelector('.feature-empty');
-                        if (empty) empty.remove();
-                        const exists = list.querySelector(`[data-bookmark-id="${data.bookmark_id}"]`);
-                        if (!exists && data.message_id) {
-                            const item = document.createElement('div');
-                            item.className = 'feature-list-item';
-                            item.dataset.bookmarkId = data.bookmark_id || '';
-                            item.innerHTML = `
-                                <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
-                                <div class="feature-item-content">
-                                    <div class="feature-item-title">${escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
-                                    <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
-                                    <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
-                                </div>
-                                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${data.message_id}" title="Remove bookmark">&times;</button>
-                            `;
-                            const removeBtn = item.querySelector('.feature-item-remove');
-                            if (removeBtn && typeof PlexiAPI !== 'undefined') {
-                                removeBtn.addEventListener('click', async (e) => {
-                                    e.stopPropagation();
-                                    const res = await PlexiAPI.removeBookmark(removeBtn.dataset.bookmarkMsgId);
-                                    if (!res.error) {
-                                        item.remove();
-                                        if (typeof showToast === 'function') showToast('Bookmark removed', 'success');
-                                    } else if (typeof showToast === 'function') {
-                                        showToast('Failed to remove bookmark', 'error');
-                                    }
-                                });
-                            }
-                            list.appendChild(item);
-                        }
-                    }
-                }
-                break;
-            }
-
-            case 'MESSAGE_BOOKMARK_REMOVE': {
-                const bmModal2 = document.getElementById('bookmarks-modal');
-                if (bmModal2 && !bmModal2.classList.contains('hidden')) {
-                    const list2 = bmModal2.querySelector('#bookmarks-list');
-                    if (list2) {
-                        // Remove by message_id (bookmarks are keyed by message_id in the route)
-                        const items = list2.querySelectorAll('.feature-item-remove');
-                        items.forEach(btn => {
-                            if (String(btn.dataset.bookmarkMsgId) === String(data.message_id)) {
-                                btn.closest('.feature-list-item')?.remove();
-                            }
-                        });
-                        // If list is now empty, show the empty state
-                        if (list2.children.length === 0) {
-                            list2.innerHTML = '<div class="feature-empty">No bookmarks yet. Right-click a message to bookmark it.</div>';
-                        }
-                    }
-                }
-                break;
-            }
-
-            case 'GUILD_CREATE':
-                handleServerCreate(data);
-                break;
-
-            case 'GUILD_UPDATE':
-                handleServerUpdate(data);
-                break;
-
-            case 'GUILD_DELETE':
-                handleServerDelete(data);
-                break;
-
-            case 'CHANNEL_CREATE':
-                handleChannelCreate(data);
-                break;
-
-            case 'CHANNEL_UPDATE':
-                handleChannelUpdate(data);
-                break;
-
-            case 'CHANNEL_DELETE':
-                handleChannelDelete(data);
-                break;
-
-            case 'GUILD_EMOJIS_UPDATE':
-                if (window.EmojiPicker && typeof window.EmojiPicker.updateServerEmojis === 'function') {
-                    window.EmojiPicker.updateServerEmojis(data.guild_id, data.emojis);
-                }
-                break;
-
-            case 'GUILD_STICKERS_UPDATE':
-                if (window.StickerPicker && typeof window.StickerPicker.loadServerStickers === 'function') {
-                    window.StickerPicker.currentServerId = null; // Force refresh
-                    window.StickerPicker.loadServerStickers(data.guild_id);
-                }
-                break;
-
-            case 'GUILD_MEMBER_ADD':
-                handleMemberAdd(data);
-                break;
-
-            case 'GUILD_MEMBER_UPDATE':
-                handleMemberUpdate(data);
-                break;
-
-            case 'GUILD_MEMBER_REMOVE':
-                handleMemberRemove(data);
-                break;
-
-            case 'GUILD_MEMBERS_CHUNK':
-                if (typeof handleMembersChunk === 'function') {
-                    handleMembersChunk(data);
-                }
-                break;
-
-            case 'PRESENCE_UPDATE':
-                handlePresenceUpdate(data);
-                // Update own status display if it's our presence (compare as strings)
-                if (String(data.user_id) === String(AppState.currentUser?.id)) {
-                    const statusDisplay = document.getElementById('status-display');
-                    const presenceDot = document.getElementById('user-presence-dot');
-                    if (statusDisplay) {
-                        const statusText = data.status === 'online' ? 'Online' :
-                            data.status === 'idle' ? 'Away' :
-                                data.status === 'dnd' ? 'Busy' :
-                                    data.status === 'invisible' ? 'Invisible' : 'Offline';
-                        statusDisplay.textContent = data.custom_status || statusText;
-                    }
-                    if (presenceDot) {
-                        presenceDot.className = `presence-dot ${data.status}`;
-                    }
-                }
-                // Update friend list presence indicators
-                updateFriendPresence(data.user_id, data.status);
-                break;
-
-            case 'TYPING_START':
-                handleTypingStart(data);
-                break;
-
-            case 'TYPING_STOP':
-                handleTypingStop(data);
-                break;
-
-            case 'RELATIONSHIP_ADD':
-                handleRelationshipAdd(data);
-                // Trigger notification for friend requests
-                if (data.status === 'pending_incoming' && typeof NotificationManager !== 'undefined') {
-                    NotificationManager.onFriendRequest(data);
-                }
-                break;
-
-            case 'RELATIONSHIP_REMOVE':
-                handleRelationshipRemove(data);
-                break;
-
-            case 'VOICE_STATE_UPDATE':
-                if (typeof VoiceManager !== 'undefined') {
-                    VoiceManager.handleVoiceStateUpdate(data);
-                }
-                break;
-
-            case 'VOICE_SERVER_UPDATE':
-                // Voice server info received after connecting to voice channel
-                if (typeof VoiceManager !== 'undefined') {
-                    VoiceManager.handleVoiceServerUpdate(data);
-                }
-                break;
-
-            case 'INTERACTION_CREATE':
-                if (typeof BotInteractionHandler !== 'undefined') {
-                    BotInteractionHandler.handleInteraction(data.d || data);
-                }
-                break;
-
-            case 'INTERACTION_RESPONSE':
-                if (typeof BotInteractionHandler !== 'undefined') {
-                    BotInteractionHandler.handleResponse(data.d || data);
-                }
-                break;
-
-            case 'SECURITY_LOGOUT':
-                this.handleSecurityLogout(data);
-                break;
-
-            case 'NOTIFICATION_CREATE':
-                if (typeof NotificationManager !== 'undefined') {
-                    NotificationManager.loadNotifications(true);
-                }
-                break;
-
-            case 'NOTIFICATION_UPDATE':
-                if (typeof NotificationManager !== 'undefined') {
-                    if (data.all_read) {
-                        NotificationManager.notifications.forEach(n => n.read = true);
-                        NotificationManager.unreadCount = 0;
-                        NotificationManager.updateBadge();
-                        NotificationManager.renderNotifications();
-                    } else if (data.id) {
-                        const notif = NotificationManager.notifications.find(n => String(n.id) === String(data.id));
-                        if (notif && !notif.read && data.read) {
-                            notif.read = true;
-                            NotificationManager.unreadCount = Math.max(0, NotificationManager.unreadCount - 1);
-                            NotificationManager.updateBadge();
-                            NotificationManager.renderNotifications();
-                        }
-                    }
-                }
-                break;
-
-            case 'NOTIFICATION_DELETE':
-                if (typeof NotificationManager !== 'undefined') {
-                    NotificationManager.loadNotifications();
-                }
-                break;
-
-            // --- New gateway live-update events (routed to window.LiveUpdate) ---
-            case 'USER_UPDATE':
-            case 'MESSAGE_DELETE_BULK':
-            case 'MESSAGE_REACTION_REMOVE_ALL':
-            case 'CHANNEL_PINS_UPDATE':
-            case 'GUILD_ROLE_CREATE':
-            case 'GUILD_ROLE_UPDATE':
-            case 'GUILD_ROLE_DELETE':
-            case 'GUILD_BAN_ADD':
-            case 'GUILD_BAN_REMOVE':
-            case 'INVITE_CREATE':
-            case 'INVITE_DELETE':
-            case 'WEBHOOKS_UPDATE':
-            case 'THREAD_CREATE':
-            case 'THREAD_UPDATE':
-            case 'THREAD_DELETE':
-            case 'SECURITY_ALERT':
-                if (window.LiveUpdate && typeof window.LiveUpdate.handleGateway === 'function') {
-                    window.LiveUpdate.handleGateway(eventType, data);
-                }
-                break;
-
-            default:
-                break;
-        }
+        handleGatewayDispatch(this, eventType, data);
     },
 
     handleSecurityLogout(data) {
@@ -816,7 +462,17 @@ var WebSocketManager = window.WebSocketManager || {
             op: WS_OPCODES.IDENTIFY,
             d: {
                 token: token,
-                intents: 32509, // All non-privileged intents (guilds, messages, typing, reactions, DMs)
+                intents: 3178495,
+                // = default_intents() (all non-privileged: guilds, bans,
+                // emojis, integrations, webhooks, invites, voice states,
+                // messages, reactions, typing, DMs) | ARTIFACTS(1<<20)
+                // | SUMS(1<<21) — both non-privileged — plus the
+                // explicitly requested GUILD_MEMBERS(1<<1) and
+                // GUILD_PRESENCES(1<<8). Without members/presences the
+                // server filters out PRESENCE_UPDATE and
+                // GUILD_MEMBERS_CHUNK before they ever reach this client;
+                // without artifacts/sums it drops ARTIFACT_* lifecycle
+                // dispatches.
                 properties: {
                     os: navigator.platform,
                     browser: 'Plexichat Web Client',
