@@ -165,7 +165,6 @@
     background: var(--bg-tertiary);
     border-radius: 4px;
     color: var(--text-muted);
-    text-transform: uppercase;
 }
 
 .role-main {

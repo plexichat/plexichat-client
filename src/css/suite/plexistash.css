@@ -71,13 +71,11 @@
 
 .plexistash-field-label {
     font-size: var(--text-xs);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
     color: var(--text-muted);
 }
 
 .plexistash-field-value {
-    font-size: var(--text-md);
+    font-size: var(--text-base);
     color: var(--text-primary);
     overflow-wrap: anywhere;
 }
@@ -170,14 +168,17 @@
     inset-inline-end: var(--space-md);
     top: var(--space-md);
     bottom: var(--space-md);
-    width: min(380px, calc(100vw - var(--space-lg)));
+    width: min(400px, calc(100vw - var(--space-lg)));
     display: flex;
     flex-direction: column;
     background: var(--bg-primary);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 0.18));
-    z-index: 60;
+
+    /* Above workspace/app chrome so the panel never renders clipped or
+       hidden behind sibling surfaces. */
+    z-index: var(--z-overlay, 500);
     animation: plexistash-panel-in 160ms ease-out;
 }
 
@@ -203,7 +204,7 @@
 }
 
 .plexistash-panel-head strong {
-    font-size: var(--text-md);
+    font-size: var(--text-base);
     color: var(--text-primary);
 }
 
@@ -214,6 +215,36 @@
     padding: var(--space-md);
     overflow-y: auto;
     min-height: 0;
+}
+
+/* ── share panel body ──────────────────────────────────────────────────── */
+
+.plexistash-share-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.plexistash-share-form .form-input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    font-size: var(--text-sm);
+}
+
+.plexistash-share-form .btn {
+    align-self: flex-end;
+}
+
+.plexistash-panel-note {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted, var(--text-muted));
 }
 
 .plexistash-grant-row {
@@ -301,8 +332,8 @@
 }
 
 .plexistash-tab.is-active {
-    background: var(--accent, #6366f1);
-    color: #fff;
+    background: var(--accent-soft);
+    color: var(--color-primary);
     border-color: transparent;
     font-weight: 600;
 }
@@ -324,7 +355,7 @@
     text-align: left;
     border: none;
     background: transparent;
-    color: var(--text, #e5e7eb);
+    color: var(--text-primary);
     padding: 4px 10px;
     border-radius: var(--radius-sm, 6px);
     font-size: var(--text-sm);
@@ -336,8 +367,8 @@
 }
 
 .plexistash-collection.is-active {
-    background: var(--accent, #6366f1);
-    color: #fff;
+    background: var(--accent-soft);
+    color: var(--color-primary);
     font-weight: 600;
 }
 

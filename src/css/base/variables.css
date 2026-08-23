@@ -74,49 +74,77 @@
     /* ==================== OKLCH Color Palette (Dark Default — matches admin panel) ==================== */
 
     /* Background hierarchy */
-    --bg-primary: oklch(9.8% 0.005 240deg);
-    --bg-secondary: oklch(13% 0.005 240deg);
-    --bg-tertiary: oklch(16% 0.005 240deg);
-    --bg-hover: oklch(20% 0.005 240deg);
+    --bg-elevated: oklch(19% 0.005 240deg);
+    --bg-primary: oklch(11% 0.005 240deg);
+    --bg-secondary: oklch(15% 0.005 240deg);
+    --bg-tertiary: oklch(19% 0.005 240deg);
+    --bg-hover: oklch(24% 0.005 240deg);
 
-    /* Text hierarchy */
-    --text-primary: oklch(95% 0 0deg);
-    --text-secondary: oklch(75% 0 0deg);
-    --text-muted: oklch(55% 0 0deg);
+    /* Text hierarchy — muted raised to clear WCAG AA on near-black surfaces */
+    --text-primary: oklch(96% 0 0deg);
+    --text-secondary: oklch(80% 0 0deg);
+    --text-muted: oklch(68% 0 0deg);
 
     /* Primary accent — teal/emerald */
-    --accent: oklch(75% 0.18 165deg);
+    --accent: oklch(78% 0.17 165deg);
     --accent-rgb: 0, 230, 179;
-    --accent-hover: oklch(70% 0.18 165deg);
-    --accent-soft: color-mix(in oklch, oklch(75% 0.18 165deg) 16%, transparent);
+    --accent-hover: oklch(83% 0.16 165deg);
+    --accent-soft: color-mix(in oklch, oklch(78% 0.17 165deg) 16%, transparent);
 
     /* Semantic colors */
-    --success: oklch(70% 0.2 145deg);
-    --good: oklch(70% 0.2 145deg);
+    --success: oklch(74% 0.19 145deg);
+    --good: oklch(74% 0.19 145deg);
     --good-rgb: 64, 230, 128;
-    --warning: oklch(75% 0.18 75deg);
-    --error: oklch(60% 0.22 25deg);
-    --danger: oklch(60% 0.22 25deg);
+    --warning: oklch(80% 0.16 85deg);
+    --error: oklch(66% 0.21 25deg);
+    --danger: oklch(66% 0.21 25deg);
+    --danger-hover: oklch(72% 0.2 25deg);
 
     /* Borders */
-    --border: oklch(22% 0.005 240deg);
+    --border: oklch(28% 0.005 240deg);
+    --border-strong: oklch(38% 0.005 240deg);
 
     /* Ring / focus */
-    --ring: oklch(75% 0.18 165deg);
+    --ring: oklch(78% 0.17 165deg);
+
+    /* ==================== Semantic Design Tokens ====================
+       Component-facing aliases. These resolve through the primitive
+       variables above, so they automatically adapt per theme. Prefer
+       these in component CSS over raw primitives. */
+    --color-primary: var(--accent);
+    --color-primary-hover: var(--accent-hover);
+    --color-primary-contrast: oklch(12% 0.01 165deg);
+    --color-danger: var(--danger);
+    --color-danger-hover: var(--danger-hover, var(--danger));
+    --color-warning: var(--warning);
+    --color-success: var(--success);
+    --color-surface: var(--bg-secondary);
+    --color-surface-raised: var(--bg-tertiary);
+    --color-surface-overlay: var(--bg-elevated, var(--bg-tertiary));
+    --color-border: var(--border);
+    --color-border-strong: var(--border-strong, var(--border));
+    --color-text: var(--text-primary);
+    --color-text-secondary: var(--text-secondary);
+    --color-text-muted: var(--text-muted);
+    --focus-ring: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--ring);
 }
+
+/* Light theme needs its own alias values where contrast direction flips */
 
 /* ==================== Color Themes (OKLCH-based) ==================== */
 
 /* Dark Theme (Default — admin panel match) */
 [data-theme="dark"] {
-    --bg-primary: oklch(9.8% 0.005 240deg);
-    --bg-secondary: oklch(13% 0.005 240deg);
-    --bg-tertiary: oklch(16% 0.005 240deg);
-    --bg-hover: oklch(20% 0.005 240deg);
-    --text-primary: oklch(95% 0 0deg);
-    --text-secondary: oklch(75% 0 0deg);
-    --text-muted: oklch(55% 0 0deg);
-    --border: oklch(22% 0.005 240deg);
+    --bg-elevated: oklch(19% 0.005 240deg);
+    --bg-primary: oklch(11% 0.005 240deg);
+    --bg-secondary: oklch(15% 0.005 240deg);
+    --bg-tertiary: oklch(19% 0.005 240deg);
+    --bg-hover: oklch(24% 0.005 240deg);
+    --text-primary: oklch(96% 0 0deg);
+    --text-secondary: oklch(80% 0 0deg);
+    --text-muted: oklch(68% 0 0deg);
+    --border: oklch(28% 0.005 240deg);
+    --border-strong: oklch(38% 0.005 240deg);
 }
 
 /* Light Theme */
@@ -126,10 +154,11 @@
     --bg-tertiary: oklch(93% 0 0deg);
     --bg-hover: oklch(88% 0 0deg);
     --text-primary: oklch(15% 0 0deg);
-    --text-secondary: oklch(40% 0 0deg);
-    --text-muted: oklch(55% 0 0deg);
+    --text-secondary: oklch(35% 0 0deg);
+    --text-muted: oklch(45% 0 0deg);
     --border: oklch(85% 0 0deg);
     --shadow-color: rgb(0, 0, 0, 0.08);
+    --color-primary-contrast: #fff;
 }
 
 /* Midnight Theme — deep ink */

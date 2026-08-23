@@ -113,10 +113,8 @@
 .plexisuite-kicker {
     margin: 0 0 3px;
     color: var(--accent);
-    font-size: var(--text-xs);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: var(--text-sm);
+    font-weight: 600;
 }
 
 .plexisuite-header h1,
@@ -428,11 +426,14 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
-    min-height: 86px;
+    min-height: 96px;
+    max-width: 480px;
+    margin: 0 auto;
+    width: 100%;
     padding: var(--space-lg);
-    border: 1px dashed var(--border);
+    border: 1px dashed var(--border-strong, var(--border));
     border-radius: var(--radius-lg);
-    color: var(--text-muted);
+    color: var(--color-text-muted, var(--text-muted));
     text-align: center;
 }
 
@@ -740,11 +741,9 @@
 }
 
 .plexisuite-card-thumb-badge {
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: 600;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-    text-transform: uppercase;
+    color: var(--color-text, var(--text-secondary));
 }
 
 .plexisuite-card-thumb.is-loaded video {
@@ -1200,6 +1199,8 @@
 
 /* ── dialog overlay (upload-to-stash prompt) ───────────────────────────── */
 
+/* Matches the polished `.modal-overlay` / `.modal-content` component style
+   so every suite dialog shares one visual language. */
 .plexisuite-dialog-overlay {
     position: fixed;
     inset: 0;
@@ -1208,20 +1209,39 @@
     align-items: center;
     justify-content: center;
     padding: var(--space-lg);
-    background: rgb(0, 0, 0, 0.5);
+    background: rgb(0, 0, 0, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
 }
 
 .plexisuite-dialog {
-    width: min(420px, 100%);
+    width: min(440px, 100%);
+    max-height: min(85vh, 720px);
+    overflow-y: auto;
     padding: var(--space-lg);
     border-radius: var(--radius-lg);
-    background: var(--bg-primary);
+    background: var(--color-surface-overlay, var(--bg-elevated, var(--bg-tertiary)));
+    border: 1px solid var(--border);
     box-shadow: var(--shadow-elevated);
+    animation: plexisuite-dialog-in 160ms ease-out;
+}
+
+@keyframes plexisuite-dialog-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 .plexisuite-dialog h3 {
     margin: 0 0 var(--space-sm);
-    font-size: var(--text-lg);
+    font-size: var(--text-xl);
+    color: var(--text-primary);
 }
 
 .plexisuite-dialog p {
@@ -1230,10 +1250,57 @@
     font-size: var(--text-sm);
 }
 
+/* Dialog form fields (Stash creator, prompts) */
+.plexisuite-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: var(--space-md);
+}
+
+.plexisuite-field > span {
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.plexisuite-field .form-input {
+    width: 100%;
+    box-sizing: border-box;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong, var(--border));
+    border-radius: var(--radius);
+    padding: 9px 12px;
+    font-size: var(--text-sm);
+}
+
+.plexisuite-field .form-input:focus {
+    outline: none;
+    border-color: var(--color-primary, var(--accent));
+}
+
+.plexisuite-dialog .form-input:focus-visible,
+.plexisuite-dialog .btn:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.plexisuite-dialog-error {
+    color: var(--danger);
+    font-size: var(--text-sm);
+    margin: 0 0 var(--space-sm);
+}
+
+.plexisuite-dialog-error:empty {
+    display: none;
+}
+
 .plexisuite-dialog-actions {
     display: flex;
     justify-content: flex-end;
     gap: var(--space-sm);
+    margin-top: var(--space-md);
 }
 
 /* ── local drafts (recoverable unsynced edits) ─────────────────────────── */
@@ -1249,8 +1316,7 @@
 .plexisuite-local-drafts h4 {
     margin: 0 0 var(--space-sm);
     font-size: var(--text-sm);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-weight: 600;
     color: var(--text-secondary);
 }
 

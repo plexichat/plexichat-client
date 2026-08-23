@@ -622,10 +622,8 @@
 
 .plexiscript-debug-col h4 {
   margin: 0 0 6px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #6b7280;
+  font-size: 11px;
+  color: #9ca3af;
 }
 
 .plexiscript-debug-source {

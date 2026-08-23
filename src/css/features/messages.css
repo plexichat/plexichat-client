@@ -190,11 +190,9 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
 
 .reader-section-header {
     font-size: 11px;
-    text-transform: uppercase;
     color: var(--text-muted);
     font-weight: bold;
     margin: 10px 0 5px 8px;
-    letter-spacing: 0.5px;
 }
 
 .message-text {
@@ -860,8 +858,6 @@ body.compact-mode .message-avatar {
   padding: 2px 8px;
   border-radius: 10px;
   margin-left: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   display: inline-flex;
   align-items: center;
 }
@@ -1145,12 +1141,10 @@ body.compact-mode .message-avatar {
   align-items: center;
   font-size: 10px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--accent);
-  color: white;
+  background: var(--accent-soft);
+  color: var(--color-primary);
   margin-left: 6px;
   line-height: 1.4;
 }
@@ -1423,8 +1417,6 @@ body.compact-mode .message-avatar {
   font-size: 11px;
   font-weight: 600;
   color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   padding: 0 12px;
   white-space: nowrap;
 }
@@ -1456,7 +1448,7 @@ body.compact-mode .message-avatar {
   border-radius: 24px;
   padding: 8px 16px;
   font-size: 13px;
-  color: var(--text);
+  color: var(--text-primary);
   cursor: pointer;
   box-shadow: 0 2px 8px rgb(0,0,0,0.2);
   display: flex;
@@ -1491,18 +1483,18 @@ body.compact-mode .message-avatar {
   align-items: center;
   gap: 8px;
   font-size: 0.875rem;
-  color: var(--text-dim);
+  color: var(--color-text-muted, var(--text-muted));
   font-style: italic;
   padding: 2px 0;
 }
 
 .message-tombstone-text i {
   font-size: 1rem;
-  color: var(--text-dim);
+  color: var(--color-text-muted, var(--text-muted));
 }
 
 .message-tombstone-deleted .message-tombstone-text i {
-  color: var(--text-dim);
+  color: var(--color-text-muted, var(--text-muted));
 }
 
 .message-tombstone-automod {
@@ -1545,17 +1537,16 @@ body.compact-mode .message-avatar {
 
 .automod-audit-list .audit-row dt {
   min-width: 150px;
-  color: var(--text-dim);
+  color: var(--color-text-muted, var(--text-muted));
   font-weight: 600;
   font-size: 0.8rem;
-  text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 
 .automod-audit-list .audit-row dd {
   margin: 0;
   overflow-wrap: break-word;
-  color: var(--text);
+  color: var(--text-primary);
 }
 
 .automod-audit-list .audit-row dd.audit-matched {
