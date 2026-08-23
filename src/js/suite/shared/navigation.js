@@ -41,9 +41,18 @@ function parseSuiteHash(hash = window.location.hash) {
         return { appId: null, isUniversalHome: true, ...context };
     }
 
+    // ``#suite=<app>`` is a first-class alias for ``#app=<app>`` so suite
+    // deep links read consistently with the standalone ``/suite`` shell.
     const rawApp = params.get('app');
-    const app = rawApp && getSuiteAppManifest(rawApp);
-    if (!app) return null;
+    const rawSuiteAlias = params.get('suite');
+    const candidateId = rawApp || rawSuiteAlias;
+    if (!candidateId) return null;
+    const app = getSuiteAppManifest(candidateId);
+    if (!app) {
+        // An explicitly requested but unknown app must never silently fall
+        // back to chat: land on the Suite home instead.
+        return { appId: null, isUniversalHome: true, ...context };
+    }
 
     const objectParam = objectParamForApp(app.id);
     const mode = params.get('mode');

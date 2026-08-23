@@ -12,6 +12,7 @@ import {
     getArtifacts,
 } from '../api/artifacts.js';
 import {
+    createStashCollection,
     createStashDownloadTicket,
     createStashItem,
     getStashCollections,
@@ -55,6 +56,7 @@ import {
     suiteHash,
     suiteHomeHash,
 } from './shared/navigation.js';
+import { createDebounceGate, filterByText } from './shared/search.js';
 
 // Capture the first validated Suite hash before the chat bootstrap can update
 // history while its authenticated state is loading. The value is only used as
@@ -311,10 +313,12 @@ const state = {
     suiteDataPromise: null,
     routeGeneration: 0,
     searchRequestSeq: 0,
-    searchTimer: null,
-    searchDebounceResolve: null,
     switcherPreviousFocus: null,
 };
+
+// Keystroke debouncing for the shared suite search box (one implementation
+// from src/js/suite/shared/search.js, previously re-implemented per branch).
+const searchGate = createDebounceGate();
 
 function elements() {
     return {
@@ -401,15 +405,7 @@ function showToast(message, type = 'info') {
 }
 
 function cancelSearchDebounce() {
-    if (state.searchTimer !== null) {
-        clearTimeout(state.searchTimer);
-        state.searchTimer = null;
-    }
-    if (state.searchDebounceResolve) {
-        const resolve = state.searchDebounceResolve;
-        state.searchDebounceResolve = null;
-        resolve();
-    }
+    searchGate.cancel();
 }
 
 function setContainerLoading(container, loading, message) {
@@ -511,9 +507,8 @@ function appAvailabilityLabel(app) {
     if (app.availability === 'contract_only') return 'Backend contract in progress';
     if (app.availability === 'offline') return 'Using local app catalog';
     const state = app.capabilityState;
-    if (state && state.state === 'evaluation') {
-        return 'Evaluation mode — content auto-expires';
-    }
+    // Evaluation mode is surfaced ONCE per surface by the suite-home notice
+    // (see syncEvaluationNotice), not repeated under every app card.
     if (app.availability && app.availability !== 'available') {
         // Surface the server's reason (license vs config) instead of a bare
         // "Unavailable" so users and admins know what to do.
@@ -523,6 +518,36 @@ function appAvailabilityLabel(app) {
         return 'Unavailable';
     }
     return app.id === 'plexichat' ? 'Core app' : 'Ready to explore';
+}
+
+function isEvaluationApp(app) {
+    return app?.availability === 'evaluation'
+        || app?.capabilityState?.state === 'evaluation';
+}
+
+/**
+ * Render the evaluation-mode notice exactly once for the suite surface: a
+ * single subtle line at the bottom of the suite content, shown only while at
+ * least one app is running in evaluation mode. Replaces the per-card labels,
+ * app descriptions, and banners that previously repeated this copy.
+ */
+function syncEvaluationNotice() {
+    const content = document.getElementById('plexisuite-content');
+    if (!content) return;
+    let notice = document.getElementById('plexisuite-eval-note');
+    const anyEvaluation = state.apps.some(isEvaluationApp);
+    if (!anyEvaluation) {
+        notice?.remove();
+        return;
+    }
+    if (!notice) {
+        notice = document.createElement('p');
+        notice.id = 'plexisuite-eval-note';
+        notice.className = 'plexisuite-eval-note';
+        notice.setAttribute('role', 'note');
+        content.appendChild(notice);
+    }
+    notice.textContent = 'Some apps are running in evaluation mode — content auto-expires.';
 }
 
 function isAppOpenable(app) {
@@ -589,6 +614,9 @@ function renderApps() {
         }
         appGrid.appendChild(card);
     }
+    // One evaluation-mode notice for the whole surface instead of one label
+    // per app card.
+    syncEvaluationNotice();
 }
 
 function renderRecent(items = state.recent) {
@@ -739,15 +767,14 @@ function renderFeedFailure(grid, status, message, retry) {
 }
 
 function filterDomainItems(appId, items, query) {
-    if (!query) return items;
-    return items.filter((item) => [
-        item.title,
-        item.description,
-        item.item_type,
-        item.scope,
-        item.tags,
-        item.current_revision,
-    ].some((value) => String(value || '').toLowerCase().includes(query)));
+    return filterByText(items, query, [
+        'title',
+        'description',
+        'item_type',
+        'scope',
+        'tags',
+        'current_revision',
+    ]);
 }
 
 function artifactScopeLabel(item) {
@@ -757,15 +784,13 @@ function artifactScopeLabel(item) {
 }
 
 function filterArtifactDomainItems(appId, items, query) {
-    if (!query) return items;
-    const haystack = (item) => [
+    return filterByText(items, query, (item) => [
         item.title,
         item.summary,
         item.status,
         item.artifactType,
         artifactScopeLabel(item),
-    ].map((value) => String(value || '').toLowerCase()).join(' ');
-    return items.filter((item) => haystack(item).includes(query));
+    ].join(' '));
 }
 
 // Permission-checked thumbnail URLs for image Stash items, cached by item id
@@ -797,9 +822,12 @@ function renderDomainItems(appId, items, hasMore = false) {
                 void loadDomainHome('plexistash', null, state.routeGeneration, null);
             },
             onCreateCollection: () => void createStashCollectionFlow(),
-            onUpload: () => void createDomainItem('plexistash'),
-            onNewLink: () => void createDomainItem('plexistash'),
-            onNewNote: () => void createDomainItem('plexistash'),
+            // Every quick-create action routes through the ONE shared Stash
+            // creator dialog, pre-filtered to the matching type; "+ New" opens
+            // it unfiltered (see resolveSuiteCreator).
+            onUpload: () => void openStashCreator({ initialType: 'file' }),
+            onNewLink: () => void openStashCreator({ initialType: 'link' }),
+            onNewNote: () => void openStashCreator({ initialType: 'note' }),
             onNewFolder: () => void createStashCollectionFlow(),
         }));
         recentGrid.appendChild(renderStashViewToolbar({
@@ -1996,6 +2024,14 @@ function setWorkspaceMode(active) {
     if (shell) shell.classList.toggle('plexisuite-workspace-mode', Boolean(active));
 }
 
+// The standalone suite shell (suite.html) owns the whole browser viewport and
+// has no chat DOM to restore. "Closing the suite" there means navigating to
+// the Plexichat app page.
+function isStandaloneSuitePage() {
+    return typeof document !== 'undefined'
+        && document.body?.classList.contains('suite-page') === true;
+}
+
 function showSuiteShell() {
     const { shell, chat, launcherButton } = elements();
     if (!shell) return;
@@ -2084,6 +2120,11 @@ function pushSuiteExitLocation(route) {
 }
 
 function closeSuiteShell(updateLocation = true) {
+    // Standalone suite shell: exiting to Plexichat is a real page navigation.
+    if (isStandaloneSuitePage()) {
+        window.location.href = '/app';
+        return;
+    }
     state.routeGeneration += 1;
     const { shell, chat, launcherButton } = elements();
     const route = parseSuiteHash();
@@ -2189,10 +2230,14 @@ async function createDomainItem(appId) {
 }
 
 /**
- * Creator dialog for PlexiStash items. Supports note / link / shortcut creation
- * and file upload, all of which previously had no UI entry point.
+ * Creator dialog for PlexiStash items — the single creation surface for the
+ * app. Supports note / link / shortcut creation and file upload; entry points
+ * (the action-row buttons, "+ New") open it with ``initialType`` pre-selected
+ * or unfiltered, but all share this one form and submit logic.
+ *
+ * @param {{initialType?: 'note'|'link'|'shortcut'|'file'}} [options]
  */
-async function openStashCreator() {
+async function openStashCreator({ initialType = null } = {}) {
     const overlay = document.createElement('div');
     overlay.className = 'plexisuite-dialog-overlay';
     const dialog = document.createElement('div');
@@ -2249,6 +2294,11 @@ async function openStashCreator() {
         });
     };
     typeSel.addEventListener('change', syncVisibility);
+    if (initialType) {
+        // Entry points pre-filter the dialog to their type (Upload → file,
+        // New link → link, New note → note).
+        typeSel.value = initialType;
+    }
     syncVisibility();
 
     // Populate collections (best-effort; ignored on failure).
@@ -2529,7 +2579,12 @@ async function openSuiteHomeInner(appId = null, selectedItem = null, updateLocat
     setContainerLoading(routeUi.recentGrid, false);
     routeUi.recentGrid?.setAttribute('aria-busy', 'false');
     if (appId && !getSuiteAppManifest(appId)) {
-        closeSuiteShell(false);
+        // Unknown app ids must never silently drop the user back into chat:
+        // render the Suite home (the standalone shell keeps its chrome).
+        state.activeAppId = null;
+        if (!isStandaloneSuitePage()) closeSuiteShell(false);
+        renderUniversalHome();
+        showToast('Unknown PlexiSuite app — showing the Suite home instead.', 'warning');
         return;
     }
     const routeGeneration = ++state.routeGeneration;
@@ -2632,42 +2687,26 @@ async function handleSearch(event) {
 
     if (DOMAIN_SEARCH_APPS.includes(state.activeAppId)) {
         // This branch filters already-loaded in-memory items for instant
-        // feedback. PlexiSum additionally fires a debounced server-side title
-        // search so results are not limited to the first loaded page.
+        // feedback. Domain apps additionally fire a debounced server-side
+        // title search so results are not limited to the first loaded page.
         setContainerLoading(recentGrid, false);
         recentGrid?.setAttribute('aria-busy', 'false');
         const app = getSuiteAppManifest(state.activeAppId);
         if (app) recentTitle.textContent = app.label || 'Search results';
-        if (state.activeAppId === 'plexisum') {
-            renderDomainItems('plexisum', filterDomainItems('plexisum', state.sum.items, query), state.sum.hasMore);
+        if (state.activeAppId === 'plexisum' || state.activeAppId === 'plexistash') {
+            const appId = state.activeAppId;
+            renderDomainItems(appId, filterByText(state[appId === 'plexistash' ? 'stash' : 'sum'].items, query, [
+                'title',
+                'description',
+                'item_type',
+                'scope',
+                'tags',
+                'current_revision',
+            ]), state[appId === 'plexistash' ? 'stash' : 'sum'].hasMore);
             cancelSearchDebounce();
-            await new Promise((resolve) => {
-                state.searchDebounceResolve = resolve;
-                state.searchTimer = setTimeout(() => {
-                    state.searchTimer = null;
-                    state.searchDebounceResolve = null;
-                    resolve();
-                }, 250);
-            });
-            if (requestSeq !== state.searchRequestSeq || state.activeAppId !== 'plexisum') return;
-            await loadDomainHome('plexisum', null, state.routeGeneration, query);
-            return;
-        }
-        if (state.activeAppId === 'plexistash') {
-            // Same as PlexiSum: instant in-memory feedback, then a debounced
-            // server-side search so results are not limited to the first page.
-            renderDomainItems('plexistash', filterDomainItems('plexistash', state.stash.items, query), state.stash.hasMore);
-            cancelSearchDebounce();
-            await new Promise((resolve) => {
-                state.searchDebounceResolve = resolve;
-                state.searchTimer = setTimeout(() => {
-                    state.searchTimer = null;
-                    state.searchDebounceResolve = null;
-                    resolve();
-                }, 250);
-            });
-            if (requestSeq !== state.searchRequestSeq || state.activeAppId !== 'plexistash') return;
-            await loadDomainHome('plexistash', null, state.routeGeneration, query);
+            await searchGate.wait(250);
+            if (requestSeq !== state.searchRequestSeq || state.activeAppId !== appId) return;
+            await loadDomainHome(appId, null, state.routeGeneration, query);
             return;
         }
         const source = state.artifactItems[state.activeAppId] || [];
@@ -2698,14 +2737,7 @@ async function handleSearch(event) {
     cancelSearchDebounce();
     // Avoid consuming a request/rate-limit slot for every keystroke while
     // keeping sequence protection below for requests that are already in flight.
-    await new Promise((resolve) => {
-        state.searchDebounceResolve = resolve;
-        state.searchTimer = setTimeout(() => {
-            state.searchTimer = null;
-            state.searchDebounceResolve = null;
-            resolve();
-        }, 200);
-    });
+    await searchGate.wait(200);
     if (requestSeq !== state.searchRequestSeq || state.activeAppId !== null) return;
 
     recentTitle.textContent = 'Search results';
@@ -2742,6 +2774,12 @@ function handleHashChange() {
     window.PLEXISUITE_INITIAL_HASH_CONSUMED = true;
     const route = parseSuiteHash();
     if (!route) {
+        // The standalone suite shell has no chat to fall back to; an emptied
+        // or unrecognized hash lands on the Suite home instead.
+        if (isStandaloneSuitePage()) {
+            void openSuiteHome();
+            return;
+        }
         closeSuiteShell(false);
         return;
     }
@@ -2790,7 +2828,8 @@ function init() {
     state.initialized = false;
 
     ui.launcherButton.addEventListener('click', () => void openSuiteHome());
-    ui.backChatButton?.addEventListener('click', () => closeSuiteShell());
+    // Note: the duplicate "Open Plexichat" header button (#plexisuite-back-chat)
+    // was removed from app.html — chat opens via its app card / rail item.
     ui.switcherButton?.addEventListener('click', () => {
         if (ui.switcher?.classList.contains('hidden')) renderSwitcher();
         else closeSwitcher();

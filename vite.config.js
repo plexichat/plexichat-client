@@ -110,11 +110,16 @@ function protectedRouteMiddleware(built, transform) {
     const isAppRoute = requestPath === "/app" || requestPath.startsWith("/app/");
     const isSettingsRoute =
       requestPath === "/settings" || requestPath.startsWith("/settings/");
-    if (!isAppRoute && !isSettingsRoute) {
+    const isSuiteRoute = requestPath === "/suite" || requestPath.startsWith("/suite/");
+    if (!isAppRoute && !isSettingsRoute && !isSuiteRoute) {
       nextInner();
       return;
     }
-    const entryFile = isAppRoute ? "app.html" : "settings.html";
+    const entryFile = isAppRoute
+      ? "app.html"
+      : isSuiteRoute
+        ? "suite.html"
+        : "settings.html";
     const htmlPath = resolve(
       __dirname,
       built ? "dist" : "src",
@@ -167,6 +172,7 @@ export default defineConfig({
       input: {
         index: resolve(__dirname, "src/index.html"),
         app: resolve(__dirname, "src/app.html"),
+        suite: resolve(__dirname, "src/suite.html"),
         register: resolve(__dirname, "src/register.html"),
         settings: resolve(__dirname, "src/settings.html"),
         "forgot-password": resolve(__dirname, "src/forgot-password.html"),

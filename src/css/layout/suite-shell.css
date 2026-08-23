@@ -1,0 +1,310 @@
+/* ============================================================
+   PlexiSuite standalone shell (suite.html) + embedded overlay
+   ------------------------------------------------------------
+   The suite is a full-browser application shell. Two contexts:
+   1. body.suite-page  — the standalone suite owns the viewport;
+      chat sidebars / members list / artifact pane do not exist.
+   2. body.app-page    — the launcher embedded in the chat app is
+      promoted to a fixed full-viewport overlay so suite apps are
+      never squeezed into the ~700px chat center column.
+   ============================================================ */
+
+/* ---------- Embedded in the chat app: fullscreen overlay ---------- */
+
+/* The shell used to be a flex sibling of .main-content between the channel
+   sidebar and members list, which collapsed editors and canvases. It now
+   covers the entire app while open (the `.hidden` class keeps it inert). */
+.app-page .plexisuite-shell:not(.hidden) {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+/* Workspace mode also fixes its height to the viewport; keep that behavior
+   under the same overlay stacking context. */
+.app-page .plexisuite-shell.plexisuite-workspace-mode {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    height: 100vh;
+    height: 100dvh;
+}
+
+/* ---------- Standalone suite page layout ---------- */
+
+.suite-page {
+    overflow: hidden;
+}
+
+.suite-frame {
+    display: flex;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+/* ----- App rail ----- */
+
+.suite-rail {
+    flex: 0 0 auto;
+    width: 208px;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-md) var(--space-sm);
+    border-right: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-secondary) 92%, transparent);
+}
+
+.suite-rail-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0 auto var(--space-sm);
+    border: none;
+    border-radius: 14px;
+    background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--accent) 82%, #000),
+        var(--accent)
+    );
+    color: #fff;
+    font-size: 22px;
+    cursor: pointer;
+    transition:
+        transform 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+.suite-rail-brand:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.suite-rail-nav,
+.suite-rail-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.suite-rail-footer {
+    margin-top: auto;
+}
+
+.suite-rail-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 10px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.925rem;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+        background-color 0.12s ease,
+        color 0.12s ease;
+}
+
+.suite-rail-item i {
+    font-size: 20px;
+    flex: 0 0 auto;
+}
+
+.suite-rail-item:hover {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    color: var(--text-primary);
+}
+
+.suite-rail-item.active {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    color: var(--accent);
+}
+
+/* ----- Main column ----- */
+
+.suite-main {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.suite-topbar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-lg);
+    min-height: 60px;
+    padding: var(--space-sm) var(--space-xl);
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+    backdrop-filter: blur(16px);
+}
+
+.suite-topbar-brand {
+    min-width: 0;
+}
+
+.suite-topbar-eyebrow {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-text-muted, var(--text-muted));
+}
+
+.suite-topbar h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.suite-topbar-search {
+    flex: 1 1 260px;
+    max-width: 520px;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: 8px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-primary);
+    color: var(--text-muted);
+}
+
+.suite-topbar-search:focus-within {
+    border-color: var(--accent);
+}
+
+.suite-topbar-search input {
+    flex: 1 1 auto;
+    min-width: 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+}
+
+.suite-topbar-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-md);
+}
+
+.suite-user-avatar,
+.suite-user {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.suite-user-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background-color: var(--accent);
+    background-size: cover;
+    background-position: center;
+    color: #fff;
+    font-size: 0.9rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    cursor: default;
+    user-select: none;
+}
+
+/* ----- Stage hosting the launcher shell ----- */
+
+.suite-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    overflow: hidden;
+}
+
+/* The reused launcher shell fills the stage; the page chrome above it
+   replaces the shell's own header (hidden below to avoid duplicates). */
+.suite-page .plexisuite-shell {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+}
+
+.suite-page .plexisuite-shell.plexisuite-workspace-mode {
+    height: 100%;
+}
+
+.suite-page .plexisuite-header {
+    /* The standalone top bar + rail replace this header; the breadcrumb and
+       switcher it hosts are redundant here (the rail is the switcher). */
+    display: none;
+}
+
+.suite-page .plexisuite-toolbar {
+    /* The top bar's global search and New action forward onto the launcher
+       controls, so the in-content toolbar would duplicate them. */
+    display: none;
+}
+
+.suite-page .plexisuite-content {
+    padding: var(--space-lg) var(--space-xl);
+    max-width: 1400px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+/* Workspace mode needs the full stage edge-to-edge for editor canvases. */
+.suite-page .plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
+    max-width: none;
+    padding: var(--space-md);
+}
+
+/* The chat app's fixed mobile nav does not exist on this page. */
+.suite-page .mobile-nav {
+    display: none;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (width <= 900px) {
+    .suite-rail {
+        width: 64px;
+        padding: var(--space-sm) var(--space-xs);
+    }
+
+    .suite-rail-label {
+        display: none;
+    }
+
+    .suite-rail-item {
+        justify-content: center;
+        padding: 10px;
+    }
+
+    .suite-topbar {
+        padding: var(--space-sm) var(--space-md);
+    }
+
+    .suite-page .plexisuite-content {
+        padding: var(--space-md);
+    }
+}

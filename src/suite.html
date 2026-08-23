@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>PlexiSuite</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/favicon.svg" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <link rel="stylesheet" href="/css/entry-main.css" />
+        <script src="/config.js?v=a.1.0-117-cfg1"></script>
+        <script src="/js/suite-hash-capture.js"></script>
+        <script type="module" src="/js/theme-init.js"></script>
+    </head>
+    <body class="suite-page">
+        <!-- Ambient background effects for Next theme -->
+        <div class="ambient-bg" aria-hidden="true"></div>
+        <div class="ambient-grid" aria-hidden="true"></div>
+        <div class="ambient-arc ambient-arc-1" aria-hidden="true"></div>
+        <div class="ambient-arc ambient-arc-2" aria-hidden="true"></div>
+
+        <div class="suite-frame">
+            <!-- App rail: PlexiSuite owns the full browser viewport. Chat is
+                 just the first app in the rail, not the host of this shell. -->
+            <aside class="suite-rail" aria-label="PlexiSuite apps">
+                <button
+                    type="button"
+                    class="suite-rail-brand"
+                    id="plexisuite-home-btn"
+                    title="PlexiSuite home"
+                    aria-label="PlexiSuite home"
+                >
+                    <i class="ph ph-squares-four"></i>
+                </button>
+                <nav class="suite-rail-nav" id="suite-rail-nav">
+                    <button
+                        type="button"
+                        class="suite-rail-item"
+                        data-suite-app="plexichat"
+                        title="Plexichat"
+                    >
+                        <i class="ph ph-chat-circle"></i>
+                        <span class="suite-rail-label">Plexichat</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="suite-rail-item"
+                        data-suite-app="plexiscribe"
+                        title="PlexiScribe"
+                    >
+                        <i class="ph ph-notebook"></i>
+                        <span class="suite-rail-label">PlexiScribe</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="suite-rail-item"
+                        data-suite-app="plexiscript"
+                        title="PlexiScript"
+                    >
+                        <i class="ph ph-code"></i>
+                        <span class="suite-rail-label">PlexiScript</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="suite-rail-item"
+                        data-suite-app="plexiboard"
+                        title="PlexiBoard"
+                    >
+                        <i class="ph ph-chalkboard"></i>
+                        <span class="suite-rail-label">PlexiBoard</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="suite-rail-item"
+                        data-suite-app="plexisum"
+                        title="PlexiSum"
+                    >
+                        <i class="ph ph-table"></i>
+                        <span class="suite-rail-label">PlexiSum</span>
+                    </button>
+                    <button
+                        type="button"
+                        class="suite-rail-item"
+                        data-suite-app="plexistash"
+                        title="PlexiStash"
+                    >
+                        <i class="ph ph-vault"></i>
+                        <span class="suite-rail-label">PlexiStash</span>
+                    </button>
+                </nav>
+                <div class="suite-rail-footer">
+                    <a
+                        class="suite-rail-item"
+                        href="/settings"
+                        title="Settings"
+                        id="suite-settings-link"
+                    >
+                        <i class="ph ph-gear-six"></i>
+                        <span class="suite-rail-label">Settings</span>
+                    </a>
+                </div>
+            </aside>
+
+            <div class="suite-main">
+                <!-- Top bar: current app name, global search, create, account -->
+                <header class="suite-topbar">
+                    <div class="suite-topbar-brand">
+                        <p class="suite-topbar-eyebrow">PlexiSuite</p>
+                        <h1 id="suite-topbar-title">Home</h1>
+                    </div>
+                    <label class="suite-topbar-search">
+                        <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
+                        <input
+                            id="suite-global-search"
+                            type="search"
+                            placeholder="Search your PlexiSuite"
+                            aria-label="Search your PlexiSuite"
+                            autocomplete="off"
+                        />
+                    </label>
+                    <div class="suite-topbar-actions">
+                        <button
+                            class="btn btn-primary"
+                            id="suite-new-btn"
+                            type="button"
+                        >
+                            <i class="ph ph-plus" aria-hidden="true"></i>
+                            <span>New</span>
+                        </button>
+                        <div
+                            class="suite-user"
+                            id="suite-user"
+                            title="Your account"
+                        >
+                            <span
+                                class="suite-user-avatar"
+                                id="suite-user-avatar"
+                                aria-hidden="true"
+                                >?</span
+                            >
+                        </div>
+                    </div>
+                </header>
+
+                <!-- Stage: hosts the existing PlexiSuite launcher shell.
+                     The chat sidebars / members list / artifact pane are
+                     deliberately absent: they belong to the chat app. -->
+                <div class="suite-stage" id="suite-stage">
+                    <section
+                        class="plexisuite-shell"
+                        id="plexisuite-shell"
+                        aria-label="PlexiSuite"
+                    >
+                        <header class="plexisuite-header">
+                            <div class="plexisuite-brand">
+                                <div class="plexisuite-brand-mark" aria-hidden="true"><i class="ph ph-squares-four"></i></div>
+                                <div>
+                                    <p class="plexisuite-eyebrow">Plexichat core</p>
+                                    <h2 id="plexisuite-title">PlexiSuite</h2>
+                                    <p id="plexisuite-subtitle" class="plexisuite-subtitle">Your apps, artifacts, and shared work in one place.</p>
+                                </div>
+                            </div>
+                            <nav class="plexisuite-breadcrumb" id="plexisuite-breadcrumb" aria-label="Suite navigation" style="display:none">
+                                <ol class="plexisuite-breadcrumb-list">
+                                    <li class="plexisuite-breadcrumb-item">
+                                        <a href="#home" class="plexisuite-breadcrumb-link" data-action="home">Suite</a>
+                                    </li>
+                                </ol>
+                            </nav>
+                            <div class="plexisuite-header-actions">
+                                <button class="icon-btn" id="plexisuite-switcher-btn" type="button" title="Switch PlexiSuite app" aria-label="Switch PlexiSuite app" aria-controls="plexisuite-switcher" aria-expanded="false">
+                                    <i class="ph ph-list"></i>
+                                </button>
+                            </div>
+                        </header>
+                        <div class="plexisuite-switcher hidden" id="plexisuite-switcher" role="menu" aria-label="PlexiSuite apps"></div>
+                        <div class="plexisuite-content" id="plexisuite-content">
+                            <div class="plexisuite-hero" id="plexisuite-hero"></div>
+                            <div class="plexisuite-toolbar">
+                                <label class="plexisuite-search">
+                                    <i class="ph ph-magnifying-glass"></i>
+                                    <input id="plexisuite-search" type="search" placeholder="Search your PlexiSuite" aria-label="Search your PlexiSuite" />
+                                </label>
+                                <button class="btn btn-primary" id="plexisuite-create-btn" type="button">
+                                    <i class="ph ph-plus"></i><span>New</span>
+                                </button>
+                            </div>
+                            <div class="plexisuite-section" id="plexisuite-apps-section">
+                                <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Workspace</p><h2>Apps</h2></div><span class="plexisuite-section-note" id="plexisuite-app-status" role="status" aria-live="polite">Loading...</span></div>
+                                <div class="plexisuite-app-grid" id="plexisuite-app-grid"></div>
+                            </div>
+                            <div class="plexisuite-section" id="plexisuite-recent-section">
+                                <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Continue</p><h2 id="plexisuite-recent-title">Recent work</h2></div><span class="plexisuite-section-note" id="plexisuite-recent-status" role="status" aria-live="polite">Loading...</span></div>
+                                <div class="plexisuite-recent-grid" id="plexisuite-recent-grid"></div>
+                            </div>
+                            <div class="plexisuite-home-feeds" id="plexisuite-home-feeds" aria-label="PlexiSuite shared workspace feeds">
+                                <section class="plexisuite-feed-section" id="plexisuite-pinned-section" aria-labelledby="plexisuite-pinned-title">
+                                    <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Saved</p><h2 id="plexisuite-pinned-title">Pinned</h2></div><span class="plexisuite-section-note" id="plexisuite-pinned-status" role="status" aria-live="polite">Loading...</span></div>
+                                    <div class="plexisuite-feed-grid" id="plexisuite-pinned-grid" aria-busy="true"></div>
+                                </section>
+                                <section class="plexisuite-feed-section" id="plexisuite-shared-section" aria-labelledby="plexisuite-shared-title">
+                                    <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Collaborate</p><h2 id="plexisuite-shared-title">Shared with you</h2></div><span class="plexisuite-section-note" id="plexisuite-shared-status" role="status" aria-live="polite">Loading...</span></div>
+                                    <div class="plexisuite-feed-grid" id="plexisuite-shared-grid" aria-busy="true"></div>
+                                </section>
+                                <section class="plexisuite-feed-section" id="plexisuite-activity-section" aria-labelledby="plexisuite-activity-title">
+                                    <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Timeline</p><h2 id="plexisuite-activity-title">Activity</h2></div><span class="plexisuite-section-note" id="plexisuite-activity-status" role="status" aria-live="polite">Loading...</span></div>
+                                    <div class="plexisuite-feed-grid" id="plexisuite-activity-grid" aria-busy="true"></div>
+                                </section>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+
+        <div id="plexichat-config" class="hidden"
+            data-api-url=""
+            data-default-server=""
+            data-version=""
+            data-token=""
+        ></div>
+
+        <script type="module" src="/js/entry-suite.js"></script>
+    </body>
+</html>
