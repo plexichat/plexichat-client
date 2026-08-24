@@ -28,7 +28,8 @@ async function loadMembers(serverId) {
         return;
     }
     
-    const members = Array.isArray(result) ? result : [];
+    // API returns {items, has_more}; tolerate a bare array for legacy responses
+    const members = Array.isArray(result) ? result : (result?.items || []);
     
     // Enrich presence data from relationships (which are kept up-to-date by WebSocket)
     // The API may return stale presence, but relationships have real-time updates
