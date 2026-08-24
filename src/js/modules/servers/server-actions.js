@@ -162,7 +162,6 @@ async function handleInviteCode(code) {
         if (invite.error) {
             let msg = 'Invalid or expired invite code';
             if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
-            if (invite.error.message && invite.error.message.includes('maximum uses')) msg = 'This invite has reached maximum uses';
 
             showToast(msg, 'error');
             return;
