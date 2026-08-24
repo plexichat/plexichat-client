@@ -319,6 +319,16 @@ var ArtifactEditor = (function () {
         if (state.closed) return;
         if (String(artifactId) !== String(state.artifactId)) return;
         if (!op || op.op_type !== "edit") return;
+        // Ack protocol defense-in-depth: an op carrying THIS tab's WS
+        // client_id is our own edit echoed back - never re-apply it.
+        const wsClientId = window.WebSocketManager && window.WebSocketManager.clientId;
+        if (
+            op.client_id != null &&
+            wsClientId &&
+            String(op.client_id) === String(wsClientId)
+        ) {
+            return;
+        }
         const incomingRev = Number(op.rev) || 0;
         // Only apply if the remote revision is strictly newer.
         if (incomingRev <= state.rev) return;

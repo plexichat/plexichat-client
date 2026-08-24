@@ -54,6 +54,10 @@ var WebSocketManager = window.WebSocketManager || {
     sessionId: null,
     isTabHidden: false,
     wasConnectedBeforeHide: false,
+    // Per-tab identity stamped onto artifact ops so the server's ack/relay
+    // echo can be recognized (and ignored) as our own edit instead of being
+    // re-applied as a remote op. Unique per tab so cross-tab sync still works.
+    clientId: 'ws-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36),
 
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
@@ -249,21 +253,32 @@ var WebSocketManager = window.WebSocketManager || {
                 const artifactId = d && d.artifact_id;
                 const op = d && d.op;
                 if (artifactId != null && op && typeof op.op_type !== 'undefined') {
-                    if (typeof window.ArtifactEditor !== 'undefined' &&
-                        typeof window.ArtifactEditor.handleRemoteOp === 'function') {
-                        window.ArtifactEditor.handleRemoteOp(artifactId, d.actor_id, op);
-                    }
-                    if (typeof window.WhiteboardManager !== 'undefined' &&
-                        typeof window.WhiteboardManager.handleRemoteOp === 'function') {
-                        window.WhiteboardManager.handleRemoteOp(artifactId, d.actor_id, op);
-                    }
-                    if (typeof window.PlexiscribeManager !== 'undefined' &&
-                        typeof window.PlexiscribeManager.handleRemoteOp === 'function') {
-                        window.PlexiscribeManager.handleRemoteOp(artifactId, d.actor_id, op, d.seq);
-                    }
-                    if (typeof window.PlexiscriptManager !== 'undefined' &&
-                        typeof window.PlexiscriptManager.handleRemoteOp === 'function') {
-                        window.PlexiscriptManager.handleRemoteOp(artifactId, d.actor_id, op);
+                    // Ack/echo protocol: an op stamped with THIS tab's
+                    // client_id is our own edit coming back (relay or seq
+                    // ack) - never re-apply it as a remote op. Ops carrying
+                    // another id (other tabs/managers, e.g. PlexiScribe's OT
+                    // client ids) still flow through so their owners can
+                    // process acknowledgements themselves.
+                    const ownEcho =
+                        op.client_id != null &&
+                        String(op.client_id) === String(this.clientId);
+                    if (!ownEcho) {
+                        if (typeof window.ArtifactEditor !== 'undefined' &&
+                            typeof window.ArtifactEditor.handleRemoteOp === 'function') {
+                            window.ArtifactEditor.handleRemoteOp(artifactId, d.actor_id, op);
+                        }
+                        if (typeof window.WhiteboardManager !== 'undefined' &&
+                            typeof window.WhiteboardManager.handleRemoteOp === 'function') {
+                            window.WhiteboardManager.handleRemoteOp(artifactId, d.actor_id, op);
+                        }
+                        if (typeof window.PlexiscribeManager !== 'undefined' &&
+                            typeof window.PlexiscribeManager.handleRemoteOp === 'function') {
+                            window.PlexiscribeManager.handleRemoteOp(artifactId, d.actor_id, op, d.seq);
+                        }
+                        if (typeof window.PlexiscriptManager !== 'undefined' &&
+                            typeof window.PlexiscriptManager.handleRemoteOp === 'function') {
+                            window.PlexiscriptManager.handleRemoteOp(artifactId, d.actor_id, op);
+                        }
                     }
                 }
                 break;
@@ -568,17 +583,24 @@ var WebSocketManager = window.WebSocketManager || {
 
     /**
      * Publish a real-time artifact op to subscribers via the gateway.
+     * A per-tab ``client_id`` is attached (unless the caller supplied its own)
+     * so the server's ack echo can be recognized as OUR op and ignored by
+     * editors instead of being re-applied as a remote edit.
      * @param {string|number} artifactId - Target artifact id.
      * @param {string} opType - Op kind, e.g. "edit".
      * @param {object} data - Op payload (content, rev, language, ...).
      */
     sendArtifactOp(artifactId, opType, data) {
         if (artifactId == null || !opType) return;
+        const opPayload = Object.assign({ op_type: opType }, data || {});
+        if (opPayload.client_id == null) {
+            opPayload.client_id = this.clientId;
+        }
         this.send({
             op: WS_OPCODES.ARTIFACT_OP,
             d: {
                 artifact_id: Number(artifactId),
-                op: Object.assign({ op_type: opType }, data || {})
+                op: opPayload
             }
         });
     },
