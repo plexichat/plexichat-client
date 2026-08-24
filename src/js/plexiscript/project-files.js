@@ -1,0 +1,389 @@
+// Extracted verbatim from plexiscript.js (lines 855-1204)
+// by W3-RFB refactor. Behavior-preserving: cross-section references
+// resolve late through `ctx` so initialization order never matters.
+import { getContent as getContentModule, setContent as setContentModule, setLanguage as setLanguageModule } from "../plexiscript/editor.js";
+import { upsertFile, removeFile } from "../plexiscript/project.js";
+import { openFileFromDisk } from "../plexiscript/file-handlers.js";
+import { sanitizePath, isPathTraversal, detectBinary, MAX_FILE_SIZE, MAX_FILENAME_LENGTH } from "../plexiscript/security.js";
+import { getStashItems, uploadStashFile, createStashDownloadTicket, redeemStashDownloadTicket } from "../api/stash.js";
+
+export function createProjectFiles(ctx) {
+  // Late-bound delegates to the owning manager's shared closures.
+  const MODAL_ID = ctx.MODAL_ID;
+  const state = ctx.state;
+  function $(...a) { return ctx.$(...a); }
+  function detectLanguage(...a) { return ctx.detectLanguage(...a); }
+  function updateCursorPosition(...a) { return ctx.updateCursorPosition(...a); }
+  function syncContentBaseline(...a) { return ctx.syncContentBaseline(...a); }
+  function updateStatusBar(...a) { return ctx.updateStatusBar(...a); }
+
+  // ---- Multi-file project ------------------------------------------------
+
+  function currentActiveFile() {
+    for (var i = 0; i < state.files.length; i++) {
+      if (state.files[i].id === state.activeFileId) return state.files[i];
+    }
+    return state.files.length ? state.files[0] : null;
+  }
+
+  function flushActiveFileContent() {
+    var file = currentActiveFile();
+    if (file) file.content = getContentModule();
+  }
+
+  function renderFileTabs() {
+    var tabs = $(MODAL_ID + "-file-tabs");
+    if (!tabs) return;
+    tabs.innerHTML = "";
+    for (var i = 0; i < state.files.length; i++) {
+      (function (file) {
+        var tab = document.createElement("div");
+        tab.className = "plexiscript-file-tab" + (file.id === state.activeFileId ? " active" : "");
+        tab.title = file.name + " (double-click to rename)";
+        tab.draggable = true;
+        var label = document.createElement("span");
+        label.className = "plexiscript-file-tab-label";
+        label.textContent = file.name;
+        label.addEventListener("click", function () { switchActiveFile(file.id); });
+        label.addEventListener("dblclick", function () { renameFile(file.id); });
+        var close = document.createElement("button");
+        close.type = "button";
+        close.className = "plexiscript-file-tab-close";
+        close.setAttribute("aria-label", "Close " + file.name);
+        close.textContent = "\u00d7";
+        close.addEventListener("click", function () { deleteFile(file.id); });
+        tab.addEventListener("dragstart", function (e) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", file.id);
+          tab.classList.add("dragging");
+        });
+        tab.addEventListener("dragend", function () {
+          tab.classList.remove("dragging");
+        });
+        tab.addEventListener("dragover", function (e) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "move";
+        });
+        tab.addEventListener("drop", function (e) {
+          e.preventDefault();
+          var fromId = e.dataTransfer.getData("text/plain");
+          if (fromId && fromId !== file.id) reorderFiles(fromId, file.id);
+        });
+        tab.appendChild(label);
+        tab.appendChild(close);
+        tabs.appendChild(tab);
+      })(state.files[i]);
+    }
+  }
+
+  function renameFile(id) {
+    var file = state.files.find(function (f) { return f.id === id; });
+    if (!file) return;
+    var raw = window.prompt("Rename file:", file.name);
+    if (raw == null || raw === file.name) return;
+    if (isPathTraversal(raw) || raw.length > MAX_FILENAME_LENGTH) {
+      if (typeof window.showToast === "function") window.showToast("Invalid file name: no path separators or '..', max " + MAX_FILENAME_LENGTH + " characters.", "error");
+      return;
+    }
+    var name = sanitizePath(raw);
+    if (!name) return;
+    var result = upsertFile(state.files, { id: id, name: name });
+    if (result.error) {
+      if (typeof window.showToast === "function") window.showToast(result.error, "error");
+      return;
+    }
+    state.files = result.files;
+    if (id === state.activeFileId) {
+      state.filename = name;
+      state.language = detectLanguage(name);
+      setLanguageModule(state.language);
+      var langSelect = $(MODAL_ID + "-language");
+      if (langSelect) langSelect.value = state.language;
+    }
+    renderFileTabs();
+    updateStatusBar();
+    state.dirty = true;
+  }
+
+  function reorderFiles(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
+    var fromIdx = state.files.findIndex(function (f) { return f.id === fromId; });
+    var toIdx = state.files.findIndex(function (f) { return f.id === toId; });
+    if (fromIdx === -1 || toIdx === -1) return;
+    var moved = state.files.splice(fromIdx, 1)[0];
+    state.files.splice(toIdx, 0, moved);
+    renderFileTabs();
+    state.dirty = true;
+  }
+
+  function switchActiveFile(id) {
+    if (!id || id === state.activeFileId) return;
+    flushActiveFileContent();
+    state.activeFileId = id;
+    var file = currentActiveFile();
+    if (file) {
+      setContentModule(file.content || "");
+      syncContentBaseline();
+      state.filename = file.name;
+      state.language = detectLanguage(file.name);
+      setLanguageModule(state.language);
+      var langSelect = $(MODAL_ID + "-language");
+      if (langSelect) langSelect.value = state.language;
+    }
+    renderFileTabs();
+    updateCursorPosition();
+    updateStatusBar();
+    state.dirty = true;
+  }
+
+  function addNewFile() {
+    var raw = window.prompt("New file name:", "file-" + (state.files.length + 1) + ".js");
+    if (raw == null) return;
+    if (isPathTraversal(raw) || raw.length > MAX_FILENAME_LENGTH) {
+      if (typeof window.showToast === "function") window.showToast("Invalid file name: no path separators or '..', max " + MAX_FILENAME_LENGTH + " characters.", "error");
+      return;
+    }
+    var name = sanitizePath(raw);
+    if (!name) name = "file-" + (state.files.length + 1) + ".txt";
+    var result = upsertFile(state.files, { name: name, content: "" });
+    if (result.error) {
+      if (typeof window.showToast === "function") window.showToast(result.error, "error");
+      return;
+    }
+    flushActiveFileContent();
+    state.files = result.files;
+    state.activeFileId = result.id;
+    var file = currentActiveFile();
+    if (file) {
+      setContentModule("");
+      syncContentBaseline();
+      state.filename = file.name;
+      state.language = detectLanguage(file.name);
+      setLanguageModule(state.language);
+      var langSelect = $(MODAL_ID + "-language");
+      if (langSelect) langSelect.value = state.language;
+    }
+    renderFileTabs();
+    updateCursorPosition();
+    updateStatusBar();
+    state.dirty = true;
+  }
+
+  function openFileFromDiskAction() {
+    openFileFromDisk().then(function (file) {
+      if (!file) return;
+      if (file.size != null && file.size > MAX_FILE_SIZE) {
+        if (typeof window.showToast === "function") window.showToast("File exceeds the " + (MAX_FILE_SIZE / 1024 / 1024) + "MB limit.", "error");
+        return;
+      }
+      if (detectBinary(file.content)) {
+        if (typeof window.showToast === "function") window.showToast("Binary files cannot be opened in the editor.", "error");
+        return;
+      }
+      var name = sanitizePath(file.name) || "imported.txt";
+      var result = upsertFile(state.files, { name: name, content: file.content || "" });
+      if (result.error) {
+        if (typeof window.showToast === "function") window.showToast(result.error, "error");
+        return;
+      }
+      flushActiveFileContent();
+      state.files = result.files;
+      state.activeFileId = result.id;
+      var opened = currentActiveFile();
+      if (opened) {
+        setContentModule(opened.content || "");
+        syncContentBaseline();
+        state.filename = opened.name;
+        state.language = detectLanguage(opened.name);
+        setLanguageModule(state.language);
+        var langSelect = $(MODAL_ID + "-language");
+        if (langSelect) langSelect.value = state.language;
+      }
+      renderFileTabs();
+      updateCursorPosition();
+      updateStatusBar();
+      state.dirty = true;
+      if (typeof window.showToast === "function") window.showToast("Opened " + name, "success");
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not open file: " + (err && err.message ? err.message : "unknown"), "error");
+    });
+  }
+
+  function utf8ToBase64(str) {
+    var bytes = new TextEncoder().encode(String(str == null ? "" : str));
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function insertFileIntoProject(name, content, sourceLabel) {
+    var result = upsertFile(state.files, { name: name, content: content || "" });
+    if (result.error) {
+      if (typeof window.showToast === "function") window.showToast(result.error, "error");
+      return;
+    }
+    flushActiveFileContent();
+    state.files = result.files;
+    state.activeFileId = result.id;
+    var file = currentActiveFile();
+    if (file) {
+      setContentModule(file.content || "");
+      syncContentBaseline();
+      state.filename = file.name;
+      state.language = detectLanguage(file.name);
+      setLanguageModule(state.language);
+      var langSelect = $(MODAL_ID + "-language");
+      if (langSelect) langSelect.value = state.language;
+    }
+    renderFileTabs();
+    updateCursorPosition();
+    updateStatusBar();
+    state.dirty = true;
+    if (typeof window.showToast === "function") window.showToast(sourceLabel + ": " + name, "success");
+  }
+
+  function saveToStash() {
+    if (!state.editor) return;
+    var content = getContentModule();
+    var filename = state.filename || "untitled.txt";
+    uploadStashFile({
+      title: filename,
+      filename: filename,
+      content: utf8ToBase64(content),
+      content_type: "text/plain",
+      scope: "personal",
+    }).then(function (res) {
+      if (res && res.error) {
+        if (typeof window.showToast === "function") window.showToast("Could not save to Stash: " + (res.error.message || "request failed"), "error");
+        return;
+      }
+      if (typeof window.showToast === "function") window.showToast("Saved " + filename + " to PlexiStash", "success");
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not save to Stash: " + (err && err.message ? err.message : "unknown"), "error");
+    });
+  }
+
+  function openFromStash() {
+    getStashItems({ limit: 50 }).then(function (res) {
+      if (res && res.error) {
+        if (typeof window.showToast === "function") window.showToast("Could not list Stash items: " + (res.error.message || "request failed"), "error");
+        return;
+      }
+      var items = Array.isArray(res && res.items) ? res.items : [];
+      items = items.filter(function (it) { return it && it.item_type === "file" && it.media_object_id; });
+      if (!items.length) {
+        if (typeof window.showToast === "function") window.showToast("No Stash files to open.", "info");
+        return;
+      }
+      openStashPicker(items);
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not list Stash items: " + (err && err.message ? err.message : "unknown"), "error");
+    });
+  }
+
+  function openStashPicker(items) {
+    closeStashPicker();
+    var panel = document.createElement("div");
+    panel.className = "plexiscript-overlay plexiscript-stash-picker";
+    panel.id = "plexiscript-stash-picker";
+    var head = document.createElement("div");
+    head.className = "plexiscript-overlay-head";
+    head.innerHTML = "<span>Open from PlexiStash</span>";
+    var closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "icon-btn";
+    closeBtn.textContent = "\u00d7";
+    closeBtn.addEventListener("click", closeStashPicker);
+    head.appendChild(closeBtn);
+    panel.appendChild(head);
+    var list = document.createElement("div");
+    list.className = "plexiscript-stash-list";
+    items.forEach(function (it) {
+      var meta = it.metadata && typeof it.metadata === "object" ? it.metadata : {};
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "plexiscript-stash-row";
+      var title = document.createElement("span");
+      title.className = "plexiscript-stash-row-title";
+      title.textContent = it.title || "Untitled";
+      var sub = document.createElement("span");
+      sub.className = "plexiscript-stash-row-sub";
+      sub.textContent = meta.content_type || "file";
+      row.appendChild(title);
+      row.appendChild(sub);
+      row.addEventListener("click", function () { fetchStashFile(it); });
+      list.appendChild(row);
+    });
+    panel.appendChild(list);
+    document.body.appendChild(panel);
+  }
+
+  function closeStashPicker() {
+    var panel = document.getElementById("plexiscript-stash-picker");
+    if (panel) panel.remove();
+  }
+
+  function fetchStashFile(item) {
+    closeStashPicker();
+    createStashDownloadTicket(item.id).then(function (res) {
+      if (res && res.error) throw new Error(res.error.message || "could not create download ticket");
+      var ticket = res.ticket || (res.data && res.data.ticket);
+      return redeemStashDownloadTicket(ticket);
+    }).then(function (redeemed) {
+      if (redeemed && redeemed.error) throw new Error(redeemed.error.message || "download denied");
+      var mediaUrl = redeemed.media_url || (redeemed.data && redeemed.data.media_url);
+      if (!mediaUrl) throw new Error("no downloadable content");
+      return fetch(mediaUrl).then(function (r) { return r.text(); });
+    }).then(function (text) {
+      insertFileIntoProject(item.title || "stash.txt", text, "Opened from Stash");
+    }).catch(function (err) {
+      if (typeof window.showToast === "function") window.showToast("Could not open from Stash: " + (err && err.message ? err.message : "unknown"), "error");
+    });
+  }
+
+  function deleteFile(id) {
+    if (state.files.length <= 1) {
+      if (typeof window.showToast === "function") window.showToast("A project needs at least one file.", "warning");
+      return;
+    }
+    var result = removeFile(state.files, id);
+    state.files = result.files;
+    if (id === state.activeFileId) {
+      state.activeFileId = result.activeId;
+      var file = currentActiveFile();
+      if (file) {
+        setContentModule(file.content || "");
+        syncContentBaseline();
+        state.filename = file.name;
+        state.language = detectLanguage(file.name);
+        setLanguageModule(state.language);
+        var langSelect = $(MODAL_ID + "-language");
+        if (langSelect) langSelect.value = state.language;
+      }
+    }
+    renderFileTabs();
+    updateCursorPosition();
+    updateStatusBar();
+    state.dirty = true;
+  }
+
+
+  return {
+    currentActiveFile,
+    flushActiveFileContent,
+    renderFileTabs,
+    renameFile,
+    reorderFiles,
+    switchActiveFile,
+    addNewFile,
+    openFileFromDiskAction,
+    utf8ToBase64,
+    insertFileIntoProject,
+    saveToStash,
+    openFromStash,
+    openStashPicker,
+    closeStashPicker,
+    fetchStashFile,
+    deleteFile,
+  };
+}
