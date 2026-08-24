@@ -396,6 +396,26 @@ const MessageParser = {
         const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
         const imageUrl = this._normalizeMediaUrl(embed.image?.url || '');
         const footerText = embed.footer?.text ? escapeHtml(embed.footer.text) : '';
+
+        // Video/gifv OG previews: render a simple static media card
+        // (poster image + link out). NO autoplay, NO <video> element —
+        // the source is remote third-party content and must only be
+        // attached via sanitized, scheme-checked URLs.
+        const embedType = String(embed.type || '').toLowerCase();
+        if (embedType === 'video' || embedType === 'gifv') {
+            const poster = this._normalizeMediaUrl(embed.thumbnail?.url || embed.image?.url || '');
+            const linkUrl = this._normalizeMediaUrl(embed.url || '');
+            const safeLink = escapeHtml(linkUrl);
+            const safePoster = escapeHtml(poster);
+            const mediaBody = poster
+                ? `<div class="embed-video-poster">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener">` : ''}<img src="${safePoster}" alt="${title || 'Video preview'}" loading="lazy">${safeLink ? '</a>' : ''}<span class="embed-video-badge"><i class="ph ph-play"></i></span></div>`
+                : '';
+            const titleHtml = title
+                ? `<div class="embed-header"><span class="embed-title">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener" class="message-link">${title}</a>` : title}</span></div>`
+                : '';
+            return `<div class="message-embed embed-video-card" style="border-left-color:${color}"><div class="embed-content">${mediaBody}<div class="embed-body">${titleHtml}${description ? `<div class="embed-description">${description}</div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
+        }
+
         let fieldsHtml = '';
         if (embed.fields && Array.isArray(embed.fields)) {
             fieldsHtml = `<div class="embed-fields">${embed.fields.map(field => `<div class="embed-field ${field.inline ? 'inline' : ''}"><span class="field-name">${escapeHtml(field.name || '')}</span><span class="field-value">${escapeHtml(field.value || '')}</span></div>`).join('')}</div>`;

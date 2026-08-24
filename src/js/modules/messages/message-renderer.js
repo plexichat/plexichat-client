@@ -288,7 +288,14 @@ const MessageRenderer = {
                     return rendered ? `<div class="message-attachments">${rendered}</div>` : "";
                 })()}
                     ${this.renderPoll(message)}
-                    ${this.renderEmbeds(message.embeds, isOwn)}
+                    ${(() => {
+                    // Honor server-side embed suppression: when the
+                    // message is marked suppressed (metadata flag or
+                    // explicit list), metadata embeds must not render.
+                    if (message.embeds_suppressed) return "";
+                    if (message.metadata?.embeds_suppressed) return '<div class="message-embed-suppressed-note">Embeds suppressed</div>';
+                    return this.renderEmbeds(message.embeds, isOwn);
+                })()}
                     ${reactions}
                     ${components}
                 </div>
