@@ -429,12 +429,28 @@ window.MessageState = window.MessageState || (function() {
             const result = await PlexiAPI.voteOnPoll(pollId, optionIds);
             if (result.error) {
                 if (typeof showToast === 'function') showToast("Failed to vote: " + result.error.message, "error");
-                return;
+                return false;
             }
+            this._applyPollResults(messageId, result);
+            return true;
+        },
+
+        async changePollVote(messageId, pollId, optionIds) {
+            const result = await PlexiAPI.changeVoteOnPoll(pollId, optionIds);
+            if (result.error) {
+                if (typeof showToast === 'function') showToast("Failed to change vote: " + result.error.message, "error");
+                return false;
+            }
+            this._applyPollResults(messageId, result);
+            return true;
+        },
+
+        _applyPollResults(messageId, result) {
             this._updateMessagePollState(messageId, (message) => {
                 const poll = message.poll || {};
                 return {
                     ...message,
+                    _forceVoteMode: false,
                     poll_results: result,
                     poll: {
                         ...poll,
@@ -443,6 +459,26 @@ window.MessageState = window.MessageState || (function() {
                     },
                 };
             });
+        },
+
+        async handlePollUpdate(data) {
+            // Realtime POLL_UPDATE from the gateway: another viewer voted,
+            // changed/removed a vote, or the poll was closed. The payload
+            // carries identifiers only; refetch results with our own
+            // credentials so per-viewer visibility is respected.
+            const pollId = data?.poll_id ?? data?.poll?.id;
+            if (pollId === undefined || pollId === null) return;
+            let messageId = data.message_id;
+            if (!messageId) {
+                for (const channelId in AppState.messages) {
+                    const found = AppState.messages[channelId].find(
+                        m => String(m.poll?.id || m.poll?.poll_id) === String(pollId)
+                    );
+                    if (found) { messageId = found.id; break; }
+                }
+            }
+            if (!messageId) return;
+            await this.fetchPollResults(messageId, pollId);
         },
 
         async fetchPollResults(messageId, pollId) {

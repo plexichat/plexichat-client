@@ -57,6 +57,7 @@
     window.unpinMessage = (...args) => state.unpinMessage(...args);
     window.searchMessages = (...args) => state.searchMessages(...args);
     window.voteOnPoll = (...args) => state.voteOnPoll(...args);
+    window.changePollVote = (...args) => state.changePollVote(...args);
     window.fetchPollResults = (...args) => state.fetchPollResults(...args);
 
     // Event Handlers
@@ -193,8 +194,15 @@
             const pollContainer = btn.closest(".message-poll");
             const pollId = pollContainer.dataset.pollId;
             const optionId = btn.dataset.optionId;
-            message._forceVoteMode = false; // Reset mode after voting
-            window.voteOnPoll(message.id, pollId, [optionId]);
+            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
+            // _forceVoteMode stays set until the vote succeeds so a failed
+            // change-vote retries as a change (PUT) rather than a first vote.
+            const voteRequest = isChange
+                ? window.changePollVote(message.id, pollId, [optionId])
+                : window.voteOnPoll(message.id, pollId, [optionId]);
+            Promise.resolve(voteRequest).then((ok) => {
+                if (ok !== false) message._forceVoteMode = false;
+            }).catch(() => {});
         }));
 
         element.querySelectorAll(".poll-results-btn").forEach(btn => btn.addEventListener("click", (e) => {
@@ -229,8 +237,15 @@
                 if (typeof showToast === 'function') showToast("Please select at least one option", "error");
                 return;
             }
-            message._forceVoteMode = false; // Reset mode after voting
-            window.voteOnPoll(message.id, pollId, selectedOptions);
+            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
+            // _forceVoteMode stays set until the vote succeeds so a failed
+            // change-vote retries as a change (PUT) rather than a first vote.
+            const voteRequest = isChange
+                ? window.changePollVote(message.id, pollId, selectedOptions)
+                : window.voteOnPoll(message.id, pollId, selectedOptions);
+            Promise.resolve(voteRequest).then((ok) => {
+                if (ok !== false) message._forceVoteMode = false;
+            }).catch(() => {});
         }));
 
         element.querySelector(".clickable-author")?.addEventListener("click", openProfile);

@@ -89,6 +89,14 @@ export function handleGatewayDispatch(manager, eventType, data) {
             handleMessageUpdate(data);
             break;
 
+        case 'POLL_UPDATE':
+            // Another viewer voted / changed a vote / the poll closed.
+            // Refetch results with our own credentials and update counts.
+            if (window.MessageState && typeof window.MessageState.handlePollUpdate === 'function') {
+                window.MessageState.handlePollUpdate(data);
+            }
+            break;
+
         case 'MESSAGE_DELETE':
             handleMessageDelete(data, {
                 onMessageDeleteRender: (data) => {

@@ -76,13 +76,25 @@ async function deleteMessage(channelId, messageId) {
 }
 
 /**
- * Vote on a poll.
+ * Vote on a poll (first vote).
  * @param {string|number} pollId
  * @param {Array<string|number>} optionIds
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function voteOnPoll(pollId, optionIds) {
   return request("POST", `/polls/${pollId}/vote`, {
+    option_ids: optionIds,
+  });
+}
+
+/**
+ * Change an existing vote on a poll (replaces previous selection).
+ * @param {string|number} pollId
+ * @param {Array<string|number>} optionIds
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function changeVoteOnPoll(pollId, optionIds) {
+  return request("PUT", `/polls/${pollId}/vote`, {
     option_ids: optionIds,
   });
 }
@@ -250,6 +262,7 @@ export {
   editMessage,
   deleteMessage,
   voteOnPoll,
+  changeVoteOnPoll,
   getPollResults,
   searchMessages,
   getPinnedMessages,
