@@ -102,13 +102,6 @@ function setupTheme() {
     if (soundNotif) soundNotif.checked = localStorage.getItem('plexichat-sound-enabled') !== 'false';
 
     // Privacy settings
-    document.getElementById('allow-dms')?.addEventListener('change', (e) => {
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('allow_dms_from_server_members', e.target.checked.toString());
-        }
-        showToast('DM settings updated', 'success');
-    });
-
     document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
         if (typeof syncSettingToCloud === 'function') {
             syncSettingToCloud('allow_friend_requests', e.target.checked.toString());

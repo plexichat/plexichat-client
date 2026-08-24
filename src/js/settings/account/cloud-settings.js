@@ -93,12 +93,6 @@ export async function loadCloudSettingsForSettingsPage() {
             if (layoutModeInput) layoutModeInput.checked = true;
         }
 
-        if (settings.allow_dms_from_server_members !== undefined) {
-            const allowDms = settings.allow_dms_from_server_members === 'true';
-            const dmInput = document.getElementById('allow-dms');
-            if (dmInput) dmInput.checked = allowDms;
-        }
-
         if (settings.allow_friend_requests !== undefined) {
             const allowFr = settings.allow_friend_requests === 'true';
             const frInput = document.getElementById('allow-friend-requests');
@@ -166,6 +160,10 @@ export async function loadCloudSettingsForSettingsPage() {
             if (msgResult.typing_indicators_enabled !== undefined) {
                 const tiInput = document.getElementById('typing-indicators');
                 if (tiInput) tiInput.checked = msgResult.typing_indicators_enabled;
+            }
+            if (msgResult.allow_dms_from !== undefined) {
+                const dmInput = document.getElementById('allow-dms');
+                if (dmInput) dmInput.checked = msgResult.allow_dms_from === 'everyone' || msgResult.allow_dms_from === 'friends';
             }
             if (msgResult.compact_messages_enabled !== undefined) {
                 const cmInput = document.getElementById('compact-messages');

@@ -332,7 +332,7 @@ async function deleteSetting(key) {
 
 /**
  * Get messaging settings.
- * @returns {Promise<ApiResponse<{dm_open: boolean, allow_strangers: boolean}>>}
+ * @returns {Promise<ApiResponse<{allow_dms_from: string, read_receipts_enabled: boolean, typing_indicators_enabled: boolean, compact_messages_enabled: boolean}>>}
  */
 async function getMessagingSettings() {
   return request("GET", "/users/@me/messaging-settings");
@@ -341,8 +341,10 @@ async function getMessagingSettings() {
 /**
  * Update messaging settings.
  * @param {Object} data
- * @param {boolean} [data.dm_open]
- * @param {boolean} [data.allow_strangers]
+ * @param {('everyone'|'friends'|'none')} [data.allow_dms_from]
+ * @param {boolean} [data.read_receipts_enabled]
+ * @param {boolean} [data.typing_indicators_enabled]
+ * @param {boolean} [data.compact_messages_enabled]
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function updateMessagingSettings(data) {

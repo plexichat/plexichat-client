@@ -13,9 +13,22 @@ import { PlexiAPI } from '../../api.js';
  * @name setupPrivacyToggles
  */
 export function setupPrivacyToggles() {
-    document.getElementById('allow-dms')?.addEventListener('change', (e) => {
-        syncSettingToCloud('allow_dms_from_server_members', e.target.checked.toString());
-        showToast('DM settings updated', 'success');
+    document.getElementById('allow-dms')?.addEventListener('change', async (e) => {
+        // Map the boolean toggle onto the server's allow_dms_from enum
+        // (everyone | friends | none): enabled -> everyone, disabled ->
+        // friends only, matching the UI description.
+        const allowedFrom = e.target.checked ? 'everyone' : 'friends';
+        try {
+            const result = await PlexiAPI.updateMessagingSettings({ allow_dms_from: allowedFrom });
+            if (result && result.error) {
+                showToast(result.error.message || result.error || 'Failed to update DM settings', 'error');
+                return;
+            }
+            showToast('DM settings updated', 'success');
+        } catch (err) {
+            console.warn('Failed to update DM settings:', err);
+            showToast('Failed to update DM settings', 'error');
+        }
     });
 
     document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
