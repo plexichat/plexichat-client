@@ -1,0 +1,405 @@
+/**
+ * Role management UI plus realtime server create/update/delete handlers.
+ *
+ * Extracted from the original src/js/servers.js monolith; loaded via that
+ * entry point so the historical "import './servers'" path stays stable.
+ */
+
+async function loadServerRoles(serverId) {
+    const rolesList = document.getElementById('roles-list');
+    if (!rolesList) return;
+
+    showElementLoading(rolesList, 'Loading roles...');
+
+    const result = await PlexiAPI.getRoles(serverId);
+    if (result.error) {
+        rolesList.innerHTML = '<div class="error">Failed to load roles</div>';
+        return;
+    }
+
+    const roles = Array.isArray(result) ? result : [];
+    AppState.roles = AppState.roles || {};
+    AppState.roles[serverId] = roles;
+
+    renderRolesList(serverId, roles);
+}
+
+function renderRolesList(serverId, roles) {
+    const rolesList = document.getElementById('roles-list');
+    if (!rolesList) return;
+    
+    if (roles.length === 0) {
+        rolesList.innerHTML = '<div class="empty">No roles created yet</div>';
+        return;
+    }
+    
+    rolesList.innerHTML = '';
+    
+    // Sort by position (higher position = higher in list)
+    roles.sort((a, b) => (b.position || 0) - (a.position || 0));
+    
+    roles.forEach(role => {
+        const item = document.createElement('div');
+        item.className = 'role-item';
+        item.dataset.roleId = role.id;
+
+        const roleColor = typeof role.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(role.color)
+            ? role.color
+            : '';
+        const defaultBadge = role.is_default ? '<span class="badge">Default</span>' : '';
+        const permCount = Object.values(role.permissions || {}).filter(Boolean).length;
+        const permLabel = `${permCount} permission${permCount === 1 ? '' : 's'}`;
+        const tags = [
+            role.hoist ? '<span class="tag">Hoist</span>' : '',
+            role.mentionable ? '<span class="tag">Mentionable</span>' : ''
+        ].filter(Boolean).join('');
+        
+        item.innerHTML = `
+            <div class="role-main">
+                <div class="role-color"></div>
+                <div class="role-info">
+                    <div class="role-title">
+                        <span class="role-name">${escapeHtml(role.name)}</span>
+                        ${defaultBadge}
+                        ${tags}
+                    </div>
+                    <div class="role-meta">${permLabel}</div>
+                </div>
+            </div>
+            <div class="role-actions">
+                <button class="icon-btn edit-role-btn" title="Edit">
+                    <i class="ph ph-pencil-simple"></i>
+                </button>
+                ${!role.is_default ? `
+                <button class="icon-btn delete-role-btn" title="Delete">
+                    <i class="ph ph-trash"></i>
+                </button>
+                ` : ''}
+            </div>
+        `;
+
+        if (roleColor) {
+            const colorEl = item.querySelector('.role-color');
+            if (colorEl) {
+                colorEl.style.backgroundColor = roleColor;
+            }
+        }
+        
+        item.querySelector('.edit-role-btn')?.addEventListener('click', () => openEditRoleModal(serverId, role));
+        item.querySelector('.delete-role-btn')?.addEventListener('click', () => deleteRole(serverId, role.id, role.name));
+        
+        rolesList.appendChild(item);
+    });
+}
+
+const AVAILABLE_PERMISSIONS = {
+    'administrator': 'Administrator (Full Access)',
+    'server.manage': 'Manage Server',
+    'server.view_audit_log': 'View Audit Log',
+    'server.automod': 'Manage AutoMod',
+    'channels.view': 'View Channels',
+    'channels.manage': 'Manage Channels',
+    'roles.manage': 'Manage Roles',
+    'members.kick': 'Kick Members',
+    'members.ban': 'Ban Members',
+    'messages.read': 'Read Messages',
+    'members.manage_roles': 'Manage Member Roles',
+    'members.manage_nicknames': 'Manage Nicknames',
+    'invites.create': 'Create Invites',
+    'invites.manage': 'Manage Invites',
+    'messages.send': 'Send Messages',
+    'messages.attach_files': 'Attach Files',
+    'messages.embed_links': 'Embed Links',
+    'messages.manage': 'Manage Messages',
+    'messages.mention_everyone': 'Mention Everyone',
+    'messages.add_reactions': 'Add Reactions',
+    'messages.use_external_emojis': 'Use External Emojis',
+    'messages.bypass_slowmode': 'Bypass Slowmode',
+    'voice.connect': 'Connect to Voice',
+    'voice.speak': 'Speak in Voice',
+    'voice.mute_members': 'Mute Members',
+    'voice.deafen_members': 'Deafen Members',
+    'voice.move_members': 'Move Members',
+    'events.view': 'View Events',
+    'events.manage': 'Manage Events',
+    'emojis.manage': 'Manage Emojis',
+    'templates.manage': 'Manage Templates',
+    'onboarding.manage': 'Manage Onboarding'
+};
+
+function openCreateRoleModal(serverId) {
+    let modal = document.getElementById('role-modal');
+    if (!modal) {
+        modal = createRoleModal();
+    }
+    
+    modal.dataset.serverId = serverId;
+    modal.dataset.roleId = '';
+    modal.querySelector('.modal-header h2').textContent = 'Create Role';
+    
+    // Reset form
+    const nameInput = document.getElementById('role-name');
+    const nameHint = document.getElementById('role-name-hint');
+    nameInput.value = 'New Role';
+    nameInput.disabled = false;
+    if (nameHint) nameHint.textContent = '';
+    document.getElementById('role-color').value = '#99aab5';
+    document.getElementById('role-hoist').checked = false;
+    document.getElementById('role-mentionable').checked = false;
+    const permFilter = document.getElementById('role-perm-filter');
+    if (permFilter) permFilter.value = '';
+    modal.querySelectorAll('.perm-item').forEach(item => item.classList.remove('hidden'));
+    
+    // Clear permissions
+    modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
+    
+    document.getElementById('role-error').textContent = '';
+    modal.classList.remove('hidden');
+}
+
+function openEditRoleModal(serverId, role) {
+    let modal = document.getElementById('role-modal');
+    if (!modal) {
+        modal = createRoleModal();
+    }
+    
+    modal.dataset.serverId = serverId;
+    modal.dataset.roleId = role.id;
+    modal.querySelector('.modal-header h2').textContent = 'Edit Role';
+    
+    // Populate form
+    const nameInput = document.getElementById('role-name');
+    const nameHint = document.getElementById('role-name-hint');
+    nameInput.value = role.name;
+    nameInput.disabled = !!role.is_default;
+    if (nameHint) {
+        nameHint.textContent = role.is_default ? 'Default role name cannot be changed' : '';
+    }
+    document.getElementById('role-color').value = role.color || '#99aab5';
+    document.getElementById('role-hoist').checked = role.hoist || false;
+    document.getElementById('role-mentionable').checked = role.mentionable || false;
+    const permFilter = document.getElementById('role-perm-filter');
+    if (permFilter) permFilter.value = '';
+    modal.querySelectorAll('.perm-item').forEach(item => item.classList.remove('hidden'));
+    
+    // Populate permissions
+    const perms = role.permissions || {};
+    modal.querySelectorAll('.perm-checkbox').forEach(cb => {
+        cb.checked = !!perms[cb.dataset.perm];
+    });
+    
+    document.getElementById('role-error').textContent = '';
+    modal.classList.remove('hidden');
+}
+
+function createRoleModal() {
+    const modal = document.createElement('div');
+    modal.id = 'role-modal';
+    modal.className = 'modal hidden';
+    
+    let permsHtml = '';
+    for (const [key, label] of Object.entries(AVAILABLE_PERMISSIONS)) {
+        permsHtml += `
+            <div class="perm-item" data-label="${label.toLowerCase()}" data-perm="${key}">
+                <label class="checkbox-label">
+                    <input type="checkbox" class="perm-checkbox" data-perm="${key}">
+                    <span>${label}</span>
+                </label>
+            </div>
+        `;
+    }
+
+    modal.innerHTML = `
+        <div class="modal-overlay"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Create Role</h2>
+                <button class="close-btn" data-close>&times;</button>
+            </div>
+            <form id="role-form">
+                <div class="form-group">
+                    <label for="role-name">Role Name</label>
+                    <input type="text" id="role-name" required minlength="1" maxlength="100" value="New Role">
+                    <div class="input-hint" id="role-name-hint"></div>
+                </div>
+                <div class="form-group">
+                    <label for="role-color">Color</label>
+                    <input type="color" id="role-color" value="#99aab5">
+                </div>
+                <div class="form-group checkbox-group">
+                    <label>
+                        <input type="checkbox" id="role-hoist">
+                        Display separately in member list
+                    </label>
+                </div>
+                <div class="form-group checkbox-group">
+                    <label>
+                        <input type="checkbox" id="role-mentionable">
+                        Allow anyone to mention this role
+                    </label>
+                </div>
+                
+                <div class="permissions-section">
+                    <h3>Permissions</h3>
+                    <div class="permissions-toolbar">
+                        <input type="text" id="role-perm-filter" placeholder="Filter permissions">
+                        <div class="perm-actions">
+                            <button type="button" class="btn btn-secondary btn-small" id="role-perm-select-all">Select all</button>
+                            <button type="button" class="btn btn-secondary btn-small" id="role-perm-clear">Clear</button>
+                        </div>
+                    </div>
+                    <div class="permissions-list">
+                        ${permsHtml}
+                    </div>
+                </div>
+
+                <div class="error-message" id="role-error"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    
+    modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+    modal.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => modal.classList.add('hidden'));
+    });
+    
+    modal.querySelector('#role-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const serverId = modal.dataset.serverId;
+        const roleId = modal.dataset.roleId;
+        const error = document.getElementById('role-error');
+        
+        const perms = {};
+        modal.querySelectorAll('.perm-checkbox').forEach(cb => {
+            if (cb.checked) perms[cb.dataset.perm] = true;
+        });
+
+        const data = {
+            name: document.getElementById('role-name').value.trim(),
+            color: document.getElementById('role-color').value,
+            hoist: document.getElementById('role-hoist').checked,
+            mentionable: document.getElementById('role-mentionable').checked,
+            permissions: perms
+        };
+        
+        if (!data.name) {
+            error.textContent = 'Role name is required';
+            return;
+        }
+        
+        let result;
+        if (roleId) {
+            result = await PlexiAPI.updateRole(serverId, roleId, data);
+        } else {
+            result = await PlexiAPI.createRole(serverId, data);
+        }
+        
+        if (result.error) {
+            error.textContent = result.error.message || 'Failed to save role';
+            return;
+        }
+        
+        showToast(roleId ? 'Role updated' : 'Role created', 'success');
+        modal.classList.add('hidden');
+        loadServerRoles(serverId);
+    });
+
+    const permFilter = modal.querySelector('#role-perm-filter');
+    if (permFilter) {
+        permFilter.addEventListener('input', () => {
+            const term = permFilter.value.trim().toLowerCase();
+            modal.querySelectorAll('.perm-item').forEach(item => {
+                const label = item.dataset.label || '';
+                const permKey = item.dataset.perm || '';
+                const match = !term || label.includes(term) || permKey.includes(term);
+                item.classList.toggle('hidden', !match);
+            });
+        });
+    }
+
+    const selectAllBtn = modal.querySelector('#role-perm-select-all');
+    if (selectAllBtn) {
+        selectAllBtn.addEventListener('click', () => {
+            modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = true);
+        });
+    }
+
+    const clearBtn = modal.querySelector('#role-perm-clear');
+    if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+            modal.querySelectorAll('.perm-checkbox').forEach(cb => cb.checked = false);
+        });
+    }
+    
+    return modal;
+}
+
+async function deleteRole(serverId, roleId, roleName) {
+    if (!confirm(`Are you sure you want to delete the role "${roleName}"?`)) return;
+    
+    const result = await PlexiAPI.deleteRole(serverId, roleId);
+    if (result.error) {
+        showToast('Failed to delete role: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Role deleted', 'success');
+    loadServerRoles(serverId);
+}
+
+function handleServerCreate(data) {
+    const serverId = String(data.id || data.server_id);
+    if (!AppState.servers.find(s => String(s.id) === serverId)) {
+        // Ensure data object has id field if it came as server_id
+        if (!data.id && data.server_id) data.id = data.server_id;
+        AppState.servers.push(data);
+        renderServerList();
+    }
+}
+
+function handleServerUpdate(data) {
+    const serverId = String(data.id || data.server_id);
+    const index = AppState.servers.findIndex(s => String(s.id) === serverId);
+    if (index !== -1) {
+        AppState.servers[index] = { ...AppState.servers[index], ...data };
+        renderServerList();
+        
+        if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
+            AppState.currentServer = AppState.servers[index];
+            const headerTitle = document.getElementById('channel-header')?.querySelector('h2');
+            if (headerTitle) headerTitle.textContent = data.name || AppState.currentServer.name;
+        }
+    }
+}
+
+function handleServerDelete(data) {
+    const serverId = String(data.id || data.server_id);
+    AppState.servers = AppState.servers.filter(s => String(s.id) !== serverId);
+    renderServerList();
+    
+    if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
+        AppState.currentServer = null;
+        AppState.currentChannel = null;
+        selectServer('home');
+    }
+}
+
+// ==================== Server Settings Helpers ====================
+
+export {
+  loadServerRoles,
+  renderRolesList,
+  AVAILABLE_PERMISSIONS,
+  openCreateRoleModal,
+  openEditRoleModal,
+  createRoleModal,
+  deleteRole,
+  handleServerCreate,
+  handleServerUpdate,
+  handleServerDelete,
+};

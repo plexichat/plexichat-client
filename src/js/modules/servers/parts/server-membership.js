@@ -1,0 +1,306 @@
+/**
+ * Membership actions: profile, delete/leave/update server, invites, join.
+ *
+ * Extracted from the original src/js/servers.js monolith; loaded via that
+ * entry point so the historical "import './servers'" path stays stable.
+ */
+
+import {
+  generateInviteQRCode,
+} from './server-join-ui.js';
+
+function openServerProfile() {
+    const currentUserId = AppState.currentUser?.id;
+    if (!currentUserId) {
+        showToast('Unable to open profile: user not loaded', 'error');
+        return;
+    }
+
+    // Reuse the existing shared profile modal flow.
+    if (typeof showUserProfile === 'function') {
+        showUserProfile(currentUserId);
+        return;
+    }
+
+    showToast('Profile viewer is unavailable right now', 'error');
+}
+
+async function deleteServer(serverId) {
+    const server = AppState.servers.find(s => s.id === serverId);
+    if (!server) return;
+    
+    const serverName = prompt(`To delete "${server.name}", type the server name to confirm:`);
+    if (!serverName) return;
+    
+    if (serverName !== server.name) {
+        showToast('Server name does not match. Deletion cancelled.', 'error');
+        return;
+    }
+    
+    const result = await PlexiAPI.deleteServer(serverId);
+    if (result.error) {
+        showToast('Failed to delete server: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Server deleted', 'success');
+    AppState.currentServer = null;
+    AppState.currentChannel = null;
+    await loadServers();
+    selectServer('home');
+}
+
+async function leaveServer(serverId) {
+    if (!confirm('Are you sure you want to leave this server?')) return;
+    
+    const result = await PlexiAPI.leaveServer(serverId);
+    if (result.error) {
+        showToast('Failed to leave server: ' + result.error.message, 'error');
+        return;
+    }
+    
+    showToast('Left server', 'success');
+    AppState.currentServer = null;
+    AppState.currentChannel = null;
+    await loadServers();
+    selectServer('home');
+}
+
+async function updateServer(serverId, data) {
+    const result = await PlexiAPI.updateServer(serverId, data);
+    if (result.error) {
+        showToast('Failed to update server: ' + result.error.message, 'error');
+        return null;
+    }
+    
+    showToast('Server updated', 'success');
+    await loadServers();
+    return result;
+}
+
+async function createServerInvite(serverId) {
+    const channels = AppState.channels[serverId] || [];
+    const textChannel = channels.find(c => c.channel_type === 'text');
+    
+    if (!textChannel) {
+        showToast('No text channel available for invite', 'error');
+        return;
+    }
+    
+    // Default: 7 days expiry (604800 seconds), unlimited uses
+    const maxAge = parseInt(document.getElementById('invite-max-age')?.value || '604800');
+    const maxUses = parseInt(document.getElementById('invite-max-uses')?.value || '0');
+    
+    const result = await PlexiAPI.createInvite(textChannel.id, maxAge, maxUses);
+    if (result.error) {
+        showToast('Failed to create invite: ' + result.error.message, 'error');
+        return;
+    }
+    
+    // Store the current invite code
+    AppState.currentInviteCode = result.code;
+    AppState.currentInviteServerId = serverId;
+    
+    // Update the invite code display
+    const inviteCodeValue = document.getElementById('invite-code-value');
+    if (inviteCodeValue) {
+        inviteCodeValue.textContent = result.code;
+    }
+    
+    // Update the full link (for those who want it)
+    const inviteLink = document.getElementById('invite-link');
+    if (inviteLink) {
+        inviteLink.value = result.code ? `${window.location.origin}/invite/${result.code}` : '';
+    }
+    
+    // Generate QR code for the invite
+    generateInviteQRCode(result.code);
+    
+    // Setup invite modal tabs
+    setupInviteModalTabs(serverId);
+    
+    // Load friends for the invite friends tab
+    loadFriendsForInvite(serverId);
+    
+    openModal('create-invite-modal');
+}
+
+function setupInviteModalTabs(serverId) {
+    const tabs = document.querySelectorAll('.invite-tab');
+    const tabContents = document.querySelectorAll('.invite-tab-content');
+    
+    tabs.forEach(tab => {
+        // Remove old listeners by cloning
+        const newTab = tab.cloneNode(true);
+        tab.parentNode.replaceChild(newTab, tab);
+        
+        newTab.addEventListener('click', () => {
+            tabs.forEach(t => t.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+            
+            newTab.classList.add('active');
+            const tabId = newTab.dataset.tab;
+            document.getElementById(`invite-${tabId}-tab`)?.classList.add('active');
+            
+            if (tabId === 'friends') {
+                loadFriendsForInvite(serverId);
+            }
+        });
+    });
+    
+    // Reset to code tab
+    document.querySelector('.invite-tab[data-tab="code"]')?.classList.add('active');
+    document.getElementById('invite-code-tab')?.classList.add('active');
+    document.querySelector('.invite-tab[data-tab="friends"]')?.classList.remove('active');
+    document.getElementById('invite-friends-tab')?.classList.remove('active');
+}
+
+async function loadFriendsForInvite(serverId) {
+    const list = document.getElementById('friends-invite-list');
+    if (!list) return;
+
+    showElementLoading(list, 'Loading friends...');
+
+    // Get friends from relationships
+    const friends = AppState.relationships.filter(r => r.status === 'friend');
+
+    if (friends.length === 0) {
+        list.innerHTML = '<div class="empty-state"><p>No friends to invite. Add some friends first!</p></div>';
+        return;
+    }
+
+    list.innerHTML = '';
+
+    friends.forEach(friend => {
+        const item = document.createElement('div');
+        item.className = 'friend-invite-item';
+        item.dataset.userId = friend.user_id;
+
+        const displayName = friend.username || 'User ' + String(friend.user_id).slice(-4);
+
+        item.innerHTML = `
+            <div class="friend-invite-avatar" style="background: ${getAvatarColor(friend.user_id)}"></div>
+            <span class="friend-invite-name">${escapeHtml(displayName)}</span>
+            <button class="btn btn-primary btn-sm invite-friend-btn">Invite</button>
+        `;
+
+        if (friend.avatar_url) {
+            const avatarEl = item.querySelector('.friend-invite-avatar');
+            avatarEl.style.backgroundImage = `url(${getAuthenticatedMediaUrl(friend.avatar_url)})`;
+            avatarEl.style.backgroundSize = 'cover';
+        }
+
+        item.querySelector('.invite-friend-btn').addEventListener('click', async (e) => {
+            e.stopPropagation();
+            await sendInviteToFriend(friend.user_id, displayName, serverId);
+            e.target.textContent = 'Sent!';
+            e.target.disabled = true;
+        });
+
+        list.appendChild(item);
+    });
+}
+
+async function sendInviteToFriend(userId, username, serverId) {
+    // Get server info
+    const server = AppState.servers.find(s => s.id === serverId);
+    const serverName = server?.name || 'a server';
+    const memberCount = server?.member_count || 0;
+    const description = server?.description || '';
+    
+    // Get a text channel to create invite for
+    const channels = AppState.channels[serverId] || [];
+    const textChannel = channels.find(c => c.channel_type === 'text');
+    
+    if (!textChannel) {
+        showToast('No text channel available for invite', 'error');
+        return;
+    }
+    
+    // Create a single-use invite specifically for this user (max_uses=1, expires in 7 days)
+    const inviteResult = await PlexiAPI.createInvite(textChannel.id, 604800, 1);
+    if (inviteResult.error) {
+        showToast('Failed to create invite: ' + inviteResult.error.message, 'error');
+        return;
+    }
+    const inviteCode = inviteResult.code;
+    
+    // Create or get DM channel
+    const dmResult = await PlexiAPI.createDM(userId);
+    if (dmResult.error) {
+        showToast('Failed to send invite: ' + dmResult.error.message, 'error');
+        return;
+    }
+    
+    // Build server icon URL for embed thumbnail
+    const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(serverId) : null;
+    
+    // Create a rich embed for the invite
+    const inviteEmbed = {
+        type: 'server_invite',
+        title: `You've been invited to join ${serverName}`,
+        description: description ? description.substring(0, 200) : 'Click the button below to join this server!',
+        color: 0x5865f2, // Discord-like blurple
+        fields: [
+            { name: 'Members', value: `${memberCount}`, inline: true }
+        ],
+        footer: { text: 'Server Invite' },
+        timestamp: new Date().toISOString(),
+        // Custom fields for invite handling
+        invite_code: inviteCode,
+        server_id: serverId,
+        server_name: serverName
+    };
+    
+    // Add thumbnail if server has an icon
+    if (serverIconUrl) {
+        inviteEmbed.thumbnail = { url: serverIconUrl };
+    }
+    
+    // Build invite link
+    const baseUrl = window.location.origin;
+    const inviteLink = `${baseUrl}/invite/${inviteCode}`;
+    
+    // Send message with embed and a clickable link for fallback
+    const msgResult = await PlexiAPI.sendMessage(
+        dmResult.id, 
+        `You've been invited to join **${serverName}**!\nClick here to join: ${inviteLink}`,
+        null, // no reply
+        null, // no attachments
+        [inviteEmbed]
+    );
+    
+    if (msgResult.error) {
+        showToast('Failed to send invite message: ' + msgResult.error.message, 'error');
+        return;
+    }
+    
+    showToast(`Invite sent to ${username}!`, 'success');
+}
+
+async function joinServer(inviteCode) {
+    const code = inviteCode.replace(/.*\/invite\//, '').trim();
+    
+    const result = await PlexiAPI.joinServer(code);
+    if (result.error) {
+        showToast('Failed to join server: ' + result.error.message, 'error');
+        return null;
+    }
+    
+    showToast('Joined server!', 'success');
+    await loadServers();
+    if (result.server_id) selectServer(result.server_id);
+    return result;
+}
+
+export {
+  openServerProfile,
+  deleteServer,
+  leaveServer,
+  updateServer,
+  createServerInvite,
+  setupInviteModalTabs,
+  loadFriendsForInvite,
+  sendInviteToFriend,
+  joinServer,
+};
