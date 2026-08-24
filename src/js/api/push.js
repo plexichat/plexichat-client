@@ -25,12 +25,22 @@ async function registerPushToken(token, platform, deviceId = null, appVersion = 
 }
 
 /**
- * Unregister a push token.
+ * Unregister a push token by its raw value.
+ * @param {string} token
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function unregisterPushToken(token) {
+  return request("DELETE", `/features/push/tokens/${encodeURIComponent(token)}`);
+}
+
+/**
+ * Unregister a push token by its list-response id (preferred: raw tokens are
+ * sanitized out of list responses, so devices are removed by id).
  * @param {string|number} tokenId
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
-async function unregisterPushToken(tokenId) {
-  return request("DELETE", `/features/push/tokens/${encodeURIComponent(tokenId)}`);
+async function unregisterPushTokenById(tokenId) {
+  return request("DELETE", `/features/push/tokens/id/${encodeURIComponent(tokenId)}`);
 }
 
 /**
@@ -44,6 +54,7 @@ async function listPushTokens() {
 export {
   registerPushToken,
   unregisterPushToken,
+  unregisterPushTokenById,
   listPushTokens,
   request,
 };

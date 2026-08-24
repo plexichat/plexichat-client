@@ -157,13 +157,16 @@ export async function showPushSettingsModal() {
                 devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';
             } else {
                 devicesEl.innerHTML = tokens.map((t, i) => {
+                    // List responses are sanitized: no raw token — only the
+                    // row id and a short token_hint for labeling.
+                    const hint = t.token_hint || (t.device_id ? String(t.device_id) : null);
                     const label = t.platform
-                        ? `${t.platform} · ${t.token ? t.token.slice(0, 24) + '…' : 'device ' + (i + 1)}`
-                        : `Device ${i + 1}`;
+                        ? `${t.platform} · ${hint || 'device ' + (i + 1)}`
+                        : (hint || `Device ${i + 1}`);
                     return `
                     <div class="feature-list-item">
                         <span>${escapeHtml(label)}</span>
-                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token="${escapeHtml(t.token)}">Remove</button>
+                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${escapeHtml(t.id)}">Remove</button>
                     </div>
                     `;
                 }).join('');
@@ -171,7 +174,7 @@ export async function showPushSettingsModal() {
                     btn.addEventListener('click', async () => {
                         btn.disabled = true;
                         try {
-                            await PlexiAPI.unregisterPushToken(btn.dataset.token);
+                            await PlexiAPI.unregisterPushTokenById(btn.dataset.tokenId);
                             if (typeof showToast === 'function') showToast('Device removed', 'success');
                             showPushSettingsModal();
                         } catch {
