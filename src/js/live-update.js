@@ -162,6 +162,21 @@ var LiveUpdate = window.LiveUpdate || (function () {
         emit('MESSAGE_REACTION_REMOVE_ALL', d);
     }
 
+    function handleReactionRemoveEmoji(d) {
+        if (!d || !d.emoji) return;
+        var channelId = d.channel_id;
+
+        if (window.MessageState && typeof window.MessageState.handleReactionRemoveEmoji === 'function') {
+            window.MessageState.handleReactionRemoveEmoji(d, function () {
+                if (typeof window.renderMessages === 'function' && String(AppState.currentChannel && AppState.currentChannel.id) === String(channelId)) {
+                    window.renderMessages(channelId);
+                }
+            });
+        }
+
+        emit('MESSAGE_REACTION_REMOVE_EMOJI', d);
+    }
+
     function handleChannelPinsUpdate(d) {
         if (!d) return;
         // Refresh the pinned messages modal if it's open for this channel.
@@ -347,6 +362,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
         USER_UPDATE: handleUserUpdate,
         MESSAGE_DELETE_BULK: handleMessageDeleteBulk,
         MESSAGE_REACTION_REMOVE_ALL: handleReactionRemoveAll,
+        MESSAGE_REACTION_REMOVE_EMOJI: handleReactionRemoveEmoji,
         CHANNEL_PINS_UPDATE: handleChannelPinsUpdate,
         GUILD_ROLE_CREATE: handleGuildRoleCreate,
         GUILD_ROLE_UPDATE: handleGuildRoleUpdate,

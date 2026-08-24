@@ -155,6 +155,24 @@ export function handleGatewayDispatch(manager, eventType, data) {
             break;
         }
 
+        case 'MESSAGE_REACTION_REMOVE_EMOJI': {
+            // Moderator cleared every reaction of one emoji on a message.
+            // Delegate to LiveUpdate (whose handleReactionRemoveEmoji also
+            // drives MessageState + re-render and notifies subscribers);
+            // fall back to direct MessageState handling if it is absent.
+            if (window.LiveUpdate && typeof window.LiveUpdate.handleGateway === 'function') {
+                window.LiveUpdate.handleGateway(eventType, data);
+            } else if (window.MessageState && typeof window.MessageState.handleReactionRemoveEmoji === 'function') {
+                window.MessageState.handleReactionRemoveEmoji(data, (messageOrId) => {
+                    const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
+                    if (typeof window.renderMessages === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
+                        window.renderMessages(channelId);
+                    }
+                });
+            }
+            break;
+        }
+
         case 'MESSAGE_BOOKMARK_ADD': {
             // Live-update the bookmarks modal if it's open
             const bmModal = document.getElementById('bookmarks-modal');

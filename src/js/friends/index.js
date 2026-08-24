@@ -152,7 +152,12 @@ export function renderFriendsList() {
         createOutgoingRequestItem
     );
     // Merge active DM conversations (may include non-friends) with friends.
+    // Users with a blocked or pending relationship must never surface as
+    // clickable DM entries.
     const friendUserIds = new Set(friends.map(f => String(f.user_id)));
+    const hiddenUserIds = new Set(
+        [...pendingIncoming, ...pendingOutgoing, ...blocked].map(r => String(r.user_id))
+    );
     const dmOnly = [];
     (AppState.dmChannels || []).forEach(ch => {
         const rid = ch.recipient?.id || ch.recipient_id;
@@ -160,6 +165,7 @@ export function renderFriendsList() {
         const uid = String(rid);
         if (uid === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return;
         if (friendUserIds.has(uid)) return;
+        if (hiddenUserIds.has(uid)) return;
         if (dmOnly.some(d => String(d.user_id) === uid)) return;
         dmOnly.push({
             user_id: rid,

@@ -637,7 +637,7 @@ window.MessageState = window.MessageState || (function() {
         },
 
         handleReactionAdd(data, renderCallback) {
-            const channelId = data.channel_id;
+            const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message) return;
@@ -649,11 +649,11 @@ window.MessageState = window.MessageState || (function() {
             } else {
                 message.reactions.push({ emoji: data.emoji, count: 1, me: String(data.user_id) === String(AppState.currentUser?.id) });
             }
-            if (String(AppState.currentChannel?.id) === String(channelId)) renderCallback(message);
+            if (String(AppState.currentChannel?.id) === channelId) renderCallback(message);
         },
 
         handleReactionRemove(data, renderCallback) {
-            const channelId = data.channel_id;
+            const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message || !message.reactions) return;
@@ -663,17 +663,30 @@ window.MessageState = window.MessageState || (function() {
                 if (String(data.user_id) === String(AppState.currentUser?.id)) existing.me = false;
                 if (existing.count <= 0) message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
             }
-            if (String(AppState.currentChannel?.id) === String(channelId)) renderCallback(message);
+            if (String(AppState.currentChannel?.id) === channelId) renderCallback(message);
+        },
+
+        // Moderator cleared every reaction of one emoji on this message.
+        handleReactionRemoveEmoji(data, renderCallback) {
+            const channelId = String(data.channel_id);
+            if (!AppState.messages[channelId]) return;
+            const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
+            if (!message || !message.reactions) return;
+            message.reactions = message.reactions.filter(r => r.emoji !== data.emoji);
+            if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
+            if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === channelId) {
+                renderCallback(message);
+            }
         },
 
         handleReactionRemoveAll(data, renderCallback) {
-            const channelId = data.channel_id;
+            const channelId = String(data.channel_id);
             if (!AppState.messages[channelId]) return;
             const message = AppState.messages[channelId].find(m => String(m.id) === String(data.message_id));
             if (!message) return;
             message.reactions = [];
             if (typeof cacheMessages === 'function') cacheMessages(channelId, AppState.messages[channelId]);
-            if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
+            if (typeof renderCallback === 'function' && String(AppState.currentChannel?.id) === channelId) {
                 renderCallback(message);
             }
         },
