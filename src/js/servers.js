@@ -1917,6 +1917,7 @@ function openServerSettings(server) {
                                             <div class="form-group">
                                                 <label for="automod-ai-backend">AI Backend</label>
                                                 <select id="automod-ai-backend" class="form-select">
+                                                    <option value="shieldstral">Shieldstral</option>
                                                     <option value="openai">OpenAI</option>
                                                     <option value="perspective">Perspective</option>
                                                     <option value="custom">Custom</option>
@@ -3835,7 +3836,7 @@ function resetAutomodEditor() {
     if (repeatedIgnoreNumbers) repeatedIgnoreNumbers.checked = false;
 
     const aiBackend = document.getElementById('automod-ai-backend');
-    if (aiBackend) aiBackend.value = 'openai';
+    if (aiBackend) aiBackend.value = 'shieldstral';
     const aiScoreThreshold = document.getElementById('automod-ai-score-threshold');
     if (aiScoreThreshold) aiScoreThreshold.value = '';
     const aiCategories = document.getElementById('automod-ai-categories');
@@ -3937,7 +3938,7 @@ async function editAutomodRule(serverId, ruleId) {
         document.getElementById('automod-repeated-ignore-whitespace').checked = rule.config.ignore_whitespace ?? true;
         document.getElementById('automod-repeated-ignore-numbers').checked = !!rule.config.ignore_numbers;
     } else if (rule.rule_type === 'ai_moderation') {
-        document.getElementById('automod-ai-backend').value = rule.config.backend ?? 'openai';
+        document.getElementById('automod-ai-backend').value = rule.config.backend ?? 'shieldstral';
         document.getElementById('automod-ai-score-threshold').value = rule.config.score_threshold ?? '';
         document.getElementById('automod-ai-categories').value = (rule.config.categories || []).join(', ');
         if (severitySelect && rule.config.severity) severitySelect.value = rule.config.severity;
@@ -4104,8 +4105,8 @@ async function saveAutomodRule(serverId) {
         config.ignore_numbers = document.getElementById('automod-repeated-ignore-numbers').checked;
     } else if (ruleType === 'ai_moderation') {
         config.backend = document.getElementById('automod-ai-backend').value;
-        if (!['openai', 'perspective', 'custom'].includes(config.backend)) {
-            showToast('AI backend must be openai, perspective, or custom', 'error');
+        if (!['shieldstral', 'openai', 'perspective', 'custom'].includes(config.backend)) {
+            showToast('AI backend must be shieldstral, openai, perspective, or custom', 'error');
             return;
         }
         const scoreThreshold = getOptionalFloat(document.getElementById('automod-ai-score-threshold').value, 'Score Threshold', 0, 1);

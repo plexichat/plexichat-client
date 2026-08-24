@@ -64,7 +64,6 @@ src/
     +-- mobile.js          # Mobile layout and touch mechanics
     +-- notifications.js   # Browser & in-app notifications
     +-- servers.js         # Server (guilds) list and operations
-    +-- settings-bots.js   # Bot settings configuration
     +-- settings.js        # Account settings controller
     +-- state.js           # Application state & IndexedDB caching
     +-- telemetry.js       # Client telemetry metrics logging

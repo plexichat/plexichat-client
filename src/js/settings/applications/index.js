@@ -8,6 +8,10 @@ import { PlexiAPI } from '../../api.js';
 
 let currentAppId = null;
 
+// Tracks which application's token panel is open so the Regenerate Token
+// button targets the right application even without a prior edit.
+let tokenAppId = null;
+
 /**
  * Loads applications from the API
  * @async
@@ -147,6 +151,7 @@ export async function deleteApplication(appId) {
     try {
         var result = await PlexiAPI.deleteApplication(appId);
         if (result && !result.error) {
+            if (tokenAppId === String(appId)) tokenAppId = null;
             showToast('Application deleted', 'success');
             loadApplications();
         } else {
@@ -167,18 +172,28 @@ export async function deleteApplication(appId) {
 export async function showBotToken(appId) {
     var container = document.getElementById('app-token-container');
     var tokenDisplay = document.getElementById('bot-token-value');
+    tokenAppId = String(appId);
     tokenDisplay.innerHTML = renderInlineLoading('Loading...');
     container.classList.remove('hidden');
 
     try {
         var result = await PlexiAPI.getBotToken(appId);
-        if (result && !result.error) {
+        if (result && !result.error && result.token) {
             tokenDisplay.textContent = '••••••••••••••••';
             tokenDisplay.dataset.token = result.token || '';
+        } else if (result?.error?.code === 400) {
+            // Bot already exists: tokens are shown exactly once at creation
+            // and cannot be retrieved again. Show state instead of failure.
+            delete tokenDisplay.dataset.token;
+            delete tokenDisplay.dataset.revealed;
+            tokenDisplay.textContent = 'Token was shown only when the bot was created. Use Regenerate Token to issue a new one.';
+            showToast('Bot already exists — use Regenerate Token to get a new token', 'info');
         } else {
+            delete tokenDisplay.dataset.token;
             tokenDisplay.textContent = 'Failed to load token';
         }
     } catch {
+        delete tokenDisplay.dataset.token;
         tokenDisplay.textContent = 'Failed to load token';
     }
 }
@@ -278,9 +293,16 @@ export function setupApplicationHandlers() {
     });
 
     document.getElementById('regenerate-token-btn')?.addEventListener('click', async function() {
+        // Prefer the app whose token panel is open; fall back to the form
+        // target only if the panel was never opened this session.
+        var appId = tokenAppId || currentAppId;
+        if (!appId) {
+            showToast('Select an application first (click Token on its card)', 'error');
+            return;
+        }
         if (!confirm('Regenerate bot token? The old token will stop working immediately.')) return;
         try {
-            var result = await PlexiAPI.regenerateBotToken(currentAppId);
+            var result = await PlexiAPI.regenerateBotToken(appId);
             if (result && !result.error) {
                 var tokenDisplay = document.getElementById('bot-token-value');
                 tokenDisplay.dataset.token = result.secret || result.token || '';
@@ -288,7 +310,7 @@ export function setupApplicationHandlers() {
                 tokenDisplay.dataset.revealed = 'true';
                 showToast('Token regenerated', 'success');
             } else {
-                showToast('Failed to regenerate token', 'error');
+                showToast(result?.error?.message || 'Failed to regenerate token', 'error');
             }
         } catch {
             showToast('Failed to regenerate token', 'error');
