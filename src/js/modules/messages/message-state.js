@@ -361,15 +361,18 @@ window.MessageState = window.MessageState || (function() {
                 try {
                     const globalParams = { limit: 25 };
                     // Auto-scope: if user hasn't used explicit filters, scope to current channel/server
-                    // when in a channel context, otherwise search globally
-                    const hasExplicitScope = trimmed.includes('in:') || trimmed.includes('from:') || searchOpts.serverId || searchOpts.channelId;
+                    // when in a channel context, otherwise search globally. An explicit
+                    // global marker (opts.global from the "Everywhere" scope button)
+                    // counts as an explicit scope so filter-only queries like
+                    // mentions:me are not silently narrowed to the current channel.
+                    const hasExplicitScope = trimmed.includes('in:') || trimmed.includes('from:') || searchOpts.serverId || searchOpts.channelId || !!searchOpts.global;
                     if (!hasExplicitScope && scopeChannelId && !forceServer) {
                         globalParams.channelId = scopeChannelId;
                     } else if (!hasExplicitScope && scopeServerId && !scopeChannelId) {
                         globalParams.serverId = scopeServerId;
                     } else {
                         if (searchOpts.channelId) globalParams.channelId = searchOpts.channelId;
-                        if (searchOpts.serverId) globalParams.serverId = scopeServerId;
+                        if (searchOpts.serverId) globalParams.serverId = searchOpts.serverId;
                         if (searchOpts.authorId) globalParams.authorId = searchOpts.authorId;
                     }
                     if (searchOpts.cursor) globalParams.cursor = searchOpts.cursor;

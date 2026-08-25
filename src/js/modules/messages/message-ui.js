@@ -356,6 +356,7 @@ window.MessageUI = window.MessageUI || (function () {
                     const opts = {};
                     if (activeScope === "channel" && window.AppState?.currentChannel?.id) opts.channelId = window.AppState.currentChannel.id;
                     else if (activeScope === "server" && window.AppState?.currentServer?.id) opts.serverId = window.AppState.currentServer.id;
+                    else if (activeScope === "global") opts.global = true;
                     const results = await window.searchMessages(query, opts);
                     this.renderSearchResults(results);
                     suggEl.classList.add("hidden");
