@@ -1921,7 +1921,13 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         const refresh = async () => {
             const result = await listSumValidations(state.workbookId, state.activeSheetId);
             if (result?.error) {
-                listEl.innerHTML = `<div class="plexisum-panel-error">${result.error.message || 'Could not load validations'}</div>`;
+                // Server error messages can echo author-controlled text (e.g.
+                // validation rule messages); render as text, never HTML.
+                const errorEl = document.createElement('div');
+                errorEl.className = 'plexisum-panel-error';
+                errorEl.textContent = result.error.message || 'Could not load validations';
+                listEl.innerHTML = '';
+                listEl.appendChild(errorEl);
                 return;
             }
             state.validations = Array.isArray(result.items) ? result.items : [];
@@ -2056,7 +2062,13 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 column: state.selectedColumn,
             });
             if (result?.error) {
-                listEl.innerHTML = `<div class="plexisum-panel-error">${result.error.message || 'Could not load comments'}</div>`;
+                // Server error messages can echo author-controlled text (e.g.
+                // validation rule messages); render as text, never HTML.
+                const errorEl = document.createElement('div');
+                errorEl.className = 'plexisum-panel-error';
+                errorEl.textContent = result.error.message || 'Could not load comments';
+                listEl.innerHTML = '';
+                listEl.appendChild(errorEl);
                 return;
             }
             const comments = Array.isArray(result.items) ? result.items : [];
