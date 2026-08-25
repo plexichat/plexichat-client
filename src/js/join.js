@@ -8,6 +8,20 @@
  * - Join indicator badges
  */
 
+/**
+ * Scheme allow-list for remote-user media URLs (mirrors the
+ * MessageRenderer._normalizeMediaUrl pattern). Returns '' when the URL is
+ * unsafe so callers can fall back to a default asset.
+ */
+function joinSafeMediaUrl(url) {
+    if (!url) return '';
+    const trimmed = String(url).trim();
+    const lower = trimmed.toLowerCase();
+    const allowed = ['http:', 'https:', '/'];
+    if (!allowed.some((scheme) => lower.startsWith(scheme))) return '';
+    return trimmed;
+}
+
 var PlexiJoin = window.PlexiJoin || {
     // Active Joins cache
     activeJoins: new Map(),
@@ -301,30 +315,55 @@ var PlexiJoin = window.PlexiJoin || {
     
     /**
      * Create remote member element
+     *
+     * SECURITY: username / custom_status are user-controlled strings that end
+     * up in the member list, so they are set via textContent (never
+     * interpolated into innerHTML). The avatar URL goes through a scheme
+     * allow-list (mirrors MessageRenderer._normalizeMediaUrl) so a hostile
+     * javascript:/data: URL can never reach an <img src>.
      */
     createRemoteMemberElement(user) {
         const el = document.createElement('div');
         el.className = 'member-item remote-member';
         el.dataset.userId = user.id;
         el.dataset.instanceId = user.instance_id;
-        
-        el.innerHTML = `
-            <div class="member-avatar">
-                <img src="${user.avatar_url || '/static/img/default-avatar.png'}" alt="">
-                <div class="status-indicator ${user.presence || 'offline'}"></div>
-                <div class="Join-indicator" title="Remote user via Join"></div>
-            </div>
-            <div class="member-info">
-                <div class="member-name">
-                    ${user.username}
-                    <span class="Join-badge-small">Join</span>
-                </div>
-                <div class="member-status">${user.custom_status || 'Remote User'}</div>
-            </div>
-        `;
-        
+
+        const avatarWrap = document.createElement('div');
+        avatarWrap.className = 'member-avatar';
+        const img = document.createElement('img');
+        img.src = joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png';
+        img.alt = '';
+        const statusIndicator = document.createElement('div');
+        statusIndicator.className =
+            'status-indicator ' +
+            String(user.presence || 'offline').replace(/[^a-z-]/gi, '');
+        const joinIndicator = document.createElement('div');
+        joinIndicator.className = 'Join-indicator';
+        joinIndicator.title = 'Remote user via Join';
+        avatarWrap.appendChild(img);
+        avatarWrap.appendChild(statusIndicator);
+        avatarWrap.appendChild(joinIndicator);
+
+        const info = document.createElement('div');
+        info.className = 'member-info';
+        const name = document.createElement('div');
+        name.className = 'member-name';
+        name.textContent = user.username;
+        const badge = document.createElement('span');
+        badge.className = 'Join-badge-small';
+        badge.textContent = 'Join';
+        name.appendChild(badge);
+        const statusLine = document.createElement('div');
+        statusLine.className = 'member-status';
+        statusLine.textContent = user.custom_status || 'Remote User';
+        info.appendChild(name);
+        info.appendChild(statusLine);
+
+        el.appendChild(avatarWrap);
+        el.appendChild(info);
+
         el.addEventListener('click', () => this.showRemoteUserProfile(user));
-        
+
         return el;
     },
     
@@ -339,7 +378,12 @@ var PlexiJoin = window.PlexiJoin || {
         if (memberEl) {
             const indicator = memberEl.querySelector('.status-indicator');
             if (indicator) {
-                indicator.className = `status-indicator ${status}`;
+                // Presence status arrives over federated WS payloads; strip
+                // everything outside the [a-z-] charset (same filter used in
+                // createRemoteMemberElement) before it reaches className.
+                indicator.className =
+                    'status-indicator ' +
+                    String(status || 'offline').replace(/[^a-z-]/gi, '');
             }
         }
     },
@@ -357,7 +401,7 @@ var PlexiJoin = window.PlexiJoin || {
                 <div class="modal-header">
                     <div class="user-banner Joined"></div>
                     <div class="user-avatar-large">
-                        <img src="${user.avatar_url || '/static/img/default-avatar.png'}" alt="">
+                        <img src="${joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png'}" alt="">
                         <div class="Join-badge-overlay" title="Joined User">
                             <i class="ph ph-sign-in"></i>
                         </div>
@@ -365,21 +409,36 @@ var PlexiJoin = window.PlexiJoin || {
                     <button class="modal-close">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <h2>${user.username}</h2>
+                    <h2></h2>
                     <div class="remote-badge">
-                        <i class="ph ph-sign-in"></i> Joined User from ${user.instance_id.slice(0, 12)}...
+                        <i class="ph ph-sign-in"></i> Joined User from <span class="remote-instance-id"></span>...
                     </div>
                     <div class="user-actions">
-                        <button class="btn btn-primary" onclick="PlexiJoin.startRemoteDM('${user.id}', '${user.instance_id}')">
+                        <button class="btn btn-primary" type="button">
                             <i class="ph ph-chat-text"></i> Send Message
                         </button>
                     </div>
                 </div>
             </div>
         `;
-        
+
         document.body.appendChild(modal);
-        
+
+        // Username and instance_id are user-controlled (federated WS
+        // payloads): both are set as text, never interpolated into markup.
+        modal.querySelector('.modal-body h2').textContent = user.username;
+        modal.querySelector('.remote-instance-id').textContent =
+            String(user.instance_id || '').slice(0, 12);
+
+        // SECURITY: no inline onclick handler — user.id / user.instance_id
+        // from remote payloads must never pass through an HTML attribute.
+        // The button handler closes over the parsed user object instead.
+        modal
+            .querySelector('.user-actions .btn-primary')
+            .addEventListener('click', () => {
+                this.startRemoteDM(user.id, user.instance_id);
+            });
+
         // Close on backdrop click
         modal.querySelector('.modal-backdrop').addEventListener('click', () => {
             modal.remove();
