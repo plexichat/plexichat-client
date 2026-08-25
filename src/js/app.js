@@ -2109,8 +2109,11 @@ function setupEventListeners() {
         async (sticker) => {
           if (!AppState.currentChannel) return;
 
-          // Send message with sticker embed
-          const result = await sendMessage("", null, null, [
+          // Send message with sticker embed.
+          // Signature: sendMessage(content, replyToId, attachments, embeds, poll)
+          // — the embed array belongs in the embeds slot so the request
+          // posts to the current channel as an embed, not an attachment.
+          const result = await sendMessage("", null, null, null, [
             {
               type: "sticker",
               url: sticker.url,

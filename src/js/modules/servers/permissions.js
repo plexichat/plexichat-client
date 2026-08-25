@@ -61,7 +61,6 @@ const AVAILABLE_PERMISSIONS = {
     'voice.move': 'Move members between voice channels',
     'webhooks.manage': 'Create and manage webhooks',
     'emoji.manage': 'Upload and manage custom emojis',
-    'stickers.manage': 'Upload and manage stickers',
     'audit.view': 'View audit logs',
     'bots.add': 'Add bots to the server',
     'artifact.view': 'View artifacts (whiteboards, docs, code)',

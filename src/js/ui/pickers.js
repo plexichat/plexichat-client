@@ -414,8 +414,23 @@ export const StickerPicker = {
 
             const item = e.target.closest('.sticker-item');
             if (item && this.callback) {
-                this.callback(item.dataset.stickerId);
-                this.hide();
+                const stickerId = item.dataset.stickerId;
+                // Contract: consumers receive the full sticker object
+                // (id/name/url), not the raw id string.
+                let sticker = null;
+                for (const pack of this.serverPacks) {
+                    const match = (pack.stickers || []).find(
+                        s => String(s.id) === String(stickerId)
+                    );
+                    if (match) {
+                        sticker = match;
+                        break;
+                    }
+                }
+                if (sticker) {
+                    this.callback(sticker);
+                    this.hide();
+                }
             }
         });
 

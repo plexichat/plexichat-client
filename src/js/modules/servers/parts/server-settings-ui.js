@@ -879,7 +879,10 @@ function openServerSettings(server) {
         'channels': isOwner || hasPermission(serverId, 'channels.manage'),
         'roles': isOwner || hasPermission(serverId, 'roles.manage'),
         'emoji': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
-        'stickers': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
+        // Backend sticker routes enforce server.manage ONLY (no
+        // emojis.manage / stickers.manage grant exists server-side),
+        // so the tab gate must match or users hit 403 on upload.
+        'stickers': isOwner || hasPermission(serverId, 'server.manage'),
         'invites': isOwner || hasPermission(serverId, 'invites.manage'),
         'webhooks': isOwner || hasPermission(serverId, 'webhooks.manage') || hasPermission(serverId, 'server.manage'),
         'automod': isOwner || hasPermission(serverId, 'server.automod') || hasPermission(serverId, 'server.manage'),
