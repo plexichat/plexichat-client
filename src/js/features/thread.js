@@ -222,7 +222,7 @@ async function refreshThreadMessages() {
         const res = await PlexiAPI.getThreadMessages(_activeThreadId, {limit:50});
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
-        container.innerHTML = msgs.map(m=> `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${new Date((m.created_at||m.timestamp||0)*1000).toLocaleString()}</div></div>`).join('');
+        container.innerHTML = msgs.map(m=>{ const _ts = m.created_at||m.timestamp||0; const _d = new Date(_ts > 0 && _ts < 1e12 ? _ts*1000 : _ts); return `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
         container.scrollTop = container.scrollHeight;
     } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(e.message)}</p></div>`; }
 }
