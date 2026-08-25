@@ -378,9 +378,11 @@ init() {
     _isPoliteFor(peerUserId) {
         // Perfect negotiation: arbitrarily pick "polite" side to resolve glare.
         // Higher user_id becomes polite (will rollback on collision), lower becomes impolite.
-        const me = parseInt(this._getLocalUserId() || '0', 10);
-        const peer = parseInt(String(peerUserId) || '0', 10);
-        if (!me || !peer) return true;
+        // Snowflake ids exceed Number.MAX_SAFE_INTEGER, so compare as strings.
+        const me = this._getLocalUserId() || '0';
+        const peer = String(peerUserId || '0');
+        if (!me || !peer || me === '0' || peer === '0') return true;
+        if (me.length !== peer.length) return me.length > peer.length;
         return me > peer;
     },
 
