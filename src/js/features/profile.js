@@ -1,7 +1,6 @@
 import { showToast } from './utils.js';
 
 export async function showEditProfileModal() {
-    let existingSocialLinks = [];
     let modal = document.getElementById('edit-profile-modal');
     if (!modal) {
         modal = document.createElement('div');
@@ -74,10 +73,19 @@ export async function showEditProfileModal() {
         modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
 
+        // The submit listener is bound ONCE at modal creation, so it must not
+        // close over per-open locals. Prefill state lives on the modal
+        // element and is refreshed on every open below.
+        modal._prefilled = false;
+        modal._existingSocialLinks = [];
+
         modal.querySelector('#edit-profile-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const errorEl = modal.querySelector('#edit-profile-error');
             errorEl.textContent = '';
+
+            const prefilled = modal._prefilled;
+            const existingSocialLinks = modal._existingSocialLinks;
 
             const socialLinks = [];
             // Preserve any existing links for platforms the modal does not edit
@@ -104,21 +112,34 @@ export async function showEditProfileModal() {
             const timezone = modal.querySelector('#profile-timezone').value.trim();
             const banner = modal.querySelector('#profile-banner').value.trim();
 
-            const data = {
-                bio: bio || null,
-                pronouns: pronouns || null,
-                location: location || null,
-                timezone: timezone || null,
-                banner_url: banner || null,
-                social_links: socialLinks.length > 0 ? socialLinks : null,
+            // Clearing semantics: the server treats an omitted/null field as
+            // "leave unchanged" and an empty string as "clear this field"
+            // ([] for social_links). Inputs are prefilled with the current
+            // values, so a field the user emptied is sent as "" and actually
+            // cleared. If prefill FAILED we never send empty values, because
+            // an empty input would then reflect missing data, not intent.
+            // Arrays (social_links) only count as "present" when non-empty —
+            // [] is truthy but would wipe stored links on a prefill failure.
+            const field = (name, value) => {
+                if (
+                    prefilled ||
+                    (value && (!Array.isArray(value) || value.length))
+                ) {
+                    data[name] = value;
+                }
             };
+            const data = {};
+            field('bio', bio);
+            field('pronouns', pronouns);
+            field('location', location);
+            field('timezone', timezone);
+            field('banner_url', banner);
+            field('social_links', socialLinks);
 
-            // Only forward custom status / emoji when the user actually entered
-            // something, so an empty field does not clobber an existing status.
             const status = modal.querySelector('#profile-status').value.trim();
             const statusEmoji = modal.querySelector('#profile-status-emoji').value.trim();
-            if (status) data.status = status;
-            if (statusEmoji) data.status_emoji = statusEmoji;
+            field('status', status);
+            field('status_emoji', statusEmoji);
 
             const result = await PlexiAPI.updateMyProfile(data);
             if (result.error) {
@@ -136,8 +157,10 @@ export async function showEditProfileModal() {
         // object so prefill works regardless of envelope shape.
         const profile = (resp && resp.profile) ? resp.profile : (resp || {});
         if (!resp || resp.error) {
-            existingSocialLinks = [];
+            modal._existingSocialLinks = [];
+            modal._prefilled = false;
         } else {
+            modal._prefilled = true;
             modal.querySelector('#profile-bio').value = profile.bio || '';
             modal.querySelector('#profile-status').value =
                 profile.custom_status_text || profile.status || '';
@@ -147,15 +170,22 @@ export async function showEditProfileModal() {
             modal.querySelector('#profile-location').value = profile.location || '';
             modal.querySelector('#profile-timezone').value = profile.timezone || '';
             modal.querySelector('#profile-banner').value = profile.banner_url || '';
-            if (profile.social_links) {
-                existingSocialLinks = profile.social_links;
+            // Only treat social_links as loaded when it is actually a
+            // non-empty array; [] must not count as a successful prefill.
+            if (Array.isArray(profile.social_links) && profile.social_links.length) {
+                modal._existingSocialLinks = profile.social_links;
                 profile.social_links.forEach(link => {
                     const field = modal.querySelector(`#profile-${link.platform}`);
                     if (field) field.value = link.url;
                 });
+            } else {
+                modal._existingSocialLinks = [];
             }
         }
-    } catch {}
+    } catch {
+        modal._prefilled = false;
+        modal._existingSocialLinks = [];
+    }
 
     modal.classList.remove('hidden');
 }

@@ -388,13 +388,21 @@
  */
 
 /**
- * User profile (extended).
+ * User profile (extended) — the object returned under the ``profile`` key of
+ * GET/PATCH /features/users/{id}/profile. Matches ProfileManager.get_profile.
  * @typedef {Object} UserProfile
- * @property {User} user
+ * @property {string|number} [user_id]
  * @property {string} [bio]
- * @property {Object} [social_links]
+ * @property {string} [banner_url]
+ * @property {Array<{platform: string, url: string}>} [social_links]
+ * @property {string} [custom_status_text]
+ * @property {string} [custom_status_emoji]
+ * @property {number} [custom_status_expires_at] - epoch ms
  * @property {string} [pronouns]
- * @property {Date} [birthday]
+ * @property {string} [location]
+ * @property {string} [timezone]
+ * @property {number} created_at - epoch ms
+ * @property {number} updated_at - epoch ms
  */
 
 /**

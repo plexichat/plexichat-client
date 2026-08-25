@@ -63,6 +63,16 @@ export function setupPrivacyToggles() {
     });
 
     document.getElementById('profile-visibility')?.addEventListener('change', (e) => {
+        // SERVER-SIDE MAPPING CONTRACT: the <select id="profile-visibility">
+        // in settings.html offers exactly everyone | friends | servers | none
+        // and this handler MUST write one of those four strings verbatim via
+        // syncSettingToCloud('profile_visibility', ...). The server is
+        // authoritative for enforcement at read time: GET /users/{user_id}/profile
+        // resolves the stored KV value through _get_profile_visibility()
+        // (src/api/routes/features/profiles.py), which normalizes these
+        // client-facing values onto its internal enforcement levels and fails
+        // safe to the default for anything unrecognized. Do NOT rename or
+        // add option values here without updating that server mapping.
         syncSettingToCloud('profile_visibility', e.target.value);
         showToast('Profile visibility updated', 'success');
     });

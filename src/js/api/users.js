@@ -22,12 +22,21 @@ async function getMe(useCache = true) {
 }
 
 /**
- * Update current user profile.
+ * Update current user profile (PATCH /users/@me).
+ *
+ * Account fields are handled by the auth module; profile fields are forwarded
+ * to the profile manager. Omitted/null fields are left unchanged; an empty
+ * string clears a text field ([] clears social_links).
  * @param {Object} data
  * @param {string} [data.username]
  * @param {string} [data.email]
- * @param {string} [data.avatar_url]
- * @param {string} [data.bio]
+ * @param {string} [data.avatar_url] - must reference the uploaded avatar (/api/v1/avatars/users/{userId})
+ * @param {string} [data.bio] - "" clears
+ * @param {string} [data.pronouns] - "" clears
+ * @param {string} [data.location] - "" clears
+ * @param {string} [data.timezone] - "" clears
+ * @param {string} [data.banner_url] - "" clears
+ * @param {Array<{platform: string, url: string}>} [data.social_links] - [] clears
  * @returns {Promise<ApiResponse<User>>}
  */
 async function updateMe(data) {
