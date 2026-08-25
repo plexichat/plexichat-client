@@ -44,6 +44,10 @@ var PlexiJoin = window.PlexiJoin || {
     async loadJoins() {
         try {
             const response = await PlexiAPI.request('/Join/list');
+            if (response && response.error) {
+                console.warn('[Join] Failed to load Joins:', response.error.message || response.error);
+                return;
+            }
             if (response && response.Joins) {
                 response.Joins.forEach(Join => {
                     if (Join.status === 'active') {
@@ -105,7 +109,7 @@ var PlexiJoin = window.PlexiJoin || {
         
         switch (data.message_type) {
             case 'channel_message':
-                this.handleRemoteChannelMessage(data);
+                this.handleRemoteMessage(data);
                 break;
             case 'user_dm':
                 this.handleRemoteDM(data);
@@ -432,7 +436,13 @@ var PlexiJoin = window.PlexiJoin || {
                     }
                 })
             });
-            
+
+            if (response && response.error) {
+                const message = response.error.message || 'Join message rejected';
+                console.error('[Join] Failed to send message:', message);
+                throw new Error(message);
+            }
+
             return response;
         } catch (err) {
             console.error('[Join] Failed to send message:', err);
@@ -493,13 +503,19 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async approveRequest(requestId) {
         try {
-            await PlexiAPI.request(`/Join/${requestId}/approve`, {
+            const response = await PlexiAPI.request(`/Join/${requestId}/approve`, {
                 method: 'POST',
                 body: JSON.stringify({
                     selected_servers: [] // Would be populated from UI
                 })
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to approve request:', response.error.message || response.error);
+                alert('Failed to approve Join request' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.showJoinNotification('Join request approved');
             this.loadJoins(); // Reload Joins
         } catch (err) {
@@ -507,19 +523,26 @@ var PlexiJoin = window.PlexiJoin || {
             alert('Failed to approve Join request');
         }
     },
-    
+
     /**
      * Reject Join request
      */
     async rejectRequest(requestId) {
         try {
-            await PlexiAPI.request(`/Join/${requestId}/reject`, {
+            const response = await PlexiAPI.request(`/Join/${requestId}/reject`, {
                 method: 'POST'
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to reject request:', response.error.message || response.error);
+                alert('Failed to reject Join request' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.showJoinNotification('Join request rejected');
         } catch (err) {
             console.error('[Join] Failed to reject request:', err);
+            alert('Failed to reject Join request');
         }
     },
     
@@ -607,29 +630,41 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async createJoin(remoteUrl) {
         try {
-            await PlexiAPI.request('/Join/request', {
+            const response = await PlexiAPI.request('/Join/request', {
                 method: 'POST',
                 body: JSON.stringify({ remote_url: remoteUrl })
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to create Join:', response.error.message || response.error);
+                alert('Failed to create Join' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.showJoinNotification(`Join request sent to ${remoteUrl}`);
         } catch (err) {
             console.error('[Join] Failed to create Join:', err);
             alert('Failed to create Join: ' + err.message);
         }
     },
-    
+
     /**
      * Break Join
      */
     async breakJoin(JoinId) {
         if (!confirm('Are you sure you want to break this Join?')) return;
-        
+
         try {
-            await PlexiAPI.request(`/Join/${JoinId}/break`, {
+            const response = await PlexiAPI.request(`/Join/${JoinId}/break`, {
                 method: 'POST'
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to break Join:', response.error.message || response.error);
+                alert('Failed to break Join' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.activeJoins.delete(JoinId);
             this.showJoinNotification('Join broken');
             this.addJoinIndicators(); // Refresh UI
