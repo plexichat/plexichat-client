@@ -29,7 +29,6 @@ async function loadServers() {
 
 // Server activity tracking
 const serverActivity = new Map();
-const webhookSecretCache = new Map();
 
 async function renderServerList() {
     const list = document.getElementById('server-list');
@@ -287,7 +286,10 @@ window.updateServerIcon = updateServerIcon;
 window.selectServer = selectServer;
 window.markServerActivity = markServerActivity;
 window.serverActivity = serverActivity;
-window.webhookSecretCache = webhookSecretCache;
+// SECURITY (F4): webhook secrets are NEVER cached on `window` (or in any
+// long-lived module-level store). They are shown once, in the modal,
+// immediately after create/regenerate, and must be re-fetched via token
+// regeneration when needed again.
 
 // ES module exports
-export { loadServers, renderServerList, updateServerIcon, selectServer, markServerActivity, serverActivity, webhookSecretCache };
+export { loadServers, renderServerList, updateServerIcon, selectServer, markServerActivity, serverActivity };

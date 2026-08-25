@@ -227,6 +227,9 @@ function openServerSettings(server) {
                                     <label for="webhook-avatar-input">Avatar URL (optional)</label>
                                     <input id="webhook-avatar-input" type="url" class="form-input" placeholder="https://example.com/avatar.png">
                                 </div>
+                                <div class="form-group">
+                                    <label class="checkbox-label"><input id="webhook-require-signed-input" type="checkbox"> Require signed deliveries (reject unsigned executions even with a valid token)</label>
+                                </div>
                                 <div class="form-actions">
                                     <button type="button" class="btn btn-primary" id="create-webhook-btn">Create Webhook</button>
                                 </div>

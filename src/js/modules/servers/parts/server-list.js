@@ -51,7 +51,6 @@ async function loadServers() {
 
 // Server activity tracking
 const serverActivity = new Map();
-const webhookSecretCache = new Map();
 
 /**
  * Check if the current user has a permission in a server
@@ -532,7 +531,6 @@ function createChannelItem(channel) {
 export {
   loadServers,
   serverActivity,
-  webhookSecretCache,
   hasPermission,
   renderServerList,
   updateServerIcon,

@@ -11,7 +11,6 @@ import {
 
 import {
   serverActivity,
-  webhookSecretCache,
 } from './server-list.js';
 
 async function loadChannelSettings(serverId) {
@@ -265,15 +264,18 @@ function renderServerWebhooksList(serverId, webhooks) {
     list.innerHTML = webhooks.map(w => {
         const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
         const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
-        const avatarHtml = avatarUrl 
+        const avatarHtml = avatarUrl
             ? `<img src="${sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
             : `<div class="webhook-item-avatar-fallback"><i class="ph ph-user"></i></div>`;
-            
+        const signedBadge = w.require_signed_deliveries
+            ? '<span class="webhook-item-badge" title="Unsigned executions are rejected even with a valid token">Signed</span>'
+            : '';
+
         return `
-            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}">
+            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
                 ${avatarHtml}
                 <div class="webhook-item-main">
-                    <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')}</div>
+                    <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
                     <div class="webhook-item-meta">
                         <span>ID: ${escapeHtml(String(w.id))}</span>
                         <span>Channel: #${escapeHtml(channel?.name || String(w.channel_id))}</span>
@@ -290,20 +292,11 @@ function renderServerWebhooksList(serverId, webhooks) {
     }).join('');
 
     list.querySelectorAll('.webhook-copy-url-btn').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
-            if (!webhookId) return;
-            const webhookUrl = webhookSecretCache.get(String(webhookId));
-            if (!webhookUrl) {
-                showToast('No cached token for this webhook. Regenerate token first.', 'error');
-                return;
-            }
-            try {
-                await navigator.clipboard.writeText(webhookUrl);
-                showToast('Webhook URL copied', 'success');
-            } catch {
-                showToast('Failed to copy webhook URL', 'error');
-            }
+        btn.addEventListener('click', () => {
+            // SECURITY (F4): secrets are never cached client-side; they are
+            // shown once (modal) at creation/regeneration. Copying again
+            // requires regenerating the token.
+            showToast('Webhook URL is only shown at creation or after regenerating the token.', 'error');
         });
     });
 
@@ -321,9 +314,6 @@ function renderServerWebhooksList(serverId, webhooks) {
 
             const urlText = result?.url || '';
             if (urlText) {
-                webhookSecretCache.set(String(webhookId), urlText);
-            }
-            if (urlText) {
                 openWebhookSecretModal(urlText);
                 showToast('Token regenerated', 'success');
             } else {
@@ -334,17 +324,22 @@ function renderServerWebhooksList(serverId, webhooks) {
 
     list.querySelectorAll('.webhook-edit-btn').forEach(btn => {
         btn.addEventListener('click', async (e) => {
-            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
+            const item = e.target.closest('.webhook-item');
+            const webhookId = item?.dataset.webhookId;
             if (!webhookId) return;
 
-            const currentName = e.target.closest('.webhook-item')?.querySelector('.webhook-item-name')?.textContent || '';
+            const currentName = item?.querySelector('.webhook-item-name')?.textContent || '';
             const newName = prompt('Webhook name', currentName);
             if (newName === null) return;
 
             const newAvatar = prompt('Webhook avatar URL (leave blank to clear)', '');
             if (newAvatar === null) return;
 
-            const payload = { name: newName.trim() };
+            const requireSigned = confirm(
+                'Require signed deliveries?\n\nOK = reject unsigned executions even with a valid token (Ed25519 signature required)\nCancel = token alone is sufficient'
+            );
+
+            const payload = { name: newName.trim(), require_signed_deliveries: requireSigned };
             payload.avatar_url = newAvatar.trim();
 
             const result = await PlexiAPI.updateWebhook(webhookId, payload);
@@ -379,6 +374,7 @@ async function createServerWebhook(serverId) {
     const channelSelect = document.getElementById('webhook-channel-select');
     const nameInput = document.getElementById('webhook-name-input');
     const avatarInput = document.getElementById('webhook-avatar-input');
+    const requireSignedInput = document.getElementById('webhook-require-signed-input');
     const resultEl = document.getElementById('webhook-create-result');
 
     if (!channelSelect || !nameInput || !avatarInput || !resultEl) return;
@@ -386,6 +382,7 @@ async function createServerWebhook(serverId) {
     const channelId = (channelSelect.value || '').trim();
     const name = (nameInput.value || '').trim();
     const avatarUrl = (avatarInput.value || '').trim();
+    const requireSigned = Boolean(requireSignedInput?.checked);
 
     if (!channelId) {
         showToast('Select a channel for the webhook', 'error');
@@ -396,7 +393,7 @@ async function createServerWebhook(serverId) {
         return;
     }
 
-    const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null);
+    const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null, requireSigned);
     if (result?.error) {
         resultEl.textContent = '';
         showToast('Failed to create webhook: ' + result.error.message, 'error');
@@ -404,9 +401,6 @@ async function createServerWebhook(serverId) {
     }
 
     const urlText = result?.url || '';
-    if (urlText && result?.id) {
-        webhookSecretCache.set(String(result.id), urlText);
-    }
     if (urlText) {
         resultEl.textContent = 'Webhook created. Secret shown below.';
         openWebhookSecretModal(urlText);

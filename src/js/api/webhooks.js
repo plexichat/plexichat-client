@@ -10,10 +10,11 @@ import { request } from './core.js';
  * @param {string|number} channelId
  * @param {string} name
  * @param {string} [avatarUrl]
+ * @param {boolean} [requireSignedDeliveries=false]
  * @returns {Promise<ApiResponse<Webhook>>}
  */
-async function createWebhook(channelId, name, avatarUrl = null) {
-  const data = { channel_id: channelId, name };
+async function createWebhook(channelId, name, avatarUrl = null, requireSignedDeliveries = false) {
+  const data = { channel_id: channelId, name, require_signed_deliveries: Boolean(requireSignedDeliveries) };
   if (avatarUrl) data.avatar_url = avatarUrl;
   return request("POST", "/webhooks", data);
 }
