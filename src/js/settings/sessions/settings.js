@@ -3,7 +3,7 @@
  * @module settings/sessions/settings
  */
 
-import { showToast } from '../utils.js';
+import { showToast, syncSettingToCloud } from '../utils.js';
 
 /**
  * Sets up session settings (duration, extend on activity, remember device)
@@ -74,18 +74,5 @@ export function setupSessionSettings() {
     }
 }
 
-/**
- * Syncs a setting to the cloud
- * @async
- * @function
- * @name syncSettingToCloud
- */
-async function syncSettingToCloud(key, value) {
-    try {
-        if (window.PlexiAPI && window.PlexiAPI.token) {
-            await window.PlexiAPI.updateSettings({ [key]: value });
-        }
-    } catch (err) {
-        console.warn(`Failed to sync setting ${key} to cloud:`, err);
-    }
-}
+// Cloud sync goes through the canonical shared writer re-exported from
+// settings/utils.js (ui/theme.js): debounced, messaging-aware, single store.

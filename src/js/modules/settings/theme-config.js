@@ -4,6 +4,11 @@
  * Extracted from settings.js
  */
 
+// Canonical cloud-sync writer (ui/theme.js): debounced and messaging-aware,
+// so toggles like read receipts / typing indicators / message compaction go
+// to the validated messaging-settings API instead of the raw KV store.
+import { syncSettingToCloud } from '../../ui/theme.js';
+
 function loadSavedTheme() {
     const theme = localStorage.getItem('plexichat-theme') || 'dark';
     const accent = localStorage.getItem('plexichat-accent') || '#00e6b3';
@@ -63,9 +68,7 @@ function setupTheme() {
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         localStorage.setItem('plexichat-font-size', size);
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('font_size', size);
-        }
+        syncSettingToCloud('font_size', size);
     });
 
     fontSizeInput?.addEventListener('change', () => {
@@ -75,9 +78,7 @@ function setupTheme() {
     document.getElementById('compact-mode')?.addEventListener('change', (e) => {
         document.body.classList.toggle('compact-mode', e.target.checked);
         localStorage.setItem('plexichat-compact', e.target.checked);
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('compact_mode', e.target.checked.toString());
-        }
+        syncSettingToCloud('compact_mode', e.target.checked.toString());
         showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
@@ -103,52 +104,38 @@ function setupTheme() {
 
     // Privacy settings
     document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('allow_friend_requests', e.target.checked.toString());
-        }
+        syncSettingToCloud('allow_friend_requests', e.target.checked.toString());
         showToast('Friend request settings updated', 'success');
     });
 
     document.getElementById('show-activity')?.addEventListener('change', (e) => {
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('show_activity_status', e.target.checked.toString());
-        }
+        syncSettingToCloud('show_activity_status', e.target.checked.toString());
         showToast('Activity status settings updated', 'success');
     });
 
     document.getElementById('read-receipts')?.addEventListener('change', (e) => {
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('read_receipts_enabled', e.target.checked.toString());
-        }
+        syncSettingToCloud('read_receipts_enabled', e.target.checked.toString());
         showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
-        }
+        syncSettingToCloud('typing_indicators_enabled', e.target.checked.toString());
         showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('compact-messages')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-compact-messages-enabled', e.target.checked.toString());
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
-        }
+        syncSettingToCloud('compact_messages_enabled', e.target.checked.toString());
         showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('show-online-status')?.addEventListener('change', (e) => {
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('show_online_status', e.target.checked.toString());
-        }
+        syncSettingToCloud('show_online_status', e.target.checked.toString());
         showToast('Online status visibility updated', 'success');
     });
 
     document.getElementById('profile-visibility')?.addEventListener('change', (e) => {
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('profile_visibility', e.target.value);
-        }
+        syncSettingToCloud('profile_visibility', e.target.value);
         showToast('Profile visibility updated', 'success');
     });
 
@@ -156,9 +143,7 @@ function setupTheme() {
     document.getElementById('always-show-timestamps')?.addEventListener('change', (e) => {
         document.body.classList.toggle('hide-timestamps', !e.target.checked);
         localStorage.setItem('plexichat-hide-timestamps', (!e.target.checked).toString());
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('always_show_timestamps', e.target.checked.toString());
-        }
+        syncSettingToCloud('always_show_timestamps', e.target.checked.toString());
         showToast('Timestamp visibility updated', 'success');
     });
 
@@ -170,9 +155,7 @@ function setupTheme() {
     // Collapsible sidebar setting
     document.getElementById('collapsible-sidebar')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-collapsible-sidebar', e.target.checked.toString());
-        if (typeof syncSettingToCloud === 'function') {
-            syncSettingToCloud('collapsible_sidebar', e.target.checked.toString());
-        }
+        syncSettingToCloud('collapsible_sidebar', e.target.checked.toString());
         showToast('Sidebar toggle ' + (e.target.checked ? 'enabled' : 'disabled') + '. Refresh to apply.', 'success');
     });
 

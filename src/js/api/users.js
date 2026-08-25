@@ -3,26 +3,14 @@
  * @module api/users
  */
 
-import { request, _getAccessToken, _getCached, registerSessionCleanup } from './core.js';
+import { request, _getAccessToken, _getCached } from './core.js';
 import { state } from './state.js';
 
-/** @type {Object<string, *>} */
-let _settingQueue = {};
-let _settingWaiters = [];
-
-/** @type {number|null} */
-let _settingTimeout = null;
-
-function clearSettingQueue() {
-  if (_settingTimeout) clearTimeout(_settingTimeout);
-  _settingTimeout = null;
-  _settingQueue = {};
-  const waiters = _settingWaiters;
-  _settingWaiters = [];
-  waiters.forEach(({ resolve }) => resolve({ error: { code: 0, message: "Session ended" } }));
-}
-
-registerSessionCleanup(clearSettingQueue);
+// The coalescing setSetting implementation lives in ./settings.js and is the
+// single canonical version: it pushes waiters WITH their key and rejects when
+// the server reports per-key failures. Re-exported below to keep this
+// module's import surface stable.
+import { setSetting } from './settings.js';
 
 /**
  * Get current user profile.
@@ -276,47 +264,15 @@ async function setSettingsBulk(settings) {
 
 /**
  * Set a single setting with optional coalescing.
+ *
+ * Canonical implementation is shared with api/settings.js (failure-aware,
+ * keyed waiters); re-exported here so `PlexiAPI.setSetting` resolution order
+ * in api/index.js cannot regress to a divergent variant.
  * @param {string} key
  * @param {*} value
  * @param {boolean} [coalesce=true]
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
-async function setSetting(key, value, coalesce = true) {
-  if (!coalesce) {
-    return request(
-      "PUT",
-      `/users/@me/settings/${encodeURIComponent(key)}`,
-      { value },
-    );
-  }
-  return new Promise((resolve, reject) => {
-    _settingWaiters.push({ resolve, reject });
-    _settingQueue[key] = value;
-
-    if (_settingTimeout) {
-      clearTimeout(_settingTimeout);
-    }
-
-    _settingTimeout = setTimeout(async () => {
-      const batch = { ..._settingQueue };
-      _settingQueue = {};
-      _settingTimeout = null;
-      const waiters = _settingWaiters;
-      _settingWaiters = [];
-
-      try {
-        const result = await request(
-          "PUT",
-          "/users/@me/settings/bulk",
-          batch,
-        );
-        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
-      } catch (err) {
-        waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
-      }
-    }, 500);
-  });
-}
 
 /**
  * Delete a setting.

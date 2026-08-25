@@ -27,7 +27,7 @@ function applyWhiteboardSetting(key, value) {
 export async function initWhiteboardSettings() {
   try {
     if (window.PlexiAPI && window.PlexiAPI.getSettings) {
-      const result = await PlexiAPI.getSettings();
+      const result = await window.PlexiAPI.getSettings();
       const settings = result?.settings || {};
       Object.entries({
         whiteboard_default_color: settings.whiteboard_default_color,

@@ -167,23 +167,23 @@ export function sanitizeUrl(url) {
 }
 
 /**
- * Syncs a setting to the cloud
+ * Syncs a setting to the cloud.
+ *
+ * Single canonical writer: the debounced, messaging-aware implementation in
+ * ui/theme.js routes messaging toggles (read receipts / typing indicators /
+ * message compaction) to the validated messaging-settings API and everything
+ * else through the coalescing key-value writer. All settings surfaces must
+ * use this one writer so each logical setting has exactly one storage path.
+ *
  * @param {string} key - Setting key
- * @param {string} value - Setting value
- * @returns {Promise<void>}
+ * @param {*} value - Setting value
+ * @param {number} [delay=1000] - Debounce window in ms
+ * @returns {void}
  * @function
  * @export
  * @name syncSettingToCloud
  */
-export async function syncSettingToCloud(key, value) {
-    try {
-        if (window.PlexiAPI && window.PlexiAPI.token) {
-            await window.PlexiAPI.updateSettings({ [key]: value });
-        }
-    } catch (err) {
-        console.warn(`Failed to sync setting ${key} to cloud:`, err);
-    }
-}
+export { syncSettingToCloud } from '../ui/theme.js';
 
 /**
  * Applies a theme

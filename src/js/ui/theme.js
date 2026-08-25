@@ -7,8 +7,8 @@ export function applyTheme(theme, syncToCloud = false) {
     localStorage.setItem('plexichat-theme', theme);
 
     // Sync to cloud if requested (debounced in caller)
-    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
-        PlexiAPI.setSetting('theme', theme).catch(err => {
+    if (syncToCloud && window.PlexiAPI) {
+        window.PlexiAPI.setSetting('theme', theme).catch(err => {
             console.warn('Failed to sync theme to cloud:', err);
         });
     }
@@ -31,8 +31,8 @@ export function applyLayoutMode(mode, syncToCloud = false) {
     document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
 
     // Sync to cloud if requested
-    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
-        PlexiAPI.setSetting('layout_mode', mode).catch(err => {
+    if (syncToCloud && window.PlexiAPI) {
+        window.PlexiAPI.setSetting('layout_mode', mode).catch(err => {
             console.warn('Failed to sync layout mode to cloud:', err);
         });
     }
@@ -45,8 +45,8 @@ export function applyAccentColor(color, syncToCloud = false) {
     localStorage.setItem('plexichat-accent', normalized);
 
     // Sync to cloud if requested
-    if (syncToCloud && typeof PlexiAPI !== 'undefined') {
-        PlexiAPI.setSetting('accent_color', normalized).catch(err => {
+    if (syncToCloud && window.PlexiAPI) {
+        window.PlexiAPI.setSetting('accent_color', normalized).catch(err => {
             console.warn('Failed to sync accent color to cloud:', err);
         });
     }
@@ -127,11 +127,11 @@ export function setupSidebarToggle() {
 
 export async function loadCloudSettings() {
     // Load settings from cloud and apply if different from local
-    if (typeof PlexiAPI === 'undefined') return;
+    if (!window.PlexiAPI) return;
 
     // Fire off both requests in parallel
-    const settingsPromise = PlexiAPI.getSettings();
-    const messagingPromise = PlexiAPI.getMessagingSettings();
+    const settingsPromise = window.PlexiAPI.getSettings();
+    const messagingPromise = window.PlexiAPI.getMessagingSettings();
 
     try {
         const result = await settingsPromise;
@@ -224,27 +224,37 @@ export async function loadCloudSettings() {
     }
 }
 
-// Debounced setting sync to avoid too many API calls
+// Debounced setting sync to avoid too many API calls.
+// Single canonical cloud-sync writer: messaging toggles are routed to the
+// validated messaging-settings API; everything else goes through the
+// coalescing key-value writer. settings/utils.js re-exports this function.
+const MESSAGING_SETTING_KEYS = new Set([
+    'read_receipts_enabled',
+    'typing_indicators_enabled',
+    'compact_messages_enabled',
+]);
+
 const _settingSyncTimers = {};
 export function syncSettingToCloud(key, value, delay = 1000) {
     if (_settingSyncTimers[key]) {
         clearTimeout(_settingSyncTimers[key]);
     }
     _settingSyncTimers[key] = setTimeout(() => {
-        if (typeof PlexiAPI !== 'undefined') {
-            // Special handling for messaging settings that have their own structured API
-            if (key === 'read_receipts_enabled' || key === 'typing_indicators_enabled' || key === 'compact_messages_enabled') {
-                const data = {};
-                data[key] = value === 'true';
-                PlexiAPI.updateMessagingSettings(data).catch(err => {
-                    console.warn(`Failed to sync messaging setting ${key}:`, err);
-                });
-            } else {
-                // Default to generic key-value store
-                PlexiAPI.setSetting(key, value).catch(err => {
-                    console.warn(`Failed to sync ${key} to cloud:`, err);
-                });
-            }
+        const api = typeof window !== 'undefined' ? window.PlexiAPI : null;
+        if (!api) return;
+
+        // Messaging settings have their own structured API.
+        if (MESSAGING_SETTING_KEYS.has(key)) {
+            const data = {};
+            data[key] = value === 'true';
+            api.updateMessagingSettings(data).catch(err => {
+                console.warn(`Failed to sync messaging setting ${key}:`, err);
+            });
+        } else {
+            // Default to generic key-value store
+            api.setSetting(key, value).catch(err => {
+                console.warn(`Failed to sync ${key} to cloud:`, err);
+            });
         }
     }, delay);
 }

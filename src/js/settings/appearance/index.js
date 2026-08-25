@@ -3,7 +3,7 @@
  * @module settings/appearance
  */
 
-import { showToast } from '../utils.js';
+import { showToast, syncSettingToCloud } from '../utils.js';
 import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 
 
@@ -17,7 +17,6 @@ export function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyTheme(e.target.value, true);
-            syncSettingToCloud('theme', e.target.value);
             showToast('Theme updated', 'success');
         });
     });
@@ -25,7 +24,6 @@ export function setupTheme() {
     document.querySelectorAll('input[name="accent"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyAccentColor(e.target.value, true);
-            syncSettingToCloud('accent_color', e.target.value);
             showToast('Accent color updated', 'success');
         });
     });
@@ -94,7 +92,6 @@ export function setupTheme() {
     document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyLayoutMode(e.target.value, true);
-            syncSettingToCloud('layout_mode', e.target.value);
             showToast('Layout mode updated', 'success');
         });
     });
@@ -145,18 +142,14 @@ export function loadSavedTheme() {
 }
 
 /**
- * Syncs a setting to the cloud
+ * Syncs a setting to the cloud.
+ *
+ * Canonical shared writer from ui/theme.js (debounced + messaging-aware
+ * routing); re-exported so this module's import surface stays stable and no
+ * second raw-KV writer can be reintroduced here.
  * @async
  * @function
  * @export
  * @name syncSettingToCloud
  */
-export async function syncSettingToCloud(key, value) {
-    try {
-        if (window.PlexiAPI && window.PlexiAPI.token) {
-            await window.PlexiAPI.updateSettings({ [key]: value });
-        }
-    } catch (err) {
-        console.warn(`Failed to sync setting ${key} to cloud:`, err);
-    }
-}
+export { syncSettingToCloud };
