@@ -367,8 +367,9 @@ var NotificationManager = window.NotificationManager || {
     
     // Handle new message notification
     onNewMessage(message) {
-        // Don't notify for own messages
-        if (message.author_id === AppState.currentUser?.id) return;
+        // Don't notify for own messages (String() coerce: the READY user
+        // object may carry a numeric id while payloads are always strings)
+        if (String(message.author_id) === String(AppState.currentUser?.id)) return;
         
         // Don't notify if viewing the same channel and window is focused
         if (AppState.currentChannel?.id === message.channel_id && document.hasFocus()) return;
@@ -393,9 +394,12 @@ var NotificationManager = window.NotificationManager || {
             }
         }
         
-        // Check if mentioned
+        // Check if mentioned (ids coerced to String on both sides; server
+        // now sends message.mentions as an array of string user ids)
+        const myId = String(AppState.currentUser?.id);
         const isMentioned = message.content?.includes(`<@${AppState.currentUser?.id}>`) ||
-                          message.mentions?.includes(AppState.currentUser?.id);
+                          Array.isArray(message.mentions) &&
+                          message.mentions.map(String).includes(myId);
         
         const avatarUrl = typeof getUserAvatarUrl === 'function' ? getUserAvatarUrl(message.author_id) : null;
 

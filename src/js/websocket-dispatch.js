@@ -70,12 +70,14 @@ export function handleGatewayDispatch(manager, eventType, data) {
 
         case 'MESSAGE_CREATE': {
             handleNewMessage(data);
-            // Mark server activity indicator
-            if (data.guild_id && typeof markServerActivity === 'function') {
+            // Mark server activity indicator. server_id is the canonical
+            // scope key; guild_id is a legacy alias some payloads carry.
+            const messageServerId = data.server_id ?? data.guild_id;
+            if (messageServerId && typeof markServerActivity === 'function') {
                 // Only mark if not the current channel/server
                 const isCurrentChannel = AppState.currentChannel && String(AppState.currentChannel.id) === String(data.channel_id);
                 if (!isCurrentChannel) {
-                    markServerActivity(data.guild_id, true);
+                    markServerActivity(messageServerId, true);
                 }
             }
             // Trigger notification

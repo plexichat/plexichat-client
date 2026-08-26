@@ -190,10 +190,9 @@ const MessageRenderer = {
         }
 
         let reactions = "";
-        let components = "";
-        if (message.components && message.components.length > 0 && typeof BotInteractionHandler !== 'undefined') {
-            components = BotInteractionHandler.renderComponents(message.components);
-        }
+        // NOTE: bot-tag and interactive-component rendering were removed:
+        // MessageResponse payloads never carry webhook_id/bot/components
+        // fields, so those branches were permanently inert in this family.
         if (message.reactions && message.reactions.length > 0) {
             reactions = `<div class="message-reactions">
                 ${message.reactions.map(r => {
@@ -235,7 +234,6 @@ const MessageRenderer = {
                         ${!actuallyCompact ? `
                         <div class="message-header">
                             <span class="message-author clickable-author" data-user-id="${message.author_id}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                            ${message.webhook_id || message.bot ? '<span class="bot-tag">BOT</span>' : ""}
                             <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                         </div>
                         ` : ""}
@@ -263,7 +261,6 @@ const MessageRenderer = {
                     ${!actuallyCompact ? `
                     <div class="message-header">
                         <span class="message-author clickable-author" data-user-id="${message.author_id}">${escapeHtml(message.author_username || "Unknown User")}</span>
-                        ${message.webhook_id || message.bot ? '<span class="bot-tag">BOT</span>' : ""}
                         <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                         ${(() => {
                         if (!isOwn || isSystem) return "";
@@ -297,7 +294,6 @@ const MessageRenderer = {
                     return this.renderEmbeds(message.embeds, isOwn);
                 })()}
                     ${reactions}
-                    ${components}
                 </div>
                 <div class="message-actions">
                     <button class="icon-btn emoji-btn" title="Add Reaction"><i class="ph ph-smiley"></i></button>
