@@ -80,10 +80,10 @@ export function handleGatewayDispatch(manager, eventType, data) {
                     markServerActivity(messageServerId, true);
                 }
             }
-            // Trigger notification
-            if (typeof NotificationManager !== 'undefined') {
-                NotificationManager.onNewMessage(data);
-            }
+            // Notification eligibility is decided server-side and arrives as
+            // NOTIFICATION_CREATE. Ordinary messages must not also create a
+            // local notification, or unread badges count the same message
+            // twice and ignore server mute/mention policy.
             break;
         }
 
@@ -375,7 +375,11 @@ export function handleGatewayDispatch(manager, eventType, data) {
 
         case 'NOTIFICATION_CREATE':
             if (typeof NotificationManager !== 'undefined') {
-                NotificationManager.loadNotifications(true);
+                // The server is authoritative for notification eligibility
+                // (mentions, roles, @everyone/@here, mutes, and permissions).
+                // Do not refetch and synthesize a second local notification;
+                // add the event directly using its stable server ID.
+                NotificationManager.addServerNotification(data);
             }
             break;
 

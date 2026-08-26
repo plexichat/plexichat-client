@@ -144,14 +144,31 @@ var NotificationManager = window.NotificationManager || {
 
     _channelFromLink(link) {
         if (!link) return null;
-        const m = link.match(/\/channels\/(?:@me)?\/([^/]+)/);
-        return m ? m[1] : null;
+        const m = link.match(/\/channels\/([^/]+)\/([^/]+)(?:\/[^/]+)?$/);
+        if (!m) return null;
+        return m[2];
     },
 
     _messageFromLink(link) {
         if (!link) return null;
         const m = link.match(/\/([^/]+)\/?$/);
         return m ? m[1] : null;
+    },
+
+    addServerNotification(notif) {
+        if (!notif || !notif.id) return;
+        const id = 'srv-' + String(notif.id).replace(/^srv-/, '');
+        const existing = this.notifications.find(n => n.id === id) || {};
+        this.addNotification({
+            ...existing,
+            ...notif,
+            id,
+            content_preview: notif.content_preview || notif.content || existing.content_preview || '',
+            server: true,
+            channel_id: notif.channel_id || this._channelFromLink(notif.link) || existing.channel_id || null,
+            message_id: notif.message_id || this._messageFromLink(notif.link) || existing.message_id || null,
+            created_at: Number(notif.created_at) || existing.created_at || Date.now()
+        });
     },
 
     addNotification(notif) {
