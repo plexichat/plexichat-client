@@ -384,13 +384,19 @@ var WebSocketManager = window.WebSocketManager || {
             window.location.href = '/login?force_logout=1';
         });
 
-        // Also clear local data
-        localStorage.removeItem('plexichat-token');
-        localStorage.removeItem('plexichat_token');
-        localStorage.removeItem('plexichat_user');
+        // Also clear local data — F7: the real credential lives in
+        // sessionStorage plexichat_api_access_token (+ legacy localStorage
+        // copy migrated at boot); the old plexichat-token keys are stale.
+        try { sessionStorage.removeItem('plexichat_api_access_token'); } catch {}
+        try { localStorage.removeItem('plexichat_api_access_token'); } catch {}
+        try { localStorage.removeItem('plexichat-token'); } catch {}
+        try { localStorage.removeItem('plexichat_token'); } catch {}
+        try { localStorage.removeItem('plexichat_user'); } catch {}
         if (typeof PlexiAPI !== 'undefined') {
             PlexiAPI.token = null;
+            PlexiAPI.accessToken = null;
         }
+        try { if (typeof state !== 'undefined' && state) state.token = null; } catch {}
     },
 
     handleServerStatus(data) {
@@ -565,7 +571,7 @@ var WebSocketManager = window.WebSocketManager || {
         if (artifactId == null) return;
         this.send({
             op: WS_OPCODES.ARTIFACT_SUBSCRIBE,
-            d: { artifact_id: Number(artifactId), base_seq: Number(baseSeq) || 0 }
+            d: { artifact_id: String(artifactId), base_seq: Number(baseSeq) || 0 }
         });
     },
 
@@ -577,7 +583,7 @@ var WebSocketManager = window.WebSocketManager || {
         if (artifactId == null) return;
         this.send({
             op: WS_OPCODES.ARTIFACT_UNSUBSCRIBE,
-            d: { artifact_id: Number(artifactId) }
+            d: { artifact_id: String(artifactId) }
         });
     },
 
