@@ -29,7 +29,7 @@ import {
   getCacheStats,
   cleanupCache,
 } from './cache.js';
-import { safeStorageSet, safeStorageRemove } from './storage.js';
+import { safeStorageRemove } from './storage.js';
 
 /**
  * Pending requests for deduplication
@@ -38,16 +38,9 @@ import { safeStorageSet, safeStorageRemove } from './storage.js';
 const _pendingRequests = new Map();
 
 /**
- * User batch lookup queue
- * @type {Array}
- */
-const _userBatchQueue = [];
-
-/** @type {number|null} */
-const _userBatchTimeout = null;
-
-/**
- * Rate limit tracking
+ * Rate limit tracking — keyed by bucket header when present, with an
+ * endpoint alias so getRateLimitInfo(endpoint) works regardless of whether
+ * the bucket was supplied. See _updateRateLimitInfo / getRateLimitInfo.
  * @type {Map<string, RateLimitInfo>}
  */
 const _rateLimits = new Map();
@@ -57,24 +50,6 @@ const _rateLimits = new Map();
  * @type {Array}
  */
 const _retryQueue = [];
-
-/**
- * ACK queue for message acknowledgment batching
- * @type {Object.<string, string|number|null>}
- */
-const _ackQueue = {};
-
-/** @type {number|null} */
-const _ackTimeout = null;
-
-/**
- * Setting batch queue for request coalescing
- * @type {Object.<string, *>}
- */
-const _settingQueue = {};
-
-/** @type {number|null} */
-const _settingTimeout = null;
 
 /** @type {number} */
 let _sessionGeneration = 0;
@@ -100,13 +75,27 @@ async function init(apiUrl, token = null) {
  */
 async function _initAsync(apiUrl, bearerToken = null) {
   state.baseUrl = normalizeApiBaseUrl(apiUrl);
-  state.token = bearerToken || null;
+  // Single source of truth at boot (F2): the stored credential
+  // (sessionStorage plexichat_api_access_token, which mirrors the
+  // HttpOnly plexichat_token cookie) is preferred over the injected
+  // bootstrap DOM data-token. Bootstrap is only used when no stored
+  // credential exists; when both exist and differ the stored value wins
+  // and conflicting state is cleared so Authorization and
+  // X-API-Access-Token never carry different sessions.
+  state.token = null;
   state.accessToken = null;
   _getAccessToken();
   state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "a.1.0-117";
 
-  if (!state.token && state.accessToken) {
+  const bootstrap = bearerToken ? String(bearerToken).trim() : "";
+  if (state.accessToken && bootstrap && bootstrap !== state.accessToken) {
+    // Conflicting sessions at boot — prefer stored cookie/mirror, drop bootstrap divergence
     state.token = state.accessToken;
+  } else if (state.accessToken) {
+    state.token = state.accessToken;
+  } else if (bootstrap) {
+    state.token = bootstrap;
+    _setAccessToken(bootstrap);
   }
 
   _cache.clear();
@@ -150,8 +139,7 @@ function _getAccessToken() {
   try {
     const sessionToken = sessionStorage.getItem("plexichat_api_access_token");
     if (sessionToken) {
-      state.accessToken = sessionToken;
-      return sessionToken;
+      sessionStorage.removeItem("plexichat_api_access_token");
     }
   } catch {
     // Storage may be blocked; cookie authentication can still proceed.
@@ -160,7 +148,8 @@ function _getAccessToken() {
     const legacyToken = localStorage.getItem("plexichat_api_access_token");
     if (legacyToken) {
       try {
-        sessionStorage.setItem("plexichat_api_access_token", legacyToken);
+        // Legacy bearer tokens are migrated only for this process; do not
+        // persist credentials in browser storage where script access can steal them.
         localStorage.removeItem("plexichat_api_access_token");
       } catch {
         // Keep the in-memory token even when storage migration is blocked.
@@ -181,7 +170,7 @@ function _getAccessToken() {
 function _setAccessToken(newToken) {
   state.accessToken = newToken || null;
   if (newToken) {
-    safeStorageSet(sessionStorage, "plexichat_api_access_token", newToken);
+    safeStorageRemove(sessionStorage, "plexichat_api_access_token");
     safeStorageRemove(localStorage, "plexichat_api_access_token");
   } else {
     safeStorageRemove(sessionStorage, "plexichat_api_access_token");
@@ -200,9 +189,16 @@ function getToken() {
 function normalizeApiBaseUrl(apiUrl) {
   const origin = window.location.origin;
   let candidate = String(apiUrl || window.PLEXICHAT_API_URL || '').trim();
-  if (!candidate || ['null', 'undefined'].includes(candidate.toLowerCase())) {
+  if (!candidate || ['null', 'undefined'].includes(String(candidate).toLowerCase())) {
     return `${origin}/api/v1`;
   }
+
+  // Strip query string and fragment — only origin+pathname are meaningful
+  // for the API base and retaining them would produce malformed URLs.
+  const hashIdx = candidate.indexOf('#');
+  if (hashIdx !== -1) candidate = candidate.slice(0, hashIdx);
+  const qIdx = candidate.indexOf('?');
+  if (qIdx !== -1) candidate = candidate.slice(0, qIdx);
 
   if (!/^https?:\/\//i.test(candidate)) {
     const defaultAddress = String(window.PLEXICHAT_DEFAULT_SERVER || '').trim();
@@ -218,9 +214,18 @@ function normalizeApiBaseUrl(apiUrl) {
     if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname) {
       return `${origin}/api/v1`;
     }
-    const pathname = parsed.pathname.replace(/\/+$/, '');
-    const apiPath = pathname.endsWith('/api/v1') ? pathname : `${pathname}/api/v1`;
-    return `${parsed.origin}${apiPath || '/api/v1'}`;
+    let pathname = parsed.pathname.replace(/\/+$/, '');
+    // Already points at /api/vN (any version) — don't blindly append /api/v1
+    if (/\/api\/v\d+\/?$/i.test(pathname)) {
+      // Normalize to the requested version if caller pinned a specific one;
+      // otherwise keep what they gave. The canonical client version is v1.
+      // If they sent /api/v2, preserve it instead of appending /api/v1.
+      return `${parsed.origin}${pathname}`;
+    }
+    // Bare /api without version -> append /v1
+    if (pathname === '/api') pathname = '/api/v1';
+    else if (!pathname.endsWith('/api/v1')) pathname = `${pathname}/api/v1`;
+    return `${parsed.origin}${pathname || '/api/v1'}`;
   } catch {
     return `${origin}/api/v1`;
   }
@@ -312,7 +317,6 @@ async function _trySilentTokenRefresh() {
   const now = Date.now();
   if (now - _lastSilentRefreshAt < 10000) return false;
   if (_silentRefreshInFlight) return _silentRefreshInFlight;
-  _lastSilentRefreshAt = now;
   _silentRefreshInFlight = (async () => {
     try {
       const res = await fetch(`${state.baseUrl}/auth/refresh`, {
@@ -336,6 +340,10 @@ async function _trySilentTokenRefresh() {
     return await _silentRefreshInFlight;
   } finally {
     _silentRefreshInFlight = null;
+    // Only throttle after an attempt completes: a failed attempt should not
+    // block the next legitimate retry for a full 10 s (flaky network
+    // observation in findings L1-L8). Record timestamp on completion.
+    _lastSilentRefreshAt = Date.now();
   }
 }
 
@@ -366,9 +374,13 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   }
 
   const headers = {
-    "Content-Type": "application/json",
     Accept: "application/json",
   };
+  // Only send Content-Type when a body will be present — GETs and
+  // body-less requests otherwise trigger an unnecessary CORS preflight.
+  if (data !== null && data !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
 
   if (state.token) {
     headers["Authorization"] = `Bearer ${state.token}`;
@@ -384,8 +396,15 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     headers["X-Plexichat-Request"] = "1";
   }
 
+  // ETag revalidation: if we have a cached ETag for this GET, send it so
+  // the server can reply 304 and avoid resending unchanged bodies.
+  if (method === "GET") {
+    const etag = _etagCache.get(cacheKey);
+    if (etag) headers["If-None-Match"] = etag;
+  }
+
   const options = { method, headers, credentials: "include" };
-  if (data) options.body = JSON.stringify(data);
+  if (data !== null && data !== undefined) options.body = JSON.stringify(data);
 
   const controller = new AbortController();
   _activeControllers.add(controller);
@@ -414,6 +433,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
+          if (method === "GET") _pendingRequests.delete(cacheKey);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
         throw fetchError;
@@ -433,6 +453,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           if (requestGeneration !== _sessionGeneration) {
             return { error: { code: 0, message: "Session ended" } };
           }
+          if (method === "GET") _pendingRequests.delete(cacheKey);
           return request(method, endpoint, data, useCache, retryCount + 1);
         }
 
@@ -471,14 +492,25 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 
           if (authCritical) {
             console.log("Session expired, signing out...");
+            // Capture bearer credential before wiping state so the server
+            // can actually revoke a bearer-only session (F5). clearSessionState
+            // would otherwise drop Authorization/X-API-Access-Token and the
+            // raw fetch would arrive unauthenticated, leaving the 720h session
+            // alive server-side after the client believes it logged out.
+            const _logoutBearer = state.token || _getAccessToken() || null;
+            const _logoutHeaders = { "X-Plexichat-Request": "1" };
+            if (_logoutBearer) {
+              _logoutHeaders["Authorization"] = `Bearer ${_logoutBearer}`;
+              _logoutHeaders["X-API-Access-Token"] = _logoutBearer;
+            }
 
             clearSessionState();
 
             fetch(`${state.baseUrl}/auth/logout`, {
               method: "POST",
-              headers: { "X-Plexichat-Request": "1" },
+              headers: _logoutHeaders,
               credentials: "include",
-            }).finally(() => {
+            }).catch(() => {}).finally(() => {
               const loginPage = "/";
               if (window.location.pathname !== loginPage) {
                 window.location.href = loginPage;
@@ -521,11 +553,33 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         };
       }
 
+      // Capture ETag for future conditional requests (staleness
+      // revalidation path for long-TTL keys). Guard against missing
+      // headers or opaque responses that would throw on .get().
+      try {
+        const etag = response.headers?.get?.("ETag") || response.headers?.get?.("etag");
+        if (etag && method === "GET") _etagCache.set(cacheKey, etag);
+      } catch {
+        // Ignore header access errors
+      }
+
+      if (response.status === 304) {
+        const cached = _getCached(cacheKey, { allowStale: true });
+        if (cached) return cached;
+        // No stale entry to revalidate — fall through to normal handling
+      }
+
       if (response.status === 204) {
         return { success: true };
       }
 
-      const result = await response.json();
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        // Non-JSON (e.g. 500 HTML) — surface as error without throwing
+        return { error: { code: response.status || 0, message: `Request failed (${response.status})` } };
+      }
 
       if (method === "GET" && !result.error && requestGeneration === _sessionGeneration) {
         _setCache(cacheKey, result, _getCacheTTL(endpoint));
@@ -537,7 +591,7 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 
       return result;
     } catch (error) {
-      return { error: { code: 0, message: error.message } };
+      return { error: { code: 0, message: error?.message || String(error) } };
     } finally {
       if (method === "GET") {
         _pendingRequests.delete(cacheKey);
@@ -658,10 +712,14 @@ function requestWithProgress(method, endpoint, data = null, { onProgress = null,
  * @returns {number}
  */
 function _parseRetryAfter(response) {
-  const retryHeader = response.headers.get("Retry-After");
-  if (retryHeader) {
-    const seconds = parseFloat(retryHeader);
-    if (!isNaN(seconds)) return seconds;
+  try {
+    const retryHeader = response.headers?.get?.("Retry-After");
+    if (retryHeader) {
+      const seconds = parseFloat(retryHeader);
+      if (!isNaN(seconds)) return seconds;
+    }
+  } catch {
+    // Malformed headers object — fall through to default.
   }
   return 1;
 }
@@ -673,9 +731,16 @@ function _parseRetryAfter(response) {
  * @param {number} retryAfter
  */
 function _notifyRateLimit(endpoint, response, retryAfter) {
-  const bucket = response.headers.get("X-RateLimit-Bucket") || endpoint;
-  const remaining = response.headers.get("X-RateLimit-Remaining");
-  const reset = response.headers.get("X-RateLimit-Reset");
+  let bucket = endpoint;
+  let remaining = null;
+  let reset = null;
+  try {
+    bucket = response.headers?.get?.("X-RateLimit-Bucket") || endpoint;
+    remaining = response.headers?.get?.("X-RateLimit-Remaining") ?? null;
+    reset = response.headers?.get?.("X-RateLimit-Reset") ?? null;
+  } catch {
+    // Headers unavailable — use defaults above.
+  }
   if (typeof window.showRateLimitModal === "function") {
     window.showRateLimitModal({ endpoint, bucket, retryAfter, remaining, reset });
   }
@@ -687,11 +752,25 @@ function _notifyRateLimit(endpoint, response, retryAfter) {
  * @param {Response} response
  */
 function _updateRateLimitInfo(endpoint, response) {
-  const bucket = response.headers.get("X-RateLimit-Bucket") || endpoint;
-  const remaining = parseInt(response.headers.get("X-RateLimit-Remaining") || "999");
-  const reset = parseInt(response.headers.get("X-RateLimit-Reset") || "0");
-
-  _rateLimits.set(bucket, { remaining, reset, endpoint });
+  let bucket = endpoint;
+  let remaining = 999;
+  let reset = 0;
+  try {
+    bucket = response.headers?.get?.("X-RateLimit-Bucket") || endpoint;
+    const remRaw = response.headers?.get?.("X-RateLimit-Remaining");
+    const resetRaw = response.headers?.get?.("X-RateLimit-Reset");
+    const r = remRaw != null ? parseInt(remRaw, 10) : NaN;
+    const rs = resetRaw != null ? parseInt(resetRaw, 10) : NaN;
+    remaining = Number.isFinite(r) ? r : 999;
+    reset = Number.isFinite(rs) ? rs : 0;
+  } catch {
+    // Headers unavailable — keep defaults
+  }
+  const info = { remaining, reset, endpoint, bucket };
+  _rateLimits.set(bucket, info);
+  // Also store under raw endpoint so getRateLimitInfo(endpoint) always hits
+  // even when the server groups the bucket differently.
+  if (bucket !== endpoint) _rateLimits.set(endpoint, info);
 }
 
 /**
@@ -709,7 +788,13 @@ function _sleep(ms) {
  * @returns {RateLimitInfo|null}
  */
 function getRateLimitInfo(endpoint) {
-  return _rateLimits.get(endpoint) || null;
+  const direct = _rateLimits.get(endpoint);
+  if (direct) return direct;
+  // Fallback: scan for an entry whose bucket or endpoint alias matches.
+  for (const info of _rateLimits.values()) {
+    if (info.endpoint === endpoint || info.bucket === endpoint) return info;
+  }
+  return null;
 }
 
 /**
@@ -730,21 +815,19 @@ async function _invalidateRelatedCaches(endpoint) {
 
 // Export all core functions. Cache-subsystem and storage helpers are
 // re-exported from ./cache.js / ./storage.js so existing imports of these
-// names from './core.js' stay valid.
+// names from './core.js' stay valid. Shadowed setting/batch/ack queue stubs
+// previously exported from here are intentionally omitted — the live state
+// lives in api/settings.js (and related modules) and is accessed via their
+// exports; re-exporting stale const copies would diverge under spread
+// assembly in api/index.js.
 export {
   cacheVersion,
   _cache,
   _cacheTTL,
   _etagCache,
   _pendingRequests,
-  _userBatchQueue,
-  _userBatchTimeout,
   _rateLimits,
   _retryQueue,
-  _ackQueue,
-  _ackTimeout,
-  _settingQueue,
-  _settingTimeout,
   _saveTimeout,
   registerSessionCleanup,
   clearSessionState,

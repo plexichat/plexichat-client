@@ -10,6 +10,10 @@ var NotificationManager = window.NotificationManager || {
     unreadCount: 0,
     notifications: [],
     _STORAGE_KEY: 'plexichat-notifications',
+    _storageKey() {
+        const userId = window.AppState?.currentUser?.id;
+        return userId ? `${this._STORAGE_KEY}:${String(userId)}` : this._STORAGE_KEY;
+    },
     _initialized: false,
     _lastCount: 0,
     _loading: null,
@@ -127,7 +131,7 @@ var NotificationManager = window.NotificationManager || {
 
     _loadLocal() {
         try {
-            const raw = localStorage.getItem(this._STORAGE_KEY);
+            const raw = localStorage.getItem(this._storageKey());
             this.notifications = raw ? JSON.parse(raw) : [];
             if (!Array.isArray(this.notifications)) this.notifications = [];
         } catch {
@@ -138,7 +142,7 @@ var NotificationManager = window.NotificationManager || {
 
     _saveLocal() {
         try {
-            localStorage.setItem(this._STORAGE_KEY, JSON.stringify(this.notifications.slice(0, 100)));
+            localStorage.setItem(this._storageKey(), JSON.stringify(this.notifications.slice(0, 100)));
         } catch { /* ignore quota errors */ }
     },
 
@@ -253,9 +257,6 @@ var NotificationManager = window.NotificationManager || {
             if (notif && !notif.read) {
                 notif.read = true;
                 this.unreadCount = Math.max(0, this.unreadCount - 1);
-                if (notif.channel_id && AppState.unreadCounts) {
-                    AppState.unreadCounts[notif.channel_id] = Math.max(0, (AppState.unreadCounts[notif.channel_id] || 0) - 1);
-                }
                 this._saveLocal();
                 this.updateBadge();
                 this.renderNotifications();
@@ -265,9 +266,6 @@ var NotificationManager = window.NotificationManager || {
             if (notif) {
                 notif.read = false;
                 this.unreadCount = Math.max(0, this.unreadCount + 1);
-                if (notif.channel_id && AppState.unreadCounts) {
-                    AppState.unreadCounts[notif.channel_id] = (AppState.unreadCounts[notif.channel_id] || 0) + 1;
-                }
                 this.renderNotifications();
                 this.updateBadge();
             }
@@ -438,18 +436,9 @@ var NotificationManager = window.NotificationManager || {
             this.playSound('message');
         }
 
-        // Add to in-app notification center.
-        this.addNotification({
-            id: 'msg-' + message.id,
-            type: isMentioned ? 'mention' : 'message',
-            title: isMentioned ? `${authorName} mentioned you` : `${authorName}${context}`,
-            content_preview: preview,
-            sender_id: message.author_id,
-            channel_id: message.channel_id,
-            message_id: message.id,
-            read: false,
-            created_at: message.created_at || Date.now()
-        });
+        // The notification center is server-authoritative. MESSAGE_CREATE
+        // may still produce browser alerts, but must not create a second
+        // local unread notification.
     },
     
     // Handle friend request notification
