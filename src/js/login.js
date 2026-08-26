@@ -220,7 +220,8 @@ async function startOAuth(provider) {
   // must be presented at the OAuth callback. The server never sees it; it
   // receives only the S256 challenge sent with the request above.
   sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
-  if (result.auth_url) window.location.href = result.auth_url;
+  const authorizationUrl = result.url || result.auth_url;
+  if (authorizationUrl) window.location.href = authorizationUrl;
 }
 
 // ─── login form ───────────────────────────────────────────────────────────────

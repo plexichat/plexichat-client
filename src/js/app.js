@@ -1524,17 +1524,20 @@ function setupEventListeners() {
 
         if (results.length > 0) {
           // Group all successful attachments into the message
-          const attachments = results.map((res) => ({
-            filename: res.file.name,
-            content_type: res.result.content_type,
-            size: res.result.size,
-            url: res.result.url,
-            hash: res.result.hash,
-            metadata: {
-              file_id: res.result.id,
-              thumbnails: res.result.thumbnails || null,
-            },
-          }));
+          const attachments = results.map((res) => {
+            const uploaded = res.result || res;
+            return {
+              filename: res.file.name,
+              content_type: uploaded.content_type,
+              size: uploaded.size,
+              url: uploaded.url,
+              hash: uploaded.hash,
+              metadata: {
+                file_id: uploaded.id,
+                thumbnails: uploaded.thumbnails || null,
+              },
+            };
+          });
 
           await sendMessage(
             content || "",
