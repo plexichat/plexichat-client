@@ -57,8 +57,15 @@ export async function sendPersonalNote(content) {
         const editId = document.getElementById('message-input')?.dataset.editId;
 
         if (editId && AppState.editingMessage) {
-            // Edit existing message via API
-            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, editId, content);
+            // Edit existing message via API; edited_at ?? created_at of the
+            // rendered message acts as the optimistic-concurrency token.
+            const editing = AppState.editingMessage;
+            const result = await PlexiAPI.editMessage(
+                AppState.currentChannel.id,
+                editId,
+                content,
+                editing.edited_at ?? editing.created_at ?? null,
+            );
             if (result.error) {
                 showToast('Failed to update note: ' + result.error.message, 'error');
                 return;

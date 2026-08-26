@@ -1,44 +1,35 @@
 /**
- * @fileoverview Core API functionality - initialization, request handling, caching, rate limiting.
+ * @fileoverview Core API functionality - initialization, request handling, rate limiting.
+ *
+ * The response-cache subsystem lives in ./cache.js and the guarded
+ * Web-storage helpers in ./storage.js; both are re-exported from here so
+ * existing `from './core.js'` consumers keep working unchanged.
+ *
  * @module api/core
  */
 
-import { state } from './state.js';
-import { PlexiAPI } from './index.js';
-
-/** @type {string} */
-const cacheVersion = "1.0";
-
-/**
- * In-memory cache with TTL
- * @type {Map<string, {data: *, expires: number}>}
- */
-const _cache = new Map();
-
-/**
- * Cache TTL configuration per endpoint pattern
- * @type {Object.<string, number>}
- */
-const _cacheTTL = {
-  "/users/@me": 300000,
-  "/users/@me/features": 600000,
-  "/users/@me/settings": 300000,
-  "/servers": 300000,
-  "/servers/": 300000,
-  "/relationships/@me": 300000,
-  "/users/": 300000,
-  "/channels/": 300000,
-  "/health": 30000,
-  "/version": 600000,
-  "/status": 10000,
-  default: 60000,
-};
-
-/**
- * ETag cache for conditional requests
- * @type {Map<string, string>}
- */
-const _etagCache = new Map();
+import { state, _sessionCleanupCallbacks, registerSessionCleanup } from './state.js';
+import { PlexiAPI } from './facade.js';
+import {
+  cacheVersion,
+  _cache,
+  _cacheTTL,
+  _etagCache,
+  _saveTimeout,
+  cancelScheduledPersistentSave,
+  _getCached,
+  _setCache,
+  _getCacheTTL,
+  configureCacheTTL,
+  invalidateCache,
+  _schedulePersistentSave,
+  _loadPersistentCache,
+  _savePersistentCache,
+  warmCache,
+  getCacheStats,
+  cleanupCache,
+} from './cache.js';
+import { safeStorageSet, safeStorageRemove } from './storage.js';
 
 /**
  * Pending requests for deduplication
@@ -85,12 +76,6 @@ const _settingQueue = {};
 /** @type {number|null} */
 const _settingTimeout = null;
 
-/** @type {number|null} */
-let _saveTimeout = null;
-
-/** @type {Set<() => void>} */
-const _sessionCleanupCallbacks = new Set();
-
 /** @type {number} */
 let _sessionGeneration = 0;
 
@@ -130,13 +115,9 @@ async function _initAsync(apiUrl, bearerToken = null) {
   return PlexiAPI;
 }
 
-/**
- * Get stored access token from session/local storage.
- * @returns {string|null}
- */
-function registerSessionCleanup(callback) {
-  if (typeof callback === "function") _sessionCleanupCallbacks.add(callback);
-}
+// registerSessionCleanup is re-exported from ./state.js (see the export
+// block below); the registry itself lives there to stay outside the
+// core.js <-> index.js import cycle.
 
 function clearSessionState() {
   _sessionGeneration += 1;
@@ -154,10 +135,7 @@ function clearSessionState() {
   _pendingRequests.clear();
   _rateLimits.clear();
   safeStorageRemove(localStorage, "plexichat_api_cache");
-  if (_saveTimeout) {
-    clearTimeout(_saveTimeout);
-    _saveTimeout = null;
-  }
+  cancelScheduledPersistentSave();
   [..._sessionCleanupCallbacks].forEach((callback) => {
     try {
       callback();
@@ -219,22 +197,6 @@ function getToken() {
   return state.token;
 }
 
-function safeStorageSet(storage, key, value) {
-  try {
-    storage.setItem(key, value);
-  } catch {
-    // Storage is optional; cookie and in-memory authentication remain valid.
-  }
-}
-
-function safeStorageRemove(storage, key) {
-  try {
-    storage.removeItem(key);
-  } catch {
-    // Storage is optional; cleanup must not break logout or bootstrap.
-  }
-}
-
 function normalizeApiBaseUrl(apiUrl) {
   const origin = window.location.origin;
   let candidate = String(apiUrl || window.PLEXICHAT_API_URL || '').trim();
@@ -262,66 +224,6 @@ function normalizeApiBaseUrl(apiUrl) {
   } catch {
     return `${origin}/api/v1`;
   }
-}
-
-/**
- * Load persistent cache from localStorage.
- */
-function _loadPersistentCache() {
-  try {
-    const stored = localStorage.getItem("plexichat_api_cache");
-    if (stored) {
-      const envelope = JSON.parse(stored);
-
-      if (!envelope.version || envelope.version !== cacheVersion) {
-        console.log("API Cache version mismatch, clearing...");
-        safeStorageRemove(localStorage, "plexichat_api_cache");
-        return;
-      }
-
-      const data = envelope.data || {};
-      const now = Date.now();
-      Object.entries(data).forEach(([key, value]) => {
-        if (value.expires > now) {
-          _cache.set(key, value);
-        }
-      });
-    }
-  } catch (e) {
-    console.warn("Failed to load persistent API cache:", e);
-  }
-}
-
-/**
- * Save persistent cache to localStorage.
- */
-function _savePersistentCache() {
-  try {
-    const persistentData = {};
-    const now = Date.now();
-    let hasData = false;
-
-    for (const [key, value] of _cache.entries()) {
-      if (
-        value.expires > now &&
-        (key.includes("/features") ||
-          key.includes("/settings") ||
-          key.includes("/version"))
-      ) {
-        persistentData[key] = value;
-        hasData = true;
-      }
-    }
-
-    if (hasData) {
-      const envelope = {
-        version: cacheVersion,
-        timestamp: now,
-        data: persistentData,
-      };
-      localStorage.setItem("plexichat_api_cache", JSON.stringify(envelope));
-    }
-  } catch {}
 }
 
 /**
@@ -386,105 +288,6 @@ async function negotiateVersion() {
 }
 
 /**
- * Get cache TTL for an endpoint.
- * @param {string} endpoint
- * @returns {number}
- */
-function _getCacheTTL(endpoint) {
-  if (_cacheTTL[endpoint]) return _cacheTTL[endpoint];
-  for (const [key, ttl] of Object.entries(_cacheTTL)) {
-    if (key !== "default" && endpoint.startsWith(key)) return ttl;
-  }
-  return _cacheTTL["default"];
-}
-
-/**
- * Configure cache TTL values.
- * @param {Object.<string, number>} config
- */
-function configureCacheTTL(config) {
-  Object.assign(_cacheTTL, config);
-}
-
-/**
- * Get cached response if valid.
- * @param {string} key
- * @returns {*|null}
- */
-function _getCached(key) {
-  const cached = _cache.get(key);
-  if (cached && Date.now() < cached.expires) {
-    return cached.data;
-  }
-  _cache.delete(key);
-  return null;
-}
-
-/**
- * Set cache entry.
- * @param {string} key
- * @param {*} data
- * @param {number} ttl
- */
-function _setCache(key, data, ttl) {
-  _cache.set(key, { data, expires: Date.now() + ttl });
-  _schedulePersistentSave();
-}
-
-/**
- * Invalidate cache entries matching pattern.
- * @param {string|null} pattern
- * @returns {Promise<void>}
- */
-async function invalidateCache(pattern = null) {
-  if (pattern) {
-    for (const key of _cache.keys()) {
-      if (key.includes(pattern)) {
-        _cache.delete(key);
-      }
-    }
-
-    try {
-      if (pattern.includes("/servers") && typeof clearCachedServers === "function") {
-        await clearCachedServers();
-      }
-      if (pattern.includes("/relationships") && typeof clearCachedRelationships === "function") {
-        await clearCachedRelationships();
-      }
-      if (pattern.includes("/users/@me") && typeof clearCachedUser === "function") {
-        await clearCachedUser("current");
-      }
-    } catch (e) {
-      console.warn("Failed to clear IndexedDB during invalidation:", e);
-    }
-  } else {
-    _cache.clear();
-  }
-  _schedulePersistentSave();
-}
-
-/**
- * Schedule persistent cache save.
- */
-function _schedulePersistentSave() {
-  if (_saveTimeout) return;
-
-  _saveTimeout = setTimeout(() => {
-    if (window.requestIdleCallback) {
-      window.requestIdleCallback(() => {
-        _savePersistentCache();
-        _saveTimeout = null;
-      });
-    } else {
-      setTimeout(() => {
-        _savePersistentCache();
-        _saveTimeout = null;
-      }, 0);
-    }
-  }, 2000);
-}
-
-/**
  * Preload commonly needed data.
  * @returns {Promise<void>}
  */
@@ -496,52 +299,6 @@ async function preloadCommonData() {
     PlexiAPI.getMyFeatures(),
   ];
   await Promise.allSettled(promises);
-}
-
-/**
- * Warm cache with specific data.
- * @param {string} endpoint
- * @param {*} data
- * @param {number} [ttl]
- */
-function warmCache(endpoint, data, ttl = null) {
-  const cacheKey = `GET:${endpoint}`;
-  const cacheTTL = ttl || _getCacheTTL(endpoint);
-  _setCache(cacheKey, data, cacheTTL);
-}
-
-/**
- * Get cache statistics.
- * @returns {CacheStats}
- */
-function getCacheStats() {
-  let totalSize = 0;
-  let expiredCount = 0;
-  const now = Date.now();
-
-  for (const value of _cache.values()) {
-    totalSize++;
-    if (value.expires < now) expiredCount++;
-  }
-
-  return {
-    totalEntries: totalSize,
-    expiredEntries: expiredCount,
-    activeEntries: totalSize - expiredCount,
-    pendingRequests: _pendingRequests.size,
-  };
-}
-
-/**
- * Clean up expired cache entries.
- */
-function cleanupCache() {
-  const now = Date.now();
-  for (const [key, value] of _cache.entries()) {
-    if (value.expires < now) {
-      _cache.delete(key);
-    }
-  }
 }
 
 /**
@@ -971,7 +728,9 @@ async function _invalidateRelatedCaches(endpoint) {
   if (endpoint.includes("/profile")) await invalidateCache("/features/users/");
 }
 
-// Export all core functions
+// Export all core functions. Cache-subsystem and storage helpers are
+// re-exported from ./cache.js / ./storage.js so existing imports of these
+// names from './core.js' stay valid.
 export {
   cacheVersion,
   _cache,

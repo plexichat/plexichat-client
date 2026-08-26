@@ -10,7 +10,7 @@
  * @module api
  */
 
-import { state } from './state.js';
+import { PlexiAPI } from './facade.js';
 
 import * as core from './core.js';
 import * as auth from './auth.js';
@@ -104,67 +104,35 @@ const methods = {
 delete methods.state;
 
 /**
- * The aggregated API client. Live state (`token`, `baseUrl`, ...) is exposed via
- * accessors that read/write the shared `state` object so external mutations
- * (login/register/websocket) are observed by the request machinery in core.js.
+ * Populate the shared facade instance (defined in ./facade.js so core.js
+ * can reference it without an import cycle). Descriptors are copied one by
+ * one instead of Object.assign-ed so the live-state accessors already on
+ * the facade are never invoked during assembly.
+ */
+for (const name of Object.keys(methods)) {
+  Object.defineProperty(PlexiAPI, name, {
+    value: methods[name],
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+PlexiAPI.cacheVersion = core.cacheVersion;
+
+// Convenience aliases for public method names used by consumers that differ
+// from the underlying module export names.
+PlexiAPI.createBotRequest = bots.requestBot;
+PlexiAPI.updateSettings = settings.setSettingsBulk;
+PlexiAPI.getChannelSlowmode = channelMgmt.getChannelSlowmode;
+PlexiAPI.setChannelSlowmode = channelMgmt.setChannelSlowmode;
+
+/**
+ * The aggregated API client is the shared facade from ./facade.js, now
+ * populated with the assembled domain methods above. It is re-exported so
+ * existing consumers (`api.js`, page bundles) keep working unchanged.
  *
  * @type {Object}
  */
-const PlexiAPI = {
-  ...methods,
-
-  cacheVersion: core.cacheVersion,
-
-  get baseUrl() {
-    return state.baseUrl;
-  },
-  set baseUrl(value) {
-    state.baseUrl = value;
-  },
-  get token() {
-    return state.token;
-  },
-  set token(value) {
-    state.token = value;
-  },
-  get accessToken() {
-    return state.accessToken;
-  },
-  set accessToken(value) {
-    state.accessToken = value;
-  },
-  get serverVersion() {
-    return state.serverVersion;
-  },
-  set serverVersion(value) {
-    state.serverVersion = value;
-  },
-  get clientVersion() {
-    return state.clientVersion;
-  },
-  set clientVersion(value) {
-    state.clientVersion = value;
-  },
-  get isCompatible() {
-    return state.isCompatible;
-  },
-  set isCompatible(value) {
-    state.isCompatible = value;
-  },
-  get updateRequired() {
-    return state.updateRequired;
-  },
-  set updateRequired(value) {
-    state.updateRequired = value;
-  },
-
-  // Convenience aliases for public method names used by consumers that differ
-  // from the underlying module export names.
-  createBotRequest: bots.requestBot,
-  updateSettings: settings.setSettingsBulk,
-  getChannelSlowmode: channelMgmt.getChannelSlowmode,
-  setChannelSlowmode: channelMgmt.setChannelSlowmode,
-};
 
 if (typeof window !== "undefined") {
   // Expose to window for cross-chunk access (Vite ESM isolation).

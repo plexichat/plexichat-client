@@ -52,13 +52,21 @@ async function sendMessage(
  * @param {string|number} channelId
  * @param {string|number} messageId
  * @param {string} content
+ * @param {string|number|null} [expectedEditedAt=null] - Optimistic-concurrency
+ *   token: the edited_at (or created_at fallback) of the message as the
+ *   caller rendered it. The server rejects with 409 EDIT_CONFLICT when the
+ *   message changed underneath us.
  * @returns {Promise<ApiResponse<Message>>}
  */
-async function editMessage(channelId, messageId, content) {
+async function editMessage(channelId, messageId, content, expectedEditedAt = null) {
+  const payload = { content };
+  if (expectedEditedAt !== null && expectedEditedAt !== undefined) {
+    payload.expected_edited_at = expectedEditedAt;
+  }
   return request(
     "PATCH",
     `/channels/${channelId}/messages/${messageId}`,
-    { content },
+    payload,
   );
 }
 

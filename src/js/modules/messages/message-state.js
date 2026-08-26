@@ -193,7 +193,15 @@ window.MessageState = window.MessageState || (function() {
 
         async editMessage(messageId, content) {
             if (!AppState.currentChannel) return;
-            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content);
+            // Optimistic-concurrency token from the RENDERED message: the
+            // server rejects the edit (409 EDIT_CONFLICT) when someone else
+            // modified it since we last saw it.
+            const rendered = (AppState.messages[AppState.currentChannel.id] || [])
+                .find((m) => String(m.id) === String(messageId));
+            const expectedEditedAt = rendered
+                ? (rendered.edited_at ?? rendered.created_at ?? null)
+                : null;
+            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content, expectedEditedAt);
             if (result.error) {
                 if (typeof showToast === 'function') showToast("Failed to edit message: " + result.error.message, "error");
                 return;
