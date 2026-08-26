@@ -7,22 +7,51 @@ var BotInteractionHandler = window.BotInteractionHandler || {
     activeModals: {},
 
     handleInteraction(data) {
-        if (!data || !data.type) return;
-        switch (data.type) {
+        if (!data || data.type == null) return;
+
+        // The gateway sends numeric InteractionType values and the bearer
+        // token under `token`; normalize the wire payload once so all client
+        // handlers use the same names and types.
+        var typeNames = {
+            1: 'PING',
+            2: 'APPLICATION_COMMAND',
+            3: 'MESSAGE_COMPONENT',
+            4: 'AUTOCOMPLETE',
+            5: 'MODAL_SUBMIT'
+        };
+        var normalized = Object.assign({}, data, {
+            type: typeNames[data.type] || data.type,
+            interaction_token: data.interaction_token || data.token,
+            server_id: data.server_id || data.guild_id,
+            user_id: data.user_id || (data.user && data.user.id),
+            message_id: data.message_id || (data.message && data.message.id)
+        });
+        if (normalized.data && typeof normalized.data === 'object') {
+            Object.keys(normalized.data).forEach(function(key) {
+                // `data.type` is a command/component field, not the
+                // interaction envelope type.
+                if (key !== 'type') normalized[key] = normalized.data[key];
+            });
+        }
+
+        switch (normalized.type) {
             case 'MESSAGE_COMPONENT':
-                this.handleComponentInteraction(data);
+                this.handleComponentInteraction(normalized);
                 break;
             case 'MODAL_SUBMIT':
-                this.handleModalSubmit(data);
+                this.handleModalSubmit(normalized);
                 break;
             case 'APPLICATION_COMMAND':
-                this.handleCommand(data);
+                this.handleCommand(normalized);
                 break;
             case 'AUTOCOMPLETE':
-                this.handleAutocomplete(data);
+                this.handleAutocomplete(normalized);
                 break;
             case 'PING':
-                this.respondToInteraction(data.id, data.token, { type: 1 });
+                this.respondToInteraction(normalized.interaction_token, {
+                    application_id: normalized.application_id,
+                    type: 1
+                }).catch(function() {});
                 break;
         }
     },
@@ -43,7 +72,11 @@ var BotInteractionHandler = window.BotInteractionHandler || {
 
         // Respond with deferred update
         if (channelId && data.interaction_token) {
-            PlexiAPI.respondToInteraction(data.interaction_token, { type: 5, data: {} }).catch(function() {});
+            PlexiAPI.respondToInteraction(data.interaction_token || data.token, {
+                application_id: data.application_id,
+                type: 5,
+                data: {}
+            }).catch(function() {});
         }
 
         // Reload messages
