@@ -165,7 +165,9 @@ function renderMembersList(serverId) {
         if (ungrouped.length > 0) {
             const header = document.createElement('div');
             header.className = 'members-header';
-            header.innerHTML = `<h3>Online — ${ungrouped.length}</h3>`;
+            const title = document.createElement('h3');
+            title.textContent = `Online — ${ungrouped.length}`;
+            header.replaceChildren(title);
             list.appendChild(header);
             
             ungrouped.forEach(member => list.appendChild(createMemberItem(member)));
@@ -173,7 +175,9 @@ function renderMembersList(serverId) {
     } else if (online.length > 0) {
         const header = document.createElement('div');
         header.className = 'members-header';
-        header.innerHTML = `<h3>Online — ${online.length}</h3>`;
+        const title = document.createElement('h3');
+        title.textContent = `Online — ${online.length}`;
+        header.replaceChildren(title);
         list.appendChild(header);
         
         online.forEach(member => list.appendChild(createMemberItem(member)));
@@ -182,7 +186,9 @@ function renderMembersList(serverId) {
     if (offline.length > 0) {
         const header = document.createElement('div');
         header.className = 'members-header';
-        header.innerHTML = `<h3>Offline — ${offline.length}</h3>`;
+        const title = document.createElement('h3');
+        title.textContent = `Offline — ${offline.length}`;
+        header.replaceChildren(title);
         list.appendChild(header);
         
         offline.forEach(member => list.appendChild(createMemberItem(member)));
@@ -269,8 +275,8 @@ function getMemberRoleColor(member) {
 function showMemberContextMenu(e, member) {
     e.preventDefault();
     
-    const isOwner = AppState.currentServer?.owner_id === AppState.currentUser?.id;
-    const isSelf = (member.user_id || member.id) === AppState.currentUser?.id;
+    const isOwner = String(AppState.currentServer?.owner_id) === String(AppState.currentUser?.id);
+    const isSelf = String(member.user_id || member.id) === String(AppState.currentUser?.id);
     
     const items = [
         { label: 'View Profile', action: 'profile', handler: () => showMemberProfile(member) },
@@ -295,6 +301,7 @@ function showMemberContextMenu(e, member) {
     }
     
     if (!isSelf) {
+        const serverId = AppState.currentServer?.id;
         const canManageRoles = hasPermission(serverId, 'members.manage_roles');
         const canKick = hasPermission(serverId, 'members.kick');
         const canBan = hasPermission(serverId, 'members.ban');

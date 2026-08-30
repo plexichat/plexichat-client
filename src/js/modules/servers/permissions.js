@@ -36,38 +36,67 @@ function hasPermission(serverId, permission) {
     return !!perms['*'];
 }
 
-// Available permissions reference (used in role management)
+// Available permissions reference (used in role management).
+// IMPORTANT: this catalog mirrors the backend's SERVER_PERMISSIONS in
+// plexichat/src/core/servers/models.py key-for-key. Granting a permission
+// name the backend does not define is silently ignored by the server, so
+// the two catalogs MUST stay in sync.
 const AVAILABLE_PERMISSIONS = {
-    'administrator': 'Grants all permissions and bypasses all restrictions',
-    'server.manage': 'Edit server settings, channels, roles, and invites',
-    'server.delete': 'Delete the server',
-    'channels.create': 'Create new channels',
-    'channels.edit': 'Edit channel names, topics, and settings',
-    'channels.delete': 'Delete channels',
-    'channels.manage': 'Manage all channel settings',
-    'members.manage': 'Kick, ban, and manage member roles',
-    'members.timeout': 'Timeout members',
-    'members.invite': 'Create and share invite links',
-    'messages.send': 'Send messages in text channels',
-    'messages.edit': 'Edit own messages',
-    'messages.manage': 'Edit and delete any messages',
-    'messages.pin': 'Pin messages',
-    'reactions.add': 'Add reactions to messages',
-    'reactions.manage': 'Remove any reactions',
+    // Server management
+    'administrator': 'Full administrator access (bypasses all checks)',
+    'server.manage': 'Manage server settings',
+    'server.view_audit_log': 'View audit log',
+    'server.automod': 'Manage server auto-moderation rules',
+    // Channel management
+    'channels.manage': 'Create, edit, delete channels',
+    'channels.view': 'View channels',
+    // Role management
+    'roles.manage': 'Create, edit, delete roles',
+    // Member management
+    'members.kick': 'Kick members',
+    'members.ban': 'Ban members',
+    'bans.view': 'View server bans',
+    'members.manage_nicknames': "Change other members' nicknames",
+    'members.manage_roles': 'Assign and remove roles',
+    // Invite management
+    'invites.create': 'Create invites',
+    'invites.manage': 'Manage and delete invites',
+    // Emoji management
+    'emojis.manage': 'Create, edit, delete custom emojis',
+    // Message permissions
+    'messages.send': 'Send messages',
+    'messages.read': 'Read messages',
+    'messages.manage': "Delete other members' messages",
+    'messages.embed_links': 'Embed links',
+    'messages.attach_files': 'Attach files',
+    'messages.mention_everyone': 'Use @everyone and @here',
+    'messages.add_reactions': 'Add reactions',
+    'messages.use_external_emojis': 'Use external emojis',
+    'messages.bypass_slowmode': 'Bypass channel slowmode',
+    'messages.export_transcript': 'Export chat transcripts',
+    // Voice permissions
     'voice.connect': 'Connect to voice channels',
     'voice.speak': 'Speak in voice channels',
-    'voice.mute': 'Mute other members in voice channels',
-    'voice.deafen': 'Deafen other members in voice channels',
-    'voice.move': 'Move members between voice channels',
-    'webhooks.manage': 'Create and manage webhooks',
-    'emoji.manage': 'Upload and manage custom emojis',
-    'audit.view': 'View audit logs',
-    'bots.add': 'Add bots to the server',
-    'artifact.view': 'View artifacts (whiteboards, docs, code)',
-    'artifact.create': 'Create artifacts in the server',
+    'voice.mute_members': 'Mute other members',
+    'voice.deafen_members': 'Deafen other members',
+    'voice.move_members': 'Move members between channels',
+    // Event permissions
+    'events.manage': 'Create, edit, delete scheduled events',
+    'events.view': 'View scheduled events',
+    // Thread permissions
+    'threads.manage': 'Manage, archive, lock and delete threads',
+    'threads.create_public': 'Create public threads',
+    'threads.create_private': 'Create private threads',
+    // Template / onboarding permissions
+    'templates.manage': 'Create and manage server templates',
+    'onboarding.manage': 'Manage welcome screen and onboarding',
+    // Artifact permissions (PlexiScribe / PlexiScript / PlexiBoard)
+    'artifact.view': 'View artifacts',
+    'artifact.create': 'Create artifacts',
     'artifact.edit': 'Edit artifacts',
     'artifact.delete': 'Delete artifacts',
     'artifact.manage_retention': 'Manage artifact retention',
+    // Wildcard
     '*': 'Wildcard — grants all current and future permissions',
 };
 

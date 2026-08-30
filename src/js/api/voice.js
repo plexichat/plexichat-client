@@ -58,7 +58,7 @@ async function uploadVoiceMessage(
   formData.append("audio", audioBlob, `voice_${Date.now()}.webm`);
   if (waveform) formData.append("waveform", waveform);
 
-  const headers = {};
+  const headers = { "X-Plexichat-Request": "1" };
   if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
   const accessToken = _getAccessToken();
   if (accessToken) headers["X-API-Access-Token"] = accessToken;

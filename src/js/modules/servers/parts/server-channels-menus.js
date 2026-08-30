@@ -370,15 +370,25 @@ function showServerMenu(x, y, server) {
         isOwner ||
         hasPermission(serverObj.id, 'server.manage') ||
         hasPermission(serverObj.id, 'administrator');
-    
+    // Channel creation server-side requires `channels.manage`, NOT
+    // server.manage — gate the menu item on the same permission the
+    // backend enforces or managers get a 403.
+    const canManageChannels =
+        isOwner ||
+        hasPermission(serverObj.id, 'channels.manage') ||
+        hasPermission(serverObj.id, 'administrator');
+
     const items = [
         { label: 'Invite People', action: 'invite', handler: () => createServerInvite(serverObj.id) },
     ];
-    
+
     // Admin-only options
     if (isAdmin) {
         items.push({ separator: true });
         items.push({ label: 'Server Settings', action: 'settings', handler: () => openServerSettings(serverObj) });
+    }
+    if (canManageChannels) {
+        if (!isAdmin) items.push({ separator: true });
         items.push({ label: 'Create Channel', action: 'create-channel', handler: () => openModal('create-channel-modal') });
     }
     
@@ -391,6 +401,10 @@ function showServerMenu(x, y, server) {
     items.push({ separator: true });
     items.push({ label: 'Mark All as Read', action: 'mark-all-read', handler: () => {
         PlexiAPI.markAllServerRead(serverObj.id).then(result => {
+            if (result?.error) {
+                if (typeof showToast === 'function') showToast('Failed to mark all as read: ' + (result.error.message || 'request failed'), 'error');
+                return;
+            }
             if (result.channels_marked > 0) {
                 // Refresh unread counts
                 PlexiAPI.getAllUnreadCounts().then(res => {
@@ -401,7 +415,10 @@ function showServerMenu(x, y, server) {
                 });
                 if (typeof showToast === 'function') showToast(`Marked ${result.channels_marked} channels as read`, 'success');
             }
-        }).catch(err => console.warn('Failed to mark all read:', err));
+        }).catch(err => {
+            console.warn('Failed to mark all read:', err);
+            if (typeof showToast === 'function') showToast('Failed to mark all as read', 'error');
+        });
     }});
 
     items.push({ separator: true });

@@ -46,8 +46,10 @@ async function adminUnblockIP(ipAddress) {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function adminForceLogout(userId) {
+  // Snowflake IDs exceed Number.MAX_SAFE_INTEGER — never coerce through
+  // parseInt; the backend schema expects a string here anyway.
   return request("POST", "/admin/security/force-logout", {
-    user_id: parseInt(userId),
+    user_id: String(userId),
   });
 }
 

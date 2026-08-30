@@ -5,6 +5,11 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+// Single source of truth: the catalog mirrors the backend SERVER_PERMISSIONS
+// (previously this file carried its own divergent copy).
+import { AVAILABLE_PERMISSIONS } from '../permissions.js';
+import { escapeHtml } from '../../../ui/sanitize.js';
+
 async function loadServerRoles(serverId) {
     const rolesList = document.getElementById('roles-list');
     if (!rolesList) return;
@@ -92,7 +97,10 @@ function renderRolesList(serverId, roles) {
     });
 }
 
-const AVAILABLE_PERMISSIONS = {
+// Local friendly labels for the permissions the roles picker highlights.
+// The authoritative key list lives in ../permissions.js and mirrors the
+// backend catalog; unknown keys never render here.
+const PERMISSION_LABELS = {
     'administrator': 'Administrator (Full Access)',
     'server.manage': 'Manage Server',
     'server.view_audit_log': 'View Audit Log',
@@ -198,12 +206,13 @@ function createRoleModal() {
     modal.className = 'modal hidden';
     
     let permsHtml = '';
-    for (const [key, label] of Object.entries(AVAILABLE_PERMISSIONS)) {
+    for (const [key, description] of Object.entries(AVAILABLE_PERMISSIONS)) {
+        const label = PERMISSION_LABELS[key] || description;
         permsHtml += `
-            <div class="perm-item" data-label="${label.toLowerCase()}" data-perm="${key}">
+            <div class="perm-item" data-label="${escapeHtml(label.toLowerCase())}" data-perm="${escapeHtml(key)}">
                 <label class="checkbox-label">
-                    <input type="checkbox" class="perm-checkbox" data-perm="${key}">
-                    <span>${label}</span>
+                    <input type="checkbox" class="perm-checkbox" data-perm="${escapeHtml(key)}">
+                    <span>${escapeHtml(label)}</span>
                 </label>
             </div>
         `;

@@ -323,7 +323,8 @@ window.MessageUI = window.MessageUI || (function () {
                 }));
                 const renderSuggestions = (items) => {
                     if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
-                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join("");
+                    const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${escapeHtml(String(s ?? ''))}</button>`).join("");
                     suggEl.classList.remove("hidden");
                     suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
                         input.value = b.dataset.sugg;
@@ -486,7 +487,7 @@ window.MessageUI = window.MessageUI || (function () {
                 modal = document.createElement("div");
                 modal.id = "pdf-preview-modal";
                 modal.className = "modal";
-                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h2 id="pdf-preview-title">PDF Preview</h2><button class="close-btn" data-close>&times;</button></div><div class="pdf-preview-body"><iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0"></iframe></div><div class="modal-actions"><a id="pdf-download-btn" href="" download="" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>Download</a><button class="btn btn-secondary" data-close>Close</button></div></div>`;
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h2 id="pdf-preview-title">PDF Preview</h2><button class="close-btn" data-close>&times;</button></div><div class="pdf-preview-body"><iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0" sandbox=""></iframe></div><div class="modal-actions"><a id="pdf-download-btn" href="" download="" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>Download</a><button class="btn btn-secondary" data-close>Close</button></div></div>`;
                 document.body.appendChild(modal);
                 const closeModal = () => { modal.classList.add("hidden"); const iframe = document.getElementById("pdf-preview-iframe"); if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl); iframe._oldUrl = null; iframe.src = "about:blank"; };
                 modal.querySelector(".modal-overlay").addEventListener("click", closeModal);
@@ -512,7 +513,16 @@ window.MessageUI = window.MessageUI || (function () {
                     if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
                     iframe._oldUrl = blobUrl;
                 })
-                .catch(err => { const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1'; iframe.srcdoc = `<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${err.message || 'The PDF could not be loaded for preview.'}</div><a href="${dl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`; const btn = document.getElementById("pdf-download-btn"); btn.href = dl; btn.download = filename || "document.pdf"; });
+                .catch(err => {
+                    const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
+                    const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+                    const safeDl = escAttr(dl);
+                    const safeErr = escapeHtml(err.message || 'The PDF could not be loaded for preview.');
+                    iframe.srcdoc = `<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${safeErr}</div><a href="${safeDl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`;
+                    // Ensure sandbox even if iframe was created before the fix
+                    try { iframe.setAttribute('sandbox', ''); } catch {}
+                    const btn = document.getElementById("pdf-download-btn"); btn.href = dl; btn.download = filename || "document.pdf";
+                });
             modal.classList.remove("hidden");
         },
 
@@ -600,14 +610,23 @@ window.MessageUI = window.MessageUI || (function () {
             const listContent = document.getElementById('readers-list-content');
             if (!listContent) return;
 
+            const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+            const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
+            const safeUrl = typeof sanitizeUrl === 'function' ? sanitizeUrl : (typeof window.sanitizeUrl === 'function' ? window.sanitizeUrl : (v) => String(v ?? ''));
             listContent.innerHTML = `
             <div class="reader-section-header">Readers (${readers.length})</div>
             ${readers.map(u => {
-                const uid = u.id || u.user_id;
-                const avatarColor = getAvatarColor(uid);
-                const initials = u.username.charAt(0).toUpperCase();
-                const avatarHtml = u.avatar_url ?
-                    `<img src="${u.avatar_url}" alt="${escapeHtml(u.username)}">` :
+                const uid = escAttr(String(u.id || u.user_id || ''));
+                const avatarColor = getAvatarColor(u.id || u.user_id);
+                const username = String(u.username || '');
+                const initials = escHtml(username.charAt(0).toUpperCase() || '?');
+                const rawAvatar = String(u.avatar_url || '');
+                const sanitized = rawAvatar ? safeUrl(rawAvatar, ['http:', 'https:', 'blob:', 'data:']) : '';
+                // Only allow http/https/blob for avatars; reject javascript:/data: except image
+                const allowed = sanitized && /^(https?:|blob:)/i.test(sanitized) ? sanitized : '';
+                const safeAlt = escAttr(username);
+                const avatarHtml = allowed ?
+                    `<img src="${escAttr(allowed)}" alt="${safeAlt}">` :
                     `<span class="avatar-initials">${initials}</span>`;
 
                 return `
@@ -615,7 +634,7 @@ window.MessageUI = window.MessageUI || (function () {
                         <div class="reader-avatar" style="background: ${avatarColor}">
                             ${avatarHtml}
                         </div>
-                        <span class="reader-name">${escapeHtml(u.username)}</span>
+                        <span class="reader-name">${escHtml(username)}</span>
                     </div>`;
             }).join('')}
         `;

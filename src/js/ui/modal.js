@@ -42,6 +42,8 @@ export function closeAllModals() {
  * Set up modal close handlers
  */
 export function setupModalCloseHandlers() {
+    if (document.documentElement.dataset.modalCloseHandlersBound === 'true') return;
+    document.documentElement.dataset.modalCloseHandlersBound = 'true';
     document.querySelectorAll('.modal').forEach(modal => {
         const overlay = modal.querySelector('.modal-overlay');
         if (overlay) {

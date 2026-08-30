@@ -391,7 +391,15 @@ export function handleGatewayDispatch(manager, eventType, data) {
                     NotificationManager.updateBadge();
                     NotificationManager.renderNotifications();
                 } else if (data.id) {
-                    const notif = NotificationManager.notifications.find(n => String(n.id) === String(data.id));
+                    // The server emits the RAW notification id, while stored
+                    // entries are namespaced `srv-<id>` — normalize both sides
+                    // before matching, otherwise single-item read updates can
+                    // never land and the badge never decrements cross-tab.
+                    const updateId =
+                        'srv-' + String(data.id).replace(/^srv-/, '');
+                    const notif = NotificationManager.notifications.find(
+                        (n) => String(n.id) === String(updateId)
+                    );
                     if (notif && !notif.read && data.read) {
                         notif.read = true;
                         NotificationManager.unreadCount = Math.max(0, NotificationManager.unreadCount - 1);

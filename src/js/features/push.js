@@ -1,4 +1,4 @@
-import { escapeHtml, showToast, renderLoadingBlock, renderSpinner } from './utils.js';
+import { escapeHtml, escapeAttribute, showToast, renderLoadingBlock, renderSpinner } from './utils.js';
 
 export async function registerPushNotifications() {
     if (!('Notification' in window)) {
@@ -166,7 +166,7 @@ export async function showPushSettingsModal() {
                     return `
                     <div class="feature-list-item">
                         <span>${escapeHtml(label)}</span>
-                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${escapeHtml(t.id)}">Remove</button>
+                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${escapeAttribute(String(t.id ?? ''))}">Remove</button>
                     </div>
                     `;
                 }).join('');

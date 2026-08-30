@@ -27,20 +27,20 @@ function openServerProfile() {
 
 async function deleteServer(serverId) {
     const server = AppState.servers.find(s => s.id === serverId);
-    if (!server) return;
+    if (!server) return false;
     
     const serverName = prompt(`To delete "${server.name}", type the server name to confirm:`);
-    if (!serverName) return;
+    if (!serverName) return false;
     
     if (serverName !== server.name) {
         showToast('Server name does not match. Deletion cancelled.', 'error');
-        return;
+        return false;
     }
     
     const result = await PlexiAPI.deleteServer(serverId);
     if (result.error) {
         showToast('Failed to delete server: ' + result.error.message, 'error');
-        return;
+        return result;
     }
     
     showToast('Server deleted', 'success');
@@ -48,6 +48,7 @@ async function deleteServer(serverId) {
     AppState.currentChannel = null;
     await loadServers();
     selectServer('home');
+    return result;
 }
 
 async function leaveServer(serverId) {

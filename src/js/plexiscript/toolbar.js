@@ -130,7 +130,11 @@ export function createToolbar(ctx) {
       var win = window.open("", "_blank");
       if (!win) return;
       win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(state.filename || "Code") + "</title>");
-      win.document.write("<style>body{font-family:'Fira Code',Consolas,monospace;font-size:" + state.fontSize + "px;line-height:1.5;padding:20px;white-space:pre-wrap}pre{background:#1e1e2e;color:#d4d4d4;padding:16px;border-radius:6px;overflow-x:auto}@media print{body{color:#000;background:#fff}}</style>");
+      // Coerce cloud-synced fontSize to a finite number before CSS interpolation (mirror plexiscribe JSON-stringify safety); reject style-breaking payloads.
+      var safeFontSize = Number(state.fontSize);
+      if (!Number.isFinite(safeFontSize)) safeFontSize = 13;
+      safeFontSize = Math.max(8, Math.min(40, Math.round(safeFontSize)));
+      win.document.write("<style>body{font-family:'Fira Code',Consolas,monospace;font-size:" + safeFontSize + "px;line-height:1.5;padding:20px;white-space:pre-wrap}pre{background:#1e1e2e;color:#d4d4d4;padding:16px;border-radius:6px;overflow-x:auto}@media print{body{color:#000;background:#fff}}</style>");
       win.document.write("</head><body><pre>" + escapeHtmlText(content) + "</pre></body></html>");
       win.document.close();
       win.focus();

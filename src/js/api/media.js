@@ -16,7 +16,7 @@ async function uploadFile(endpoint, file) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const headers = {};
+  const headers = { "X-Plexichat-Request": "1" };
   if (state.token) {
     headers["Authorization"] = `Bearer ${state.token}`;
   }
@@ -29,6 +29,7 @@ async function uploadFile(endpoint, file) {
     const response = await fetch(state.baseUrl + endpoint, {
       method: "POST",
       headers,
+      credentials: "include",
       body: formData,
     });
     return await response.json();
@@ -205,7 +206,7 @@ async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
   let url = `${state.baseUrl}/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
   if (checksum) url += `&chunk_checksum=${checksum}`;
 
-  const headers = {};
+  const headers = { "X-Plexichat-Request": "1" };
   if (state.token) {
     headers["Authorization"] = `Bearer ${state.token}`;
   }
@@ -218,6 +219,7 @@ async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
     const response = await fetch(url, {
       method: "POST",
       headers,
+      credentials: "include",
       body: formData,
     });
     return await response.json();

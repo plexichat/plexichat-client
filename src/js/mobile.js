@@ -465,6 +465,8 @@ var MobileManager = window.MobileManager || {
      * Tap outside message to hide actions
      */
     _setupTapToDismiss() {
+        if (document.documentElement.dataset.mobileTapDismissBound === 'true') return;
+        document.documentElement.dataset.mobileTapDismissBound = 'true';
         document.addEventListener('touchstart', (e) => {
             if (!this.isMobile) return;
             if (!e.target.closest('.message') && !e.target.closest('.message-actions')) {
@@ -479,6 +481,8 @@ var MobileManager = window.MobileManager || {
      * Setup swipe gestures for opening/closing sidebars
      */
     _setupSwipeGestures() {
+        if (document.documentElement.dataset.mobileSwipeBound === 'true') return;
+        document.documentElement.dataset.mobileSwipeBound = 'true';
         let touchStartX = 0;
         let touchStartY = 0;
         let touchStartTime = 0;
@@ -791,15 +795,21 @@ var MobileManager = window.MobileManager || {
         }
 
         grid.innerHTML = AppState.servers.map(server => {
-            const initial = server.name ? server.name.charAt(0).toUpperCase() : '?';
+            const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+            const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
+            const rawName = server.name || '';
+            const safeServerName = escHtml(rawName);
+            const safeServerNameAttr = escAttr(rawName);
+            const safeServerId = escAttr(String(server.id ?? ''));
+            const initialRaw = server.name ? server.name.charAt(0).toUpperCase() : '?';
+            const safeInitial = escHtml(initialRaw);
             const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#4ade80';
             const bgColor = typeof getAvatarColor === 'function' ? getAvatarColor(server.id) : accent;
-            const safeServerName = escapeHtml(server.name || '');
 
             return `
-                <button class="mobile-server-item" data-server-id="${server.id}" title="${safeServerName}">
-                    <div class="mobile-server-icon" data-server-id="${server.id}" style="background: ${bgColor};">
-                        <span class="server-initial">${initial}</span>
+                <button class="mobile-server-item" data-server-id="${safeServerId}" title="${safeServerNameAttr}">
+                    <div class="mobile-server-icon" data-server-id="${safeServerId}" style="background: ${bgColor};">
+                        <span class="server-initial">${safeInitial}</span>
                     </div>
                     <span class="mobile-server-name">${safeServerName}</span>
                 </button>

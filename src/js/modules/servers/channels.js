@@ -48,22 +48,32 @@ function renderChannelList(serverId) {
 
     list.innerHTML = '';
 
-    const addChannelBtn = document.createElement('div');
-    addChannelBtn.className = 'channel-category';
-    addChannelBtn.innerHTML = `
-        <span>Channels</span>
-        <button class="add-channel-btn" title="Create Channel">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        </button>
-    `;
-    addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
-        if (typeof window.openCreateChannelModal === 'function') {
-            window.openCreateChannelModal();
-        } else {
-            openModal('create-channel-modal');
-        }
-    });
-    list.appendChild(addChannelBtn);
+    // Only show the + button to users who can actually create channels
+    // (server-side requires the `channels.manage` grant).
+    const canManageChannels =
+        AppState.currentServer &&
+        (String(AppState.currentServer.owner_id) === String(AppState.currentUser?.id) ||
+            (typeof window.hasPermission === 'function' &&
+                (window.hasPermission(serverId, 'channels.manage') ||
+                    window.hasPermission(serverId, 'administrator'))));
+    if (canManageChannels) {
+        const addChannelBtn = document.createElement('div');
+        addChannelBtn.className = 'channel-category';
+        addChannelBtn.innerHTML = `
+            <span>Channels</span>
+            <button class="add-channel-btn" title="Create Channel">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </button>
+        `;
+        addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
+            if (typeof window.openCreateChannelModal === 'function') {
+                window.openCreateChannelModal();
+            } else {
+                openModal('create-channel-modal');
+            }
+        });
+        list.appendChild(addChannelBtn);
+    }
 
     uncategorized.forEach(channel => {
         list.appendChild(createChannelItem(channel));

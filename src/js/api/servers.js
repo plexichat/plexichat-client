@@ -265,31 +265,54 @@ async function getEmoji(serverId, emojiId) {
  * @returns {Promise<ApiResponse<Emoji>>}
  */
 async function createEmoji(serverId, name, imageFile) {
-  const formData = new FormData();
-  formData.append("name", name);
-  formData.append("image", imageFile);
-
-  const headers = {};
-  if (state.token) {
-    headers["Authorization"] = `Bearer ${state.token}`;
-  }
-  const accessToken = _getAccessToken();
-  if (accessToken) {
-    headers["X-API-Access-Token"] = accessToken;
+  if (!state.token) {
+    console.error("No access token available for emoji creation");
+    return { error: { message: "Not authenticated" } };
   }
 
   try {
+    const formData = new FormData();
+    formData.append("name", name);
+    formData.append("image", imageFile);
+
+    const headers = {
+      Authorization: `Bearer ${state.token}`,
+      "X-Plexichat-Request": "1",
+    };
+    const accessToken = _getAccessToken();
+    if (accessToken) {
+      headers["X-API-Access-Token"] = accessToken;
+    }
+
     const response = await fetch(
       `${state.baseUrl}/servers/${serverId}/emojis`,
       {
         method: "POST",
         headers,
+        credentials: "include",
         body: formData,
       },
     );
+
+    if (response.status === 401) {
+      logout();
+      if (window.location.pathname !== "/") {
+        window.location.href = "/";
+      }
+      return { error: { message: "Session expired" } };
+    }
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      return (
+        errorData || { error: { message: `HTTP error ${response.status}` } }
+      );
+    }
+
     return await response.json();
   } catch (error) {
-    return { error: { code: 0, message: error.message } };
+    console.error("Create emoji error:", error);
+    return { error: { message: error.message || "Network error" } };
   }
 }
 
@@ -347,6 +370,7 @@ async function createSticker(serverId, name, imageFile, tags = null) {
 
     const headers = {
       Authorization: `Bearer ${state.token}`,
+      "X-Plexichat-Request": "1",
     };
     const accessToken = _getAccessToken();
     if (accessToken) {
@@ -358,6 +382,7 @@ async function createSticker(serverId, name, imageFile, tags = null) {
       {
         method: "POST",
         headers,
+        credentials: "include",
         body: formData,
       },
     );
@@ -403,7 +428,7 @@ async function trackStickerUsage(stickerId, messageId) {
   const formData = new FormData();
   formData.append("message_id", messageId);
 
-  const headers = {};
+  const headers = { "X-Plexichat-Request": "1" };
   if (state.token) {
     headers["Authorization"] = `Bearer ${state.token}`;
   }
@@ -418,6 +443,7 @@ async function trackStickerUsage(stickerId, messageId) {
       {
         method: "POST",
         headers,
+        credentials: "include",
         body: formData,
       },
     );

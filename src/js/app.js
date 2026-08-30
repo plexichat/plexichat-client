@@ -336,12 +336,6 @@ async function init() {
       return;
     }
 
-    // Transform slash commands
-    if (content.startsWith('/')) {
-      var transformed = SlashCommands.executeCommand(content);
-      if (transformed !== false) { content = transformed; }
-    }
-
     if (pollError) pollError.textContent = "";
     const message = document.getElementById("poll-message")?.value.trim() || "";
     const question =
@@ -590,14 +584,18 @@ async function handleInitialRoute() {
     // Handle add friend from QR code
     selectServer("home");
     // Wait for UI to be ready, then send friend request
-    setTimeout(async () => {
-      if (String(addFriendId) === String(AppState.currentUser?.id)) {
-        showToast("You can't add yourself as a friend!", "error");
-      } else {
-        await sendFriendRequest(addFriendId);
-      }
-      // Clean up URL
-      window.history.replaceState({}, "", "/app");
+    setTimeout(() => {
+      void (async () => {
+        if (String(addFriendId) === String(AppState.currentUser?.id)) {
+          showToast("You can't add yourself as a friend!", "error");
+        } else {
+          await sendFriendRequest(addFriendId);
+        }
+        window.history.replaceState({}, "", "/app");
+      })().catch((error) => {
+        console.error("Deep-link friend request failed:", error);
+        showToast("Unable to send friend request", "error");
+      });
     }, 500);
     return;
   }
@@ -605,9 +603,14 @@ async function handleInitialRoute() {
   if (inviteCode) {
     // Handle server invite
     selectServer("home");
-    setTimeout(async () => {
-      await handleInviteCode(inviteCode);
-      window.history.replaceState({}, "", "/app");
+    setTimeout(() => {
+      void (async () => {
+        await handleInviteCode(inviteCode);
+        window.history.replaceState({}, "", "/app");
+      })().catch((error) => {
+        console.error("Deep-link invite handling failed:", error);
+        showToast("Unable to open invite", "error");
+      });
     }, 500);
     return;
   }
@@ -1922,6 +1925,24 @@ function setupEventListeners() {
     }
   });
 
+  // Regenerate the invite when expiry/max-uses change so the settings shown
+  // in this modal actually apply. Previously they were only read at creation
+  // time, so a first-time user always got defaults and their selection took
+  // effect on the NEXT invite.
+  const regenerateInviteWithSettings = () => {
+    if (AppState.currentInviteServerId) {
+      createServerInvite(AppState.currentInviteServerId);
+    } else if (AppState.currentChannel) {
+      createChannelInvite(AppState.currentChannel.id);
+    }
+  };
+  document
+    .getElementById("invite-max-age")
+    ?.addEventListener("change", regenerateInviteWithSettings);
+  document
+    .getElementById("invite-max-uses")
+    ?.addEventListener("change", regenerateInviteWithSettings);
+
   document.getElementById("copy-code-btn")?.addEventListener("click", () => {
     const codeEl = document.getElementById("invite-code-value");
     if (codeEl) {
@@ -2249,6 +2270,10 @@ window.updateUserPanel = updateUserPanel;
 // Attachment preview functions
 function renderAttachmentPreviews() {
   let container = document.getElementById("attachment-preview-container");
+  // Revoke URLs from the previous render before replacing its HTML. This
+  // prevents repeated renders/removals from retaining File blobs.
+  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+  AppState._attachmentPreviewUrls?.clear();
   const inputContainer = document.getElementById("message-input-container");
 
   if (!inputContainer) return;
@@ -2269,6 +2294,8 @@ function renderAttachmentPreviews() {
     !AppState.pendingAttachments ||
     AppState.pendingAttachments.length === 0
   ) {
+    for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+    AppState._attachmentPreviewUrls?.clear();
     container.remove();
     return;
   }
@@ -2280,6 +2307,8 @@ function renderAttachmentPreviews() {
 
       if (isImage) {
         const url = URL.createObjectURL(file);
+        if (!AppState._attachmentPreviewUrls) AppState._attachmentPreviewUrls = new Set();
+        AppState._attachmentPreviewUrls.add(url);
         return `
                 <div class="attachment-preview-item" data-index="${index}">
                     <div class="preview-image-wrapper">
@@ -2320,6 +2349,8 @@ function removeAttachment(index) {
 
 function clearAttachmentPreviews() {
   AppState.pendingAttachments = [];
+  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+  AppState._attachmentPreviewUrls?.clear();
   const container = document.getElementById("attachment-preview-container");
   if (container) container.remove();
 }

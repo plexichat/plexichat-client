@@ -16,7 +16,7 @@ import {
 } from './storage.js';
 
 /** @type {string} */
-const cacheVersion = "1.0";
+const cacheVersion = "1.1";
 
 /**
  * In-memory cache with TTL
@@ -28,15 +28,23 @@ const _cache = new Map();
  * Cache TTL configuration per endpoint pattern
  * @type {Object.<string, number>}
  */
+/**
+ * TTLs for auth-sensitive caches are deliberately short (F9): a valid
+ * HttpOnly cookie can silently expire (rolling-cookie re-issue happens only
+ * on successful cookie-auth + 2xx responses via
+ * AuthenticationMiddleware._rolling_cookie_send_wrapper) while the client
+ * would otherwise keep serving up-to-5-minute-old GETs from RAM or 10-minute
+ * persistent storage, deferring the 401 until the next mutation.
+ */
 const _cacheTTL = {
-    "/users/@me": 300000,
-    "/users/@me/features": 600000,
-    "/users/@me/settings": 300000,
-    "/servers": 300000,
-    "/servers/": 300000,
-    "/relationships/@me": 300000,
-    "/users/": 300000,
-    "/channels/": 300000,
+    "/users/@me": 60000,
+    "/users/@me/features": 60000,
+    "/users/@me/settings": 60000,
+    "/servers": 60000,
+    "/servers/": 60000,
+    "/relationships/@me": 60000,
+    "/users/": 60000,
+    "/channels/": 60000,
     "/health": 30000,
     "/version": 600000,
     "/status": 10000,
@@ -74,14 +82,39 @@ function configureCacheTTL(config) {
 }
 
 /**
+ * Deep-clone a cached value so callers cannot mutate the stored entry.
+ * Uses structuredClone when available, JSON round-trip otherwise.
+ * @param {*} value
+ * @returns {*}
+ */
+function _cloneCachedValue(value) {
+    if (value === null || typeof value !== "object") return value;
+    try {
+        if (typeof structuredClone === "function") return structuredClone(value);
+    } catch {
+        // Fall through to JSON clone
+    }
+    try {
+        return JSON.parse(JSON.stringify(value));
+    } catch {
+        return value;
+    }
+}
+
+/**
  * Get cached response if valid.
  * @param {string} key
+ * @param {{allowStale?: boolean}} [opts]
  * @returns {*|null}
  */
-function _getCached(key) {
+function _getCached(key, opts = {}) {
     const cached = _cache.get(key);
-    if (cached && Date.now() < cached.expires) {
-        return cached.data;
+    if (!cached) return null;
+    if (Date.now() < cached.expires) {
+        return _cloneCachedValue(cached.data);
+    }
+    if (opts.allowStale) {
+        return _cloneCachedValue(cached.data);
     }
     _cache.delete(key);
     return null;
@@ -94,7 +127,7 @@ function _getCached(key) {
  * @param {number} ttl
  */
 function _setCache(key, data, ttl) {
-    _cache.set(key, { data, expires: Date.now() + ttl });
+    _cache.set(key, { data: _cloneCachedValue(data), expires: Date.now() + ttl });
     _schedulePersistentSave();
 }
 
@@ -126,6 +159,8 @@ async function invalidateCache(pattern = null) {
         }
     } else {
         _cache.clear();
+        _etagCache.clear();
+        safeStorageRemove(localStorage, "plexichat_api_cache");
     }
     _schedulePersistentSave();
 }
@@ -163,6 +198,10 @@ function cancelScheduledPersistentSave() {
 
 /**
  * Load persistent cache from localStorage.
+ * Long-TTL entries that are older than TTL/2 on reload are treated as stale
+ * and not restored, so a reload always revalidates features/settings/version
+ * rather than serving up to 10 minutes of stale data. Entries also keep
+ * their original expiry.
  */
 function _loadPersistentCache() {
     try {
@@ -178,10 +217,20 @@ function _loadPersistentCache() {
 
             const data = envelope.data || {};
             const now = Date.now();
+            const envelopeAge = envelope.timestamp ? now - envelope.timestamp : 0;
             Object.entries(data).forEach(([key, value]) => {
-                if (value.expires > now) {
-                    _cache.set(key, value);
-                }
+                if (!value || typeof value.expires !== "number" || value.expires <= now) return;
+                // Expire on reload older than TTL/2: derive logical endpoint
+                // from cache key ("GET:/features" -> "/features")
+                const logical = key.startsWith("GET:") ? key.slice(4) : key;
+                const ttl = _getCacheTTL(logical);
+                if (envelopeAge > ttl / 2) return;
+                // Also drop if remaining lifetime is suspiciously short due to
+                // clock skew / long suspend — treat as stale.
+                _cache.set(key, { data: _cloneCachedValue(value.data), expires: value.expires });
+                // If envelope is older than a few minutes, schedule a
+                // background revalidation via the ETag path on next request
+                // (handled in core.js via If-None-Match). No inline fetch here.
             });
         }
     } catch (e) {

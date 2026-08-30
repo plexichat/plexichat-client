@@ -161,15 +161,19 @@ var MentionAutocomplete = window.MentionAutocomplete || {
         }
         
         dropdown.innerHTML = this.matches.map((user, i) => {
-            const avatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
-            const avatarStyle = user.avatar_url 
-                ? `background-image: url(${avatarUrl}); background-size: cover;`
+            const rawAvatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
+            const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+            const safeUrl = typeof sanitizeUrl === 'function' ? sanitizeUrl : (typeof window.sanitizeUrl === 'function' ? window.sanitizeUrl : (v) => String(v ?? ''));
+            const sanitizedAvatar = rawAvatarUrl ? safeUrl(rawAvatarUrl, ['http:', 'https:', 'blob:', 'data:']) : '';
+            const safeAvatarUrl = sanitizedAvatar && /^(https?:|blob:|data:image\/)/i.test(sanitizedAvatar) ? escAttr(sanitizedAvatar) : '';
+            const avatarStyle = user.avatar_url && safeAvatarUrl
+                ? `background-image: url("${safeAvatarUrl}"); background-size: cover;`
                 : `background: ${getAvatarColor(user.id)};`;
             
             return `
                 <div class="mention-item ${i === this.selectedIndex ? 'selected' : ''}" 
-                     data-index="${i}" data-user-id="${user.id}" data-username="${escapeHtml(user.username)}">
-                    <div class="mention-avatar" style="${avatarStyle}"></div>
+                     data-index="${i}" data-user-id="${escAttr(String(user.id ?? ''))}" data-username="${escAttr(String(user.username ?? ''))}">
+                    <div class="mention-avatar" style="${escAttr(avatarStyle)}"></div>
                     <span class="mention-username">${escapeHtml(user.username)}</span>
                 </div>
             `;

@@ -86,9 +86,11 @@ var NotificationManager = window.NotificationManager || {
         this._loading = (async () => {
             this._loadLocal();
 
+            let feedResult = null;
             if (typeof PlexiAPI !== 'undefined' && PlexiAPI.baseUrl) {
                 try {
                     const result = await PlexiAPI.request('GET', '/users/@me/notifications?limit=50');
+                    if (!result.error) feedResult = result;
                     if (!result.error && Array.isArray(result.notifications)) {
                         const seen = new Set(this.notifications.map(n => n.id));
                         result.notifications.forEach(n => {
@@ -116,7 +118,20 @@ var NotificationManager = window.NotificationManager || {
 
             this.notifications.sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
             if (this.notifications.length > 100) this.notifications.length = 100;
-            this.unreadCount = this.notifications.filter(n => !n.read).length;
+
+            // Badge parity with the server: only the newest page is fetched,
+            // so recounting entries here undercounts whenever older unread
+            // rows exist. The endpoint now ships `total_unread`, the exact
+            // user-scoped count — prefer it and add any purely-local (legacy)
+            // unread entries the server does not track.
+            const pageUnread = this.notifications.filter((n) => !n.read).length;
+            const localOnlyUnread = this.notifications.filter(
+                (n) => !n.read && !n.server && !String(n.id || '').startsWith('srv-')
+            ).length;
+            const servedTotal = Number(feedResult?.total_unread);
+            this.unreadCount = Number.isFinite(servedTotal)
+                ? Math.max(0, servedTotal) + localOnlyUnread
+                : pageUnread;
             this.renderNotifications();
             this.updateBadge();
 

@@ -176,13 +176,13 @@ const MessageRenderer = {
             const channelId = message.channel_id || AppState.currentChannel?.id;
             const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
             if (replyMsg) {
-                replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+                replyRef = `<div class="message-reply-ref" data-reply-id="${escapeAttribute(String(message.reply_to_id ?? ''))}">
                 <i class="ph ph-arrow-bend-left-up"></i>
                 <span class="reply-author">${escapeHtml(replyMsg.author_username || "Unknown")}</span>
                 <span class="reply-preview">${escapeHtml((replyMsg.content || "").substring(0, 50))}${replyMsg.content?.length > 50 ? "..." : ""}</span>
             </div>`;
             } else {
-                replyRef = `<div class="message-reply-ref" data-reply-id="${message.reply_to_id}">
+                replyRef = `<div class="message-reply-ref" data-reply-id="${escapeAttribute(String(message.reply_to_id ?? ''))}">
                 <i class="ph ph-arrow-bend-left-up"></i>
                 <span class="reply-preview reply-not-loaded">Click to load original message</span>
             </div>`;
@@ -222,7 +222,7 @@ const MessageRenderer = {
         if (typeof ArtifactsPane !== 'undefined' && ArtifactsPane.isArtifactMessage(message)) {
             const inlineCard = ArtifactsPane.renderInlineArtifactCard(message);
             return `
-                <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" data-message-id="${message.id}" data-author-id="${message.author_id}" data-artifact-id="${escapeHtml(message.metadata?.artifact_id || '')}">
+                <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}" data-artifact-id="${escapeAttribute(String(message.metadata?.artifact_id || ''))}">
                     ${!actuallyCompact ? `
                     <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${message.author_id}">
                         <span class="avatar-initials">${initials}</span>
@@ -249,9 +249,9 @@ const MessageRenderer = {
         }
 
         return `
-            <div class="message${compactClass}" data-message-id="${message.id}" data-author-id="${message.author_id}">
+            <div class="message${compactClass}" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
                 ${!actuallyCompact ? `
-                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${message.author_id}">
+                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${initials}</span>
                     <span class="presence-dot ${presenceClass}"></span>
                 </div>
@@ -260,7 +260,7 @@ const MessageRenderer = {
                     ${replyRef}
                     ${!actuallyCompact ? `
                     <div class="message-header">
-                        <span class="message-author clickable-author" data-user-id="${message.author_id}">${escapeHtml(message.author_username || "Unknown User")}</span>
+                        <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(message.author_username || "Unknown User")}</span>
                         <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                         ${(() => {
                         if (!isOwn || isSystem) return "";
@@ -325,14 +325,14 @@ const MessageRenderer = {
         }
 
         return `
-            <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" data-message-id="${message.id}" data-author-id="${message.author_id}">
-                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${message.author_id}">
+            <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
+                <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${initials}</span>
                     <span class="presence-dot offline"></span>
                 </div>
                 <div class="message-content">
                     <div class="message-header">
-                        <span class="message-author clickable-author" data-user-id="${message.author_id}">${escapeHtml(authorName)}</span>
+                        <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${escapeHtml(authorName)}</span>
                         <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                     </div>
                     <div class="message-tombstone-text">

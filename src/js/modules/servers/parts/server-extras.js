@@ -160,7 +160,11 @@ async function loadServerStickersForSettings(serverId) {
         deleteBtn.onclick = async (e) => {
             e.stopPropagation();
             if (confirm(`Delete sticker "${sticker.name}"?`)) {
-                await PlexiAPI.deleteSticker(sticker.id);
+                const result = await PlexiAPI.deleteSticker(sticker.id);
+                if (result?.error) {
+                    showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
+                    return;
+                }
                 loadServerStickersForSettings(serverId);
             }
         };

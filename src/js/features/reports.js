@@ -22,10 +22,8 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                             <option value="harassment">Harassment</option>
                             <option value="spam">Spam</option>
                             <option value="hate_speech">Hate Speech</option>
-                            <option value="nsfw">NSFW Content</option>
                             <option value="threats">Threats / Violence</option>
                             <option value="illegal">Illegal Content</option>
-                            <option value="scam">Scam / Fraud</option>
                             <option value="other" selected>Other</option>
                         </select>
                     </div>
@@ -71,18 +69,18 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             const userId = modal.querySelector('#report-user-id').value;
 
             const data = {
+                target_type: msgId ? 'message' : 'user',
+                target_id: msgId || userId,
                 category: modal.querySelector('#report-category').value,
                 priority: modal.querySelector('#report-priority').value,
                 reason,
-                evidence_urls: evidenceUrls || null,
+                evidence_urls: evidenceUrls
+                    ? evidenceUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
+                    : null,
             };
 
             if (msgId) {
-                data.message_id = msgId;
                 data.channel_id = String(AppState.currentChannel?.id || '');
-            }
-            if (userId) {
-                data.user_id = userId;
             }
 
             const result = await PlexiAPI.submitEnhancedReport(data);

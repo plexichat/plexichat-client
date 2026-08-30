@@ -605,7 +605,9 @@ var WebSocketManager = window.WebSocketManager || {
         this.send({
             op: WS_OPCODES.ARTIFACT_OP,
             d: {
-                artifact_id: Number(artifactId),
+                // Snowflake ids exceed Number.MAX_SAFE_INTEGER — send the
+                // exact string; the server parses via int(str).
+                artifact_id: String(artifactId),
                 op: opPayload
             }
         });
@@ -621,7 +623,7 @@ var WebSocketManager = window.WebSocketManager || {
         this.send({
             op: WS_OPCODES.SUM_SUBSCRIBE,
             d: {
-                workbook_id: Number(workbookId),
+                workbook_id: String(workbookId),
                 base_revision: Math.max(0, Number(baseRevision) || 0)
             }
         });
@@ -635,7 +637,7 @@ var WebSocketManager = window.WebSocketManager || {
         if (workbookId == null) return;
         this.send({
             op: WS_OPCODES.SUM_UNSUBSCRIBE,
-            d: { workbook_id: Number(workbookId) }
+            d: { workbook_id: String(workbookId) }
         });
     },
 
@@ -652,7 +654,7 @@ var WebSocketManager = window.WebSocketManager || {
         this.send({
             op: WS_OPCODES.SUM_OP,
             d: {
-                workbook_id: Number(workbookId),
+                workbook_id: String(workbookId),
                 op: envelope
             }
         });

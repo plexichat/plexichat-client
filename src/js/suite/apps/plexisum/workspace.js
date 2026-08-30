@@ -1933,7 +1933,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             state.validations = Array.isArray(result.items) ? result.items : [];
             listEl.innerHTML = '';
             if (!state.validations.length) {
-                listEl.innerHTML = '<div class="plexisum-panel-empty">No validation rules yet.</div>';
+                const empty = document.createElement('div');
+                empty.className = 'plexisum-panel-empty';
+                empty.textContent = 'No validation rules yet.';
+                listEl.appendChild(empty);
                 return;
             }
             state.validations.forEach((rule) => {
@@ -2074,7 +2077,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             const comments = Array.isArray(result.items) ? result.items : [];
             listEl.innerHTML = '';
             if (!comments.length) {
-                listEl.innerHTML = '<div class="plexisum-panel-empty">No comments on this cell.</div>';
+                const empty = document.createElement('div');
+                empty.className = 'plexisum-panel-empty';
+                empty.textContent = 'No comments on this cell.';
+                listEl.appendChild(empty);
                 return;
             }
             comments.forEach((comment) => {

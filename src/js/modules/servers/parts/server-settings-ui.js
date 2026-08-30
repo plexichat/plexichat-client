@@ -746,8 +746,12 @@ function openServerSettings(server) {
             openCreateRoleModal(modal.dataset.serverId);
         });
         
-        modal.querySelector('#confirm-delete-server-btn').addEventListener('click', () => {
-            deleteServer(modal.dataset.serverId);
+        modal.querySelector('#confirm-delete-server-btn').addEventListener('click', async () => {
+            const result = await deleteServer(modal.dataset.serverId);
+            if (result?.error) {
+                showToast('Failed to delete server: ' + (result.error.message || 'request failed'), 'error');
+                return;
+            }
             modal.classList.add('hidden');
         });
         
@@ -790,10 +794,16 @@ function openServerSettings(server) {
         modal.querySelector('#save-channel-settings-btn')?.addEventListener('click', async () => {
             const serverId = modal.dataset.serverId;
             const defaultChannelId = document.getElementById('default-channel-select')?.value || null;
-            
-            const result = await updateServer(serverId, { 
+            const systemChannelId = document.getElementById('system-channel-select')?.value || '';
+
+            const payload = {
                 default_channel_id: defaultChannelId ? String(defaultChannelId) : null
-            });
+            };
+            // "0" is the server-side sentinel that clears the system channel;
+            // an empty select value means "None".
+            payload.system_channel_id = systemChannelId ? String(systemChannelId) : '0';
+
+            const result = await updateServer(serverId, payload);
             if (result) {
                 showToast('Channel settings saved', 'success');
             }
@@ -887,9 +897,13 @@ function openServerSettings(server) {
         // so the tab gate must match or users hit 403 on upload.
         'stickers': isOwner || hasPermission(serverId, 'server.manage'),
         'invites': isOwner || hasPermission(serverId, 'invites.manage'),
-        'webhooks': isOwner || hasPermission(serverId, 'webhooks.manage') || hasPermission(serverId, 'server.manage'),
+        // Backend webhook routes check the `webhooks.manage` grant only
+        // (now defined in the backend catalog, so it is grantable).
+        'webhooks': isOwner || hasPermission(serverId, 'webhooks.manage'),
         'automod': isOwner || hasPermission(serverId, 'server.automod') || hasPermission(serverId, 'server.manage'),
-        'moderation': isOwner || hasPermission(serverId, 'members.kick') || hasPermission(serverId, 'members.ban'),
+        // Ban listing server-side requires `members.ban` OR `bans.view`;
+        // kick-only users get 403 on GET /bans, so drop members.kick here.
+        'moderation': isOwner || hasPermission(serverId, 'members.ban') || hasPermission(serverId, 'bans.view'),
         'audit-log': isOwner || hasPermission(serverId, 'server.view_audit_log'),
         'onboarding': isOwner || hasPermission(serverId, 'server.manage') || hasPermission(serverId, 'onboarding.manage'),
         'delete': isOwner
@@ -922,32 +936,38 @@ function openServerSettings(server) {
     modal.querySelector('[data-tab="overview"]').classList.add('active');
     document.getElementById('panel-overview').classList.add('active');
     
-    // AutoMod event handlers
-    modal.querySelector('#create-automod-rule-btn')?.addEventListener('click', () => {
-        resetAutomodEditor();
-        document.getElementById('automod-editor-section').classList.remove('hidden');
-        document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
-    });
+    // AutoMod event handlers — wire ONCE per modal lifetime. This function
+    // runs on every openServerSettings() call, and re-attaching here stacked
+    // duplicate listeners (N-th open fired every automod handler N times).
+    if (!modal.dataset.automodWired) {
+        modal.dataset.automodWired = '1';
 
-    modal.querySelector('#automod-rule-type')?.addEventListener('change', (e) => {
-        updateAutomodConfigVisibility(e.target.value);
-    });
+        modal.querySelector('#create-automod-rule-btn')?.addEventListener('click', () => {
+            resetAutomodEditor();
+            document.getElementById('automod-editor-section').classList.remove('hidden');
+            document.getElementById('automod-editor-section').scrollIntoView({ behavior: 'smooth' });
+        });
 
-    modal.querySelector('#cancel-automod-rule-btn')?.addEventListener('click', () => {
-        resetAutomodEditor();
-    });
+        modal.querySelector('#automod-rule-type')?.addEventListener('change', (e) => {
+            updateAutomodConfigVisibility(e.target.value);
+        });
 
-    modal.querySelector('#save-automod-rule-btn')?.addEventListener('click', () => {
-        saveAutomodRule(modal.dataset.serverId);
-    });
+        modal.querySelector('#cancel-automod-rule-btn')?.addEventListener('click', () => {
+            resetAutomodEditor();
+        });
 
-    modal.querySelector('#automod-action-timeout-check')?.addEventListener('change', (e) => {
-        document.getElementById('automod-timeout-config')?.classList.toggle('hidden', !e.target.checked);
-    });
+        modal.querySelector('#save-automod-rule-btn')?.addEventListener('click', () => {
+            saveAutomodRule(modal.dataset.serverId);
+        });
 
-    modal.querySelector('#open-regex-builder-btn')?.addEventListener('click', () => {
-        openRegexBuilder();
-    });
+        modal.querySelector('#automod-action-timeout-check')?.addEventListener('change', (e) => {
+            document.getElementById('automod-timeout-config')?.classList.toggle('hidden', !e.target.checked);
+        });
+
+        modal.querySelector('#open-regex-builder-btn')?.addEventListener('click', () => {
+            openRegexBuilder();
+        });
+    }
 
     modal.classList.remove('hidden');
 }

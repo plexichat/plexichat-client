@@ -29,6 +29,7 @@ var PlexiCrypto = window.PlexiCrypto || {
     _warnedMissingCredentials: false,
     _warnedRefusal: false,
 
+    _tokenHash: null,
     // Encryption prefix for identification
     ENCRYPTED_PREFIX: 'ENC:C2:',  // Client encryption version 2
 
@@ -57,9 +58,14 @@ var PlexiCrypto = window.PlexiCrypto || {
             return false;
         }
 
-        // Check if already initialized for this user/token
-        if (this._initialized && String(this._userIdRaw) === String(userId)) {
+        // Check if already initialized for this user/token - must also match token
+        const incomingTokenHash = await this._hashToken(token);
+        if (this._initialized && String(this._userIdRaw) === String(userId) && this._tokenHash === incomingTokenHash) {
             return true;
+        }
+        // Token rotated for same user: re-derive required; fall through
+        if (this._initialized && String(this._userIdRaw) === String(userId) && this._tokenHash !== incomingTokenHash) {
+            console.log('PlexiCrypto: token rotated, re-deriving key for', userId);
         }
 
         // A fresh credentialed attempt is a new condition: re-arm the
@@ -70,6 +76,7 @@ var PlexiCrypto = window.PlexiCrypto || {
 
         try {
             this._userIdRaw = userId;
+            this._tokenHash = incomingTokenHash;
             this._userId = await this._hashUserId(userId);
 
             // DERIVE KEY FROM TOKEN
@@ -286,6 +293,8 @@ var PlexiCrypto = window.PlexiCrypto || {
         // so there is no on-disk key store to purge.
         this._key = null;
         this._userId = null;
+        this._userIdRaw = null;
+        this._tokenHash = null;
         this._initialized = false;
         this._warnedMissingCredentials = false;
         this._warnedRefusal = false;
@@ -302,10 +311,20 @@ var PlexiCrypto = window.PlexiCrypto || {
         // compatibility with older callers).
         this._key = null;
         this._userId = null;
+        this._userIdRaw = null;
+        this._tokenHash = null;
         this._initialized = false;
         this._warnedMissingCredentials = false;
         this._warnedRefusal = false;
         return true;
+    },
+
+    async _hashToken(token) {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(String(token));
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
     },
 
     // Utility functions

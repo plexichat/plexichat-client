@@ -118,6 +118,23 @@ function sanitizeHtml(html) {
                  el.removeAttribute(attrs[j].name);
              }
          }
+         if (el.tagName.toLowerCase() === 'a') {
+             var href = el.getAttribute('href');
+             if (href) {
+                 var hv = href.trim();
+                 // Only allow http, https, mailto, and safe relative (#, /). Reject javascript:, data:, vbscript:, and un-schemed host strings.
+                 var isAllowed = /^(https?:\/\/|mailto:|\/|#)/i.test(hv);
+                 var hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(hv);
+                 if (/^javascript:/i.test(hv) || /^data:/i.test(hv) || /^vbscript:/i.test(hv)) {
+                     el.removeAttribute('href');
+                 } else if (hasScheme && !isAllowed) {
+                     el.removeAttribute('href');
+                 } else if (!hasScheme && !isAllowed && hv !== '') {
+                     // Un-schemed string like "example.com" or "www.evil" – strip to prevent scheme-confusion bypass
+                     el.removeAttribute('href');
+                 }
+             }
+         }
          if (el.tagName.toLowerCase() === 'img') {
              var src = el.getAttribute('src');
              if (src && !/^https?:\/\//i.test(src) && !/^\//i.test(src) && !/^data:image\//i.test(src)) {
