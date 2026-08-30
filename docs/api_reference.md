@@ -1,14 +1,14 @@
 # Plexichat client API reference
 
-This reference describes how the Plexichat web client interacts with the Plexichat backend. You import `PlexiAPI` from `src/js/api/index.js`, which assembles domain modules through `src/js/api/facade.js` and sends requests through `src/js/api/core.js`.
+This reference describes how the Plexichat web client talks to the backend. You import `PlexiAPI` from `src/js/api/index.js`, which assembles domain modules through `src/js/api/facade.js` and sends requests through `src/js/api/core.js`.
 
 ## Base URL
 
-You set the base URL to `/api/v1`. Any input URL is normalized to `https://host/api/v1` as implemented in `src/js/api/core.js:189`.
+You set the base URL to `/api/v1`. The client normalizes any input URL to `https://host/api/v1` as implemented in `src/js/api/core.js:189`.
 
 ## Authentication
 
-You authenticate with the following methods on `PlexiAPI`:
+You authenticate with these methods on `PlexiAPI`:
 
 - `PlexiAPI.register(username, email, password, options)`
 - `PlexiAPI.login(username, password)`
@@ -16,35 +16,45 @@ You authenticate with the following methods on `PlexiAPI`:
 - `PlexiAPI.refreshToken()`
 - `PlexiAPI.logout()`
 
-### OAuth PKCE
+### OAuth with PKCE
 
-You include `code_challenge` with `S256` when you initiate OAuth login. You send `code_verifier` only on the callback. See `src/js/api/auth.js` and server `oauth.py:122` and `schemas/auth.py:210`.
+You use PKCE for OAuth:
+
+- You send `code_challenge` with `S256` when you initiate login. See `plexichat/src/api/routes/auth/oauth.py:122`.
+- You send `code_verifier` only on the callback. See `plexichat/src/schemas/auth.py:210`.
+- You send `redirect_uri` that matches the allow-list exactly. An exact match is required; the server rejects other values.
 
 ### Token handling
 
-You store the session token in memory as `state.token`. You do not persist it in `localStorage`. You send `Authorization: Bearer <token>` on each request and include `X-Plexichat-Request: 1` on mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`).
+You store the session token in memory as `state.token`. You do not persist it in `localStorage`. You send `Authorization: Bearer <token>` on each request and you include `X-Plexichat-Request: 1` on mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`).
 
 ### API access token header
 
-You check `GET /capabilities` for `access_token_required`. When required, you set `sessionStorage.plexichat_api_access_token` and remove any legacy `localStorage` copy on boot.
+You check `GET /capabilities` for `access_token_required`. When it is required, you set `sessionStorage.plexichat_api_access_token` and you remove any legacy `localStorage` copy on boot.
 
 ## Rate limits
 
-You respect the server rate limits and use the `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After` headers. On `429`, you retry after the `Retry-After` delay.
+You respect server rate limits and you use the `X-RateLimit-Remaining`, `X-RateLimit-Reset`, and `Retry-After` headers. When you receive `429`, you retry after the `Retry-After` delay.
 
-| Scope | Limit | Window | Burst |
-| --- | --- | --- | --- |
-| Global | 25000 | 60 seconds | 5000 |
-| Per user | 10000 | 60 seconds | — |
-| Per IP | 5000 | 60 seconds | — |
+| Scope | Limit | Window | Burst | Note |
+| --- | --- | --- | --- | --- |
+| Global | 25000 | 60 seconds | 5000 | Shared bucket |
+| Per user | 10000 | 60 seconds | — | — |
+| Per user (burst) | 2500 | — | — | Short burst |
+| Per user | 300000 | 1 hour | — | Hourly cap |
+| Per user | 5000000 | 1 day | — | Daily cap |
+| Per IP | 5000 | 60 seconds | — | — |
+| Per IP (burst) | 1500 | — | — | Short burst |
 
-Defined in `config_defaults.py:273`. Do not use 100, 120, or 60.
+These values are defined in `plexichat/src/config_defaults.py:273`. The limits are not `100`, `120`, or `60`.
 
 ## Gateway (WebSocket)
 
-You connect to `/gateway`, not `/ws`. See `gateway.py:261` and `vite.config.js:246`. In production, you use `wss://host/gateway` and request a one-time ticket via `POST /auth/ws-ticket`.
+You connect to `/gateway`, not `/ws`. See `plexichat/src/api/routes/gateway.py:261` and `plexichat-client/vite.config.js:246`. In production, you use `wss://host/gateway` and you request a one-time ticket with `POST /auth/ws-ticket`.
 
 ### Opcodes
+
+You handle these opcodes. All values are defined in `src/js/websocket.js:7`.
 
 | Op | Name | Purpose |
 | --- | --- | --- |
@@ -82,11 +92,11 @@ You connect to `/gateway`, not `/ws`. See `gateway.py:261` and `vite.config.js:2
 | 66 | `SUM_OP` | Workbook operation |
 | 67 | `SUM_SYNC` | Workbook sync |
 
-Defined in `src/js/websocket.js:7`. Opcodes `50` and `60`–`67` handle encryption ratchet and real-time fabric.
+Opcodes `50` and `60`–`67` handle the encryption ratchet and real-time fabric. Do not omit them.
 
 ### Intents
 
-You set `intents: 3178495` on `IDENTIFY` and include the following privileged intents:
+You set `intents: 3178495` on `IDENTIFY`. This value includes these intents:
 
 | Bit | Value | Intent |
 | --- | --- | --- |
@@ -95,15 +105,15 @@ You set `intents: 3178495` on `IDENTIFY` and include the following privileged in
 | `1<<20` | `1048576` | `ARTIFACTS` |
 | `1<<21` | `2097152` | `SUMS` |
 
-You also include the default non-privileged intents. You need `ARTIFACTS` and `SUMS` for real-time fabric updates.
+You also include the default non-privileged intents. You need `ARTIFACTS` and `SUMS` for real-time fabric updates. Do not omit `1<<20` or `1<<21`.
 
 ## Health and version
 
 | Purpose | Request |
 | --- | --- |
 | General health | `GET /health` |
-| Readiness | `GET /api/v1/ready` (see `health.py:18`) |
-| Client/server versions | `GET /version` |
+| Readiness | `GET /api/v1/ready` — see `plexichat/src/api/routes/health.py:18` |
+| Client and server versions | `GET /version` |
 | Version negotiation | `POST /version/negotiate` |
 | Feature flags | `GET /capabilities` |
 
@@ -119,7 +129,7 @@ You also include the default non-privileged intents. You need `ARTIFACTS` and `S
 
 ### Presence
 
-You update presence with `PlexiAPI.updatePresence(status, customStatus, customEmoji)` over the gateway. A `404` response from the presence endpoint does not mean the user is offline. See `presence.py:379`.
+You update presence with `PlexiAPI.updatePresence(status, customStatus, customEmoji)` over the gateway. If the HTTP presence endpoint returns `404`, the user is not offline; the server returns `404` when you are not a friend or do not share a server. See `plexichat/src/api/routes/presence.py:379`. Do not treat `404` as offline.
 
 ## Servers and channels
 
@@ -136,7 +146,11 @@ You update presence with `PlexiAPI.updatePresence(status, customStatus, customEm
 
 ### Channel model
 
-You use `channel_type`, not `type`. See `schemas/servers.py:85`. The `read_by` field uses the `ReaderInfo` type. See `messages.py:94`.
+You use `channel_type`, not `type`. See `plexichat/src/schemas/servers.py:85`. The model includes:
+
+- `channel_type` — the channel type string.
+- `read_receipts_enabled` — whether read receipts are enabled.
+- `read_by` — an array of `ReaderInfo` objects, not strings. Each entry is `{id, username, avatar_url}`. See `plexichat/src/schemas/messages.py:94`.
 
 ## Messages
 
@@ -153,7 +167,7 @@ You use `channel_type`, not `type`. See `schemas/servers.py:85`. The `read_by` f
 | Acknowledge | `POST /channels/ack/bulk` |
 | Search | `GET /channels/{id}/messages/search?content=&limit=` |
 
-You batch acknowledgements with `PlexiAPI.acknowledgeMessages(channelId, messageId)` and fetch the last read position with `PlexiAPI.getLastRead(channelId)`.
+You batch acknowledgements with `PlexiAPI.acknowledgeMessages(channelId, messageId)` and you fetch the last read position with `PlexiAPI.getLastRead(channelId)`.
 
 ## Other channel features
 
@@ -176,9 +190,9 @@ You batch acknowledgements with `PlexiAPI.acknowledgeMessages(channelId, message
 | Create upload session | `POST /media/upload/session` |
 | Upload chunk | `POST /media/upload/chunk/{sessionId}` |
 | Complete upload | `POST /media/upload/complete/{sessionId}` |
-| Proxy media | `GET /media/proxy?url=` (see `media.py:465`) |
+| Proxy media | `GET /media/proxy?url=` — see `plexichat/src/api/routes/media.py:465` |
 
-You use chunked upload for large files: create a session, upload chunks, then complete the session.
+You use chunked upload for large files: create a session, upload chunks, then complete the session. You fetch external media through the proxy endpoint to avoid leaking credentials.
 
 ## Webhooks
 
@@ -186,13 +200,11 @@ You use chunked upload for large files: create a session, upload chunks, then co
 | --- | --- |
 | Create | `POST /webhooks` |
 | Get one | `GET /webhooks/{id}` |
-| Update | `PATCH /webhooks/{id}` |
+| Update | `PATCH /webhooks/{id}` — see `plexichat/src/api/routes/webhooks.py:59` |
 | Delete | `DELETE /webhooks/{id}` |
-| Regenerate token | `POST /webhooks/{id}/regenerate-token` |
+| Regenerate token | `POST /webhooks/{id}/regenerate-token` — see `plexichat/src/api/routes/webhooks.py:59` |
 | List for channel | `GET /channels/{id}/webhooks` |
 | List for server | `GET /servers/{id}/webhooks` |
-
-Defined in `webhooks.py:59`.
 
 ## Settings
 
@@ -201,7 +213,7 @@ Defined in `webhooks.py:59`.
 | Get all | `GET /users/@me/settings` |
 | Get one | `GET /users/@me/settings/{key}` |
 | Set one | `PUT /users/@me/settings/{key}` |
-| Set many | `PUT /users/@me/settings/bulk` (see `settings.py:147`) |
+| Set many | `PUT /users/@me/settings/bulk` — see `plexichat/src/api/routes/settings.py:147` |
 | Delete | `DELETE /users/@me/settings/{key}` |
 
 You set multiple settings at once with `PlexiAPI.setSettingsBulk(settings)`.
@@ -217,41 +229,32 @@ You set multiple settings at once with `PlexiAPI.setSettingsBulk(settings)`.
 | Assign role | `PUT /servers/{id}/members/{memberId}/roles/{roleId}` |
 | Remove role | `DELETE /servers/{id}/members/{memberId}/roles/{roleId}` |
 
-You check permission scopes in `permissions.py:42`. The server rejects the wildcard `*` in RBAC. See `roles.py:201`.
+You check permission scopes in `plexichat/src/permissions.py:42`. The server rejects the wildcard `*` in RBAC. See `plexichat/src/api/routes/roles.py:201`. You must request explicit scopes; do not use `*`.
 
 ## Admin
 
-You access admin sub-routers under `/admin` (see `__init__.py:13`):
+You access admin sub-routers under `/admin`. See `plexichat/src/api/routes/__init__.py:13`:
 
-- `/admin/security` — Blocked IPs and force logout
-- `/admin/users` — User management
-- `/admin/servers` — Server management
-- `/admin/reports` — Reports queue
-- `/admin/audit-logs` — Audit logs
+- `/admin/security` — blocked IPs and force logout
+- `/admin/users` — user management
+- `/admin/servers` — server management
+- `/admin/reports` — reports queue
+- `/admin/audit-logs` — audit logs
 
 You need an admin scope for each admin route.
 
 ## Caching
 
-You cache `GET` results in memory and persist stable data in `localStorage`. You invalidate the cache on `POST`, `PATCH`, and `DELETE`. You clear matching entries with `PlexiAPI.invalidateCache(pattern)`.
-
-## Feature expansion routes
-
-These live endpoints are mounted under `/features` (see `api/routes/features/__init__.py`):
-
-| Purpose | Request |
-| --- | --- |
-| Bookmark a message | `POST /features/bookmarks` |
-| Remove a bookmark | `DELETE /features/bookmarks/{messageId}` |
-| List your bookmarks | `GET /features/bookmarks?conversation_id=` |
-| Forward a message | `POST /features/forward` |
-| Schedule a message | `POST /features/scheduled-messages` |
-| List scheduled messages | `GET /features/scheduled-messages?conversation_id=&status=` |
-| Cancel a scheduled message | `DELETE /features/scheduled-messages/{scheduledId}` |
+You cache `GET` results in memory and you persist stable data in `localStorage`. You invalidate the cache on `POST`, `PATCH`, and `DELETE`. You clear matching entries with `PlexiAPI.invalidateCache(pattern)`.
 
 ## Endpoints that do not exist
 
-Do not call the following end-user endpoints; they do not exist:
+Do not call these endpoints. They do not exist on the server:
 
-- Trusted devices APIs
+- `POST /features/bookmarks` or `GET /features/bookmarks` — bookmarks do not exist
+- `POST /features/forward` — message forwarding does not exist
+- `POST /features/scheduled-messages` or `GET /features/scheduled-messages` — scheduled messages do not exist
 - Per-session duration controls
+- Trusted devices APIs
+
+If you need to save a message or forward content, you implement it client-side.

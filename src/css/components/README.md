@@ -1,82 +1,67 @@
-# Components CSS Module
+# Components CSS module
 
-This directory contains styles for reusable UI components used throughout Plexichat.
+Use this module for reusable UI parts. You import it after `base/` in `src/css/entry-main.css:8`. You reuse variables from `src/css/base/variables.css` for color and spacing.
 
 ## Files
 
-### buttons.css
-Button styles including:
-- Primary, secondary, danger variants
-- Size modifiers (small, full-width)
-- Icon buttons
-- Button groups
+| File | What you style |
+|------|----------------|
+| `avatars.css` | User avatars, server icons, and presence dots. |
+| `badges.css` | Notification, role, owner, and status badges. |
+| `buttons.css` | Primary, secondary, ghost, danger, small, and full-width buttons. |
+| `cards.css` | Settings, account, and profile cards. |
+| `context-menu.css` | Right-click menus, items, separators, and danger items. |
+| `emoji-picker.css` | Picker, category headers, grids, and custom emoji. |
+| `inputs.css` | Text inputs, textareas, selects, and password toggles. |
+| `mentions.css` | `@mention` highlights and autocomplete. |
+| `modals.css` | Overlay, content, header, body, footer, and close button. |
+| `tooltips.css` | Tooltip position, animation, and arrows. |
+| `toast.css` | Toast position, variants, and slide animations. |
 
-### inputs.css
-Form input styles:
-- Text inputs, textareas, selects
-- Password input with toggle
-- Server address input with test button
-- Focus states and validation styles
+You find all 11 component files in `src/css/components/`.
 
-### modals.css
-Modal dialog styles:
-- Overlay backdrop
-- Modal content container
-- Header, body, footer sections
-- Size variants (default, large, fullscreen)
-- Close button
+## States
 
-### cards.css
-Card component styles:
-- Settings cards
-- Account cards
-- Profile cards
-- Card headers and footers
+Style these states for each component:
 
-### avatars.css
-Avatar and presence indicator styles:
-- User avatars (various sizes)
-- Server icons
-- Presence dots (online, idle, dnd, offline)
-- Avatar wrappers with status indicators
+*   Default and hover.
+*   Active and focus.
+*   Disabled (`:disabled` with `opacity: 0.6` and `cursor: not-allowed`).
+*   `focus-visible` with `var(--focus-ring)` or `var(--ring)` for keyboard users.
 
-### badges.css
-Badge styles:
-- Notification badges
-- Role badges
-- Owner badges
-- Status badges
+## Theming
 
-### tooltips.css
-Tooltip styles:
-- Positioning
-- Animation
-- Arrow indicators
+*   Use `var(--accent)` for primary actions and `var(--accent-hover)` for hover.
+*   Use `var(--bg-secondary)` and `var(--bg-tertiary)` for surfaces.
+*   Use `var(--text-muted)` and `var(--text-secondary)` for helper text.
+*   Use `var(--border)` and `--color-border` aliases for borders.
 
-### context-menu.css
-Right-click context menu styles:
-- Menu container
-- Menu items
-- Separators
-- Danger items
+Do not hard-code colors. When you change `data-theme`, components update automatically through variables.
 
-### emoji-picker.css
-Emoji picker component:
-- Picker container
-- Category headers
-- Emoji grid
-- Custom emoji support
+## Layout mode
 
-### toast.css
-Toast notification styles:
-- Container positioning
-- Toast variants (success, error, warning, info)
-- Animation (slide in/out)
+You support one layout mode: `theme-next`.
 
-## Usage
+Apply it on `<body>`:
 
-Components are imported after base styles in `main.css`. They use CSS variables from `base/variables.css` for consistent theming.
+```html
+<body class="theme-next">
+```
 
-## Customization
+You find overrides in `src/css/themes/next.css:7`. Test each component in `theme-next` because it changes density, top-bar height, and glass effects.
 
-Components respect theme variables, so changing the theme automatically updates component colors. Layout mode (Next/Classic) may adjust component sizing and spacing.
+## Responsive behavior
+
+*   Keep touch targets at least `44px` on mobile for `pointer: coarse` devices.
+*   Keep focus rings visible for keyboard users.
+*   Keep animations short with `var(--transition-fast)` and respect `prefers-reduced-motion`.
+
+See `src/css/utilities/responsive.css` for breakpoint and mobile overlay behavior.
+
+## Add a new component
+
+1.  Create a new file in `src/css/components/`, for example `chips.css`.
+2.  Import it in `src/css/entry-main.css` in the components block (lines 8–18).
+3.  Use variables for every color, space, and radius value.
+4.  Test in `dark` and `light` themes and in `theme-next`.
+5.  Run `npm run lint` to check `stylelint` for `src/**/*.css`.

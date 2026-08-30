@@ -1,29 +1,66 @@
-# Actions Module
+# Actions module
 
-Friend relationship actions (requests, friendship, blocking, DMs).
-
-## Exports
-
-### `requests.js`
-- `sendFriendRequest(identifier, message)` - Send friend request by ID or username
-- `acceptFriendRequest(userId)` - Accept incoming friend request
-- `declineFriendRequest(userId)` - Decline incoming friend request
-- `cancelFriendRequest(userId)` - Cancel outgoing friend request
-
-### `friendship.js`
-- `removeFriend(userId)` - Remove a friend
-
-### `blocking.js`
-- `blockUser(userId)` - Block a user
-- `unblockUser(userId)` - Unblock a user
-
-### `dm.js`
-- `openDM(userId)` - Open DM with user (or personal notes for self)
+Send friend requests, manage friendships, block users, and open DMs.
 
 ## Files
 
-- `requests.js` - Friend request actions
-- `friendship.js` - Friend removal
-- `blocking.js` - Block/unblock actions
-- `dm.js` - DM opening
-- `index.js` - Re-exports all actions
+| File | Description |
+|---|---|
+| `requests.js` | Sends, accepts, declines, and cancels friend requests. |
+| `friendship.js` | Removes a friend. |
+| `blocking.js` | Blocks or unblocks a user. |
+| `dm.js` | Opens a DM or Personal Notes. |
+| `index.js` | Re-exports all actions. |
+
+## `requests.js`
+
+| Function | Description | Validation and errors |
+|---|---|---|
+| `sendFriendRequest(identifier, message)` | Sends a request by user ID or username | Trims input; strips a leading `@`; resolves usernames with `PlexiAPI.searchUserByUsername()`; validates IDs as 1-20 digits; maps `400` to self-request, `403` to blocked, `404` to not found, `409` to already sent or already friends. |
+| `acceptFriendRequest(userId)` | Accepts an incoming request | Calls `PlexiAPI.acceptFriendRequest()`; shows a toast and reloads the list. |
+| `declineFriendRequest(userId)` | Declines an incoming request | Calls `PlexiAPI.removeRelationship()`; shows a toast and reloads the list. |
+| `cancelFriendRequest(userId)` | Cancels an outgoing request | Calls `PlexiAPI.removeRelationship()`; shows a toast and reloads the list. |
+
+Notes:
+
+* Removes a leading `@` from usernames before lookup.
+* Shows `No user found` for `404` on username lookup.
+* Calls `loadFriendsList()` after every successful mutation.
+
+## `friendship.js`
+
+| Function | Description |
+|---|---|
+| `removeFriend(userId)` | Confirms with `confirm()`, calls `PlexiAPI.removeRelationship()`, shows a toast, and reloads the list. |
+
+Requires confirmation. The function does not remove the friendship if the dialog is dismissed.
+
+## `blocking.js`
+
+| Function | Description | Errors |
+|---|---|---|
+| `blockUser(userId)` | Confirms, calls `PlexiAPI.blockUser()`, shows a toast, and reloads the list | Maps `400` to self-block, `404` to not found, `409` to already blocked. |
+| `unblockUser(userId)` | Calls `PlexiAPI.removeRelationship()`, shows a toast, and reloads the list | Shows a generic error on failure. |
+
+## `dm.js`
+
+| Function | Description |
+|---|---|
+| `openDM(userId)` | Opens Personal Notes if the ID matches `AppState.currentUser.id`; otherwise calls `PlexiAPI.createDM()` and `selectChannel(result.id)`. |
+
+Handles both numeric and string IDs. Compares against `AppState.currentUser.id` as a string.
+
+## Common behavior
+
+* Shows toasts for success and error cases.
+* Refreshes the sidebar with `loadFriendsList()` after each mutation.
+* Uses globals: `PlexiAPI`, `AppState`, `showToast`, `selectChannel`.
+
+## Configuration
+
+| Item | Value |
+|---|---|
+| OAuth PKCE | Requires `code_challenge` with `S256` only (see `oauth.py:122`). |
+| RBAC wildcard | The server rejects wildcard permissions (see `roles.py:201`). |
+| TLS | Configure with the `tls` block (see `config_defaults.py:599`). |
+| API prefix | `/api/v1` (see `config_defaults.py:131`). |
