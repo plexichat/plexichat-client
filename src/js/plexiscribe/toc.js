@@ -19,14 +19,6 @@ function stripTags(html) {
     .trim();
 }
 
-function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 /**
  * Extract headings from document HTML.
  * @param {string} html
@@ -58,14 +50,14 @@ export function extractHeadings(html) {
  */
 export function buildTocHtml(headings, title) {
   const parts = [];
-  if (title) parts.push('<h3 class="plexiscribe-toc-title">' + escapeHtml(title) + "</h3>");
+  if (title) parts.push('<h3 class="plexiscribe-toc-title">' + window.escapeHtml(title) + "</h3>");
   parts.push('<div class="plexiscribe-toc">');
   for (const h of headings || []) {
     const indent = Math.max(0, Math.min(6, h.level - 1)) * 16;
     parts.push(
       '<div class="plexiscribe-toc-row" style="padding-left:' + indent + 'px">' +
-        '<a href="#' + escapeHtml(h.id) + '" data-toc-target="' + escapeHtml(h.id) + '">' +
-        escapeHtml(h.text) + "</a></div>"
+        '<a href="#' + window.escapeHtml(h.id) + '" data-toc-target="' + window.escapeHtml(h.id) + '">' +
+        window.escapeHtml(h.text) + "</a></div>"
     );
   }
   parts.push("</div>");

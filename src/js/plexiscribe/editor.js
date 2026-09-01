@@ -4,7 +4,7 @@ const BLOCK_TYPES = [
 ];
 
 import { normalizeMarks, visibleMarks } from './ot.js';
-import { buildNoteReferenceHtml, isNoteMark, sanitizeNoteValue } from './notes.js';
+import { buildNoteReferenceHtml, sanitizeNoteValue } from './notes.js';
 
 const DEFAULT_BLOCKS = [
     { id: "doc-title", type: "heading1", content: "Untitled Document", styles: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, alignment: "left", fontFamily: "Playfair Display" } },

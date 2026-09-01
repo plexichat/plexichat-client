@@ -299,7 +299,7 @@ export function showInsertImage(editor, url, caption) {
             if (src) {
                 var captionText = captionInput ? captionInput.value : "";
                 var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(captionText) + '"/>';
-                if (captionText) html += '<figcaption>' + escapeHtml(captionText) + '</figcaption>';
+                if (captionText) html += '<figcaption>' + window.escapeHtml(captionText) + '</figcaption>';
                 html += '</figure>';
                 replaceSelectionHtml(html);
             }
@@ -437,10 +437,4 @@ function escapeAttr(str) {
         .replace(/>/g, "&gt;");
 }
 
-function escapeHtml(str) {
-    return String(str == null ? "" : str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-}
+// (end of file)

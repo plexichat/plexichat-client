@@ -16,14 +16,6 @@ export const NOTE_REF_CLASS = "plexiscribe-note-ref";
 
 let _noteSeq = 0;
 
-function escapeHtml(text) {
-    return String(text == null ? "" : text)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-}
-
 function escapeAttr(text) {
     return String(text == null ? "" : text)
         .replace(/&/g, "&amp;")
@@ -102,7 +94,7 @@ export function buildNoteReferenceHtml(type, id, number, text) {
         'data-note-id="' + escapeAttr(id == null ? "" : id) + '" ' +
         'data-note-number="' + escapeAttr(num) + '" ' +
         'data-note-text="' + escapeAttr(text == null ? "" : text) + '">' +
-        escapeHtml(num) + "</sup>"
+        window.escapeHtml(num) + "</sup>"
     );
 }
 
@@ -292,7 +284,7 @@ export function buildNotesSectionHtml(notes) {
 }
 
 function noteBodyHtml(text) {
-    return escapeHtml(text).replace(/\n/g, "<br>");
+    return window.escapeHtml(text).replace(/\n/g, "<br>");
 }
 
 function buildNotesGroupHtml(type, label, notes) {
@@ -309,7 +301,7 @@ function buildNotesGroupHtml(type, label, notes) {
     });
     return (
         '<div class="plexiscribe-notes-group" data-note-type="' + type + '">' +
-        '<div class="plexiscribe-notes-heading">' + escapeHtml(label) + "</div>" +
+        '<div class="plexiscribe-notes-heading">' + window.escapeHtml(label) + "</div>" +
         '<div class="plexiscribe-notes-list">' + items + "</div>" +
         "</div>"
     );

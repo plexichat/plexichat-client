@@ -39,11 +39,6 @@ const GREEK_NAMES = {
     Sigma: 'Σ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω',
 };
 
-function escapeHtml(text) {
-    return String(text == null ? '' : text)
-        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
 /**
  * Render a simple math expression into styled HTML.
  *
@@ -61,18 +56,18 @@ export function renderEquation(expression) {
 
     // Functions: sqrt(...) and frac(a,b).
     src = src.replace(/frac\s*\(\s*([^,()]+)\s*,\s*([^()]+)\s*\)/g, function (_m, num, den) {
-        return '<span class="plexiscribe-equation-frac"><span class="num">' + escapeHtml(num.trim()) + '</span><span class="den">' + escapeHtml(den.trim()) + '</span></span>';
+        return '<span class="plexiscribe-equation-frac"><span class="num">' + window.escapeHtml(num.trim()) + '</span><span class="den">' + window.escapeHtml(den.trim()) + '</span></span>';
     });
     src = src.replace(/sqrt\s*\(\s*([^()]+)\s*\)/g, function (_m, rad) {
-        return '<span class="plexiscribe-equation-sqrt">√<span class="rad">' + escapeHtml(rad.trim()) + '</span></span>';
+        return '<span class="plexiscribe-equation-sqrt">√<span class="rad">' + window.escapeHtml(rad.trim()) + '</span></span>';
     });
 
     // Super/subscript: a caret or underscore immediately after a token.
     src = src.replace(/([A-Za-z0-9)\]})])\s*\^([A-Za-z0-9{}\-+]+)/g, function (_m, base, exp) {
-        return base + '<sup>' + escapeHtml(exp.trim()) + '</sup>';
+        return base + '<sup>' + window.escapeHtml(exp.trim()) + '</sup>';
     });
     src = src.replace(/([A-Za-z0-9)\]})])\s*_([A-Za-z0-9{}\-+]+)/g, function (_m, base, sub) {
-        return base + '<sub>' + escapeHtml(sub.trim()) + '</sub>';
+        return base + '<sub>' + window.escapeHtml(sub.trim()) + '</sub>';
     });
 
     // Greek-letter names (word-boundary).
@@ -92,5 +87,5 @@ export function renderEquation(expression) {
  * Build the insertion HTML for a single palette symbol (as a plain token).
  */
 export function equationTokenHtml(symbol) {
-    return '<span class="plexiscribe-equation" contenteditable="false">' + escapeHtml(symbol) + '</span>';
+    return '<span class="plexiscribe-equation" contenteditable="false">' + window.escapeHtml(symbol) + '</span>';
 }

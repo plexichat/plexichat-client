@@ -30,21 +30,13 @@ function sanitizeImageUrl(url) {
     return null;
 }
 
-function escapeHtml(text) {
-    return String(text == null ? "" : text)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-}
-
 // Paste the system clipboard as plain text (escaped + newlines preserved),
 // falling back to a text prompt when clipboard read permission is denied.
 function pasteClipboardText(editor) {
     if (!editor) return;
     var insert = function (text) {
         if (!text) return;
-        replaceSelectionHtml(escapeHtml(text).replace(/\n/g, "<br>"));
+        replaceSelectionHtml(window.escapeHtml(text).replace(/\n/g, "<br>"));
     };
     var promptFallback = function () {
         var text = window.prompt("Paste text:");
@@ -1048,7 +1040,7 @@ case "insert-image": {
                      if (imgUrl) {
                          var safeUrl = sanitizeImageUrl(imgUrl);
                          if (safeUrl) {
-                             replaceSelectionHtml('<img src="' + escapeHtml(safeUrl) + '" alt=""/>');
+                             replaceSelectionHtml('<img src="' + window.escapeHtml(safeUrl) + '" alt=""/>');
                          } else {
                              if (typeof window.showToast === "function") {
                                  window.showToast("Invalid image URL.", "error");

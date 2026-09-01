@@ -110,12 +110,12 @@ export function renderTrackedHtml(text, ops, author) {
   const out = [];
   for (const op of ops || []) {
     if (op.type === "retain") {
-      out.push(escapeHtml(src.slice(srcIdx, srcIdx + op.text.length).join("")));
+      out.push(window.escapeHtml(src.slice(srcIdx, srcIdx + op.text.length).join("")));
       srcIdx += op.text.length;
     } else if (op.type === "insert") {
-      out.push('<ins data-tc-author="' + escapeHtml(author || "unknown") + '">' + escapeHtml(op.text) + "</ins>");
+      out.push('<ins data-tc-author="' + window.escapeHtml(author || "unknown") + '">' + window.escapeHtml(op.text) + "</ins>");
     } else if (op.type === "delete") {
-      out.push('<del data-tc-author="' + escapeHtml(author || "unknown") + '">' + escapeHtml(op.text) + "</del>");
+      out.push('<del data-tc-author="' + window.escapeHtml(author || "unknown") + '">' + window.escapeHtml(op.text) + "</del>");
       srcIdx += op.text.length;
     }
   }
