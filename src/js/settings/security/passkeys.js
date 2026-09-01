@@ -4,7 +4,7 @@
  */
 
 import { currentPasskeys, setCurrentPasskeys } from '../state.js';
-import { showToast, renderSpinner, settingsEscapeHtml, base64urlToBuffer, bufferToBase64url } from '../utils.js';
+import { settingsEscapeHtml, base64urlToBuffer, bufferToBase64url } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -117,7 +117,7 @@ export async function handleAddPasskey(e) {
 
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = 'Continue';
-    submitBtn.innerHTML = renderSpinner('sm') + ' Registering...';
+    submitBtn.innerHTML = window.renderSpinner('sm') + ' Registering...';
 
     try {
         const optionsResult = await PlexiAPI.getPasskeyRegisterOptions(deviceName);
@@ -161,7 +161,7 @@ export async function handleAddPasskey(e) {
 
         hideAddPasskeyModal();
         await loadPasskeys();
-        showToast('Passkey added successfully!', 'success');
+        window.showToast('Passkey added successfully!', 'success');
 
     } catch (err) {
         console.error('Passkey registration error:', err);
@@ -196,10 +196,10 @@ export async function revokePasskey(passkeyId) {
             throw new Error(result.error.message);
         }
         await loadPasskeys();
-        showToast('Passkey removed successfully', 'success');
+        window.showToast('Passkey removed successfully', 'success');
     } catch (err) {
         console.error('Failed to revoke passkey:', err);
-        showToast('Failed to remove passkey: ' + err.message, 'error');
+        window.showToast('Failed to remove passkey: ' + err.message, 'error');
     }
 }
 
@@ -223,10 +223,10 @@ export async function renamePasskey(passkeyId) {
             throw new Error(result.error.message);
         }
         await loadPasskeys();
-        showToast('Passkey renamed successfully', 'success');
+        window.showToast('Passkey renamed successfully', 'success');
     } catch (err) {
         console.error('Failed to rename passkey:', err);
-        showToast('Failed to rename passkey: ' + err.message, 'error');
+        window.showToast('Failed to rename passkey: ' + err.message, 'error');
     }
 }
 

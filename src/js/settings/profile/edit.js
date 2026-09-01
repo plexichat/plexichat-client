@@ -4,7 +4,6 @@
  */
 
 import { currentUser } from '../state.js';
-import { showToast } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 import { loadUser } from '../account/index.js';
 import { doEnable2FA } from '../security/twofa.js';
@@ -130,5 +129,5 @@ export async function handleEditSubmit(e) {
     document.getElementById('edit-modal')?.classList.add('hidden');
     error.textContent = '';
     await loadUser();
-    showToast('Settings updated!', 'success');
+    window.showToast('Settings updated!', 'success');
 }

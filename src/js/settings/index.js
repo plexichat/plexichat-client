@@ -7,7 +7,7 @@ import { initAccount } from './account/index.js';
 import { setupDeleteAccount } from './account/delete.js';
 import { setupDataExport } from './account/data-export.js';
 import { setupAvatar } from './profile/index.js';
-import { setupTheme, loadSavedTheme } from './appearance/index.js';
+import { setupTheme } from './appearance/index.js';
 import { loadSessions } from './sessions/index.js';
 import { loadServerConfig, checkConnection } from './connection/index.js';
 import { loadApplications } from './applications/index.js';
@@ -41,7 +41,7 @@ export async function init() {
     }
 
     if (typeof loadServerCapabilities === 'function') {
-        loadServerCapabilities();
+        window.loadServerCapabilities();
     }
 
     try {
@@ -64,7 +64,7 @@ export async function init() {
     }
 
     try {
-        loadSavedTheme();
+        window.loadSavedTheme();
         console.log('Theme loaded');
     } catch (e) {
         console.error('Error loading theme:', e);

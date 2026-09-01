@@ -3,7 +3,7 @@
  * @module settings/privacy/toggles
  */
 
-import { showToast, syncSettingToCloud } from '../utils.js';
+import { syncSettingToCloud } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -21,45 +21,45 @@ export function setupPrivacyToggles() {
         try {
             const result = await PlexiAPI.updateMessagingSettings({ allow_dms_from: allowedFrom });
             if (result && result.error) {
-                showToast(result.error.message || result.error || 'Failed to update DM settings', 'error');
+                window.showToast(result.error.message || result.error || 'Failed to update DM settings', 'error');
                 return;
             }
-            showToast('DM settings updated', 'success');
+            window.showToast('DM settings updated', 'success');
         } catch (err) {
             console.warn('Failed to update DM settings:', err);
-            showToast('Failed to update DM settings', 'error');
+            window.showToast('Failed to update DM settings', 'error');
         }
     });
 
     document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
         syncSettingToCloud('allow_friend_requests', e.target.checked.toString());
-        showToast('Friend request settings updated', 'success');
+        window.showToast('Friend request settings updated', 'success');
     });
 
     document.getElementById('show-activity')?.addEventListener('change', (e) => {
         syncSettingToCloud('show_activity_status', e.target.checked.toString());
-        showToast('Activity status settings updated', 'success');
+        window.showToast('Activity status settings updated', 'success');
     });
 
     document.getElementById('read-receipts')?.addEventListener('change', (e) => {
         PlexiAPI.updateMessagingSettings({ read_receipts_enabled: e.target.checked });
-        showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
         PlexiAPI.updateMessagingSettings({ typing_indicators_enabled: e.target.checked });
-        showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('compact-messages')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-compact-messages-enabled', e.target.checked.toString());
         PlexiAPI.updateMessagingSettings({ compact_messages_enabled: e.target.checked });
-        showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('show-online-status')?.addEventListener('change', (e) => {
         syncSettingToCloud('show_online_status', e.target.checked.toString());
-        showToast('Online status visibility updated', 'success');
+        window.showToast('Online status visibility updated', 'success');
     });
 
     document.getElementById('profile-visibility')?.addEventListener('change', (e) => {
@@ -74,7 +74,7 @@ export function setupPrivacyToggles() {
         // safe to the default for anything unrecognized. Do NOT rename or
         // add option values here without updating that server mapping.
         syncSettingToCloud('profile_visibility', e.target.value);
-        showToast('Profile visibility updated', 'success');
+        window.showToast('Profile visibility updated', 'success');
     });
 }
 
@@ -105,7 +105,7 @@ export function setupDefaultDMSettings() {
             const val = e.target.value.trim();
             localStorage.setItem('plexichat-fixed-dm-id', val);
             syncSettingToCloud('fixed_dm_id', val);
-            showToast('Startup conversation ID saved', 'success');
+            window.showToast('Startup conversation ID saved', 'success');
         });
     }
 
@@ -118,7 +118,7 @@ export function setupDefaultDMSettings() {
             fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
         }
 
-        showToast('Default DM behavior updated', 'success');
+        window.showToast('Default DM behavior updated', 'success');
     });
 }
 
@@ -144,6 +144,6 @@ export function setupTelemetrySettings() {
             PlexiTelemetry.setEnabled(enabled);
         }
 
-        showToast('Telemetry ' + (enabled ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Telemetry ' + (enabled ? 'enabled' : 'disabled'), 'success');
     });
 }

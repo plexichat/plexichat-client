@@ -4,7 +4,7 @@
  */
 
 import { currentUser } from '../state.js';
-import { showToast, renderInlineLoading, sanitizeUrl, settingsEscapeHtml } from '../utils.js';
+import { settingsEscapeHtml } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -18,7 +18,7 @@ export async function load2FAStatus() {
     const status2fa = document.getElementById('2fa-status');
     const setupBtn = document.getElementById('setup-2fa-btn');
 
-    if (status2fa) status2fa.innerHTML = renderInlineLoading('Loading 2FA status...');
+    if (status2fa) status2fa.innerHTML = window.renderInlineLoading('Loading 2FA status...');
     const result = await PlexiAPI.get2FAStatus();
 
     if (result.error) {
@@ -82,7 +82,7 @@ export async function doEnable2FA(password) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password';
         else if (result.error.code === 409) errorMsg = '2FA is already enabled';
-        showToast(errorMsg, 'error');
+        window.showToast(errorMsg, 'error');
         return;
     }
 
@@ -95,7 +95,7 @@ export async function doEnable2FA(password) {
         if (qrContainer) {
             const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
             qrContainer.innerHTML = `
-                <img src="${sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" class="settings-qr-image">
+                <img src="${window.sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" class="settings-qr-image">
             `;
         }
     }
@@ -170,7 +170,7 @@ export async function handleDisable2FA(e) {
         return;
     }
 
-    showToast('Two-factor authentication disabled.', 'success');
+    window.showToast('Two-factor authentication disabled.', 'success');
     document.getElementById('2fa-disable-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('disable-2fa-password').value = '';
@@ -208,7 +208,7 @@ export async function handleConfirm2FA(e) {
         return;
     }
 
-    showToast('Two-factor authentication enabled successfully!', 'success');
+    window.showToast('Two-factor authentication enabled successfully!', 'success');
     document.getElementById('2fa-setup-container').classList.add('hidden');
     document.getElementById('2fa-actions').classList.remove('hidden');
     document.getElementById('2fa-confirm-code').value = '';
