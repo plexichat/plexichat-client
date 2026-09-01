@@ -2,7 +2,7 @@
 // by W3-RFB refactor. Behavior-preserving: cross-section references
 // resolve late through `ctx` so initialization order never matters.
 
-export function createIcons(ctx) {
+export function createIcons(_ctx) {
   // Late-bound delegates to the owning manager's shared closures.
 
   function PHOSPHOR_ICON(name) {

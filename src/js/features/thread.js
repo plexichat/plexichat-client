@@ -1,4 +1,4 @@
-import { showToast } from './utils.js';
+
 
 // --- Slowmode (legacy) ---
 export async function showThreadSlowmodeDialog(channelOrThreadId) {
@@ -31,8 +31,8 @@ export async function showThreadSlowmodeDialog(channelOrThreadId) {
             let result;
             if (isChannel) result = await PlexiAPI.setChannelSlowmode(channelOrThreadId, Math.floor(i.ms / 1000));
             else result = await PlexiAPI.setThreadSlowmode(channelOrThreadId, i.ms);
-            if (result.error) showToast('Failed: ' + result.error.message, 'error');
-            else showToast(`Slowmode set to ${i.label}`, 'success');
+            if (result.error) window.showToast('Failed: ' + result.error.message, 'error');
+            else window.showToast(`Slowmode set to ${i.label}`, 'success');
         }
     }));
     if (typeof ContextMenu !== 'undefined') ContextMenu.show(window.innerWidth / 2 - 100, window.innerHeight / 2 - 100, items);
@@ -62,7 +62,7 @@ export function getCachedThreads(channelId) {
 
 export async function showThreadsPane() {
     const channelId = AppState.currentChannel?.id;
-    if (!channelId) { showToast('Select a channel first', 'error'); return; }
+    if (!channelId) { window.showToast('Select a channel first', 'error'); return; }
     let pane = document.getElementById('threads-pane');
     if (!pane) {
         pane = document.createElement('aside');
@@ -114,8 +114,8 @@ function renderThreadsList(threads, archived=false) {
         const count = t.message_count ?? 0;
         return `<div class="thread-row" data-thread-id="${t.id}">
             <div class="thread-row-main">
-                <span class="thread-name">${escapeHtml(t.name||'Untitled')}</span>
-                <span class="thread-meta">${escapeHtml(state)} · ${count} msgs</span>
+                <span class="thread-name">${window.escapeHtml(t.name||'Untitled')}</span>
+                <span class="thread-meta">${window.escapeHtml(state)} · ${count} msgs</span>
             </div>
             <span class="thread-chevron"><i class="ph ph-caret-right"></i></span>
         </div>`;
@@ -125,7 +125,7 @@ function renderThreadsList(threads, archived=false) {
 
 export async function showCreateThreadModal(parentMessageId=null) {
     const channelId = AppState.currentChannel?.id;
-    if (!channelId) { showToast('Select a channel first','error'); return; }
+    if (!channelId) { window.showToast('Select a channel first','error'); return; }
     let modal = document.getElementById('create-thread-modal');
     if (!modal) {
         modal = document.createElement('div');
@@ -141,18 +141,18 @@ export async function showCreateThreadModal(parentMessageId=null) {
     const confirm = modal.querySelector('#thread-create-confirm');
     const handler = async () => {
         const name = modal.querySelector('#thread-name-input').value.trim();
-        if (!name) { showToast('Name required','error'); return; }
+        if (!name) { window.showToast('Name required','error'); return; }
         const type = modal.querySelector('#thread-type-select').value;
         confirm.disabled=true; confirm.textContent='Creating…';
         try {
             const res = await PlexiAPI.createThread(channelId, { name, thread_type:type, parent_message_id: parentMessageId });
             if (res.error) throw new Error(res.error.message);
             modal.classList.add('hidden');
-            showToast('Thread created','success');
+            window.showToast('Thread created','success');
             await fetchThreadsForChannel(channelId);
             renderThreadsList(getCachedThreads(channelId));
             if (res.id) openThread(res.id);
-        } catch(e){ showToast('Failed: '+e.message,'error'); }
+        } catch(e){ window.showToast('Failed: '+e.message,'error'); }
         finally { confirm.disabled=false; confirm.textContent='Create'; confirm.removeEventListener('click', handler); }
     };
     // remove old listener by cloning
@@ -191,15 +191,15 @@ export async function openThread(threadId) {
             const inp = drawer.querySelector('#thread-input');
             const text = inp.value.trim(); if (!text) return;
             inp.value='';
-            try { await PlexiAPI.sendThreadMessage(_activeThreadId, text); await refreshThreadMessages(); } catch(err){ showToast('Send failed: '+err.message,'error'); }
+            try { await PlexiAPI.sendThreadMessage(_activeThreadId, text); await refreshThreadMessages(); } catch(err){ window.showToast('Send failed: '+err.message,'error'); }
         });
-        drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{ await PlexiAPI.joinThread(_activeThreadId); showToast('Joined','success'); });
-        drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{ await PlexiAPI.leaveThread(_activeThreadId); showToast('Left','info'); drawer.classList.remove('open'); });
-        drawer.querySelector('#thread-archive-btn').addEventListener('click', async ()=>{ await PlexiAPI.archiveThread(_activeThreadId); showToast('Archived','success'); await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id)); });
-        drawer.querySelector('#thread-lock-btn').addEventListener('click', async ()=>{ await PlexiAPI.lockThread(_activeThreadId); showToast('Locked','success'); });
+        drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{ await PlexiAPI.joinThread(_activeThreadId); window.showToast('Joined','success'); });
+        drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{ await PlexiAPI.leaveThread(_activeThreadId); window.showToast('Left','info'); drawer.classList.remove('open'); });
+        drawer.querySelector('#thread-archive-btn').addEventListener('click', async ()=>{ await PlexiAPI.archiveThread(_activeThreadId); window.showToast('Archived','success'); await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id)); });
+        drawer.querySelector('#thread-lock-btn').addEventListener('click', async ()=>{ await PlexiAPI.lockThread(_activeThreadId); window.showToast('Locked','success'); });
         drawer.querySelector('#thread-delete-btn').addEventListener('click', async ()=>{
             if (!confirm('Delete this thread?')) return;
-            await PlexiAPI.deleteThread(_activeThreadId); showToast('Deleted','success'); drawer.classList.remove('open');
+            await PlexiAPI.deleteThread(_activeThreadId); window.showToast('Deleted','success'); drawer.classList.remove('open');
             await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id));
         });
     }
@@ -222,9 +222,9 @@ async function refreshThreadMessages() {
         const res = await PlexiAPI.getThreadMessages(_activeThreadId, {limit:50});
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
-        container.innerHTML = msgs.map(m=>{ const _ts = m.created_at||m.timestamp||0; const _d = new Date(_ts > 0 && _ts < 1e12 ? _ts*1000 : _ts); return `<div class="thread-msg"><div class="thread-msg-author">${escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
+        container.innerHTML = msgs.map(m=>{ const _ts = m.created_at||m.timestamp||0; const _d = new Date(_ts > 0 && _ts < 1e12 ? _ts*1000 : _ts); return `<div class="thread-msg"><div class="thread-msg-author">${window.escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${window.escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
         container.scrollTop = container.scrollHeight;
-    } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${escapeHtml(e.message)}</p></div>`; }
+    } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(e.message)}</p></div>`; }
 }
 
 // context menu hook: add "Create thread" for messages

@@ -1,19 +1,19 @@
-import { escapeHtml, escapeAttribute, showToast, renderLoadingBlock, renderSpinner } from './utils.js';
+
 
 export async function registerPushNotifications() {
     if (!('Notification' in window)) {
-        showToast('Browser does not support push notifications', 'error');
+        window.showToast('Browser does not support push notifications', 'error');
         return;
     }
 
     const permission = await Notification.requestPermission();
     if (permission !== 'granted') {
-        showToast('Notification permission denied', 'error');
+        window.showToast('Notification permission denied', 'error');
         return;
     }
 
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        showToast('Push notifications not supported in this browser', 'error');
+        window.showToast('Push notifications not supported in this browser', 'error');
         return;
     }
 
@@ -43,13 +43,13 @@ export async function registerPushNotifications() {
         if (res && res.success) {
             // Persist the endpoint so the Disable flow can find it later.
             localStorage.setItem('plexi_push_token', sub.endpoint);
-            showToast('Push token registered!', 'success');
+            window.showToast('Push token registered!', 'success');
         } else {
-            showToast('Failed to register push notifications', 'error');
+            window.showToast('Failed to register push notifications', 'error');
         }
     } catch (err) {
         console.warn('Push registration failed:', err);
-        showToast('Failed to register push notifications', 'error');
+        window.showToast('Failed to register push notifications', 'error');
     }
 }
 
@@ -112,19 +112,19 @@ export async function showPushSettingsModal() {
         requestBtn.addEventListener('click', async () => {
             requestBtn.disabled = true;
             requestBtn.dataset.originalText = 'Enable Notifications';
-            requestBtn.innerHTML = renderSpinner('xs') + ' Requesting...';
+            requestBtn.innerHTML = window.renderSpinner('xs') + ' Requesting...';
             try {
                 const perm = await Notification.requestPermission();
                 if (perm === 'granted') {
-                    if (typeof showToast === 'function') showToast('Notifications enabled!', 'success');
+                    if (typeof showToast === 'function') window.showToast('Notifications enabled!', 'success');
                     showPushSettingsModal();
                 } else {
                     requestBtn.disabled = false;
                     requestBtn.innerHTML = 'Enable Notifications';
-                    if (typeof showToast === 'function') showToast('Permission denied', 'error');
+                    if (typeof showToast === 'function') window.showToast('Permission denied', 'error');
                 }
             } catch {
-                if (typeof showToast === 'function') showToast('Failed to request permission', 'error');
+                if (typeof showToast === 'function') window.showToast('Failed to request permission', 'error');
             }
         });
     }
@@ -140,10 +140,10 @@ export async function showPushSettingsModal() {
                     await PlexiAPI.unregisterPushToken(token);
                     localStorage.removeItem('plexi_push_token');
                 }
-                if (typeof showToast === 'function') showToast('Push notifications disabled', 'success');
+                if (typeof showToast === 'function') window.showToast('Push notifications disabled', 'success');
                 showPushSettingsModal();
             } catch {
-                if (typeof showToast === 'function') showToast('Failed to disable', 'error');
+                if (typeof showToast === 'function') window.showToast('Failed to disable', 'error');
             }
         });
     }
@@ -165,8 +165,8 @@ export async function showPushSettingsModal() {
                         : (hint || `Device ${i + 1}`);
                     return `
                     <div class="feature-list-item">
-                        <span>${escapeHtml(label)}</span>
-                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${escapeAttribute(String(t.id ?? ''))}">Remove</button>
+                        <span>${window.escapeHtml(label)}</span>
+                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${window.escapeAttribute(String(t.id ?? ''))}">Remove</button>
                     </div>
                     `;
                 }).join('');
@@ -175,10 +175,10 @@ export async function showPushSettingsModal() {
                         btn.disabled = true;
                         try {
                             await PlexiAPI.unregisterPushTokenById(btn.dataset.tokenId);
-                            if (typeof showToast === 'function') showToast('Device removed', 'success');
+                            if (typeof showToast === 'function') window.showToast('Device removed', 'success');
                             showPushSettingsModal();
                         } catch {
-                            if (typeof showToast === 'function') showToast('Failed to remove device', 'error');
+                            if (typeof showToast === 'function') window.showToast('Failed to remove device', 'error');
                         }
                     });
                 });

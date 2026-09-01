@@ -59,7 +59,7 @@
                 );
                 window.location.href = "/index.html";
             }
-        } catch (err) {
+        } catch {
             errorMessage.textContent =
                 "An error occurred. Please try again later.";
         } finally {

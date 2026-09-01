@@ -28,7 +28,7 @@
             var apiUrl =
                 serverAddress.replace(/\/$/, "") +
                 "/api/v1/auth/password-reset/request";
-            var response = await fetch(apiUrl, {
+            await fetch(apiUrl, {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json",
@@ -42,7 +42,7 @@
             successMessage.textContent =
                 "If an account exists with that email, a reset token has been sent.";
             form.reset();
-        } catch (err) {
+        } catch {
             errorMessage.textContent =
                 "An error occurred. Please try again later.";
         } finally {

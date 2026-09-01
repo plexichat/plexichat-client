@@ -1,4 +1,4 @@
-import { escapeHtml, showToast } from './utils.js';
+
 
 export async function showForwardModal(message) {
     let modal = document.getElementById('forward-modal');
@@ -37,8 +37,8 @@ export async function showForwardModal(message) {
     const preview = modal.querySelector('#forward-preview');
     preview.innerHTML = `
         <div class="feature-forward-msg">
-            <strong>${escapeHtml(message.author_username || 'Unknown')}</strong>
-            <p>${escapeHtml((message.content || '').substring(0, 200))}</p>
+            <strong>${window.escapeHtml(message.author_username || 'Unknown')}</strong>
+            <p>${window.escapeHtml((message.content || '').substring(0, 200))}</p>
         </div>
     `;
 
@@ -50,7 +50,7 @@ export async function showForwardModal(message) {
         if (!dmResult.error && Array.isArray(dmResult)) {
             dmResult.forEach(ch => {
                 const name = ch.name || ch.recipient?.username || 'DM';
-                select.innerHTML += `<option value="${ch.id}">${escapeHtml(name)}</option>`;
+                select.innerHTML += `<option value="${ch.id}">${window.escapeHtml(name)}</option>`;
             });
         }
     } catch {}
@@ -60,20 +60,20 @@ export async function showForwardModal(message) {
             const server = AppState.servers.find(s => String(s.id) === String(serverId));
             const serverName = server?.name || 'Server';
             channels.filter(c => c.channel_type === 'text').forEach(ch => {
-                select.innerHTML += `<option value="${ch.id}"># ${escapeHtml(serverName)} / ${escapeHtml(ch.name)}</option>`;
+                select.innerHTML += `<option value="${ch.id}"># ${window.escapeHtml(serverName)} / ${window.escapeHtml(ch.name)}</option>`;
             });
         }
     });
 
     modal.querySelector('#confirm-forward-btn').onclick = async () => {
         const targetId = select.value;
-        if (!targetId) { showToast('Select a target', 'error'); return; }
+        if (!targetId) { window.showToast('Select a target', 'error'); return; }
 
         const result = await PlexiAPI.forwardMessage(message.id, targetId);
         if (result.error) {
             modal.querySelector('#forward-error').textContent = result.error.message;
         } else {
-            showToast('Message forwarded!', 'success');
+            window.showToast('Message forwarded!', 'success');
             modal.classList.add('hidden');
         }
     };

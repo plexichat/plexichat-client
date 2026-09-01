@@ -127,7 +127,7 @@ export function runCodeSandboxed(source, opts) {
                 clearTimeout(hardTimer);
                 hardTimer = null;
             }
-            try { URL.revokeObjectURL(url); } catch (e) {}
+            try { URL.revokeObjectURL(url); } catch {}
             resolve();
         };
         try {
@@ -142,7 +142,7 @@ export function runCodeSandboxed(source, opts) {
         hardTimer = setTimeout(function () {
             if (settled) return;
             if (opts.onEvent) opts.onEvent({ type: "error", message: "Execution timed out after " + timeoutMs + "ms" });
-            try { worker.terminate(); } catch (e) {}
+            try { worker.terminate(); } catch {}
             finish();
         }, timeoutMs);
         worker.onmessage = function (ev) {

@@ -1,4 +1,4 @@
-import { showToast } from './utils.js';
+
 
 export async function showEditProfileModal() {
     let modal = document.getElementById('edit-profile-modal');
@@ -145,7 +145,7 @@ export async function showEditProfileModal() {
             if (result.error) {
                 errorEl.textContent = result.error.message;
             } else {
-                showToast('Profile updated!', 'success');
+                window.showToast('Profile updated!', 'success');
                 modal.classList.add('hidden');
             }
         });
