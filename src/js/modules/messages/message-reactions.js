@@ -36,11 +36,11 @@ const MessageReactions = {
             if (result.error) {
                 // Rollback optimistic update
                 this.removeReactionLocal(messageId, emoji);
-                showToast('Failed to add reaction', 'error');
+                window.showToast('Failed to add reaction', 'error');
             }
         } catch {
             this.removeReactionLocal(messageId, emoji);
-            showToast('Failed to add reaction', 'error');
+            window.showToast('Failed to add reaction', 'error');
         }
     },
 
@@ -73,10 +73,10 @@ const MessageReactions = {
                     }
                 }
                 if (typeof MessageUI !== 'undefined') MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
-                showToast('Failed to remove reaction', 'error');
+                window.showToast('Failed to remove reaction', 'error');
             }
         } catch {
-            showToast('Failed to remove reaction', 'error');
+            window.showToast('Failed to remove reaction', 'error');
         }
     },
 

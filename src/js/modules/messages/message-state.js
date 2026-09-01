@@ -179,7 +179,7 @@ window.MessageState = window.MessageState || (function() {
 
             const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, embeds, poll);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to send message: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to send message: " + result.error.message, "error");
                 return;
             }
 
@@ -203,14 +203,14 @@ window.MessageState = window.MessageState || (function() {
                 : null;
             const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content, expectedEditedAt);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to edit message: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to edit message: " + result.error.message, "error");
                 return;
             }
             if (result && result.id) {
                 if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
             }
             if (typeof window.cancelEdit === 'function') window.cancelEdit();
-            if (typeof showToast === 'function') showToast("Message edited", "success");
+            if (typeof showToast === 'function') window.showToast("Message edited", "success");
         },
 
         async deleteMessage(messageId, handlers) {
@@ -219,23 +219,23 @@ window.MessageState = window.MessageState || (function() {
             const msgIdStr = String(messageId);
             const result = await PlexiAPI.deleteMessage(AppState.currentChannel.id, msgIdStr);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to delete message: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to delete message: " + result.error.message, "error");
                 return;
             }
             this.handleMessageDelete({ id: msgIdStr, channel_id: AppState.currentChannel.id }, handlers);
-            if (typeof showToast === 'function') showToast("Message deleted", "success");
+            if (typeof showToast === 'function') window.showToast("Message deleted", "success");
         },
 
         async addReaction(messageId, emoji) {
             if (!AppState.currentChannel) return;
             const result = await PlexiAPI.addReaction(AppState.currentChannel.id, messageId, emoji);
-            if (result.error && typeof showToast === 'function') showToast("Failed to add reaction: " + result.error.message, "error");
+            if (result.error && typeof showToast === 'function') window.showToast("Failed to add reaction: " + result.error.message, "error");
         },
 
         async removeReaction(messageId, emoji) {
             if (!AppState.currentChannel) return;
             const result = await PlexiAPI.removeReaction(AppState.currentChannel.id, messageId, emoji);
-            if (result.error && typeof showToast === 'function') showToast("Failed to remove reaction: " + result.error.message, "error");
+            if (result.error && typeof showToast === 'function') window.showToast("Failed to remove reaction: " + result.error.message, "error");
         },
 
         async toggleReaction(messageId, emoji, renderCallback = null) {
@@ -313,7 +313,7 @@ window.MessageState = window.MessageState || (function() {
                 }
 
                 if (typeof showToast === 'function') {
-                    showToast("Failed to update reaction: " + result.error.message, "error");
+                    window.showToast("Failed to update reaction: " + result.error.message, "error");
                 }
             }
         },
@@ -322,26 +322,26 @@ window.MessageState = window.MessageState || (function() {
             if (!AppState.currentChannel) return;
             const result = await PlexiAPI.pinMessage(AppState.currentChannel.id, messageId);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to pin message: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to pin message: " + result.error.message, "error");
                 return;
             }
             const messages = AppState.messages[AppState.currentChannel.id] || [];
             const message = messages.find((m) => String(m.id) === String(messageId));
             if (message) message.pinned = true;
-            if (typeof showToast === 'function') showToast("Message pinned", "success");
+            if (typeof showToast === 'function') window.showToast("Message pinned", "success");
         },
 
         async unpinMessage(messageId) {
             if (!AppState.currentChannel) return;
             const result = await PlexiAPI.unpinMessage(AppState.currentChannel.id, messageId);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to unpin message: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to unpin message: " + result.error.message, "error");
                 return;
             }
             const messages = AppState.messages[AppState.currentChannel.id] || [];
             const message = messages.find((m) => String(m.id) === String(messageId));
             if (message) message.pinned = false;
-            if (typeof showToast === 'function') showToast("Message unpinned", "success");
+            if (typeof showToast === 'function') window.showToast("Message unpinned", "success");
         },
 
         async searchMessages(query, opts = {}) {
@@ -354,7 +354,7 @@ window.MessageState = window.MessageState || (function() {
                 searchOpts = opts;
             }
             if (!query || query.trim().length < 2) {
-                if (typeof showToast === 'function') showToast("Search query must be at least 2 characters", "error");
+                if (typeof showToast === 'function') window.showToast("Search query must be at least 2 characters", "error");
                 return [];
             }
             const trimmed = query.trim();
@@ -425,12 +425,12 @@ window.MessageState = window.MessageState || (function() {
 
             // Legacy per-channel endpoint fallback
             if (!scopeChannelId) {
-                if (typeof showToast === 'function') showToast("Select a channel first", "error");
+                if (typeof showToast === 'function') window.showToast("Select a channel first", "error");
                 return [];
             }
             const result = await PlexiAPI.searchMessages(scopeChannelId, trimmed);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Search failed: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Search failed: " + result.error.message, "error");
                 return [];
             }
             return Array.isArray(result) ? result : (result.results || []);
@@ -439,7 +439,7 @@ window.MessageState = window.MessageState || (function() {
         async voteOnPoll(messageId, pollId, optionIds) {
             const result = await PlexiAPI.voteOnPoll(pollId, optionIds);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to vote: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to vote: " + result.error.message, "error");
                 return false;
             }
             this._applyPollResults(messageId, result);
@@ -449,7 +449,7 @@ window.MessageState = window.MessageState || (function() {
         async changePollVote(messageId, pollId, optionIds) {
             const result = await PlexiAPI.changeVoteOnPoll(pollId, optionIds);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to change vote: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to change vote: " + result.error.message, "error");
                 return false;
             }
             this._applyPollResults(messageId, result);
@@ -495,7 +495,7 @@ window.MessageState = window.MessageState || (function() {
         async fetchPollResults(messageId, pollId) {
             const result = await PlexiAPI.getPollResults(pollId);
             if (result.error) {
-                if (typeof showToast === 'function') showToast("Failed to load results: " + result.error.message, "error");
+                if (typeof showToast === 'function') window.showToast("Failed to load results: " + result.error.message, "error");
                 return;
             }
             this._updateMessagePollState(messageId, (message) => {

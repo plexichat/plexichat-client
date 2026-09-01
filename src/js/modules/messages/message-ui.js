@@ -324,7 +324,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const renderSuggestions = (items) => {
                     if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
-                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${escapeHtml(String(s ?? ''))}</button>`).join("");
+                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${window.escapeHtml(String(s ?? ''))}</button>`).join("");
                     suggEl.classList.remove("hidden");
                     suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
                         input.value = b.dataset.sugg;
@@ -437,20 +437,20 @@ window.MessageUI = window.MessageUI || (function () {
             if (!container) return;
             if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
             container.innerHTML = messages.map(msg => {
-                const channelLabel = msg.channel_id ? `#${escapeHtml(String(msg.channel_id).slice(-4))}` : "";
-                const serverLabel = msg.server_id ? `srv ${escapeHtml(String(msg.server_id).slice(-4))}` : "";
-                const snippet = escapeHtml((msg.content || msg.text || "").substring(0, 240));
+                const channelLabel = msg.channel_id ? `#${window.escapeHtml(String(msg.channel_id).slice(-4))}` : "";
+                const serverLabel = msg.server_id ? `srv ${window.escapeHtml(String(msg.server_id).slice(-4))}` : "";
+                const snippet = window.escapeHtml((msg.content || msg.text || "").substring(0, 240));
                 // SECURITY: never trust server-provided highlight HTML. Escape
                 // it fully, then restore only the literal <mark> tags the
                 // search backend is documented to emit; any other markup in a
                 // malicious highlight becomes inert text instead of stored XSS.
                 let snippetHtml = snippet;
                 if (msg.highlight) {
-                    snippetHtml = escapeHtml(String(msg.highlight))
+                    snippetHtml = window.escapeHtml(String(msg.highlight))
                         .replace(/&lt;mark&gt;/g, "<mark>")
                         .replace(/&lt;\/mark&gt;/g, "</mark>");
                 }
-                return `<div class="search-result" data-message-id="${msg.id}" data-channel-id="${msg.channel_id || ''}"><div class="search-result-header"><span class="search-author">${escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+                return `<div class="search-result" data-message-id="${msg.id}" data-channel-id="${msg.channel_id || ''}"><div class="search-result-header"><span class="search-author">${window.escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
             }).join("");
             container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
                 const chanId = el.dataset.channelId;
@@ -478,7 +478,7 @@ window.MessageUI = window.MessageUI || (function () {
             }
             const names = typingUsers.map(u => u.username);
             const text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
-            indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${escapeHtml(text)}</span>`;
+            indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${window.escapeHtml(text)}</span>`;
         },
 
         openPdfPreview(url, filename) {
@@ -517,7 +517,7 @@ window.MessageUI = window.MessageUI || (function () {
                     const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
                     const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
                     const safeDl = escAttr(dl);
-                    const safeErr = escapeHtml(err.message || 'The PDF could not be loaded for preview.');
+                    const safeErr = window.escapeHtml(err.message || 'The PDF could not be loaded for preview.');
                     iframe.srcdoc = `<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${safeErr}</div><a href="${safeDl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`;
                     // Ensure sandbox even if iframe was created before the fix
                     try { iframe.setAttribute('sandbox', ''); } catch {}
@@ -572,14 +572,14 @@ window.MessageUI = window.MessageUI || (function () {
         async submitContentReport(modal, message) {
             const idx = parseInt(document.getElementById("report-attachment").value), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
             const atts = JSON.parse(modal.dataset.attachments), att = atts[idx];
-            if (!att) { showToast("Please select an attachment to report", "error"); return; }
+            if (!att) { window.showToast("Please select an attachment to report", "error"); return; }
             const hash = att.hash || att.checksum || "URL_REPORT", btn = document.getElementById("submit-report-btn");
             btn.disabled = true; btn.textContent = "Submitting...";
             try {
                 const r = await window.PlexiAPI?.reportContentHash(hash, reason, det || null, { uploaderId: message.author_id, messageId: message.id, attachmentUrl: att.url, blockUploader: block });
-                if (r?.error) showToast("Failed to submit report: " + r.error.message, "error");
-                else { showToast("Report submitted successfully.", "success"); modal.classList.add("hidden"); }
-            } catch { showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
+                if (r?.error) window.showToast("Failed to submit report: " + r.error.message, "error");
+                else { window.showToast("Report submitted successfully.", "success"); modal.classList.add("hidden"); }
+            } catch { window.showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
         },
 
         showReadersList(message) {

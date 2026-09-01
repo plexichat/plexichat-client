@@ -234,7 +234,7 @@
             const selectedOptions = Array.from(pollContainer.querySelectorAll(".poll-option-checkbox:checked"))
                 .map(cb => cb.dataset.optionId);
             if (selectedOptions.length === 0) {
-                if (typeof showToast === 'function') showToast("Please select at least one option", "error");
+                if (typeof showToast === 'function') window.showToast("Please select at least one option", "error");
                 return;
             }
             const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
@@ -260,7 +260,7 @@
             indicator = document.createElement("div"); indicator.className = "reply-indicator";
             document.getElementById("message-input-container")?.prepend(indicator);
         }
-        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply">&times;</button>`;
+        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${window.escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${window.escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply">&times;</button>`;
         indicator.querySelector(".cancel-reply").addEventListener("click", window.clearReplyTo);
         document.getElementById("message-input")?.focus();
     };
