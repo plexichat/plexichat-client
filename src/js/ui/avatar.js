@@ -84,7 +84,7 @@ export function renderAvatar(element, user, showInitials = true) {
  * Render avatar with initials for profile modal (larger size)
  */
 export function renderProfileAvatar(element, user) {
-    renderAvatar(element, user, true);
+    window.renderAvatar(element, user, true);
 }
 
 /**

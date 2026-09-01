@@ -256,7 +256,7 @@ async function ensureDbForCurrentUser() {
   const expected = getNamespacedDBName();
   if (!AppState.db) {
     if (AppState.currentUser?.id) {
-      await initDB();
+      await window.initDB();
     }
     return;
   }
@@ -266,7 +266,7 @@ async function ensureDbForCurrentUser() {
     } catch {}
     AppState.db = null;
     AppState._dbName = null;
-    await initDB();
+    await window.initDB();
   }
 }
 

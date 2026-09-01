@@ -219,8 +219,8 @@ var NotificationManager = window.NotificationManager || {
             <div class="notification-item ${notif.read ? '' : 'unread'}" data-id="${notif.id}">
                 <div class="notification-avatar" id="notif-avatar-${notif.id}"></div>
                 <div class="notification-content">
-                    <div class="notification-title">${escapeHtml(notif.title || 'New notification')}</div>
-                    <div class="notification-preview">${escapeHtml(notif.content_preview || '')}</div>
+                    <div class="notification-title">${window.escapeHtml(notif.title || 'New notification')}</div>
+                    <div class="notification-preview">${window.escapeHtml(notif.content_preview || '')}</div>
                     <div class="notification-time">${formatTimestamp(notif.created_at)}</div>
                 </div>
             </div>
@@ -231,7 +231,7 @@ var NotificationManager = window.NotificationManager || {
             const avatarEl = document.getElementById(`notif-avatar-${notif.id}`);
             if (avatarEl && typeof renderAvatar === 'function') {
                 try {
-                    renderAvatar(avatarEl, { id: notif.sender_id, username: notif.title });
+                    window.renderAvatar(avatarEl, { id: notif.sender_id, username: notif.title });
                 } catch (err) {
                     console.warn('Failed to render avatar for notification:', err);
                 }
@@ -297,7 +297,7 @@ var NotificationManager = window.NotificationManager || {
             this.updateBadge();
             this.renderNotifications();
             if (hadUnread) {
-                showToast('All notifications marked as read', 'success');
+                window.showToast('All notifications marked as read', 'success');
             }
         } catch (err) {
             console.warn('Failed to mark all read:', err);
@@ -334,7 +334,7 @@ var NotificationManager = window.NotificationManager || {
     
     // Show in-app toast notification
     showInAppNotification(message, type = 'info') {
-        showToast(message, type);
+        window.showToast(message, type);
     },
     
     // Play notification sound

@@ -2,8 +2,6 @@
  * Plexichat UI Utilities - Transcript export modal
  */
 
-import { openModal } from './modal.js';
-
 /**
  * Show the transcript export modal for a channel.
  */
@@ -90,5 +88,5 @@ export function showTranscriptExportModal(channelId) {
         }
     });
 
-    openModal('export-transcript-modal');
+    window.openModal('export-transcript-modal');
 }

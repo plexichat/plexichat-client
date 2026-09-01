@@ -1,5 +1,3 @@
-import { escapeHtml } from './sanitize.js';
-import { escapeAttribute } from './sanitize.js';
 import { renderMenuLoading } from './loading.js';
 
 /**
@@ -54,9 +52,9 @@ const ContextMenu = {
                 return `<div class="context-menu-item loading-item">${renderMenuLoading(item.label || 'Loading...')}</div>`;
             }
             const dangerClass = item.danger ? 'danger' : '';
-            const iconClassAttr = item.iconClass ? ` ${escapeHtml(item.iconClass)}` : '';
-            const iconHtml = item.icon ? `<i class="ph ph-${escapeHtml(item.icon)}${iconClassAttr}"></i>` : '';
-            return `<div class="context-menu-item ${dangerClass}" data-action="${escapeAttribute(item.action)}">${iconHtml}<span class="context-menu-label">${escapeHtml(item.label)}</span></div>`;
+            const iconClassAttr = item.iconClass ? ` ${window.escapeHtml(item.iconClass)}` : '';
+            const iconHtml = item.icon ? `<i class="ph ph-${window.escapeHtml(item.icon)}${iconClassAttr}"></i>` : '';
+            return `<div class="context-menu-item ${dangerClass}" data-action="${window.escapeAttribute(item.action)}">${iconHtml}<span class="context-menu-label">${window.escapeHtml(item.label)}</span></div>`;
         }).join('');
 
         itemsContainer.querySelectorAll('.context-menu-item:not(.loading-item)').forEach(el => {

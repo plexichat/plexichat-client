@@ -2,7 +2,7 @@
  * Plexichat UI Utilities - Markdown rendering and message scrolling
  */
 
-import { escapeHtml, escapeAttribute, sanitizeUrl } from './sanitize.js';
+import { sanitizeUrl } from './sanitize.js';
 
 /**
  * Scroll to a rendered message by id and flash-highlight it.
@@ -45,7 +45,7 @@ export function renderMarkdown(text) {
     const links = [];
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
         if (/^Attachment:\s/.test(label)) return m;
-        const safe = typeof sanitizeUrl === "function" ? sanitizeUrl(url) : url;
+        const safe = typeof sanitizeUrl === "function" ? window.sanitizeUrl(url) : url;
         if (!safe) return m;
         const i = links.push({ label, url: safe }) - 1;
         return `${NS}L${i}${NS}`;
@@ -54,7 +54,7 @@ export function renderMarkdown(text) {
     // Always escape raw text first — this keeps any user-supplied HTML
     // inert and is the single source of truth for XSS safety.  Everything
     // below operates on the already-escaped string.
-    let src = escapeHtml(text);
+    let src = window.escapeHtml(text);
 
     // Pull fenced code blocks out FIRST so their contents are never
     // interpreted as markdown (including inline code).  Then extract
@@ -168,7 +168,7 @@ export function renderMarkdown(text) {
     html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
         const link = links[+i];
         if (!link) return '';
-        return `<a href="${escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.label)}</a>`;
+        return `<a href="${window.escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${window.escapeHtml(link.label)}</a>`;
     });
     return html;
 }

@@ -35,7 +35,7 @@ export function closeModal(modalId) {
  * Close all open modals
  */
 export function closeAllModals() {
-    document.querySelectorAll('.modal[id]').forEach((modal) => closeModal(modal.id));
+    document.querySelectorAll('.modal[id]').forEach((modal) => window.closeModal(modal.id));
 }
 
 /**
@@ -49,7 +49,7 @@ export function setupModalCloseHandlers() {
         if (overlay) {
             overlay.addEventListener('click', () => {
                 if (modal.dataset.persistent !== 'true') {
-                    closeModal(modal.id);
+                    window.closeModal(modal.id);
                 }
             });
         }
@@ -57,7 +57,7 @@ export function setupModalCloseHandlers() {
         modal.querySelectorAll('[data-close]').forEach(btn => {
             btn.addEventListener('click', () => {
                 if (modal.dataset.persistent !== 'true') {
-                    closeModal(modal.id);
+                    window.closeModal(modal.id);
                 }
             });
         });
@@ -67,7 +67,7 @@ export function setupModalCloseHandlers() {
         if (e.key === 'Escape') {
             document.querySelectorAll('.modal:not(.hidden)').forEach(modal => {
                 if (modal.dataset.persistent !== 'true') {
-                    closeModal(modal.id);
+                    window.closeModal(modal.id);
                 }
             });
         }
@@ -323,18 +323,18 @@ export async function showAutoModAuditModal(violationId) {
         const matched = v.matched_content || '(none)';
         const rate = v.metadata && v.metadata.rate_tracking ? v.metadata.rate_tracking : null;
         const rateHtml = rate
-            ? `<div class="audit-row"><dt>Violations (window)</dt><dd>${escapeHtml(String(rate.count))} / ${escapeHtml(String(rate.max_violations_before_action))}</dd></div>`
+            ? `<div class="audit-row"><dt>Violations (window)</dt><dd>${window.escapeHtml(String(rate.count))} / ${window.escapeHtml(String(rate.max_violations_before_action))}</dd></div>`
             : '';
 
         details.innerHTML = `
             <dl class="automod-audit-list">
-                <div class="audit-row"><dt>Violation ID</dt><dd>${escapeHtml(String(v.id))}</dd></div>
-                <div class="audit-row"><dt>Rule</dt><dd>${escapeHtml(String(ruleType))}</dd></div>
-                <div class="audit-row"><dt>Severity</dt><dd>${escapeHtml(String(severity))}</dd></div>
-                <div class="audit-row"><dt>Matched content</dt><dd class="audit-matched">${escapeHtml(String(matched))}</dd></div>
-                <div class="audit-row"><dt>Actions taken</dt><dd>${escapeHtml(String(actions))}</dd></div>
-                <div class="audit-row"><dt>User ID</dt><dd>${escapeHtml(String(v.user_id))}</dd></div>
-                <div class="audit-row"><dt>Channel ID</dt><dd>${escapeHtml(String(v.channel_id))}</dd></div>
+                <div class="audit-row"><dt>Violation ID</dt><dd>${window.escapeHtml(String(v.id))}</dd></div>
+                <div class="audit-row"><dt>Rule</dt><dd>${window.escapeHtml(String(ruleType))}</dd></div>
+                <div class="audit-row"><dt>Severity</dt><dd>${window.escapeHtml(String(severity))}</dd></div>
+                <div class="audit-row"><dt>Matched content</dt><dd class="audit-matched">${window.escapeHtml(String(matched))}</dd></div>
+                <div class="audit-row"><dt>Actions taken</dt><dd>${window.escapeHtml(String(actions))}</dd></div>
+                <div class="audit-row"><dt>User ID</dt><dd>${window.escapeHtml(String(v.user_id))}</dd></div>
+                <div class="audit-row"><dt>Channel ID</dt><dd>${window.escapeHtml(String(v.channel_id))}</dd></div>
                 ${rateHtml}
                 <div class="audit-row"><dt>Recorded</dt><dd>${formatTimestamp(v.created_at)}</dd></div>
             </dl>
