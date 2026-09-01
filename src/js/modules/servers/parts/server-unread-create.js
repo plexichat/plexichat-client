@@ -5,6 +5,8 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+import { loadServers } from '../server-ui.js';
+
 import {
   escapeCssSelector,
 } from './server-join-ui.js';
@@ -211,7 +213,7 @@ const SERVER_TEMPLATES = {
 async function createServer(name, description, template) {
     const result = await PlexiAPI.createServer(name, description);
     if (result.error) {
-        showToast('Failed to create server: ' + result.error.message, 'error');
+        window.showToast('Failed to create server: ' + result.error.message, 'error');
         return null;
     }
 
@@ -221,13 +223,13 @@ async function createServer(name, description, template) {
         const exists = (AppState.servers || []).some(s => String(s.id) === String(result.id));
         if (!exists) {
             AppState.servers = [...(AppState.servers || []), result];
-            if (typeof renderServerList === 'function') await renderServerList();
+            if (typeof renderServerList === 'function') await window.renderServerList();
         }
     }
 
     const templateDef = SERVER_TEMPLATES[template || 'blank'];
     if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
-        showToast('Creating channels from template...', 'info');
+        window.showToast('Creating channels from template...', 'info');
         for (const ch of templateDef.channels) {
             await PlexiAPI.createChannel(result.id, {
                 name: ch.name,
@@ -237,8 +239,8 @@ async function createServer(name, description, template) {
         }
     }
 
-    showToast('Server created!', 'success');
-    await loadServers();
+    window.showToast('Server created!', 'success');
+    await window.loadServers();
     // The GET /servers response can lag behind the just-created membership
     // (backend cache/eventual consistency), so re-insert the new server if
     // loadServers didn't already include it. This keeps it visible in the rail.
@@ -248,8 +250,8 @@ async function createServer(name, description, template) {
             AppState.servers = [...(AppState.servers || []), result];
         }
     }
-    if (typeof renderServerList === 'function') await renderServerList();
-    setTimeout(() => selectServer(result.id), 200);
+    if (typeof renderServerList === 'function') await window.renderServerList();
+    setTimeout(() => window.selectServer(result.id), 200);
     return result;
 }
 
@@ -261,20 +263,20 @@ async function handleInviteCode(code) {
         if (invite.error) {
             let msg = 'Invalid or expired invite code';
             if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
-            showToast(msg, 'error');
+            window.showToast(msg, 'error');
             return;
         }
         const isJoined = invite.server_id && AppState.servers.some(s => String(s.id) === String(invite.server_id));
         if (isJoined) {
-            showToast('You are already a member of ' + (invite.server_name || 'this server') + '!', 'info');
-            if (invite.server_id) selectServer(invite.server_id);
+            window.showToast('You are already a member of ' + (invite.server_name || 'this server') + '!', 'info');
+            if (invite.server_id) window.selectServer(invite.server_id);
             return;
         }
         const confirmJoin = confirm('Join "' + (invite.server_name || 'this server') + '"?');
-        if (confirmJoin) await joinServer(inviteCode);
+        if (confirmJoin) await window.joinServer(inviteCode);
     } catch (err) {
         console.error('Error handling invite:', err);
-        showToast('Failed to process invite', 'error');
+        window.showToast('Failed to process invite', 'error');
     }
 }
 

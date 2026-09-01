@@ -8,7 +8,7 @@ function showChannelContextMenu(e, channel) {
     const unreadCount = AppState.unreadCounts[String(channel.id)] || 0;
     const items = [
         { label: 'Edit Channel', action: 'edit', handler: () => openEditChannelModal(channel) },
-        { label: 'Create Invite', action: 'invite', handler: () => createChannelInvite(channel.id) },
+        { label: 'Create Invite', action: 'invite', handler: () => window.createChannelInvite(channel.id) },
         { label: 'Slowmode', action: 'slowmode', handler: () => { if (typeof window.showSlowmodeDialog === 'function') window.showSlowmodeDialog(channel.id); } },
     ];
 
@@ -66,16 +66,16 @@ async function createChannel(serverId, name, type, topic, slowmode = 0, readRece
     });
     
     if (result.error) {
-        showToast('Failed to create channel: ' + result.error.message, 'error');
+        window.showToast('Failed to create channel: ' + result.error.message, 'error');
         return null;
     }
     
-    showToast('Channel created!', 'success');
+    window.showToast('Channel created!', 'success');
     await loadChannels(serverId);
     
     // Only auto-select if it's a text-like channel
     if (!['voice', 'stage'].includes(type)) {
-        selectChannel(result.id);
+        window.selectChannel(result.id);
     }
     
     return result;
@@ -84,11 +84,11 @@ async function createChannel(serverId, name, type, topic, slowmode = 0, readRece
 async function updateChannel(channelId, data) {
     const result = await PlexiAPI.updateChannel(channelId, data);
     if (result.error) {
-        showToast('Failed to update channel: ' + result.error.message, 'error');
+        window.showToast('Failed to update channel: ' + result.error.message, 'error');
         return null;
     }
     
-    showToast('Channel updated', 'success');
+    window.showToast('Channel updated', 'success');
     
     if (AppState.currentServer) {
         await loadChannels(AppState.currentServer.id);
@@ -107,11 +107,11 @@ async function deleteChannel(channelId) {
     
     const result = await PlexiAPI.deleteChannel(channelId);
     if (result.error) {
-        showToast('Failed to delete channel: ' + result.error.message, 'error');
+        window.showToast('Failed to delete channel: ' + result.error.message, 'error');
         return;
     }
     
-    showToast('Channel deleted', 'success');
+    window.showToast('Channel deleted', 'success');
     
     if (AppState.currentChannel?.id === channelId) {
         AppState.currentChannel = null;
@@ -131,7 +131,7 @@ async function createChannelInvite(channelId) {
     
     const result = await PlexiAPI.createInvite(channelId, maxAge, maxUses);
     if (result.error) {
-        showToast('Failed to create invite: ' + result.error.message, 'error');
+        window.showToast('Failed to create invite: ' + result.error.message, 'error');
         return;
     }
     
@@ -140,7 +140,7 @@ async function createChannelInvite(channelId) {
         inviteLink.value = `${window.location.origin}/invite/${result.code}`;
     }
     
-    openModal('create-invite-modal');
+    window.openModal('create-invite-modal');
 }
 
 function openEditChannelModal(channel) {
@@ -161,7 +161,7 @@ function openEditChannelModal(channel) {
     document.getElementById('create-channel-error').textContent = '';
     
     window.syncCreateChannelForm?.();
-    openModal('create-channel-modal');
+    window.openModal('create-channel-modal');
 }
 
 function handleChannelCreate(data) {
@@ -220,6 +220,7 @@ function handleChannelDelete(data) {
 
 window.showChannelContextMenu = showChannelContextMenu;
 window.createChannel = createChannel;
+window.createChannelInvite = createChannelInvite;
 window.updateChannel = updateChannel;
 window.handleChannelCreate = handleChannelCreate;
 window.handleChannelUpdate = handleChannelUpdate;
