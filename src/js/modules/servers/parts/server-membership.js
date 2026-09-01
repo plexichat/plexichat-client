@@ -12,7 +12,7 @@ import {
 function openServerProfile() {
     const currentUserId = AppState.currentUser?.id;
     if (!currentUserId) {
-        showToast('Unable to open profile: user not loaded', 'error');
+        window.showToast('Unable to open profile: user not loaded', 'error');
         return;
     }
 
@@ -22,7 +22,7 @@ function openServerProfile() {
         return;
     }
 
-    showToast('Profile viewer is unavailable right now', 'error');
+    window.showToast('Profile viewer is unavailable right now', 'error');
 }
 
 async function deleteServer(serverId) {
@@ -33,21 +33,21 @@ async function deleteServer(serverId) {
     if (!serverName) return false;
     
     if (serverName !== server.name) {
-        showToast('Server name does not match. Deletion cancelled.', 'error');
+        window.showToast('Server name does not match. Deletion cancelled.', 'error');
         return false;
     }
     
     const result = await PlexiAPI.deleteServer(serverId);
     if (result.error) {
-        showToast('Failed to delete server: ' + result.error.message, 'error');
+        window.showToast('Failed to delete server: ' + result.error.message, 'error');
         return result;
     }
     
-    showToast('Server deleted', 'success');
+    window.showToast('Server deleted', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
-    await loadServers();
-    selectServer('home');
+    await window.loadServers();
+    window.selectServer('home');
     return result;
 }
 
@@ -56,26 +56,26 @@ async function leaveServer(serverId) {
     
     const result = await PlexiAPI.leaveServer(serverId);
     if (result.error) {
-        showToast('Failed to leave server: ' + result.error.message, 'error');
+        window.showToast('Failed to leave server: ' + result.error.message, 'error');
         return;
     }
     
-    showToast('Left server', 'success');
+    window.showToast('Left server', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
-    await loadServers();
-    selectServer('home');
+    await window.loadServers();
+    window.selectServer('home');
 }
 
 async function updateServer(serverId, data) {
     const result = await PlexiAPI.updateServer(serverId, data);
     if (result.error) {
-        showToast('Failed to update server: ' + result.error.message, 'error');
+        window.showToast('Failed to update server: ' + result.error.message, 'error');
         return null;
     }
     
-    showToast('Server updated', 'success');
-    await loadServers();
+    window.showToast('Server updated', 'success');
+    await window.loadServers();
     return result;
 }
 
@@ -84,7 +84,7 @@ async function createServerInvite(serverId) {
     const textChannel = channels.find(c => c.channel_type === 'text');
     
     if (!textChannel) {
-        showToast('No text channel available for invite', 'error');
+        window.showToast('No text channel available for invite', 'error');
         return;
     }
     
@@ -94,7 +94,7 @@ async function createServerInvite(serverId) {
     
     const result = await PlexiAPI.createInvite(textChannel.id, maxAge, maxUses);
     if (result.error) {
-        showToast('Failed to create invite: ' + result.error.message, 'error');
+        window.showToast('Failed to create invite: ' + result.error.message, 'error');
         return;
     }
     
@@ -123,7 +123,7 @@ async function createServerInvite(serverId) {
     // Load friends for the invite friends tab
     loadFriendsForInvite(serverId);
     
-    openModal('create-invite-modal');
+    window.openModal('create-invite-modal');
 }
 
 function setupInviteModalTabs(serverId) {
@@ -181,7 +181,7 @@ async function loadFriendsForInvite(serverId) {
 
         item.innerHTML = `
             <div class="friend-invite-avatar" style="background: ${getAvatarColor(friend.user_id)}"></div>
-            <span class="friend-invite-name">${escapeHtml(displayName)}</span>
+            <span class="friend-invite-name">${window.escapeHtml(displayName)}</span>
             <button class="btn btn-primary btn-sm invite-friend-btn">Invite</button>
         `;
 
@@ -214,14 +214,14 @@ async function sendInviteToFriend(userId, username, serverId) {
     const textChannel = channels.find(c => c.channel_type === 'text');
     
     if (!textChannel) {
-        showToast('No text channel available for invite', 'error');
+        window.showToast('No text channel available for invite', 'error');
         return;
     }
     
     // Create a single-use invite specifically for this user (max_uses=1, expires in 7 days)
     const inviteResult = await PlexiAPI.createInvite(textChannel.id, 604800, 1);
     if (inviteResult.error) {
-        showToast('Failed to create invite: ' + inviteResult.error.message, 'error');
+        window.showToast('Failed to create invite: ' + inviteResult.error.message, 'error');
         return;
     }
     const inviteCode = inviteResult.code;
@@ -229,7 +229,7 @@ async function sendInviteToFriend(userId, username, serverId) {
     // Create or get DM channel
     const dmResult = await PlexiAPI.createDM(userId);
     if (dmResult.error) {
-        showToast('Failed to send invite: ' + dmResult.error.message, 'error');
+        window.showToast('Failed to send invite: ' + dmResult.error.message, 'error');
         return;
     }
     
@@ -272,11 +272,11 @@ async function sendInviteToFriend(userId, username, serverId) {
     );
     
     if (msgResult.error) {
-        showToast('Failed to send invite message: ' + msgResult.error.message, 'error');
+        window.showToast('Failed to send invite message: ' + msgResult.error.message, 'error');
         return;
     }
     
-    showToast(`Invite sent to ${username}!`, 'success');
+    window.showToast(`Invite sent to ${username}!`, 'success');
 }
 
 async function joinServer(inviteCode) {
@@ -284,13 +284,13 @@ async function joinServer(inviteCode) {
     
     const result = await PlexiAPI.joinServer(code);
     if (result.error) {
-        showToast('Failed to join server: ' + result.error.message, 'error');
+        window.showToast('Failed to join server: ' + result.error.message, 'error');
         return null;
     }
     
-    showToast('Joined server!', 'success');
-    await loadServers();
-    if (result.server_id) selectServer(result.server_id);
+    window.showToast('Joined server!', 'success');
+    await window.loadServers();
+    if (result.server_id) window.selectServer(result.server_id);
     return result;
 }
 

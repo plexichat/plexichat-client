@@ -24,7 +24,7 @@ async function loadChannels(serverId, autoSelect = true) {
 
     const result = await PlexiAPI.getServerChannels(serverId);
     if (result.error) {
-        showToast('Failed to load channels: ' + result.error.message, 'error');
+        window.showToast('Failed to load channels: ' + result.error.message, 'error');
         return;
     }
 
@@ -34,7 +34,7 @@ async function loadChannels(serverId, autoSelect = true) {
 
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
         const textChannel = AppState.channels[serverId].find(c => ['text', 'announcement'].includes(c.channel_type));
-        if (textChannel) selectChannel(textChannel.id);
+        if (textChannel) window.selectChannel(textChannel.id);
     }
 }
 
@@ -69,7 +69,7 @@ function renderChannelList(serverId) {
             if (typeof window.openCreateChannelModal === 'function') {
                 window.openCreateChannelModal();
             } else {
-                openModal('create-channel-modal');
+                window.openModal('create-channel-modal');
             }
         });
         list.appendChild(addChannelBtn);
@@ -82,7 +82,7 @@ function renderChannelList(serverId) {
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
-        catEl.innerHTML = `<span>${escapeHtml(category.name)}</span>`;
+        catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
 
         channels.filter(c => c.category_id === category.id).forEach(channel => {
@@ -109,7 +109,7 @@ function createChannelItem(channel) {
         ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>`
         : '';
 
-    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
+    item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
 
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
@@ -133,12 +133,12 @@ function createChannelItem(channel) {
                 }
                 closeMobilePanels();
             } else {
-                showToast('Voice module not loaded', 'error');
+                window.showToast('Voice module not loaded', 'error');
             }
         });
     } else {
         item.addEventListener('click', () => {
-            selectChannel(channel.id);
+            window.selectChannel(channel.id);
             closeMobilePanels();
         });
     }
@@ -193,7 +193,7 @@ async function selectChannel(channelId) {
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
         if (result.error) {
-            showToast('Failed to load channel', 'error');
+            window.showToast('Failed to load channel', 'error');
             return;
         }
         AppState.currentChannel = result;

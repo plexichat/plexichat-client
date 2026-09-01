@@ -27,11 +27,11 @@ async function loadChannelSettings(serverId) {
     
     // Populate default channel select
     defaultSelect.innerHTML = '<option value="">Select a channel...</option>' + 
-        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('');
+        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
     
     // Populate system channel select
     systemSelect.innerHTML = '<option value="">None (disabled)</option>' + 
-        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${escapeHtml(c.name)}</option>`).join('');
+        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
 }
 
 async function loadServerEmoji(serverId) {
@@ -60,17 +60,17 @@ async function loadServerEmoji(serverId) {
     }
     
     list.innerHTML = emoji.map(e => `
-        <div class="emoji-item" data-emoji-id="${escapeAttribute(e.id)}">
-            <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" class="emoji-preview" loading="lazy">
+        <div class="emoji-item" data-emoji-id="${window.escapeAttribute(e.id)}">
+            <img src="${window.sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${window.escapeAttribute(e.name)}:" class="emoji-preview" loading="lazy">
             <div class="emoji-info">
-                <span class="emoji-name">:${escapeHtml(e.name)}:</span>
-                <span class="emoji-uploader">by ${escapeHtml(e.uploader_username || 'Unknown')}</span>
+                <span class="emoji-name">:${window.escapeHtml(e.name)}:</span>
+                <span class="emoji-uploader">by ${window.escapeHtml(e.uploader_username || 'Unknown')}</span>
             </div>
             <div class="emoji-actions">
-                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${escapeAttribute(e.name)}:">
+                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${window.escapeAttribute(e.name)}:">
                     <i class="ph ph-copy-simple"></i>
                 </button>
-                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${escapeAttribute(e.id)}" data-emoji-name="${escapeAttribute(e.name)}">
+                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${window.escapeAttribute(e.id)}" data-emoji-name="${window.escapeAttribute(e.name)}">
                     <i class="ph ph-trash"></i>
                 </button>
             </div>
@@ -81,7 +81,7 @@ async function loadServerEmoji(serverId) {
     list.querySelectorAll('.copy-emoji-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             navigator.clipboard.writeText(btn.dataset.code);
-            showToast('Emoji code copied!', 'success');
+            window.showToast('Emoji code copied!', 'success');
         });
     });
     
@@ -93,9 +93,9 @@ async function loadServerEmoji(serverId) {
             
             const result = await PlexiAPI.deleteEmoji(serverId, emojiId);
             if (result.error) {
-                showToast('Failed to delete emoji: ' + result.error.message, 'error');
+                window.showToast('Failed to delete emoji: ' + result.error.message, 'error');
             } else {
-                showToast('Emoji deleted', 'success');
+                window.showToast('Emoji deleted', 'success');
                 loadServerEmoji(serverId);
             }
         });
@@ -122,11 +122,11 @@ async function loadServerInvites(serverId) {
     }
     
     list.innerHTML = invites.map(invite => `
-        <div class="invite-item" data-code="${escapeAttribute(encodeURIComponent(invite.code))}">
+        <div class="invite-item" data-code="${window.escapeAttribute(encodeURIComponent(invite.code))}">
             <div class="invite-info">
-                <span class="invite-code">${escapeHtml(invite.code)}</span>
+                <span class="invite-code">${window.escapeHtml(invite.code)}</span>
                 <span class="invite-uses">${invite.uses || 0}${invite.max_uses ? '/' + invite.max_uses : ''} uses</span>
-                <span class="invite-creator">by ${escapeHtml(invite.inviter?.username || 'Unknown')}</span>
+                <span class="invite-creator">by ${window.escapeHtml(invite.inviter?.username || 'Unknown')}</span>
             </div>
             <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
         </div>
@@ -140,15 +140,15 @@ async function loadServerInvites(serverId) {
             // Disable button and show loading state
             btn.disabled = true;
             btn.dataset.originalText = 'Delete';
-            btn.innerHTML = renderSpinner('xs') + ' Deleting...';
+            btn.innerHTML = window.renderSpinner('xs') + ' Deleting...';
             
             const result = await PlexiAPI.deleteInvite(code);
             if (result.error) {
-                showToast('Failed to delete invite', 'error');
+                window.showToast('Failed to delete invite', 'error');
                 btn.disabled = false;
                 btn.textContent = 'Delete';
             } else {
-                showToast('Invite deleted', 'success');
+                window.showToast('Invite deleted', 'success');
                 // Remove the item from DOM immediately
                 inviteItem.remove();
                 // Check if list is now empty
@@ -170,7 +170,7 @@ async function loadServerWebhooks(serverId) {
     const channels = AppState.channels?.[serverId] || [];
     const textChannels = channels.filter(ch => (ch.channel_type || '').toLowerCase() === 'text');
     channelSelect.innerHTML = '<option value="">Select a channel...</option>' +
-        textChannels.map(ch => `<option value="${String(ch.id)}">${escapeHtml(ch.name || 'unnamed')}</option>`).join('');
+        textChannels.map(ch => `<option value="${String(ch.id)}">${window.escapeHtml(ch.name || 'unnamed')}</option>`).join('');
 
     const result = await PlexiAPI.getServerWebhooks(serverId);
     if (result.error) {
@@ -226,9 +226,9 @@ function openWebhookSecretModal(webhookUrl) {
             if (!tokenInput?.value) return;
             try {
                 await navigator.clipboard.writeText(tokenInput.value);
-                showToast('Webhook token copied', 'success');
+                window.showToast('Webhook token copied', 'success');
                          } catch {
-                showToast('Failed to copy webhook token', 'error');
+                window.showToast('Failed to copy webhook token', 'error');
             }
         });
 
@@ -237,9 +237,9 @@ function openWebhookSecretModal(webhookUrl) {
             if (!urlInput?.value) return;
             try {
                 await navigator.clipboard.writeText(urlInput.value);
-                showToast('Webhook URL copied', 'success');
+                window.showToast('Webhook URL copied', 'success');
             } catch {
-                showToast('Failed to copy webhook URL', 'error');
+                window.showToast('Failed to copy webhook URL', 'error');
             }
         });
     }
@@ -265,20 +265,20 @@ function renderServerWebhooksList(serverId, webhooks) {
         const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
         const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
         const avatarHtml = avatarUrl
-            ? `<img src="${sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
+            ? `<img src="${window.sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
             : `<div class="webhook-item-avatar-fallback"><i class="ph ph-user"></i></div>`;
         const signedBadge = w.require_signed_deliveries
             ? '<span class="webhook-item-badge" title="Unsigned executions are rejected even with a valid token">Signed</span>'
             : '';
 
         return `
-            <div class="webhook-item" data-webhook-id="${escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
+            <div class="webhook-item" data-webhook-id="${window.escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
                 ${avatarHtml}
                 <div class="webhook-item-main">
-                    <div class="webhook-item-name">${escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
+                    <div class="webhook-item-name">${window.escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
                     <div class="webhook-item-meta">
-                        <span>ID: ${escapeHtml(String(w.id))}</span>
-                        <span>Channel: #${escapeHtml(channel?.name || String(w.channel_id))}</span>
+                        <span>ID: ${window.escapeHtml(String(w.id))}</span>
+                        <span>Channel: #${window.escapeHtml(channel?.name || String(w.channel_id))}</span>
                     </div>
                 </div>
                 <div class="webhook-item-actions">
@@ -296,7 +296,7 @@ function renderServerWebhooksList(serverId, webhooks) {
             // SECURITY (F4): secrets are never cached client-side; they are
             // shown once (modal) at creation/regeneration. Copying again
             // requires regenerating the token.
-            showToast('Webhook URL is only shown at creation or after regenerating the token.', 'error');
+            window.showToast('Webhook URL is only shown at creation or after regenerating the token.', 'error');
         });
     });
 
@@ -308,16 +308,16 @@ function renderServerWebhooksList(serverId, webhooks) {
 
             const result = await PlexiAPI.regenerateWebhookToken(webhookId);
             if (result?.error) {
-                showToast('Failed to regenerate webhook token: ' + result.error.message, 'error');
+                window.showToast('Failed to regenerate webhook token: ' + result.error.message, 'error');
                 return;
             }
 
             const urlText = result?.url || '';
             if (urlText) {
                 openWebhookSecretModal(urlText);
-                showToast('Token regenerated', 'success');
+                window.showToast('Token regenerated', 'success');
             } else {
-                showToast('Token regenerated', 'success');
+                window.showToast('Token regenerated', 'success');
             }
         });
     });
@@ -344,11 +344,11 @@ function renderServerWebhooksList(serverId, webhooks) {
 
             const result = await PlexiAPI.updateWebhook(webhookId, payload);
             if (result?.error) {
-                showToast('Failed to update webhook: ' + result.error.message, 'error');
+                window.showToast('Failed to update webhook: ' + result.error.message, 'error');
                 return;
             }
 
-            showToast('Webhook updated', 'success');
+            window.showToast('Webhook updated', 'success');
             loadServerWebhooks(serverId);
         });
     });
@@ -361,10 +361,10 @@ function renderServerWebhooksList(serverId, webhooks) {
 
             const result = await PlexiAPI.deleteWebhook(webhookId);
             if (result?.error) {
-                showToast('Failed to delete webhook: ' + result.error.message, 'error');
+                window.showToast('Failed to delete webhook: ' + result.error.message, 'error');
                 return;
             }
-            showToast('Webhook deleted', 'success');
+            window.showToast('Webhook deleted', 'success');
             loadServerWebhooks(serverId);
         });
     });
@@ -385,18 +385,18 @@ async function createServerWebhook(serverId) {
     const requireSigned = Boolean(requireSignedInput?.checked);
 
     if (!channelId) {
-        showToast('Select a channel for the webhook', 'error');
+        window.showToast('Select a channel for the webhook', 'error');
         return;
     }
     if (!name) {
-        showToast('Webhook name is required', 'error');
+        window.showToast('Webhook name is required', 'error');
         return;
     }
 
     const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null, requireSigned);
     if (result?.error) {
         resultEl.textContent = '';
-        showToast('Failed to create webhook: ' + result.error.message, 'error');
+        window.showToast('Failed to create webhook: ' + result.error.message, 'error');
         return;
     }
 
@@ -410,7 +410,7 @@ async function createServerWebhook(serverId) {
 
     nameInput.value = '';
     avatarInput.value = '';
-    showToast('Webhook created', 'success');
+    window.showToast('Webhook created', 'success');
     await loadServerWebhooks(serverId);
 }
 
@@ -425,16 +425,16 @@ async function sendWebhookTestMessage() {
     const content = (contentInput.value || '').trim();
 
     if (!webhookId || !token) {
-        showToast('Webhook ID and token are required', 'error');
+        window.showToast('Webhook ID and token are required', 'error');
         return;
     }
 
     const result = await PlexiAPI.executeWebhook(webhookId, token, content || 'Webhook test message', { wait: false });
     if (result?.error) {
-        showToast('Webhook test failed: ' + result.error.message, 'error');
+        window.showToast('Webhook test failed: ' + result.error.message, 'error');
         return;
     }
-    showToast('Webhook test message sent', 'success');
+    window.showToast('Webhook test message sent', 'success');
 }
 
 async function loadServerBans(serverId) {
@@ -459,8 +459,8 @@ async function loadServerBans(serverId) {
     list.innerHTML = bans.map(ban => `
         <div class="ban-item" data-user-id="${ban.user_id}">
             <div class="ban-info">
-                <span class="ban-username">${escapeHtml(ban.user?.username || 'Unknown User')}</span>
-                <span class="ban-reason">${ban.reason ? escapeHtml(ban.reason) : 'No reason provided'}</span>
+                <span class="ban-username">${window.escapeHtml(ban.user?.username || 'Unknown User')}</span>
+                <span class="ban-reason">${ban.reason ? window.escapeHtml(ban.reason) : 'No reason provided'}</span>
             </div>
             <button class="btn btn-small btn-secondary unban-btn" title="Unban this user">Unban</button>
         </div>
@@ -471,9 +471,9 @@ async function loadServerBans(serverId) {
             const userId = btn.closest('.ban-item').dataset.userId;
             const result = await PlexiAPI.unbanMember(serverId, userId);
             if (result.error) {
-                showToast('Failed to unban user', 'error');
+                window.showToast('Failed to unban user', 'error');
             } else {
-                showToast('User unbanned', 'success');
+                window.showToast('User unbanned', 'success');
                 loadServerBans(serverId);
             }
         });
@@ -502,9 +502,9 @@ async function loadServerAuditLog(serverId) {
     list.innerHTML = entries.map(entry => `
         <div class="audit-entry">
             <div class="audit-info">
-                <span class="audit-user">${escapeHtml(entry.user?.username || 'Unknown')}</span>
+                <span class="audit-user">${window.escapeHtml(entry.user?.username || 'Unknown')}</span>
                 <span class="audit-action">${formatAuditAction(entry.action)}</span>
-                <span class="audit-target">${escapeHtml(entry.target_name || '')}</span>
+                <span class="audit-target">${window.escapeHtml(entry.target_name || '')}</span>
             </div>
             <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
         </div>
@@ -528,8 +528,8 @@ async function loadOnboardingPresets(serverId) {
         <div class="feature-preset-card" data-preset="${p.id}">
             <div class="feature-preset-icon">${p.icon}</div>
             <div class="feature-preset-info">
-                <h4>${escapeHtml(p.name)}</h4>
-                <p>${escapeHtml(p.desc)}</p>
+                <h4>${window.escapeHtml(p.name)}</h4>
+                <p>${window.escapeHtml(p.desc)}</p>
             </div>
             <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}">Apply</button>
         </div>
@@ -541,21 +541,21 @@ async function loadOnboardingPresets(serverId) {
             const presetId = btn.dataset.presetId;
             btn.disabled = true;
             btn.dataset.originalText = 'Apply';
-            btn.innerHTML = renderSpinner('xs') + ' Applying...';
+            btn.innerHTML = window.renderSpinner('xs') + ' Applying...';
             try {
                 const result = await PlexiAPI.applyOnboardingPreset(serverId, presetId);
                 if (result.error) {
-                    showToast('Failed to apply preset: ' + result.error.message, 'error');
+                    window.showToast('Failed to apply preset: ' + result.error.message, 'error');
                     btn.textContent = 'Apply';
                     btn.disabled = false;
                     return;
                 }
-                showToast(`${presets.find(p => p.id === presetId)?.name || 'Preset'} onboarding applied!`, 'success');
+                window.showToast(`${presets.find(p => p.id === presetId)?.name || 'Preset'} onboarding applied!`, 'success');
                 btn.innerHTML = '<i class="ph ph-check"></i> Applied';
                 btn.classList.remove('btn-secondary');
                 btn.classList.add('btn-primary');
             } catch {
-                showToast('Failed to apply preset', 'error');
+                window.showToast('Failed to apply preset', 'error');
                 btn.textContent = 'Apply';
                 btn.disabled = false;
             }

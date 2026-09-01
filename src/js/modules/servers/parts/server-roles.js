@@ -8,98 +8,8 @@
 // Single source of truth: the catalog mirrors the backend SERVER_PERMISSIONS
 // (previously this file carried its own divergent copy).
 import { AVAILABLE_PERMISSIONS } from '../permissions.js';
-import { escapeHtml } from '../../../ui/sanitize.js';
+import { showElementLoading } from '../../../ui/dom-loading.js';
 
-async function loadServerRoles(serverId) {
-    const rolesList = document.getElementById('roles-list');
-    if (!rolesList) return;
-
-    showElementLoading(rolesList, 'Loading roles...');
-
-    const result = await PlexiAPI.getRoles(serverId);
-    if (result.error) {
-        rolesList.innerHTML = '<div class="error">Failed to load roles</div>';
-        return;
-    }
-
-    const roles = Array.isArray(result) ? result : [];
-    AppState.roles = AppState.roles || {};
-    AppState.roles[serverId] = roles;
-
-    renderRolesList(serverId, roles);
-}
-
-function renderRolesList(serverId, roles) {
-    const rolesList = document.getElementById('roles-list');
-    if (!rolesList) return;
-    
-    if (roles.length === 0) {
-        rolesList.innerHTML = '<div class="empty">No roles created yet</div>';
-        return;
-    }
-    
-    rolesList.innerHTML = '';
-    
-    // Sort by position (higher position = higher in list)
-    roles.sort((a, b) => (b.position || 0) - (a.position || 0));
-    
-    roles.forEach(role => {
-        const item = document.createElement('div');
-        item.className = 'role-item';
-        item.dataset.roleId = role.id;
-
-        const roleColor = typeof role.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(role.color)
-            ? role.color
-            : '';
-        const defaultBadge = role.is_default ? '<span class="badge">Default</span>' : '';
-        const permCount = Object.values(role.permissions || {}).filter(Boolean).length;
-        const permLabel = `${permCount} permission${permCount === 1 ? '' : 's'}`;
-        const tags = [
-            role.hoist ? '<span class="tag">Hoist</span>' : '',
-            role.mentionable ? '<span class="tag">Mentionable</span>' : ''
-        ].filter(Boolean).join('');
-        
-        item.innerHTML = `
-            <div class="role-main">
-                <div class="role-color"></div>
-                <div class="role-info">
-                    <div class="role-title">
-                        <span class="role-name">${escapeHtml(role.name)}</span>
-                        ${defaultBadge}
-                        ${tags}
-                    </div>
-                    <div class="role-meta">${permLabel}</div>
-                </div>
-            </div>
-            <div class="role-actions">
-                <button class="icon-btn edit-role-btn" title="Edit">
-                    <i class="ph ph-pencil-simple"></i>
-                </button>
-                ${!role.is_default ? `
-                <button class="icon-btn delete-role-btn" title="Delete">
-                    <i class="ph ph-trash"></i>
-                </button>
-                ` : ''}
-            </div>
-        `;
-
-        if (roleColor) {
-            const colorEl = item.querySelector('.role-color');
-            if (colorEl) {
-                colorEl.style.backgroundColor = roleColor;
-            }
-        }
-        
-        item.querySelector('.edit-role-btn')?.addEventListener('click', () => openEditRoleModal(serverId, role));
-        item.querySelector('.delete-role-btn')?.addEventListener('click', () => deleteRole(serverId, role.id, role.name));
-        
-        rolesList.appendChild(item);
-    });
-}
-
-// Local friendly labels for the permissions the roles picker highlights.
-// The authoritative key list lives in ../permissions.js and mirrors the
-// backend catalog; unknown keys never render here.
 const PERMISSION_LABELS = {
     'administrator': 'Administrator (Full Access)',
     'server.manage': 'Manage Server',
@@ -209,10 +119,10 @@ function createRoleModal() {
     for (const [key, description] of Object.entries(AVAILABLE_PERMISSIONS)) {
         const label = PERMISSION_LABELS[key] || description;
         permsHtml += `
-            <div class="perm-item" data-label="${escapeHtml(label.toLowerCase())}" data-perm="${escapeHtml(key)}">
+            <div class="perm-item" data-label="${window.escapeHtml(label.toLowerCase())}" data-perm="${window.escapeHtml(key)}">
                 <label class="checkbox-label">
-                    <input type="checkbox" class="perm-checkbox" data-perm="${escapeHtml(key)}">
-                    <span>${escapeHtml(label)}</span>
+                    <input type="checkbox" class="perm-checkbox" data-perm="${window.escapeHtml(key)}">
+                    <span>${window.escapeHtml(label)}</span>
                 </label>
             </div>
         `;
@@ -313,7 +223,7 @@ function createRoleModal() {
             return;
         }
         
-        showToast(roleId ? 'Role updated' : 'Role created', 'success');
+        window.showToast(roleId ? 'Role updated' : 'Role created', 'success');
         modal.classList.add('hidden');
         loadServerRoles(serverId);
     });
@@ -353,11 +263,11 @@ async function deleteRole(serverId, roleId, roleName) {
     
     const result = await PlexiAPI.deleteRole(serverId, roleId);
     if (result.error) {
-        showToast('Failed to delete role: ' + result.error.message, 'error');
+        window.showToast('Failed to delete role: ' + result.error.message, 'error');
         return;
     }
     
-    showToast('Role deleted', 'success');
+    window.showToast('Role deleted', 'success');
     loadServerRoles(serverId);
 }
 
@@ -367,7 +277,7 @@ function handleServerCreate(data) {
         // Ensure data object has id field if it came as server_id
         if (!data.id && data.server_id) data.id = data.server_id;
         AppState.servers.push(data);
-        renderServerList();
+        window.renderServerList();
     }
 }
 
@@ -376,7 +286,7 @@ function handleServerUpdate(data) {
     const index = AppState.servers.findIndex(s => String(s.id) === serverId);
     if (index !== -1) {
         AppState.servers[index] = { ...AppState.servers[index], ...data };
-        renderServerList();
+        window.renderServerList();
         
         if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
             AppState.currentServer = AppState.servers[index];
@@ -389,13 +299,76 @@ function handleServerUpdate(data) {
 function handleServerDelete(data) {
     const serverId = String(data.id || data.server_id);
     AppState.servers = AppState.servers.filter(s => String(s.id) !== serverId);
-    renderServerList();
+    window.renderServerList();
     
     if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
         AppState.currentServer = null;
         AppState.currentChannel = null;
-        selectServer('home');
+        window.selectServer('home');
     }
+}
+
+async function loadServerRoles(serverId) {
+    const list = document.getElementById('roles-list');
+    if (!list) return;
+
+    showElementLoading(list, 'Loading roles...');
+
+    const result = await PlexiAPI.getRoles(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load roles</div>';
+        return;
+    }
+
+    const roles = Array.isArray(result) ? result : (result.roles || []);
+    AppState.roles = AppState.roles || {};
+    AppState.roles[serverId] = roles;
+    renderRolesList(serverId, roles);
+}
+
+function renderRolesList(serverId, roles) {
+    const list = document.getElementById('roles-list');
+    if (!list) return;
+
+    if (roles.length === 0) {
+        list.innerHTML = '<div class="empty">No roles yet. Create one to get started.</div>';
+        return;
+    }
+
+    list.innerHTML = roles.map(role => {
+        const color = role.color ? `style="color:${window.escapeHtml(role.color)}"` : '';
+        const permCount = Object.keys(role.permissions || {}).filter(k => role.permissions[k]).length;
+        return `
+            <div class="role-item" data-role-id="${window.escapeAttribute(String(role.id))}">
+                <div class="role-info">
+                    <span class="role-dot" ${color}></span>
+                    <span class="role-name" ${color}>${window.escapeHtml(role.name)}</span>
+                    <span class="role-count">${permCount} permissions</span>
+                </div>
+                <div class="role-actions">
+                    <button class="icon-btn edit-role-btn" title="Edit role" data-role-id="${window.escapeAttribute(String(role.id))}">
+                        <i class="ph ph-pencil-simple"></i>
+                    </button>
+                    <button class="icon-btn delete-role-btn danger" title="Delete role" data-role-id="${window.escapeAttribute(String(role.id))}" data-role-name="${window.escapeAttribute(role.name)}">
+                        <i class="ph ph-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    list.querySelectorAll('.edit-role-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const role = (AppState.roles[serverId] || []).find(r => String(r.id) === btn.dataset.roleId);
+            if (role) openEditRoleModal(serverId, role);
+        });
+    });
+
+    list.querySelectorAll('.delete-role-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            deleteRole(serverId, btn.dataset.roleId, btn.dataset.roleName);
+        });
+    });
 }
 
 // ==================== Server Settings Helpers ====================

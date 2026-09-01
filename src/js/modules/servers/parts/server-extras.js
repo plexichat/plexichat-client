@@ -145,7 +145,7 @@ async function loadServerStickersForSettings(serverId) {
         item.className = 'emoji-item'; 
         
         const img = document.createElement('img');
-        img.src = sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
+        img.src = window.sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
         img.alt = sticker.name;
         img.loading = 'lazy';
         
@@ -162,7 +162,7 @@ async function loadServerStickersForSettings(serverId) {
             if (confirm(`Delete sticker "${sticker.name}"?`)) {
                 const result = await PlexiAPI.deleteSticker(sticker.id);
                 if (result?.error) {
-                    showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
+                    window.showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
                     return;
                 }
                 loadServerStickersForSettings(serverId);
@@ -211,7 +211,7 @@ async function loadServerBots(serverId) {
         if (botList.length > 0) {
             appSelect.innerHTML = '<option value="">Select an application...</option>' +
                 botList.map(function(bot) {
-                    return '<option value="' + String(bot.id) + '">' + escapeHtml(bot.name || 'Unknown') + '</option>';
+                    return '<option value="' + String(bot.id) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
                 }).join('');
         }
     }
@@ -231,8 +231,8 @@ function renderServerBotsList(serverId, bots) {
         const statusClass = disabled ? 'status-disabled' : 'status-active';
         return '<div class="bot-item" data-app-id="' + String(bot.application_id) + '">' +
             '<div class="bot-info">' +
-                '<span class="bot-name">' + escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
-                '<span class="bot-status ' + statusClass + '">' + escapeHtml(bot.status || 'unknown') + '</span>' +
+                '<span class="bot-name">' + window.escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
+                '<span class="bot-status ' + statusClass + '">' + window.escapeHtml(bot.status || 'unknown') + '</span>' +
             '</div>' +
             '<div class="bot-actions">' +
                 '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +
@@ -246,9 +246,9 @@ function renderServerBotsList(serverId, bots) {
             if (confirm('Remove this bot from the server?')) {
                 const result = await PlexiAPI.removeApprovedBot(serverId, appId);
                 if (result && result.error) {
-                    showToast('Failed to remove bot', 'error');
+                    window.showToast('Failed to remove bot', 'error');
                 } else {
-                    showToast('Bot removed', 'success');
+                    window.showToast('Bot removed', 'success');
                     loadServerBots(serverId);
                 }
             }
@@ -268,9 +268,9 @@ function renderBotRequestsList(serverId, requests) {
     list.innerHTML = requests.map(function(req) {
         return '<div class="bot-request-item" data-req-id="' + String(req.id) + '">' +
             '<div class="request-info">' +
-                '<span class="request-app-name">' + escapeHtml(String(req.application_id)) + '</span>' +
-                '<span class="request-reason">' + (req.reason ? escapeHtml(req.reason) : 'No reason') + '</span>' +
-                '<span class="request-status">' + escapeHtml(req.status || 'pending') + '</span>' +
+                '<span class="request-app-name">' + window.escapeHtml(String(req.application_id)) + '</span>' +
+                '<span class="request-reason">' + (req.reason ? window.escapeHtml(req.reason) : 'No reason') + '</span>' +
+                '<span class="request-status">' + window.escapeHtml(req.status || 'pending') + '</span>' +
             '</div>' +
             '<div class="request-actions">' +
                 '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
@@ -284,9 +284,9 @@ function renderBotRequestsList(serverId, requests) {
             const reqId = btn.closest('.bot-request-item').dataset.reqId;
             const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
             if (result && result.error) {
-                showToast('Failed to approve request', 'error');
+                window.showToast('Failed to approve request', 'error');
             } else {
-                showToast('Request approved', 'success');
+                window.showToast('Request approved', 'success');
                 loadServerBots(serverId);
             }
         });
@@ -297,9 +297,9 @@ function renderBotRequestsList(serverId, requests) {
             const reqId = btn.closest('.bot-request-item').dataset.reqId;
             const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
             if (result && result.error) {
-                showToast('Failed to deny request', 'error');
+                window.showToast('Failed to deny request', 'error');
             } else {
-                showToast('Request denied', 'success');
+                window.showToast('Request denied', 'success');
                 loadServerBots(serverId);
             }
         });
@@ -322,7 +322,7 @@ document.addEventListener('click', async function(e) {
 
     btn.disabled = true;
     btn.dataset.originalText = 'Request Bot';
-    btn.innerHTML = renderSpinner('xs') + ' Requesting...';
+    btn.innerHTML = window.renderSpinner('xs') + ' Requesting...';
 
     try {
         var serverId = AppState.currentServer ? AppState.currentServer.id : null;

@@ -49,9 +49,9 @@ function renderAutomodRules(serverId, rules) {
     
     rules.forEach(rule => {
         html += `
-            <tr data-rule-id="${escapeAttribute(rule.id)}">
-                <td><strong>${escapeHtml(rule.name)}</strong></td>
-                <td><span class="badge">${escapeHtml(rule.rule_type)}</span></td>
+            <tr data-rule-id="${window.escapeAttribute(rule.id)}">
+                <td><strong>${window.escapeHtml(rule.name)}</strong></td>
+                <td><span class="badge">${window.escapeHtml(rule.rule_type)}</span></td>
                 <td><span class="status-dot ${rule.enabled ? 'active' : 'inactive'}"></span> ${rule.enabled ? 'Enabled' : 'Disabled'}</td>
                 <td>
                     <div class="table-actions">
@@ -101,7 +101,7 @@ function populateAutomodRoleSelector(serverId) {
         return `
         <label class="checkbox-label">
             <input type="checkbox" class="automod-role-check" value="${role.id}">
-            <span class="role-pill-mini" style="border-left: 3px solid ${roleColor}">${escapeHtml(role.name)}</span>
+            <span class="role-pill-mini" style="border-left: 3px solid ${roleColor}">${window.escapeHtml(role.name)}</span>
         </label>
     `;
     }).join('');
@@ -382,7 +382,7 @@ async function saveAutomodRule(serverId) {
     const ruleType = document.getElementById('automod-rule-type').value;
     
     if (!name) {
-        showToast('Rule name is required', 'error');
+        window.showToast('Rule name is required', 'error');
         return;
     }
     
@@ -391,11 +391,11 @@ async function saveAutomodRule(serverId) {
         if (value === '' || value === null || value === undefined) return null;
         const parsed = parseInt(value, 10);
         if (!Number.isFinite(parsed)) {
-            showToast(`${label} must be a number`, 'error');
+            window.showToast(`${label} must be a number`, 'error');
             return undefined;
         }
         if (min !== null && parsed < min) {
-            showToast(`${label} must be at least ${min}`, 'error');
+            window.showToast(`${label} must be at least ${min}`, 'error');
             return undefined;
         }
         return parsed;
@@ -404,15 +404,15 @@ async function saveAutomodRule(serverId) {
         if (value === '' || value === null || value === undefined) return null;
         const parsed = parseFloat(value);
         if (!Number.isFinite(parsed)) {
-            showToast(`${label} must be a number`, 'error');
+            window.showToast(`${label} must be a number`, 'error');
             return undefined;
         }
         if (min !== null && parsed < min) {
-            showToast(`${label} must be at least ${min}`, 'error');
+            window.showToast(`${label} must be at least ${min}`, 'error');
             return undefined;
         }
         if (max !== null && parsed > max) {
-            showToast(`${label} must be at most ${max}`, 'error');
+            window.showToast(`${label} must be at most ${max}`, 'error');
             return undefined;
         }
         return parsed;
@@ -423,13 +423,13 @@ async function saveAutomodRule(serverId) {
         config.case_sensitive = document.getElementById('automod-keyword-case').checked;
         config.whole_word = document.getElementById('automod-keyword-whole').checked;
         if (config.keywords.length === 0) {
-            showToast('At least one keyword is required', 'error');
+            window.showToast('At least one keyword is required', 'error');
             return;
         }
     } else if (ruleType === 'regex') {
         const patterns = document.getElementById('automod-regex').value.split('\n').map(s => s.trim()).filter(Boolean);
         if (patterns.length === 0) {
-            showToast('At least one regex pattern is required', 'error');
+            window.showToast('At least one regex pattern is required', 'error');
             return;
         }
         config.patterns = patterns.map(p => ({
@@ -475,7 +475,7 @@ async function saveAutomodRule(serverId) {
     } else if (ruleType === 'external_links') {
         config.mode = document.getElementById('automod-external-mode').value;
         if (!['whitelist', 'blacklist'].includes(config.mode)) {
-            showToast('Mode must be whitelist or blacklist', 'error');
+            window.showToast('Mode must be whitelist or blacklist', 'error');
             return;
         }
         config.block_all = document.getElementById('automod-external-block-all').checked;
@@ -515,7 +515,7 @@ async function saveAutomodRule(serverId) {
     } else if (ruleType === 'ai_moderation') {
         config.backend = document.getElementById('automod-ai-backend').value;
         if (!['shieldstral', 'openai', 'perspective', 'custom'].includes(config.backend)) {
-            showToast('AI backend must be shieldstral, openai, perspective, or custom', 'error');
+            window.showToast('AI backend must be shieldstral, openai, perspective, or custom', 'error');
             return;
         }
         const scoreThreshold = getOptionalFloat(document.getElementById('automod-ai-score-threshold').value, 'Score Threshold', 0, 1);
@@ -563,9 +563,9 @@ async function saveAutomodRule(serverId) {
     }
     
     if (result.error) {
-        showToast('Failed to save rule: ' + result.error.message, 'error');
+        window.showToast('Failed to save rule: ' + result.error.message, 'error');
     } else {
-        showToast('Automod rule saved!', 'success');
+        window.showToast('Automod rule saved!', 'success');
         loadServerAutomod(serverId);
     }
 }
@@ -575,9 +575,9 @@ async function deleteAutomodRule(serverId, ruleId) {
     
     const result = await PlexiAPI.deleteAutomodRule(serverId, ruleId);
     if (result.error) {
-        showToast('Failed to delete rule: ' + result.error.message, 'error');
+        window.showToast('Failed to delete rule: ' + result.error.message, 'error');
     } else {
-        showToast('Rule deleted', 'success');
+        window.showToast('Rule deleted', 'success');
         loadServerAutomod(serverId);
     }
 }

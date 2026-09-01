@@ -6,7 +6,6 @@
  */
 
 import {
-  createServerInvite,
   deleteServer,
   leaveServer,
   openServerProfile,
@@ -15,14 +14,6 @@ import {
 import {
   escapeCssSelector,
 } from './server-join-ui.js';
-
-import {
-  hasPermission,
-} from './server-list.js';
-
-import {
-  openServerSettings,
-} from './server-settings-ui.js';
 
 import {
   updateUnreadUI,
@@ -88,7 +79,7 @@ async function selectChannel(channelId) {
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
         if (result.error) {
-            showToast('Failed to load channel', 'error');
+            window.showToast('Failed to load channel', 'error');
             return;
         }
         AppState.currentChannel = result;
@@ -281,11 +272,11 @@ function showHomeHeaderMenu(e) {
  */
 function showHomeMenu(x, y) {
     const items = [
-        { label: 'Add Friend', action: 'add-friend', handler: () => openModal('add-friend-modal') },
-        { label: 'Create DM', action: 'create-dm', handler: () => openModal('add-friend-modal') },
+        { label: 'Add Friend', action: 'add-friend', handler: () => window.openModal('add-friend-modal') },
+        { label: 'Create DM', action: 'create-dm', handler: () => window.openModal('add-friend-modal') },
         { separator: true },
         { label: 'Friends List', action: 'friends', handler: () => {
-            selectServer('home');
+            window.selectServer('home');
             autoOpenLastChat(true);
         }},
         { label: 'User Settings', action: 'settings', handler: () => window.location.href = '/settings' }
@@ -368,28 +359,28 @@ function showServerMenu(x, y, server) {
     const isOwner = String(serverObj.owner_id) === String(AppState.currentUser?.id);
     const isAdmin =
         isOwner ||
-        hasPermission(serverObj.id, 'server.manage') ||
-        hasPermission(serverObj.id, 'administrator');
+        window.hasPermission(serverObj.id, 'server.manage') ||
+        window.hasPermission(serverObj.id, 'administrator');
     // Channel creation server-side requires `channels.manage`, NOT
     // server.manage — gate the menu item on the same permission the
     // backend enforces or managers get a 403.
     const canManageChannels =
         isOwner ||
-        hasPermission(serverObj.id, 'channels.manage') ||
-        hasPermission(serverObj.id, 'administrator');
+        window.hasPermission(serverObj.id, 'channels.manage') ||
+        window.hasPermission(serverObj.id, 'administrator');
 
     const items = [
-        { label: 'Invite People', action: 'invite', handler: () => createServerInvite(serverObj.id) },
+        { label: 'Invite People', action: 'invite', handler: () => window.createServerInvite(serverObj.id) },
     ];
 
     // Admin-only options
     if (isAdmin) {
         items.push({ separator: true });
-        items.push({ label: 'Server Settings', action: 'settings', handler: () => openServerSettings(serverObj) });
+        items.push({ label: 'Server Settings', action: 'settings', handler: () => window.openServerSettings(serverObj) });
     }
     if (canManageChannels) {
         if (!isAdmin) items.push({ separator: true });
-        items.push({ label: 'Create Channel', action: 'create-channel', handler: () => openModal('create-channel-modal') });
+        items.push({ label: 'Create Channel', action: 'create-channel', handler: () => window.openModal('create-channel-modal') });
     }
     
     // Non-admin: Show server profile option
@@ -402,7 +393,7 @@ function showServerMenu(x, y, server) {
     items.push({ label: 'Mark All as Read', action: 'mark-all-read', handler: () => {
         PlexiAPI.markAllServerRead(serverObj.id).then(result => {
             if (result?.error) {
-                if (typeof showToast === 'function') showToast('Failed to mark all as read: ' + (result.error.message || 'request failed'), 'error');
+                if (typeof showToast === 'function') window.showToast('Failed to mark all as read: ' + (result.error.message || 'request failed'), 'error');
                 return;
             }
             if (result.channels_marked > 0) {
@@ -413,11 +404,11 @@ function showServerMenu(x, y, server) {
                         updateUnreadUI();
                     }
                 });
-                if (typeof showToast === 'function') showToast(`Marked ${result.channels_marked} channels as read`, 'success');
+                if (typeof showToast === 'function') window.showToast(`Marked ${result.channels_marked} channels as read`, 'success');
             }
         }).catch(err => {
             console.warn('Failed to mark all read:', err);
-            if (typeof showToast === 'function') showToast('Failed to mark all as read', 'error');
+            if (typeof showToast === 'function') window.showToast('Failed to mark all as read', 'error');
         });
     }});
 

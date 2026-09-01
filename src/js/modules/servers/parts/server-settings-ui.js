@@ -27,10 +27,6 @@ import {
 } from './server-join-ui.js';
 
 import {
-  hasPermission,
-} from './server-list.js';
-
-import {
   loadServerAutomod,
   resetAutomodEditor,
   saveAutomodRule,
@@ -738,7 +734,7 @@ function openServerSettings(server) {
                 max_reactions_per_message: maxReactions
             });
             if (result) {
-                showToast('Server settings saved', 'success');
+                window.showToast('Server settings saved', 'success');
             }
         });
         
@@ -749,7 +745,7 @@ function openServerSettings(server) {
         modal.querySelector('#confirm-delete-server-btn').addEventListener('click', async () => {
             const result = await deleteServer(modal.dataset.serverId);
             if (result?.error) {
-                showToast('Failed to delete server: ' + (result.error.message || 'request failed'), 'error');
+                window.showToast('Failed to delete server: ' + (result.error.message || 'request failed'), 'error');
                 return;
             }
             modal.classList.add('hidden');
@@ -763,16 +759,16 @@ function openServerSettings(server) {
             if (!file) return;
             
             if (file.size > 5 * 1024 * 1024) {
-                showToast('Icon must be less than 5MB', 'error');
+                window.showToast('Icon must be less than 5MB', 'error');
                 return;
             }
             
             const serverId = modal.dataset.serverId;
             const result = await PlexiAPI.uploadServerIcon(serverId, file);
             if (result.error) {
-                showToast('Failed to upload icon: ' + result.error.message, 'error');
+                window.showToast('Failed to upload icon: ' + result.error.message, 'error');
             } else {
-                showToast('Server icon updated!', 'success');
+                window.showToast('Server icon updated!', 'success');
                 const cacheBust = Date.now();
                 // Update sidebar icon
                 const sidebarItem = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(serverId)}"]`);
@@ -785,7 +781,7 @@ function openServerSettings(server) {
                     loadServerIconByServerId(preview, serverId, cacheBust);
                 }
                 // Update global state after a short delay to ensure DB sync
-                setTimeout(() => loadServers(), 500);
+                setTimeout(() => window.loadServers(), 500);
             }
             iconInput.value = '';
         });
@@ -805,7 +801,7 @@ function openServerSettings(server) {
 
             const result = await updateServer(serverId, payload);
             if (result) {
-                showToast('Channel settings saved', 'success');
+                window.showToast('Channel settings saved', 'success');
             }
         });
         
@@ -819,7 +815,7 @@ function openServerSettings(server) {
             const serverId = modal.dataset.serverId;
             for (const file of files) {
                 if (file.size > 256 * 1024) {
-                    showToast(`${file.name} is too large (max 256KB)`, 'error');
+                    window.showToast(`${file.name} is too large (max 256KB)`, 'error');
                     continue;
                 }
                 
@@ -828,9 +824,9 @@ function openServerSettings(server) {
                 
                 const result = await PlexiAPI.createEmoji(serverId, name, file);
                 if (result.error) {
-                    showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                    window.showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
                 } else {
-                    showToast(`Emoji :${name}: uploaded!`, 'success');
+                    window.showToast(`Emoji :${name}: uploaded!`, 'success');
                 }
             }
             emojiInput.value = '';
@@ -847,7 +843,7 @@ function openServerSettings(server) {
             const serverId = modal.dataset.serverId;
             for (const file of files) {
                 if (file.size > 512 * 1024) {
-                    showToast(`${file.name} is too large (max 512KB)`, 'error');
+                    window.showToast(`${file.name} is too large (max 512KB)`, 'error');
                     continue;
                 }
                 
@@ -856,9 +852,9 @@ function openServerSettings(server) {
                 
                 const result = await PlexiAPI.createSticker(serverId, name, file);
                 if (result.error) {
-                    showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
+                    window.showToast(`Failed to upload ${file.name}: ${result.error.message}`, 'error');
                 } else {
-                    showToast(`Sticker ${name} uploaded!`, 'success');
+                    window.showToast(`Sticker ${name} uploaded!`, 'success');
                 }
             }
             stickerInput.value = '';
@@ -888,24 +884,24 @@ function openServerSettings(server) {
     const isOwner = String(server.owner_id) === String(AppState.currentUser?.id);
     
     const tabs = {
-        'overview': isOwner || hasPermission(serverId, 'server.manage'),
-        'channels': isOwner || hasPermission(serverId, 'channels.manage'),
-        'roles': isOwner || hasPermission(serverId, 'roles.manage'),
-        'emoji': isOwner || hasPermission(serverId, 'emojis.manage') || hasPermission(serverId, 'server.manage'),
+        'overview': isOwner || window.hasPermission(serverId, 'server.manage'),
+        'channels': isOwner || window.hasPermission(serverId, 'channels.manage'),
+        'roles': isOwner || window.hasPermission(serverId, 'roles.manage'),
+        'emoji': isOwner || window.hasPermission(serverId, 'emojis.manage') || window.hasPermission(serverId, 'server.manage'),
         // Backend sticker routes enforce server.manage ONLY (no
         // emojis.manage / stickers.manage grant exists server-side),
         // so the tab gate must match or users hit 403 on upload.
-        'stickers': isOwner || hasPermission(serverId, 'server.manage'),
-        'invites': isOwner || hasPermission(serverId, 'invites.manage'),
+        'stickers': isOwner || window.hasPermission(serverId, 'server.manage'),
+        'invites': isOwner || window.hasPermission(serverId, 'invites.manage'),
         // Backend webhook routes check the `webhooks.manage` grant only
         // (now defined in the backend catalog, so it is grantable).
-        'webhooks': isOwner || hasPermission(serverId, 'webhooks.manage'),
-        'automod': isOwner || hasPermission(serverId, 'server.automod') || hasPermission(serverId, 'server.manage'),
+        'webhooks': isOwner || window.hasPermission(serverId, 'webhooks.manage'),
+        'automod': isOwner || window.hasPermission(serverId, 'server.automod') || window.hasPermission(serverId, 'server.manage'),
         // Ban listing server-side requires `members.ban` OR `bans.view`;
         // kick-only users get 403 on GET /bans, so drop members.kick here.
-        'moderation': isOwner || hasPermission(serverId, 'members.ban') || hasPermission(serverId, 'bans.view'),
-        'audit-log': isOwner || hasPermission(serverId, 'server.view_audit_log'),
-        'onboarding': isOwner || hasPermission(serverId, 'server.manage') || hasPermission(serverId, 'onboarding.manage'),
+        'moderation': isOwner || window.hasPermission(serverId, 'members.ban') || window.hasPermission(serverId, 'bans.view'),
+        'audit-log': isOwner || window.hasPermission(serverId, 'server.view_audit_log'),
+        'onboarding': isOwner || window.hasPermission(serverId, 'server.manage') || window.hasPermission(serverId, 'onboarding.manage'),
         'delete': isOwner
     };
     

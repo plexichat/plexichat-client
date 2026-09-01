@@ -35,7 +35,7 @@ function generateInviteQRCode(inviteCode) {
     const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=150x150&data=${encodeURIComponent(inviteUrl)}`;
     
     qrContainer.innerHTML = `
-        <img src="${sanitizeUrl(qrApiUrl)}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
+        <img src="${window.sanitizeUrl(qrApiUrl)}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
         <p class="qr-code-hint">Scan with your phone to join</p>
     `;
 }
@@ -177,9 +177,9 @@ const ServerQRScanner = {
             
             this.stop();
             
-            joinServer(inviteCode).then((result) => {
+            window.joinServer(inviteCode).then((result) => {
                 if (result) {
-                    closeModal('join-server-modal');
+                    window.closeModal('join-server-modal');
                 }
             });
         } else {

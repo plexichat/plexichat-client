@@ -17,10 +17,10 @@ import {
 async function loadServers() {
     // Load from cache first for instant UI if not already populated
     if (AppState.servers.length === 0) {
-        const cached = await getCachedServers();
+        const cached = await window.getCachedServers();
         if (cached.length > 0) {
             AppState.servers = cached;
-            renderServerList();
+            window.renderServerList();
         }
     }
     
@@ -33,7 +33,7 @@ async function loadServers() {
         // With no cached servers to fall back on, surface the failure to the
         // bootstrap gate instead of letting the shell hang on "Loading".
         if (AppState.servers.length === 0) {
-            showToast('Failed to load servers', 'error');
+            window.showToast('Failed to load servers', 'error');
             throw new Error(
                 result.error.message || 'Failed to load servers'
             );
@@ -46,7 +46,7 @@ async function loadServers() {
     console.log('[loadServers] Servers count:', servers.length);
     AppState.servers = servers;
     await cacheServers(AppState.servers);
-    renderServerList();
+    window.renderServerList();
 }
 
 // Server activity tracking
@@ -100,7 +100,7 @@ async function renderServerList() {
         homeItem.dataset.server = 'home';
         homeItem.title = 'Home - Direct Messages & Friends';
         homeItem.innerHTML = '<i class="ph ph-house"></i>';
-        homeItem.onclick = () => selectServer('home');
+        homeItem.onclick = () => window.selectServer('home');
         list.prepend(homeItem);
     } else {
         // Update active state
@@ -135,7 +135,7 @@ async function renderServerList() {
             item = document.createElement('div');
             item.className = 'server-item';
             item.dataset.serverId = serverId;
-            item.addEventListener('click', () => selectServer(server.id));
+            item.addEventListener('click', () => window.selectServer(server.id));
             item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
             
             // Initial icon setup
@@ -322,8 +322,8 @@ async function selectServer(serverId, autoSelectDefault = true) {
     if (membersSubtitle) membersSubtitle.textContent = '';
     const updateServerManagementControls = () => {
         const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
-                          hasPermission(serverId, 'server.manage') ||
-                          hasPermission(serverId, 'administrator');
+                          window.hasPermission(serverId, 'server.manage') ||
+                          window.hasPermission(serverId, 'administrator');
         if (serverSettingsBtn) {
             serverSettingsBtn.classList.toggle('hidden', !canManage);
         }
@@ -374,7 +374,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
         }
         // Select the channel if found
         if (defaultChannel) {
-            await selectChannel(defaultChannel.id);
+            await window.selectChannel(defaultChannel.id);
         }
     }
 }
@@ -388,13 +388,13 @@ async function loadChannels(serverId, autoSelect = true) {
     } else {
         // Show skeleton while loading
         if (list && typeof renderSkeletonChannels === 'function') {
-            list.innerHTML = renderSkeletonChannels(5);
+            list.innerHTML = window.renderSkeletonChannels(5);
         }
     }
     
     const result = await PlexiAPI.getServerChannels(serverId);
     if (result.error) {
-        showToast('Failed to load channels: ' + result.error.message, 'error');
+        window.showToast('Failed to load channels: ' + result.error.message, 'error');
         if (list) {
             list.innerHTML = `<div class="loading">Failed to load channels</div>`;
         }
@@ -407,7 +407,7 @@ async function loadChannels(serverId, autoSelect = true) {
     
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
         const textChannel = AppState.channels[serverId].find(c => ['text', 'announcement'].includes(c.channel_type));
-        if (textChannel) selectChannel(textChannel.id);
+        if (textChannel) window.selectChannel(textChannel.id);
     }
 }
 
@@ -433,7 +433,7 @@ function renderChannelList(serverId) {
         if (typeof window.openCreateChannelModal === 'function') {
             window.openCreateChannelModal();
         } else {
-            openModal('create-channel-modal');
+            window.openModal('create-channel-modal');
         }
     });
     list.appendChild(addChannelBtn);
@@ -445,7 +445,7 @@ function renderChannelList(serverId) {
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
-        catEl.innerHTML = `<span>${escapeHtml(category.name)}</span>`;
+        catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
         
         channels.filter(c => c.category_id === category.id).forEach(channel => {
@@ -472,7 +472,7 @@ function createChannelItem(channel) {
         ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>` 
         : '';
     
-    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
+    item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
     
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
@@ -496,12 +496,12 @@ function createChannelItem(channel) {
                 }
                 closeMobilePanels();
             } else {
-                showToast('Voice module not loaded', 'error');
+                window.showToast('Voice module not loaded', 'error');
             }
         });
     } else {
         item.addEventListener('click', () => {
-            selectChannel(channel.id);
+            window.selectChannel(channel.id);
             closeMobilePanels();
         });
     }
