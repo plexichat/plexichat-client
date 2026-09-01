@@ -100,7 +100,7 @@ init() {
         const isSecure = window.location.protocol === 'https:' || isLocalhost;
 
         if (!isSecure) {
-            showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
+            window.showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
             return;
         }
 
@@ -111,17 +111,17 @@ init() {
             const apiUrl = window.PLEXICHAT_API_URL || '';
 
             if (window.location.protocol === 'https:') {
-                showToast('Voice chat requires accepting the server certificate first.', 'warning');
+                window.showToast('Voice chat requires accepting the server certificate first.', 'warning');
                 this._showCertificateInstructions(apiUrl ? new URL(apiUrl).origin : window.location.origin);
             } else {
-                showToast('Voice chat is not available. Your browser may not support WebRTC.', 'error');
+                window.showToast('Voice chat is not available. Your browser may not support WebRTC.', 'error');
             }
             return;
         }
 
         // Additional check for secure context
         if (!window.isSecureContext && !isLocalhost) {
-            showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
+            window.showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
             return;
         }
 
@@ -176,16 +176,16 @@ init() {
             // Update UI
             this._updateVoiceUI();
             this._updateVoiceParticipants();
-            showToast('Joined voice channel', 'success');
+            window.showToast('Joined voice channel', 'success');
 
         } catch (err) {
             console.error('Failed to join voice channel:', err);
             if (err.name === 'NotAllowedError') {
-                showToast('Microphone access denied. Please allow microphone access to use voice chat.', 'error');
+                window.showToast('Microphone access denied. Please allow microphone access to use voice chat.', 'error');
             } else if (err.name === 'NotFoundError') {
-                showToast('No microphone found. Please connect a microphone to use voice chat.', 'error');
+                window.showToast('No microphone found. Please connect a microphone to use voice chat.', 'error');
             } else {
-                showToast('Failed to join voice channel: ' + err.message, 'error');
+                window.showToast('Failed to join voice channel: ' + err.message, 'error');
             }
             this._cleanup();
         }
@@ -203,7 +203,7 @@ init() {
 
         this._cleanup();
         this._updateVoiceUI();
-        showToast('Left voice channel', 'info');
+        window.showToast('Left voice channel', 'info');
     },
 
     /**
@@ -301,9 +301,9 @@ init() {
         } catch (err) {
             console.error('Failed to toggle video:', err);
             if (err.name === 'NotAllowedError') {
-                showToast('Camera access denied', 'error');
+                window.showToast('Camera access denied', 'error');
             } else {
-                showToast('Failed to access camera: ' + err.message, 'error');
+                window.showToast('Failed to access camera: ' + err.message, 'error');
             }
         }
     },
@@ -362,7 +362,7 @@ init() {
             if (err.name === 'NotAllowedError') {
                 // User cancelled - not an error
             } else {
-                showToast('Failed to share screen: ' + err.message, 'error');
+                window.showToast('Failed to share screen: ' + err.message, 'error');
             }
         }
     },
@@ -1044,7 +1044,7 @@ _setupSpeakingDetection() {
             localEl.dataset.voiceUser = 'local';
             localEl.innerHTML = `
                 <div class="voice-participant-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
-                <span class="voice-participant-name">${escapeHtml(AppState.currentUser?.username || 'You')}</span>
+                <span class="voice-participant-name">${window.escapeHtml(AppState.currentUser?.username || 'You')}</span>
                 ${this._pttMode ? '<span class="voice-participant-ptt-hint">Hold V to speak</span>' : ''}
                 ${this.isMuted ? '<span class="voice-participant-muted"><i class="ph ph-speaker-x"></i></span>' : ''}
                 <span class="voice-quality-dot" style="background:green"></span>
@@ -1386,7 +1386,7 @@ setAcousticDefenseEnabled(enabled) {
                 const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
                 if (audioEl) audioEl.muted = true;
             });
-            showToast('You did not consent to recording. Audio has been muted.', 'warning');
+            window.showToast('You did not consent to recording. Audio has been muted.', 'warning');
             modal.remove();
         });
 

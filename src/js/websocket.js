@@ -215,7 +215,7 @@ var WebSocketManager = window.WebSocketManager || {
 
             case WS_OPCODES.VERSION_CHECK:
                 if (d.update_required) {
-                    showToast('Client update required. Please refresh the page.', 'warning');
+                    window.showToast('Client update required. Please refresh the page.', 'warning');
                 }
                 break;
 
@@ -348,7 +348,7 @@ var WebSocketManager = window.WebSocketManager || {
         let helpLinkHtml = '';
         if (typeof PlexiAPI !== 'undefined') {
             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
-            const helpUrl = sanitizeUrl(`${apiBase}/docs/api/security-logout`);
+            const helpUrl = window.sanitizeUrl(`${apiBase}/docs/api/security-logout`);
             if (helpUrl) {
                 helpLinkHtml = `
                     <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
@@ -367,7 +367,7 @@ var WebSocketManager = window.WebSocketManager || {
                     <h2>Security Precaution</h2>
                 </div>
                 <div class="modal-body">
-                    <p>${escapeHtml(data.message || 'As a security precaution, you have been logged out of all devices.')}</p>
+                    <p>${window.escapeHtml(data.message || 'As a security precaution, you have been logged out of all devices.')}</p>
                     <p style="margin-top: 1rem;">Your session has been invalidated. You may log in again to resume access.</p>
                     ${helpLinkHtml}
                 </div>
@@ -404,7 +404,7 @@ var WebSocketManager = window.WebSocketManager || {
             if (typeof showServerStatusNotice === 'function') {
                 showServerStatusNotice(data);
             }
-            showToast(data.message || 'Server is shutting down', 'warning');
+            window.showToast(data.message || 'Server is shutting down', 'warning');
         } else if (data.state === 'running' && typeof hideServerStatusNotice === 'function') {
             hideServerStatusNotice();
         }
@@ -688,9 +688,9 @@ var WebSocketManager = window.WebSocketManager || {
 
         if (nonReconnectCodes.includes(event.code)) {
             if (event.code === 4015) {
-                showToast('Client version outdated. Please refresh the page.', 'error');
+                window.showToast('Client version outdated. Please refresh the page.', 'error');
             } else if (event.code === 4004) {
-                showToast('Authentication failed. Redirecting to login...', 'error');
+                window.showToast('Authentication failed. Redirecting to login...', 'error');
                 // Clear session and redirect after a short delay
                 this.sessionId = null;
                 setTimeout(() => {
@@ -747,7 +747,7 @@ var WebSocketManager = window.WebSocketManager || {
         const modal = document.createElement('div');
         modal.id = 'cert-warning-modal';
         modal.className = 'modal';
-        const docsUrl = sanitizeUrl(`${serverUrl}/docs`);
+        const docsUrl = window.sanitizeUrl(`${serverUrl}/docs`);
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">

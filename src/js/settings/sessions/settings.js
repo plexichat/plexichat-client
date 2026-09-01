@@ -3,7 +3,7 @@
  * @module settings/sessions/settings
  */
 
-import { showToast, syncSettingToCloud } from '../utils.js';
+import { syncSettingToCloud } from '../utils.js';
 
 /**
  * Sets up session settings (duration, extend on activity, remember device)
@@ -25,7 +25,7 @@ export function setupSessionSettings() {
         sessionDuration.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-session-duration', e.target.value);
             syncSettingToCloud('session_duration_hours', e.target.value);
-            showToast('Session duration updated', 'success');
+            window.showToast('Session duration updated', 'success');
         });
     }
 
@@ -36,7 +36,7 @@ export function setupSessionSettings() {
         extendOnActivity.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-extend-session', e.target.checked.toString());
             syncSettingToCloud('extend_session_on_activity', e.target.checked.toString());
-            showToast('Session extension ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+            window.showToast('Session extension ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
         });
     }
 
@@ -47,7 +47,7 @@ export function setupSessionSettings() {
         rememberDevice.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-remember-device', e.target.checked.toString());
             syncSettingToCloud('remember_device', e.target.checked.toString());
-            showToast('Device trust ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+            window.showToast('Device trust ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
         });
     }
 
@@ -58,7 +58,7 @@ export function setupSessionSettings() {
         filterMessageRequests.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-filter-message-requests', e.target.checked.toString());
             syncSettingToCloud('filter_message_requests', e.target.checked.toString());
-            showToast('Message request filtering ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+            window.showToast('Message request filtering ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
         });
     }
 
@@ -69,7 +69,7 @@ export function setupSessionSettings() {
         serverInvitePrivacy.addEventListener('change', (e) => {
             localStorage.setItem('plexichat-server-invite-privacy', e.target.value);
             syncSettingToCloud('server_invite_privacy', e.target.value);
-            showToast('Server invite privacy updated', 'success');
+            window.showToast('Server invite privacy updated', 'success');
         });
     }
 }

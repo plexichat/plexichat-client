@@ -10,7 +10,7 @@ var navLinks = null;
 async function init() {
     // Load system capabilities early
     if (typeof loadServerCapabilities === 'function') {
-        loadServerCapabilities();
+        window.loadServerCapabilities();
     }
 
     // Setup navigation FIRST
@@ -33,7 +33,7 @@ async function init() {
     }
 
     try {
-        if (typeof loadSavedTheme === 'function') loadSavedTheme();
+        if (typeof loadSavedTheme === 'function') window.loadSavedTheme();
     } catch (e) {
         console.error('Error loading theme:', e);
     }
@@ -210,7 +210,7 @@ function setupDeleteAccount() {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Confirm Deletion';
             } else {
-                showToast('Account scheduled for deletion. Logging out...', 'success');
+                window.showToast('Account scheduled for deletion. Logging out...', 'success');
                 modal.classList.add('hidden');
                 setTimeout(() => {
                     localStorage.removeItem('plexichat-token');
@@ -261,8 +261,8 @@ function setupAvatar() {
     avatarInput?.addEventListener('change', async (e) => {
         const file = e.target.files[0];
         if (!file) return;
-        if (file.size > 5 * 1024 * 1024) { showToast('Avatar must be less than 5MB', 'error'); return; }
-        if (!file.type.startsWith('image/')) { showToast('Please select an image file', 'error'); return; }
+        if (file.size > 5 * 1024 * 1024) { window.showToast('Avatar must be less than 5MB', 'error'); return; }
+        if (!file.type.startsWith('image/')) { window.showToast('Please select an image file', 'error'); return; }
         // Delegates to the original settings.js implementation
         if (typeof window.showAvatarPreviewModal === 'function') {
             window.showAvatarPreviewModal(file);
@@ -484,14 +484,14 @@ async function setupDataExport() {
             dl.textContent = statusKey === 'ready' ? 'Download' : 'Download Again';
             dl.addEventListener('click', async () => {
                 try {
-                    showToast('Preparing download…', 'info');
+                    window.showToast('Preparing download…', 'info');
                     const result = await PlexiAPI.downloadDataExport(req.id);
-                    if (result?.error) { showToast(result.error.message || 'Download failed', 'error'); return; }
+                    if (result?.error) { window.showToast(result.error.message || 'Download failed', 'error'); return; }
                     const filename = result.filename || `dsar_export_${req.id}.${req.format || 'json'}`;
                     dataExportSaveBlob(result.blob, filename);
-                    showToast('Download started', 'success');
+                    window.showToast('Download started', 'success');
                     await refreshList();
-                } catch { showToast('Download failed', 'error'); }
+                } catch { window.showToast('Download failed', 'error'); }
             });
             actions.appendChild(dl);
         }
@@ -504,10 +504,10 @@ async function setupDataExport() {
                 if (!confirm(`Cancel export request #${req.id}?`)) return;
                 try {
                     const result = await PlexiAPI.cancelDataExport(req.id);
-                    if (result?.error) { showToast(result.error.message || 'Failed to cancel', 'error'); return; }
-                    showToast('Export cancelled', 'success');
+                    if (result?.error) { window.showToast(result.error.message || 'Failed to cancel', 'error'); return; }
+                    window.showToast('Export cancelled', 'success');
                     await refreshList();
-                } catch { showToast('Cancel failed', 'error'); }
+                } catch { window.showToast('Cancel failed', 'error'); }
             });
             actions.appendChild(cancel);
         }
@@ -542,7 +542,7 @@ async function setupDataExport() {
                 submitBtn.textContent = 'Submit Request';
                 return;
             }
-            showToast('Data export requested. We will let you know when it is ready.', 'success');
+            window.showToast('Data export requested. We will let you know when it is ready.', 'success');
             modal.classList.add('hidden');
             await refreshList();
         } catch {
@@ -568,7 +568,7 @@ async function setupDataExport() {
 
 // Toast helper for settings page
 function showToastLocal(message, type = 'info') {
-    if (typeof showToast === 'function') { showToast(message, type); return; }
+    if (typeof showToast === 'function') { window.showToast(message, type); return; }
     let container = document.getElementById('toast-container');
     if (!container) {
         container = document.createElement('div');

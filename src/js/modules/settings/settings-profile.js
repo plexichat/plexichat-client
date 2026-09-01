@@ -19,14 +19,14 @@ async function loadUser() {
                 }
                 return;
             }
-            showToast('Failed to load user data: ' + (result.error.message || 'Unknown error'), 'error');
+            window.showToast('Failed to load user data: ' + (result.error.message || 'Unknown error'), 'error');
             return;
         }
 
         currentUser = result.user || result;
         updateAccountDisplay();
     } catch {
-        showToast('Network error loading user data', 'error');
+        window.showToast('Network error loading user data', 'error');
     }
 }
 
@@ -44,7 +44,7 @@ function updateAccountDisplay() {
     const avatar = document.getElementById('account-avatar');
     if (avatar) {
         if (typeof renderAvatar === 'function') {
-            renderAvatar(avatar, currentUser);
+            window.renderAvatar(avatar, currentUser);
         } else {
             const color = typeof getAvatarColor === 'function'
                 ? getAvatarColor(currentUser.id)
@@ -105,7 +105,7 @@ async function doEnable2FA(password) {
         let errorMsg = result.error.message;
         if (result.error.code === 401) errorMsg = 'Invalid password';
         else if (result.error.code === 409) errorMsg = '2FA is already enabled';
-        showToast(errorMsg, 'error');
+        window.showToast(errorMsg, 'error');
         return;
     }
 
@@ -116,7 +116,7 @@ async function doEnable2FA(password) {
         const qrContainer = document.getElementById('2fa-qr-code')?.parentElement;
         if (qrContainer) {
             const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=200x200&data=${encodeURIComponent(result.qr_uri)}`;
-            qrContainer.innerHTML = `<img src="${sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" class="settings-qr-image">`;
+            qrContainer.innerHTML = `<img src="${window.sanitizeUrl(qrApiUrl)}" alt="2FA QR Code" class="settings-qr-image">`;
         }
     }
 
@@ -147,7 +147,7 @@ function showDisable2FA() {
 function copyUserId() {
     if (currentUser?.id) {
         navigator.clipboard.writeText(currentUser.id);
-        showToast('User ID copied!', 'success');
+        window.showToast('User ID copied!', 'success');
     }
 }
 
@@ -250,7 +250,7 @@ async function handleEditSubmit(e) {
     document.getElementById('edit-modal')?.classList.add('hidden');
     error.textContent = '';
     await loadUser();
-    showToast('Settings updated!', 'success');
+    window.showToast('Settings updated!', 'success');
 }
 
 async function handleStatusSubmit(e) {
@@ -265,7 +265,7 @@ async function handleStatusSubmit(e) {
     const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
 
     if (result.error) {
-        showToast('Failed to update status: ' + result.error.message, 'error');
+        window.showToast('Failed to update status: ' + result.error.message, 'error');
         return;
     }
 
@@ -273,7 +273,7 @@ async function handleStatusSubmit(e) {
         WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
     }
 
-    showToast('Status updated!', 'success');
+    window.showToast('Status updated!', 'success');
 }
 
 async function handlePresenceSubmit(e) {
@@ -287,7 +287,7 @@ async function handlePresenceSubmit(e) {
     const result = await PlexiAPI.updatePresence(status);
 
     if (result.error) {
-        showToast('Failed to update presence: ' + result.error.message, 'error');
+        window.showToast('Failed to update presence: ' + result.error.message, 'error');
         return;
     }
 
@@ -295,7 +295,7 @@ async function handlePresenceSubmit(e) {
         WebSocketManager.updatePresence(status);
     }
 
-    showToast('Presence updated!', 'success');
+    window.showToast('Presence updated!', 'success');
 }
 
 // Attach to window for backward compatibility

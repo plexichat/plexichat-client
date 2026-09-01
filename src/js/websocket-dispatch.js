@@ -199,8 +199,8 @@ export function handleGatewayDispatch(manager, eventType, data) {
                         item.innerHTML = `
                             <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                             <div class="feature-item-content">
-                                <div class="feature-item-title">${escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
-                                <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
+                                <div class="feature-item-title">${window.escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
+                                <div class="feature-item-preview">${window.escapeHtml((data.message_content || '').substring(0, 120))}</div>
                                 <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
                             </div>
                             <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${data.message_id}" title="Remove bookmark">&times;</button>
@@ -212,9 +212,9 @@ export function handleGatewayDispatch(manager, eventType, data) {
                                 const res = await PlexiAPI.removeBookmark(removeBtn.dataset.bookmarkMsgId);
                                 if (!res.error) {
                                     item.remove();
-                                    if (typeof showToast === 'function') showToast('Bookmark removed', 'success');
+                                    if (typeof showToast === 'function') window.showToast('Bookmark removed', 'success');
                                 } else if (typeof showToast === 'function') {
-                                    showToast('Failed to remove bookmark', 'error');
+                                    window.showToast('Failed to remove bookmark', 'error');
                                 }
                             });
                         }

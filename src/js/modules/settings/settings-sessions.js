@@ -54,11 +54,11 @@ async function revokeSession(sessionId) {
 
     const result = await PlexiAPI.revokeSession(sessionId);
     if (result.error) {
-        showToast('Failed to revoke session: ' + result.error.message, 'error');
+        window.showToast('Failed to revoke session: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Session revoked successfully.', 'success');
+    window.showToast('Session revoked successfully.', 'success');
     await loadSessions();
 }
 
@@ -110,7 +110,7 @@ function escapeAttr(value) {
 }
 
 function escapeHtmlStr(text) {
-    if (typeof escapeHtml === 'function') return escapeHtml(text);
+    if (typeof escapeHtml === 'function') return window.escapeHtml(text);
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
@@ -191,9 +191,9 @@ async function revokePasskey(passkeyId) {
         const result = await PlexiAPI.revokePasskey(passkeyId);
         if (result.error) throw new Error(result.error.message);
         await loadPasskeys();
-        showToast('Passkey removed', 'success');
+        window.showToast('Passkey removed', 'success');
     } catch (err) {
-        showToast('Failed to remove passkey: ' + err.message, 'error');
+        window.showToast('Failed to remove passkey: ' + err.message, 'error');
     }
 }
 
@@ -206,9 +206,9 @@ async function renamePasskey(passkeyId) {
         const result = await PlexiAPI.renamePasskey(passkeyId, newName.trim());
         if (result.error) throw new Error(result.error.message);
         await loadPasskeys();
-        showToast('Passkey renamed', 'success');
+        window.showToast('Passkey renamed', 'success');
     } catch (err) {
-        showToast('Failed to rename passkey: ' + err.message, 'error');
+        window.showToast('Failed to rename passkey: ' + err.message, 'error');
     }
 }
 
