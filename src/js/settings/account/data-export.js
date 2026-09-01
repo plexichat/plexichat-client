@@ -351,21 +351,21 @@ export async function setupDataExport() {
             const original = button.textContent;
             button.textContent = 'Preparing…';
             try {
-                if (typeof showToast === 'function') showToast('Preparing your download…', 'info');
+                if (typeof showToast === 'function') window.showToast('Preparing your download…', 'info');
                 const result = await PlexiAPI.downloadDataExport(req.id);
                 if (result?.error) {
                     if (typeof showToast === 'function') {
-                        showToast(result.error.message || 'Download failed', 'error');
+                        window.showToast(result.error.message || 'Download failed', 'error');
                     }
                     return;
                 }
                 const filename = result.filename || `dsar_export_${req.id}.${req.format || 'json'}`;
                 dataExportSaveBlob(result.blob, filename);
-                if (typeof showToast === 'function') showToast('Download started', 'success');
+                if (typeof showToast === 'function') window.showToast('Download started', 'success');
                 await refreshList();
             } catch (err) {
                 console.error('Download failed:', err);
-                if (typeof showToast === 'function') showToast('Download failed', 'error');
+                if (typeof showToast === 'function') window.showToast('Download failed', 'error');
             } finally {
                 if (button.isConnected) {
                     button.disabled = false;
@@ -376,16 +376,16 @@ export async function setupDataExport() {
             try {
                 const result = await PlexiAPI.downloadDataExport(req.id);
                 if (result?.error) {
-                    if (typeof showToast === 'function') showToast(result.error.message || 'Download failed', 'error');
+                    if (typeof showToast === 'function') window.showToast(result.error.message || 'Download failed', 'error');
                     return;
                 }
                 const filename = result.filename || `dsar_export_${req.id}.${req.format || 'json'}`;
                 dataExportSaveBlob(result.blob, filename);
-                if (typeof showToast === 'function') showToast('Download started', 'success');
+                if (typeof showToast === 'function') window.showToast('Download started', 'success');
                 await refreshList();
             } catch (err) {
                 console.error('Download failed:', err);
-                if (typeof showToast === 'function') showToast('Download failed', 'error');
+                if (typeof showToast === 'function') window.showToast('Download failed', 'error');
             }
         }
     }
@@ -396,15 +396,15 @@ export async function setupDataExport() {
             const result = await PlexiAPI.cancelDataExport(req.id);
             if (result?.error) {
                 if (typeof showToast === 'function') {
-                    showToast(result.error.message || 'Failed to cancel export', 'error');
+                    window.showToast(result.error.message || 'Failed to cancel export', 'error');
                 }
                 return;
             }
-            if (typeof showToast === 'function') showToast('Export cancelled', 'success');
+            if (typeof showToast === 'function') window.showToast('Export cancelled', 'success');
             await refreshList();
         } catch (err) {
             console.error('Cancel failed:', err);
-            if (typeof showToast === 'function') showToast('Cancel failed', 'error');
+            if (typeof showToast === 'function') window.showToast('Cancel failed', 'error');
         }
     }
 
@@ -422,7 +422,7 @@ export async function setupDataExport() {
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.dataset.originalText = 'Submit Request';
-            submitBtn.innerHTML = renderSpinner('sm') + ' Submitting…';
+            submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting…';
         }
         if (error) error.textContent = '';
 
@@ -443,7 +443,7 @@ export async function setupDataExport() {
                 return;
             }
             if (typeof showToast === 'function') {
-                showToast('Export requested. We will notify you when it is ready.', 'success');
+                window.showToast('Export requested. We will notify you when it is ready.', 'success');
             }
             modal.classList.add('hidden');
             await refreshList();

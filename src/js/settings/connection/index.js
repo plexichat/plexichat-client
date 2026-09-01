@@ -3,7 +3,6 @@
  * @module settings/connection
  */
 
-import { showToast } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -77,7 +76,7 @@ export function setupServerConfigForm() {
 
             if (address.startsWith('http://')) {
                 const httpsAddress = address.replace('http://', 'https://');
-                showToast('Testing HTTPS connection...', 'info');
+                window.showToast('Testing HTTPS connection...', 'info');
 
                 try {
                     const response = await fetch(httpsAddress + '/api/v1/health', {
@@ -87,19 +86,19 @@ export function setupServerConfigForm() {
                     });
                     if (response.ok) {
                         address = httpsAddress;
-                        showToast('HTTPS available, using secure connection', 'success');
+                        window.showToast('HTTPS available, using secure connection', 'success');
                     }
                 } catch {
-                    showToast('HTTPS not available, using HTTP (insecure)', 'warning');
+                    window.showToast('HTTPS not available, using HTTP (insecure)', 'warning');
                 }
             }
 
             localStorage.setItem('plexichat-server-address', address);
-            showToast('Server address saved. Reconnecting...', 'success');
+            window.showToast('Server address saved. Reconnecting...', 'success');
             setTimeout(() => window.location.reload(), 1000);
         } else {
             localStorage.removeItem('plexichat-server-address');
-            showToast('Server address cleared.', 'success');
+            window.showToast('Server address cleared.', 'success');
         }
     });
 }

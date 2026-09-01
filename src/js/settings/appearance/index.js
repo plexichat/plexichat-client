@@ -3,8 +3,7 @@
  * @module settings/appearance
  */
 
-import { showToast, syncSettingToCloud } from '../utils.js';
-import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
+import { syncSettingToCloud, applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 
 
 /**
@@ -17,14 +16,14 @@ export function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyTheme(e.target.value, true);
-            showToast('Theme updated', 'success');
+            window.showToast('Theme updated', 'success');
         });
     });
 
     document.querySelectorAll('input[name="accent"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyAccentColor(e.target.value, true);
-            showToast('Accent color updated', 'success');
+            window.showToast('Accent color updated', 'success');
         });
     });
 
@@ -39,14 +38,14 @@ export function setupTheme() {
     });
 
     fontSizeInput?.addEventListener('change', () => {
-        showToast('Font size updated', 'success');
+        window.showToast('Font size updated', 'success');
     });
 
     document.getElementById('compact-mode')?.addEventListener('change', (e) => {
         document.body.classList.toggle('compact-mode', e.target.checked);
         localStorage.setItem('plexichat-compact', e.target.checked);
         syncSettingToCloud('compact_mode', e.target.checked.toString());
-        showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
@@ -54,12 +53,12 @@ export function setupTheme() {
         if (e.target.checked && 'Notification' in window && Notification.permission === 'default') {
             Notification.requestPermission();
         }
-        showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('notification-sounds')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-sound-enabled', e.target.checked);
-        showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     const desktopNotif = document.getElementById('desktop-notifications');
@@ -71,7 +70,7 @@ export function setupTheme() {
         document.body.classList.toggle('hide-timestamps', !e.target.checked);
         localStorage.setItem('plexichat-hide-timestamps', (!e.target.checked).toString());
         syncSettingToCloud('always_show_timestamps', e.target.checked.toString());
-        showToast('Timestamp visibility updated', 'success');
+        window.showToast('Timestamp visibility updated', 'success');
     });
 
     const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
@@ -82,7 +81,7 @@ export function setupTheme() {
     document.getElementById('collapsible-sidebar')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-collapsible-sidebar', e.target.checked.toString());
         syncSettingToCloud('collapsible_sidebar', e.target.checked.toString());
-        showToast('Sidebar toggle ' + (e.target.checked ? 'enabled' : 'disabled') + '. Refresh to apply.', 'success');
+        window.showToast('Sidebar toggle ' + (e.target.checked ? 'enabled' : 'disabled') + '. Refresh to apply.', 'success');
     });
 
     const collapsibleSidebar = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
@@ -92,7 +91,7 @@ export function setupTheme() {
     document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
         input.addEventListener('change', (e) => {
             applyLayoutMode(e.target.value, true);
-            showToast('Layout mode updated', 'success');
+            window.showToast('Layout mode updated', 'success');
         });
     });
 

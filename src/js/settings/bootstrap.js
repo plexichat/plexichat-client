@@ -16,7 +16,7 @@ import { loadPasskeys } from './security/passkeys.js';
 import { setupPasskeyListeners } from './security/index.js';
 import { loadSessions } from './sessions/index.js';
 import { setupSessionSettings } from './sessions/settings.js';
-import { setupTheme, loadSavedTheme } from './appearance/index.js';
+import { setupTheme } from './appearance/index.js';
 import { setupPrivacyToggles, setupDefaultDMSettings, setupTelemetrySettings } from './privacy/toggles.js';
 import { initConnection } from './connection/index.js';
 import { setupFeedbackForm } from './feedback/index.js';
@@ -51,7 +51,7 @@ export async function init() {
     }
 
     if (typeof loadServerCapabilities === 'function') {
-        loadServerCapabilities();
+        window.loadServerCapabilities();
     }
 
     try {
@@ -73,7 +73,7 @@ export async function init() {
     }
 
     try {
-        loadSavedTheme();
+        window.loadSavedTheme();
         console.log('Theme loaded');
     } catch (e) {
         console.error('Error loading theme:', e);

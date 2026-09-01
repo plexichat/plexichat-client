@@ -3,7 +3,7 @@
  * @module settings/applications
  */
 
-import { showToast, renderSpinner, renderInlineLoading, settingsEscapeHtml } from '../utils.js';
+import { settingsEscapeHtml } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 let currentAppId = null;
@@ -22,7 +22,7 @@ let tokenAppId = null;
 export async function loadApplications() {
     const list = document.getElementById('applications-list');
     if (!list) return;
-    list.innerHTML = renderInlineLoading('Loading applications...');
+    list.innerHTML = window.renderInlineLoading('Loading applications...');
 
     try {
         const result = await PlexiAPI.getMyApplications();
@@ -132,10 +132,10 @@ export async function editApplication(appId) {
         if (result && !result.error) {
             showAppForm(result);
         } else {
-            showToast('Failed to load application', 'error');
+            window.showToast('Failed to load application', 'error');
         }
     } catch {
-        showToast('Failed to load application', 'error');
+        window.showToast('Failed to load application', 'error');
     }
 }
 
@@ -152,13 +152,13 @@ export async function deleteApplication(appId) {
         var result = await PlexiAPI.deleteApplication(appId);
         if (result && !result.error) {
             if (tokenAppId === String(appId)) tokenAppId = null;
-            showToast('Application deleted', 'success');
+            window.showToast('Application deleted', 'success');
             loadApplications();
         } else {
-            showToast('Failed to delete application', 'error');
+            window.showToast('Failed to delete application', 'error');
         }
     } catch {
-        showToast('Failed to delete application', 'error');
+        window.showToast('Failed to delete application', 'error');
     }
 }
 
@@ -173,7 +173,7 @@ export async function showBotToken(appId) {
     var container = document.getElementById('app-token-container');
     var tokenDisplay = document.getElementById('bot-token-value');
     tokenAppId = String(appId);
-    tokenDisplay.innerHTML = renderInlineLoading('Loading...');
+    tokenDisplay.innerHTML = window.renderInlineLoading('Loading...');
     container.classList.remove('hidden');
 
     try {
@@ -187,7 +187,7 @@ export async function showBotToken(appId) {
             delete tokenDisplay.dataset.token;
             delete tokenDisplay.dataset.revealed;
             tokenDisplay.textContent = 'Token was shown only when the bot was created. Use Regenerate Token to issue a new one.';
-            showToast('Bot already exists — use Regenerate Token to get a new token', 'info');
+            window.showToast('Bot already exists — use Regenerate Token to get a new token', 'info');
         } else {
             delete tokenDisplay.dataset.token;
             tokenDisplay.textContent = 'Failed to load token';
@@ -241,7 +241,7 @@ export function setupApplicationHandlers() {
         var btn = document.getElementById('save-app-btn');
         btn.disabled = true;
         btn.dataset.originalText = 'Save';
-        btn.innerHTML = renderSpinner('sm') + ' Saving...';
+        btn.innerHTML = window.renderSpinner('sm') + ' Saving...';
         error.textContent = '';
 
         try {
@@ -253,7 +253,7 @@ export function setupApplicationHandlers() {
             }
 
             if (result && !result.error) {
-                showToast(currentAppId ? 'Application updated' : 'Application created', 'success');
+                window.showToast(currentAppId ? 'Application updated' : 'Application created', 'success');
                 document.getElementById('app-form-container').classList.add('hidden');
                 currentAppId = null;
                 loadApplications();
@@ -274,9 +274,9 @@ export function setupApplicationHandlers() {
         var token = tokenDisplay.dataset.token;
         if (token) {
             navigator.clipboard.writeText(token).then(function() {
-                showToast('Token copied to clipboard', 'success');
+                window.showToast('Token copied to clipboard', 'success');
             }).catch(function() {
-                showToast('Failed to copy token', 'error');
+                window.showToast('Failed to copy token', 'error');
             });
         }
     });
@@ -297,7 +297,7 @@ export function setupApplicationHandlers() {
         // target only if the panel was never opened this session.
         var appId = tokenAppId || currentAppId;
         if (!appId) {
-            showToast('Select an application first (click Token on its card)', 'error');
+            window.showToast('Select an application first (click Token on its card)', 'error');
             return;
         }
         if (!confirm('Regenerate bot token? The old token will stop working immediately.')) return;
@@ -308,12 +308,12 @@ export function setupApplicationHandlers() {
                 tokenDisplay.dataset.token = result.secret || result.token || '';
                 tokenDisplay.textContent = result.secret || result.token || 'Token regenerated';
                 tokenDisplay.dataset.revealed = 'true';
-                showToast('Token regenerated', 'success');
+                window.showToast('Token regenerated', 'success');
             } else {
-                showToast(result?.error?.message || 'Failed to regenerate token', 'error');
+                window.showToast(result?.error?.message || 'Failed to regenerate token', 'error');
             }
         } catch {
-            showToast('Failed to regenerate token', 'error');
+            window.showToast('Failed to regenerate token', 'error');
         }
     });
 }
