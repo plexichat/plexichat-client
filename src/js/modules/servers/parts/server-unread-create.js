@@ -19,6 +19,19 @@ import {
   openServerSettings,
 } from './server-settings-ui.js';
 
+import {
+  selectChannel,
+} from './server-channels-menus.js';
+
+import {
+  renderServerList,
+  selectServer,
+} from './server-list.js';
+
+import {
+  joinServer,
+} from './server-membership.js';
+
 async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
     if (!result.error && result.unread_counts) {
