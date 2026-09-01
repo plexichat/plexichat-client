@@ -25,7 +25,7 @@ export async function openPersonalNotes() {
             const result = await PlexiAPI.request('GET', '/users/@me/notes');
             if (result && result.id && !result.error) {
                 // Use selectChannel for consistent UI and state
-                await selectChannel(result.id);
+                await window.selectChannel(result.id);
                 return;
             }
         } catch (e) {

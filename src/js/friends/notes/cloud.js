@@ -67,21 +67,21 @@ export async function sendPersonalNote(content) {
                 editing.edited_at ?? editing.created_at ?? null,
             );
             if (result.error) {
-                showToast('Failed to update note: ' + result.error.message, 'error');
+                window.showToast('Failed to update note: ' + result.error.message, 'error');
                 return;
             }
             AppState.editingMessage = null;
             delete document.getElementById('message-input').dataset.editId;
-            showToast('Note updated', 'success');
+            window.showToast('Note updated', 'success');
         } else {
             // Send new message via API
             const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content);
             if (result.error) {
-                showToast('Failed to save note: ' + result.error.message, 'error');
+                window.showToast('Failed to save note: ' + result.error.message, 'error');
                 return;
             }
             // Message will be added via handleNewMessage
-            showToast('Note saved', 'success');
+            window.showToast('Note saved', 'success');
         }
         return;
     }
@@ -107,7 +107,7 @@ export async function sendPersonalNote(content) {
                 el.replaceWith(noteDiv);
             }
 
-            showToast('Note updated', 'success');
+            window.showToast('Note updated', 'success');
         }
 
         AppState.editingMessage = null;
@@ -137,7 +137,7 @@ export async function sendPersonalNote(content) {
             list.scrollTop = list.scrollHeight;
         }
 
-        showToast('Note saved', 'success');
+        window.showToast('Note saved', 'success');
     }
 }
 

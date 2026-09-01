@@ -11,16 +11,16 @@ export function createNoteHTML(note) {
     const edited = note.edited_at ? '<span class="message-edited">(edited)</span>' : '';
 
     return `
-        <div class="message" data-message-id="${escapeAttribute(note.id)}">
+        <div class="message" data-message-id="${window.escapeAttribute(note.id)}">
             <div class="message-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id || 0)}">
                 <span class="presence-dot online"></span>
             </div>
             <div class="message-content">
                 <div class="message-header">
-                    <span class="message-author">${escapeHtml(AppState.currentUser?.username || 'You')}</span>
+                    <span class="message-author">${window.escapeHtml(AppState.currentUser?.username || 'You')}</span>
                     <span class="message-timestamp">${formatTimestamp(note.created_at)}</span>
                 </div>
-                <div class="message-text">${escapeHtml(note.content || '')}${edited}</div>
+                <div class="message-text">${window.escapeHtml(note.content || '')}${edited}</div>
             </div>
             <div class="message-actions">
                 <button class="icon-btn edit-btn" title="Edit"><i class="ph ph-pencil-simple"></i></button>
@@ -74,7 +74,7 @@ export function deleteNote(noteId) {
         if (list) list.innerHTML = '<div class="no-messages">No personal notes yet. Start writing!</div>';
     }
 
-    showToast('Note deleted', 'success');
+    window.showToast('Note deleted', 'success');
 }
 
 // Import dependencies (external modules are exposed as window globals)

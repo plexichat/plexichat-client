@@ -318,7 +318,7 @@ var MobileManager = window.MobileManager || {
                 case 'nav-home':
                     this.closeAllSidebars();
                     if (typeof selectServer === 'function') {
-                        selectServer('home');
+                        window.selectServer('home');
                     }
                     break;
                 case 'nav-servers':
@@ -327,13 +327,13 @@ var MobileManager = window.MobileManager || {
                 case 'nav-friends':
                     this.closeAllSidebars();
                     if (typeof selectServer === 'function') {
-                        selectServer('home');
+                        window.selectServer('home');
                     }
                     this.openChannelSidebar();
                     if (typeof loadFriendsList === 'function') {
                         loadFriendsList();
                     } else if (typeof renderFriendsList === 'function') {
-                        renderFriendsList();
+                        window.renderFriendsList();
                     }
                     break;
                 case 'nav-suite':
@@ -762,12 +762,12 @@ var MobileManager = window.MobileManager || {
 
         sheet.querySelector('#mobile-create-server').addEventListener('click', () => {
             this.closeMobileServersSheet();
-            openModal('create-server-modal');
+            window.openModal('create-server-modal');
         });
 
         sheet.querySelector('#mobile-join-server').addEventListener('click', () => {
             this.closeMobileServersSheet();
-            openModal('join-server-modal');
+            window.openModal('join-server-modal');
             const scanTab = document.querySelector('.server-join-tab[data-tab="scan"]');
             if (scanTab) scanTab.click();
         });
@@ -839,7 +839,7 @@ var MobileManager = window.MobileManager || {
                 const serverId = item.dataset.serverId;
                 this.closeMobileServersSheet();
                 if (typeof selectServer === 'function') {
-                    selectServer(serverId);
+                    window.selectServer(serverId);
                 }
             });
         });

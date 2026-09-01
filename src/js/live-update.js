@@ -95,12 +95,12 @@ var LiveUpdate = window.LiveUpdate || (function () {
             AppState.currentUser = Object.assign({}, current, user);
             if (typeof updateUserPanel === 'function') updateUserPanel();
             var avatarEl = document.getElementById('user-avatar');
-            if (avatarEl && typeof renderAvatar === 'function') renderAvatar(avatarEl, AppState.currentUser);
+            if (avatarEl && typeof renderAvatar === 'function') window.renderAvatar(avatarEl, AppState.currentUser);
         } else {
             // Update any on-screen avatar for this user (members list, profile, etc.).
             if (typeof renderAvatar === 'function') {
                 var av = document.querySelector('.avatar[data-user-id="' + (typeof escapeCssSelector === 'function' ? escapeCssSelector(user.id) : user.id) + '"]');
-                if (av) renderAvatar(av, user);
+                if (av) window.renderAvatar(av, user);
             }
         }
 
@@ -118,7 +118,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
                 }
             }
             if (updated && typeof renderFriendsList === 'function' && !AppState.currentServer) {
-                renderFriendsList();
+                window.renderFriendsList();
             }
         }
 
@@ -183,7 +183,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
         if (typeof showPinnedMessages === 'function') {
             var pinnedModal = document.getElementById('pinned-messages-modal');
             if (pinnedModal && !pinnedModal.classList.contains('hidden')) {
-                showPinnedMessages();
+                window.showPinnedMessages();
             }
         }
         emit('CHANNEL_PINS_UPDATE', d);
@@ -337,7 +337,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
             var msg = 'Security alert';
             if (action) msg += ': ' + action;
             if (detail) msg += ' — ' + detail;
-            showToast(msg, 'warning');
+            window.showToast(msg, 'warning');
         }
 
         var isCurrent = AppState.currentUser && String(AppState.currentUser.id) === String(userId);
@@ -345,7 +345,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
             // Soft re-auth prompt: warn and redirect for session revocation.
             if (action === 'session_revoked') {
                 if (typeof showToast === 'function') {
-                    showToast('Your session was revoked. Redirecting to login…', 'error');
+                    window.showToast('Your session was revoked. Redirecting to login…', 'error');
                 }
                 setTimeout(function () {
                     window.location.href = '/login?force_logout=1';

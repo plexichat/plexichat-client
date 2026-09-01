@@ -23,7 +23,7 @@ async function loadMembers(serverId) {
     if (result.error) {
         // If we already have members from WS, don't show error
         if (!AppState.members[serverId]) {
-            showToast('Failed to load members', 'error');
+            window.showToast('Failed to load members', 'error');
         }
         return;
     }
@@ -222,10 +222,10 @@ function createMemberItem(member) {
     
     item.innerHTML = `
         <div class="member-avatar" style="background: ${getAvatarColor(userId)}">
-            <span class="avatar-initials">${escapeHtml(initials)}</span>
+            <span class="avatar-initials">${window.escapeHtml(initials)}</span>
             <span class="presence-dot ${presenceClass}"></span>
         </div>
-        <span class="member-name">${escapeHtml(displayName)}</span>
+        <span class="member-name">${window.escapeHtml(displayName)}</span>
     `;
 
     if (roleColor) {
@@ -287,7 +287,7 @@ function showMemberContextMenu(e, member) {
         const isFriend = AppState.relationships.some(r => String(r.user_id) === String(member.user_id || member.id) && r.status === 'friend');
         
         if (!isFriend) {
-            items.push({ label: 'Add Friend', action: 'friend', handler: () => sendFriendRequest(member.user_id || member.id) });
+            items.push({ label: 'Add Friend', action: 'friend', handler: () => window.sendFriendRequest(member.user_id || member.id) });
         }
         
         items.push({ separator: true });
@@ -296,15 +296,15 @@ function showMemberContextMenu(e, member) {
                 showReportUserModal(member.user_id || member.id, member.username);
                 return;
             }
-            showToast('Report dialog is unavailable right now', 'error');
+            window.showToast('Report dialog is unavailable right now', 'error');
         }});
     }
     
     if (!isSelf) {
         const serverId = AppState.currentServer?.id;
-        const canManageRoles = hasPermission(serverId, 'members.manage_roles');
-        const canKick = hasPermission(serverId, 'members.kick');
-        const canBan = hasPermission(serverId, 'members.ban');
+        const canManageRoles = window.hasPermission(serverId, 'members.manage_roles');
+        const canKick = window.hasPermission(serverId, 'members.kick');
+        const canBan = window.hasPermission(serverId, 'members.ban');
         
         // Only show management section if user has at least one permission
         if (isOwner || canManageRoles || canKick || canBan) {
@@ -381,7 +381,7 @@ async function openMemberRolesModal(member) {
             const colorStyle = roleColor ? `border-left: 4px solid ${roleColor}` : '';
             return `
                 <div class="role-selection-item ${hasRole ? 'active' : ''}" data-role-id="${role.id}" style="${colorStyle}">
-                    <span>${escapeHtml(role.name)}</span>
+                    <span>${window.escapeHtml(role.name)}</span>
                     <input type="checkbox" ${hasRole ? 'checked' : ''}>
                 </div>
             `;
@@ -397,7 +397,7 @@ async function openMemberRolesModal(member) {
                 // Show spinner while updating
                 const origContent = item.innerHTML;
                 const spinnerLabel = isAdding ? 'Adding role…' : 'Removing role…';
-                item.innerHTML = '<span class="inline-loading">' + renderSpinner('sm') + '<span style="margin-left:6px;font-size:12px">' + spinnerLabel + '</span></span>';
+                item.innerHTML = '<span class="inline-loading">' + window.renderSpinner('sm') + '<span style="margin-left:6px;font-size:12px">' + spinnerLabel + '</span></span>';
 
                 let result;
                 if (isAdding) {
@@ -420,7 +420,7 @@ async function openMemberRolesModal(member) {
                     }
                     renderMembersList(serverId);
                 } else {
-                    showToast('Failed to update role: ' + result.error.message, 'error');
+                    window.showToast('Failed to update role: ' + result.error.message, 'error');
                 }
             });
         });
@@ -496,7 +496,7 @@ async function showMemberProfile(member) {
     // Populate profile avatar with initials fallback
     const avatar = modal.querySelector('#profile-avatar');
     if (avatar) {
-        renderAvatar(avatar, { ...userData, id: userId }, true);
+        window.renderAvatar(avatar, { ...userData, id: userId }, true);
     }
     
     // Populate presence dot
@@ -559,10 +559,10 @@ async function showMemberProfile(member) {
 
                 return `
                     <span class="profile-badge" 
-                          data-badge-name="${escapeAttribute(name)}"
+                          data-badge-name="${window.escapeAttribute(name)}"
                           style="--badge-color: ${sanitizeCssColor(info.color)}">
                         <span class="badge-icon">${info.icon}</span>
-                        <span class="badge-name">${escapeHtml(info.display_name)}</span>
+                        <span class="badge-name">${window.escapeHtml(info.display_name)}</span>
                     </span>
                 `;
             }).join('');
@@ -606,12 +606,12 @@ async function showMemberProfile(member) {
                 document.getElementById('user-profile-modal')?.classList.add('hidden');
             });
             document.getElementById('profile-add-friend-btn')?.addEventListener('click', () => {
-                sendFriendRequest(userId);
+                window.sendFriendRequest(userId);
                 document.getElementById('user-profile-modal')?.classList.add('hidden');
             });
             document.getElementById('profile-copy-id-btn')?.addEventListener('click', async () => {
                 await navigator.clipboard.writeText(String(userId));
-                showToast('User ID copied', 'success');
+                window.showToast('User ID copied', 'success');
             });
         }
     }
@@ -630,11 +630,11 @@ async function kickMember(userId) {
         if (result.error.code === 403) errorMsg = 'You do not have permission to kick members';
         else if (result.error.code === 404) errorMsg = 'Member not found';
         
-        showToast(errorMsg, 'error');
+        window.showToast(errorMsg, 'error');
         return;
     }
     
-    showToast('Member kicked', 'success');
+    window.showToast('Member kicked', 'success');
     await loadMembers(AppState.currentServer.id);
 }
 
@@ -650,11 +650,11 @@ async function banMember(userId) {
         if (result.error.code === 403) errorMsg = 'You do not have permission to ban members';
         else if (result.error.code === 404) errorMsg = 'Member not found';
         
-        showToast(errorMsg, 'error');
+        window.showToast(errorMsg, 'error');
         return;
     }
     
-    showToast('Member banned', 'success');
+    window.showToast('Member banned', 'success');
     await loadMembers(AppState.currentServer.id);
 }
 
@@ -663,11 +663,11 @@ async function unbanMember(userId) {
     
     const result = await PlexiAPI.unbanMember(AppState.currentServer.id, userId);
     if (result.error) {
-        showToast('Failed to unban member: ' + result.error.message, 'error');
+        window.showToast('Failed to unban member: ' + result.error.message, 'error');
         return;
     }
     
-    showToast('Member unbanned', 'success');
+    window.showToast('Member unbanned', 'success');
 }
 
 async function viewBanList() {
@@ -675,18 +675,18 @@ async function viewBanList() {
     
     const result = await PlexiAPI.getBans(AppState.currentServer.id);
     if (result.error) {
-        showToast('Failed to load ban list: ' + result.error.message, 'error');
+        window.showToast('Failed to load ban list: ' + result.error.message, 'error');
         return;
     }
     
     const bans = Array.isArray(result) ? result : [];
     
     if (bans.length === 0) {
-        showToast('No banned users', 'info');
+        window.showToast('No banned users', 'info');
         return;
     }
     
-    showToast(`${bans.length} banned user(s)`, 'info');
+    window.showToast(`${bans.length} banned user(s)`, 'info');
 }
 
 function handleMemberAdd(data) {
@@ -784,7 +784,7 @@ function showTierLimitsTooltip(event, tierName, tierLimits) {
     tooltip.innerHTML = `
         <div class="tier-tooltip-header">
             <span class="tier-tooltip-icon"><i class="ph ph-star"></i></span>
-            <span class="tier-tooltip-name">${escapeHtml(tierName || 'Standard')} Tier</span>
+            <span class="tier-tooltip-name">${window.escapeHtml(tierName || 'Standard')} Tier</span>
         </div>
         <div class="tier-tooltip-subtitle">Rate Limits & Features</div>
         <div class="tier-limits-list">

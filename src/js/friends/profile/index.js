@@ -4,7 +4,6 @@
  * User profile viewing and user-info loading for the friends module.
  */
 
-import { sendFriendRequest } from '../actions/requests.js';
 import { blockUser } from '../actions/blocking.js';
 import { removeFriend } from '../actions/friendship.js';
 import { acceptFriendRequest, declineFriendRequest, cancelFriendRequest } from '../actions/requests.js';
@@ -19,13 +18,13 @@ import { formatStatusText } from '../events/index.js';
  * @param {HTMLElement} element - List item element to enrich
  */
 export async function loadUserInfo(userId, element) {
-    let user = await getCachedUser(userId);
+    let user = await window.getCachedUser(userId);
 
     if (!user) {
         const result = await PlexiAPI.getUser(userId);
         if (!result.error) {
             user = result;
-            await cacheUser(user);
+            await window.cacheUser(user);
         }
     }
 
@@ -34,7 +33,7 @@ export async function loadUserInfo(userId, element) {
         const avatarEl = element.querySelector('.friend-avatar');
 
         if (nameEl) nameEl.textContent = user.username;
-        if (avatarEl) renderAvatar(avatarEl, user);
+        if (avatarEl) window.renderAvatar(avatarEl, user);
     }
 }
 
@@ -46,7 +45,7 @@ export async function showUserProfile(userId) {
     const modal = document.getElementById('user-profile-modal');
     if (!modal) return;
 
-    openModal('user-profile-modal');
+    window.openModal('user-profile-modal');
 
     const usernameEl = document.getElementById('profile-username');
     const userIdEl = document.getElementById('profile-user-id');
@@ -56,7 +55,7 @@ export async function showUserProfile(userId) {
     const createdAtEl = document.getElementById('profile-created-at');
     const actionsEl = document.getElementById('profile-actions');
 
-    if (usernameEl) usernameEl.innerHTML = renderInlineLoading('Loading profile...');
+    if (usernameEl) usernameEl.innerHTML = window.renderInlineLoading('Loading profile...');
     if (userIdEl) userIdEl.textContent = '';
     if (statusEl) statusEl.textContent = '';
     if (createdAtEl) createdAtEl.textContent = '';
@@ -70,8 +69,8 @@ export async function showUserProfile(userId) {
     try {
         const user = await PlexiAPI.getUser(userId);
         if (user.error) {
-            showToast('Failed to load user profile', 'error');
-            closeModal('user-profile-modal');
+            window.showToast('Failed to load user profile', 'error');
+            window.closeModal('user-profile-modal');
             return;
         }
 
@@ -81,7 +80,7 @@ export async function showUserProfile(userId) {
         if (userIdEl) userIdEl.textContent = `ID: ${user.id}`;
 
         if (avatarEl) {
-            renderAvatar(avatarEl, user, true);
+            window.renderAvatar(avatarEl, user, true);
         }
 
         const status = presence?.status || 'offline';
@@ -114,15 +113,15 @@ export async function showUserProfile(userId) {
                     <button class="btn btn-secondary btn-sm" id="profile-report-btn" style="margin-top: 8px;">Report User</button>
                 `;
                 document.getElementById('profile-dm-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     openDM(userId);
                 });
                 document.getElementById('profile-remove-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     removeFriend(userId);
                 });
                 document.getElementById('profile-report-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     showReportUserModal(userId, user.username);
                 });
             } else if (relationship?.status === 'pending_incoming') {
@@ -131,11 +130,11 @@ export async function showUserProfile(userId) {
                     <button class="btn btn-secondary" id="profile-decline-btn">Decline</button>
                 `;
                 document.getElementById('profile-accept-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     acceptFriendRequest(userId);
                 });
                 document.getElementById('profile-decline-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     declineFriendRequest(userId);
                 });
             } else if (relationship?.status === 'pending_outgoing') {
@@ -143,7 +142,7 @@ export async function showUserProfile(userId) {
                     <button class="btn btn-secondary" id="profile-cancel-btn">Cancel Request</button>
                 `;
                 document.getElementById('profile-cancel-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     cancelFriendRequest(userId);
                 });
             } else if (relationship?.status === 'blocked') {
@@ -151,7 +150,7 @@ export async function showUserProfile(userId) {
                     <button class="btn btn-secondary" id="profile-unblock-btn">Unblock</button>
                 `;
                 document.getElementById('profile-unblock-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     unblockUser(userId);
                 });
             } else {
@@ -161,22 +160,22 @@ export async function showUserProfile(userId) {
                     <button class="btn btn-secondary btn-sm" id="profile-report-btn" style="margin-top: 8px;">Report User</button>
                 `;
                 document.getElementById('profile-add-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
-                    sendFriendRequest(userId);
+                    window.closeModal('user-profile-modal');
+                    window.sendFriendRequest(userId);
                 });
                 document.getElementById('profile-block-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     blockUser(userId);
                 });
                 document.getElementById('profile-report-btn')?.addEventListener('click', () => {
-                    closeModal('user-profile-modal');
+                    window.closeModal('user-profile-modal');
                     showReportUserModal(userId, user.username);
                 });
             }
         }
     } catch (err) {
         console.error('Error loading user profile:', err);
-        showToast('Failed to load user profile', 'error');
-        closeModal('user-profile-modal');
+        window.showToast('Failed to load user profile', 'error');
+        window.closeModal('user-profile-modal');
     }
 }
