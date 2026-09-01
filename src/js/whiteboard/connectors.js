@@ -52,7 +52,7 @@ export function createConnectorsUi(ctx) {
     return { from: from, to: to };
   }
 
-  function autoAnchor(shape, other, fallback) {
+  function autoAnchor(shape, other, _fallback) {
     var b = shapeBounds(shape);
     var cx = b.x + b.w / 2;
     var cy = b.y + b.h / 2;
@@ -99,7 +99,7 @@ export function createConnectorsUi(ctx) {
     });
   }
 
-  function moveAttachedConnectors(shapeId) {
+  function moveAttachedConnectors(_shapeId) {
     // Connectors are edge-anchored and recomputed on every render, so moving a
     // shape automatically re-routes attached connectors. No-op kept explicit.
   }

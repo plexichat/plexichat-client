@@ -30,12 +30,6 @@ let dropzoneInstalled = false;
 let dragDepth = 0;
 let dropOverlay = null;
 
-function showToast(message, kind) {
-    if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-        window.showToast(message, kind);
-    }
-}
-
 function formatBytes(bytes) {
     const value = Number(bytes) || 0;
     if (value < 1024) return `${value} B`;
@@ -326,7 +320,7 @@ export async function uploadStashFiles(files, options = {}) {
             if (result?.error) {
                 failed += 1;
                 row.markFailed(result.error.message || 'Upload failed');
-                showToast(`Could not upload ${file.name}: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not upload ${file.name}: ${result.error.message || 'request failed'}`, 'error');
                 continue;
             }
             const item = result?.item || result?.data || result;
@@ -336,12 +330,12 @@ export async function uploadStashFiles(files, options = {}) {
         } catch (error) {
             failed += 1;
             row.markFailed(error.message || 'Upload failed');
-            showToast(`Could not upload ${file.name}: ${error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not upload ${file.name}: ${error.message || 'request failed'}`, 'error');
         }
     }
 
     if (uploaded > 0) {
-        showToast(
+        window.showToast(
             uploaded === 1 ? '1 file uploaded' : `${uploaded} files uploaded`,
             'success',
         );

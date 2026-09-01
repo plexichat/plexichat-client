@@ -19,10 +19,6 @@ import {
   openServerSettings,
 } from './server-settings-ui.js';
 
-import {
-  selectChannel,
-} from './server-channels-menus.js';
-
 async function refreshUnreadCounts() {
     const result = await PlexiAPI.getAllUnreadCounts();
     if (!result.error && result.unread_counts) {

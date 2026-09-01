@@ -398,12 +398,6 @@ function updateBreadcrumb(items = []) {
     breadcrumb.style.display = items.length > 0 ? '' : 'none';
 }
 
-function showToast(message, type = 'info') {
-    if (typeof window.showToast === 'function') {
-        window.showToast(message, type);
-    }
-}
-
 function cancelSearchDebounce() {
     searchGate.cancel();
 }
@@ -493,14 +487,6 @@ function createIcon(icon, className = '') {
     element.className = `ph ph-${safeIconName(icon)}${className ? ` ${className}` : ''}`;
     element.setAttribute('aria-hidden', 'true');
     return element;
-}
-
-function escapeHtml(value) {
-    return String(value == null ? '' : value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
 }
 
 function appAvailabilityLabel(app) {
@@ -951,11 +937,11 @@ function renderDomainCard(item, appId) {
         pin.addEventListener('click', async () => {
             const result = await pinStashItem(item.id, !item.pinned);
             if (result?.error) {
-                showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
             await loadDomainHome(appId);
-            showToast(item.pinned ? 'Item unpinned' : 'Item pinned', 'success');
+            window.showToast(item.pinned ? 'Item unpinned' : 'Item pinned', 'success');
         });
         card.appendChild(pin);
     }
@@ -970,11 +956,11 @@ function renderDomainCard(item, appId) {
         pin.addEventListener('click', async () => {
             const result = await pinSumWorkbook(item.id, !item.pinned);
             if (result?.error) {
-                showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
             await loadDomainHome(appId);
-            showToast(item.pinned ? 'Workbook unpinned' : 'Workbook pinned', 'success');
+            window.showToast(item.pinned ? 'Workbook unpinned' : 'Workbook pinned', 'success');
         });
         card.appendChild(pin);
         // Large-workbook / indexing status chips (server-reported).
@@ -1101,10 +1087,10 @@ async function createSumFromTemplate(template) {
     try {
         const result = await createSumWorkbookFromTemplate(template.id, { title: title.trim() });
         if (result?.error) {
-            showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
-        showToast('Workbook created from template', 'success');
+        window.showToast('Workbook created from template', 'success');
         updateHash('plexisum', result.id || null);
         await openSuiteHome('plexisum', result, false);
     } finally {
@@ -1210,7 +1196,7 @@ function buildArtifactOnboarding(appId, query) {
             if (typeof creator === 'function') {
                 creator();
             } else {
-                showToast(`${manifest ? manifest.label : appId} editor is still loading. Please try again.`, 'warning');
+                window.showToast(`${manifest ? manifest.label : appId} editor is still loading. Please try again.`, 'warning');
             }
         });
         empty.appendChild(cta);
@@ -1436,16 +1422,16 @@ async function createFromTemplate(appId, template) {
     try {
         const result = await createArtifact(body);
         if (result?.error) {
-            showToast(`Could not create from template: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not create from template: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         const created = result?.artifact || result?.data || result;
         const itemId = created?.id;
-        showToast(`${template.title} created`, 'success');
+        window.showToast(`${template.title} created`, 'success');
         updateHash(appId, itemId || null);
         await openSuiteHome(appId, created || { id: itemId }, false);
     } catch (error) {
-        showToast(`Could not create from template: ${error.message || 'request failed'}`, 'error');
+        window.showToast(`Could not create from template: ${error.message || 'request failed'}`, 'error');
     }
 }
 
@@ -1700,7 +1686,7 @@ async function maybePromptForLinkedDraft(workbook) {
                 prompt.remove();
                 const { removeDraft } = await import('./apps/plexisum/local-drafts.js');
                 await removeDraft(workbook.id).catch(() => {});
-                showToast('Pending local edits discarded', 'success');
+                window.showToast('Pending local edits discarded', 'success');
             },
         });
         // Prepend, never append: in workspace mode #plexisuite-recent-grid is
@@ -1939,7 +1925,7 @@ async function loadSuiteData() {
     if (appsResult?.error) {
         state.apps = normalizeApps([], true);
         renderApps();
-        showToast('Using the local PlexiSuite app catalog while the server is unavailable.', 'warning');
+        window.showToast('Using the local PlexiSuite app catalog while the server is unavailable.', 'warning');
     } else {
         state.apps = normalizeApps(appsResult?.apps);
         renderApps();
@@ -2157,7 +2143,7 @@ async function openArtifactWorkspace(app, item, routeGeneration = state.routeGen
         && state.activeAppId === app.id;
     if (!isCurrentRoute()) return;
     if (!artifactId) {
-        showToast(`This ${app.label} item has no artifact id.`, 'error');
+        window.showToast(`This ${app.label} item has no artifact id.`, 'error');
         return;
     }
 
@@ -2170,13 +2156,13 @@ async function openArtifactWorkspace(app, item, routeGeneration = state.routeGen
     const result = await getArtifact(artifactId);
     if (!isCurrentRoute()) return;
     if (result?.error) {
-        showToast(`Could not open ${app.label}: ${result.error.message || 'artifact unavailable'}`, 'error');
+        window.showToast(`Could not open ${app.label}: ${result.error.message || 'artifact unavailable'}`, 'error');
         return;
     }
 
     const artifact = result?.artifact || result?.data || result;
     if (!artifact || artifact.id == null) {
-        showToast(`Could not open ${app.label}: artifact not found.`, 'error');
+        window.showToast(`Could not open ${app.label}: artifact not found.`, 'error');
         return;
     }
 
@@ -2203,14 +2189,14 @@ async function createStashCollectionFlow() {
     try {
         const result = await createStashCollection({ name, scope: 'personal' });
         if (result?.error) {
-            showToast(`Could not create collection: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not create collection: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
-        showToast('Collection created', 'success');
+        window.showToast('Collection created', 'success');
         void loadDomainHome('plexistash', null, state.routeGeneration, null);
     } catch (err) {
         console.error('Failed to create collection:', err);
-        showToast('Could not create collection', 'error');
+        window.showToast('Could not create collection', 'error');
     }
 }
 
@@ -2227,19 +2213,19 @@ async function createDomainItem(appId) {
         if (typeof creator === 'function') {
             creator();
         } else {
-            showToast(`${app?.label || appId} editor is still loading. Please try again.`, 'warning');
+            window.showToast(`${app?.label || appId} editor is still loading. Please try again.`, 'warning');
         }
         return;
     }
     // PlexiSum: create a workbook through the Sum domain API.
     const result = await createSumWorkbook({ title: 'Untitled workbook', scope: 'personal' });
     if (result?.error) {
-        showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
+        window.showToast(`Could not create workbook: ${result.error.message || 'request failed'}`, 'error');
         return;
     }
     updateHash('plexisum', result?.id || null);
     void openSuiteHome('plexisum', result, false);
-    showToast('Workbook created', 'success');
+    window.showToast('Workbook created', 'success');
 }
 
 /**
@@ -2373,7 +2359,7 @@ async function openStashCreator({ initialType = null } = {}) {
                     updateHash('plexistash', item.id);
                     await openSuiteHome('plexistash', item, false);
                 }
-                showToast('Stash item uploaded', 'success');
+                window.showToast('Stash item uploaded', 'success');
                 return;
             }
             const metadata = {};
@@ -2409,7 +2395,7 @@ async function openStashCreator({ initialType = null } = {}) {
                 updateHash('plexistash', item.id);
                 await openSuiteHome('plexistash', item, false);
             }
-            showToast('Stash item created', 'success');
+            window.showToast('Stash item created', 'success');
         } catch (error) {
             fail(error.message || 'Could not create item');
         }
@@ -2455,7 +2441,7 @@ async function openLocalPlexisumFile() {
             const { openLocalWorkbook } = await import('./apps/plexisum/local-file.js');
             handle = await openLocalWorkbook(bytes, { title: file.name.replace(/\.plexisum$/i, '') });
         } catch (error) {
-            showToast(`Could not open .plexisum file: ${error.message || 'invalid file'}`, 'error');
+            window.showToast(`Could not open .plexisum file: ${error.message || 'invalid file'}`, 'error');
             return;
         }
         const choice = await askUploadToStash(file.name);
@@ -2481,7 +2467,7 @@ function askUploadToStash(filename) {
         dialog.setAttribute('aria-label', 'Upload to PlexiStash?');
         dialog.innerHTML = `
             <h3>Upload to PlexiStash?</h3>
-            <p>“${escapeHtml(filename)}” is open locally. Upload it to PlexiStash to keep it in your vault, or keep it local only.</p>
+            <p>“${window.escapeHtml(filename)}” is open locally. Upload it to PlexiStash to keep it in your vault, or keep it local only.</p>
             <div class="plexisuite-dialog-actions">
                 <button type="button" class="btn btn-secondary" data-choice="open">Open locally</button>
                 <button type="button" class="btn btn-primary" data-choice="upload">Upload to PlexiStash</button>
@@ -2514,11 +2500,11 @@ async function uploadLocalToStash(handle, bytes, filename) {
             metadata: { kind: 'plexisum', revision: handle.workbook.current_revision },
         });
         if (result?.error) {
-            showToast(`Could not upload to PlexiStash: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not upload to PlexiStash: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         const item = result?.item || result?.data || result;
-        showToast('Uploaded to PlexiStash', 'success');
+        window.showToast('Uploaded to PlexiStash', 'success');
         if (item?.id) {
             updateHash('plexistash', item.id);
             await openSuiteHome('plexistash', item, false);
@@ -2551,7 +2537,7 @@ async function resyncWorkbookFromServer(workbookId, title) {
     try {
         const file = await downloadSumWorkbookFile(workbookId);
         if (file?.error || !file?.content) {
-            showToast('Could not re-download the server copy', 'error');
+            window.showToast('Could not re-download the server copy', 'error');
             return false;
         }
         const bytes = base64ToBytes(file.content);
@@ -2560,7 +2546,7 @@ async function resyncWorkbookFromServer(workbookId, title) {
         renderLocalPlexisum(fresh, bytes, `${title || 'workbook'}.plexisum`);
         return true;
     } catch (error) {
-        showToast(`Could not re-download the server copy: ${error.message || 'request failed'}`, 'error');
+        window.showToast(`Could not re-download the server copy: ${error.message || 'request failed'}`, 'error');
         return false;
     }
 }
@@ -2578,7 +2564,7 @@ async function openSuiteHome(appId = null, selectedItem = null, updateLocation =
         setContainerLoading(routeUi.recentGrid, false);
         routeUi.recentGrid?.setAttribute('aria-busy', 'false');
         if (typeof renderUniversalHome === 'function') renderUniversalHome();
-        showToast('Could not open this app. Please try again.', 'error');
+        window.showToast('Could not open this app. Please try again.', 'error');
     }
 }
 
@@ -2595,9 +2581,9 @@ async function openSuiteHomeInner(appId = null, selectedItem = null, updateLocat
         // Unknown app ids must never silently drop the user back into chat:
         // render the Suite home (the standalone shell keeps its chrome).
         state.activeAppId = null;
-        if (!isStandaloneSuitePage()) closeSuiteShell(false);
+        if (!isStandaloneSuitePage()) window.closeSuiteShell(false);
         renderUniversalHome();
-        showToast('Unknown PlexiSuite app — showing the Suite home instead.', 'warning');
+        window.showToast('Unknown PlexiSuite app — showing the Suite home instead.', 'warning');
         return;
     }
     const routeGeneration = ++state.routeGeneration;
@@ -2627,7 +2613,7 @@ async function openSuiteHomeInner(appId = null, selectedItem = null, updateLocat
     if (appId) {
         const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
         if (appId === 'plexichat') {
-            closeSuiteShell(updateLocation);
+            window.closeSuiteShell(updateLocation);
             if (!updateLocation) {
                 // Browser back/forward should land on the canonical chat URL;
                 // the restored server/channel context is applied by
@@ -2643,7 +2629,7 @@ async function openSuiteHomeInner(appId = null, selectedItem = null, updateLocat
         if (!isAppOpenable(app)) {
             window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
             renderUniversalHome();
-            showToast(`${app?.label || 'This app'} is currently unavailable.`, 'warning');
+            window.showToast(`${app?.label || 'This app'} is currently unavailable.`, 'warning');
             return;
         }
         renderAppHome(appId, selectedItem, routeGeneration);
@@ -2655,11 +2641,11 @@ function openAppHome(appId, selectedItem = null) {
     const app = state.apps.find((entry) => entry.id === appId) || getSuiteAppManifest(appId);
     if (!app) return;
     if (!isAppOpenable(app)) {
-        showToast(`${app.label} is currently unavailable.`, 'warning');
+        window.showToast(`${app.label} is currently unavailable.`, 'warning');
         return;
     }
     if (appId === 'plexichat') {
-        closeSuiteShell();
+        window.closeSuiteShell();
         window.selectServer?.('home', false);
         return;
     }
@@ -2793,7 +2779,7 @@ function handleHashChange() {
             void openSuiteHome();
             return;
         }
-        closeSuiteShell(false);
+        window.closeSuiteShell(false);
         return;
     }
     void openSuiteHome(
@@ -2857,12 +2843,12 @@ function init() {
             if (typeof creator === 'function') {
                 creator();
             } else if (creator === 'loading') {
-                showToast(`${app?.label || 'This app'} editor is still loading. Please try again.`, 'warning');
+                window.showToast(`${app?.label || 'This app'} editor is still loading. Please try again.`, 'warning');
             } else {
-                showToast(`${app?.label || 'This app'} creation is not wired yet.`, 'info');
+                window.showToast(`${app?.label || 'This app'} creation is not wired yet.`, 'info');
             }
         } else {
-            showToast('Choose an app to create something new.', 'info');
+            window.showToast('Choose an app to create something new.', 'info');
         }
     });
     window.addEventListener('hashchange', handleHashChange);

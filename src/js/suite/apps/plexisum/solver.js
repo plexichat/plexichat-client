@@ -12,7 +12,7 @@ const DEFAULT_TOLERANCE = 1e-9;
 const DEFAULT_MAX_ITERATIONS = 200;
 const HARD_ITERATION_CAP = 100_000;
 
-function finiteNumber(value, name) {
+function finiteNumber(value, _name) {
     const n = Number(value);
     if (!Number.isFinite(n)) return null;
     return n;

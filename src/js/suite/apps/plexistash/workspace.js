@@ -8,7 +8,6 @@
  * module never treats item cards or routes as authorization.
  */
 
-import { renderSpinner } from '../../../ui/loading.js';
 import {
     createStashDownloadTicket,
     createStashVersion,
@@ -300,7 +299,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const result = await pinStashItem(state.itemId, !state.item.pinned);
         setBusy(false);
         if (result?.error) {
-            showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         const updated = result?.item || result?.data || result;
@@ -311,7 +310,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             createIcon(state.item.pinned ? 'bookmark-simple-fill' : 'bookmark-simple'),
             document.createTextNode(state.item.pinned ? ' Pinned' : ' Pin'),
         );
-        showToast(state.item.pinned ? 'Pinned' : 'Unpinned', 'success');
+        window.showToast(state.item.pinned ? 'Pinned' : 'Unpinned', 'success');
         setStatus('');
     }
 
@@ -336,14 +335,14 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const result = await updateStashItem(state.itemId, body);
         setBusy(false);
         if (result?.error) {
-            showToast(`Could not save: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not save: ${result.error.message || 'request failed'}`, 'error');
             setStatus(result.error.message || 'Save failed', 'error');
             return;
         }
         const updated = result?.item || result?.data || result;
         if (updated && updated.id) state.item = updated;
         renderFields();
-        showToast('Saved', 'success');
+        window.showToast('Saved', 'success');
         setStatus('');
     }
 
@@ -353,18 +352,18 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const ticket = await createStashDownloadTicket(state.itemId);
         if (ticket?.error) {
             setBusy(false);
-            showToast(`Could not create download: ${ticket.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not create download: ${ticket.error.message || 'request failed'}`, 'error');
             return;
         }
         const redeemed = await redeemStashDownloadTicket(ticket.ticket || ticket.data?.ticket);
         setBusy(false);
         if (redeemed?.error) {
-            showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
+            window.showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
             return;
         }
         const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
         if (!mediaUrl) {
-            showToast('No downloadable content for this item', 'info');
+            window.showToast('No downloadable content for this item', 'info');
             return;
         }
         const anchor = document.createElement('a');
@@ -383,18 +382,18 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const ticket = await createStashDownloadTicket(state.itemId, version.id);
         if (ticket?.error) {
             setBusy(false);
-            showToast(`Could not create download: ${ticket.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not create download: ${ticket.error.message || 'request failed'}`, 'error');
             return;
         }
         const redeemed = await redeemStashDownloadTicket(ticket.ticket || ticket.data?.ticket);
         setBusy(false);
         if (redeemed?.error) {
-            showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
+            window.showToast(`Download denied: ${redeemed.error.message || 'request failed'}`, 'error');
             return;
         }
         const mediaUrl = redeemed.media_url || redeemed.data?.media_url;
         if (!mediaUrl) {
-            showToast('No downloadable content for this version', 'info');
+            window.showToast('No downloadable content for this version', 'info');
             return;
         }
         const anchor = document.createElement('a');
@@ -416,10 +415,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         const result = await deleteStashItem(state.itemId);
         setBusy(false);
         if (result?.error) {
-            showToast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
-        showToast('Item deleted', 'success');
+        window.showToast('Item deleted', 'success');
         if (typeof onBack === 'function') onBack();
     }
 
@@ -619,7 +618,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             if (state.busy) return;
             const subject = pickerState.selected;
             if (!subject) {
-                showToast('Search for and select a user first', 'warning');
+                window.showToast('Search for and select a user first', 'warning');
                 return;
             }
             setBusy(true, 'Sharing...');
@@ -629,10 +628,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             });
             setBusy(false);
             if (result?.error) {
-                showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
-            showToast(`Shared with @${subject.username}`, 'success');
+            window.showToast(`Shared with @${subject.username}`, 'success');
             setSelected(null);
             await renderShareBody(body);
         });
@@ -692,10 +691,10 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                 if (state.busy) return;
                 const resultRevoke = await revokeStashGrant(grant.id);
                 if (resultRevoke?.error) {
-                    showToast(`Could not revoke: ${resultRevoke.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not revoke: ${resultRevoke.error.message || 'request failed'}`, 'error');
                     return;
                 }
-                showToast('Grant revoked', 'success');
+                window.showToast('Grant revoked', 'success');
                 await renderShareBody(body);
             });
             entry.append(chip, revoke);
@@ -711,7 +710,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
         renderPreview();
         syncDownloadVisibility();
         const versionsEl = $('.plexistash-versions');
-        versionsEl.innerHTML = renderSpinner('sm', 'sweep');
+        versionsEl.innerHTML = window.renderSpinner('sm', 'sweep');
         void getStashVersions(state.itemId).then((result) => {
             if (state.disposed) return;
             const versions = result?.error ? [] : (Array.isArray(result.items) ? result.items : []);
@@ -747,12 +746,12 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     scope: state.item.scope || 'personal',
                 });
                 if (media?.error) {
-                    showToast(`Could not upload version: ${media.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not upload version: ${media.error.message || 'request failed'}`, 'error');
                     return;
                 }
                 const mediaObjectId = media?.media_object_id || media?.item?.media_object_id;
                 if (!mediaObjectId) {
-                    showToast('Could not resolve uploaded version', 'error');
+                    window.showToast('Could not resolve uploaded version', 'error');
                     return;
                 }
                 const version = await createStashVersion(state.itemId, {
@@ -761,15 +760,15 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
                     size_bytes: bytes.length,
                 });
                 if (version?.error) {
-                    showToast(`Could not save version: ${version.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not save version: ${version.error.message || 'request failed'}`, 'error');
                     return;
                 }
-                showToast('Version uploaded', 'success');
+                window.showToast('Version uploaded', 'success');
                 const refreshed = await getStashItem(state.itemId);
                 if (!refreshed?.error && refreshed?.id) state.item = refreshed;
                 render();
             } catch (error) {
-                showToast(`Version upload failed: ${error.message || 'request failed'}`, 'error');
+                window.showToast(`Version upload failed: ${error.message || 'request failed'}`, 'error');
             } finally {
                 setBusy(false);
                 setStatus('');
@@ -847,8 +846,4 @@ function extractSearchUsers(result) {
         users.push({ id, username, display_name: displayName });
     }
     return users;
-}
-
-function showToast(message, kind) {
-    if (typeof window.showToast === 'function') window.showToast(message, kind);
 }

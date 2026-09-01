@@ -51,7 +51,6 @@ import {
     sortSumRange,
     uploadSumWorkbookFile,
 } from '../../../api/sum.js';
-import { renderSpinner } from '../../../ui/loading.js';
 import { SumRealtime } from '../../shared/sum-realtime.js';
 import { ClientWAL } from '../../shared/client-wal.js';
 import { ClientFormulaRuntime, extractRefs } from './client-formulas.js';
@@ -276,12 +275,12 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         const next = !state.pinned;
         const result = await pinSumWorkbook(state.workbookId, next);
         if (result?.error) {
-            showToast(`Could not ${next ? 'pin' : 'unpin'} workbook: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not ${next ? 'pin' : 'unpin'} workbook: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         state.pinned = result.pinned === true;
         updatePinButton();
-        showToast(state.pinned ? 'Workbook pinned' : 'Workbook unpinned', 'success');
+        window.showToast(state.pinned ? 'Workbook pinned' : 'Workbook unpinned', 'success');
     }
 
     const revision = document.createElement('span');
@@ -551,12 +550,12 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         const next = !state.isTemplate;
         const result = await setSumWorkbookTemplate(state.workbookId, next);
         if (result?.error) {
-            showToast(`Could not ${next ? 'save' : 'unmark'} template: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not ${next ? 'save' : 'unmark'} template: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         state.isTemplate = result.is_template === true;
         updateTemplateButton();
-        showToast(state.isTemplate ? 'Saved as a template' : 'Template removed', 'success');
+        window.showToast(state.isTemplate ? 'Saved as a template' : 'Template removed', 'success');
     }
 
     const lockBtn = document.createElement('button');
@@ -691,7 +690,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     stylePlaceholder.value = '';
     stylePlaceholder.textContent = 'Styles';
     stylePreset.appendChild(stylePlaceholder);
-    for (const [id, style] of Object.entries(STYLE_PRESETS)) {
+    for (const [id] of Object.entries(STYLE_PRESETS)) {
         const option = document.createElement('option');
         option.value = id;
         option.textContent = id;
@@ -779,7 +778,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             // Re-attach the spinner element if a renderer swap cleared the
             // host; the busy overlay must keep working over the Univer canvas.
             if (!gridHostEl.contains(gridLoading)) gridHostEl.appendChild(gridLoading);
-            gridLoading.innerHTML = renderSpinner('md', 'sweep');
+            gridLoading.innerHTML = window.renderSpinner('md', 'sweep');
             gridLoading.style.display = 'flex';
         } else {
             gridLoading.style.display = 'none';
@@ -878,7 +877,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             state.columnCount + columnsDelta,
         );
         if (fitted.rows === state.rowCount && fitted.columns === state.columnCount) {
-            showToast('Grid is at its render limit; export or narrow the view', 'warning');
+            window.showToast('Grid is at its render limit; export or narrow the view', 'warning');
             return;
         }
         state.rowCount = fitted.rows;
@@ -916,7 +915,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
 
     async function commitCell(row, column, raw) {
         if (!state.canEdit) {
-            showToast('This workbook is view-only', 'warning');
+            window.showToast('This workbook is view-only', 'warning');
             return;
         }
         const parsed = classifyValue(raw);
@@ -1041,7 +1040,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // Bound a single style application so an accidental full-column
         // selection can't generate a million-cell op.
         if (cellCount > 10000) {
-            showToast('Select a smaller range (max 10,000 cells) to apply a style preset.', 'warning');
+            window.showToast('Select a smaller range (max 10,000 cells) to apply a style preset.', 'warning');
             return;
         }
         const changes = [];
@@ -1214,7 +1213,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                     if (result?.error) {
                         state.pendingOps.length = 0;
                         setStatus(result.error.message || 'Could not save cell', 'error');
-                        showToast(`Could not save cell: ${result.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not save cell: ${result.error.message || 'request failed'}`, 'error');
                         // A write conflict (409) means another editor advanced
                         // the revision while we typed: the optimistic paint was
                         // reverted, so surface it and offer the server copy.
@@ -1424,7 +1423,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                                 Number(change.freeze_columns) || 0,
                             );
                             if (result?.error) {
-                                showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
+                                window.showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
                                 return;
                             }
                             state.freeze = {
@@ -1442,7 +1441,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                                     change.rule,
                                 );
                                 if (result?.error) {
-                                    showToast(`Could not save validation rule: ${result.error.message || 'request failed'}`, 'error');
+                                    window.showToast(`Could not save validation rule: ${result.error.message || 'request failed'}`, 'error');
                                     return;
                                 }
                                 savedMessage = 'Validation rule saved';
@@ -1453,7 +1452,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                                     change.ruleId,
                                 );
                                 if (result?.error) {
-                                    showToast(`Could not remove validation rule: ${result.error.message || 'request failed'}`, 'error');
+                                    window.showToast(`Could not remove validation rule: ${result.error.message || 'request failed'}`, 'error');
                                     return;
                                 }
                                 savedMessage = 'Validation rule removed';
@@ -1468,7 +1467,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                             if (savedMessage) setStatus(savedMessage, 'success');
                         }
                     } catch (error) {
-                        showToast(`Could not save change: ${error?.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not save change: ${error?.message || 'request failed'}`, 'error');
                     }
                 },
                 onSelectionChange: (ranges) => {
@@ -1508,7 +1507,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             setBusy(false);
         } catch (error) {
             setStatus('Spreadsheet renderer could not start', 'error');
-            showToast(
+            window.showToast(
                 `Spreadsheet renderer unavailable: ${error?.message || 'failed to load'}`,
                 'error',
             );
@@ -1679,7 +1678,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                         rule.id,
                     );
                     if (result?.error) {
-                        showToast(`Could not delete rule: ${result.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not delete rule: ${result.error.message || 'request failed'}`, 'error');
                         return;
                     }
                     state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== rule.id);
@@ -1727,7 +1726,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 payload,
             );
             if (result?.error) {
-                showToast(`Could not add rule: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not add rule: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
             state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== result.id);
@@ -1762,7 +1761,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             freezeColumns,
         );
         if (result?.error) {
-            showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         // Normalize the flat SumFreezeResponse into the viewport's nested
@@ -1782,13 +1781,13 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         if (!state.canEdit) return;
         const range = state.selectedRange;
         if (!range) {
-            showToast('Select a range to sort first', 'warning');
+            window.showToast('Select a range to sort first', 'warning');
             return;
         }
         // A single-cell selection sorts nothing; the backend needs at least
         // two rows to reorder. Surface it instead of firing a no-op write.
         if (Number(range.endRow) <= Number(range.startRow)) {
-            showToast('Select at least two rows to sort', 'warning');
+            window.showToast('Select at least two rows to sort', 'warning');
             return;
         }
         const result = await sortSumRange(state.workbookId, state.activeSheetId, {
@@ -1799,7 +1798,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             base_revision: state.revision,
         });
         if (result?.error) {
-            showToast(`Could not sort range: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not sort range: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         await loadViewport();
@@ -1810,7 +1809,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
 
     async function autoFitColumns() {
         if (!state.canEdit) {
-            showToast('This workbook is view-only', 'warning');
+            window.showToast('This workbook is view-only', 'warning');
             return;
         }
         // Measure every column that has any visible cell in the loaded grid.
@@ -1826,7 +1825,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             widths.set(column, Math.max(current, width));
         }
         if (!widths.size) {
-            showToast('Nothing to auto-fit yet', 'warning');
+            window.showToast('Nothing to auto-fit yet', 'warning');
             return;
         }
         // Ask the renderer to apply column widths; Univer exposes a
@@ -1950,7 +1949,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 remove.addEventListener('click', async () => {
                     const del = await deleteSumValidation(state.workbookId, state.activeSheetId, rule.id);
                     if (del?.error) {
-                        showToast(`Could not delete validation: ${del.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not delete validation: ${del.error.message || 'request failed'}`, 'error');
                         return;
                     }
                     await refresh();
@@ -2009,7 +2008,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             };
             const result = await setSumValidation(state.workbookId, state.activeSheetId, payload);
             if (result?.error) {
-                showToast(`Could not add validation: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not add validation: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
             await refresh();
@@ -2101,7 +2100,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 toggleResolve.addEventListener('click', async () => {
                     const res = await resolveSumComment(state.workbookId, comment.id, !comment.resolved);
                     if (res?.error) {
-                        showToast(`Could not update comment: ${res.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not update comment: ${res.error.message || 'request failed'}`, 'error');
                         return;
                     }
                     await refresh();
@@ -2113,7 +2112,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 remove.addEventListener('click', async () => {
                     const del = await deleteSumComment(state.workbookId, comment.id);
                     if (del?.error) {
-                        showToast(`Could not delete comment: ${del.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not delete comment: ${del.error.message || 'request failed'}`, 'error');
                         return;
                     }
                     await refresh();
@@ -2131,7 +2130,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         panel.querySelector('.comment-add').addEventListener('click', async () => {
             const body = bodyInput.value.trim();
             if (!body) {
-                showToast('Write a comment first', 'warning');
+                window.showToast('Write a comment first', 'warning');
                 return;
             }
             const result = await addSumComment(state.workbookId, state.activeSheetId, {
@@ -2140,7 +2139,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 body,
             });
             if (result?.error) {
-                showToast(`Could not add comment: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not add comment: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
             bodyInput.value = '';
@@ -2162,7 +2161,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                     if (!name || !name.trim()) return;
                     const result = await renameSumSheet(state.workbookId, sheet.id, name.trim());
                     if (result?.error) {
-                        showToast(`Could not rename sheet: ${result.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not rename sheet: ${result.error.message || 'request failed'}`, 'error');
                         return;
                     }
                     const sheetIndex = state.sheets.findIndex((s) => String(s.id) === String(sheet.id));
@@ -2175,12 +2174,12 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 disabled: state.sheets.length <= 1,
                 action: async () => {
                     if (state.sheets.length <= 1) {
-                        showToast('A workbook must keep at least one sheet', 'warning');
+                        window.showToast('A workbook must keep at least one sheet', 'warning');
                         return;
                     }
                     const result = await deleteSumSheet(state.workbookId, sheet.id);
                     if (result?.error) {
-                        showToast(`Could not delete sheet: ${result.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not delete sheet: ${result.error.message || 'request failed'}`, 'error');
                         return;
                     }
                     state.sheets = state.sheets.filter((s) => String(s.id) !== String(sheet.id));
@@ -2321,7 +2320,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         panel.querySelector('.filter-add').addEventListener('click', async () => {
             const column = parseFilterColumn(columnInput.value);
             if (column == null) {
-                showToast('Enter a valid column (e.g. B or 2)', 'warning');
+                window.showToast('Enter a valid column (e.g. B or 2)', 'warning');
                 return;
             }
             const operator = operatorSelect.value;
@@ -2465,7 +2464,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         setBusy(false);
         if (result?.error) {
             setStatus(result.error.message || 'Could not export XLSX', 'error');
-            showToast(`Could not export XLSX: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not export XLSX: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         try {
@@ -2485,11 +2484,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             URL.revokeObjectURL(url);
         } catch (error) {
             setStatus('XLSX could not be decoded', 'error');
-            showToast(`XLSX could not be decoded: ${error.message || 'unknown error'}`, 'error');
+            window.showToast(`XLSX could not be decoded: ${error.message || 'unknown error'}`, 'error');
             return;
         }
         setStatus('XLSX exported', 'success');
-        showToast('XLSX exported', 'success');
+        window.showToast('XLSX exported', 'success');
     }
 
     function importXlsx() {
@@ -2519,18 +2518,18 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 }
                 if (result?.error) {
                     setStatus(result.error.message || 'Could not import XLSX', 'error');
-                    showToast(`Could not import XLSX: ${result.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not import XLSX: ${result.error.message || 'request failed'}`, 'error');
                     if (Number(result.error.code) === 409) {
                         surfaceConflict('The XLSX import conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
                     }
                     return;
                 }
                 state.revision = Number(result.revision) || state.revision;
-                showToast(`Imported ${result.cells || 0} cells from XLSX`, 'success');
+                window.showToast(`Imported ${result.cells || 0} cells from XLSX`, 'success');
                 await loadViewport();
             } catch (error) {
                 setStatus(error.message || 'Could not import XLSX', 'error');
-                showToast(`Could not import XLSX: ${error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not import XLSX: ${error.message || 'request failed'}`, 'error');
             } finally {
                 setBusy(false);
             }
@@ -2569,7 +2568,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         if (result?.error) {
             state.error = result.error.message || 'Viewport unavailable';
             setStatus(state.error, 'error');
-            showToast(`Could not load viewport: ${state.error}`, 'error');
+            window.showToast(`Could not load viewport: ${state.error}`, 'error');
             return;
         }
         // A relayed delta may have advanced the revision watermark while this
@@ -2898,7 +2897,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         setBusy(false);
         if (result?.error) {
             setStatus(result.error.message || 'Could not export CSV', 'error');
-            showToast(`Could not export CSV: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not export CSV: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         const blob = new Blob([result.content || ''], { type: 'text/csv;charset=utf-8' });
@@ -2911,7 +2910,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         anchor.remove();
         URL.revokeObjectURL(url);
         setStatus('CSV exported', 'success');
-        showToast('CSV exported', 'success');
+        window.showToast('CSV exported', 'success');
     }
 
     async function importCsv() {
@@ -2944,18 +2943,18 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 }
                 if (result?.error) {
                     setStatus(result.error.message || 'Could not import CSV', 'error');
-                    showToast(`Could not import CSV: ${result.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not import CSV: ${result.error.message || 'request failed'}`, 'error');
                     if (Number(result.error.code) === 409) {
                         surfaceConflict('The CSV import conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
                     }
                     return;
                 }
                 state.revision = Number(result.revision) || state.revision;
-                showToast(`Imported ${result.cells || 0} cells`, 'success');
+                window.showToast(`Imported ${result.cells || 0} cells`, 'success');
                 await loadViewport();
             } catch (error) {
                 setStatus(error.message || 'Could not import CSV', 'error');
-                showToast(`Could not import CSV: ${error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not import CSV: ${error.message || 'request failed'}`, 'error');
             } finally {
                 setBusy(false);
             }
@@ -2969,7 +2968,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         setBusy(false);
         if (result?.error) {
             setStatus(result.error.message || 'Could not download workbook', 'error');
-            showToast(`Could not download workbook: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not download workbook: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
         try {
@@ -2987,11 +2986,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             URL.revokeObjectURL(url);
         } catch (error) {
             setStatus('Workbook file could not be decoded', 'error');
-            showToast(`Workbook file could not be decoded: ${error.message || 'unknown error'}`, 'error');
+            window.showToast(`Workbook file could not be decoded: ${error.message || 'unknown error'}`, 'error');
             return;
         }
         setStatus('Workbook downloaded', 'success');
-        showToast('Workbook downloaded', 'success');
+        window.showToast('Workbook downloaded', 'success');
     }
 
     function uploadWorkbookFile() {
@@ -3021,18 +3020,18 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 }
                 if (result?.error) {
                     setStatus(result.error.message || 'Could not upload workbook', 'error');
-                    showToast(`Could not upload workbook: ${result.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not upload workbook: ${result.error.message || 'request failed'}`, 'error');
                     if (Number(result.error.code) === 409) {
                         surfaceConflict('The workbook upload conflicted with another editor\u2019s changes and was not applied. Reload the server copy and try again.');
                     }
                     return;
                 }
                 state.revision = Number(result.revision) || state.revision;
-                showToast('Workbook uploaded', 'success');
+                window.showToast('Workbook uploaded', 'success');
                 await loadViewport();
             } catch (error) {
                 setStatus(error.message || 'Could not upload workbook', 'error');
-                showToast(`Could not upload workbook: ${error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not upload workbook: ${error.message || 'request failed'}`, 'error');
             } finally {
                 setBusy(false);
             }
@@ -3055,7 +3054,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         const close = panel.querySelector('.plexisum-panel-close');
         close.addEventListener('click', () => panel.remove());
         const body = panel.querySelector('.plexisum-panel-body');
-        body.innerHTML = renderSpinner('md', 'sweep');
+        body.innerHTML = window.renderSpinner('md', 'sweep');
         root.appendChild(panel);
         const result = await listSumSnapshots(state.workbookId);
         body.innerHTML = '';
@@ -3092,11 +3091,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 const resultRestore = await restoreSumSnapshot(state.workbookId, snap.id);
                 if (resultRestore?.error) {
                     restore.disabled = false;
-                    showToast(`Could not restore: ${resultRestore.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not restore: ${resultRestore.error.message || 'request failed'}`, 'error');
                     return;
                 }
                 state.revision = Number(resultRestore.current_revision) || state.revision;
-                showToast(`Restored revision ${snap.revision || 0}`, 'success');
+                window.showToast(`Restored revision ${snap.revision || 0}`, 'success');
                 panel.remove();
                 await loadViewport();
             });
@@ -3114,10 +3113,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             setBusy(false);
             if (result?.error) {
                 setStatus(result.error.message || 'Could not delete workbook', 'error');
-                showToast(`Could not delete workbook: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not delete workbook: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
-            showToast('Workbook deleted', 'success');
+            window.showToast('Workbook deleted', 'success');
             if (typeof onBack === 'function') onBack();
         })();
     }
@@ -3128,10 +3127,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         setBusy(false);
         if (result?.error) {
             setStatus(result.error.message || 'Could not create snapshot', 'error');
-            showToast(`Could not create snapshot: ${result.error.message || 'request failed'}`, 'error');
+            window.showToast(`Could not create snapshot: ${result.error.message || 'request failed'}`, 'error');
             return;
         }
-        showToast(`Snapshot created at revision ${result.revision || state.revision}`, 'success');
+        window.showToast(`Snapshot created at revision ${result.revision || state.revision}`, 'success');
         setStatus(`Snapshot created at revision ${result.revision || state.revision}`, 'success');
         await loadSnapshots();
     }
@@ -3182,7 +3181,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         share.addEventListener('click', async () => {
             const subjectId = Number(userId.value);
             if (!subjectId || subjectId < 1) {
-                showToast('Enter a valid user ID', 'warning');
+                window.showToast('Enter a valid user ID', 'warning');
                 return;
             }
             const result = await grantSumWorkbook(state.workbookId, {
@@ -3191,10 +3190,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 expires_at: null,
             });
             if (result?.error) {
-                showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not share: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
-            showToast('Workbook shared', 'success');
+            window.showToast('Workbook shared', 'success');
             await loadGrants();
             renderGrantList(body);
         });
@@ -3216,10 +3215,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 revoke.addEventListener('click', async () => {
                     const result = await revokeSumGrant(grant.id);
                     if (result?.error) {
-                        showToast(`Could not revoke: ${result.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not revoke: ${result.error.message || 'request failed'}`, 'error');
                         return;
                     }
-                    showToast('Share revoked', 'success');
+                    window.showToast('Share revoked', 'success');
                     await loadGrants();
                     renderGrantList(body);
                 });
@@ -3275,7 +3274,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         apply.addEventListener('click', async () => {
             const bounds = parseRangeBounds(range.value);
             if (!bounds) {
-                showToast('Enter a valid range like A1:C10', 'warning');
+                window.showToast('Enter a valid range like A1:C10', 'warning');
                 return;
             }
             const result = await setSumRangePermission(state.workbookId, state.activeSheetId, {
@@ -3286,10 +3285,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 permission: perm.value,
             });
             if (result?.error) {
-                showToast(`Could not protect range: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not protect range: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
-            showToast('Range permission saved', 'success');
+            window.showToast('Range permission saved', 'success');
             await loadRanges();
             renderRangeList(body);
         });
@@ -3317,7 +3316,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 if (full) {
                     const del = await removeSumRangePermission(state.workbookId, full.id);
                     if (del?.error) {
-                        showToast(`Could not unprotect sheet: ${del.error.message || 'request failed'}`, 'error');
+                        window.showToast(`Could not unprotect sheet: ${del.error.message || 'request failed'}`, 'error');
                         return;
                     }
                 }
@@ -3330,11 +3329,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                     permission: 'read_only',
                 });
                 if (result?.error) {
-                    showToast(`Could not protect sheet: ${result.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not protect sheet: ${result.error.message || 'request failed'}`, 'error');
                     return;
                 }
             }
-            showToast(sheetProtected ? 'Sheet unprotected' : 'Sheet protected', 'success');
+            window.showToast(sheetProtected ? 'Sheet unprotected' : 'Sheet protected', 'success');
             await loadRanges();
             renderRangeList(body);
         });
@@ -3358,10 +3357,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             remove.addEventListener('click', async () => {
                 const result = await removeSumRangePermission(state.workbookId, rng.id);
                 if (result?.error) {
-                    showToast(`Could not remove: ${result.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not remove: ${result.error.message || 'request failed'}`, 'error');
                     return;
                 }
-                showToast('Range permission removed', 'success');
+                window.showToast('Range permission removed', 'success');
                 await loadRanges();
                 renderRangeList(body);
             });
@@ -3468,9 +3467,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 definition,
                 sheet_id: state.activeSheetId,
             });
-            showToast('Saved', 'success');
+            window.showToast('Saved', 'success');
         } catch (err) {
-            showToast(err?.detail || err?.message || 'Could not save', 'error');
+            window.showToast(err?.detail || err?.message || 'Could not save', 'error');
         }
     }
 
@@ -3737,10 +3736,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             del.addEventListener('click', async () => {
                 const res = await deleteSumFeature(state.workbookId, feature.id);
                 if (res?.error) {
-                    showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
                 } else {
                     card.remove();
-                    showToast('Deleted', 'success');
+                    window.showToast('Deleted', 'success');
                 }
             });
             head.append(label, del);
@@ -3940,7 +3939,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         add.addEventListener('click', async () => {
             const validated = validateNamedRange(name.value, range.value);
             if (validated.error) {
-                showToast(validated.error, 'warning');
+                window.showToast(validated.error, 'warning');
                 return;
             }
             await saveFeature('named_range', { name: validated.name, range: validated.range });
@@ -3980,10 +3979,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             del.addEventListener('click', async () => {
                 const res = await deleteSumFeature(state.workbookId, feature.id);
                 if (res?.error) {
-                    showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
                     return;
                 }
-                showToast('Named range deleted', 'success');
+                window.showToast('Named range deleted', 'success');
                 await refreshNamedRanges();
                 renderNamedRangeList(list);
             });
@@ -4005,7 +4004,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         capture.className = 'btn btn-primary btn-sm';
         capture.textContent = 'Capture selection';
         capture.addEventListener('click', async () => {
-            const { data, rowStart, columnStart, rowEnd, columnEnd } = readRangeData();
+const { data, rowStart, columnStart } = readRangeData();
             const cells = [];
             for (let r = 0; r < data.length; r += 1) {
                 for (let c = 0; c < data[r].length; c += 1) {
@@ -4016,7 +4015,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             }
             const validated = validateScenario(name.value, cells);
             if (validated.error) {
-                showToast(validated.error, 'warning');
+                window.showToast(validated.error, 'warning');
                 return;
             }
             await saveFeature('scenario', { name: validated.name, cells: validated.cells });
@@ -4054,7 +4053,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             apply.textContent = 'Apply';
             apply.addEventListener('click', async () => {
                 await applyCellValues(cells);
-                showToast(`Scenario "${feature.definition?.name}" applied`, 'success');
+                window.showToast(`Scenario "${feature.definition?.name}" applied`, 'success');
             });
             item.appendChild(apply);
             const del = document.createElement('button');
@@ -4064,10 +4063,10 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             del.addEventListener('click', async () => {
                 const res = await deleteSumFeature(state.workbookId, feature.id);
                 if (res?.error) {
-                    showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
+                    window.showToast(`Could not delete: ${res.error.message || 'request failed'}`, 'error');
                     return;
                 }
-                showToast('Scenario deleted', 'success');
+                window.showToast('Scenario deleted', 'success');
                 renderScenarioList(list);
             });
             item.appendChild(del);
@@ -4109,12 +4108,12 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         run.addEventListener('click', () => {
             const targetInfo = formulaAtAddress(setCell.value);
             if (targetInfo.error) {
-                showToast(targetInfo.error, 'warning');
+                window.showToast(targetInfo.error, 'warning');
                 return;
             }
             const inputAddr = parseCellAddress(byCell.value);
             if (!inputAddr) {
-                showToast('Enter a valid "by changing cell" address.', 'warning');
+                window.showToast('Enter a valid "by changing cell" address.', 'warning');
                 return;
             }
             const inputKey = cellKey(inputAddr.row, inputAddr.column);
@@ -4181,12 +4180,12 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         run.addEventListener('click', () => {
             const targetInfo = formulaAtAddress(objectiveCell.value);
             if (targetInfo.error) {
-                showToast(targetInfo.error, 'warning');
+                window.showToast(targetInfo.error, 'warning');
                 return;
             }
             const variableAddrs = variables.value.split(',').map((v) => v.trim()).filter(Boolean).map(parseCellAddress);
             if (!variableAddrs.length || variableAddrs.some((a) => !a)) {
-                showToast('Enter at least one valid variable cell.', 'warning');
+                window.showToast('Enter at least one valid variable cell.', 'warning');
                 return;
             }
             const keys = variableAddrs.map((a) => cellKey(a.row, a.column));
@@ -4284,23 +4283,23 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         mode.addEventListener('change', syncVisibility);
         syncVisibility();
 
-        let lastGrid = null;
+        let _lastGrid = null;
         run.addEventListener('click', () => {
             const targetInfo = formulaAtAddress(formulaCell.value);
             if (targetInfo.error) {
-                showToast(targetInfo.error, 'warning');
+                window.showToast(targetInfo.error, 'warning');
                 return;
             }
             const valueList = parseValueList(values.value);
             if (!valueList.length) {
-                showToast('Enter at least one numeric value.', 'warning');
+                window.showToast('Enter at least one numeric value.', 'warning');
                 return;
             }
             let result;
             if (mode.value === 'one') {
                 const addr = parseCellAddress(inputCell.value);
                 if (!addr) {
-                    showToast('Enter a valid input cell.', 'warning');
+                    window.showToast('Enter a valid input cell.', 'warning');
                     return;
                 }
                 const key = cellKey(addr.row, addr.column);
@@ -4317,7 +4316,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 const rowAddr = parseCellAddress(rowInput.value);
                 const colAddr = parseCellAddress(colInput.value);
                 if (!rowAddr || !colAddr) {
-                    showToast('Enter valid row and column input cells.', 'warning');
+                    window.showToast('Enter valid row and column input cells.', 'warning');
                     return;
                 }
                 const rowKey = cellKey(rowAddr.row, rowAddr.column);
@@ -4336,11 +4335,11 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             }
             if (result.error) {
                 stage.textContent = result.error;
-                lastGrid = null;
+_lastGrid = null;
                 return;
             }
             const grid = result.headers ? [result.headers, ...result.rows] : result.rows;
-            lastGrid = grid;
+            _lastGrid = grid;
             stage.innerHTML = '';
             stage.appendChild(renderTable(grid));
             const insert = document.createElement('button');
@@ -4355,7 +4354,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 if (!topLeft) return;
                 const anchor = parseCellAddress(topLeft);
                 if (!anchor) {
-                    showToast('Enter a valid cell address.', 'warning');
+                    window.showToast('Enter a valid cell address.', 'warning');
                     return;
                 }
                 const cells = [];
@@ -4422,7 +4421,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
                 for (let c = minCol; c <= maxCol; c += 1) {
                     const cell = state.cells.get(cellKey(r, c));
                     const value = cell ? displayValue(cell) : '';
-                    cells.push(`<td>${escapeHtml(String(value))}</td>`);
+                    cells.push(`<td>${window.escapeHtml(String(value))}</td>`);
                 }
                 rows.push(`<tr>${cells.join('')}</tr>`);
             }
@@ -4431,31 +4430,22 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
             const marginMm = Number(margins.value) || 0;
             const printWindow = window.open('', '_blank');
             if (!printWindow) {
-                showToast('Pop-up blocked; allow pop-ups to print.', 'warning');
+                window.showToast('Pop-up blocked; allow pop-ups to print.', 'warning');
                 return;
             }
             printWindow.document.write(`<!doctype html>
-<html><head><meta charset="utf-8"><title>${escapeHtml(state.title)}</title>
+<html><head><meta charset="utf-8"><title>${window.escapeHtml(state.title)}</title>
 <style>
 @page { size: ${pageSize} ${orient}; margin: ${marginMm}mm; }
 body { font-family: system-ui, sans-serif; }
 table { border-collapse: collapse; width: 100%; }
 td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: pre; }
-</style></head><body><h1>${escapeHtml(state.title)}</h1><table>${rows.join('')}</table>
-<script>window.onload = function () { window.print(); };<\/script>
+</style></head><body><h1>${window.escapeHtml(state.title)}</h1><table>${rows.join('')}</table>
+<script>window.onload = function () { window.print(); }</script>
 </body></html>`);
             printWindow.document.close();
         });
         body.appendChild(print);
-    }
-
-    function escapeHtml(text) {
-        return String(text)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
     }
 
     function renderColumnHeaderStrip() {
@@ -4521,7 +4511,7 @@ td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: 
             if (!name || !name.trim()) return;
             const result = await createSumSheet(state.workbookId, { name: name.trim() });
             if (result?.error) {
-                showToast(`Could not add sheet: ${result.error.message || 'request failed'}`, 'error');
+                window.showToast(`Could not add sheet: ${result.error.message || 'request failed'}`, 'error');
                 return;
             }
             state.sheets.push(result);
@@ -4530,12 +4520,6 @@ td { border: 1px solid #d1d5db; padding: 4px 6px; font-size: 12px; white-space: 
             await loadViewport();
         });
         sheetTabs.appendChild(add);
-    }
-
-    function showToast(message, type = 'info') {
-        if (typeof window.showToast === 'function') {
-            window.showToast(message, type);
-        }
     }
 
     updateRevisionLabel();

@@ -135,7 +135,7 @@ export class ClientWAL {
         let ops;
         try {
             ops = await this.getPendingOps();
-        } catch (error) {
+        } catch {
             return { valid: false, truncated: false };
         }
         const result = validateWalOps(ops);

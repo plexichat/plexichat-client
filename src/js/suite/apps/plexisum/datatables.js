@@ -57,7 +57,7 @@ export function oneVariableDataTable({ formula, inputCell, values, evaluate }) {
  * @param {(rowValue:number, columnValue:number)=>number} options.evaluate
  * @returns {{error?:string, headers?:string[], rows?:Array<Array<number|string>>}}
  */
-export function twoVariableDataTable({ formula, rowInput, rowValues, columnInput, columnValues, evaluate }) {
+export function twoVariableDataTable({ formula, rowValues, columnValues, evaluate }) {
     if (typeof evaluate !== 'function') return { error: 'Data table requires an evaluate function.' };
     if (!formula || typeof formula !== 'string') return { error: 'Data table requires a formula cell.' };
     const rows = normalizeValues(rowValues);
