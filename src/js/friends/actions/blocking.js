@@ -17,11 +17,11 @@ export async function blockUser(userId) {
         else if (result.error.code === 404) errorMsg = 'User not found';
         else if (result.error.code === 409) errorMsg = 'User already blocked';
 
-        showToast(errorMsg, 'error');
+        window.showToast(errorMsg, 'error');
         return;
     }
 
-    showToast('User blocked', 'success');
+    window.showToast('User blocked', 'success');
     await loadFriendsList();
 }
 
@@ -33,11 +33,11 @@ export async function blockUser(userId) {
 export async function unblockUser(userId) {
     const result = await PlexiAPI.removeRelationship(userId);
     if (result.error) {
-        showToast('Failed to unblock user: ' + result.error.message, 'error');
+        window.showToast('Failed to unblock user: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('User unblocked', 'success');
+    window.showToast('User unblocked', 'success');
     await loadFriendsList();
 }
 

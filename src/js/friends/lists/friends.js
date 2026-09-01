@@ -25,8 +25,8 @@ export function createFriendItem(rel) {
             ${presenceIndicator}
         </div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(displayName)}${selfIndicator}</span>
-            <span class="friend-status">${escapeHtml(statusText)}</span>
+            <span class="friend-name">${window.escapeHtml(displayName)}${selfIndicator}</span>
+            <span class="friend-status">${window.escapeHtml(statusText)}</span>
         </div>
         <div class="friend-buttons">
             ${isSelf ? '<button class="icon-btn dm-btn" title="Personal Notes"><i class="ph ph-pencil-simple"></i></button>' : '<button class="icon-btn dm-btn" title="Message"><i class="ph ph-chat-text"></i></button>'}

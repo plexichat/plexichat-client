@@ -19,9 +19,9 @@ export async function sendFriendRequest(identifier, message = null) {
         const lookup = await PlexiAPI.searchUserByUsername(cleaned);
         if (lookup.error || !lookup.id) {
             if (lookup.error && lookup.error.code === 404) {
-                showToast(`No user found with username "${cleaned}".`, 'error');
+                window.showToast(`No user found with username "${cleaned}".`, 'error');
             } else {
-                showToast('User not found.', 'error');
+                window.showToast('User not found.', 'error');
             }
             return;
         }
@@ -30,7 +30,7 @@ export async function sendFriendRequest(identifier, message = null) {
 
     userId = String(userId).trim();
     if (!/^\d{1,20}$/.test(userId)) {
-        showToast('Invalid user ID.', 'error');
+        window.showToast('Invalid user ID.', 'error');
         return;
     }
 
@@ -42,11 +42,11 @@ export async function sendFriendRequest(identifier, message = null) {
         else if (result.error.code === 404) errorMsg = 'User not found';
         else if (result.error.code === 409) errorMsg = 'Friend request already sent or already friends';
 
-        showToast(errorMsg, 'error');
+        window.showToast(errorMsg, 'error');
         return;
     }
 
-    showToast('Friend request sent!', 'success');
+    window.showToast('Friend request sent!', 'success');
     await loadFriendsList();
 }
 
@@ -58,11 +58,11 @@ export async function sendFriendRequest(identifier, message = null) {
 export async function acceptFriendRequest(userId) {
     const result = await PlexiAPI.acceptFriendRequest(userId);
     if (result.error) {
-        showToast('Failed to accept friend request: ' + result.error.message, 'error');
+        window.showToast('Failed to accept friend request: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Friend request accepted!', 'success');
+    window.showToast('Friend request accepted!', 'success');
     await loadFriendsList();
 }
 
@@ -74,11 +74,11 @@ export async function acceptFriendRequest(userId) {
 export async function declineFriendRequest(userId) {
     const result = await PlexiAPI.removeRelationship(userId);
     if (result.error) {
-        showToast('Failed to decline friend request: ' + result.error.message, 'error');
+        window.showToast('Failed to decline friend request: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Friend request declined', 'success');
+    window.showToast('Friend request declined', 'success');
     await loadFriendsList();
 }
 
@@ -90,11 +90,11 @@ export async function declineFriendRequest(userId) {
 export async function cancelFriendRequest(userId) {
     const result = await PlexiAPI.removeRelationship(userId);
     if (result.error) {
-        showToast('Failed to cancel friend request: ' + result.error.message, 'error');
+        window.showToast('Failed to cancel friend request: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Friend request cancelled', 'success');
+    window.showToast('Friend request cancelled', 'success');
     await loadFriendsList();
 }
 

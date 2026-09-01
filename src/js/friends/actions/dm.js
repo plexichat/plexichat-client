@@ -16,13 +16,13 @@ export async function openDM(userId) {
 
     const result = await PlexiAPI.createDM(userId);
     if (result.error) {
-        showToast('Failed to open DM: ' + result.error.message, 'error');
+        window.showToast('Failed to open DM: ' + result.error.message, 'error');
         return;
     }
 
     if (result.id) {
         // Use selectChannel for consistent UI and state
-        await selectChannel(result.id);
+        await window.selectChannel(result.id);
     }
 }
 

@@ -9,7 +9,7 @@ export function createFriendRequestItem(rel) {
     item.dataset.userId = rel.user_id;
 
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
-    const messageHtml = rel.message ? `<span class="friend-request-message">"${escapeHtml(rel.message)}"</span>` : '';
+    const messageHtml = rel.message ? `<span class="friend-request-message">"${window.escapeHtml(rel.message)}"</span>` : '';
     const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
 
     item.innerHTML = `
@@ -17,7 +17,7 @@ export function createFriendRequestItem(rel) {
             <span class="avatar-initials">${initials}</span>
         </div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(displayName)}</span>
+            <span class="friend-name">${window.escapeHtml(displayName)}</span>
             <span class="friend-status">Incoming friend request</span>
             ${messageHtml}
         </div>
@@ -67,7 +67,7 @@ export function createOutgoingRequestItem(rel) {
             <span class="avatar-initials">${initials}</span>
         </div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(displayName)}</span>
+            <span class="friend-name">${window.escapeHtml(displayName)}</span>
             <span class="friend-status">Outgoing friend request</span>
         </div>
         <div class="friend-buttons">

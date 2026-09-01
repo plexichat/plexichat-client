@@ -124,14 +124,14 @@ export async function submitUserReport(modal) {
     const details = document.getElementById("report-user-details").value.trim();
 
     if (!reason) {
-        showToast("Please provide a reason for the report", "error");
+        window.showToast("Please provide a reason for the report", "error");
         return;
     }
 
     const submitBtn = document.getElementById("submit-user-report-btn");
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = "Submit Report";
-    submitBtn.innerHTML = renderSpinner('sm') + " Submitting...";
+    submitBtn.innerHTML = window.renderSpinner('sm') + " Submitting...";
 
     try {
         const result = await PlexiAPI.reportUser(
@@ -143,13 +143,13 @@ export async function submitUserReport(modal) {
         );
 
         if (result.error) {
-            showToast("Failed to submit report: " + result.error.message, "error");
+            window.showToast("Failed to submit report: " + result.error.message, "error");
         } else {
-            showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
+            window.showToast("Report submitted successfully. Thank you for helping keep the community safe.", "success");
             modal.classList.add("hidden");
         }
     } catch {
-        showToast("Failed to submit report", "error");
+        window.showToast("Failed to submit report", "error");
     } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = "Submit Report";

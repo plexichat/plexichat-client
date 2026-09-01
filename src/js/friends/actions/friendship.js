@@ -12,11 +12,11 @@ export async function removeFriend(userId) {
 
     const result = await PlexiAPI.removeRelationship(userId);
     if (result.error) {
-        showToast('Failed to remove friend: ' + result.error.message, 'error');
+        window.showToast('Failed to remove friend: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Friend removed', 'success');
+    window.showToast('Friend removed', 'success');
     await loadFriendsList();
 }
 

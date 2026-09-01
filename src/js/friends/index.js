@@ -53,12 +53,12 @@ export function initFriendModalTabs() {
 export async function loadRelationships() {
     // Load from cache first if not already populated
     if (AppState.relationships.length === 0) {
-        const cached = await getCachedRelationships();
+        const cached = await window.getCachedRelationships();
         if (cached.length > 0) {
             AppState.relationships = cached;
             // If we are currently on the home screen, render them immediately
             if (!AppState.currentServer) {
-                renderFriendsList();
+                window.renderFriendsList();
             }
         }
     }
@@ -66,7 +66,7 @@ export async function loadRelationships() {
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
         if (AppState.relationships.length === 0) {
-            showToast('Failed to load relationships', 'error');
+            window.showToast('Failed to load relationships', 'error');
         }
         return;
     }
@@ -76,7 +76,7 @@ export async function loadRelationships() {
 
     // Only re-render if we are on the home screen
     if (!AppState.currentServer) {
-        renderFriendsList();
+        window.renderFriendsList();
     }
 }
 
@@ -99,7 +99,7 @@ export function renderFriendsList() {
         <span>Add Friend</span>
     `;
     addFriendBtn.title = 'Send a friend request';
-    addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
+    addFriendBtn.addEventListener('click', () => window.openModal('add-friend-modal'));
     list.appendChild(addFriendBtn);
 
     // Ensure Self Item exists (Personal Notes)
@@ -188,8 +188,8 @@ export function renderFriendsList() {
  * @returns {Promise<void>}
  */
 export async function loadFriendsList() {
-    await Promise.all([loadRelationships(), loadDMChannels()]);
-    renderFriendsList();
+    await Promise.all([window.loadRelationships(), loadDMChannels()]);
+    window.renderFriendsList();
 }
 
 /**
@@ -218,10 +218,10 @@ if (typeof window !== 'undefined') {
     window.loadFriendsList = loadFriendsList;
     // Preserve the legacy Promise-returning global adapters while using the
     // statically imported implementations that Vite can graph correctly.
-    window.sendFriendRequest = async (...args) => sendFriendRequest(...args);
+    window.sendFriendRequest = async (...args) => window.sendFriendRequest(...args);
     window.renderFriendsList = renderFriendsList;
     window.openDM = openDM;
-    window.sendPersonalNote = async (...args) => sendPersonalNote(...args);
+    window.sendPersonalNote = async (...args) => window.sendPersonalNote(...args);
     window.handleRelationshipAdd = async (...args) => handleRelationshipAdd(...args);
     window.handleRelationshipRemove = async (...args) => handleRelationshipRemove(...args);
     window.handlePresenceUpdate = async (...args) => handlePresenceUpdate(...args);
@@ -233,8 +233,6 @@ import { QRScanner, generateFriendQRCode } from './qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
 import { openDM } from './actions/dm.js';
-import { sendFriendRequest } from './actions/requests.js';
-import { sendPersonalNote } from './notes/cloud.js';
 import {
     handleRelationshipAdd,
     handleRelationshipRemove,
