@@ -534,11 +534,11 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
         if (response.status === 403) {
           if (errorMsg === "Username change required") {
             if (typeof showForceUsernameChangeModal === "function") {
-              showForceUsernameChangeModal();
+              window.showForceUsernameChangeModal();
             }
           } else if (errorMsg === "Account suspended") {
             if (typeof showAccountSuspendedModal === "function") {
-              showAccountSuspendedModal(errorResult.error?.reason);
+              window.showAccountSuspendedModal(errorResult.error?.reason);
             }
           }
         }

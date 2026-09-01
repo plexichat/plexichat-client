@@ -1,10 +1,10 @@
-import { escapeHtml, escapeAttribute, formatTimestamp, showToast } from './utils.js';
+import { formatTimestamp } from './utils.js';
 
 export async function showScheduledMessagesModal() {
     const channelId = AppState.currentChannel?.id;
     const result = await PlexiAPI.listScheduledMessages(channelId);
     if (result.error) {
-        showToast('Failed to load scheduled messages: ' + result.error.message, 'error');
+        window.showToast('Failed to load scheduled messages: ' + result.error.message, 'error');
         return;
     }
 
@@ -40,13 +40,13 @@ export async function showScheduledMessagesModal() {
         list.innerHTML = '<div class="feature-empty">No scheduled messages. Click the button above to schedule one.</div>';
     } else {
         list.innerHTML = messages.map(msg => `
-            <div class="feature-list-item" data-scheduled-id="${escapeAttribute(msg.id)}">
+            <div class="feature-list-item" data-scheduled-id="${window.escapeAttribute(msg.id)}">
                 <div class="feature-item-icon"><i class="ph ph-clock"></i></div>
                 <div class="feature-item-content">
-                    <div class="feature-item-title">${escapeHtml((msg.content || '').substring(0, 80))}</div>
+                    <div class="feature-item-title">${window.escapeHtml((msg.content || '').substring(0, 80))}</div>
                     <div class="feature-item-meta">Scheduled for: ${formatTimestamp(msg.scheduled_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-scheduled-id="${escapeAttribute(msg.id)}" title="Cancel scheduled message">&times;</button>
+                <button class="icon-btn feature-item-remove" data-scheduled-id="${window.escapeAttribute(msg.id)}" title="Cancel scheduled message">&times;</button>
             </div>
         `).join('');
 
@@ -57,9 +57,9 @@ export async function showScheduledMessagesModal() {
                 const res = await PlexiAPI.cancelScheduledMessage(id);
                 if (!res.error) {
                     btn.closest('.feature-list-item').remove();
-                    showToast('Scheduled message cancelled', 'success');
+                    window.showToast('Scheduled message cancelled', 'success');
                 } else {
-                    showToast('Failed to cancel', 'error');
+                    window.showToast('Failed to cancel', 'error');
                 }
             });
         });
@@ -105,20 +105,20 @@ export function showCreateScheduledMessageForm() {
         const dateVal = form.querySelector('#sched-msg-date').value;
         const timeVal = form.querySelector('#sched-msg-time').value;
 
-        if (!content) { showToast('Please enter a message', 'error'); return; }
-        if (!dateVal || !timeVal) { showToast('Please select date and time', 'error'); return; }
+        if (!content) { window.showToast('Please enter a message', 'error'); return; }
+        if (!dateVal || !timeVal) { window.showToast('Please select date and time', 'error'); return; }
 
         const scheduledAt = Math.floor(new Date(`${dateVal}T${timeVal}`).getTime() / 1000);
-        if (scheduledAt <= Date.now() / 1000) { showToast('Must be in the future', 'error'); return; }
+        if (scheduledAt <= Date.now() / 1000) { window.showToast('Must be in the future', 'error'); return; }
 
         const channelId = AppState.currentChannel?.id;
-        if (!channelId) { showToast('No channel selected', 'error'); return; }
+        if (!channelId) { window.showToast('No channel selected', 'error'); return; }
 
         const result = await PlexiAPI.createScheduledMessage(channelId, content, scheduledAt);
         if (result.error) {
-            showToast('Failed: ' + result.error.message, 'error');
+            window.showToast('Failed: ' + result.error.message, 'error');
         } else {
-            showToast('Message scheduled!', 'success');
+            window.showToast('Message scheduled!', 'success');
             form.remove();
             showScheduledMessagesModal();
         }

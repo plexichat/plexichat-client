@@ -64,7 +64,7 @@ export function showToast(message, type = 'info') {
  * @returns {string}
  */
 export function renderLoadingBlock(message = 'Loading...') {
-    return `<div class="loading-block"><div class="spinner"></div><p>${escapeHtml(message)}</p></div>`;
+    return `<div class="loading-block"><div class="spinner"></div><p>${window.escapeHtml(message)}</p></div>`;
 }
 
 /**

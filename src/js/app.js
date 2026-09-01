@@ -145,7 +145,7 @@ function openPollComposerGlobal() {
 }
 
 async function init() {
-  loadSavedTheme();
+  window.loadSavedTheme();
 
   // --- Static-host authentication bootstrap ---
   // The login page stores the server URL in localStorage and, on success,
@@ -189,7 +189,7 @@ async function init() {
   // --- End session init ---
 
   // Load system capabilities (colors, limits) early
-  loadServerCapabilities();
+  window.loadServerCapabilities();
 
   // Surface a prominent banner when running on a provisional/test license
   // (CI self-test pipeline). Never shown for real licenses.
@@ -199,13 +199,13 @@ async function init() {
   checkHttpConnection();
 
   // Initialize DB and API concurrently
-  const dbPromise = initDB().catch((err) =>
+  const dbPromise = window.initDB().catch((err) =>
     console.warn("IndexedDB not available:", err),
   );
   const apiInitPromise = window.PLEXICHAT_API_READY || Promise.resolve();
 
   // Setup UI components immediately
-  setupModalCloseHandlers();
+  window.setupModalCloseHandlers();
   ContextMenu.init();
   EmojiPicker.init();
   if (window.StickerPicker) StickerPicker.init();
@@ -241,8 +241,8 @@ async function init() {
   const membersList = document.getElementById('members-list');
   const messagesList = document.getElementById('messages-list');
 
-  if (channelList) channelList.innerHTML = renderSkeletonChannels(5);
-  if (membersList) membersList.innerHTML = renderSkeletonMembers(8);
+  if (channelList) channelList.innerHTML = window.renderSkeletonChannels(5);
+  if (membersList) membersList.innerHTML = window.renderSkeletonMembers(8);
   if (messagesList) messagesList.innerHTML = `<div class="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
   // Don't replace user-panel with skeleton — it destroys the child elements
   // that updateUserPanel() needs (user-avatar, username-display, etc.).
@@ -253,14 +253,14 @@ async function init() {
 
   // Load cached data for instant UI
   const [cachedServers, cachedUser, cachedRelationships] = await Promise.all([
-    getCachedServers(),
-    getCachedUser("current"),
-    getCachedRelationships(),
+    window.getCachedServers(),
+    window.getCachedUser("current"),
+    window.getCachedRelationships(),
   ]);
 
   if (cachedServers.length > 0) {
     AppState.servers = cachedServers;
-    renderServerList();
+    window.renderServerList();
   }
 
   if (cachedUser && cachedUser.username && cachedUser._actualId) {
@@ -279,7 +279,7 @@ async function init() {
     }
 
     if (AppState.currentUser.force_username_change) {
-      showForceUsernameChangeModal();
+      window.showForceUsernameChangeModal();
     }
   }
 
@@ -294,7 +294,7 @@ async function init() {
       pollOptionsList.querySelectorAll(".poll-option-row").length;
     if (currentCount >= 10) {
       if (typeof showToast === "function")
-        showToast("Maximum of 10 options", "info");
+        window.showToast("Maximum of 10 options", "info");
       return;
     }
     const row = document.createElement("div");
@@ -328,11 +328,11 @@ async function init() {
   createPollForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!AppState.currentChannel) {
-      showToast("Select a channel first", "error");
+      window.showToast("Select a channel first", "error");
       return;
     }
     if (AppState.currentChannel?.channel_type === "notes") {
-      showToast("Polls are not supported in notes", "error");
+      window.showToast("Polls are not supported in notes", "error");
       return;
     }
 
@@ -380,13 +380,13 @@ async function init() {
     };
     if (durationHours) poll.duration_hours = durationHours;
 
-    await sendMessage(message, AppState.replyingTo?.id || null, null, poll);
-    closeModal("create-poll-modal");
+    await window.sendMessage(message, AppState.replyingTo?.id || null, null, poll);
+    window.closeModal("create-poll-modal");
   });
 
   if (cachedRelationships && cachedRelationships.length > 0) {
     AppState.relationships = cachedRelationships;
-    if (typeof renderFriendsList === "function") renderFriendsList();
+    if (typeof renderFriendsList === "function") window.renderFriendsList();
   }
 
   // Connect WebSocket early in background - it handles its own auth
@@ -396,10 +396,10 @@ async function init() {
   // Now start the essential network tasks in parallel
   // We only truly NEED current user and servers to start the app
   const userPromise = loadCurrentUser();
-  const serversPromise = loadServers();
+  const serversPromise = window.loadServers();
 
   // These can happen in background
-  const relationshipsPromise = loadRelationships();
+  const relationshipsPromise = window.loadRelationships();
   const settingsPromise =
     typeof loadCloudSettings === "function"
       ? loadCloudSettings()
@@ -457,7 +457,7 @@ async function init() {
     const backgroundTasks = [
       PlexiAPI.negotiateVersion(),
       typeof refreshUnreadCounts === "function"
-        ? refreshUnreadCounts()
+        ? window.refreshUnreadCounts()
         : Promise.resolve(),
     ];
     Promise.allSettled(backgroundTasks);
@@ -476,7 +476,7 @@ function showBootstrapError() {
   // half-open Suite UI does not linger under the error state.
   if (typeof closeSuiteShell === "function") {
     try {
-      closeSuiteShell(false);
+      window.closeSuiteShell(false);
     } catch (err) {
       console.error("Failed to close Suite shell on bootstrap error:", err);
     }
@@ -582,19 +582,19 @@ async function handleInitialRoute() {
 
   if (addFriendId) {
     // Handle add friend from QR code
-    selectServer("home");
+    window.selectServer("home");
     // Wait for UI to be ready, then send friend request
     setTimeout(() => {
       void (async () => {
         if (String(addFriendId) === String(AppState.currentUser?.id)) {
-          showToast("You can't add yourself as a friend!", "error");
+          window.showToast("You can't add yourself as a friend!", "error");
         } else {
-          await sendFriendRequest(addFriendId);
+          await window.sendFriendRequest(addFriendId);
         }
         window.history.replaceState({}, "", "/app");
       })().catch((error) => {
         console.error("Deep-link friend request failed:", error);
-        showToast("Unable to send friend request", "error");
+        window.showToast("Unable to send friend request", "error");
       });
     }, 500);
     return;
@@ -602,14 +602,14 @@ async function handleInitialRoute() {
 
   if (inviteCode) {
     // Handle server invite
-    selectServer("home");
+    window.selectServer("home");
     setTimeout(() => {
       void (async () => {
-        await handleInviteCode(inviteCode);
+        await window.handleInviteCode(inviteCode);
         window.history.replaceState({}, "", "/app");
       })().catch((error) => {
         console.error("Deep-link invite handling failed:", error);
-        showToast("Unable to open invite", "error");
+        window.showToast("Unable to open invite", "error");
       });
     }, 500);
     return;
@@ -629,34 +629,34 @@ async function handleInitialRoute() {
       // Do not let the server's default-channel auto-selection race the
       // requested deep-linked channel. Loading with autoSelectDefault=false
       // leaves routing in control and keeps the URL/title stable.
-      await selectServer(server.id, false);
+      await window.selectServer(server.id, false);
       if (channelId) {
         const channels = AppState.channels[server.id] || [];
         const channel = channels.find(
           (c) => String(c.id) === String(channelId),
         );
         if (channel) {
-          await selectChannel(channel.id);
+          await window.selectChannel(channel.id);
         } else {
-          showToast("Channel not found or you do not have access", "error");
+          window.showToast("Channel not found or you do not have access", "error");
         }
       }
     } else {
       // Server not found, go home
-      await selectServer("home");
-      showToast("Server not found or you are not a member", "error");
+      await window.selectServer("home");
+      window.showToast("Server not found or you are not a member", "error");
     }
   } else if (path.startsWith("/app/dms")) {
     // Navigate to DMs
-    await selectServer("home");
+    await window.selectServer("home");
     if (route.channel_id) {
       // Select specific DM channel
-      await selectChannel(route.channel_id);
+      await window.selectChannel(route.channel_id);
     } else {
       await autoOpenLastChat();
     }
   } else if (path === "/app/friends") {
-    await selectServer("home", false);
+    await window.selectServer("home", false);
     await autoOpenLastChat();
   } else {
     // Default: go home and restore last chat
@@ -705,9 +705,9 @@ async function autoOpenLastChat(onlyDMs = false) {
   // Parallelize core data loading for faster startup
   const loadingPromises = [];
   if (!AppState.currentUser) loadingPromises.push(loadCurrentUser());
-  if (AppState.servers.length === 0) loadingPromises.push(loadServers());
+  if (AppState.servers.length === 0) loadingPromises.push(window.loadServers());
   if (AppState.relationships.length === 0)
-    loadingPromises.push(loadRelationships());
+    loadingPromises.push(window.loadRelationships());
 
   if (loadingPromises.length > 0) {
     await Promise.all(loadingPromises);
@@ -751,10 +751,10 @@ async function autoOpenLastChat(onlyDMs = false) {
           console.log(
             `[autoOpenLastChat] Routing to context: server=${sid}, channel=${lastChannelId}`,
           );
-          await selectServer(sid, false);
+          await window.selectServer(sid, false);
 
           // Explicitly perform channel selection - removed artificial 200ms delay
-          await selectChannel(lastChannelId);
+          await window.selectChannel(lastChannelId);
           return;
         }
       } else {
@@ -781,9 +781,9 @@ async function autoOpenLastChat(onlyDMs = false) {
   // 2. Fallback to fixed DM if configured
   if (dmBehavior === "fixed" && fixedDmId) {
     console.log("[autoOpenLastChat] Restoration fallback to fixed DM");
-    await selectServer("home", false);
+    await window.selectServer("home", false);
     await new Promise(resolve => { setTimeout(resolve, 200); });
-    await selectChannel(fixedDmId);
+    await window.selectChannel(fixedDmId);
     return;
   }
 
@@ -791,7 +791,7 @@ async function autoOpenLastChat(onlyDMs = false) {
   console.log("[autoOpenLastChat] No restoration target found, going home");
 
   // BREAK INFINITE LOOP: If we are already in onlyDMs mode, we are likely already on 'home'
-  // or called from selectServer('home'). Don't call selectServer('home', true) again.
+  // or called from window.selectServer('home'). Don't call window.selectServer('home', true) again.
   if (onlyDMs) {
     // Just show welcome screen if no restoration possible
     document.getElementById("content-title").textContent = "Welcome";
@@ -799,7 +799,7 @@ async function autoOpenLastChat(onlyDMs = false) {
     document.getElementById("messages-list")?.classList.add("hidden");
     document.getElementById("message-input-container")?.classList.add("hidden");
   } else {
-    await selectServer("home", false); // DO NOT allow auto-select here to break recursion
+    await window.selectServer("home", false); // DO NOT allow auto-select here to break recursion
 
     // Manual welcome screen display
     document.getElementById("content-title").textContent = "Welcome";
@@ -954,7 +954,7 @@ async function loadCurrentUser() {
   // Skip redundant cache read if already populated by main init
   if (!AppState.currentUser) {
     try {
-      const cachedUser = await getCachedUser("current");
+      const cachedUser = await window.getCachedUser("current");
       if (cachedUser && (cachedUser.username || cachedUser.id)) {
         AppState.currentUser = {
           ...cachedUser,
@@ -1000,11 +1000,11 @@ async function loadCurrentUser() {
     // Show enforcement modals if needed
     if (result.account_locked) {
       if (typeof showAccountSuspendedModal === "function") {
-        showAccountSuspendedModal(result.suspension_reason);
+        window.showAccountSuspendedModal(result.suspension_reason);
       }
     } else if (result.force_username_change) {
       if (typeof showForceUsernameChangeModal === "function") {
-        showForceUsernameChangeModal();
+        window.showForceUsernameChangeModal();
       }
     }
 
@@ -1022,7 +1022,7 @@ async function loadCurrentUser() {
 
     // Update cache - store actual ID in _actualId field, use 'current' as cache key
     try {
-      await cacheUser({ ...result, _actualId: result.id, id: "current" });
+      await window.cacheUser({ ...result, _actualId: result.id, id: "current" });
     } catch {}
 
     return result;
@@ -1050,7 +1050,7 @@ async function updateUserPanel() {
     userPanel.style.display = "flex";
   }
 
-  if (avatar) renderAvatar(avatar, AppState.currentUser);
+  if (avatar) window.renderAvatar(avatar, AppState.currentUser);
   if (username) username.textContent = AppState.currentUser.username;
 
   // Get preferred connected status from localStorage (set by user in settings)
@@ -1120,7 +1120,7 @@ function showStatusMenu(e) {
 async function setUserStatus(status) {
   const result = await PlexiAPI.updatePresence(status);
   if (result.error) {
-    showToast("Failed to update status: " + result.error.message, "error");
+    window.showToast("Failed to update status: " + result.error.message, "error");
     return;
   }
 
@@ -1140,7 +1140,7 @@ async function setUserStatus(status) {
   if (statusDisplay) statusDisplay.textContent = formatUserStatus(displayStatus);
   if (presenceDot) presenceDot.className = `presence-dot ${displayStatus}`;
 
-  showToast("Status updated", "success");
+  window.showToast("Status updated", "success");
 }
 
 function setupEventListeners() {
@@ -1206,35 +1206,35 @@ function setupEventListeners() {
   }
 
   document.getElementById("add-server-btn")?.addEventListener("click", () => {
-    openModal("add-server-modal");
+    window.openModal("add-server-modal");
   });
 
   document
     .getElementById("back-to-add-server")
     ?.addEventListener("click", () => {
-      closeModal("create-server-modal");
-      openModal("add-server-modal");
+      window.closeModal("create-server-modal");
+      window.openModal("add-server-modal");
     });
 
   document
     .getElementById("back-to-add-server-join")
     ?.addEventListener("click", () => {
-      closeModal("join-server-modal");
-      openModal("add-server-modal");
+      window.closeModal("join-server-modal");
+      window.openModal("add-server-modal");
     });
 
   document
     .getElementById("create-server-option")
     ?.addEventListener("click", () => {
-      closeModal("add-server-modal");
-      openModal("create-server-modal");
+      window.closeModal("add-server-modal");
+      window.openModal("create-server-modal");
     });
 
   document
     .getElementById("join-server-option")
     ?.addEventListener("click", () => {
-      closeModal("add-server-modal");
-      openModal("join-server-modal");
+      window.closeModal("add-server-modal");
+      window.openModal("join-server-modal");
     });
 
   document
@@ -1261,13 +1261,13 @@ function setupEventListeners() {
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.dataset.originalText = 'Create';
-        submitBtn.innerHTML = renderSpinner('sm') + ' Creating...';
+        submitBtn.innerHTML = window.renderSpinner('sm') + ' Creating...';
       }
 
       try {
-        const result = await createServer(name, description || null, template);
+        const result = await window.createServer(name, description || null, template);
         if (result) {
-          closeModal("create-server-modal");
+          window.closeModal("create-server-modal");
           // Reset form including template selection
           e.target.reset();
         }
@@ -1292,9 +1292,9 @@ function setupEventListeners() {
         return;
       }
 
-      const result = await joinServer(code);
+      const result = await window.joinServer(code);
       if (result) {
-        closeModal("join-server-modal");
+        window.closeModal("join-server-modal");
       }
     });
 
@@ -1326,14 +1326,14 @@ function setupEventListeners() {
 
       let result;
       if (editId) {
-        result = await updateChannel(editId, {
+        result = await window.updateChannel(editId, {
           name,
           topic: topic || null,
           slowmode_seconds: slowmode,
           read_receipts_enabled: receiptsEnabled,
         });
       } else {
-        result = await createChannel(
+        result = await window.createChannel(
           AppState.currentServer.id,
           name,
           type,
@@ -1344,7 +1344,7 @@ function setupEventListeners() {
       }
 
       if (result) {
-        closeModal("create-channel-modal");
+        window.closeModal("create-channel-modal");
       }
     });
 
@@ -1438,7 +1438,7 @@ function setupEventListeners() {
 
   window.openCreateChannelModal = () => {
     window.resetCreateChannelModal?.();
-    openModal("create-channel-modal");
+    window.openModal("create-channel-modal");
   };
 
   document.getElementById("channel-type")?.addEventListener("change", () => {
@@ -1461,8 +1461,8 @@ function setupEventListeners() {
         return;
       }
 
-      await sendFriendRequest(identifier, message || null);
-      closeModal("add-friend-modal");
+      await window.sendFriendRequest(identifier, message || null);
+      window.closeModal("add-friend-modal");
     });
 
   const messageForm = document.getElementById("message-form");
@@ -1478,7 +1478,7 @@ function setupEventListeners() {
 
     // Handle personal notes separately
     if (AppState.currentChannel?.channel_type === "notes") {
-      await sendPersonalNote(content);
+      await window.sendPersonalNote(content);
       messageInput.value = "";
       return;
     }
@@ -1486,7 +1486,7 @@ function setupEventListeners() {
     const editId = messageInput.dataset.editId;
 
     if (editId) {
-      await editMessage(editId, content);
+      await window.editMessage(editId, content);
       messageInput.value = "";
       delete messageInput.dataset.editId;
     } else {
@@ -1499,7 +1499,7 @@ function setupEventListeners() {
               file,
             );
             if (result.error) {
-              showToast(
+              window.showToast(
                 `Failed to upload ${file.name}: ${result.error.message}`,
                 "error",
               );
@@ -1507,7 +1507,7 @@ function setupEventListeners() {
             }
             return { file, result };
           } catch {
-            showToast(`Upload error for ${file.name}`, "error");
+            window.showToast(`Upload error for ${file.name}`, "error");
             return null;
           }
         });
@@ -1520,7 +1520,7 @@ function setupEventListeners() {
           document.getElementById('attachment-preview-container')?.appendChild(el);
           return el;
         })();
-        if (uploadStatus) uploadStatus.innerHTML = renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
+        if (uploadStatus) uploadStatus.innerHTML = window.renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
         const results = (await Promise.all(uploadPromises)).filter(
           (r) => r !== null,
         );
@@ -1542,7 +1542,7 @@ function setupEventListeners() {
             };
           });
 
-          await sendMessage(
+          await window.sendMessage(
             content || "",
             AppState.replyingTo?.id || null,
             attachments,
@@ -1553,7 +1553,7 @@ function setupEventListeners() {
         AppState.pendingAttachments = [];
         clearAttachmentPreviews();
       } else if (content) {
-        await sendMessage(content, AppState.replyingTo?.id || null);
+        await window.sendMessage(content, AppState.replyingTo?.id || null);
         messageInput.value = "";
       }
     }
@@ -1576,7 +1576,7 @@ function setupEventListeners() {
       sendTypingIndicator();
     }
     // Check for @ mentions
-    handleMentionInput(e.target);
+    window.handleMentionInput(e.target);
   });
 
 
@@ -1623,8 +1623,8 @@ function setupEventListeners() {
 
       menu.innerHTML = this.results.map((cmd, i) =>
         '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '" data-index="' + i + '">' +
-          '<span class="slash-command-name">' + escapeHtml(cmd.name) + '</span>' +
-          '<span class="slash-command-desc">' + escapeHtml(cmd.description) + '</span>' +
+          '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
+          '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
         '</div>'
       ).join('');
 
@@ -1687,17 +1687,17 @@ function setupEventListeners() {
       if (cmd.name === '/help') {
         var helpMsg = 'Available commands:\n' +
           SlashCommands.commands.map(function(c) { return '  ' + c.name + ' - ' + c.description; }).join('\n');
-        showToast(helpMsg, 'info');
+        window.showToast(helpMsg, 'info');
         inputEl.value = '';
         return;
       }
       if (cmd.name === '/request-bot') {
         if (AppState.currentServer) {
-          openServerSettings(AppState.currentServer);
+          window.openServerSettings(AppState.currentServer);
           var botTab = document.querySelector('[data-tab="bots"]');
           if (botTab) botTab.click();
         } else {
-          showToast('You must be in a server to use this command', 'warning');
+          window.showToast('You must be in a server to use this command', 'warning');
         }
         inputEl.value = '';
         return;
@@ -1775,7 +1775,7 @@ function setupEventListeners() {
         messageInput.value = "";
       }
       if (AppState.replyingTo) {
-        clearReplyTo();
+        window.clearReplyTo();
       }
     }
   });
@@ -1792,7 +1792,7 @@ function setupEventListeners() {
           filesFound = true;
 
           if (!AppState.currentChannel) {
-            showToast("Select a channel first", "error");
+            window.showToast("Select a channel first", "error");
             continue;
           }
 
@@ -1813,7 +1813,7 @@ function setupEventListeners() {
           const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
 
           if (file.size > maxSize) {
-            showToast(
+            window.showToast(
               `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`,
               "error",
             );
@@ -1921,7 +1921,7 @@ function setupEventListeners() {
     const input = document.getElementById("invite-link");
     if (input) {
       navigator.clipboard.writeText(input.value);
-      showToast("Invite link copied!", "success");
+      window.showToast("Invite link copied!", "success");
     }
   });
 
@@ -1931,9 +1931,9 @@ function setupEventListeners() {
   // effect on the NEXT invite.
   const regenerateInviteWithSettings = () => {
     if (AppState.currentInviteServerId) {
-      createServerInvite(AppState.currentInviteServerId);
+      window.createServerInvite(AppState.currentInviteServerId);
     } else if (AppState.currentChannel) {
-      createChannelInvite(AppState.currentChannel.id);
+      window.createChannelInvite(AppState.currentChannel.id);
     }
   };
   document
@@ -1947,7 +1947,7 @@ function setupEventListeners() {
     const codeEl = document.getElementById("invite-code-value");
     if (codeEl) {
       navigator.clipboard.writeText(codeEl.textContent);
-      showToast("Invite code copied!", "success");
+      window.showToast("Invite code copied!", "success");
     }
   });
 
@@ -1955,9 +1955,9 @@ function setupEventListeners() {
     .getElementById("generate-new-invite-btn")
     ?.addEventListener("click", () => {
       if (AppState.currentInviteServerId) {
-        createServerInvite(AppState.currentInviteServerId);
+        window.createServerInvite(AppState.currentInviteServerId);
       } else if (AppState.currentServer) {
-        createServerInvite(AppState.currentServer.id);
+        window.createServerInvite(AppState.currentServer.id);
       }
     });
 
@@ -1973,11 +1973,11 @@ function setupEventListeners() {
 
   // Search and pinned messages
   document.getElementById("search-btn")?.addEventListener("click", () => {
-    if (typeof showSearchModal === "function") showSearchModal();
+    if (typeof showSearchModal === "function") window.showSearchModal();
   });
 
   document.getElementById("pinned-btn")?.addEventListener("click", () => {
-    if (typeof showPinnedMessages === "function") showPinnedMessages();
+    if (typeof showPinnedMessages === "function") window.showPinnedMessages();
   });
 
   // Server settings button in header
@@ -1985,7 +1985,7 @@ function setupEventListeners() {
     .getElementById("server-settings-btn")
     ?.addEventListener("click", () => {
       if (AppState.currentServer && typeof openServerSettings === "function") {
-        openServerSettings(AppState.currentServer);
+        window.openServerSettings(AppState.currentServer);
       }
     });
 
@@ -2009,14 +2009,14 @@ function setupEventListeners() {
         localStorage.setItem("plexichat-default-dm-behavior", "last");
         e.currentTarget.classList.remove("active");
         e.currentTarget.title = "Set as startup conversation";
-        showToast('Startup behavior reset to "last conversation"', "info");
+        window.showToast('Startup behavior reset to "last conversation"', "info");
       } else {
         // Set as startup
         localStorage.setItem("plexichat-default-dm-behavior", "fixed");
         localStorage.setItem("plexichat-fixed-dm-id", String(channelId));
         e.currentTarget.classList.add("active");
         e.currentTarget.title = "Current startup conversation";
-        showToast("Current conversation set as startup default", "success");
+        window.showToast("Current conversation set as startup default", "success");
       }
     });
 
@@ -2025,24 +2025,24 @@ function setupEventListeners() {
     // Ctrl/Cmd + K for search
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {
       e.preventDefault();
-      if (typeof showSearchModal === "function") showSearchModal();
+      if (typeof showSearchModal === "function") window.showSearchModal();
     }
     // Ctrl/Cmd + P for pinned messages
     if ((e.ctrlKey || e.metaKey) && e.key === "p") {
       e.preventDefault();
-      if (typeof showPinnedMessages === "function") showPinnedMessages();
+      if (typeof showPinnedMessages === "function") window.showPinnedMessages();
     }
   });
 
   document.querySelector(".server-item.home")?.addEventListener("click", () => {
-    selectServer("home");
+    window.selectServer("home");
   });
 
   document.getElementById("add-dm-btn")?.addEventListener("click", (e) => {
     if (typeof showHomeHeaderMenu === "function") {
-      showHomeHeaderMenu(e);
+      window.showHomeHeaderMenu(e);
     } else {
-      openModal("add-friend-modal");
+      window.openModal("add-friend-modal");
     }
   });
 
@@ -2061,19 +2061,19 @@ function setupEventListeners() {
           String(serverObj.owner_id) === String(AppState.currentUser?.id);
         const canManage =
           isOwner ||
-          hasPermission(serverObj.id, "server.manage") ||
-          hasPermission(serverObj.id, "administrator");
+          window.hasPermission(serverObj.id, "server.manage") ||
+          window.hasPermission(serverObj.id, "administrator");
 
         // Primary intent for this button is server settings access.
         // Open settings directly for users who can manage the server.
         if (canManage && typeof openServerSettings === "function") {
-          openServerSettings(serverObj);
+          window.openServerSettings(serverObj);
           return;
         }
 
         // Non-admin members still get the server context menu.
         if (typeof showServerHeaderMenu === "function") {
-          showServerHeaderMenu(e, serverObj);
+          window.showServerHeaderMenu(e, serverObj);
         }
       } else {
         // Fallback for stale state: if we have one server selected in UI, try opening its settings directly.
@@ -2085,7 +2085,7 @@ function setupEventListeners() {
           (s) => String(s.id) === String(activeServerId),
         );
         if (activeServer && typeof openServerSettings === "function") {
-          openServerSettings(activeServer);
+          window.openServerSettings(activeServer);
         }
       }
     });
@@ -2094,13 +2094,13 @@ function setupEventListeners() {
   document
     .getElementById("welcome-add-friend")
     ?.addEventListener("click", () => {
-      openModal("add-friend-modal");
+      window.openModal("add-friend-modal");
     });
 
   document
     .getElementById("welcome-join-server")
     ?.addEventListener("click", () => {
-      openModal("create-server-modal");
+      window.openModal("create-server-modal");
     });
 
   // Emoji trigger in composer
@@ -2134,10 +2134,10 @@ function setupEventListeners() {
           if (!AppState.currentChannel) return;
 
           // Send message with sticker embed.
-          // Signature: sendMessage(content, replyToId, attachments, embeds, poll)
+          // Signature: window.sendMessage(content, replyToId, attachments, embeds, poll)
           // — the embed array belongs in the embeds slot so the request
           // posts to the current channel as an embed, not an attachment.
-          const result = await sendMessage("", null, null, null, [
+          const result = await window.sendMessage("", null, null, null, [
             {
               type: "sticker",
               url: sticker.url,
@@ -2189,7 +2189,7 @@ function setupEventListeners() {
         if (!files.length) return;
 
         if (!AppState.currentChannel) {
-          showToast("Select a channel first", "error");
+          window.showToast("Select a channel first", "error");
           fileInput.value = "";
           return;
         }
@@ -2204,7 +2204,7 @@ function setupEventListeners() {
 
         files.forEach((file) => {
           if (file.size > maxSize) {
-            showToast(
+            window.showToast(
               `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`,
               "error",
             );
@@ -2236,9 +2236,9 @@ function setupEventListeners() {
   // Handle browser back/forward navigation
   window.addEventListener("popstate", (e) => {
     if (e.state?.server) {
-      selectServer(e.state.server);
+      window.selectServer(e.state.server);
       if (e.state.channel) {
-        selectChannel(e.state.channel);
+        window.selectChannel(e.state.channel);
       }
     }
   });
@@ -2312,10 +2312,10 @@ function renderAttachmentPreviews() {
         return `
                 <div class="attachment-preview-item" data-index="${index}">
                     <div class="preview-image-wrapper">
-                        <img src="${sanitizeUrl(url)}" alt="${escapeAttribute(file.name)}">
+                        <img src="${window.sanitizeUrl(url)}" alt="${window.escapeAttribute(file.name)}">
                     </div>
                     <div class="file-info">
-                        <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${window.escapeAttribute(file.name)}">${window.escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
                     <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
@@ -2328,7 +2328,7 @@ function renderAttachmentPreviews() {
                         <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                     </div>
                     <div class="file-info">
-                        <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${window.escapeAttribute(file.name)}">${window.escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
                     <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>

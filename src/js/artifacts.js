@@ -658,7 +658,7 @@ var ArtifactsPane = (function () {
       if (typeof window.createPlexiscribe === "function") {
         void window.createPlexiscribe();
       } else {
-        showToast("Plexiscribe is not available.", "error");
+        window.showToast("Plexiscribe is not available.", "error");
       }
     });
     menu.querySelector('[data-action="plexiscript"]')?.addEventListener("click", () => {
@@ -667,7 +667,7 @@ var ArtifactsPane = (function () {
       if (typeof window.createPlexiscript === "function") {
         void window.createPlexiscript();
       } else {
-        showToast("Plexiscript is not available.", "error");
+        window.showToast("Plexiscript is not available.", "error");
       }
     });
     const uploadItem = menu.querySelector('[data-action="upload"]');

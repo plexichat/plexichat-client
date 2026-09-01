@@ -505,8 +505,8 @@ var ArtifactPanel = (function () {
     panel.innerHTML =
       '<div class="artifact-panel-header">' +
         '<div class="artifact-panel-drag-handle">' +
-          '<i class="ph ' + escapeHtml(icon) + '"></i>' +
-          '<span class="artifact-panel-title">' + escapeHtml(title) + '</span>' +
+          '<i class="ph ' + window.escapeHtml(icon) + '"></i>' +
+          '<span class="artifact-panel-title">' + window.escapeHtml(title) + '</span>' +
         '</div>' +
         '<div class="artifact-panel-controls">' +
           '<button class="artifact-panel-btn" data-action="minimize" title="Minimize"><i class="ph ph-minus"></i></button>' +
@@ -516,7 +516,7 @@ var ArtifactPanel = (function () {
         '</div>' +
       '</div>' +
       '<div class="artifact-panel-body">' + sanitizeHtml(config.contentHtml || "") + '</div>' +
-      '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar"></div>' +
+      '<div class="artifact-panel-status-bar" id="' + window.escapeHtml(config.modalId) + '-status-bar"></div>' +
       '<div class="artifact-panel-resize-handle" data-direction="se"></div>';
 
     if (embedded) {

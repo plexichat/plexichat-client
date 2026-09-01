@@ -74,7 +74,7 @@ export async function showVoiceRecorder() {
         }, 1000);
 
     } catch {
-        if (typeof showToast === 'function') showToast('Microphone access denied', 'error');
+        if (typeof showToast === 'function') window.showToast('Microphone access denied', 'error');
         recorder.classList.add('hidden');
         _voiceStartTime = null;
     }
@@ -113,13 +113,13 @@ export async function _sendVoiceRecording() {
 
     const conversationId = AppState?.currentChannel?.id;
     if (!conversationId) {
-        if (typeof showToast === 'function') showToast('No channel selected', 'error');
+        if (typeof showToast === 'function') window.showToast('No channel selected', 'error');
         return;
     }
 
     const MAX_AUDIO_BYTES = 3.75 * 1024 * 1024;
     if (blob.size > MAX_AUDIO_BYTES) {
-        if (typeof showToast === 'function') showToast('Voice message too long (max ~2 minutes). Please re-record.', 'error');
+        if (typeof showToast === 'function') window.showToast('Voice message too long (max ~2 minutes). Please re-record.', 'error');
         return;
     }
 
@@ -141,12 +141,12 @@ export async function _sendVoiceRecording() {
             `data:audio/webm;base64,${base64Audio}`
         );
         if (result.error) {
-            if (typeof showToast === 'function') showToast('Failed to send voice message: ' + result.error.message, 'error');
+            if (typeof showToast === 'function') window.showToast('Failed to send voice message: ' + result.error.message, 'error');
         } else {
-            if (typeof showToast === 'function') showToast('Voice message sent!', 'success');
+            if (typeof showToast === 'function') window.showToast('Voice message sent!', 'success');
         }
     } catch {
-        if (typeof showToast === 'function') showToast('Failed to send voice message', 'error');
+        if (typeof showToast === 'function') window.showToast('Failed to send voice message', 'error');
     } finally {
         _voiceChunks = [];
     }
