@@ -8,8 +8,12 @@
  * footnotes/endnotes section shown at the bottom of the editor is a derived
  * view built from these marks.
  *
- * Dependency-free so it can be unit-tested in isolation (node --test).
+ * Dependency-light so it can be unit-tested in isolation (node --test): the
+ * only import is the pure, canonical sanitizer from ui/sanitize.js — no
+ * window-global coupling.
  */
+
+import { escapeHtml } from "../ui/sanitize.js";
 
 export const NOTE_TYPES = ["footnote", "endnote"];
 export const NOTE_REF_CLASS = "plexiscribe-note-ref";
@@ -94,7 +98,7 @@ export function buildNoteReferenceHtml(type, id, number, text) {
         'data-note-id="' + escapeAttr(id == null ? "" : id) + '" ' +
         'data-note-number="' + escapeAttr(num) + '" ' +
         'data-note-text="' + escapeAttr(text == null ? "" : text) + '">' +
-        window.escapeHtml(num) + "</sup>"
+        escapeHtml(num) + "</sup>"
     );
 }
 
@@ -284,7 +288,7 @@ export function buildNotesSectionHtml(notes) {
 }
 
 function noteBodyHtml(text) {
-    return window.escapeHtml(text).replace(/\n/g, "<br>");
+    return escapeHtml(text).replace(/\n/g, "<br>");
 }
 
 function buildNotesGroupHtml(type, label, notes) {
@@ -301,7 +305,7 @@ function buildNotesGroupHtml(type, label, notes) {
     });
     return (
         '<div class="plexiscribe-notes-group" data-note-type="' + type + '">' +
-        '<div class="plexiscribe-notes-heading">' + window.escapeHtml(label) + "</div>" +
+        '<div class="plexiscribe-notes-heading">' + escapeHtml(label) + "</div>" +
         '<div class="plexiscribe-notes-list">' + items + "</div>" +
         "</div>"
     );

@@ -2,9 +2,11 @@
  * Pure table-of-contents logic for PlexiScribe.
  *
  * Scans a document's HTML for headings (h1..h6, or blocks carrying a heading
- * style class) and builds a nested TOC with stable anchor ids. Dependency-free
- * so it can be unit-tested in isolation.
+ * style class) and builds a nested TOC with stable anchor ids. Dependency-light
+ * so it can be unit-tested in isolation: the only import is the pure,
+ * canonical sanitizer from ui/sanitize.js — no window-global coupling.
  */
+import { escapeHtml } from "../ui/sanitize.js";
 
 const HEADING_RE = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
 
@@ -50,14 +52,14 @@ export function extractHeadings(html) {
  */
 export function buildTocHtml(headings, title) {
   const parts = [];
-  if (title) parts.push('<h3 class="plexiscribe-toc-title">' + window.escapeHtml(title) + "</h3>");
+  if (title) parts.push('<h3 class="plexiscribe-toc-title">' + escapeHtml(title) + "</h3>");
   parts.push('<div class="plexiscribe-toc">');
   for (const h of headings || []) {
     const indent = Math.max(0, Math.min(6, h.level - 1)) * 16;
     parts.push(
       '<div class="plexiscribe-toc-row" style="padding-left:' + indent + 'px">' +
-        '<a href="#' + window.escapeHtml(h.id) + '" data-toc-target="' + window.escapeHtml(h.id) + '">' +
-        window.escapeHtml(h.text) + "</a></div>"
+        '<a href="#' + escapeHtml(h.id) + '" data-toc-target="' + escapeHtml(h.id) + '">' +
+        escapeHtml(h.text) + "</a></div>"
     );
   }
   parts.push("</div>");

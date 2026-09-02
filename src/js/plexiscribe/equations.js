@@ -5,7 +5,13 @@
  * a palette of operators/relations/greek letters plus an expression renderer
  * that turns `^`/`_` into super/subscript, `sqrt(...)`/`frac(a,b)` into
  * radicals and fractions, and greek-letter names into glyphs.
+ *
+ * Dependency-light so it can be unit-tested in isolation (node --test): the
+ * only import is the pure, canonical sanitizer from ui/sanitize.js — no
+ * window-global coupling.
  */
+
+import { escapeHtml } from "../ui/sanitize.js";
 
 export const EQUATION_SECTIONS = [
     {
@@ -56,18 +62,18 @@ export function renderEquation(expression) {
 
     // Functions: sqrt(...) and frac(a,b).
     src = src.replace(/frac\s*\(\s*([^,()]+)\s*,\s*([^()]+)\s*\)/g, function (_m, num, den) {
-        return '<span class="plexiscribe-equation-frac"><span class="num">' + window.escapeHtml(num.trim()) + '</span><span class="den">' + window.escapeHtml(den.trim()) + '</span></span>';
+        return '<span class="plexiscribe-equation-frac"><span class="num">' + escapeHtml(num.trim()) + '</span><span class="den">' + escapeHtml(den.trim()) + '</span></span>';
     });
     src = src.replace(/sqrt\s*\(\s*([^()]+)\s*\)/g, function (_m, rad) {
-        return '<span class="plexiscribe-equation-sqrt">√<span class="rad">' + window.escapeHtml(rad.trim()) + '</span></span>';
+        return '<span class="plexiscribe-equation-sqrt">√<span class="rad">' + escapeHtml(rad.trim()) + '</span></span>';
     });
 
     // Super/subscript: a caret or underscore immediately after a token.
     src = src.replace(/([A-Za-z0-9)\]})])\s*\^([A-Za-z0-9{}\-+]+)/g, function (_m, base, exp) {
-        return base + '<sup>' + window.escapeHtml(exp.trim()) + '</sup>';
+        return base + '<sup>' + escapeHtml(exp.trim()) + '</sup>';
     });
     src = src.replace(/([A-Za-z0-9)\]})])\s*_([A-Za-z0-9{}\-+]+)/g, function (_m, base, sub) {
-        return base + '<sub>' + window.escapeHtml(sub.trim()) + '</sub>';
+        return base + '<sub>' + escapeHtml(sub.trim()) + '</sub>';
     });
 
     // Greek-letter names (word-boundary).
@@ -87,5 +93,5 @@ export function renderEquation(expression) {
  * Build the insertion HTML for a single palette symbol (as a plain token).
  */
 export function equationTokenHtml(symbol) {
-    return '<span class="plexiscribe-equation" contenteditable="false">' + window.escapeHtml(symbol) + '</span>';
+    return '<span class="plexiscribe-equation" contenteditable="false">' + escapeHtml(symbol) + '</span>';
 }

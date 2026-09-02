@@ -3,9 +3,12 @@
  *
  * Provides character-level diffing between two text runs, conversion of a diff
  * into HTML with <ins>/<del> markers, and accept/reject operations over both
- * the markup and a durable change log. Deliberately dependency-free so it can
- * be unit-tested in isolation.
+ * the markup and a durable change log. Deliberately dependency-light so it can
+ * be unit-tested in isolation (node --test): the only import is the pure,
+ * canonical sanitizer from ui/sanitize.js — no window-global coupling.
  */
+import { escapeHtml } from "../ui/sanitize.js";
+export { escapeHtml };
 
 /**
  * Diff two strings into a list of operations.
@@ -88,14 +91,14 @@ function coalesce(ops) {
 
 /**
  * Escape text for safe insertion into HTML.
+ *
+ * Canonical, quote-safe implementation from ui/sanitize.js (escapes &, <, >,
+ * ", and ') — re-exported for backwards compatibility. The previous local
+ * copy escaped quotes inconsistently with the rest of the app and
+ * renderTrackedHtml inconsistently used the window-global escapeHtml, which
+ * does not exist under bare Node (breaking unit tests) and depended on
+ * ui/index.js having run first at app runtime.
  */
-export function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 /**
  * Render plain text with track-change markers applied.
@@ -110,12 +113,12 @@ export function renderTrackedHtml(text, ops, author) {
   const out = [];
   for (const op of ops || []) {
     if (op.type === "retain") {
-      out.push(window.escapeHtml(src.slice(srcIdx, srcIdx + op.text.length).join("")));
+      out.push(escapeHtml(src.slice(srcIdx, srcIdx + op.text.length).join("")));
       srcIdx += op.text.length;
     } else if (op.type === "insert") {
-      out.push('<ins data-tc-author="' + window.escapeHtml(author || "unknown") + '">' + window.escapeHtml(op.text) + "</ins>");
+      out.push('<ins data-tc-author="' + escapeHtml(author || "unknown") + '">' + escapeHtml(op.text) + "</ins>");
     } else if (op.type === "delete") {
-      out.push('<del data-tc-author="' + window.escapeHtml(author || "unknown") + '">' + window.escapeHtml(op.text) + "</del>");
+      out.push('<del data-tc-author="' + escapeHtml(author || "unknown") + '">' + escapeHtml(op.text) + "</del>");
       srcIdx += op.text.length;
     }
   }
