@@ -489,10 +489,15 @@ var ArtifactEditor = (function () {
 
     function closeEditor() {
         if (state.closed) return;
-        // Flush any pending autosave before closing.
+        // Flush any pending autosave before closing (audit H2: clearing
+        // the timer alone DROPPED the pending 1s-debounced edit, so the
+        // user's last keystrokes were lost on every modal close).
         if (state.saveTimer) {
             clearTimeout(state.saveTimer);
             state.saveTimer = null;
+            if (!state.readOnly && state.artifactId) {
+                void autosave();
+            }
         }
         if (state.subscribed && state.artifactId) {
             if (typeof window.WebSocketManager !== "undefined" &&
