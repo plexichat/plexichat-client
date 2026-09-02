@@ -111,7 +111,12 @@ async function _initAsync(apiUrl, bearerToken = null) {
 function clearSessionState() {
   _sessionGeneration += 1;
   _retryQueue.length = 0;
-  _userBatchQueue.length = 0;
+  // The user-batch / ack / setting queues that used to live in this module
+  // were split into api/settings.js and api/channel-mgmt.js|channels.js; each
+  // of those registers its own session-cleanup hook (clearSettingQueue,
+  // clearAcknowledgementQueue), so clearing them here again would be dead
+  // bookkeeping — and referencing the removed _userBatchQueue was a
+  // ReferenceError on every session teardown.
   _activeControllers.forEach((controller) => controller.abort());
   _activeControllers.clear();
   state.token = null;
