@@ -7,6 +7,8 @@
 
 import { loadServers } from '../server-ui.js';
 
+import { computeTotalUnread } from '../../../unread-badge.js';
+
 import {
   escapeCssSelector,
 } from './server-join-ui.js';
@@ -124,9 +126,14 @@ function updateUnreadUI() {
 }
 
 function updateTotalUnreadBadge() {
-    const channelTotal = Object.values(AppState.unreadCounts).reduce((acc, count) => acc + count, 0);
     const notifTotal = (typeof NotificationManager !== 'undefined') ? NotificationManager.unreadCount : 0;
-    const total = channelTotal + notifTotal;
+    // Server notifications are a SUBSET of channel unread (each notification
+    // row points at a message that also raised its channel counter), so
+    // summing the two double-counts every mention in the tab title. Take the
+    // max of the two authoritative counters instead: it covers plain channel
+    // unread (channelTotal) and mention-only traffic in muted channels that
+    // intentionally skips the channel counter (notifTotal).
+    const total = computeTotalUnread(AppState.unreadCounts, notifTotal);
     if (total > 0) {
         document.title = `(${total}) Plexichat`;
     } else {
