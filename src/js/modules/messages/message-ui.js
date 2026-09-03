@@ -58,7 +58,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const placeholder = document.createElement("div");
                 placeholder.className = "messages-load-more-placeholder";
                 placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
-                placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers);
+                placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers, true);
                 fragment.appendChild(placeholder);
             }
 
@@ -88,13 +88,24 @@ window.MessageUI = window.MessageUI || (function () {
             list.appendChild(fragment);
         },
 
-        renderFullConversation(channelId, handlers) {
+        renderFullConversation(channelId, handlers, force) {
             const now = Date.now();
             // Bail first: if we're still inside the throttle window, leave the
             // pending trailing-paint timer alive so the newest state still gets
             // painted when it fires. Only once we actually render here should the
             // pending timer be dropped (its forced re-render would be redundant).
-            if (now - this._lastRenderTime < this.RENDER_THROTTLE_MS) return;
+            // An explicit force (e.g. the Load-older-messages button) bypasses
+            // the throttle entirely — previously a click inside the 500ms window
+            // returned silently and the click was lost forever.
+            if (!force && now - this._lastRenderTime < this.RENDER_THROTTLE_MS) {
+                if (!this._fullConvTimer) {
+                    this._fullConvTimer = setTimeout(() => {
+                        this._fullConvTimer = null;
+                        this.renderFullConversation(channelId, handlers, true);
+                    }, this.RENDER_THROTTLE_MS - (now - this._lastRenderTime));
+                }
+                return;
+            }
             if (this._throttleTimer) {
                 clearTimeout(this._throttleTimer);
                 this._throttleTimer = null;

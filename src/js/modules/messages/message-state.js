@@ -466,7 +466,10 @@ window.MessageState = window.MessageState || (function() {
                     poll: {
                         ...poll,
                         total_votes: result.total_votes ?? poll.total_votes,
-                        is_ended: result.poll?.is_ended ?? poll.is_ended,
+                        // PollResultsResponse nests the live poll under
+                        // result.poll; the root-level is_ended fallback keeps
+                        // this working if the wire shape ever flattens.
+                        is_ended: result.poll?.is_ended ?? result.is_ended ?? poll.is_ended,
                     },
                 };
             });
@@ -506,7 +509,7 @@ window.MessageState = window.MessageState || (function() {
                     poll: {
                         ...poll,
                         total_votes: result.total_votes ?? poll.total_votes,
-                        is_ended: result.poll?.is_ended ?? poll.is_ended,
+                        is_ended: result.poll?.is_ended ?? result.is_ended ?? poll.is_ended,
                     },
                 };
             });
@@ -646,8 +649,13 @@ window.MessageState = window.MessageState || (function() {
                 // Scenario 1: Someone ELSE read OUR message (Outgoing Read Receipt)
                 if (String(m.author_id) === myId && ackUserId !== myId) {
                     if (!m.read_by) m.read_by = [];
-                    if (!m.read_by.includes(username)) {
-                        m.read_by.push(username);
+                    // read_by must stay ReaderInfo-shaped ({id, username}) to
+                    // match the REST schema; pushing bare strings used to
+                    // leave mixed-type entries that rendered as empty rows
+                    // in the readers modal.
+                    const known = m.read_by.some(r => String((r && r.id) ?? r) === ackUserId);
+                    if (!known) {
+                        m.read_by.push({ id: ackUserId, username });
                         m.read_count = Math.max(m.read_count || 0, m.read_by.length);
                         updatedMessages.push(m);
                         stateChanged = true;
