@@ -1,5 +1,11 @@
 import './api';
 
+// Provider allow-list (M5): `provider` arrives from URL params and used to
+// be spliced straight into the callback fetch URL, so ?provider=../../admin
+// made the browser fetch an arbitrary same-origin path. Restrict to the
+// providers the server actually implements.
+const OAUTH_PROVIDERS = new Set(['google', 'github', 'gitlab', 'microsoft']);
+
 document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
@@ -8,11 +14,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const redirectUri = params.get('redirect_uri') || localStorage.getItem('plexichat_oauth_redirect_uri');
     const statusEl = document.getElementById('oauth-status');
 
-    if (!code || !state || !provider) {
-        if (statusEl) statusEl.textContent = 'OAuth error: missing parameters.';
+    if (!code || !state || !provider || !OAUTH_PROVIDERS.has(String(provider).toLowerCase())) {
+        if (statusEl) statusEl.textContent = 'OAuth error: unknown or missing provider.';
         setTimeout(() => { window.location.href = '/index.html'; }, 3000);
         return;
     }
+    const safeProvider = String(provider).toLowerCase();
 
     const apiUrl = (window.PLEXICHAT_CONFIG?.serverUrl || '').trim() || window.PLEXICHAT_DEFAULT_SERVER || localStorage.getItem('plexichat_server_url') || localStorage.getItem('plexichat_server_address') || '';
     if (window.PlexiAPI) {
@@ -21,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
         const serverAddress = apiUrl.replace(/\/$/, '');
-        const response = await fetch(`${serverAddress}/api/v1/auth/oauth/${provider}/callback`, {
+        const response = await fetch(`${serverAddress}/api/v1/auth/oauth/${safeProvider}/callback`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
