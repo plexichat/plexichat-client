@@ -491,7 +491,7 @@ var PlexiJoin = window.PlexiJoin || {
                     payload: {
                         channel_id: channelId,
                         content: content,
-                        author_id: window.PlexiState?.currentUser?.id
+                        author_id: window.AppState?.currentUser?.id
                     }
                 })
             });
