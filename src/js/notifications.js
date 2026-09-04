@@ -24,6 +24,17 @@ var NotificationManager = window.NotificationManager || {
         mention: null,
         call: null
     },
+    // F9: the previous WAV data URIs for "message" and "mention" were
+    // byte-identical (and silent), so the documented higher-pitch mention
+    // beep never existed. Tones are now synthesized via WebAudio so the two
+    // cues are audibly distinct; the table below is the single source.
+    _toneFrequencies: {
+        message: 440,
+        mention: 880
+    },
+    _soundTones() {
+        return this._toneFrequencies;
+    },
     
     async init() {
         if (this._initialized) return;
@@ -47,11 +58,40 @@ var NotificationManager = window.NotificationManager || {
     },
     
     initSounds() {
-        // Valid short notification beep sounds (properly encoded WAV files)
-        // Message sound: 440Hz beep, 100ms
-        this.sounds.message = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVoGAACAgICAgICAgICAgICAgICAgICAgICAgICAgICA');
-        // Mention sound: 880Hz beep, 100ms (higher pitch for attention)
-        this.sounds.mention = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVoGAACAgICAgICAgICAgICAgICAgICAgICAgICAgICA');
+        // F9: synthesize distinct beeps (message 440Hz, mention 880Hz —
+        // an octave apart) with a short WebAudio envelope. AudioContext is
+        // created lazily on first play: constructing one before a user
+        // gesture starts it "suspended" in Chrome, and autoplay policy
+        // would then swallow the first cue.
+        if (!this.sounds.message) {
+            this.sounds.message = { tone: this._toneFrequencies.message };
+            this.sounds.mention = { tone: this._toneFrequencies.mention };
+        }
+    },
+
+    _playTone(frequency) {
+        try {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            if (!this._audioCtx || this._audioCtx.state === 'closed') {
+                this._audioCtx = new AudioContextClass();
+            }
+            const ctx = this._audioCtx;
+            if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            const now = ctx.currentTime;
+            osc.type = 'sine';
+            osc.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.0001, now);
+            gain.gain.exponentialRampToValueAtTime(0.5, now + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+            osc.connect(gain).connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        } catch (e) {
+            console.warn('Failed to play notification tone:', e);
+        }
     },
     
     setupUI() {
@@ -241,8 +281,17 @@ var NotificationManager = window.NotificationManager || {
         list.querySelectorAll('.notification-item').forEach(item => {
             item.addEventListener('click', () => {
                 const id = item.dataset.id;
+                const notif = this.notifications.find(
+                    (n) => String(n.id) === String(id)
+                );
+                if (this._navigateFromNotification(notif)) {
+                    // Closing the dropdown mirrors every other channel
+                    // switch; the markRead below still runs so the badge
+                    // count stays honest.
+                    const dropdown = document.getElementById('notification-dropdown');
+                    if (dropdown) dropdown.classList.add('hidden');
+                }
                 this.markRead(id);
-                // Navigate to the relevant channel/message if available
             });
         });
     },
@@ -304,8 +353,9 @@ var NotificationManager = window.NotificationManager || {
         }
     },
 
-    // Show browser notification
-    showBrowserNotification(title, body, icon = null, tag = null) {
+    // Show browser notification. ``target`` (optional) carries the source
+    // { channel_id, message_id, link } so a click can navigate (F10).
+    showBrowserNotification(title, body, icon = null, tag = null, target = null) {
         if (!this.browserEnabled || Notification.permission !== 'granted') return;
         if (document.hasFocus()) return; // Don't show if window is focused
         
@@ -315,13 +365,22 @@ var NotificationManager = window.NotificationManager || {
             badge: '/static/img/badge.png',
             tag: tag, // Prevents duplicate notifications
             renotify: true,
-            requireInteraction: false
+            requireInteraction: false,
+            data: { link: target?.link ?? null }
         };
         
         try {
             const notification = new Notification(title, options);
+            const navTarget = target;
             notification.onclick = () => {
                 window.focus();
+                // F10: a click must land on the source, not just focus the
+                // app — same seam as in-app notification items.
+                this._navigateFromNotification({
+                    channel_id: navTarget?.channel_id ?? null,
+                    message_id: navTarget?.message_id ?? null,
+                    link: navTarget?.link ?? options.data?.link,
+                });
                 notification.close();
             };
             
@@ -340,13 +399,35 @@ var NotificationManager = window.NotificationManager || {
     // Play notification sound
     playSound(type = 'message') {
         if (!this.soundEnabled) return;
-        
+
         const sound = this.sounds[type];
-        if (sound) {
+        if (sound && typeof sound.tone === 'number') {
+            this._playTone(sound.tone);
+        } else if (sound) {
             sound.currentTime = 0;
             sound.volume = 0.5;
             sound.play().catch(() => {}); // Ignore autoplay errors
         }
+    },
+
+    // F10: route a notification click to its source. Returns true when a
+    // navigation target exists; the canonical seams (window.selectChannel /
+    // window.scrollToMessage) are used so behavior matches search-result
+    // jumps and channel switches everywhere else in the app.
+    _navigateFromNotification(notif) {
+        if (!notif) return false;
+        const channelId = notif.channel_id || this._channelFromLink(notif.link);
+        const messageId = notif.message_id || this._messageFromLink(notif.link);
+        if (!channelId) return false;
+        if (typeof window.selectChannel !== 'function') return false;
+        Promise.resolve(window.selectChannel(channelId))
+            .then(() => {
+                if (messageId && typeof window.scrollToMessage === 'function') {
+                    window.scrollToMessage(messageId);
+                }
+            })
+            .catch(() => {});
+        return true;
     },
     
     // Muted channels/conversations (stored in localStorage)
@@ -433,12 +514,18 @@ var NotificationManager = window.NotificationManager || {
         
         const avatarUrl = typeof getUserAvatarUrl === 'function' ? getUserAvatarUrl(message.author_id) : null;
 
+        const mentionTarget = {
+            channel_id: message.channel_id ?? null,
+            message_id: message.id ?? null,
+        };
+
         if (isMentioned) {
             this.showBrowserNotification(
                 `${authorName} mentioned you${context}`,
                 preview,
                 avatarUrl,
-                `mention-${message.id}`
+                `mention-${message.id}`,
+                mentionTarget
             );
             this.playSound('mention');
         } else {
@@ -446,7 +533,8 @@ var NotificationManager = window.NotificationManager || {
                 `${authorName}${context}`,
                 preview,
                 avatarUrl,
-                `message-${message.id}`
+                `message-${message.id}`,
+                mentionTarget
             );
             this.playSound('message');
         }
