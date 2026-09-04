@@ -584,7 +584,11 @@ window.MessageUI = window.MessageUI || (function () {
             const idx = parseInt(document.getElementById("report-attachment").value), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
             const atts = JSON.parse(modal.dataset.attachments), att = atts[idx];
             if (!att) { window.showToast("Please select an attachment to report", "error"); return; }
-            const hash = att.hash || att.checksum || "URL_REPORT", btn = document.getElementById("submit-report-btn");
+            // The server requires hash_value >= 16 chars; the old 10-char
+            // "URL_REPORT" fallback always 422'd. This constant keeps the
+            // same intent ("no content hash available for this URL") in a
+            // length the schema accepts.
+            const hash = att.hash || att.checksum || "URL_REPORT_NO_HASH", btn = document.getElementById("submit-report-btn");
             btn.disabled = true; btn.textContent = "Submitting...";
             try {
                 const r = await window.PlexiAPI?.reportContentHash(hash, reason, det || null, { uploaderId: message.author_id, messageId: message.id, attachmentUrl: att.url, blockUploader: block });

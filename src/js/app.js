@@ -81,7 +81,25 @@ async function showProvisionalLicenseBanner() {
 if (!window.PLEXICHAT_APP_READY) {
   window.PLEXICHAT_APP_READY = true;
   window.PLEXICHAT_APP_BOOTSTRAPPED = false;
-  document.addEventListener("DOMContentLoaded", init);
+  // M4: init() performed bare awaits (API bootstrap, auth check, cached
+  // reads) whose rejections surfaced as unhandledrejection, leaving a
+  // partially-initialized UI. Route every failure through the same
+  // bootstrap-error surface the essentials path uses.
+  document.addEventListener("DOMContentLoaded", () => {
+    Promise.resolve(init()).catch((err) => {
+      console.error("Application bootstrap failed:", err);
+      window.PLEXICHAT_APP_BOOTSTRAP_ERROR =
+        err?.message || "Application failed to initialize";
+      if (typeof showBootstrapError === "function") {
+        try {
+          showBootstrapError(window.PLEXICHAT_APP_BOOTSTRAP_ERROR);
+        } catch {
+          // Error surface itself failed; the console entry above is the
+          // last resort.
+        }
+      }
+    });
+  });
 }
 
 // Global typing shims to prevent ReferenceError from breaking UI wiring.
@@ -251,11 +269,13 @@ async function init() {
   // Wait for core infrastructure
   await Promise.all([dbPromise, apiInitPromise]);
 
-  // Load cached data for instant UI
+  // Load cached data for instant UI. These are warmers — an IndexedDB
+  // hiccup must not kill boot (M4), so each read degrades to its empty
+  // default and the network loads below remain authoritative.
   const [cachedServers, cachedUser, cachedRelationships] = await Promise.all([
-    window.getCachedServers(),
-    window.getCachedUser("current"),
-    window.getCachedRelationships(),
+    window.getCachedServers().catch(() => []),
+    window.getCachedUser("current").catch(() => null),
+    window.getCachedRelationships().catch(() => []),
   ]);
 
   if (cachedServers.length > 0) {
@@ -1144,6 +1164,11 @@ async function setUserStatus(status) {
 }
 
 function setupEventListeners() {
+  // M2: this runs document-level addEventListener (global keyboard
+  // shortcuts); re-running it after a reconnect/resume doubled every
+  // handler, so shortcuts fired N times. Bind once per page load.
+  if (window.__plexiAppListenersBound) return;
+  window.__plexiAppListenersBound = true;
   console.log("Setting up event listeners...");
 
   // Robust handling for the message input "+" button
