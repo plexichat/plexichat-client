@@ -2,6 +2,16 @@
  * Plexichat UI Utilities - Theme, layout, accent, cloud settings
  */
 
+// F7: cloud settings arrive through the generic stringly-typed KV store,
+// but structured endpoints (and older clients) can deliver real booleans.
+// A bare `value === 'true'` silently dropped boolean true/false, leaving
+// dark mode stuck on whatever the falsy fallback produced.
+export function settingFlag(value) {
+    if (value === true) return true;
+    if (value === false) return false;
+    return value === 'true';
+}
+
 export function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('plexichat-theme', theme);
@@ -59,7 +69,7 @@ export function loadSavedTheme() {
     const fallbackTheme =
         (window.PlexiTheme && window.PlexiTheme.getDefaultTheme && window.PlexiTheme.getDefaultTheme()) || 'ocean';
     const fallbackAccent =
-        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#4ade80';
+        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#54a98c';
     const fallbackLayout =
         (window.PlexiTheme && window.PlexiTheme.getDefaultLayoutMode && window.PlexiTheme.getDefaultLayoutMode()) || 'next';
     const theme = localStorage.getItem('plexichat-theme') || fallbackTheme;
@@ -158,7 +168,7 @@ export async function loadCloudSettings() {
 
             // Apply cloud compact mode if different from local
             if (settings.compact_mode !== undefined) {
-                const isCompact = settings.compact_mode === 'true';
+                const isCompact = settingFlag(settings.compact_mode);
                 if (isCompact !== (localStorage.getItem('plexichat-compact') === 'true')) {
                     document.body.classList.toggle('compact-mode', isCompact);
                     localStorage.setItem('plexichat-compact', isCompact);
@@ -167,7 +177,7 @@ export async function loadCloudSettings() {
 
             // Apply cloud timestamp visibility
             if (settings.always_show_timestamps !== undefined) {
-                const showTimestamps = settings.always_show_timestamps === 'true';
+                const showTimestamps = settingFlag(settings.always_show_timestamps);
                 document.body.classList.toggle('hide-timestamps', !showTimestamps);
                 localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
             }
@@ -212,12 +222,19 @@ export async function loadCloudSettings() {
     try {
         const msgResult = await messagingPromise;
         if (!msgResult.error) {
-            AppState.messagingSettings = {
-                read_receipts_enabled: msgResult.read_receipts_enabled ?? true,
-                typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true,
-                compact_messages_enabled: msgResult.compact_messages_enabled ?? true
-            };
-            console.log('Messaging settings loaded');
+            // F10: read the published global explicitly. A bare `AppState`
+            // identifier throws a ReferenceError inside this try block when
+            // state.js has not run yet, silently skipping the messaging
+            // settings load (the catch below only logs a generic warning).
+            const appState = typeof window !== 'undefined' ? window.AppState : null;
+            if (appState) {
+                appState.messagingSettings = {
+                    read_receipts_enabled: msgResult.read_receipts_enabled ?? true,
+                    typing_indicators_enabled: msgResult.typing_indicators_enabled ?? true,
+                    compact_messages_enabled: msgResult.compact_messages_enabled ?? true
+                };
+                console.log('Messaging settings loaded');
+            }
         }
     } catch (err) {
         console.warn('Failed to load messaging settings:', err);

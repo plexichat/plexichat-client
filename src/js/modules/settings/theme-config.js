@@ -10,8 +10,8 @@
 import { syncSettingToCloud } from '../../ui/theme.js';
 
 function loadSavedTheme() {
-    const theme = localStorage.getItem('plexichat-theme') || 'dark';
-    const accent = localStorage.getItem('plexichat-accent') || '#00e6b3';
+    const theme = localStorage.getItem('plexichat-theme') || (window.PlexiTheme?.getDefaultTheme?.() || 'ocean');
+    const accent = localStorage.getItem('plexichat-accent') || (window.PlexiTheme?.getDefaultAccent?.() || '#54a98c');
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
     const compact = localStorage.getItem('plexichat-compact') === 'true';
 
