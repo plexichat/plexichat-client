@@ -5,6 +5,7 @@
 
 import { PlexiAPI } from '../../api.js';
 import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
+import { settingFlag } from '../../ui/theme.js';
 
 /**
  * Safely finds a radio/checkbox input by its name and value without injecting
@@ -64,7 +65,7 @@ export async function loadCloudSettingsForSettingsPage() {
         }
 
         if (settings.compact_mode !== undefined) {
-            const isCompact = settings.compact_mode === 'true';
+            const isCompact = settingFlag(settings.compact_mode);
             document.body.classList.toggle('compact-mode', isCompact);
             localStorage.setItem('plexichat-compact', isCompact);
             const compactInput = document.getElementById('compact-mode');
@@ -72,7 +73,7 @@ export async function loadCloudSettingsForSettingsPage() {
         }
 
         if (settings.always_show_timestamps !== undefined) {
-            const showTimestamps = settings.always_show_timestamps === 'true';
+            const showTimestamps = settingFlag(settings.always_show_timestamps);
             document.body.classList.toggle('hide-timestamps', !showTimestamps);
             localStorage.setItem('plexichat-hide-timestamps', (!showTimestamps).toString());
             const timestampInput = document.getElementById('always-show-timestamps');
@@ -80,7 +81,7 @@ export async function loadCloudSettingsForSettingsPage() {
         }
 
         if (settings.collapsible_sidebar !== undefined) {
-            const collapsible = settings.collapsible_sidebar === 'true';
+            const collapsible = settingFlag(settings.collapsible_sidebar);
             localStorage.setItem('plexichat-collapsible-sidebar', collapsible);
             const sidebarInput = document.getElementById('collapsible-sidebar');
             if (sidebarInput) sidebarInput.checked = collapsible;
@@ -94,31 +95,31 @@ export async function loadCloudSettingsForSettingsPage() {
         }
 
         if (settings.allow_friend_requests !== undefined) {
-            const allowFr = settings.allow_friend_requests === 'true';
+            const allowFr = settingFlag(settings.allow_friend_requests);
             const frInput = document.getElementById('allow-friend-requests');
             if (frInput) frInput.checked = allowFr;
         }
 
         if (settings.show_activity_status !== undefined) {
-            const showActivity = settings.show_activity_status === 'true';
+            const showActivity = settingFlag(settings.show_activity_status);
             const activityInput = document.getElementById('show-activity');
             if (activityInput) activityInput.checked = showActivity;
         }
 
         if (settings.read_receipts_enabled !== undefined) {
-            const readReceipts = settings.read_receipts_enabled === 'true';
+            const readReceipts = settingFlag(settings.read_receipts_enabled);
             const rrInput = document.getElementById('read-receipts');
             if (rrInput) rrInput.checked = readReceipts;
         }
 
         if (settings.typing_indicators_enabled !== undefined) {
-            const typingInd = settings.typing_indicators_enabled === 'true';
+            const typingInd = settingFlag(settings.typing_indicators_enabled);
             const tiInput = document.getElementById('typing-indicators');
             if (tiInput) tiInput.checked = typingInd;
         }
 
         if (settings.show_online_status !== undefined) {
-            const showOnline = settings.show_online_status === 'true';
+            const showOnline = settingFlag(settings.show_online_status);
             const onlineInput = document.getElementById('show-online-status');
             if (onlineInput) onlineInput.checked = showOnline;
         }
