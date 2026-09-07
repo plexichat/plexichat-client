@@ -90,6 +90,13 @@ var LiveUpdate = window.LiveUpdate || (function () {
         var current = AppState.currentUser;
         var isCurrent = current && String(current.id) === String(user.id);
 
+        // F6: the server USER_UPDATE payload carries the avatar under
+        // ``avatar_url`` (the vocabulary used by every REST schema and the
+        // relationships listing). The old code read ``user.avatar``, so an
+        // avatar change never reached cached relationship entries until a
+        // full refetch. Normalize with a legacy fallback.
+        var avatarUrl = user.avatar_url !== undefined ? user.avatar_url : user.avatar;
+
         if (isCurrent) {
             // Merge fields into current user cache.
             AppState.currentUser = Object.assign({}, current, user);
@@ -112,7 +119,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
                 if (String(rel.user_id) === String(user.id)) {
                     if (user.username) rel.username = user.username;
                     if (user.display_name) rel.display_name = user.display_name;
-                    if (user.avatar !== undefined) rel.avatar = user.avatar;
+                    if (avatarUrl !== undefined) rel.avatar_url = avatarUrl;
                     if (user.global_name) rel.global_name = user.global_name;
                     updated = true;
                 }
