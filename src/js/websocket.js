@@ -198,9 +198,18 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             case WS_OPCODES.INVALID_SESSION:
-                this.sessionId = null;
-                this.canResume = false; // Server rejected the session; must re-identify
-                setTimeout(() => this.identify(), 1000);
+                // Discord-style op-9 semantics: d === true means the session
+                // is still valid and the resume attempt merely raced an
+                // active connection, so keep sessionId/canResume and let the
+                // reconnect take the resume() path (F8). Only d === false
+                // invalidates the session and forces a fresh IDENTIFY.
+                if (d === true || (d && d.resumable === true)) {
+                    this.scheduleReconnect();
+                } else {
+                    this.sessionId = null;
+                    this.canResume = false; // Server rejected the session; must re-identify
+                    setTimeout(() => this.identify(), 1000);
+                }
                 break;
 
             case WS_OPCODES.RATCHET_UPDATE:
