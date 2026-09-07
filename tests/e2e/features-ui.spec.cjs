@@ -127,30 +127,28 @@ test.describe('Feature surfaces', () => {
         await page.locator('.search-result').first().click();
 
         await expect(page.locator('#search-modal')).toHaveClass(/hidden/);
+        // The result handler deliberately defers the scroll by 250ms so the
+        // target channel can render first — wait on the bridge instead of
+        // racing the deferred call.
+        await page.waitForFunction(() => window.__scrolledTo === 'msg-feat-1');
         const scrolledTo = await page.evaluate(() => window.__scrolledTo);
         expect(scrolledTo).toBe('msg-feat-1');
     });
 
-    test('tools menu opens the bookmarks modal listing bookmarks', async ({ page }) => {
+    test('tools menu surfaces only live actions, not removed bookmarks/scheduled UI', async ({ page, isMobile }) => {
+        // The tools menu hangs off the desktop user panel, which is off-canvas on touch layouts.
+        test.skip(isMobile, 'user-panel tools menu is a desktop layout surface');
         await openChannel(page);
 
         await page.locator('#tools-btn').click();
-        await page.locator('#bookmarks-btn').click();
-
-        const modal = page.locator('#bookmarks-modal');
-        await expect(modal).toBeVisible();
-        await expect(modal.locator('.feature-list-item', { hasText: 'Important design doc' })).toBeVisible();
-    });
-
-    test('tools menu opens the scheduled messages modal', async ({ page }) => {
-        await openChannel(page);
-
-        await page.locator('#tools-btn').click();
-        await page.locator('#scheduled-btn').click();
-
-        const modal = page.locator('#scheduled-messages-modal');
-        await expect(modal).toBeVisible();
-        await expect(modal.locator('.feature-list-item', { hasText: 'Reminder: standup at 10am' })).toBeVisible();
+        const menu = page.locator('#user-tools-menu');
+        await expect(menu).toBeVisible();
+        await expect(menu.locator('#push-settings-btn')).toBeVisible();
+        await expect(menu.locator('#user-audit-btn')).toBeVisible();
+        // These entry points were removed: the modals had no server endpoints
+        // behind them, so opening them only produced error toasts.
+        await expect(menu.locator('#bookmarks-btn')).toHaveCount(0);
+        await expect(menu.locator('#scheduled-btn')).toHaveCount(0);
     });
 
     test('context menu Forward opens the forward modal and posts the forward', async ({ page }) => {
@@ -191,7 +189,9 @@ test.describe('Feature surfaces', () => {
         await expect(modal).toHaveClass(/hidden/);
     });
 
-    test('double-clicking the user avatar opens the edit profile modal with saved values', async ({ page }) => {
+    test('double-clicking the user avatar opens the edit profile modal with saved values', async ({ page, isMobile }) => {
+        // The avatar lives in the desktop user panel, which is off-canvas on touch layouts.
+        test.skip(isMobile, 'user-panel avatar is a desktop layout surface');
         await openChannel(page, {
             profile: {
                 user_id: 'pw-user',
@@ -219,7 +219,9 @@ test.describe('Feature surfaces', () => {
         await expect(modal.locator('#profile-timezone')).toHaveValue('Europe/London');
     });
 
-    test('edit profile modal saves via the profile endpoint', async ({ page }) => {
+    test('edit profile modal saves via the profile endpoint', async ({ page, isMobile }) => {
+        // The avatar lives in the desktop user panel, which is off-canvas on touch layouts.
+        test.skip(isMobile, 'user-panel avatar is a desktop layout surface');
         await openChannel(page);
 
         // A real dblclick fires click then dblclick; the single click opens

@@ -161,7 +161,10 @@ test.describe('PlexiSuite domain homes', () => {
         await expect(page.locator('.plexisuite-domain-card')).toHaveCount(1);
         await expect(page.locator('.plexisuite-domain-card')).toContainText('Revenue model');
 
-        await page.locator('#plexisuite-back-chat').click();
+        // The back-chat button was removed; the exit affordance is the app
+        // switcher (launcher.js openAppHome('plexichat') -> closeSuiteShell).
+        await page.locator('#plexisuite-switcher-btn').click();
+        await page.locator('.plexisuite-switcher-item', { hasText: 'Plexichat' }).click();
         await expect(page.locator('#plexisuite-shell')).toHaveClass(/hidden/);
         await page.goBack();
         await expect(page).toHaveURL(/#app=plexisum$/);
@@ -247,7 +250,11 @@ test.describe('PlexiSuite domain homes', () => {
         const body = request.postDataJSON();
         expect(body.artifact_type).toBe('plexiscribe');
         expect(body.title).toBe('Meeting notes');
-        expect(body.payload.document.content_html).toContain('Meeting notes');
+        // payload.document is a serialized JSON string whose parsed value has
+        // document.content_html (see scribeTemplatePayload in launcher.js and
+        // the editor's own createPlexiscribe flow).
+        const document = JSON.parse(body.payload.document);
+        expect(document.document.content_html).toContain('Meeting notes');
     });
 
     test('searches server-backed universal metadata across app types', async ({ page }) => {
@@ -322,7 +329,9 @@ test.describe('PlexiSuite domain homes', () => {
         await expect(page).toHaveURL(/#suite=home$/);
         await page.getByRole('button', { name: 'Open PlexiStash' }).click();
         await expect(page).toHaveURL(/#app=plexistash$/);
-        await page.locator('#plexisuite-back-chat').click();
+        // Exit via the app switcher (the back-chat button no longer exists).
+        await page.locator('#plexisuite-switcher-btn').click();
+        await page.locator('.plexisuite-switcher-item', { hasText: 'Plexichat' }).click();
         await expect(page.locator('#plexisuite-shell')).toHaveClass(/hidden/);
         await expect(page).not.toHaveURL(/#(?:suite=home|app=)/);
         await expect(page.locator('.main-content')).not.toHaveClass(/hidden/);

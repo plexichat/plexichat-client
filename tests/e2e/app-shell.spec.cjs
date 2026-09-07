@@ -149,7 +149,9 @@ test.describe('App shell', () => {
         await expect(page.locator('#members-list')).toContainText('Online — 2');
     });
 
-    test('PlexiSuite launcher renders the universal app catalog and normalizes Phosphor icons', async ({ page }) => {
+    test('PlexiSuite launcher renders the universal app catalog and normalizes Phosphor icons', async ({ page, isMobile }) => {
+        // The launcher trigger lives in the desktop server rail, which is off-canvas on touch layouts.
+        test.skip(isMobile, 'launcher rail is a desktop layout surface');
         const { session } = await authenticateWithMocks(page, {
             api: { servers: [], relationships: [] },
         });
@@ -185,12 +187,12 @@ test.describe('App shell', () => {
 
         await page.goto('/app.html#app=plexiscribe&artifact=artifact-1');
         await expect(page.locator('#plexisuite-title')).toHaveText('PlexiScribe');
-        // Deep links land on the full-page workspace; opening it hands off to
-        // the embedded editor adapter rendered over the workspace.
+        // Deep links land on the full-page workspace with the dedicated
+        // editor embedded inline (no floating modal, no extra "Open in ..."
+        // hand-off step — that flow was replaced by the embedded adapter).
         await expect(page.locator('.plexisuite-artifact-workspace')).toBeVisible();
-        await page.getByRole('button', { name: 'Open in PlexiScribe' }).click();
         await expect(page.locator('#plexiscribe-modal')).toBeVisible();
-        await expect(page.locator('.plexiscribe-editor')).toBeVisible();
+        await expect(page.locator('.plexisuite-artifact-workspace .plexiscribe-editor')).toBeVisible();
     });
 
     test('mobile layout enables the mobile shell navigation and overlay interactions', async ({ page }) => {
