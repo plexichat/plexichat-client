@@ -478,6 +478,26 @@ var ArtifactsPane = (function () {
     setTimeout(() => el.classList.remove("artifact-message-highlight"), 2000);
   }
 
+  // L48: the Escape listener for the artifact detail modal used to be
+  // registered on every open and removed only when Escape fired; closing via
+  // the X button, overlay, or delete left a document-level listener behind
+  // per open, accumulating handlers that later fired closeModal on unrelated
+  // pages. Bind exactly one idempotent handler that acts only while this
+  // modal is actually visible.
+  let _artifactDetailEscapeBound = false;
+  function ensureDetailModalEscapeHandler() {
+    if (_artifactDetailEscapeBound) return;
+    _artifactDetailEscapeBound = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const open = $("artifact-detail-modal");
+      if (!open || open.classList.contains("hidden")) return;
+      if (typeof window.closeModal === "function") {
+        window.closeModal("artifact-detail-modal");
+      }
+    });
+  }
+
   function openDetailModal(artifact) {
     const modal = $("artifact-detail-modal");
     if (!modal) return;
@@ -545,13 +565,7 @@ var ArtifactsPane = (function () {
       };
     }
     if (typeof window.openModal === "function") window.openModal("artifact-detail-modal");
-    const onEscape = (e) => {
-      if (e.key === "Escape") {
-        document.removeEventListener("keydown", onEscape);
-        if (typeof window.closeModal === "function") window.closeModal("artifact-detail-modal");
-      }
-    };
-    document.addEventListener("keydown", onEscape);
+    ensureDetailModalEscapeHandler();
   }
 
   function togglePane() {
