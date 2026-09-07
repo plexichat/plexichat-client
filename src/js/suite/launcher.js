@@ -325,7 +325,6 @@ function elements() {
         shell: document.getElementById('plexisuite-shell'),
         chat: document.querySelector('.main-content'),
         launcherButton: document.getElementById('plexisuite-home-btn'),
-        backChatButton: document.getElementById('plexisuite-back-chat'),
         switcherButton: document.getElementById('plexisuite-switcher-btn'),
         switcher: document.getElementById('plexisuite-switcher'),
         content: document.getElementById('plexisuite-content'),
@@ -2067,24 +2066,41 @@ function restoreChatContext(route) {
     // Start the callback in a promise microtask: Promise.resolve(fn()) still
     // evaluates fn() synchronously and would leak a throwing chat adapter.
     void Promise.resolve().then(async () => {
-        if (!channelId) {
-            // The Suite route carried no chat context (e.g. a cold deep link
-            // into an app before any channel was selected). Restore the last
-            // chat instead of dropping the user onto a blank surface.
-            if (typeof window.autoOpenLastChat === 'function') {
-                await window.autoOpenLastChat();
+        // Chat-side restoration (selectServer/autoOpenLastChat) records its own
+        // history entries. Those would stack on top of the suite exit entry
+        // pushed by pushSuiteExitLocation(), so browser Back would reopen chat
+        // home instead of the Suite app the user just left. Redirect pushes to
+        // replaces for the duration of the restoration only.
+        const originalPushState = window.history.pushState;
+        window.history.pushState = function replaceOnlyPushState(...args) {
+            return window.history.replaceState.apply(window.history, args);
+        };
+        try {
+            if (!channelId) {
+                // The Suite route carried no chat context (e.g. a cold deep link
+                // into an app before any channel was selected). Restore the last
+                // chat instead of dropping the user onto a blank surface.
+                if (typeof window.autoOpenLastChat === 'function') {
+                    await window.autoOpenLastChat();
+                } else if (typeof window.selectServer === 'function') {
+                    await window.selectServer('home', false);
+                }
+                return;
+            }
+            if (serverId && typeof window.selectServer === 'function') {
+                await window.selectServer(serverId, false);
             } else if (typeof window.selectServer === 'function') {
                 await window.selectServer('home', false);
             }
-            return;
-        }
-        if (serverId && typeof window.selectServer === 'function') {
-            await window.selectServer(serverId, false);
-        } else if (typeof window.selectServer === 'function') {
-            await window.selectServer('home', false);
-        }
-        if (typeof window.selectChannel === 'function') {
-            await window.selectChannel(channelId);
+            if (typeof window.selectChannel === 'function') {
+                await window.selectChannel(channelId);
+            }
+        } finally {
+            // Only unwrap while our patch is still installed: if another
+            // subsystem swapped pushState meanwhile, leave theirs in place.
+            if (window.history.pushState === replaceOnlyPushState) {
+                window.history.pushState = originalPushState;
+            }
         }
     }).catch((error) => {
         console.warn('Could not restore chat context:', error);
@@ -2645,8 +2661,11 @@ function openAppHome(appId, selectedItem = null) {
         return;
     }
     if (appId === 'plexichat') {
+        // closeSuiteShell() both records the suite exit history entry and
+        // restores the chat context (restoreChatContext); an explicit
+        // selectServer() here would push a duplicate /app entry on top and
+        // break browser Back back into the Suite app.
         window.closeSuiteShell();
-        window.selectServer?.('home', false);
         return;
     }
     void openSuiteHome(appId, selectedItem);
