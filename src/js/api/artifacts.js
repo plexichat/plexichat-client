@@ -13,7 +13,7 @@ import { request } from './core.js';
  * @param {string|number} [filters.server_id]
  * @param {string|number} [filters.author_id]
  * @param {string} [filters.artifact_type]
- * @param {string} [filters.status]
+ * @param {string} [filters.status_filter] - Server-side status filter ("active", "completed", ...). Sent as `status_filter`; the server route only reads `status_filter`, so the legacy `status` key was a silent no-op.
  * @param {boolean} [filters.recorded]
  * @param {boolean} [filters.has_transcript]
  * @param {string} [filters.search]
@@ -31,7 +31,11 @@ async function getArtifacts(filters = {}) {
     server_id: "server_id",
     author_id: "author_id",
     artifact_type: "artifact_type",
-    status: "status",
+    // M3: the server list route filters on `status_filter` (see
+    // src/api/routes/artifacts.py), not `status` — sending `status` was
+    // silently ignored and filtering appeared to work while returning
+    // the unfiltered list.
+    status_filter: "status_filter",
     recorded: "recorded",
     has_transcript: "has_transcript",
     search: "search",
