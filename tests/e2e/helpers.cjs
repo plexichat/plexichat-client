@@ -831,9 +831,15 @@ async function createSession(page, overrides = {}) {
         // Seed storage before the document loads.  The API module and auth
         // bootstrap run during page evaluation, so setting these values after
         // /login has loaded races the first authentication check.
+        //
+        // The token must go into the LEGACY localStorage key: the auth layer
+        // (src/js/api/core.js `_getAccessToken`) deliberately discards the
+        // sessionStorage mirror and migrates only the localStorage key into
+        // its in-memory token. Seeding sessionStorage here produced
+        // unauthenticated requests and 401s on /users/@me during bootstrap.
         await page.addInitScript((payload) => {
             localStorage.setItem('plexichat_server_url', payload.server_address);
-            sessionStorage.setItem('plexichat_api_access_token', payload.token);
+            localStorage.setItem('plexichat_api_access_token', payload.token);
         }, sessionPayload);
         // The mocked session is already authenticated. Navigate directly to
         // the protected app instead of going through login.js's asynchronous
