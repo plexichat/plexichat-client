@@ -68,7 +68,8 @@
     height: 44px;
     margin: 0 auto var(--space-sm);
     border: none;
-    border-radius: 14px;
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
     background: linear-gradient(
         135deg,
         color-mix(in srgb, var(--accent) 82%, #000),
@@ -78,12 +79,12 @@
     font-size: 22px;
     cursor: pointer;
     transition:
-        transform 0.15s ease,
-        box-shadow 0.15s ease;
+        transform var(--dur-fast) var(--ease-spring),
+        box-shadow var(--dur) var(--ease-out);
 }
 
 .suite-rail-brand:hover {
-    transform: translateY(-1px);
+    transform: translateY(-1px) scale(1.04);
     box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
@@ -104,7 +105,8 @@
     gap: var(--space-sm);
     padding: 10px 12px;
     border: none;
-    border-radius: 10px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     background: transparent;
     color: var(--text-muted);
     font: inherit;
@@ -124,12 +126,12 @@
 }
 
 .suite-rail-item:hover {
-    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    background: var(--surface-hover);
     color: var(--text-primary);
 }
 
 .suite-rail-item.active {
-    background: color-mix(in srgb, var(--accent) 16%, transparent);
+    background: var(--surface-selected);
     color: var(--accent);
 }
 

@@ -129,9 +129,24 @@
 /* ==================== Auth Card ==================== */
 .auth-card {
     background: var(--bg-secondary);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    border-radius: var(--sq-2xl);
+    corner-shape: var(--corner-smoothing);
     padding: 40px;
-    box-shadow: var(--shadow-elevated);
+    box-shadow: var(--shadow-pop);
+    animation: auth-card-in var(--dur-slower, 420ms) var(--ease-out);
+}
+
+@keyframes auth-card-in {
+    from {
+        opacity: 0;
+        transform: translateY(14px) scale(0.985);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 .auth-header {
@@ -141,7 +156,9 @@
 
 .auth-header h1 {
     font-size: 28px;
-    color: var(--accent);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
     margin-bottom: var(--space-sm);
 }
 
@@ -189,11 +206,12 @@
     justify-content: center;
     gap: 12px;
     padding: 12px 16px;
-    border-radius: var(--radius);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     font-weight: 500;
     font-size: var(--text-sm);
     text-decoration: none;
-    transition: all 0.2s ease;
+    transition: background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur) var(--ease-out);
     border: 1px solid var(--border);
     color: var(--text-primary);
     background: var(--bg-tertiary);

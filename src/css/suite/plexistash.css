@@ -1,5 +1,13 @@
 /* PlexiStash workspace — Drive-like item surface (metadata, versions, grants). */
 
+/* Empty/failure result inside the share-target user search dropdown. */
+.plexistash-share-result-empty {
+    padding: var(--space-sm) var(--space-md);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+}
+
 /* Compound selector so the app-specific surface styling wins over the
    shared ``.plexisuite-domain-workspace`` rule in launcher.css regardless
    of stylesheet load order. */

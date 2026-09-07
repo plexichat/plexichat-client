@@ -239,8 +239,13 @@
 }
 
 .plexisum-panel-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-lg) var(--space-md);
     color: var(--text-muted);
     font-size: var(--text-sm);
+    text-align: center;
 }
 
 .plexisum-feature-list {
@@ -718,8 +723,13 @@
 }
 
 .plexisum-chart-stage .plexisum-chart-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-lg) var(--space-md);
     color: var(--text-muted);
     font-size: var(--text-sm);
+    text-align: center;
 }
 
 .plexisum-pivot-stage {

@@ -322,12 +322,13 @@
     gap: var(--space-md);
     padding: var(--space-md);
     border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
     background: var(--bg-secondary);
     color: var(--text-primary);
     text-align: left;
     cursor: pointer;
-    transition: transform var(--transition), border-color var(--transition), background var(--transition), box-shadow var(--transition);
+    transition: transform var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), background var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
 
 .plexisuite-domain-card {
@@ -363,9 +364,9 @@
 .plexisuite-app-card:focus-visible,
 .plexisuite-recent-card:focus-within {
     transform: translateY(-2px);
-    border-color: var(--accent);
-    background: var(--bg-hover);
-    box-shadow: var(--shadow-md);
+    border-color: rgb(var(--accent-rgb), 0.5);
+    background: var(--surface-hover);
+    box-shadow: var(--shadow-xs);
     outline: none;
 }
 
@@ -432,7 +433,8 @@
     width: 100%;
     padding: var(--space-lg);
     border: 1px dashed var(--border-strong, var(--border));
-    border-radius: var(--radius-lg);
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
     color: var(--color-text-muted, var(--text-muted));
     text-align: center;
 }
@@ -603,7 +605,11 @@
     position: absolute;
     top: 68px;
     right: var(--space-xl);
-    z-index: var(--z-dropdown);
+
+    /* Must stack above the sticky suite header (--z-sticky): the popup is a
+     * sibling of the header, so --z-dropdown (100 < 200) lets the header box
+     * cover its first items, blocking clicks and hiding them from view. */
+    z-index: var(--z-nav);
     display: grid;
     min-width: 220px;
     padding: var(--space-sm);

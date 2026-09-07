@@ -30,13 +30,19 @@
 .theme-preview {
     width: 60px;
     height: 40px;
-    border-radius: var(--radius);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     border: 2px solid transparent;
-    transition: var(--transition);
+    transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur) var(--ease-out);
+}
+
+.theme-option:hover .theme-preview {
+    transform: translateY(-2px);
 }
 
 .theme-option input:checked + .theme-preview {
     border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb), 0.18);
 }
 
 /* Theme Preview Colors */
@@ -108,12 +114,13 @@
     height: 40px;
     border-radius: 50%;
     border: 3px solid transparent;
-    transition: var(--transition);
+    transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
 
 .accent-option input:checked + span {
     border-color: var(--text-primary);
-    transform: scale(1.1);
+    transform: scale(1.15);
+    box-shadow: 0 0 0 4px rgb(var(--accent-rgb), 0.2);
 }
 
 .accent-option:hover span {
