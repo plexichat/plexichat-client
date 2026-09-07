@@ -26,13 +26,14 @@
 .server-item {
     width: 48px;
     height: 48px;
-    border-radius: 50%;
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
     background: var(--bg-tertiary);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: var(--transition);
+    transition: border-radius var(--dur-slow) var(--ease-spring), background var(--dur) var(--ease-out), color var(--dur) var(--ease-out), transform var(--dur) var(--ease-spring), box-shadow var(--dur) var(--ease-out);
     color: var(--text-secondary);
     font-weight: 600;
     font-size: 18px;
@@ -40,11 +41,18 @@
     background-position: center;
 }
 
-.server-item:hover,
+/* Squircle morphs to a circle on hover — playful, dynamic affordance */
+.server-item:hover {
+    border-radius: var(--radius-full);
+    transform: scale(1.06);
+    color: var(--text-primary);
+    background: var(--surface-active);
+}
+
 .server-item.active {
-    border-radius: var(--radius-lg);
     background: var(--accent);
-    color: white;
+    color: var(--color-primary-contrast, oklch(12% 0.01 165deg));
+    box-shadow: 0 4px 14px rgb(var(--accent-rgb), 0.3);
 }
 
 .server-item svg {
@@ -53,20 +61,21 @@
 }
 
 .server-item.add-server {
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
+    background: transparent;
+    border: 1px dashed var(--border-strong, var(--border));
     color: var(--text-secondary);
 }
 
 .server-item.add-server:hover {
     border-color: var(--accent);
-    background: var(--bg-hover);
     color: var(--accent);
+    background: rgb(var(--accent-rgb), 0.08);
+    transform: scale(1.06);
 }
 
 .server-divider {
-    width: 32px;
-    height: 2px;
+    width: 24px;
+    height: 1px;
     background: var(--border);
     margin: 4px 0;
 }
@@ -78,9 +87,7 @@
     flex-direction: column;
     transition: width 0.3s ease, transform 0.3s ease;
     flex-shrink: 0;
-
-    /* Plexichat unique styling - subtle gradient background */
-    background: linear-gradient(180deg, var(--bg-secondary) 0%, color-mix(in srgb, var(--bg-secondary) 95%, var(--accent) 5%) 100%);
+    background: var(--bg-primary);
     border-right: 1px solid var(--border);
 }
 
@@ -172,14 +179,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-
-    /* Plexichat unique - subtle accent tint on header */
-    background: color-mix(in srgb, var(--bg-secondary) 97%, var(--accent) 3%);
+    background: transparent;
 }
 
 .channel-header h2 {
-    font-size: var(--text-base);
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
 
     /* Plexichat unique - truncate long server names with ellipsis */
     white-space: nowrap;
@@ -215,28 +221,32 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    border-radius: 6px;
+    padding: 7px 10px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     cursor: pointer;
     color: var(--text-secondary);
-    transition: var(--transition-fast);
-    border-left: 3px solid transparent;
-    margin: 2px 4px;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+    margin: 1px 4px;
     font-size: 14px;
+    border-left: none;
 }
 
 .channel-item:hover {
-    background: var(--bg-hover);
+    background: var(--surface-hover);
     color: var(--text-primary);
-    border-left-color: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 .channel-item.active {
-    background: var(--bg-tertiary);
+    background: var(--surface-selected);
     color: var(--text-primary);
+    font-weight: 500;
+}
 
-    /* Plexichat unique - accent border on active channel */
-    border-left-color: var(--accent);
+/* Channel icons are Phosphor font glyphs (<i>), not inline SVG. */
+.channel-item.active i,
+.channel-item.active svg {
+    color: var(--accent);
 }
 
 .channel-item svg {
@@ -247,7 +257,7 @@
 
 /* Voice channel styling */
 .channel-item.voice-channel {
-    opacity: 0.7;
+    opacity: 0.75;
     position: relative;
 }
 
@@ -257,10 +267,8 @@
 
 .channel-item.voice-channel.connected {
     color: var(--success);
-    background: rgb(74, 222, 128, 0.15);
+    background: rgb(var(--good-rgb), 0.1);
     opacity: 1;
-    border-left: 3px solid var(--success);
-    padding-left: 9px;
 }
 
 /* Voice channel participants indicator */
@@ -345,9 +353,11 @@
     align-items: center;
     justify-content: space-between;
     padding: 16px 12px 6px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
 }
 
 .channel-category .add-channel-btn {
@@ -363,7 +373,7 @@
 /* ==================== Members Sidebar ==================== */
 .members-sidebar {
     width: var(--members-sidebar-width);
-    background: var(--bg-secondary);
+    background: var(--bg-primary);
     border-left: 1px solid var(--border);
     padding: var(--space-md);
     overflow-y: auto;
@@ -375,13 +385,22 @@
 }
 
 .members-header {
-    margin-bottom: var(--space-md);
+    padding: 4px;
+    margin-bottom: var(--space-sm);
 }
 
 .members-header h3 {
-    font-size: var(--text-sm);
-    font-weight: 600;
-    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+/* Group headers rendered inside the member list (Online / Offline / roles) */
+.members-list .members-header {
+    padding: 0;
+    margin: 10px 4px 6px;
 }
 
 .members-subtitle {
@@ -434,19 +453,22 @@
 .settings-nav a {
     display: block;
     padding: 8px 12px;
-    border-radius: var(--radius);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     color: var(--text-secondary);
-    margin-bottom: 4px;
+    margin-bottom: 2px;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .settings-nav a:hover {
-    background: var(--bg-hover);
+    background: var(--surface-hover);
     color: var(--text-primary);
 }
 
 .settings-nav a.active {
-    background: var(--bg-tertiary);
+    background: var(--surface-selected);
     color: var(--text-primary);
+    font-weight: 500;
 }
 
 .settings-nav a.danger {

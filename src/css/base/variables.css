@@ -12,12 +12,25 @@
     --space-xl: 32px;
     --space-2xl: 48px;
 
-    /* ==================== Border Radius ==================== */
+    /* ==================== Border Radius ====================
+       Squircle-first scale. Use --sq* presets for anything that reads as a
+       "rounded rectangle" (cards, fields, buttons, panels); continuous-corner
+       fallbacks give true squircles where the browser supports them. */
     --radius-sm: 4px;
     --radius: 8px;
+    --radius-md: 10px;
     --radius-lg: 12px;
     --radius-xl: 16px;
+    --radius-2xl: 20px;
     --radius-full: 9999px;
+
+    /* Squircle presets (corner-smoothing aware) */
+    --sq-sm: 8px;
+    --sq: 12px;
+    --sq-lg: 16px;
+    --sq-xl: 22px;
+    --sq-2xl: 28px;
+    --corner-smoothing: 60% 60% 60% 60% / 80% 80% 80% 80%;
 
     /* ==================== Shadows ==================== */
     --shadow-color: rgb(0, 0, 0, 0.3);
@@ -27,6 +40,11 @@
     --shadow-lg: 0 10px 15px rgb(0, 0, 0, 0.1);
     --shadow-elevated: 0 8px 24px var(--shadow-color);
     --shadow-base: 0 2px 8px var(--shadow-color);
+
+    /* Layered elevation for floating surfaces (menus, modals, popovers) */
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.2);
+    --shadow-menu: 0 8px 24px -6px rgb(0 0 0 / 0.35), 0 2px 8px rgb(0 0 0 / 0.22);
+    --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.45), 0 4px 12px rgb(0 0 0 / 0.28);
 
     /* ==================== Typography ==================== */
     --font-sans: 'Inter', -apple-system, blinkmacsystemfont, 'Segoe UI', roboto, sans-serif;
@@ -51,10 +69,19 @@
     --z-tooltip: 1200;
     --z-toast: 1300;
 
-    /* ==================== Transitions ==================== */
+    /* ==================== Motion System ====================
+     * Snappy, dynamic easings. --ease-out for entrances, --ease-spring for
+     * playful pops (reactions, toggles), --ease-swift for exits and moves. */
     --transition: 0.2s ease;
     --transition-fast: 0.15s ease;
     --transition-slow: 0.3s ease;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+    --ease-swift: cubic-bezier(0.55, 0, 0.1, 1);
+    --dur-fast: 120ms;
+    --dur: 180ms;
+    --dur-slow: 280ms;
+    --dur-slower: 420ms;
 
     /* ==================== Layout Dimensions ==================== */
     --server-sidebar-width: 72px;
@@ -107,6 +134,11 @@
     /* Ring / focus */
     --ring: oklch(78% 0.17 165deg);
 
+    /* Interactive surface tints (white overlays read on any dark hue) */
+    --surface-hover: rgb(255 255 255 / 0.045);
+    --surface-active: rgb(255 255 255 / 0.08);
+    --surface-selected: rgb(var(--accent-rgb), 0.1);
+
     /* ==================== Semantic Design Tokens ====================
        Component-facing aliases. These resolve through the primitive
        variables above, so they automatically adapt per theme. Prefer
@@ -127,6 +159,13 @@
     --color-text-secondary: var(--text-secondary);
     --color-text-muted: var(--text-muted);
     --focus-ring: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--ring);
+}
+
+/* True squircles where the browser supports them */
+@supports (corner-shape: squircle) {
+    :root {
+        --corner-smoothing: squircle;
+    }
 }
 
 /* Light theme needs its own alias values where contrast direction flips */
@@ -159,6 +198,11 @@
     --border: oklch(85% 0 0deg);
     --shadow-color: rgb(0, 0, 0, 0.08);
     --color-primary-contrast: #fff;
+    --surface-hover: rgb(0 0 0 / 0.045);
+    --surface-active: rgb(0 0 0 / 0.08);
+    --surface-selected: rgb(var(--accent-rgb), 0.12);
+    --shadow-menu: 0 8px 24px -6px rgb(0 0 0 / 0.14), 0 2px 8px rgb(0 0 0 / 0.08);
+    --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.18), 0 4px 12px rgb(0 0 0 / 0.1);
 }
 
 /* Midnight Theme — deep ink */

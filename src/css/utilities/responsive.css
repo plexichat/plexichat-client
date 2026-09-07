@@ -184,6 +184,19 @@ body.mobile-layout .message-input-container {
     flex-shrink: 0;
 }
 
+/* Mobile: keep the squircle field compact and reduce edge padding */
+body.mobile-layout .composer {
+    border-radius: var(--sq-lg);
+}
+
+body.mobile-layout .composer-input {
+    padding: 11px 12px 4px;
+}
+
+body.mobile-layout .composer-toolbar {
+    padding: 2px 6px 6px;
+}
+
 body.mobile-layout .notification-dropdown {
     position: fixed;
     top: calc(var(--header-height) + var(--safe-area-top) + 8px);

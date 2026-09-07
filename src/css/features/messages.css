@@ -9,33 +9,36 @@
   padding: 8px 0;
 }
 
-/* ==================== Base Message Box ==================== */
+/* ==================== Base Message Row (flat, Slack-style) ====================
+   Messages are borderless rows on the surface. Hover raises a soft squircle
+   pill; grouped rows collapse to zero margin so a burst of messages reads
+   as one block, like Slack. */
 .message {
   display: flex;
   gap: 12px;
-  padding: 8px 16px;
+  padding: 6px 20px;
   position: relative;
-  transition: background 0.1s ease;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  margin: 8px 16px 0; /* Top margin for group separation */
+  transition: background var(--dur-fast) var(--ease-out);
+  background: transparent;
+  border: none;
+  border-radius: 0 0 var(--sq-lg) var(--sq-lg);
+  margin: 0;
   min-height: 0;
   flex-shrink: 0;
   align-items: flex-start; /* Prevent vertical stretching of children */
 }
 
 .message:last-child {
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 
 .message:hover {
-  background: var(--bg-hover);
+  background: var(--surface-hover);
 }
 
 .message.has-mention {
-  background: rgb(var(--accent-rgb), 0.12);
-  border-left: 4px solid var(--accent);
+  background: rgb(var(--accent-rgb), 0.08);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 /* Base message content */
@@ -203,54 +206,47 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
   overflow: visible;
 }
 
-/* ==================== Message Compaction (Grouping into ONE box) ==================== */
+/* ==================== Message Grouping (flat list, no boxes) ====================
+   Consecutive messages from the same author collapse to tight rows; the row
+   after a group break regains breathing room. */
 .message + .message-compact {
   margin-top: 0;
-  border-top: none;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-  padding-top: 1px;
-  padding-bottom: 1px;
+  padding-top: 2px;
 }
 
-.message:has(+ .message-compact) {
-  border-bottom: none;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  padding-bottom: 1px;
-}
-
-/* Fix for consecutive compact messages to have NO top/bottom borders */
 .message-compact + .message-compact {
-  border-top: none;
-  border-bottom: none;
   padding-top: 1px;
   padding-bottom: 1px;
 }
 
-/* Ensure the last one in a compact chain gets a bottom border and radius */
+/* Give the last row of a group room before the next author */
 .message-compact:not(:has(+ .message-compact)) {
-  border-bottom: 1px solid var(--border);
-  border-bottom-left-radius: var(--radius);
-  border-bottom-right-radius: var(--radius);
-  padding-bottom: 8px;
-  margin-bottom: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 2px;
+}
+
+/* A new author after a group starts a fresh visual block */
+.message-compact + .message:not(.message-compact) {
+  margin-top: 12px;
 }
 
 /* Ensure compact messages align with normal ones */
 .message-avatar, .message-gutter-compact {
-  width: 40px;
-  min-width: 40px;
-  max-width: 40px;
-  height: 40px;
+  width: 38px;
+  min-width: 38px;
+  max-width: 38px;
+  height: 38px;
   flex-shrink: 0;
   display: flex;
   justify-content: center;
   align-items: center;
 }
 
+/* Squircle message avatars (Slack-style), overriding circular defaults */
 .message-avatar {
-  box-shadow: inset 0 0 0 1px rgb(255, 255, 255, 0.04);
+  border-radius: var(--sq-sm);
+  corner-shape: var(--corner-smoothing);
+  box-shadow: inset 0 0 0 1px rgb(255, 255, 255, 0.06);
 }
 
 .message-avatar img {
@@ -260,7 +256,7 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
 .message-gutter-compact {
   height: 100%;
   align-items: flex-start;
-  padding-top: 4px;
+  padding-top: 3px;
 }
 
 /* Hover timestamp for compact mode - STRICTLY HIDDEN UNLESS HOVERED */
@@ -524,18 +520,32 @@ body.compact-mode .message-avatar {
   display: none;
   position: absolute;
   right: 16px;
-  top: -12px;
-  background: var(--bg-secondary);
-  border-radius: var(--radius-sm);
+  top: -14px;
+  background: var(--bg-elevated);
+  border-radius: var(--sq);
+  corner-shape: var(--corner-smoothing);
   padding: 4px;
-  box-shadow: var(--shadow-base);
+  box-shadow: var(--shadow-menu);
   z-index: 10;
   border: 1px solid var(--border);
 }
 
 .message:hover .message-actions {
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  animation: actions-pop var(--dur) var(--ease-spring);
+}
+
+@keyframes actions-pop {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.92);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .message.pressing {
@@ -544,6 +554,7 @@ body.compact-mode .message-avatar {
 
 .message.show-actions .message-actions {
   display: flex;
+  gap: 2px;
 }
 
 /* ==================== Stickers ==================== */
