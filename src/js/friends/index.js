@@ -63,6 +63,11 @@ export async function loadRelationships() {
         }
     }
 
+    // F3: snapshot the pre-fetch list so gateway RELATIONSHIP_ADD/REMOVE
+    // events that land while the HTTP snapshot is in flight are replayed
+    // over it instead of being clobbered by the stale snapshot.
+    const beforeList = AppState.relationships;
+
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
         if (AppState.relationships.length === 0) {
@@ -71,7 +76,12 @@ export async function loadRelationships() {
         return;
     }
 
-    AppState.relationships = Array.isArray(result) ? result : [];
+    const fetched = Array.isArray(result) ? result : [];
+    AppState.relationships = mergeRelationshipSnapshot(
+        beforeList,
+        fetched,
+        AppState.relationships,
+    );
     await cacheRelationships(AppState.relationships);
 
     // Only re-render if we are on the home screen
@@ -229,6 +239,7 @@ if (typeof window !== 'undefined') {
 }
 
 // Import dependencies (external modules state, api, ui are exposed as window globals)
+import { mergeRelationshipSnapshot } from './merge-snapshot.js';
 import { QRScanner, generateFriendQRCode } from './qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
