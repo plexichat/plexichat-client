@@ -29,7 +29,7 @@ You can do the following in the current client:
 - Receive live updates for messages and presence through the gateway.
 - Manage friends and view user profiles.
 - Upload files and avatars. The server serves files at `/api/v1/media/attachments/{filename}` with a signed URL. See `plexichat/src/api/routes/media_serving.py:30`.
-- Change themes: ocean, dark, midnight, forest, light, sunset, nord.
+- Change themes: dark, light, midnight, abyss, forest, ocean, sunset, nord.
 - Sync settings to the cloud (theme, accent, font size, compact mode).
 - Use the app on mobile with a responsive menu.
 - Join voice channels (mute, deafen, speaking indicator) and use video and screen share.
@@ -248,6 +248,29 @@ When you tag `a.1.0-62` or later, CI builds Vite and publishes `dist.zip` to Git
    sudo systemctl restart nginx
    ```
 
+## UI design system
+
+The client ships one visual language. Tokens live in `src/css/base/variables.css`;
+see `src/css/README.md` for the full guide.
+
+- **Squircle geometry.** Cards, fields, buttons, pills, and menus use the
+  `--sq*` radius presets with `corner-shape: var(--corner-smoothing)`, which
+  upgrades to true squircles where the browser supports
+  `corner-shape: squircle`. Server icons and message avatars are squircles;
+  server icons morph to a circle on hover.
+- **Flat messages.** Chat messages are borderless rows on the surface. A burst
+  of messages from one author collapses into a tight group (author header once
+  per group, hover timestamps in the left gutter); hover raises a subtle
+  `--surface-hover` tint, never a box.
+- **Motion.** `--ease-out` for entrances, `--ease-spring` (overshooting) for
+  playful pops such as hover actions and toggles, `--ease-swift` for exits.
+  `prefers-reduced-motion` collapses all of it.
+- **Surfaces.** Interactive rows use `--surface-hover` / `--surface-selected`
+  tints; floating surfaces use layered `--shadow-menu` / `--shadow-pop`
+  elevation. Color themes are OKLCH blocks (`data-theme` on `<html>`); the
+  runtime accent (localStorage `plexichat-accent`) is pinned as an inline style
+  and wins over theme blocks.
+
 ## Test
 
 1. Install browsers:
@@ -262,6 +285,18 @@ When you tag `a.1.0-62` or later, CI builds Vite and publishes `dist.zip` to Git
    npm test
    npm run test:mobile
    ```
+
+3. Run unit tests (Node's built-in runner, includes the renderer behavioral
+   suite):
+
+   ```bash
+   node --test tests/unit/*.test.mjs
+   ```
+
+The e2e UI-system spec (`tests/e2e/ui-system.spec.cjs`) asserts the design
+system behaviorally in Chromium: computed styles for flat message rows and the
+squircle composer, hover/focus affordances, theme token flips, and
+reduced-motion handling.
 
 To use a custom server, set:
 
