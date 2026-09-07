@@ -130,11 +130,8 @@ if (typeof window !== 'undefined') {
 // Initialize DOM event listeners (from original features.js)
 document.addEventListener('DOMContentLoaded', () => {
     // Wire user panel feature buttons (CSP-safe: no inline onclick)
-    const bookmarksBtn = document.getElementById('bookmarks-btn');
-    if (bookmarksBtn) bookmarksBtn.addEventListener('click', () => PlexiFeatures.showBookmarksModal());
-
-    const scheduledBtn = document.getElementById('scheduled-btn');
-    if (scheduledBtn) scheduledBtn.addEventListener('click', () => PlexiFeatures.showScheduledMessagesModal());
+    // Bookmarks and scheduled-message entries were removed: the server does
+    // not implement those endpoints, so the buttons only surfaced errors.
 
     const userAuditBtn = document.getElementById('user-audit-btn');
     if (userAuditBtn) userAuditBtn.addEventListener('click', () => PlexiFeatures.showUserAuditLogsModal());
@@ -218,16 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Add keyboard shortcuts for features
 document.addEventListener('keydown', (e) => {
-    // Ctrl+Shift+B for bookmarks
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'B') {
-        e.preventDefault();
-        PlexiFeatures.showBookmarksModal();
-    }
-    // Ctrl+Shift+S for scheduled messages
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'S') {
-        e.preventDefault();
-        PlexiFeatures.showScheduledMessagesModal();
-    }
+    // Bookmarks/scheduled shortcuts removed — features not implemented server-side.
     // Ctrl+Shift+P for edit profile
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'P') {
         e.preventDefault();
