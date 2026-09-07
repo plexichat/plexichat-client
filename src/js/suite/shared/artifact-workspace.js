@@ -17,6 +17,7 @@ import {
   getArtifact,
   updateArtifact,
 } from '../../api/artifacts.js';
+import { renderWorkspaceHeader } from './workspace-header.js';
 import '../../../css/features/suite-workspace-fixes.css';
 
 const APP_META = {
