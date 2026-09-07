@@ -1,20 +1,15 @@
 (function () {
-    // Pre-fill token from the URL fragment (#token=...) or query param.
-    // Preference order: fragment first — a fragment is NEVER sent to the
-    // server, so it stays out of access logs, proxy logs, and Referer
-    // headers; a query string hits the server on every request and leaks
-    // into browser history and "link copied" shares (M4).
-    // After reading, scrub the location so the token does not persist in
-    // history state for the tab.
+    // Token arrives ONLY via the URL fragment (#token=...): a fragment is
+    // NEVER sent to the server, so it stays out of access logs, proxy logs,
+    // and Referer headers. The legacy ?token= query variant is deliberately
+    // NOT read — query strings hit the server on every request and leak into
+    // browser history and "link copied" shares (M4). After reading, scrub the
+    // location so the token does not persist in history state for the tab.
     var hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     var tokenParam = hashParams.get("token");
-    if (!tokenParam) {
-        var queryParams = new URLSearchParams(window.location.search);
-        tokenParam = queryParams.get("token");
-    }
     if (tokenParam) {
         document.getElementById("token").value = tokenParam;
-        // Strip token from the visible URL (fragment + query variants).
+        // Strip token from the visible URL.
         var cleanedUrl = window.location.origin + window.location.pathname;
         if (window.history && typeof window.history.replaceState === "function") {
             window.history.replaceState(null, "", cleanedUrl);
