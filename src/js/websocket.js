@@ -295,23 +295,49 @@ var WebSocketManager = window.WebSocketManager || {
 
             case WS_OPCODES.ARTIFACT_SYNC: {
                 const artifactId = d && d.artifact_id;
-                const snapshot = d && d.snapshot;
-                if (artifactId != null && snapshot) {
-                    if (typeof window.ArtifactEditor !== 'undefined' &&
-                        typeof window.ArtifactEditor.handleRemoteSync === 'function') {
-                        window.ArtifactEditor.handleRemoteSync(artifactId, snapshot);
-                    }
-                    if (typeof window.WhiteboardManager !== 'undefined' &&
-                        typeof window.WhiteboardManager.handleRemoteSync === 'function') {
-                        window.WhiteboardManager.handleRemoteSync(artifactId, snapshot);
-                    }
-                    if (typeof window.PlexiscribeManager !== 'undefined' &&
-                        typeof window.PlexiscribeManager.handleRemoteSync === 'function') {
-                        window.PlexiscribeManager.handleRemoteSync(artifactId, snapshot, d.ops);
-                    }
-                    if (typeof window.PlexiscriptManager !== 'undefined' &&
-                        typeof window.PlexiscriptManager.handleRemoteSync === 'function') {
-                        window.PlexiscriptManager.handleRemoteSync(artifactId, snapshot);
+                const inlineSnapshot = d && d.snapshot;
+                if (artifactId != null) {
+                    // L36: the gateway omits oversized payloads from the sync
+                    // frame (snapshot_truncated) so N concurrent late joins
+                    // don't push N x 1MB frames. Fetch the body over REST and
+                    // feed it to the same handlers so behavior is identical.
+                    const applySync = (snapshot) => {
+                        if (!snapshot) return;
+                        if (typeof window.ArtifactEditor !== 'undefined' &&
+                            typeof window.ArtifactEditor.handleRemoteSync === 'function') {
+                            window.ArtifactEditor.handleRemoteSync(artifactId, snapshot);
+                        }
+                        if (typeof window.WhiteboardManager !== 'undefined' &&
+                            typeof window.WhiteboardManager.handleRemoteSync === 'function') {
+                            window.WhiteboardManager.handleRemoteSync(artifactId, snapshot);
+                        }
+                        if (typeof window.PlexiscribeManager !== 'undefined' &&
+                            typeof window.PlexiscribeManager.handleRemoteSync === 'function') {
+                            window.PlexiscribeManager.handleRemoteSync(artifactId, snapshot, d.ops);
+                        }
+                        if (typeof window.PlexiscriptManager !== 'undefined' &&
+                            typeof window.PlexiscriptManager.handleRemoteSync === 'function') {
+                            window.PlexiscriptManager.handleRemoteSync(artifactId, snapshot);
+                        }
+                    };
+                    if (d && d.snapshot_truncated &&
+                        typeof window.PlexiAPI !== 'undefined' &&
+                        typeof window.PlexiAPI.getArtifact === 'function') {
+                        Promise.resolve(window.PlexiAPI.getArtifact(artifactId))
+                            .then((resp) => {
+                                const fetched = (resp && resp.artifact) ? resp.artifact : resp;
+                                if (fetched && fetched.payload && typeof fetched.payload === 'object') {
+                                    applySync(fetched.payload);
+                                } else {
+                                    applySync(inlineSnapshot);
+                                }
+                            })
+                            .catch((e) => {
+                                console.warn('Artifact snapshot fetch failed:', e);
+                                applySync(inlineSnapshot);
+                            });
+                    } else {
+                        applySync(inlineSnapshot);
                     }
                 }
                 break;
