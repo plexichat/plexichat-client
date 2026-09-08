@@ -119,6 +119,20 @@ var ArtifactEditor = (function () {
         return "";
     }
 
+    function artifactRev(artifact) {
+        // The editor stamps a monotonic rev into payload.rev on every autosave
+        // and the REST response echoes the merged payload, so the durable
+        // revision lives there; top-level `rev` is a legacy fallback. Restoring
+        // it on open lets the local rev chain continue across sessions instead
+        // of restarting at 0 (which the server-side rev guard would reject as
+        // stale once the artifact already has a revision).
+        if (!artifact) return 0;
+        const payload = artifact.payload || {};
+        const raw = payload.rev != null ? payload.rev : artifact.rev;
+        const n = Number(raw);
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+    }
+
     function canEdit(artifact) {
         const me = window.AppState && window.AppState.currentUser;
         if (!me) return true; // unknown; backend enforces
@@ -185,7 +199,7 @@ var ArtifactEditor = (function () {
             state.view = null;
         }
         state.view = new EditorView({ state: startState, parent: host });
-        state.rev = state.baseRev = Number(state.artifact && state.artifact.rev) || 0;
+        state.rev = state.baseRev = artifactRev(state.artifact);
     }
 
     function setLanguageSelector() {
@@ -281,6 +295,44 @@ var ArtifactEditor = (function () {
                 payload: payload,
             });
             if (res && res.error) {
+                if (Number(res.error.code) === 409) {
+                    // Rev guard: a newer revision is already persisted, so our
+                    // write was rejected as stale. Re-fetch and re-base instead
+                    // of retrying a stale rev forever.
+                    try {
+                        const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+                        const freshArtifact = fresh && (fresh.artifact || fresh);
+                        const freshRev = freshArtifact ? artifactRev(freshArtifact) : 0;
+                        if (freshArtifact && freshRev >= nextRev) {
+                            const freshPayload = freshArtifact.payload || {};
+                            const freshContent =
+                                typeof freshPayload.content === "string"
+                                    ? freshPayload.content
+                                    : null;
+                            if (freshContent === currentContent()) {
+                                // The persisted revision already holds exactly
+                                // what we tried to save (e.g. a retry after a
+                                // lost response): our write is durable.
+                                markSaved(freshRev);
+                                markLive(null);
+                                return;
+                            }
+                            // LWW: the newer persisted revision wins. Sync the
+                            // editor to it so local state cannot silently
+                            // diverge from what reload would show.
+                            applyRemoteContent(freshContent, freshRev, freshPayload.language, null);
+                            if (typeof window.showToast === "function") {
+                                window.showToast(
+                                    "Your edit conflicted with a newer revision and was not saved.",
+                                    "warning",
+                                );
+                            }
+                            return;
+                        }
+                    } catch (e) {
+                        // Re-fetch failed; fall through to the generic error.
+                    }
+                }
                 if (typeof window.showToast === "function") {
                     window.showToast(
                         "Autosave failed: " + (res.error.message || "error"),
