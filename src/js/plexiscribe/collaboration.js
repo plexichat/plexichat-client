@@ -273,10 +273,14 @@ function handleRemoteSync(fullContent) {
 }
 
 function broadcastDelta(delta) {
-    if (!wsConnection) {
-        wsConnection = ensureWebSocket();
+    // Resolve the active artifact: the manager owns state.artifactId; the
+    // legacy standalone entry keeps its own connection fallback.
+    var artifactId = null;
+    if (typeof window.PlexiscribeManager === "object" &&
+        typeof window.PlexiscribeManager.getArtifactId === "function") {
+        artifactId = window.PlexiscribeManager.getArtifactId();
     }
-    if (!wsConnection || wsConnection.readyState !== WebSocket.OPEN) return false;
+    if (artifactId == null) return false;
 
     var op = {
         op_id: opCounter++,
@@ -292,8 +296,24 @@ function broadcastDelta(delta) {
     pendingOps.push(op);
     if (pendingOps.length > 100) pendingOps.shift();
 
-    var message = JSON.stringify({ type: "plexiscribe_op", payload: op });
-    wsConnection.send(message);
+    // M2 fix: legacy deltas were shipped as bare ``{type:"plexiscribe_op"}``
+    // JSON with no gateway opcode, so the server dispatcher dropped them and
+    // edits silently went nowhere. Wrap the op in the ARTIFACT_OP (62) frame
+    // the gateway relays (the same fabric the whiteboard and the main
+    // PlexiScribe manager use). Prefer the manager's sendArtifactOp helper;
+    // fall back to a raw ARTIFACT_OP frame when it is unavailable.
+    if (typeof window.WebSocketManager === "object" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+        window.WebSocketManager.sendArtifactOp(artifactId, op.op_type, op);
+        return true;
+    }
+
+    if (!wsConnection) {
+        wsConnection = ensureWebSocket();
+    }
+    if (!wsConnection || wsConnection.readyState !== WebSocket.OPEN) return false;
+
+    wsConnection.send(JSON.stringify({ op: 62, d: { artifact_id: String(artifactId), op: op } }));
     return true;
 }
 

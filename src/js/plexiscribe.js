@@ -945,6 +945,11 @@ function clientSideExport(format) {
     open: openPlexiscribe,
     create: createPlexiscribe,
     close: closePlexiscribe,
+    // Expose the active artifact id so the legacy collaboration module can
+    // address its broadcast deltas to the gateway's ARTIFACT_OP fabric.
+    getArtifactId: function () {
+      return state.artifactId;
+    },
     handleRemoteOp: handleRemoteOp,
     handleRemoteSync: handleRemoteSync,
     openHistory: openHistory,
