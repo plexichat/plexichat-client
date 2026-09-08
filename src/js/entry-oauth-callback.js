@@ -56,6 +56,23 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
+        // M1: a 2FA-protected account returns two_factor_required instead of
+        // a token. Parking the challenge token and sending the user to the
+        // login page's 2FA step completes the sign-in; redirecting straight
+        // to /app.html would land unauthenticated.
+        if (result.status === 'two_factor_required') {
+            if (result.challenge_token) {
+                try {
+                    sessionStorage.setItem('plexichat_oauth_challenge_token', result.challenge_token);
+                } catch (e) {
+                    /* storage quota/availability: fall through to generic error */
+                }
+            }
+            if (statusEl) statusEl.textContent = 'Enter your 2FA code to finish signing in.';
+            setTimeout(() => { window.location.href = '/index.html'; }, 600);
+            return;
+        }
+
         // Persist the returned bearer token, then redirect to app
         if (result.token && window.PlexiAPI) {
             window.PlexiAPI.token = result.token;

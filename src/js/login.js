@@ -59,6 +59,26 @@ async function initLoginPage() {
     showSection("login-section");
   });
 
+  // M1: an OAuth sign-in that requires 2FA parked its challenge token here
+  // (see entry-oauth-callback.js). Resume that flow by opening the 2FA step
+  // with the challenge ready instead of forcing a re-login.
+  let oauthChallenge = null;
+  try {
+    oauthChallenge = sessionStorage.getItem("plexichat_oauth_challenge_token");
+  } catch (e) {
+    /* storage unavailable */
+  }
+  if (oauthChallenge) {
+    try {
+      sessionStorage.removeItem("plexichat_oauth_challenge_token");
+    } catch (e) {
+      /* ignore */
+    }
+    _challengeToken = oauthChallenge;
+    showSection("twofa-section");
+    showStatus("Enter your 2FA code to finish signing in.", "info");
+  }
+
   // Auto-probe on server URL change (debounced)
   if (serverInput) {
     serverInput.addEventListener("input", () => {
