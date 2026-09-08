@@ -164,8 +164,8 @@ var MentionAutocomplete = window.MentionAutocomplete || {
             const rawAvatarUrl = getAuthenticatedMediaUrl(user.avatar_url);
             const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
             const safeUrl = typeof sanitizeUrl === 'function' ? sanitizeUrl : (typeof window.sanitizeUrl === 'function' ? window.sanitizeUrl : (v) => String(v ?? ''));
-            const sanitizedAvatar = rawAvatarUrl ? safeUrl(rawAvatarUrl, ['http:', 'https:', 'blob:', 'data:']) : '';
-            const safeAvatarUrl = sanitizedAvatar && /^(https?:|blob:|data:image\/)/i.test(sanitizedAvatar) ? escAttr(sanitizedAvatar) : '';
+            const sanitizedAvatar = rawAvatarUrl ? safeUrl(rawAvatarUrl, ['http:', 'https:', 'blob:']) : '';
+            const safeAvatarUrl = sanitizedAvatar && /^(https?:|blob:)/i.test(sanitizedAvatar) ? escAttr(sanitizedAvatar) : '';
             const avatarStyle = user.avatar_url && safeAvatarUrl
                 ? `background-image: url("${safeAvatarUrl}"); background-size: cover;`
                 : `background: ${getAvatarColor(user.id)};`;

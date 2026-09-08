@@ -636,7 +636,7 @@ window.MessageUI = window.MessageUI || (function () {
                 const username = String(u.username || '');
                 const initials = escHtml(username.charAt(0).toUpperCase() || '?');
                 const rawAvatar = String(u.avatar_url || '');
-                const sanitized = rawAvatar ? safeUrl(rawAvatar, ['http:', 'https:', 'blob:', 'data:']) : '';
+                const sanitized = rawAvatar ? safeUrl(rawAvatar, ['http:', 'https:', 'blob:']) : '';
                 // Only allow http/https/blob for avatars; reject javascript:/data: except image
                 const allowed = sanitized && /^(https?:|blob:)/i.test(sanitized) ? sanitized : '';
                 const safeAlt = escAttr(username);

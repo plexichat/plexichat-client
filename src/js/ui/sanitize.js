@@ -41,9 +41,15 @@ export function escapeCssSelector(value) {
     return rawValue.replace(/[^a-zA-Z0-9_-]/g, (char) => `\\${char}`);
 }
 
-export function sanitizeUrl(value, allowedSchemes = ['http:', 'https:', 'blob:', 'data:']) {
+export function sanitizeUrl(value, allowedSchemes = ['http:', 'https:', 'blob:']) {
     if (!value) return '';
 
+    // M7: ``data:`` is deliberately NOT in the default allowlist. A
+    // ``data:text/html,<svg onload=...>`` URL interpolated into an
+    // attribute (markdown links, sticker/emoji pickers, avatars) is a
+    // stored-XSS vector, and the server's sticker/emoji allowlists reject
+    // it anyway. ``blob:`` stays: local object-URL previews (attachment
+    // pickers) and downloaded-media URLs rely on it.
     try {
         const url = new URL(String(value), window.location.origin);
         return allowedSchemes.includes(url.protocol) ? url.toString() : '';
