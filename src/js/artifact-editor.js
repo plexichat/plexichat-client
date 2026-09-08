@@ -271,12 +271,10 @@ var ArtifactEditor = (function () {
             language: state.language,
             rev: nextRev,
         };
-        // 1) Broadcast the op to other live subscribers (last-write-wins).
-        if (typeof window.WebSocketManager !== "undefined" &&
-            typeof window.WebSocketManager.sendArtifactOp === "function") {
-            window.WebSocketManager.sendArtifactOp(state.artifactId, "edit", payload);
-        }
-        // 2) Persist via REST so the change is durable.
+        // L45: persist via REST BEFORE broadcasting the WS op. Broadcasting
+        // first let peers apply an op whose rev was not yet durable, so a
+        // concurrent REST write from another tab could clobber it on reload
+        // (lost update). Only ops that are already committed are fanned out.
         if (typeof window.PlexiAPI !== "undefined" &&
             typeof window.PlexiAPI.updateArtifact === "function") {
             const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
@@ -289,8 +287,16 @@ var ArtifactEditor = (function () {
                         "error",
                     );
                 }
+                // Stay dirty so the edit is retried; do NOT broadcast an op
+                // that was never persisted - peers would apply it and reload
+                // would silently revert to the last committed state.
                 return;
             }
+        }
+        // 2) Fan the (now durable) op out to live subscribers (last-write-wins).
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.sendArtifactOp === "function") {
+            window.WebSocketManager.sendArtifactOp(state.artifactId, "edit", payload);
         }
         markSaved(nextRev);
         markLive(null);
