@@ -99,12 +99,73 @@ function applyFormatOp(editorEl, op) {
     return true;
 }
 
-function sanitizeHtml(html) {
+ function decodeUrlEntitiesOnce(value) {
+      // Decode numeric (&#106; &#x6A;) and common named (&colon; &Tab; ...)
+      // entities once so an encoded scheme (&#x6A;avascript:) cannot evade the
+      // scheme check below. getAttribute() already decodes single-encoded
+      // entities; this also covers direct isSafeUrl() callers and
+      // double-encoded input.
+      return String(value).replace(/&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z][a-zA-Z0-9]+));/g, function (m, dec, hex, named) {
+          var code;
+          if (dec) {
+              code = parseInt(dec, 10);
+          } else if (hex) {
+              code = parseInt(hex, 16);
+          } else {
+              var table = { amp: 38, lt: 60, gt: 62, quot: 34, apos: 39, colon: 58, semi: 59, sol: 47, NewLine: 10, Tab: 9 };
+              if (Object.prototype.hasOwnProperty.call(table, named)) code = table[named];
+              else return m;
+          }
+          if (!isFinite(code) || code < 0 || code > 1114111) return m;
+          try {
+              return String.fromCodePoint(code);
+          } catch {
+              return m;
+          }
+      });
+ }
+
+ function isSafeUrl(value) {
+      // M1 strict allowlist for collaborator-supplied URLs: only http://,
+      // https://, and safe same-document/same-origin references (empty, #,
+      // single-slash /path). Everything else — javascript:, data:,
+      // vbscript:, blob:, file:, mailto:, protocol-relative //host,
+      // backslash tricks, and other scheme-less opaque strings — is rejected.
+      if (typeof value !== "string") return false;
+      var v = decodeUrlEntitiesOnce(value);
+      // Browsers strip ASCII tab/LF/CR inside URLs, so remove them before the
+      // scheme check (defeats `java\tscript:` smuggling).
+      v = v.replace(/[\t\n\r]/g, "");
+      // Strip leading/trailing whitespace and C0 controls (defeats padded
+      // `   javascript:` and control-char bypasses) via char codes rather
+      // than a control-character regex. Case is preserved: the scheme
+      // comparison below is case-insensitive.
+      var start = 0;
+      var end = v.length;
+      while (start < end && v.charCodeAt(start) <= 32) start++;
+      while (end > start && v.charCodeAt(end - 1) <= 32) end--;
+      v = v.slice(start, end);
+      if (v === "") return true;
+      var scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(v);
+      if (scheme) {
+          var name = scheme[1].toLowerCase();
+          return name === "http" || name === "https";
+      }
+      var first = v.charAt(0);
+      if (first === "#") return true;
+      if (first === "/") return v.charAt(1) !== "/" && v.charAt(1) !== "\\";
+      return false;
+ }
+
+ function sanitizeHtml(html) {
      if (typeof html !== 'string') return '';
      var doc = new DOMParser().parseFromString(html, 'text/html');
      var allowedTags = ['p','div','h1','h2','h3','h4','h5','h6','blockquote','pre','code','ul','ol','li','a','img','figure','figcaption','table','thead','tbody','tr','th','td','hr','br','strong','em','b','i','u','s','span'];
-     var allowedAttrs = ['href','src','alt','title','class','style','data-block-index','data-block-type','contentEditable'];
-     var allElements = doc.querySelectorAll('*');
+      var allowedAttrs = ['href','src','alt','title','class','style','data-block-index','data-block-type','contentEditable'];
+      // Scope to body descendants only: the document element, head, and body
+      // themselves are not content and must never be removed (removing <html>
+      // detaches the tree and leaves doc.body null).
+      var allElements = doc.body.querySelectorAll('*');
      for (var i = 0; i < allElements.length; i++) {
          var el = allElements[i];
          if (allowedTags.indexOf(el.tagName.toLowerCase()) === -1) {
@@ -118,29 +179,23 @@ function sanitizeHtml(html) {
                  el.removeAttribute(attrs[j].name);
              }
          }
-         if (el.tagName.toLowerCase() === 'a') {
-             var href = el.getAttribute('href');
-             if (href) {
-                 var hv = href.trim();
-                 // Only allow http, https, mailto, and safe relative (#, /). Reject javascript:, data:, vbscript:, and un-schemed host strings.
-                 var isAllowed = /^(https?:\/\/|mailto:|\/|#)/i.test(hv);
-                 var hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(hv);
-                 if (/^javascript:/i.test(hv) || /^data:/i.test(hv) || /^vbscript:/i.test(hv)) {
-                     el.removeAttribute('href');
-                 } else if (hasScheme && !isAllowed) {
-                     el.removeAttribute('href');
-                 } else if (!hasScheme && !isAllowed && hv !== '') {
-                     // Un-schemed string like "example.com" or "www.evil" – strip to prevent scheme-confusion bypass
-                     el.removeAttribute('href');
-                 }
-             }
-         }
-         if (el.tagName.toLowerCase() === 'img') {
-             var src = el.getAttribute('src');
-             if (src && !/^https?:\/\//i.test(src) && !/^\//i.test(src) && !/^data:image\//i.test(src)) {
-                 el.parentNode.removeChild(el);
-             }
-         }
+          if (el.tagName.toLowerCase() === 'a') {
+              var href = el.getAttribute('href');
+              // M1: strict allowlist — strip the attribute when the URL is
+              // not http(s) or a safe relative reference (never just escape:
+              // a clickable javascript:/data: href is stored XSS).
+              if (href != null && !isSafeUrl(href)) {
+                  el.removeAttribute('href');
+              }
+          }
+          if (el.tagName.toLowerCase() === 'img') {
+              var src = el.getAttribute('src');
+              // M1: same strict allowlist as links; data:/blob: are rejected
+              // even for images (SVG payloads, MIME confusion).
+              if (src != null && !isSafeUrl(src)) {
+                  el.parentNode.removeChild(el);
+              }
+          }
      }
      return doc.body.innerHTML;
  }
@@ -242,10 +297,12 @@ function broadcastDelta(delta) {
     return true;
 }
 
-export {
+ export {
     handleRemoteOp,
     handleRemoteSync,
     broadcastDelta,
     pendingOps,
     ensureWebSocket,
+    isSafeUrl,
+    sanitizeHtml,
 };
