@@ -63,6 +63,8 @@ const AVAILABLE_PERMISSIONS = {
     'invites.manage': 'Manage and delete invites',
     // Emoji management
     'emojis.manage': 'Create, edit, delete custom emojis',
+    // Webhook management
+    'webhooks.manage': 'Create and manage webhooks',
     // Message permissions
     'messages.send': 'Send messages',
     'messages.read': 'Read messages',
@@ -96,8 +98,6 @@ const AVAILABLE_PERMISSIONS = {
     'artifact.edit': 'Edit artifacts',
     'artifact.delete': 'Delete artifacts',
     'artifact.manage_retention': 'Manage artifact retention',
-    // Wildcard
-    '*': 'Wildcard — grants all current and future permissions',
 };
 
 // Attach to window for backward compatibility
