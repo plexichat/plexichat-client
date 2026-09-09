@@ -303,6 +303,13 @@ var WebSocketManager = window.WebSocketManager || {
                     // feed it to the same handlers so behavior is identical.
                     const applySync = (snapshot) => {
                         if (!snapshot) return;
+                        // The frame's top-level `rev` is the committed column
+                        // value (migration 002) — authoritative even when the
+                        // payload omits one. Merge it in so editors restore
+                        // their rev chain from the column, not a payload hint.
+                        if (d && typeof d.rev === 'number' && snapshot.rev == null) {
+                            snapshot = Object.assign({}, snapshot, { rev: d.rev });
+                        }
                         if (typeof window.ArtifactEditor !== 'undefined' &&
                             typeof window.ArtifactEditor.handleRemoteSync === 'function') {
                             window.ArtifactEditor.handleRemoteSync(artifactId, snapshot);
@@ -327,7 +334,12 @@ var WebSocketManager = window.WebSocketManager || {
                             .then((resp) => {
                                 const fetched = (resp && resp.artifact) ? resp.artifact : resp;
                                 if (fetched && fetched.payload && typeof fetched.payload === 'object') {
-                                    applySync(fetched.payload);
+                                    // REST responses carry the committed rev at
+                                    // the top level; hand it to applySync via a
+                                    // synthetic frame field.
+                                    applySync(Object.assign({}, fetched.payload, {
+                                        rev: typeof fetched.rev === 'number' ? fetched.rev : undefined,
+                                    }));
                                 } else {
                                     applySync(inlineSnapshot);
                                 }

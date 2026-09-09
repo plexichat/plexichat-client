@@ -36,8 +36,9 @@ test('the WS op is not broadcast when the REST write fails', () => {
 
 test('the saved marker is only set after a successful persist', () => {
   // markSaved must follow the sendArtifactOp block, i.e. the success path of
-  // the REST write and its broadcast.
-  const markSaved = editor.indexOf('markSaved(nextRev)');
+  // the REST write and its broadcast. The rev committed is the durable one
+  // (server echo preferred over the locally-computed nextRev).
+  const markSaved = editor.indexOf('markSaved(durableRev)');
   const broadcastBlock = editor.indexOf('window.WebSocketManager.sendArtifactOp');
   assert.ok(markSaved !== -1 && broadcastBlock !== -1);
   assert.ok(broadcastBlock < markSaved, 'broadcast happens before markSaved');

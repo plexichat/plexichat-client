@@ -70,6 +70,10 @@ var ArtifactEditor = (function () {
         subscribed: false,
         applyingRemote: false,
         closed: true,
+        // Unsaved editor text stashed when a 409 conflict discards it, so the
+        // user can recover their version via the "Copy my version" action
+        // instead of losing it silently to last-write-wins.
+        conflictCopy: null,
     };
 
     function $(id) {
@@ -120,15 +124,16 @@ var ArtifactEditor = (function () {
     }
 
     function artifactRev(artifact) {
-        // The editor stamps a monotonic rev into payload.rev on every autosave
-        // and the REST response echoes the merged payload, so the durable
-        // revision lives there; top-level `rev` is a legacy fallback. Restoring
-        // it on open lets the local rev chain continue across sessions instead
-        // of restarting at 0 (which the server-side rev guard would reject as
-        // stale once the artifact already has a revision).
+        // The server keeps the authoritative monotonic revision in the
+        // dedicated ``artifacts.rev`` column (migration 002) and echoes it at
+        // the TOP level of REST responses and sync frames. Prefer it; the
+        // payload-carried rev is only a fallback for legacy rows/older servers.
+        // Restoring it on open lets the local rev chain continue across
+        // sessions instead of restarting at 0 (which the server-side rev guard
+        // would reject as stale once the artifact already has a revision).
         if (!artifact) return 0;
         const payload = artifact.payload || {};
-        const raw = payload.rev != null ? payload.rev : artifact.rev;
+        const raw = artifact.rev != null ? artifact.rev : payload.rev;
         const n = Number(raw);
         return Number.isFinite(n) && n >= 0 ? n : 0;
     }
@@ -239,11 +244,64 @@ var ArtifactEditor = (function () {
         state.dirty = false;
         state.rev = rev;
         state.baseRev = rev;
+        // A successful save resolves any pending conflict: the editor now
+        // matches the persisted revision, so the recovery bar is stale.
+        hideConflictBar();
         const badge = $(MODAL_ID + "-status");
         if (badge) {
             badge.textContent = "Saved";
             badge.className = "artifact-editor-status saved";
         }
+    }
+
+    // ---- Conflict recovery (409 discards local edits) ---------------------
+
+    function showConflictBar() {
+        const bar = $(MODAL_ID + "-conflict");
+        if (bar) bar.classList.remove("hidden");
+    }
+
+    function hideConflictBar() {
+        const bar = $(MODAL_ID + "-conflict");
+        if (bar) bar.classList.add("hidden");
+    }
+
+    async function copyConflictVersion() {
+        const text = state.conflictCopy;
+        if (text == null) return;
+        let copied = false;
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                await navigator.clipboard.writeText(text);
+                copied = true;
+            }
+        } catch {
+            // Fall through to the execCommand fallback below.
+        }
+        if (!copied) {
+            // Non-secure-context fallback (async clipboard unavailable).
+            try {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                copied = document.execCommand("copy");
+                ta.remove();
+            } catch {
+                copied = false;
+            }
+        }
+        if (typeof window.showToast === "function") {
+            window.showToast(
+                copied
+                    ? "Your unsaved version copied to the clipboard."
+                    : "Could not copy - select the text manually before closing.",
+                copied ? "success" : "error",
+            );
+        }
+        if (copied) hideConflictBar();
     }
 
     function markLive(actorId) {
@@ -293,6 +351,13 @@ var ArtifactEditor = (function () {
             typeof window.PlexiAPI.updateArtifact === "function") {
             const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
                 payload: payload,
+                // Top-level expected rev: the server guards the write with an
+                // atomic ``UPDATE ... WHERE rev = ?`` on the dedicated rev
+                // column (migration 002) and advances the column by one in
+                // the same statement. Sending the CURRENT rev (not nextRev)
+                // makes a concurrent write from another tab fail the guard
+                // with 409 instead of silently clobbering it.
+                rev: state.rev,
             });
             if (res && res.error) {
                 if (Number(res.error.code) === 409) {
@@ -319,7 +384,12 @@ var ArtifactEditor = (function () {
                             }
                             // LWW: the newer persisted revision wins. Sync the
                             // editor to it so local state cannot silently
-                            // diverge from what reload would show.
+                            // diverge from what reload would show. Stash the
+                            // unsaved text first so the user can recover it
+                            // via the conflict bar's "Copy my version" action
+                            // instead of losing it to the overwrite.
+                            state.conflictCopy = currentContent();
+                            showConflictBar();
                             applyRemoteContent(freshContent, freshRev, freshPayload.language, null);
                             if (typeof window.showToast === "function") {
                                 window.showToast(
@@ -329,7 +399,7 @@ var ArtifactEditor = (function () {
                             }
                             return;
                         }
-                    } catch (e) {
+                    } catch {
                         // Re-fetch failed; fall through to the generic error.
                     }
                 }
@@ -346,11 +416,25 @@ var ArtifactEditor = (function () {
             }
         }
         // 2) Fan the (now durable) op out to live subscribers (last-write-wins).
+        // The atomic guard advanced the column to exactly ``nextRev``; prefer
+        // the server-echoed rev when present so the local chain stays in
+        // lockstep with the column even if a future server changes the bump.
+        const durableRev =
+            res && typeof res.rev === "number"
+                ? res.rev
+                : res && res.artifact && typeof res.artifact.rev === "number"
+                    ? res.artifact.rev
+                    : nextRev;
+        const broadcastPayload = Object.assign({}, payload, { rev: durableRev });
         if (typeof window.WebSocketManager !== "undefined" &&
             typeof window.WebSocketManager.sendArtifactOp === "function") {
-            window.WebSocketManager.sendArtifactOp(state.artifactId, "edit", payload);
+            window.WebSocketManager.sendArtifactOp(
+                state.artifactId,
+                "edit",
+                broadcastPayload,
+            );
         }
-        markSaved(nextRev);
+        markSaved(durableRev);
         markLive(null);
     }
 
@@ -458,6 +542,20 @@ var ArtifactEditor = (function () {
                         <i class="ph ph-floppy-disk"></i> Save
                     </button>
                 </div>
+                <div id="${MODAL_ID}-conflict" class="artifact-editor-conflict hidden">
+                    <i class="ph ph-warning"></i>
+                    <span class="artifact-editor-conflict-msg">
+                        Your unsaved changes conflicted with a newer revision and were
+                        not saved. The newer version is shown below.
+                    </span>
+                    <button
+                        id="${MODAL_ID}-conflict-copy"
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                    >
+                        <i class="ph ph-copy"></i> Copy my version
+                    </button>
+                </div>
                 <div id="${MODAL_ID}-editor" class="artifact-editor-body"></div>
             </div>
         `;
@@ -468,6 +566,11 @@ var ArtifactEditor = (function () {
 
         const saveBtn = modal.querySelector("#" + MODAL_ID + "-save");
         if (saveBtn) saveBtn.addEventListener("click", () => void manualSave());
+
+        const conflictCopyBtn = modal.querySelector("#" + MODAL_ID + "-conflict-copy");
+        if (conflictCopyBtn) {
+            conflictCopyBtn.addEventListener("click", () => void copyConflictVersion());
+        }
 
         const overlay = modal.querySelector(".modal-overlay");
         if (overlay) overlay.addEventListener("click", () => closeEditor());
@@ -502,6 +605,8 @@ var ArtifactEditor = (function () {
         state.closed = false;
         state.dirty = false;
         state.saveTimer = null;
+        state.conflictCopy = null;
+        hideConflictBar();
 
         ensureModal();
         const modal = $(MODAL_ID);
@@ -571,6 +676,8 @@ var ArtifactEditor = (function () {
         state.closed = true;
         state.artifactId = null;
         state.artifact = null;
+        state.conflictCopy = null;
+        hideConflictBar();
         const modal = $(MODAL_ID);
         if (modal) {
             modal.classList.add("hidden");

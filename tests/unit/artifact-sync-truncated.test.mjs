@@ -31,3 +31,22 @@ test('sync frames without the flag still apply the inline snapshot', () => {
   // The inline snapshot path still exists for the non-truncated branch.
   assert.match(websocket, /applySync\(inlineSnapshot\);/);
 });
+
+test('the frame top-level rev is threaded into the snapshot for editors', () => {
+  // Migration 002 moved the authoritative revision to the artifacts.rev
+  // column, carried at the TOP level of the ARTIFACT_SYNC frame. The client
+  // must merge it into the snapshot so handleRemoteSync restores the rev
+  // chain even when the payload omits one.
+  assert.match(websocket, /typeof d\.rev === 'number'/);
+  assert.match(websocket, /snapshot\.rev == null/);
+  assert.match(websocket, /Object\.assign\(\{\}, snapshot, \{ rev: d\.rev \}\)/);
+});
+
+test('REST-fetched truncated snapshots carry the response top-level rev', () => {
+  // The REST artifact response also carries rev at the top level; the
+  // truncated-sync fetch path must forward it instead of dropping it.
+  assert.match(websocket, /typeof fetched\.rev === 'number'/);
+  const fetchBlock = websocket.indexOf('window.PlexiAPI.getArtifact(artifactId)');
+  assert.ok(fetchBlock !== -1);
+  assert.ok(websocket.indexOf('fetched.rev', fetchBlock) > fetchBlock);
+});
