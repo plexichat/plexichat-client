@@ -91,6 +91,24 @@ export async function loadRelationships() {
 }
 
 /**
+ * M4: canonical blocked-ids source for the sidebar render path. Blocks live
+ * in the relationships store (`status === 'blocked'`); no separate loaded
+ * block-list exists in this module, so derive the set here and filter DM
+ * entries against it before render.
+ * @param {Array<Object>} relationships - Relationship entries.
+ * @returns {Set<string>} Blocked user ids as strings.
+ */
+export function getBlockedUserIds(relationships) {
+    const ids = new Set();
+    for (const r of Array.isArray(relationships) ? relationships : []) {
+        if (r?.status === 'blocked' && r.user_id !== undefined && r.user_id !== null) {
+            ids.add(String(r.user_id));
+        }
+    }
+    return ids;
+}
+
+/**
  * Render the friends list in the sidebar
  * @returns {void}
  */
@@ -163,11 +181,16 @@ export function renderFriendsList() {
     );
     // Merge active DM conversations (may include non-friends) with friends.
     // Users with a blocked or pending relationship must never surface as
-    // clickable DM entries.
+    // clickable DM entries (M4: blocked ids filtered before render).
+    const blockedIds = getBlockedUserIds(AppState.relationships);
     const friendUserIds = new Set(friends.map(f => String(f.user_id)));
     const hiddenUserIds = new Set(
-        [...pendingIncoming, ...pendingOutgoing, ...blocked].map(r => String(r.user_id))
+        [...pendingIncoming, ...pendingOutgoing].map(r => String(r.user_id))
     );
+    for (const id of blockedIds) hiddenUserIds.add(id);
+    // Defense in depth: a stale duplicate 'friend' row for an id that also
+    // has a 'blocked' row must not leak into the DM section via the merge.
+    const visibleFriends = friends.filter(f => !blockedIds.has(String(f.user_id)));
     const dmOnly = [];
     (AppState.dmChannels || []).forEach(ch => {
         const rid = ch.recipient?.id || ch.recipient_id;
@@ -185,7 +208,7 @@ export function renderFriendsList() {
         });
     });
 
-    appendSection('Direct Messages', [...friends, ...dmOnly], createFriendItem);
+    appendSection('Direct Messages', [...visibleFriends, ...dmOnly], createFriendItem);
     appendSection(
         'Blocked',
         blocked,
