@@ -1379,14 +1379,16 @@ setAcousticDefenseEnabled(enabled) {
         });
 
         modal.querySelector('#recording-consent-no').addEventListener('click', () => {
+            // H4: refusing recording must not hijack the caller's mute/deafen
+            // state. Consent is tracked on its own flag (and echoed to the
+            // server), so declining a recording keeps the user's existing
+            // audio controls intact — they can mute themselves or Leave Call.
             this._consented = false;
-            this.isDeafened = true;
-            this.remoteStreams.forEach((stream, peerId) => {
-                const safePeerId = this._sanitizePeerId(peerId);
-                const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
-                if (audioEl) audioEl.muted = true;
+            this._sendVoiceMessage(this.OPCODES.VOICE_STATE_UPDATE, {
+                channel_id: this.currentChannelId,
+                consented: false
             });
-            window.showToast('You did not consent to recording. Audio has been muted.', 'warning');
+            window.showToast('You did not consent to being recorded.', 'warning');
             modal.remove();
         });
 
