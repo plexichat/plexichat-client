@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 
-// Legacy reset links carry ?token=... in the query string. The page must
-// still accept those (backwards compatibility), but scrub the token from
-// the URL immediately after reading so it does not linger in history
-// state or get re-shared (M4).
+// M4: reset tokens arrive ONLY via the URL fragment (#token=...). A fragment
+// is never sent to the server, so it stays out of access/proxy logs and
+// Referer headers. The legacy ?token= query variant is deliberately NOT read
+// — query strings hit the server on every request and leak into browser
+// history and "link copied" shares. After reading, the URL is scrubbed so the
+// token does not persist in history state.
 
-test('query-string token is accepted and scrubbed', async () => {
-    const window = new Window({ url: 'https://host/reset-password.html?token=query-token-456' });
+async function loadPage(url) {
+    const window = new Window({ url });
     globalThis.window = window;
     globalThis.document = window.document;
     globalThis.location = window.location;
@@ -21,8 +23,22 @@ test('query-string token is accepted and scrubbed', async () => {
     }
 
     await import('../../src/js/reset-password-page.js');
+    return window;
+}
 
+test('token is read from the fragment and the URL is scrubbed', async () => {
+    const window = await loadPage(
+        'https://host/reset-password.html#token=fragment-token-123',
+    );
     const input = window.document.getElementById('token');
-    assert.equal(input.value, 'query-token-456');
-    assert.ok(!window.location.href.includes('query-token-456'));
+    assert.equal(input.value, 'fragment-token-123');
+    assert.ok(!window.location.href.includes('fragment-token-123'));
+});
+
+test('query-string token is NOT read (fragment-only by design)', async () => {
+    const window = await loadPage(
+        'https://host/reset-password.html?token=query-token-456',
+    );
+    const input = window.document.getElementById('token');
+    assert.equal(input.value, '', '?token= must not be read or prefilled');
 });
