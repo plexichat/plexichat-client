@@ -488,6 +488,64 @@ var ArtifactEditor = (function () {
         applyRemoteContent(content, incomingRev, snapshot.language, null);
     }
 
+    async function handleRemoteRejected(artifactId, frame) {
+        // The gateway dropped our edit op as stale (rev older than the
+        // committed revision) and echoed it back via ARTIFACT_OP_REJECTED
+        // (opcode 68). The op was never persisted or relayed, so peers did
+        // not apply it; re-fetch and re-base so this tab converges on the
+        // committed revision instead of believing its op landed.
+        if (state.closed) return;
+        if (String(artifactId) !== String(state.artifactId)) return;
+        if (!frame) return;
+        // Only react to rejections of THIS tab's own op - the frame echoes
+        // the offending op with our client_id. Another tab's rejection is
+        // that tab's to resolve.
+        const op = frame.op;
+        const wsClientId = window.WebSocketManager && window.WebSocketManager.clientId;
+        if (
+            !op || op.client_id == null || !wsClientId ||
+            String(op.client_id) !== String(wsClientId)
+        ) {
+            return;
+        }
+        const rejectedRev = Number(op.rev) || 0;
+        // If a later autosave already committed past the rejected op, our
+        // local state is ahead of it - nothing to re-base.
+        if (rejectedRev < state.rev) return;
+        try {
+            const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+            const freshArtifact = fresh && (fresh.artifact || fresh);
+            if (!freshArtifact) return;
+            const freshRev = artifactRev(freshArtifact);
+            if (freshRev <= state.rev) return; // nothing newer persisted
+            const freshPayload = freshArtifact.payload || {};
+            const freshContent =
+                typeof freshPayload.content === "string"
+                    ? freshPayload.content
+                    : null;
+            if (freshContent != null && freshContent !== currentContent()) {
+                // LWW: the committed revision wins. Stash our pending text so
+                // the user can recover it via the conflict bar, exactly like
+                // the REST 409 path.
+                state.conflictCopy = currentContent();
+                showConflictBar();
+                applyRemoteContent(freshContent, freshRev, freshPayload.language, null);
+                if (typeof window.showToast === "function") {
+                    window.showToast(
+                        "A newer revision was saved while your edit was pending; your edit was not applied.",
+                        "warning",
+                    );
+                }
+            } else {
+                // Persisted content matches (or is unknown); adopt its rev.
+                applyRemoteContent(freshContent, freshRev, freshPayload.language, null);
+            }
+        } catch {
+            // Best-effort: a failed re-fetch leaves the editor as-is; the
+            // next autosave will surface any real conflict.
+        }
+    }
+
     function applyRemoteContent(content, rev, language, actorId) {
         if (!state.view) return;
         if (typeof content === "string" && content !== currentContent()) {
@@ -726,6 +784,7 @@ var ArtifactEditor = (function () {
         close: closeEditor,
         handleRemoteOp,
         handleRemoteSync,
+        handleRemoteRejected,
     };
 })();
 

@@ -39,6 +39,10 @@ var WS_OPCODES = window.WS_OPCODES || {
     ARTIFACT_UNSUBSCRIBE: 61,
     ARTIFACT_OP: 62,
     ARTIFACT_SYNC: 63,
+    // Server rejected a stale artifact op (opcode 68): the op's rev was
+    // older than the committed revision, so it was dropped without being
+    // persisted or relayed. The sender must re-fetch and re-base.
+    ARTIFACT_OP_REJECTED: 68,
     // PlexiSum real-time fabric (collaborative workbooks)
     SUM_SUBSCRIBE: 64,
     SUM_UNSUBSCRIBE: 65,
@@ -289,6 +293,20 @@ var WebSocketManager = window.WebSocketManager || {
                             window.PlexiscriptManager.handleRemoteOp(artifactId, d.actor_id, op);
                         }
                     }
+                }
+                break;
+            }
+
+            case WS_OPCODES.ARTIFACT_OP_REJECTED: {
+                // A stale edit op (rev older than the committed revision) was
+                // dropped server-side; the frame echoes the offending op so
+                // the owning tab can re-fetch and re-base (see
+                // send_artifact_op_rejected in src/api/websocket/artifacts.py).
+                const artifactId = d && d.artifact_id;
+                if (artifactId != null &&
+                    typeof window.ArtifactEditor !== 'undefined' &&
+                    typeof window.ArtifactEditor.handleRemoteRejected === 'function') {
+                    window.ArtifactEditor.handleRemoteRejected(artifactId, d);
                 }
                 break;
             }

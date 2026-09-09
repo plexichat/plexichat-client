@@ -81,3 +81,31 @@ test('the conflict bar is cleared on open, close, and successful save', () => {
   const hideInMarkSaved = editor.indexOf('hideConflictBar();', markSaved);
   assert.ok(hideInMarkSaved !== -1, 'markSaved clears the conflict bar');
 });
+
+test('the editor exposes a handler for ARTIFACT_OP_REJECTED frames', () => {
+  // The gateway drops a stale edit op (opcode 68) and echoes it back; the
+  // editor must re-fetch and re-base instead of believing its op landed.
+  assert.match(editor, /handleRemoteRejected/);
+  assert.match(editor, /rejectedRev < state\.rev/);
+});
+
+test('the rejected-op handler only reacts to this tab own client_id', () => {
+  // The frame echoes the offending op; rejections of other tabs' ops must
+  // be ignored (that tab resolves its own conflict).
+  assert.match(editor, /String\(op\.client_id\) !== String\(wsClientId\)/);
+  assert.match(editor, /return;/);
+});
+
+test('the rejected-op handler re-fetches and re-bases like the 409 path', () => {
+  const rejBlock = editor.indexOf('async function handleRemoteRejected');
+  assert.ok(rejBlock !== -1, 'rejected handler present');
+  const fetch = editor.indexOf('window.PlexiAPI.getArtifact', rejBlock);
+  assert.ok(fetch !== -1 && fetch > rejBlock, 'rejects re-fetch the artifact');
+  const apply = editor.indexOf('applyRemoteContent(freshContent, freshRev', rejBlock);
+  assert.ok(apply !== -1 && apply > fetch, 'rejects apply the fetched revision');
+  assert.match(editor, /state\.conflictCopy = currentContent\(\)/);
+});
+
+test('the rejected-op handler is exposed on the editor interface', () => {
+  assert.match(editor, /handleRemoteRejected,/);
+});

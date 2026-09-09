@@ -50,3 +50,19 @@ test('REST-fetched truncated snapshots carry the response top-level rev', () => 
   assert.ok(fetchBlock !== -1);
   assert.ok(websocket.indexOf('fetched.rev', fetchBlock) > fetchBlock);
 });
+
+test('ARTIFACT_OP_REJECTED (opcode 68) is declared in the opcode map', () => {
+  // The gateway drops stale edit ops and echoes them via opcode 68; the
+  // client must recognise the frame or it silently ignores the rejection.
+  assert.match(websocket, /ARTIFACT_OP_REJECTED: 68/);
+});
+
+test('ARTIFACT_OP_REJECTED frames are routed to the editor handler', () => {
+  const rejBlock = websocket.indexOf('WS_OPCODES.ARTIFACT_OP_REJECTED');
+  assert.ok(rejBlock !== -1, 'rejection case present');
+  const route = websocket.indexOf('handleRemoteRejected', rejBlock);
+  assert.ok(route !== -1 && route > rejBlock, 'frame routed to the editor');
+  // Guard: the frame must be routed like other artifact frames, only when
+  // an artifact id is present.
+  assert.match(websocket, /artifactId != null &&/);
+});
