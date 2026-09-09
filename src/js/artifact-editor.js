@@ -140,7 +140,11 @@ var ArtifactEditor = (function () {
 
     function canEdit(artifact) {
         const me = window.AppState && window.AppState.currentUser;
-        if (!me) return true; // unknown; backend enforces
+        // M4: fail CLOSED when the viewer is unknown. Returning true here
+        // would offer an edit UI the backend then rejects with 403; a
+        // read-only surface backed by the server's own checks is the safe
+        // default when AppState has not finished loading.
+        if (!me) return false;
         const myId = String(me.id != null ? me.id : me.user_id);
         // Author can always edit their own artifact.
         if (artifact && String(artifact.author_id) === myId) return true;
