@@ -210,7 +210,12 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // The workbook response nests the viewer's effective access under
         // ``my_permissions``; the viewport response exposes it at the top
         // level, and loadViewport() refreshes both from there.
-        canEdit: workbook.my_permissions?.can_edit !== false,
+        // FAIL CLOSED: an absent projection must render read-only, not
+        // editable. `!== false` treated a missing/failed projection as a full
+        // edit grant; every sibling gate in the client uses `=== true`
+        // (artifact workspaces, resolveArtifactCanDelete). loadViewport()
+        // replaces this with the viewport's own can_edit when it lands.
+        canEdit: workbook.my_permissions?.can_edit === true,
         readOnlyRanges: Array.isArray(workbook.my_permissions?.read_only_ranges)
             ? workbook.my_permissions.read_only_ranges
             : [],
