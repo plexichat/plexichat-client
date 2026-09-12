@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { register } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 import { Window } from 'happy-dom';
 
-// Agent 1 M25: the admin security API used to coerce the target user id with
-// parseInt, corrupting snowflake ids above Number.MAX_SAFE_INTEGER. It now
-// sends the id as a string. These tests pin that behaviour and prove the
-// helpers are reachable on the assembled PlexiAPI facade (they were flagged
-// as dead code).
+// Agent 1 M25 (dead-code half): the five admin security helpers formerly in
+// src/js/api/security.js (adminGetBlockedIPs, adminBlockIP, adminUnblockIP,
+// adminForceLogout, adminLogoutAllUsers) were exported via api/index.js but
+// never invoked anywhere in the client — grep showed zero call sites outside
+// their own definitions and this test, and no admin UI surface exists in this
+// repo to wire them into. The parseInt snowflake bug is moot once the helpers
+// are gone. These tests pin the removal decision: the module must stay gone,
+// the facade must not re-expose the names, and facade assembly must otherwise
+// remain intact.
 
 register(new URL('./extensionless-imports.mjs', import.meta.url));
 
@@ -17,84 +24,63 @@ globalThis.document = window.document;
 globalThis.localStorage = window.localStorage;
 globalThis.sessionStorage = window.sessionStorage;
 
-const core = await import('../../src/js/api/core.js');
-const security = await import('../../src/js/api/security.js');
-// Importing the aggregate assembles every domain module (including security)
-// onto the shared facade.
+const here = dirname(fileURLToPath(import.meta.url));
+const securityPath = resolve(here, '../../src/js/api/security.js');
+const indexPath = resolve(here, '../../src/js/api/index.js');
+
+// Importing the aggregate assembles every remaining domain module onto the
+// shared facade.
 await import('../../src/js/api/index.js');
 const { PlexiAPI } = await import('../../src/js/api/facade.js');
 
-await core.init('https://example.test/api/v1', 'test-token');
+const REMOVED_HELPERS = [
+    'adminGetBlockedIPs',
+    'adminBlockIP',
+    'adminUnblockIP',
+    'adminForceLogout',
+    'adminLogoutAllUsers',
+];
 
-let calls = [];
-globalThis.fetch = async (url, options = {}) => {
-    calls.push({ url: String(url), options });
-    return new Response(JSON.stringify({ success: true }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-    });
-};
-
-test('adminForceLogout sends the user id as a string (snowflake-safe)', async () => {
-    calls = [];
-    const snowflake = '9007199254740993'; // > Number.MAX_SAFE_INTEGER
-
-    await security.adminForceLogout(snowflake);
-
-    const call = calls.at(-1);
-    assert.ok(call, 'a request must be issued');
-    assert.match(call.url, /\/admin\/security\/force-logout$/);
-    const body = JSON.parse(call.options.body);
-    assert.equal(body.user_id, snowflake);
+test('the dead admin security module stays removed', () => {
     assert.equal(
-        typeof body.user_id,
-        'string',
-        'the id must never be coerced through parseInt/Number',
+        existsSync(securityPath),
+        false,
+        'src/js/api/security.js must not exist (dead admin helpers removed)',
     );
 });
 
-test('adminForceLogout stringifies numeric input', async () => {
-    calls = [];
-    const numeric = 1234567890123456789;
-
-    await security.adminForceLogout(numeric);
-
-    const body = JSON.parse(calls.at(-1).options.body);
-    assert.equal(typeof body.user_id, 'string');
-    // Numeric literals beyond 2^53 are already lossy at the call site, so
-    // the contract is simply "serialise as a string, never through
-    // parseInt". Callers that hold a snowflake as a number must pass it as a
-    // string to preserve the exact id.
-    assert.equal(body.user_id, String(numeric));
+test('api/index.js no longer re-exports the security module', () => {
+    const source = readFileSync(indexPath, 'utf8');
+    assert.ok(
+        !source.includes('./security.js'),
+        'index.js must not import ./security.js',
+    );
+    assert.ok(
+        !source.includes('...security'),
+        'index.js must not spread a security module into the facade',
+    );
 });
 
-test('the assembled PlexiAPI exposes every admin security helper', () => {
-    for (const name of [
-        'adminGetBlockedIPs',
-        'adminBlockIP',
-        'adminUnblockIP',
-        'adminForceLogout',
-        'adminLogoutAllUsers',
-    ]) {
+test('the assembled PlexiAPI exposes none of the removed admin helpers', () => {
+    for (const name of REMOVED_HELPERS) {
         assert.equal(
-            typeof PlexiAPI[name],
-            'function',
-            `${name} must be reachable on the aggregated facade`,
+            PlexiAPI[name],
+            undefined,
+            `${name} must not remain on the aggregated facade`,
         );
     }
 });
 
-test('adminBlockIP posts the documented payload shape', async () => {
-    calls = [];
+test('importing the removed security module fails', async () => {
+    await assert.rejects(
+        () => import('../../src/js/api/security.js'),
+        'importing the deleted module must throw',
+    );
+});
 
-    await security.adminBlockIP('203.0.113.7', 'abuse', 24);
-
-    const call = calls.at(-1);
-    assert.match(call.url, /\/admin\/security\/block-ip$/);
-    const body = JSON.parse(call.options.body);
-    assert.deepEqual(body, {
-        ip_address: '203.0.113.7',
-        reason: 'abuse',
-        duration_hours: 24,
-    });
+test('facade assembly still works after the removal', () => {
+    // Spot-check that unrelated domain methods survived the index.js edit.
+    assert.equal(typeof PlexiAPI.request, 'function');
+    assert.equal(typeof PlexiAPI.init, 'function');
+    assert.equal(typeof PlexiAPI.getMe, 'function');
 });

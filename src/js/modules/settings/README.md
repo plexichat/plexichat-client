@@ -114,6 +114,5 @@ setupDataExport();
 - **2FA API**: `api/twofa.js` — `enable2FA()`, `disable2FA()`, `get2FABackupCodes()`.
 - **Passkey API**: `api/passkeys.js` — WebAuthn registration and management.
 - **Session API**: `api/sessions.js` — session listing and revocation.
-- **Security API**: `api/security.js` — security-related endpoints.
 - **Voice settings**: voice device enumeration and selection wired through `api/voice.js`.
 - **Theme system**: CSS custom properties set by `theme-config.js`, consumed by the global stylesheet.
