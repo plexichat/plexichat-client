@@ -205,8 +205,20 @@ var ArtifactPanel = (function () {
   }
 
   function canEdit(artifact) {
+    // M4 parity: this helper previously returned `true` when
+    // AppState.currentUser was missing, so an unknown viewer (or one whose
+    // state had not loaded yet) was handed a full edit surface that the
+    // backend then rejected with 403 — edit-then-denied. It also ignored the
+    // server's per-artifact projection. An unknown viewer must be read-only,
+    // and the server's authoritative `my_permissions.can_edit` (computed by
+    // the same authorization path that enforces edits) wins when present.
+    // Mirrors artifact-editor.js / plexiscribe.js / plexiscript.js /
+    // whiteboard.js and resolveArtifactCanDelete in api/artifacts.js.
+    if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
+      return artifact.my_permissions.can_edit === true;
+    }
     var me = window.AppState && window.AppState.currentUser;
-    if (!me) return true;
+    if (!me) return false; // fail closed: unknown user is never editable
     var myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     var perms = me.permissions || me.server_permissions || {};
