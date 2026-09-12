@@ -133,7 +133,8 @@ export function setupTelemetrySettings() {
     if (!telemetryToggle) return;
 
     const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
-    const isEnabled = storedSetting === null ? true : storedSetting === 'true';
+    // Opt-in: an unset preference counts as disabled, matching PlexiTelemetry.
+    const isEnabled = storedSetting === 'true';
     telemetryToggle.checked = isEnabled;
 
     telemetryToggle.addEventListener('change', (e) => {
