@@ -6,6 +6,37 @@
 import { request } from './core.js';
 
 /**
+ * Resolve whether the delete affordance for an artifact may be shown.
+ *
+ * M42: the detail modal previously hardcoded `canDelete = true`, so every
+ * viewer saw a Delete button they could not use (the server then rejected
+ * the request with 403). The gate is now: the server's authoritative
+ * `my_permissions.can_delete` when present (fail-closed on an explicit
+ * `false`, even for the author), otherwise a strict String() author match.
+ * `can_edit` deliberately does NOT imply delete rights — editors without a
+ * delete grant must not see the button. Unknown viewers (no user and no
+ * server grant) are read-only.
+ *
+ * Snowflake IDs exceed Number.MAX_SAFE_INTEGER, so both sides are compared
+ * with String() and never passed through Number()/parseInt().
+ *
+ * @param {object} artifact Artifact row (author_id, my_permissions).
+ * @param {object|null} [currentUser] window.AppState.currentUser shape.
+ * @returns {boolean}
+ */
+export function resolveArtifactCanDelete(artifact, currentUser) {
+  if (!artifact || typeof artifact !== 'object') return false;
+  const perms = artifact.my_permissions;
+  if (perms && typeof perms === 'object' && typeof perms.can_delete === 'boolean') {
+    return perms.can_delete;
+  }
+  if (!currentUser || typeof currentUser !== 'object') return false;
+  const myId = currentUser.id != null ? currentUser.id : currentUser.user_id;
+  if (myId == null || myId === '') return false;
+  return artifact.author_id != null && String(artifact.author_id) === String(myId);
+}
+
+/**
  * List artifacts with filters.
  * @param {Object} [filters={}]
  * @param {string|number} [filters.conversation_id]
@@ -72,7 +103,9 @@ async function getArtifact(id) {
   if (id === undefined || id === null || id === "") {
     return { error: { code: 400, message: "Artifact id is required" } };
   }
-  return request("GET", `/artifacts/${id}`, null, false);
+  // M43: snowflake IDs exceed Number.MAX_SAFE_INTEGER — carry the exact
+  // string end-to-end (String, never Number/parseInt) so large IDs survive.
+  return request("GET", `/artifacts/${encodeURIComponent(String(id))}`, null, false);
 }
 
 /**
@@ -100,7 +133,8 @@ async function updateArtifact(id, body = {}) {
   if (!body || typeof body !== "object") {
     return { error: { code: 400, message: "Request body is required" } };
   }
-  return request("PATCH", `/artifacts/${id}`, body, false);
+  // M43: exact-string snowflake id (see getArtifact).
+  return request("PATCH", `/artifacts/${encodeURIComponent(String(id))}`, body, false);
 }
 
 /**
@@ -121,7 +155,7 @@ async function getArtifactOps(id, { afterSeq = 0, limit = 100 } = {}) {
   });
   return request(
     "GET",
-    `/artifacts/${encodeURIComponent(id)}/ops?${params.toString()}`,
+    `/artifacts/${encodeURIComponent(String(id))}/ops?${params.toString()}`,
     null,
     false,
   );
@@ -136,7 +170,8 @@ async function deleteArtifact(id) {
   if (id === undefined || id === null || id === "") {
     return { error: { code: 400, message: "Artifact id is required" } };
   }
-  return request("DELETE", `/artifacts/${id}`, null, false);
+  // M43: exact-string snowflake id (see getArtifact).
+  return request("DELETE", `/artifacts/${encodeURIComponent(String(id))}`, null, false);
 }
 
 /**
@@ -200,7 +235,7 @@ async function exportArtifact(id, format = "html") {
 
   try {
     const response = await fetch(
-      `${base}/artifacts/${encodeURIComponent(id)}/export?export_format=${fmt}`,
+      `${base}/artifacts/${encodeURIComponent(String(id))}/export?export_format=${fmt}`,
       { method: "GET", headers, credentials: "include" },
     );
     if (!response.ok) {

@@ -9,6 +9,7 @@
  */
 
 import { filterByText } from "./suite/shared/search.js";
+import { resolveArtifactCanDelete } from "./api/artifacts.js";
 
 var ArtifactsPane = (function () {
   "use strict";
@@ -530,24 +531,16 @@ var ArtifactsPane = (function () {
 
     const deleteBtn = modal.querySelector("#artifact-detail-delete");
     if (deleteBtn) {
-      // Delete affordance must reflect real permission: prefer the server's
-      // authoritative my_permissions (can_edit implies delete rights on this
-      // surface); otherwise fall back to a strict String() author match. The
+      // M42: the delete affordance must reflect real permission. The gate
+      // lives in api/artifacts.js resolveArtifactCanDelete (server's
+      // authoritative my_permissions.can_delete when present, otherwise a
+      // strict String() author match; can_edit never implies delete). The
       // previous `|| currentUser.id` right operand made canDelete true for
       // every logged-in user.
-      const me = window.AppState?.currentUser;
-      const myId = me ? String(me.id != null ? me.id : me.user_id ?? "") : "";
-      const isAuthor =
-        artifact.author_id != null && String(artifact.author_id) === myId;
-      let canDelete = isAuthor;
-      const perms = artifact.my_permissions;
-      if (perms && typeof perms === "object") {
-        if (typeof perms.can_delete === "boolean") {
-          canDelete = perms.can_delete;
-        } else if (typeof perms.can_edit === "boolean") {
-          canDelete = perms.can_edit;
-        }
-      }
+      const canDelete = resolveArtifactCanDelete(
+        artifact,
+        window.AppState?.currentUser,
+      );
       deleteBtn.classList.toggle("hidden", !canDelete);
       deleteBtn.onclick = async () => {
         const res = await window.PlexiAPI.deleteArtifact(artifact.id);

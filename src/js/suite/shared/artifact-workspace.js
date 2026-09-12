@@ -15,6 +15,7 @@ import {
   deleteArtifact,
   exportArtifact,
   getArtifact,
+  resolveArtifactCanDelete,
   updateArtifact,
 } from '../../api/artifacts.js';
 import { renderWorkspaceHeader } from './workspace-header.js';
@@ -133,6 +134,15 @@ export async function mountArtifactWorkspace(container, artifact, appId, opts = 
 
   // Header (shared renderer): back, icon + title, status badge, and lifecycle
   // actions. Export is ONE "Export ▾" dropdown instead of a button row.
+  // M42: the header Delete action is subject to the same permission gate as
+  // the chat detail modal — viewers without a delete grant must not see it.
+  // resolveArtifactCanDelete is canonical (api/artifacts.js): server
+  // my_permissions.can_delete when present, otherwise a String() author
+  // match; can_edit never implies delete.
+  const canDeleteWorkspace = resolveArtifactCanDelete(
+    artifact,
+    (typeof window !== 'undefined' && window.AppState?.currentUser) || null,
+  );
   const header = renderWorkspaceHeader({
     title: artifact.title || 'Untitled',
     subtitle: artifact.summary || 'No summary.',
@@ -160,22 +170,28 @@ export async function mountArtifactWorkspace(container, artifact, appId, opts = 
           toast('Renamed', 'success');
         },
       },
-      {
-        label: 'Delete',
-        icon: 'trash',
-        className: 'plexisuite-danger',
-        onClick: async () => {
-          if (!window.confirm(`Delete "${artifact.title || 'Untitled'}"? This cannot be undone.`)) return;
-          const result = await deleteArtifact(artifact.id);
-          if (result?.error) {
-            toast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
-            return;
-          }
-          toast('Deleted', 'success');
-          closeEmbeddedEditor(meta.modalId);
-          if (typeof opts.onBack === 'function') opts.onBack();
-        },
-      },
+      // renderWorkspaceHeader renders every entry in `actions` unconditionally,
+      // so the Delete entry itself must be omitted when the gate denies it.
+      ...(canDeleteWorkspace
+        ? [
+            {
+              label: 'Delete',
+              icon: 'trash',
+              className: 'plexisuite-danger',
+              onClick: async () => {
+                if (!window.confirm(`Delete "${artifact.title || 'Untitled'}"? This cannot be undone.`)) return;
+                const result = await deleteArtifact(artifact.id);
+                if (result?.error) {
+                  toast(`Could not delete: ${result.error.message || 'request failed'}`, 'error');
+                  return;
+                }
+                toast('Deleted', 'success');
+                closeEmbeddedEditor(meta.modalId);
+                if (typeof opts.onBack === 'function') opts.onBack();
+              },
+            },
+          ]
+        : []),
     ],
     exports: exportFormatsFor(meta),
     onExport: async (format) => {
