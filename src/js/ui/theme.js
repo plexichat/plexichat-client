@@ -245,10 +245,15 @@ export async function loadCloudSettings() {
 // Single canonical cloud-sync writer: messaging toggles are routed to the
 // validated messaging-settings API; everything else goes through the
 // coalescing key-value writer. settings/utils.js re-exports this function.
+//
+// This key set mirrors MESSAGING_SETTING_KEYS in api/settings.js (the single
+// source of truth); settings-dual-store-regression.test.mjs pins the two
+// lists identical so they cannot diverge again.
 const MESSAGING_SETTING_KEYS = new Set([
     'read_receipts_enabled',
     'typing_indicators_enabled',
     'compact_messages_enabled',
+    'allow_dms_from',
 ]);
 
 const _settingSyncTimers = {};
@@ -263,7 +268,19 @@ export function syncSettingToCloud(key, value, delay = 1000) {
         // Messaging settings have their own structured API.
         if (MESSAGING_SETTING_KEYS.has(key)) {
             const data = {};
-            data[key] = value === 'true';
+            if (key === 'allow_dms_from') {
+                // Enum string ('everyone' | 'friends' | 'none'): pass through
+                // untouched so the server validator sees the real value.
+                data[key] = value;
+            } else if (value === true || value === 'true') {
+                data[key] = true;
+            } else if (value === false || value === 'false') {
+                data[key] = false;
+            } else {
+                // Unknown shape: pass through for server-side validation
+                // instead of silently coercing to the wrong boolean.
+                data[key] = value;
+            }
             api.updateMessagingSettings(data).catch(err => {
                 console.warn(`Failed to sync messaging setting ${key}:`, err);
             });

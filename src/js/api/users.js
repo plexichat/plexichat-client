@@ -6,11 +6,23 @@
 import { request, _getAccessToken, _getCached } from './core.js';
 import { state } from './state.js';
 
-// The coalescing setSetting implementation lives in ./settings.js and is the
-// single canonical version: it pushes waiters WITH their key and rejects when
-// the server reports per-key failures. Re-exported below to keep this
-// module's import surface stable.
-import { setSetting } from './settings.js';
+// Settings surface: the canonical implementations live in ./settings.js,
+// the single source of truth for the generic KV store and the validated
+// messaging-settings API. This module re-exports them with NO local copies
+// (not even thin wrappers with their own endpoint strings) so
+// messaging-owned keys (read_receipts_enabled, typing_indicators_enabled,
+// compact_messages_enabled, allow_dms_from) can never drift between two
+// divergent writers/readers again. Importing from './users.js' and from
+// './settings.js' yields the identical function references.
+import {
+  getSettings,
+  getSetting,
+  setSettingsBulk,
+  setSetting,
+  deleteSetting,
+  getMessagingSettings,
+  updateMessagingSettings,
+} from './settings.js';
 
 /**
  * Get current user profile.
@@ -238,82 +250,6 @@ async function getPresence(userId) {
  */
 async function getMyFeatures() {
   return request("GET", "/users/@me/features", null, true);
-}
-
-/**
- * Get current user's settings.
- * @returns {Promise<ApiResponse<UserSettings>>}
- */
-async function getSettings() {
-  return request("GET", "/users/@me/settings");
-}
-
-/**
- * Get a specific setting by key.
- * @param {string} key
- * @returns {Promise<ApiResponse<{key: string, value: *}>>}
- */
-async function getSetting(key) {
-  return request(
-    "GET",
-    `/users/@me/settings/${encodeURIComponent(key)}`,
-  );
-}
-
-/**
- * Set multiple settings at once.
- * @param {Object} settings
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-async function setSettingsBulk(settings) {
-  if (!settings || Object.keys(settings).length === 0)
-    return { success: true };
-  return request("PUT", "/users/@me/settings/bulk", settings);
-}
-
-/**
- * Set a single setting with optional coalescing.
- *
- * Canonical implementation is shared with api/settings.js (failure-aware,
- * keyed waiters); re-exported here so `PlexiAPI.setSetting` resolution order
- * in api/index.js cannot regress to a divergent variant.
- * @param {string} key
- * @param {*} value
- * @param {boolean} [coalesce=true]
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-
-/**
- * Delete a setting.
- * @param {string} key
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-async function deleteSetting(key) {
-  return request(
-    "DELETE",
-    `/users/@me/settings/${encodeURIComponent(key)}`,
-  );
-}
-
-/**
- * Get messaging settings.
- * @returns {Promise<ApiResponse<{allow_dms_from: string, read_receipts_enabled: boolean, typing_indicators_enabled: boolean, compact_messages_enabled: boolean}>>}
- */
-async function getMessagingSettings() {
-  return request("GET", "/users/@me/messaging-settings");
-}
-
-/**
- * Update messaging settings.
- * @param {Object} data
- * @param {('everyone'|'friends'|'none')} [data.allow_dms_from]
- * @param {boolean} [data.read_receipts_enabled]
- * @param {boolean} [data.typing_indicators_enabled]
- * @param {boolean} [data.compact_messages_enabled]
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-async function updateMessagingSettings(data) {
-  return request("PATCH", "/users/@me/messaging-settings", data);
 }
 
 /**

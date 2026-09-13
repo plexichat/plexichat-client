@@ -6,6 +6,73 @@
 import { request, registerSessionCleanup } from './core.js';
 
 /**
+ * Messaging-owned setting keys.
+ *
+ * SINGLE SOURCE OF TRUTH: these keys are owned by the validated
+ * messaging-settings API (PATCH /users/@me/messaging-settings), NOT by the
+ * generic key-value store (PUT /users/@me/settings/bulk). Writing them to
+ * both stores guaranteed drift (parity dual-store conflict), so every write
+ * and read below routes them to the messaging API. `ui/theme.js` mirrors
+ * this list for its debounced writer; the regression tests pin the two
+ * lists identical so they cannot diverge again.
+ */
+const MESSAGING_SETTING_KEYS = new Set([
+  'read_receipts_enabled',
+  'typing_indicators_enabled',
+  'compact_messages_enabled',
+  'allow_dms_from',
+]);
+
+/** Boolean-valued subset of {@link MESSAGING_SETTING_KEYS}. */
+const MESSAGING_BOOLEAN_KEYS = new Set([
+  'read_receipts_enabled',
+  'typing_indicators_enabled',
+  'compact_messages_enabled',
+]);
+
+/**
+ * Whether a key is owned by the validated messaging-settings API.
+ * @param {string} key
+ * @returns {boolean}
+ */
+function isMessagingSettingKey(key) {
+  return MESSAGING_SETTING_KEYS.has(key);
+}
+
+/**
+ * Split a settings object into messaging-owned keys (validated API) and
+ * generic keys (KV bulk store).
+ * @param {Object} settings
+ * @returns {{messaging: Object, kv: Object}}
+ */
+function splitMessagingSettings(settings) {
+  const messaging = {};
+  const kv = {};
+  for (const [key, value] of Object.entries(settings || {})) {
+    (isMessagingSettingKey(key) ? messaging : kv)[key] = value;
+  }
+  return { messaging, kv };
+}
+
+/**
+ * Normalize messaging-settings payload values: the boolean toggles accept
+ * real booleans but legacy callers pass 'true'/'false' strings (e.g. via
+ * `e.target.checked.toString()`); coerce those instead of sending a
+ * string the validator would reject. `allow_dms_from` is an enum string
+ * and passes through untouched.
+ * @param {Object} data
+ * @returns {Object}
+ */
+function normalizeMessagingData(data) {
+  const out = { ...(data || {}) };
+  for (const key of MESSAGING_BOOLEAN_KEYS) {
+    if (out[key] === 'true') out[key] = true;
+    else if (out[key] === 'false') out[key] = false;
+  }
+  return out;
+}
+
+/**
  * Get all settings.
  * @returns {Promise<ApiResponse<UserSettings>>}
  */
@@ -15,10 +82,19 @@ async function getSettings() {
 
 /**
  * Get a specific setting.
+ *
+ * Messaging-owned keys are read from the validated messaging-settings API
+ * (single source of truth), never from the KV store, so reads cannot
+ * silently prefer a stale KV copy over the bulk API.
  * @param {string} key
  * @returns {Promise<ApiResponse<{key: string, value: *}>>}
  */
 async function getSetting(key) {
+  if (isMessagingSettingKey(key)) {
+    const result = await getMessagingSettings();
+    if (result && result.error) return result;
+    return { key, value: result ? result[key] : undefined };
+  }
   return request(
     "GET",
     `/users/@me/settings/${encodeURIComponent(key)}`,
@@ -27,17 +103,49 @@ async function getSetting(key) {
 
 /**
  * Set multiple settings at once.
+ *
+ * Messaging-owned keys are split out and sent to the validated
+ * messaging-settings API; only the remainder goes to the KV bulk store.
+ * This keeps ONE source of truth per key with no divergent write paths.
  * @param {Object} settings
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function setSettingsBulk(settings) {
   if (!settings || Object.keys(settings).length === 0)
     return { success: true };
-  return request("PUT", "/users/@me/settings/bulk", settings);
+  const { messaging, kv } = splitMessagingSettings(settings);
+  const hasMessaging = Object.keys(messaging).length > 0;
+  const hasKv = Object.keys(kv).length > 0;
+  if (hasMessaging && !hasKv) {
+    return updateMessagingSettings(messaging);
+  }
+  if (hasKv && !hasMessaging) {
+    return request("PUT", "/users/@me/settings/bulk", settings);
+  }
+  // Mixed batch: one validated-API call plus one KV call. Either failing
+  // fails the batch so callers never assume a half-persisted state.
+  const [msgResult, kvResult] = await Promise.all([
+    updateMessagingSettings(messaging),
+    request("PUT", "/users/@me/settings/bulk", kv),
+  ]);
+  if ((msgResult && msgResult.error) || (kvResult && kvResult.error)) {
+    const failures = {
+      ...(msgResult && msgResult.error ? { _messaging: msgResult.error } : {}),
+      ...(kvResult && kvResult.error ? { _kv: kvResult.error } : {}),
+    };
+    return { error: failures._messaging || failures._kv, failures };
+  }
+  return kvResult;
 }
 
 /**
  * Set a single setting with optional coalescing.
+ *
+ * Messaging-owned keys (read_receipts_enabled, typing_indicators_enabled,
+ * compact_messages_enabled, allow_dms_from) bypass the KV coalescing queue
+ * and go straight to the validated messaging-settings API: the KV store
+ * must never hold a divergent copy. All other keys coalesce into the KV
+ * bulk endpoint as before.
  * @param {string} key
  * @param {*} value
  * @param {boolean} [coalesce=true]
@@ -98,6 +206,18 @@ function _scheduleSettingFlush() {
 }
 
 async function setSetting(key, value, coalesce = true) {
+  if (isMessagingSettingKey(key)) {
+    // Deprecated path (warn, don't break): callers historically wrote these
+    // keys to the KV store. Route to the validated API instead so no second
+    // copy can drift.
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn(
+        `[settings] '${key}' is owned by the messaging-settings API; ` +
+        `not writing to the KV store. Use updateMessagingSettings() directly.`,
+      );
+    }
+    return updateMessagingSettings({ [key]: value });
+  }
   if (!coalesce) {
     // Ordering fix: flush any pending coalesced batch first so its older
     // values do not overwrite this direct write after it lands.
@@ -138,10 +258,30 @@ async function setSetting(key, value, coalesce = true) {
 
 /**
  * Delete a setting.
+ *
+ * Messaging-owned keys have no validated-API delete endpoint and the KV
+ * store must never hold them, so deleting one from the KV store would only
+ * touch a divergent copy. Fail closed with a deprecation error instead of
+ * silently preferring the wrong store; disable/clear the toggle via
+ * updateMessagingSettings() instead.
  * @param {string} key
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function deleteSetting(key) {
+  if (isMessagingSettingKey(key)) {
+    if (typeof console !== "undefined" && typeof console.warn === "function") {
+      console.warn(
+        `[settings] '${key}' is owned by the messaging-settings API, which has no delete endpoint; ` +
+        `not deleting from the KV store. Use updateMessagingSettings() instead.`,
+      );
+    }
+    return {
+      error: {
+        code: 400,
+        message: `'${key}' is owned by the messaging-settings API and cannot be deleted via the KV store`,
+      },
+    };
+  }
   return request(
     "DELETE",
     `/users/@me/settings/${encodeURIComponent(key)}`,
@@ -158,6 +298,10 @@ async function getMessagingSettings() {
 
 /**
  * Update messaging settings.
+ *
+ * Canonical writer for all messaging-owned keys (the single source of
+ * truth). Boolean toggles are normalized from legacy 'true'/'false'
+ * strings so stringly-typed callers cannot trigger validator 400s.
  * @param {Object} data
  * @param {('everyone'|'friends'|'none')} [data.allow_dms_from]
  * @param {boolean} [data.read_receipts_enabled]
@@ -166,7 +310,7 @@ async function getMessagingSettings() {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function updateMessagingSettings(data) {
-  return request("PATCH", "/users/@me/messaging-settings", data);
+  return request("PATCH", "/users/@me/messaging-settings", normalizeMessagingData(data));
 }
 
 /**
@@ -204,6 +348,11 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 }
 
 export {
+  MESSAGING_SETTING_KEYS,
+  MESSAGING_BOOLEAN_KEYS,
+  isMessagingSettingKey,
+  splitMessagingSettings,
+  normalizeMessagingData,
   getSettings,
   getSetting,
   setSettingsBulk,
