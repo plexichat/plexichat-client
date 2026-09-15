@@ -31,7 +31,7 @@ test('unknown provider is rejected before fetching', async () => {
     // happy-dom's readyState is already "complete" when the entry's
     // DOMContentLoaded listener registers, so fire it manually.
     window.document.dispatchEvent(new window.Event('DOMContentLoaded', { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 20));
+    await new Promise((r) => { setTimeout(r, 20); });
 
     assert.equal(fetchCalled, 0, 'no fetch may fire for a non-allow-listed provider');
     assert.match(statusEl.textContent, /unknown or missing provider/i);

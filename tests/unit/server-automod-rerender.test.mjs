@@ -48,7 +48,7 @@ function mountList() {
 }
 
 function flush() {
-    return new Promise((resolve) => setTimeout(resolve, 0));
+    return new Promise((resolve) => { setTimeout(resolve, 0); });
 }
 
 test('re-rendering the rules table replaces rows instead of accumulating them', () => {

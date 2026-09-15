@@ -72,7 +72,7 @@ test('notification click marks read and navigates to source (F10)', async () => 
     const nav = manager._navigateFromNotification(manager.notifications[0]);
     assert.equal(nav, true, 'navigation accepted for a notification with a channel');
     // The scroll callback runs in a microtask after selectChannel resolves.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
     assert.equal(navigated.channel, '987654321098765432');
     assert.equal(navigated.scrolled, '111222333444555666');
 });

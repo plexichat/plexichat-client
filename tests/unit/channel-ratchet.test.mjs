@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 await import('../../src/js/channel-ratchet.js');
 const { PlexiRatchet, __plexiRatchetInternals } = globalThis;
 
-const { WIRE_PREFIX, NONCE_BYTES, KEY_BYTES } = __plexiRatchetInternals;
+const { WIRE_PREFIX, KEY_BYTES } = __plexiRatchetInternals;
 
 function makeStartKey() {
     const key = crypto.getRandomValues(new Uint8Array(KEY_BYTES));

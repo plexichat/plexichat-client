@@ -30,8 +30,10 @@ test('Number() demonstrably corrupts the same snowflake (why String is required)
 
 test('string-compared IDs match across numeric/string shapes without conversion', () => {
   const wireId = '9007199254740993';
-  const localNumericShape = 9007199254740993; // as parsed from a legacy payload
-  void localNumericShape;
+  // Legacy payloads parsed as doubles lose the low bit; build the numeric
+  // shape via Number(string) to avoid writing an imprecise literal.
+  const localNumericShape = Number('9007199254740993');
+  assert.equal(String(localNumericShape), '9007199254740992');
   // Exact-string identity holds; anything routed through Number() does not.
   assert.ok(String(wireId) === String('9007199254740993'));
   assert.ok(String(wireId) !== String(Number(wireId)));

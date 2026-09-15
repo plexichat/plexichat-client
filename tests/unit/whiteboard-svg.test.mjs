@@ -26,9 +26,13 @@ test("svg renders the expanded shape library", () => {
     width: 2,
   }));
   const svg = buildBoardSvg({ ...BASE, shapes });
+  assert.ok(svg.length > 0);
+  const empty = buildBoardSvg(BASE);
   for (const type of types) {
-    // Each shape renders as at least one vector element.
-    assert.ok(svg.length > 0);
+    // Each declared shape type must contribute rendered content beyond
+    // the empty-board wrapper.
+    const single = buildBoardSvg({ ...BASE, shapes: [{ id: 's', type, x: 10, y: 10, w: 60, h: 40, color: '#36c5ff', fill: 'none', width: 2 }] });
+    assert.ok(single.length > empty.length, `shape type ${type} must render content`);
   }
   assert.ok(svg.includes("<polygon"));
   assert.ok(svg.includes("<ellipse"));

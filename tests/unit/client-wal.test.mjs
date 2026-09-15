@@ -123,8 +123,8 @@ function createFakeIndexedDB() {
             return store;
         }
 
-        transaction(name) {
-            return { objectStore: (storeName) => this._stores.get(storeName) };
+        transaction(storeName) {
+            return { objectStore: () => this._stores.get(storeName) };
         }
 
         close() {}
