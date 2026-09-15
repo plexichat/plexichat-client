@@ -30,6 +30,13 @@ var VoiceManager = window.VoiceManager || {
     _connectionQuality: new Map(),
     _videoLayoutGrid: true,
 
+    // The client's own session with the server SFU. The server keeps ONE peer
+    // connection per user, so a renegotiation the server starts (pushed as
+    // VOICE_SDP_OFFER flagged `renegotiation`) is addressed to this client
+    // itself -- it belongs on this connection, not on a per-peer mesh one.
+    _sfuSession: null,
+    _sfuRemoteStreams: new Map(),
+
     // ICE servers (STUN/TURN) - fetched from server, with fallback
     iceServers: [
         { urls: 'stun:stun.l.google.com:19302' },
@@ -464,10 +471,136 @@ init() {
     },
 
     /**
-     * Handle incoming SDP answer from server
+     * Whether a signaling frame belongs to this client's own SFU session.
+     *
+     * The server's media plane has a single peer connection per user, so both
+     * the answer to this client's offer and any server-initiated
+     * renegotiation are addressed to the client itself. Those must not be
+     * routed through the per-peer mesh lookup, which would drop them.
+     */
+    _isSfuSessionMessage(data) {
+        if (data && data.renegotiation === true) return true;
+        const fromUserId = String((data && (data.from_user_id || data.user_id)) || '');
+        const me = this._getLocalUserId();
+        return !!fromUserId && !!me && fromUserId === me;
+    },
+
+    /**
+     * Get (or create) this client's peer connection to the server SFU.
+     */
+    _ensureSfuSession() {
+        if (this._sfuSession) return this._sfuSession;
+        if (typeof RTCPeerConnection === 'undefined') return null;
+
+        const pc = new RTCPeerConnection({
+            iceServers: this.iceServers,
+            iceCandidatePoolSize: 10
+        });
+        pc.__makingOffer = false;
+
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                this._sendVoiceMessage(this.OPCODES.VOICE_ICE_CANDIDATE, {
+                    channel_id: this.currentChannelId,
+                    candidate: event.candidate.candidate,
+                    sdp_mid: event.candidate.sdpMid,
+                    sdp_mline_index: event.candidate.sdpMLineIndex
+                });
+            }
+        };
+
+        pc.ontrack = (event) => {
+            const stream = event.streams && event.streams[0]
+                ? event.streams[0]
+                : new MediaStream([event.track]);
+            const key = `sfu-${event.track.kind}`;
+            this._sfuRemoteStreams.set(key, stream);
+            if (event.track.kind === 'audio') {
+                this._addRemoteAudio(key, stream);
+            } else if (event.track.kind === 'video') {
+                this._showRemoteVideo(key, stream);
+            }
+        };
+
+        pc.onconnectionstatechange = () => {
+            console.log('Voice SFU session state:', pc.connectionState);
+        };
+
+        pc.onnegotiationneeded = async () => {
+            try {
+                pc.__makingOffer = true;
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
+                    channel_id: this.currentChannelId,
+                    type: offer.type,
+                    sdp: offer.sdp
+                });
+            } catch (e) {
+                console.warn('SFU negotiation failed:', e);
+            } finally {
+                pc.__makingOffer = false;
+            }
+        };
+
+        // The SFU forwards this client's media to the other members, so its
+        // local tracks (mic, plus optional video/screen) are published here.
+        if (this.localStream) {
+            this.localStream.getAudioTracks().forEach((track) => pc.addTrack(track, this.localStream));
+        }
+        if (this.localVideoStream) {
+            this.localVideoStream.getVideoTracks().forEach((track) => pc.addTrack(track, this.localVideoStream));
+        }
+        if (this.screenStream) {
+            this.screenStream.getTracks().forEach((track) => pc.addTrack(track, this.screenStream));
+        }
+
+        this._sfuSession = pc;
+        return pc;
+    },
+
+    /**
+     * Answer a server-initiated offer on this client's SFU session.
+     */
+    async _answerServerOffer(data) {
+        const pc = this._ensureSfuSession();
+        if (!pc) return;
+        try {
+            if (pc.signalingState !== 'stable') {
+                // Glare: the server initiated while we had our own offer out.
+                // Roll back and take theirs (the server is the authority on
+                // the media plane).
+                await pc.setLocalDescription({ type: 'rollback' });
+            }
+            await pc.setRemoteDescription(new RTCSessionDescription({
+                type: data.type || 'offer',
+                sdp: data.sdp
+            }));
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            this._sendVoiceMessage(this.OPCODES.VOICE_SDP_ANSWER, {
+                channel_id: this.currentChannelId,
+                type: answer.type,
+                sdp: answer.sdp
+            });
+        } catch (err) {
+            console.error('Failed to answer server SDP offer:', err);
+        }
+    },
+
+    /**
+     * Handle incoming SDP offer from server
      */
     async handleSDPOffer(data) {
         try {
+            // A server-initiated renegotiation (a track newly forwarded to an
+            // already-connected client) is addressed to this client's own SFU
+            // session, not to a mesh peer.
+            if (this._isSfuSessionMessage(data)) {
+                await this._answerServerOffer(data);
+                return;
+            }
+
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
             const pc = this._ensurePeerConnection(fromUserId);
@@ -505,6 +638,19 @@ init() {
 
     async handleSDPAnswer(data) {
         try {
+            // The server's answer to this client's own offer is addressed to
+            // the client itself, so it belongs on the SFU session; the per-peer
+            // mesh lookup would never find a connection for it.
+            if (this._isSfuSessionMessage(data)) {
+                const sfu = this._ensureSfuSession();
+                if (!sfu) return;
+                await sfu.setRemoteDescription(new RTCSessionDescription({
+                    type: data.type || 'answer',
+                    sdp: data.sdp
+                }));
+                return;
+            }
+
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
             const pc = this.peerConnections.get(fromUserId);
@@ -523,6 +669,20 @@ init() {
      */
     async handleICECandidate(data) {
         try {
+            // Candidates for this client's own SFU session are self-addressed.
+            if (this._isSfuSessionMessage(data)) {
+                const sfu = this._ensureSfuSession();
+                if (!sfu) return;
+                if (sfu.remoteDescription) {
+                    await sfu.addIceCandidate(new RTCIceCandidate({
+                        candidate: data.candidate,
+                        sdpMid: data.sdp_mid,
+                        sdpMLineIndex: data.sdp_mline_index
+                    }));
+                }
+                return;
+            }
+
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
             const pc = this.peerConnections.get(fromUserId) || this._ensurePeerConnection(fromUserId);
@@ -1187,6 +1347,18 @@ _setupSpeakingDetection() {
         });
         this.peerConnections.clear();
         this.peers.clear();
+
+        // Close the SFU session and drop its remote media elements.
+        if (this._sfuSession) {
+            try { this._sfuSession.close(); } catch { }
+            this._sfuSession = null;
+        }
+        this._sfuRemoteStreams.forEach((stream, key) => {
+            const safeKey = this._sanitizePeerId(key);
+            document.getElementById(`voice-audio-${safeKey}`)?.remove();
+            document.getElementById(`voice-video-${safeKey}`)?.remove();
+        });
+        this._sfuRemoteStreams.clear();
 
         // Remove remote audio elements
         this.remoteStreams.forEach((stream, peerId) => {
