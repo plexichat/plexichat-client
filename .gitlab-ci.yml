@@ -132,13 +132,16 @@ security:npm_audit:
     policy: pull
   script:
     - npm audit --audit-level=moderate --json > npm-audit-report.json || true
-    - npm audit --audit-level=moderate || true
+    # Blocking: moderate+ advisories fail the pipeline. Run `npm audit fix`
+    # and commit the lockfile update instead of weakening this gate.
+    - npm audit --audit-level=moderate
   artifacts:
+    when: always
     paths:
       - npm-audit-report.json
     expire_in: 30 days
   needs: []
-  allow_failure: true
+  allow_failure: false
   resource_group: plexichat-ci
 
 security:license_audit:
