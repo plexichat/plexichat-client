@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (result.challenge_token) {
                 try {
                     sessionStorage.setItem('plexichat_oauth_challenge_token', result.challenge_token);
-                } catch (e) {
+                } catch {
                     /* storage quota/availability: fall through to generic error */
                 }
             }

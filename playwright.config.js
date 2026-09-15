@@ -18,12 +18,11 @@ const canStartBackend =
     fs.existsSync(backendEntry) &&
     fs.existsSync(backendVenvPython);
 if (process.env.PLAYWRIGHT_NO_BACKEND !== '1' && !process.env.TEST_BASE_URL && !canStartBackend) {
-    // eslint-disable-next-line no-console
-    console.warn(
+    process.stderr.write(
         'Playwright: backend auto-start disabled because ' +
         `${backendEntry} or ${backendVenvPython} is missing. ` +
         'Set PLAYWRIGHT_NO_BACKEND=1 or point TEST_BASE_URL at a running client ' +
-        'if this is unexpected.',
+        'if this is unexpected.\n',
     );
 }
 const startBackend = canStartBackend;

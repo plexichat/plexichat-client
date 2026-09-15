@@ -265,9 +265,15 @@ export const TextFunctions = {
     CLEAN: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         // Stripping control characters is the whole point of CLEAN.
-        /* eslint-disable no-control-regex */
-        return toText(args[0]).replace(/[\x00-\x1f\x7f-\x9f]/g, '');
-        /* eslint-enable no-control-regex */
+        // Filter by code point instead of a control-character regex.
+        const text = toText(args[0]);
+        let out = '';
+        for (const ch of text) {
+            const code = ch.codePointAt(0);
+            if ((code >= 0x00 && code <= 0x1f) || (code >= 0x7f && code <= 0x9f)) continue;
+            out += ch;
+        }
+        return out;
     },
     
     /**

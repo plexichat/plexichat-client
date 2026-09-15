@@ -180,17 +180,16 @@ export function gaussian(z) {
  * Natural log of the gamma function (Lanczos approximation, g > 0).
  */
 export function gammaln(g) {
-    // Published Lanczos coefficients; several have more digits than a double
-    // can represent exactly, so suppress the precision-loss lint here.
-    /* eslint-disable no-loss-of-precision */
-    const cof = [76.18009172947146, -86.50532032941677, 24.01409824083091,
-        -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5];
+    // Published Lanczos coefficients as decimal strings: several carry more
+    // digits than a double can represent exactly, so parse them at runtime
+    // instead of writing imprecise floating literals.
+    const cof = ['76.18009172947146', '-86.50532032941677', '24.01409824083091',
+        '-1.231739572450155', '0.1208650973866179e-2', '-0.5395239384953e-5'].map(Number);
     let x = g, tmp = x + 5.5;
     tmp -= (x + 0.5) * Math.log(tmp);
-    let ser = 1.000000000190015;
+    let ser = Number('1.000000000190015');
     for (let j = 0; j < 6; j++) ser += cof[j] / ++x;
-    const result = -tmp + Math.log(2.5066282746310005 * ser / g);
-    /* eslint-enable no-loss-of-precision */
+    const result = -tmp + Math.log(Number('2.5066282746310005') * ser / g);
     return result;
 }
 

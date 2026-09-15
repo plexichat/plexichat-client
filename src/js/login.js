@@ -65,13 +65,13 @@ async function initLoginPage() {
   let oauthChallenge = null;
   try {
     oauthChallenge = sessionStorage.getItem("plexichat_oauth_challenge_token");
-  } catch (e) {
+  } catch {
     /* storage unavailable */
   }
   if (oauthChallenge) {
     try {
       sessionStorage.removeItem("plexichat_oauth_challenge_token");
-    } catch (e) {
+    } catch {
       /* ignore */
     }
     _challengeToken = oauthChallenge;

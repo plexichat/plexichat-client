@@ -7,6 +7,9 @@
 // (see src/js/suite/shared/search.js) — the message-search modal previously
 // re-implemented debouncing with ad-hoc setTimeout pairs.
 import { createDebounceGate } from '../../suite/shared/search.js';
+// Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
+// never depends on the window-global bridge installed at app runtime.
+import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
