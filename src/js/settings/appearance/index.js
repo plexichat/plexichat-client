@@ -111,7 +111,7 @@ export function loadSavedTheme() {
     const fallbackTheme =
         (window.PlexiTheme && window.PlexiTheme.getDefaultTheme && window.PlexiTheme.getDefaultTheme()) || 'ocean';
     const fallbackAccent =
-        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#4ade80';
+        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#54a98c';
     const theme = localStorage.getItem('plexichat-theme') || fallbackTheme;
     const accent = localStorage.getItem('plexichat-accent') || fallbackAccent;
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
