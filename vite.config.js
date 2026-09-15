@@ -161,6 +161,35 @@ function protectedRoutePlugin() {
   };
 }
 
+// Fail the build if any always-loaded (non-lazy) chunk exceeds the
+// 500 kB budget. The lazy `univer` chunk is exempt: it is fetched only on
+// first workbook open (or warmed idly) and covered by chunkSizeWarningLimit
+// below. This keeps Vite's size signal for the shell without warning about
+// the known-lazy spreadsheet engine on every build.
+function chunkBudgetPlugin() {
+  return {
+    name: "plexichat-chunk-budget",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      const over = [];
+      for (const [name, item] of Object.entries(bundle)) {
+        if (item.type !== "chunk" || !item.code) continue;
+        if (item.facadeModuleId) continue; // entry: measured via its splits
+        // Chunk names are the manualChunks keys ("univer", "chat-...").
+        if (item.name === "univer") continue; // lazy spreadsheet engine
+        const size = Buffer.byteLength(item.code, "utf8");
+        if (size > 500 * 1024) over.push(`${name} ${(size / 1024).toFixed(0)} kB`);
+      }
+      if (over.length > 0) {
+        throw new Error(
+          `Chunk budget exceeded (500 kB, non-lazy chunks): ${over.join(", ")}. ` +
+          `Split the oversized chunk via manualChunks instead of raising the budget.`,
+        );
+      }
+    },
+  };
+}
+
 export default defineConfig({
   root: "src",
   build: {
@@ -168,6 +197,11 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: true,
     manifest: true,
+    // Covers the lazy `univer` spreadsheet chunk (~10 MB, fetched only on
+    // first workbook open). The chunkBudgetPlugin above still enforces
+    // 500 kB for every always-loaded chunk, so shell growth keeps failing
+    // loudly instead of hiding behind this limit.
+    chunkSizeWarningLimit: 11000,
     rollupOptions: {
       input: {
         index: resolve(__dirname, "src/index.html"),
@@ -201,8 +235,10 @@ export default defineConfig({
             }
             // Univer is loaded lazily by the PlexiSum renderer adapter and
             // is never part of the always-loaded chat shell. Keep the whole
-            // @univerjs/* graph in one independently-cached chunk so the
-            // dynamic-import boundary stays a single network fetch.
+            // @univerjs/* graph in one independently-cached chunk: the
+            // packages cross-import each other (splitting produces circular
+            // chunks) and the CSS/locale side effects require the single-
+            // chunk execution order the renderer relies on.
             if (packageName.startsWith("@univerjs/")) {
               return "univer";
             }
@@ -278,5 +314,5 @@ export default defineConfig({
       "@": resolve(__dirname, "src"),
     },
   },
-  plugins: [protectedRoutePlugin(), fullCacheBust()],
+  plugins: [protectedRoutePlugin(), fullCacheBust(), chunkBudgetPlugin()],
 });
