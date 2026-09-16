@@ -73,7 +73,6 @@ lint:pre-commit:
     expire_in: 1 day
   needs: []
   allow_failure: true
-  resource_group: plexichat-ci
 
 # =============================================================================
 # SECURITY STAGE
@@ -102,7 +101,6 @@ security:secret_detection:
       - stuck_or_timeout_failure
       - api_failure
   allow_failure: true
-  resource_group: plexichat-ci
 
 security:sast:
   stage: security
@@ -122,7 +120,6 @@ security:sast:
     expire_in: 30 days
   needs: []
   allow_failure: true
-  resource_group: plexichat-ci
 
 security:npm_audit:
   extends: .node_base
@@ -142,7 +139,6 @@ security:npm_audit:
     expire_in: 30 days
   needs: []
   allow_failure: false
-  resource_group: plexichat-ci
 
 security:license_audit:
   extends: .node_base
@@ -155,7 +151,6 @@ security:license_audit:
   needs: []
   # Hard-fail: a copyleft or unidentifiable dependency must never ship.
   allow_failure: false
-  resource_group: plexichat-ci
 
 # =============================================================================
 # TEST STAGE (unit + bench + Playwright e2e)
@@ -185,7 +180,6 @@ test:unit:
     expire_in: 1 week
   needs: []
   allow_failure: false
-  resource_group: plexichat-ci
 
 test:bench:
   extends: .node_base
@@ -197,7 +191,6 @@ test:bench:
     - node scripts/bench.cjs
   needs: []
   allow_failure: false
-  resource_group: plexichat-ci
 
 # Playwright chromium e2e. The config auto-starts the backend when
 # ../plexichat/main.py + ../plexichat/.venv/bin/python exist, so this job
@@ -258,7 +251,6 @@ test:e2e:
     expire_in: 7 days
   needs: []
   allow_failure: false
-  resource_group: plexichat-ci
 
 # =============================================================================
 # PERFORMANCE STAGE (test-duration gate)
@@ -284,7 +276,6 @@ performance:no_slow_tests:
       - test-durations.json
     expire_in: 1 week
   allow_failure: false
-  resource_group: plexichat-ci
 
 # =============================================================================
 # METRICS STAGE (per-job duration trend)
@@ -346,7 +337,6 @@ metrics:trend:
       - ci-metrics.jsonl
     expire_in: 1 year
   allow_failure: true
-  resource_group: plexichat-ci
 
 # =============================================================================
 # BUILD STAGE (triggered on version tags only)
@@ -377,7 +367,6 @@ build:vite:
     expire_in: 90 days
   needs: []
   allow_failure: false
-  resource_group: plexichat-ci
 
 # =============================================================================
 # TIMESTAMP STAGE (OpenTimestamps)
@@ -437,7 +426,6 @@ ots:timestamp_commit:
     - if: $CI_COMMIT_BRANCH == "master"
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   allow_failure: true
-  resource_group: plexichat-ci
 
 ots:push_proofs:
   stage: test-and-release
@@ -512,7 +500,6 @@ ots:push_proofs:
     - if: $CI_COMMIT_BRANCH == "master"
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   allow_failure: true
-  resource_group: plexichat-ci
 
 docker:nginx_bundle:
   stage: docker
@@ -547,7 +534,6 @@ docker:nginx_bundle:
       else
         echo "Skipping Docker Hub push: DOCKER_HUB_TOKEN or DOCKER_HUB_USER not set"
       fi
-  resource_group: plexichat-ci
 
 docker:cleanup_old_images:
   stage: docker
@@ -596,7 +582,6 @@ docker:cleanup_old_images:
       # Keep all releases (no deletion)
       echo "Keeping all release tags: $RELEASE_TAGS"
   allow_failure: true
-  resource_group: plexichat-ci
 
 # =============================================================================
 # RELEASE STAGE (triggered on version tags only)
@@ -642,7 +627,6 @@ release:create_release:
     - build:vite
     - docker:nginx_bundle
   allow_failure: false
-  resource_group: plexichat-ci
 
 create_merge_request:
   stage: request-merge
@@ -688,7 +672,6 @@ create_merge_request:
         "${API}/merge_requests/${MR_IID}/merge" | jq '.'
   rules:
     - if: $CI_COMMIT_BRANCH == "dev"
-  resource_group: plexichat-ci
 
 validate_master_and_tag:
   stage: test-and-release
@@ -708,4 +691,3 @@ validate_master_and_tag:
     - git push "$REPO_URL" "$BUILD_TAG" -o ci.skip
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
-  resource_group: plexichat-ci
