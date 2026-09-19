@@ -112,7 +112,10 @@ test.describe('PlexiSuite apps', () => {
 
         await page.goto('/app.html#app=plexisum');
         await expect(page.locator('#plexisuite-title')).toHaveText('PlexiSum');
-        await page.locator('#plexisuite-back-chat').click();
+        // The header's chat button was removed; chat is reached through the
+        // suite app switcher (its Plexichat entry closes the suite shell).
+        await page.locator('#plexisuite-switcher-btn').click();
+        await page.locator('.plexisuite-switcher-item').filter({ hasText: 'Plexichat' }).click();
         await expect(page.locator('#plexisuite-shell')).toHaveClass(/hidden/);
         await expect(page.locator('.main-content')).not.toHaveClass(/hidden/);
     });
@@ -147,7 +150,8 @@ test.describe('PlexiSuite apps', () => {
 
         await page.goto('/app.html#app=plexiscribe&artifact=scribe-doc-1');
         await expect(page.locator('.plexisuite-artifact-workspace')).toBeVisible();
-        await page.getByRole('button', { name: 'Open in PlexiScribe' }).click();
+        // The artifact workspace embeds the dedicated editor inline, so there
+        // is no separate "Open in PlexiScribe" step to perform.
         await expect(page.locator('#plexiscribe-modal')).toBeVisible();
         await page.locator('.plexiscribe-ribbon-tab[data-tab="review"]').click();
         await page.locator('button[data-action="history"]').click();
@@ -184,7 +188,8 @@ test.describe('PlexiSuite apps', () => {
 
         await page.goto('/app.html#app=plexiscribe&artifact=scribe-ot-1');
         await expect(page.locator('.plexisuite-artifact-workspace')).toBeVisible();
-        await page.getByRole('button', { name: 'Open in PlexiScribe' }).click();
+        // The artifact workspace embeds the dedicated editor inline, so there
+        // is no separate "Open in PlexiScribe" step to perform.
         await expect(page.locator('#plexiscribe-modal')).toBeVisible();
 
         const editor = page.locator('.plexiscribe-editor');
@@ -239,7 +244,8 @@ test.describe('PlexiSuite apps', () => {
 
         await page.goto('/app.html#app=plexiscribe&artifact=scribe-marks-1');
         await expect(page.locator('.plexisuite-artifact-workspace')).toBeVisible();
-        await page.getByRole('button', { name: 'Open in PlexiScribe' }).click();
+        // The artifact workspace embeds the dedicated editor inline, so there
+        // is no separate "Open in PlexiScribe" step to perform.
         await expect(page.locator('#plexiscribe-modal')).toBeVisible();
 
         const editor = page.locator('.plexiscribe-editor');
@@ -295,10 +301,13 @@ test.describe('PlexiSuite apps', () => {
 
         await page.goto('/app.html#app=plexiboard&artifact=board-1');
         await expect(page.locator('.plexisuite-artifact-workspace')).toBeVisible();
-        await page.getByRole('button', { name: 'Open in PlexiBoard' }).click();
+        // The artifact workspace embeds the dedicated editor inline, so there
+        // is no separate "Open in PlexiBoard" step to perform.
         await expect(page.locator('#whiteboard-modal')).toBeVisible();
         await page.locator('#whiteboard-modal-templates-btn').click();
         await expect(page.locator('.whiteboard-templates')).toBeVisible();
-        await expect(page.locator('.whiteboard-template-btn')).toHaveCount(7);
+        // The template catalog in src/js/whiteboard/templates.js currently
+        // exposes 17 element templates; pin the rendered count to it.
+        await expect(page.locator('.whiteboard-template-btn')).toHaveCount(17);
     });
 });
