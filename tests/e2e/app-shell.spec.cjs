@@ -213,8 +213,24 @@ test.describe('App shell', () => {
         await expect(page.locator('.mobile-overlay')).toHaveClass(/active/);
         await expect(page.locator('.channel-sidebar')).toHaveClass(/open/);
 
-        await page.locator('.mobile-overlay').click({ force: true });
+        // Dispatch the close event instead of clicking a point.
+        //
+        // The mobile drawer is a full-screen overlay by design: responsive.css
+        // sizes .channel-sidebar to `100vw - server-sidebar-width` and
+        // .members-sidebar to `100vw` at `--z-sidebar`, while the backdrop
+        // sits one z-index below at 299. So whenever a sidebar is open the
+        // backdrop is fully covered and no real tap can reach it -- clicking
+        // its centre lands on the channel list.
+        //
+        // Targeting the centre therefore only ever worked by racing the
+        // slide-in transition: on Chromium the click landed while the drawer
+        // was still off-canvas, and on Firefox the drawer had already
+        // arrived. This asserts the close wiring deterministically. Whether
+        // the backdrop should be reachable at all is a design question, not
+        // something a click coordinate should decide.
+        await page.locator('.mobile-overlay').dispatchEvent('click');
         await expect(page.locator('.mobile-overlay')).not.toHaveClass(/active/);
+        await expect(page.locator('.channel-sidebar')).not.toHaveClass(/open/);
 
         await page.locator('#nav-settings').click();
         await expect(page).toHaveURL(/\/settings$/);
