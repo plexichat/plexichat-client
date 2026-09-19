@@ -3,19 +3,25 @@ const { test, expect } = require('@playwright/test');
 const { authenticateWithMocks, mockPlexiApi, seedLocalStorage } = require('./helpers.cjs');
 
 test.describe('Client session flows', () => {
-    test('mocked login state populates the API server and bearer storage', async ({ page }) => {
+    test('mocked login state populates the API server and in-memory bearer (never persisted storage)', async ({ page }) => {
         const { session } = await authenticateWithMocks(page, {
             api: { servers: [], relationships: [] },
         });
         expect(session.status).toBe(200);
 
+        // Security contract: the bearer lives in memory only. The legacy
+        // storage seed is migrated on boot and removed, never written back,
+        // so script access (XSS) cannot steal it; the session cookie set by
+        // the real server carries cross-load auth instead.
         const state = await page.evaluate(() => ({
             server: localStorage.getItem('plexichat_server_url'),
-            token: sessionStorage.getItem('plexichat_api_access_token'),
+            token: window.PlexiAPI?.token || null,
+            storedToken: sessionStorage.getItem('plexichat_api_access_token'),
         }));
         expect(state).toEqual({
             server: 'https://example.com',
             token: 'playwright-session-token-12345',
+            storedToken: null,
         });
     });
 
