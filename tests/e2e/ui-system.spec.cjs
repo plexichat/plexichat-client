@@ -108,10 +108,17 @@ test('hovering a message row raises a visible background tint', async ({ page, i
     await page.waitForTimeout(200); // let any hover state settle
     const before = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
     await row.hover();
-    await page.waitForTimeout(200); // let the background transition land
-    const after = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
-
-    expect(after).not.toBe(before);
+    // The row transitions `background`, so getComputedStyle reports the
+    // *animated* value. A fixed sleep means reading whatever the transition
+    // happens to have reached by then, which is not the same instant in every
+    // engine: WebKit under load still reported the transparent start value
+    // after 200ms, while Chromium had already advanced. Poll the real
+    // assertion instead of trusting a sleep margin.
+    let after = before;
+    await expect(async () => {
+        after = await row.evaluate((el) => getComputedStyle(el).backgroundColor);
+        expect(after).not.toBe(before);
+    }).toPass({ timeout: 5000 });
     expect(after).not.toBe('rgba(0, 0, 0, 0)');
     // Hover tints are semi-transparent overlays by design, never opaque fills.
     const alpha = after.replace(/^rgba?\(([^)]+)\)$/, '$1').split(',').map(Number);
@@ -186,7 +193,7 @@ test('channel items highlight with a tinted pill and accent icon when active', a
 
     const active = page.locator('.channel-item.active').first();
     await expect(active).toBeVisible();
-    const result = await active.evaluate((el) => {
+    const readActive = () => active.evaluate((el) => {
         const bg = getComputedStyle(el).backgroundColor;
         const parts = bg.replace(/^rgba?\(([^)]+)\)$/, '$1').split(',').map(Number);
         // Probe element resolves --accent in the same computed format as the
@@ -204,8 +211,15 @@ test('channel items highlight with a tinted pill and accent icon when active', a
             accentComputed,
         };
     });
+    // The active pill fades in through the row's own background transition, so
+    // a read taken straight after toBeVisible() can still see the transparent
+    // start value (this flaked on WebKit). Poll until the tint has landed.
+    let result = await readActive();
+    await expect(async () => {
+        result = await readActive();
+        expect(result.bg).not.toBe('rgba(0, 0, 0, 0)');
+    }).toPass({ timeout: 5000 });
     // Active pill is an accent tint: non-transparent, semi-transparent fill.
-    expect(result.bg).not.toBe('rgba(0, 0, 0, 0)');
     expect(result.bgAlpha).toBeGreaterThan(0);
     expect(result.bgAlpha).toBeLessThan(0.5);
     // The channel icon must take the accent color.
@@ -223,13 +237,17 @@ test('server icon morphs to a circle on hover', async ({ page, isMobile }) => {
     const item = page.locator('#add-server-btn');
     const before = parseFloat(await item.evaluate((el) => getComputedStyle(el).borderRadius));
     await item.hover();
-    await page.waitForTimeout(450); // radius morphs over ~420ms
-    const afterRaw = await item.evaluate((el) => getComputedStyle(el).borderRadius);
-    const after = parseFloat(afterRaw);
-    // The morph target is the full circle (--radius-full), not just "different".
-    expect(after).toBeGreaterThan(before);
-    const size = parseFloat(await item.evaluate((el) => getComputedStyle(el).width));
-    expect(after).toBeGreaterThanOrEqual(size / 2);
+    // The radius morphs over ~420ms, so a 450ms sleep left 30ms of margin and
+    // read a mid-transition value whenever the engine ran late (this test
+    // flaked on WebKit). Poll until the morph actually lands, then assert the
+    // target: the full circle (--radius-full), not just "different".
+    let after = before;
+    await expect(async () => {
+        after = parseFloat(await item.evaluate((el) => getComputedStyle(el).borderRadius));
+        const size = parseFloat(await item.evaluate((el) => getComputedStyle(el).width));
+        expect(after).toBeGreaterThan(before);
+        expect(after).toBeGreaterThanOrEqual(size / 2);
+    }).toPass({ timeout: 5000 });
 });
 
 test('surface tokens flip when the color theme changes, accent stays pinned', async ({ page }) => {
