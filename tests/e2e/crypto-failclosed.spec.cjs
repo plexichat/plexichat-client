@@ -17,9 +17,39 @@
  * stubbed where cacheMessages needs it.
  */
 const path = require('node:path');
+const esbuild = require('esbuild');
 const { test, expect } = require('@playwright/test');
 
 const JS_DIR = path.join(__dirname, '..', '..', 'src', 'js');
+
+// state.js is an ES module with relative imports, so the blank-page harness
+// cannot load it as a classic script. Bundle it to IIFE once (the same real
+// sources, no mocks) and inject the bundle instead. The wrapper re-exports
+// the namespaced DB-name helper so a test can keep its stubbed AppState.db
+// aligned with the name ensureDbForCurrentUser() expects.
+let stateBundle = null;
+function getStateBundle() {
+    if (!stateBundle) {
+        stateBundle = esbuild.buildSync({
+            stdin: {
+                contents: [
+                    "import './state.js';",
+                    "import { getNamespacedDBName } from './state-helpers.js';",
+                    'export const namespacedDbName = (appState) => getNamespacedDBName(appState);',
+                ].join('\n'),
+                resolveDir: JS_DIR,
+                sourcefile: 'state-test-entry.js',
+                loader: 'js',
+            },
+            bundle: true,
+            format: 'iife',
+            globalName: '__stateTest',
+            platform: 'browser',
+            write: false,
+        }).outputFiles[0].text;
+    }
+    return stateBundle;
+}
 
 test.describe('fail-closed cache encryption', () => {
     test.beforeEach(async ({ page }) => {
@@ -47,41 +77,79 @@ test.describe('fail-closed cache encryption', () => {
                         console.error = originalError;
                     }
                 };
-                // Fake IndexedDB that records writes / serves reads without a
-                // real DB. Must live in the page: cacheMessages and
+                // state.js publishes the SAME object it closes over
+                // (window.AppState = AppState), so a stub must MUTATE that
+                // object. Replacing window.AppState would leave the module
+                // functions reading the original, empty one.
+                window.__stubAppState = (patch) =>
+                    Object.assign(window.AppState, patch);
+                // Minimal fake IndexedDB: records writes, serves count/cursor
+                // reads, and settles transactions on the next microtask (the
+                // real code assigns tx.oncomplete synchronously after calling
+                // transaction()). Must live in the page: cacheMessages and
                 // getCachedMessages run inside page.evaluate bodies.
-                window.__fakeDb = ({ puts = null, records = [] } = {}) => ({
-                    transaction() {
-                        return {
-                            objectStore() {
-                                return {
-                                    put(record) {
-                                        if (puts) puts.push(record);
-                                    },
-                                    index() {
-                                        return {
-                                            getAll(channelId) {
-                                                const req = {};
-                                                req.result = records.filter(
-                                                    (r) => r.channel_id === channelId,
-                                                );
-                                                queueMicrotask(() => {
-                                                    if (req.onsuccess) req.onsuccess();
-                                                });
-                                                return req;
-                                            },
-                                        };
-                                    },
-                                };
-                            },
-                        };
-                    },
-                });
+                window.__fakeDb = ({ puts = null, records = [] } = {}) => {
+                    const store = {
+                        put(record) {
+                            if (puts) puts.push(record);
+                            return {};
+                        },
+                        delete() {
+                            return {};
+                        },
+                        index() {
+                            return {
+                                count() {
+                                    const req = { result: records.length };
+                                    queueMicrotask(() => {
+                                        if (req.onsuccess) req.onsuccess();
+                                    });
+                                    return req;
+                                },
+                                openCursor() {
+                                    const req = {};
+                                    let i = 0;
+                                    const step = () => {
+                                        const value = records[i];
+                                        const cursor =
+                                            value === undefined
+                                                ? null
+                                                : {
+                                                      value,
+                                                      delete() {},
+                                                      continue() {
+                                                          i += 1;
+                                                          queueMicrotask(step);
+                                                      },
+                                                  };
+                                        if (req.onsuccess) {
+                                            req.onsuccess({
+                                                target: { result: cursor },
+                                            });
+                                        }
+                                    };
+                                    queueMicrotask(step);
+                                    return req;
+                                },
+                            };
+                        },
+                    };
+                    return {
+                        objectStoreNames: { contains: () => true },
+                        transaction() {
+                            const tx = { objectStore: () => store, error: null };
+                            queueMicrotask(() => {
+                                if (tx.oncomplete) tx.oncomplete();
+                            });
+                            return tx;
+                        },
+                    };
+                };
             `,
         });
         // Classic scripts (window globals), loaded in dependency order.
         await page.addScriptTag({ path: path.join(JS_DIR, 'crypto.js') });
-        await page.addScriptTag({ path: path.join(JS_DIR, 'state.js') });
+        await page.addScriptTag({ content: getStateBundle() });
     });
 
     test('encrypt() throws while uninitialized — no plaintext fallback', async ({ page }) => {
@@ -207,10 +275,11 @@ test.describe('fail-closed cache encryption', () => {
         const { value: result } = await page.evaluate(() =>
             window.__captureErrors(async () => {
                 const puts = [];
-                window.AppState = {
-                    currentUser: { id: 'user-1' },
+                window.__stubAppState({ currentUser: { id: 'user-1' } });
+                window.__stubAppState({
                     db: window.__fakeDb({ puts }),
-                };
+                    _dbName: window.__stateTest.namespacedDbName(window.AppState),
+                });
                 window.PlexiAPI = { getToken: () => null };
 
                 await window.cacheMessages('channel-1', [
@@ -245,10 +314,11 @@ test.describe('fail-closed cache encryption', () => {
         const { value: result } = await page.evaluate(() =>
             window.__captureErrors(async () => {
                 const puts = [];
-                window.AppState = {
-                    currentUser: { id: 'user-1' },
+                window.__stubAppState({ currentUser: { id: 'user-1' } });
+                window.__stubAppState({
                     db: window.__fakeDb({ puts }),
-                };
+                    _dbName: window.__stateTest.namespacedDbName(window.AppState),
+                });
                 // No PlexiAPI stub: the lazy-init gate is skipped entirely, so
                 // no credential error fires and the refusal is the only signal.
 
@@ -280,10 +350,11 @@ test.describe('fail-closed cache encryption', () => {
         const { value: result } = await page.evaluate(() =>
             window.__captureErrors(async () => {
                 const puts = [];
-                window.AppState = {
-                    currentUser: { id: 'user-1' },
+                window.__stubAppState({ currentUser: { id: 'user-1' } });
+                window.__stubAppState({
                     db: window.__fakeDb({ puts }),
-                };
+                    _dbName: window.__stateTest.namespacedDbName(window.AppState),
+                });
                 window.PlexiAPI = { getToken: () => 'session-token-abc' };
 
                 await window.cacheMessages('channel-1', [
@@ -293,7 +364,8 @@ test.describe('fail-closed cache encryption', () => {
                 return {
                     putCount: puts.length,
                     channelId: record.channel_id,
-                    contentKept: record.content === 'secret',
+                    // C1: the plaintext content must never be written at rest.
+                    plaintextStripped: !('content' in record),
                     encryptedPrefix: record._encrypted_content
                         ? record._encrypted_content.slice(0, 7)
                         : null,
@@ -302,28 +374,31 @@ test.describe('fail-closed cache encryption', () => {
         );
         expect(result.putCount).toBe(1);
         expect(result.channelId).toBe('channel-1');
-        expect(result.contentKept).toBe(true);
+        expect(result.plaintextStripped).toBe(true);
         expect(result.encryptedPrefix).toBe('ENC:C2:');
     });
 
     test('getCachedMessages decrypts ENC:C2: entries back to the original content', async ({ page }) => {
         const { value: result } = await page.evaluate(() =>
             window.__captureErrors(async () => {
-                window.AppState = { currentUser: { id: 'user-1' }, db: null };
+                window.__stubAppState({ currentUser: { id: 'user-1' }, db: null });
                 window.PlexiAPI = { getToken: () => 'session-token-abc' };
                 await window.PlexiCrypto.init('user-1', 'session-token-abc');
                 const ciphertext = await window.PlexiCrypto.encrypt('hello from cache');
 
-                window.AppState.db = window.__fakeDb({
-                    records: [
-                        {
-                            id: 'm1',
-                            channel_id: 'channel-1',
-                            content: 'hello from cache',
-                            _encrypted_content: ciphertext,
-                            created_at: 100,
-                        },
-                    ],
+                window.__stubAppState({
+                    db: window.__fakeDb({
+                        records: [
+                            {
+                                id: 'm1',
+                                channel_id: 'channel-1',
+                                content: 'hello from cache',
+                                _encrypted_content: ciphertext,
+                                created_at: 100,
+                            },
+                        ],
+                    }),
+                    _dbName: window.__stateTest.namespacedDbName(window.AppState),
                 });
                 const messages = await window.getCachedMessages('channel-1');
                 return messages.map((m) => ({ id: m.id, content: m.content }));
