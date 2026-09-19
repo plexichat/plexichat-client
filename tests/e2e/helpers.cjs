@@ -995,6 +995,79 @@ async function logoutSession(page) {
  * @param {Object} op - { operation_id, operation_type, sheet_id, base_revision, result_revision, cells }
  */
 /**
+ * Capture the PlexiSum workspace's layout geometry in one shot: the Univer
+ * host box and its computed min-height, every canvas box (CSS px plus backing
+ * store px), and the chrome stacked above the grid.
+ *
+ * The grid's height guard exists because Univer's sheet canvas silently
+ * collapses to a ~2px strip when its host is allowed to shrink (the host's
+ * height floors exist to prevent exactly that), and when it does, the bare
+ * assertion failure says only "expected 177 > 150" — no clue which layer
+ * broke. Reporting the whole box chain makes the culprit obvious: a host at
+ * its 320px floor with a 671px wrapped toolbar is a very different bug from a
+ * canvas that never sized its backing store.
+ *
+ * Returns null before the host has mounted.
+ * @param {import('@playwright/test').Page} page
+ */
+async function sumCanvasGeometry(page) {
+    return page.evaluate(() => {
+        const host = document.querySelector('.plexisum-univer-host');
+        if (!host) return null;
+        const box = (el) => {
+            if (!el) return null;
+            const rect = el.getBoundingClientRect();
+            return {
+                width: Math.round(rect.width),
+                height: Math.round(rect.height),
+                top: Math.round(rect.top),
+            };
+        };
+        const canvases = Array.from(host.querySelectorAll('canvas')).map((canvas) => ({
+            ...box(canvas),
+            backingWidth: canvas.width,
+            backingHeight: canvas.height,
+        }));
+        const largest = canvases.length
+            ? canvases.reduce((a, b) => (a.width * a.height > b.width * b.height ? a : b))
+            : null;
+        const workspace = document.querySelector('.plexisum-workspace');
+        return {
+            host: box(host),
+            hostMinHeight: getComputedStyle(host).minHeight,
+            largest,
+            canvasCount: canvases.length,
+            toolbar: box(document.querySelector('.plexisum-toolbar')),
+            formulaBar: box(document.querySelector('.plexisum-formula-bar')),
+            workspaceScroll: workspace
+                ? { clientHeight: workspace.clientHeight, scrollHeight: workspace.scrollHeight }
+                : null,
+        };
+    });
+}
+
+/**
+ * Render a sumCanvasGeometry() reading as a one-line diagnostic suitable for
+ * an assertion message.
+ * @param {Awaited<ReturnType<typeof sumCanvasGeometry>>} geometry
+ */
+function formatSumCanvasGeometry(geometry) {
+    if (!geometry) return 'PlexiSum Univer host never mounted';
+    const show = (label, b) => (b ? `${label}=${b.width}x${b.height}@top${b.top}` : `${label}=none`);
+    return [
+        show('host', geometry.host),
+        `hostMinHeight=${geometry.hostMinHeight}`,
+        show('largestCanvas', geometry.largest),
+        `canvases=${geometry.canvasCount}`,
+        show('toolbar', geometry.toolbar),
+        show('formulaBar', geometry.formulaBar),
+        geometry.workspaceScroll
+            ? `workspace=${geometry.workspaceScroll.clientHeight}/${geometry.workspaceScroll.scrollHeight}`
+            : 'workspace=none',
+    ].join(' ');
+}
+
+/**
  * Measure the largest canvas inside the PlexiSum Univer host (the main sheet,
  * not the formula bar). Returns { width, height, backingWidth, backingHeight }
  * in CSS px / backing-store px, or null when no host/canvas is present yet.
@@ -1002,21 +1075,8 @@ async function logoutSession(page) {
  * @param {import('@playwright/test').Page} page
  */
 async function largestSumCanvasBox(page) {
-    return page.evaluate(() => {
-        const host = document.querySelector('.plexisum-univer-host');
-        if (!host) return null;
-        const canvases = Array.from(host.querySelectorAll('canvas')).map((canvas) => {
-            const rect = canvas.getBoundingClientRect();
-            return {
-                width: rect.width,
-                height: rect.height,
-                backingWidth: canvas.width,
-                backingHeight: canvas.height,
-            };
-        });
-        if (!canvases.length) return null;
-        return canvases.reduce((a, b) => (a.width * a.height > b.width * b.height ? a : b));
-    });
+    const geometry = await sumCanvasGeometry(page);
+    return geometry?.largest ?? null;
 }
 
 /**
@@ -1088,6 +1148,8 @@ module.exports = {
     createSession,
     logoutSession,
     largestSumCanvasBox,
+    sumCanvasGeometry,
+    formatSumCanvasGeometry,
     seedLocalStorage,
     mockPlexiApi,
     authenticateWithMocks,

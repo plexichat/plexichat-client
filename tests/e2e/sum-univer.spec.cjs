@@ -10,7 +10,7 @@
  * (plexisum.test-hook) because the engine paints to canvas, not the DOM.
  */
 const { test, expect } = require('@playwright/test');
-const { authenticateWithMocks, injectRemoteSumOp, largestSumCanvasBox, MIN_SUM_CANVAS_HEIGHT } = require('./helpers.cjs');
+const { authenticateWithMocks, injectRemoteSumOp, largestSumCanvasBox, sumCanvasGeometry, formatSumCanvasGeometry, MIN_SUM_CANVAS_HEIGHT } = require('./helpers.cjs');
 
 const REVENUE_WORKBOOK = {
     id: 'workbook-1',
@@ -59,8 +59,9 @@ test.describe('PlexiSum renderer', () => {
         // spec) sits between them with margin on both sides, so a partial
         // collapse still fails.
         await expect(async () => {
-            const largest = await largestSumCanvasBox(page);
-            expect(largest?.height).toBeGreaterThan(MIN_SUM_CANVAS_HEIGHT);
+            const geometry = await sumCanvasGeometry(page);
+            expect(geometry?.largest?.height, formatSumCanvasGeometry(geometry))
+                .toBeGreaterThan(MIN_SUM_CANVAS_HEIGHT);
         }).toPass({ timeout: 30000 });
         // The mocked viewport was honored: revision advanced to the store value.
         await expect(page.locator('.plexisum-revision')).toHaveText('Rev 4');

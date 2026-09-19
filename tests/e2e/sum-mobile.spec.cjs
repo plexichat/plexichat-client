@@ -9,7 +9,7 @@
  * even though the toolbar wraps onto multiple rows at 390px.
  */
 const { test, expect } = require('@playwright/test');
-const { authenticateWithMocks, largestSumCanvasBox, MIN_SUM_CANVAS_HEIGHT } = require('./helpers.cjs');
+const { authenticateWithMocks, sumCanvasGeometry, formatSumCanvasGeometry, MIN_SUM_CANVAS_HEIGHT } = require('./helpers.cjs');
 
 const REVENUE_WORKBOOK = {
     id: 'workbook-1',
@@ -63,8 +63,9 @@ test.describe('PlexiSum mobile workspace', () => {
         // header, and the canvas only exists once the viewport has seeded, so
         // both assertions converge inside the same retry window.
         await expect(async () => {
-            const largest = await largestSumCanvasBox(page);
-            expect(largest?.height).toBeGreaterThan(MIN_SUM_CANVAS_HEIGHT);
+            const geometry = await sumCanvasGeometry(page);
+            expect(geometry?.largest?.height, formatSumCanvasGeometry(geometry))
+                .toBeGreaterThan(MIN_SUM_CANVAS_HEIGHT);
             await expect(page.locator('.plexisum-revision')).toHaveText('Rev 4');
         }).toPass({ timeout: 30000 });
     });
