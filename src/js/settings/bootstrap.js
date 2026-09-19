@@ -16,7 +16,7 @@ import { loadPasskeys } from './security/passkeys.js';
 import { setupPasskeyListeners } from './security/index.js';
 import { loadSessions } from './sessions/index.js';
 import { setupSessionSettings } from './sessions/settings.js';
-import { setupTheme } from './appearance/index.js';
+import { setupTheme, loadSavedTheme } from './appearance/index.js';
 import { setupPrivacyToggles, setupDefaultDMSettings, setupTelemetrySettings } from './privacy/toggles.js';
 import { initConnection } from './connection/index.js';
 import { setupFeedbackForm } from './feedback/index.js';
@@ -73,7 +73,11 @@ export async function init() {
     }
 
     try {
-        window.loadSavedTheme();
+        // Use the settings appearance module, not the global
+        // window.loadSavedTheme (ui/theme.js). The global applies the theme
+        // but never syncs the settings page's theme/accent radio inputs, so
+        // saved preferences showed the right theme with unchecked controls.
+        loadSavedTheme();
         console.log('Theme loaded');
     } catch (e) {
         console.error('Error loading theme:', e);
