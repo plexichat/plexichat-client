@@ -251,10 +251,10 @@ if (typeof window !== 'undefined') {
     window.loadFriendsList = loadFriendsList;
     // Preserve the legacy Promise-returning global adapters while using the
     // statically imported implementations that Vite can graph correctly.
-    window.sendFriendRequest = async (...args) => window.sendFriendRequest(...args);
+    window.sendFriendRequest = async (...args) => sendFriendRequest(...args);
     window.renderFriendsList = renderFriendsList;
     window.openDM = openDM;
-    window.sendPersonalNote = async (...args) => window.sendPersonalNote(...args);
+    window.sendPersonalNote = async (...args) => sendPersonalNote(...args);
     window.handleRelationshipAdd = async (...args) => handleRelationshipAdd(...args);
     window.handleRelationshipRemove = async (...args) => handleRelationshipRemove(...args);
     window.handlePresenceUpdate = async (...args) => handlePresenceUpdate(...args);
@@ -267,6 +267,8 @@ import { QRScanner, generateFriendQRCode } from './qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
 import { openDM } from './actions/dm.js';
+import { sendFriendRequest } from './actions/requests.js';
+import { sendPersonalNote } from './notes/cloud.js';
 import {
     handleRelationshipAdd,
     handleRelationshipRemove,
