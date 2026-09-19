@@ -26,6 +26,36 @@ function getDaysInMonth(year, month) {
     return new Date(year, month + 1, 0).getDate();
 }
 
+// Collect the day-serials of an optional `holidays` argument into a Set.
+//
+// The argument arrives exactly like any other range in this engine: a single
+// value, or an array whose entries may themselves be arrays (a rectangle of
+// cells). Excel ignores blanks and non-date entries inside a holiday range
+// rather than failing the whole formula, so a stray label cell must not turn a
+// valid NETWORKDAYS into #VALUE!; toNumber() throws on such a value, hence the
+// guard.
+function holidaySerials(arg) {
+    const serials = new Set();
+    if (arg === null || arg === undefined) return serials;
+
+    const add = (value) => {
+        if (value === null || value === undefined || value === '') return;
+        let numeric;
+        try {
+            numeric = toNumber(value);
+        } catch {
+            return;
+        }
+        if (Number.isFinite(numeric)) serials.add(Math.floor(numeric));
+    };
+
+    for (const row of Array.isArray(arg) ? arg : [arg]) {
+        if (Array.isArray(row)) row.forEach(add);
+        else add(row);
+    }
+    return serials;
+}
+
 export const DateFunctions = {
     /**
      * DATE(year, month, day)
@@ -173,13 +203,17 @@ export const DateFunctions = {
         
         const startDate = serialToDate(toNumber(args[0]));
         const endDate = serialToDate(toNumber(args[1]));
+        const holidays = holidaySerials(args[2]);
         
         let count = 0;
         const current = new Date(startDate);
         
         while (current <= endDate) {
             const day = current.getDay();
-            if (day !== 0 && day !== 6) { // Not Sunday or Saturday
+            // Not Sunday or Saturday, and not a listed holiday. A holiday that
+            // lands on a weekend is already excluded, so it cannot subtract
+            // twice.
+            if (day !== 0 && day !== 6 && !holidays.has(dateToSerial(current))) {
                 count++;
             }
             current.setDate(current.getDate() + 1);
@@ -190,20 +224,28 @@ export const DateFunctions = {
     
     /**
      * WORKDAY(start_date, days, [holidays])
+     *
+     * `days` may be negative, in which case the count walks backwards (Excel
+     * behavior). Returning the start date for a negative `days` would silently
+     * disagree with every other spreadsheet.
      */
     WORKDAY: (args) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const startDate = serialToDate(toNumber(args[0]));
-        let days = toNumber(args[1]);
+        const days = Math.trunc(toNumber(args[1]));
+        const holidays = holidaySerials(args[2]);
         
         const current = new Date(startDate);
+        const step = days < 0 ? -1 : 1;
+        let remaining = Math.abs(days);
         
-        while (days > 0) {
-            current.setDate(current.getDate() + 1);
+        while (remaining > 0) {
+            current.setDate(current.getDate() + step);
             const day = current.getDay();
-            if (day !== 0 && day !== 6) { // Not Sunday or Saturday
-                days--;
+            // Not Sunday or Saturday, and not a listed holiday.
+            if (day !== 0 && day !== 6 && !holidays.has(dateToSerial(current))) {
+                remaining--;
             }
         }
         

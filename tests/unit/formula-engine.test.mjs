@@ -257,6 +257,54 @@ test('date functions', () => {
     expectNumber(engine.evaluate('=DAYS(45306, 45300)', r), 6);
 });
 
+test('NETWORKDAYS and WORKDAY honor the holidays argument', () => {
+    // Both functions document an optional `holidays` argument. Neither used
+    // it, so a formula supplying holidays got a plausible-looking count that
+    // silently ignored them.
+    const engine = createFormulaEngine();
+    // DATE(2024,1,15) = serial 45306 (a Monday), so:
+    //   Jan 1 = 45292, Jan 6 = 45297 (Sat), Jan 7 = 45298 (Sun).
+    const r = () => null;
+
+    // Jan 1-7 2024 contains five weekdays (Mon-Fri).
+    expectNumber(engine.evaluate('=NETWORKDAYS(DATE(2024, 1, 1), DATE(2024, 1, 7))', r), 5);
+    // A single-value holiday (Wed Jan 3) drops one weekday.
+    expectNumber(
+        engine.evaluate('=NETWORKDAYS(DATE(2024, 1, 1), DATE(2024, 1, 7), DATE(2024, 1, 3))', r),
+        4,
+    );
+    // A holiday that lands on a weekend is already excluded, so it must not
+    // subtract twice (Sat Jan 6).
+    expectNumber(
+        engine.evaluate('=NETWORKDAYS(DATE(2024, 1, 1), DATE(2024, 1, 7), DATE(2024, 1, 6))', r),
+        5,
+    );
+
+    // Holidays supplied as a range: A1:C2 is a rectangle containing one
+    // holiday plus a blank and a text label, neither of which may poison the
+    // result.
+    const cells = makeCells({
+        '0:0': { value: 45294 },              // A1 = Wed Jan 3
+        '0:1': { value: null },               // B1 blank
+        '0:2': { value: 'note', value_type: 'text' }, // C1 label
+    });
+    const rangeResolver = resolverFrom(cells);
+    expectNumber(
+        engine.evaluate('=NETWORKDAYS(DATE(2024, 1, 1), DATE(2024, 1, 7), A1:C1)', rangeResolver),
+        4,
+    );
+
+    // WORKDAY: Jan 15 (Mon) + 1 workday = Jan 16; Jan 19 (Fri) + 1 = Mon Jan 22.
+    expectNumber(engine.evaluate('=WORKDAY(DATE(2024, 1, 15), 1)', r), 45307);
+    expectNumber(engine.evaluate('=WORKDAY(DATE(2024, 1, 19), 1)', r), 45313);
+    // Holidays push the result past the holiday.
+    expectNumber(engine.evaluate('=WORKDAY(DATE(2024, 1, 15), 1, DATE(2024, 1, 16))', r), 45308);
+    // Negative days walk backwards instead of returning the start date.
+    expectNumber(engine.evaluate('=WORKDAY(DATE(2024, 1, 15), -1)', r), 45303);
+    // Zero days is the start date itself.
+    expectNumber(engine.evaluate('=WORKDAY(DATE(2024, 1, 15), 0)', r), 45306);
+});
+
 test('date arithmetic helpers', () => {
     const engine = createFormulaEngine();
     const r = () => null;
