@@ -93,8 +93,17 @@
 
 /* ── 3. PlexiSum workbook workspace: same guarantee — toolbar chrome fixed,
  *      grid area fills. The Univer host is absolutely filled by its own
- *      stylesheet; this only ensures its box gets real height. ──────────── */
+ *      stylesheet; this only ensures its box gets real height.
+ *
+ *      NOTE: no `min-height: 0` here. The grid host carries deliberate
+ *      height floors (320px from plexisum.css / plexisum-univer.css, 480px
+ *      on narrow viewports from launcher.css) that exist precisely because
+ *      Univer's inner canvas collapses to a ~2px strip when its host is
+ *      allowed to shrink to nothing. A `min-height: 0` reset in this
+ *      stylesheet outranks all of them (this file is injected after the
+ *      entry CSS) and silently re-introduced that collapse. The floors plus
+ *      the workspace's own `overflow-y: auto` keep the sheet usable and the
+ *      chrome above it reachable by scrolling. ────────────────────────── */
 .plexisuite-shell.plexisuite-workspace-mode .plexisum-grid-host {
     flex: 1 1 auto;
-    min-height: 0;
 }
