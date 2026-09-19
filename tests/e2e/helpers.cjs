@@ -167,10 +167,18 @@ async function mockPlexiApi(page, overrides = {}) {
         }
 
         if (apiPath === '/auth/logout' && method === 'POST') {
+            // End the emulated server session so a later cross-page auth check
+            // stops reporting the user as signed in.
+            page.__plexiAuthed = false;
             return fulfillJson({ success: true });
         }
 
         if (apiPath === '/auth/login' && method === 'POST') {
+            // The real login establishes a server-side session that the
+            // browser then carries with the HttpOnly plexichat_token cookie.
+            // Emulate that session here: the bearer lives in memory only, so
+            // request headers alone cannot authenticate a fresh page load.
+            page.__plexiAuthed = true;
             return fulfillJson({
                 token: 'playwright-session-token-12345',
                 user: fixtures.user,
@@ -178,7 +186,12 @@ async function mockPlexiApi(page, overrides = {}) {
         }
 
         if (apiPath === '/users/@me' && method === 'GET') {
-            const hasAuth = Boolean(request.headers()['authorization'] || request.headers()['x-api-access-token']);
+            const headers = request.headers();
+            const hasAuth = Boolean(
+                page.__plexiAuthed
+                || headers['authorization']
+                || headers['x-api-access-token'],
+            );
             return hasAuth
                 ? fulfillJson(fixtures.user)
                 : fulfillJson({ error: { message: 'Authentication required' } }, 401);
@@ -841,7 +854,12 @@ async function createSession(page, overrides = {}) {
             localStorage.setItem('plexichat_server_url', payload.server_address);
             localStorage.setItem('plexichat_api_access_token', payload.token);
         }, sessionPayload);
-        // The mocked session is already authenticated. Navigate directly to
+        // The mocked session is signed in. Mark the emulated server session so
+        // cross-page auth checks (/users/@me) succeed the way a real session
+        // cookie does — the seeded token is migrated into memory on boot and
+        // cannot authenticate a later navigation by itself.
+        page.__plexiAuthed = true;
+        // Navigate directly to
         // the protected app instead of going through login.js's asynchronous
         // redirect, which races page.goto()/waitForURL when tests run in
         // parallel. Visible login-flow tests still use /login explicitly.
