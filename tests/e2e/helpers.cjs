@@ -1032,9 +1032,15 @@ async function sumCanvasGeometry(page) {
             ? canvases.reduce((a, b) => (a.width * a.height > b.width * b.height ? a : b))
             : null;
         const workspace = document.querySelector('.plexisum-workspace');
+        // The outer grid host carries its own floor (plexisum.css). It is the
+        // element a later-injected stylesheet actually clobbered, and the
+        // inner Univer host's floor cannot detect that, so report both.
+        const gridHost = document.querySelector('.plexisum-grid-host');
         return {
             host: box(host),
             hostMinHeight: getComputedStyle(host).minHeight,
+            gridHost: box(gridHost),
+            gridHostMinHeight: gridHost ? getComputedStyle(gridHost).minHeight : null,
             largest,
             canvasCount: canvases.length,
             toolbar: box(document.querySelector('.plexisum-toolbar')),
@@ -1057,6 +1063,8 @@ function formatSumCanvasGeometry(geometry) {
     return [
         show('host', geometry.host),
         `hostMinHeight=${geometry.hostMinHeight}`,
+        show('gridHost', geometry.gridHost),
+        `gridHostMinHeight=${geometry.gridHostMinHeight}`,
         show('largestCanvas', geometry.largest),
         `canvases=${geometry.canvasCount}`,
         show('toolbar', geometry.toolbar),

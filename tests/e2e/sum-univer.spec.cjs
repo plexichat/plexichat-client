@@ -60,8 +60,14 @@ test.describe('PlexiSum renderer', () => {
         // collapse still fails.
         await expect(async () => {
             const geometry = await sumCanvasGeometry(page);
-            expect(geometry?.largest?.height, formatSumCanvasGeometry(geometry))
-                .toBeGreaterThan(MIN_SUM_CANVAS_HEIGHT);
+            // Both hosts are floored at 320px above the 760px breakpoint; this
+            // is the same floor contract sum-mobile.spec.cjs pins across the
+            // narrower widths, so a clobber shows up in whichever viewport the
+            // offending stylesheet happens to target.
+            const label = formatSumCanvasGeometry(geometry);
+            expect(geometry?.hostMinHeight, `univer host floor: ${label}`).toBe('320px');
+            expect(geometry?.gridHostMinHeight, `grid host floor: ${label}`).toBe('320px');
+            expect(geometry?.largest?.height, label).toBeGreaterThan(MIN_SUM_CANVAS_HEIGHT);
         }).toPass({ timeout: 30000 });
         // The mocked viewport was honored: revision advanced to the store value.
         await expect(page.locator('.plexisum-revision')).toHaveText('Rev 4');
