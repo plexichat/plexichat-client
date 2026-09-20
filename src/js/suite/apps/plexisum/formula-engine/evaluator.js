@@ -84,7 +84,12 @@ const FLAT_RANGE_FUNCTIONS = new Set(['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MIN'
 
 const LAZY_FUNCTIONS = new Set(['IF', 'IFERROR', 'IFNA', 'AND', 'OR', 'IFS', 'SWITCH', 'CHOOSE',
     'LET', 'LAMBDA', 'ISREF', 'ISFORMULA', 'SHEET', 'SHEETS',
-    'ISERROR', 'ISNA', 'OFFSET']);
+    'ISERROR', 'ISNA', 'OFFSET',
+    // COUNT/COUNTA must tolerate an error operand instead of failing on it:
+    // they classify each value (COUNT numbers only, COUNTA anything non-empty)
+    // rather than propagating the error the way SUM does. That needs the raw
+    // argument nodes so a throwing argument can be skipped per-value.
+    'COUNT', 'COUNTA']);
 
 function isError(value) {
     return typeof value === 'string' && ERROR_CODES.has(value);
@@ -526,14 +531,31 @@ export class FormulaEvaluator {
      * scalars, or nested arrays) with a callback. Mirrors getRangeValues but
      * streams values to the callback instead of collecting them.
      */
-    forEachRangeValue(args, resolver, seen, depth, fn) {
+    forEachRangeValue(args, resolver, seen, depth, fn, options = {}) {
         const walk = (arg) => {
             if (arg && typeof arg === 'object' && typeof arg.type === 'string') {
                 // Raw AST node
                 if (arg.type === NodeType.RANGE_REF) {
                     this.forEachRangeCell(arg, resolver, seen, depth + 1, fn);
                 } else {
-                    walk(this.evaluateNode(arg, resolver, seen, depth + 1));
+                    let value;
+                    try {
+                        value = this.evaluateNode(arg, resolver, seen, depth + 1);
+                    } catch (error) {
+                        // Callers like COUNT/COUNTA classify error operands
+                        // rather than propagating them, so they choose how a
+                        // throwing argument is handled instead of aborting
+                        // the whole walk: 'skip' drops it (COUNT does not count
+                        // errors), 'pass' yields the error value to fn (COUNTA
+                        // counts it as a non-empty value).
+                        if (options.onError === 'skip' && isError(error.message)) return;
+                        if (options.onError === 'pass' && isError(error.message)) {
+                            fn(error.message);
+                            return;
+                        }
+                        throw error;
+                    }
+                    walk(value);
                 }
             } else if (Array.isArray(arg)) {
                 // Already-evaluated range values

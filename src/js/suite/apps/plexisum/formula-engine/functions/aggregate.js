@@ -65,14 +65,16 @@ export const AggregateFunctions = {
      * COUNT(value1, [value2], ...)
      */
     COUNT: (args, ctx) => {
+        // COUNT is lazy (see LAZY_FUNCTIONS) so a throwing argument such as
+        // 1/0 can be tolerated. Excel's COUNT counts numbers only: an error
+        // value or non-numeric text in the arguments is ignored rather than
+        // propagated, so COUNT(1, 1/0) is 1 where SUM(1, 1/0) is #DIV/0!.
         let count = 0;
-        let error = null;
-        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val) => {
-            if (error) return;
-            if (isError(val)) { error = val; return; }
-            if (isNumeric(val)) count++;
-        });
-        if (error) return error;
+        const input = ctx.lazy ? ctx.rawArgs : args;
+        ctx.evaluator.forEachRangeValue(input, ctx.resolver, ctx.seen, ctx.depth,
+            (val) => {
+                if (isNumeric(val)) count++;
+            }, { onError: 'skip' });
         return count;
     },
     
@@ -80,14 +82,16 @@ export const AggregateFunctions = {
      * COUNTA(value1, [value2], ...)
      */
     COUNTA: (args, ctx) => {
+        // COUNTA counts every non-empty cell, and an error value is not empty,
+        // so it contributes to the total (the error is data, not a failure).
+        // A throwing argument is still an error value, so it is counted too:
+        // COUNTA(1, 1/0) is 2 whereas COUNT(1, 1/0) is 1.
         let count = 0;
-        let error = null;
-        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val) => {
-            if (error) return;
-            if (isError(val)) { error = val; return; }
-            if (val !== null && val !== undefined && val !== '') count++;
-        });
-        if (error) return error;
+        const input = ctx.lazy ? ctx.rawArgs : args;
+        ctx.evaluator.forEachRangeValue(input, ctx.resolver, ctx.seen, ctx.depth,
+            (val) => {
+                if (val !== null && val !== undefined && val !== '') count++;
+            }, { onError: 'pass' });
         return count;
     },
     

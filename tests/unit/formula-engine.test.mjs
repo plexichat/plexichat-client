@@ -170,6 +170,30 @@ test('SUM / AVERAGE / COUNT over a cell range', () => {
     expectNumber(engine.evaluate('=MAX(A1:B2)', r), 30);
 });
 
+test('aggregates follow Excel when an operand is an error', () => {
+    // SUM/AVERAGE/MIN/MAX/PRODUCT propagate the error, while COUNT ignores it
+    // (it counts numbers only) and COUNTA counts it (it is not empty).
+    const engine = createFormulaEngine();
+    const r = () => null;
+    assert.equal(engine.evaluate('=SUM(1, 1/0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=AVERAGE(1, 1/0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=MIN(1, 1/0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=MAX(1, 1/0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=PRODUCT(1, 1/0)', r), '#DIV/0!');
+    expectNumber(engine.evaluate('=COUNT(1, 1/0)', r), 1);
+    expectNumber(engine.evaluate('=COUNTA(1, 1/0)', r), 2);
+
+    // An error cell inside a referenced range behaves the same way.
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 4 },
+        '1:0': { value_type: 'formula', formula: '1/0' },
+    });
+    const rr = resolverFrom(cells);
+    assert.equal(engine.evaluate('=SUM(A1:A2)', rr), '#DIV/0!');
+    expectNumber(engine.evaluate('=COUNT(A1:A2)', rr), 1);
+    expectNumber(engine.evaluate('=COUNTA(A1:A2)', rr), 2);
+});
+
 test('conditional aggregates SUMIF / COUNTIF / AVERAGEIF', () => {
     const cells = makeCells({
         '0:0': { value_type: 'number', value: 5 },
