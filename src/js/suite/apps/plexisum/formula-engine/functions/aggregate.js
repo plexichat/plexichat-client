@@ -283,7 +283,7 @@ export const AggregateFunctions = {
         let total = 0;
         for (let i = 0; i < range.length; i++) {
             if (predicate(range[i])) {
-                total += toNumber(sumRange[i] || 0);
+                total += sumRangeValue(sumRange[i]);
             }
         }
         
@@ -324,8 +324,11 @@ export const AggregateFunctions = {
         let total = 0;
         let count = 0;
         for (let i = 0; i < range.length; i++) {
-            if (predicate(range[i])) {
-                total += toNumber(avgRange[i] || 0);
+            if (predicate(range[i]) && typeof avgRange[i] === 'number') {
+                // Excel averages only the numeric entries of the average range:
+                // text and blanks are ignored, so a match with no number at all
+                // yields #DIV/0! rather than an average of zeroes.
+                total += avgRange[i];
                 count++;
             }
         }
@@ -362,7 +365,7 @@ export const AggregateFunctions = {
                 }
             }
             if (match) {
-                total += toNumber(sumRange[i] || 0);
+                total += sumRangeValue(sumRange[i]);
             }
         }
         
@@ -428,8 +431,9 @@ export const AggregateFunctions = {
                     break;
                 }
             }
-            if (match) {
-                total += toNumber(avgRange[i] || 0);
+            if (match && typeof avgRange[i] === 'number') {
+                // As in AVERAGEIF: only numeric average-range entries count.
+                total += avgRange[i];
                 count++;
             }
         }
@@ -443,38 +447,106 @@ export const AggregateFunctions = {
 // ONCE per function call. The old inline matcher re-ran six startsWith()
 // checks plus a parseFloat for every single cell in the range - measurable
 // at 100k rows, and completely avoidable.
+/**
+ * Read a matched cell out of a sum/average range.
+ *
+ * Excel ignores entries in the summed range that are not numbers - a row that
+ * matches the criteria but holds text contributes 0 rather than failing the
+ * formula (SUMIF(A1:A3, ">1", B1:B3) is 0 when B holds text). toNumber() alone
+ * threw #VALUE! for the whole call.
+ * @param {*} value - The matched cell value.
+ */
+function sumRangeValue(value) {
+    try {
+        return toNumber(value);
+    } catch {
+        return 0;
+    }
+}
+
+/**
+ * Rank a value the way Excel orders types: numbers, then text, then logicals.
+ * @param {*} value - A cell value.
+ */
+function criteriaRank(value) {
+    if (typeof value === 'boolean') return 2;
+    if (typeof value === 'string') return 1;
+    return 0;
+}
+
+/**
+ * Order two values the way Excel sorts them: -1, 0 or 1.
+ *
+ * Excel's criteria comparisons are not plain numeric coercions: every value is
+ * ranked (number < text < FALSE < TRUE) and compared inside its rank, with text
+ * compared case-insensitively. So COUNTIF(range, "<>2") counts the text cells
+ * and COUNTIF(range, ">1") ignores them, where coercing both sides with
+ * toNumber() would throw #VALUE! instead.
+ * @param {*} left - First value.
+ * @param {*} right - Second value.
+ */
+function compareValues(left, right) {
+    const leftRank = criteriaRank(left);
+    const rightRank = criteriaRank(right);
+    if (leftRank !== rightRank) return leftRank < rightRank ? -1 : 1;
+    let a;
+    let b;
+    if (leftRank === 2) {
+        a = left ? 1 : 0;
+        b = right ? 1 : 0;
+    } else if (leftRank === 1) {
+        a = toText(left).toLowerCase();
+        b = toText(right).toLowerCase();
+    } else {
+        a = toNumber(left);
+        b = toNumber(right);
+    }
+    if (a === b) return 0;
+    return a < b ? -1 : 1;
+}
+
+/**
+ * Apply one operator-prefixed criteria to a cell value.
+ * @param {string} op - One of >=, <=, <>, >, <, =.
+ * @param {*} value - The cell value.
+ * @param {string} target - The operand after the operator.
+ */
+function criteriaOperator(op, value, target) {
+    const operand = NUMERIC_ARGUMENT.test(target) ? Number(target) : target;
+    const order = compareValues(value, operand);
+    switch (op) {
+        case '>': return order > 0;
+        case '<': return order < 0;
+        case '>=': return order >= 0;
+        case '<=': return order <= 0;
+        case '<>': return order !== 0;
+        default: return order === 0;
+    }
+}
+
 function compileCriteria(criteria) {
+    let test;
     if (typeof criteria === 'string') {
         const ops = ['>=', '<=', '<>', '>', '<', '='];
         for (const op of ops) {
-            if (criteria.startsWith(op)) {
+            // A lone operator ("<") is a plain text criteria, not a comparison
+            // against an empty operand.
+            if (criteria.length > op.length && criteria.startsWith(op)) {
                 const target = criteria.slice(op.length).trim();
-                const numTarget = parseFloat(target);
-                if (!isNaN(numTarget)) {
-                    // Numeric comparison
-                    switch (op) {
-                        case '>=': return (v) => toNumber(v) >= numTarget;
-                        case '<=': return (v) => toNumber(v) <= numTarget;
-                        case '<>': return (v) => toNumber(v) !== numTarget;
-                        case '>': return (v) => toNumber(v) > numTarget;
-                        case '<': return (v) => toNumber(v) < numTarget;
-                        default: return (v) => toNumber(v) === numTarget;
-                    }
-                }
-                // Text comparison
-                switch (op) {
-                    case '>=': return (v) => toText(v) >= target;
-                    case '<=': return (v) => toText(v) <= target;
-                    case '<>': return (v) => toText(v) !== target;
-                    case '>': return (v) => toText(v) > target;
-                    case '<': return (v) => toText(v) < target;
-                    default: return (v) => toText(v) === target;
-                }
+                test = (v) => criteriaOperator(op, v, target);
+                break;
             }
         }
-        // Exact text match
-        return (v) => toText(v) === criteria;
+        if (!test) {
+            // Exact text match, case-insensitive like Excel's.
+            const needle = criteria.toLowerCase();
+            test = (v) => toText(v).toLowerCase() === needle;
+        }
+    } else {
+        // Exact value match.
+        test = (v) => v === criteria;
     }
-    // Exact value match
-    return (v) => v === criteria;
+    // A cell that holds an error never matches a criteria; only an error in
+    // the criteria *argument* propagates.
+    return (v) => !isError(v) && test(v);
 }
