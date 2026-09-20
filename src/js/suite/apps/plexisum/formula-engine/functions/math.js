@@ -34,6 +34,23 @@ function roundScaled(scaled, mode) {
 }
 
 /**
+ * Excel's POWER, which refuses what JavaScript answers with a non-finite
+ * number.
+ *
+ * A negative base with a fractional exponent and any overflow are ``#NUM!``,
+ * and zero raised to a negative power is the division by zero in
+ * ``1 / 0 ** n``, so it is ``#DIV/0!``. ``Math.pow`` returned ``NaN`` or
+ * ``Infinity`` for all three and the raw value leaked straight into the cell.
+ * The ``^`` operator in evaluator.js applies the same rules.
+ */
+function excelPower(base, exponent) {
+    const value = Math.pow(base, exponent);
+    if (Number.isFinite(value)) return value;
+    if (base === 0 && exponent < 0) throw new Error(ErrorCodes.DIV_ZERO);
+    throw new Error(ErrorCodes.NUM);
+}
+
+/**
  * Shared implementation of Excel's legacy CEILING and FLOOR.
  *
  * Both return a multiple of ``significance``; ``mode`` names the function.
@@ -122,7 +139,7 @@ export const MathFunctions = {
      */
     POWER: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        return Math.pow(toNumber(args[0]), toNumber(args[1]));
+        return excelPower(toNumber(args[0]), toNumber(args[1]));
     },
     
     /**

@@ -252,6 +252,27 @@ test('CEILING and FLOOR follow Excel sign rules', () => {
     expectNumber(engine.evaluate('=CEILING(8.26, 0.05)', r), 8.3);
 });
 
+test('MOD and POWER match Excel on signs and non-finite results', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Excel's MOD is n - d*INT(n/d), so the result carries the divisor's sign.
+    expectNumber(engine.evaluate('=MOD(-7, 2)', r), 1);
+    expectNumber(engine.evaluate('=MOD(7, -2)', r), -1);
+    expectNumber(engine.evaluate('=MOD(-2.5, 2)', r), 1.5);
+    // A negative base with a fractional exponent, and any overflow, are #NUM!.
+    // Math.pow answered NaN/Infinity and the raw value leaked into the cell.
+    assert.equal(engine.evaluate('=POWER(-7, 0.5)', r), '#NUM!');
+    assert.equal(engine.evaluate('=(-8)^0.5', r), '#NUM!');
+    assert.equal(engine.evaluate('=1e300^2', r), '#NUM!');
+    // Zero to a negative power is 1 / 0**n, i.e. #DIV/0!.
+    assert.equal(engine.evaluate('=POWER(0, -3)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=0^-1', r), '#DIV/0!');
+    // The ordinary cases are untouched.
+    expectNumber(engine.evaluate('=0^0', r), 1);
+    expectNumber(engine.evaluate('=(-8)^3', r), -512);
+    expectNumber(engine.evaluate('=9^0.5', r), 3);
+});
+
 // ── text ──────────────────────────────────────────────────────────────────
 
 test('text functions', () => {

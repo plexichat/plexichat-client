@@ -588,8 +588,19 @@ export class FormulaEvaluator {
                 if (divisor === 0) throw new Error(ErrorCodes.DIV_ZERO);
                 return toNumber(leftVal) / divisor;
             }
-            case '^':
-                return Math.pow(toNumber(leftVal), toNumber(rightVal));
+            case '^': {
+                const base = toNumber(leftVal);
+                const exponent = toNumber(rightVal);
+                const value = Math.pow(base, exponent);
+                if (Number.isFinite(value)) return value;
+                // Math.pow answers a negative base with a fractional exponent
+                // and an overflow with NaN/Infinity; Excel raises #NUM!.
+                // Zero to a negative power is 1 / 0**n, i.e. #DIV/0!. The
+                // POWER function in functions/math.js holds the same rules.
+                throw new Error(
+                    base === 0 && exponent < 0 ? ErrorCodes.DIV_ZERO : ErrorCodes.NUM,
+                );
+            }
             case '&':
                 return toText(leftVal) + toText(rightVal);
             case '=':
