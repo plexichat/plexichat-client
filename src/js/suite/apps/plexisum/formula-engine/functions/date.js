@@ -21,6 +21,13 @@ function dateToSerial(date) {
     return Math.floor((date.getTime() - EXCEL_EPOCH.getTime()) / MS_PER_DAY);
 }
 
+// Convert a Date including its time of day to an Excel serial. The fractional
+// part is the time of day, which NOW() must preserve: truncating it to a whole
+// day turned NOW() into TODAY().
+function dateTimeToSerial(date) {
+    return (date.getTime() - EXCEL_EPOCH.getTime()) / MS_PER_DAY;
+}
+
 // Get days in month
 function getDaysInMonth(year, month) {
     return new Date(year, month + 1, 0).getDate();
@@ -306,9 +313,13 @@ export const DateFunctions = {
     
     /**
      * NOW()
+     *
+     * Unlike TODAY(), the clock is part of the result: the serial keeps its
+     * fractional time-of-day, so HOUR/MINUTE/SECOND of NOW() report the
+     * actual time instead of midnight.
      */
     NOW: () => {
-        return dateToSerial(new Date());
+        return dateTimeToSerial(new Date());
     },
     
     /**

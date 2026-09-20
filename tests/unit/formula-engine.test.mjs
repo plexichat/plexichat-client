@@ -274,6 +274,25 @@ test('date functions', () => {
     expectNumber(engine.evaluate('=DAYS(45306, 45300)', r), 6);
 });
 
+test('NOW keeps the time of day', () => {
+    // NOW() was serialized with the whole-day helper, so it returned exactly
+    // TODAY() and HOUR/MINUTE/SECOND of NOW() were always zero.
+    const engine = createFormulaEngine();
+    const r = () => null;
+    const now = engine.evaluate('=NOW()', r);
+    const today = engine.evaluate('=TODAY()', r);
+    assert.equal(today, Math.floor(today));
+    assert.ok(now >= today && now < today + 1, 'NOW() is TODAY() plus the elapsed day');
+    assert.ok(now - today > 0, 'NOW() carries a fractional time of day');
+
+    // That fraction is the host wall clock, up to the latency of a couple of
+    // evaluations.
+    const base = new Date();
+    const baseSerial = (base.getTime() - new Date(1899, 11, 30).getTime()) / 86400000;
+    assert.ok(Math.abs(now - baseSerial) < 2 / 1440);
+    expectNumber(engine.evaluate('=HOUR(NOW())', r), base.getHours());
+});
+
 test('WEEKNUM honors its return_type', () => {
     // The return type was accepted and then ignored, so every call behaved
     // like ISO-8601 type 21. Excel's default (type 1) numbers from the week
