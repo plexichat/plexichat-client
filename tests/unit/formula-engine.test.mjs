@@ -1065,6 +1065,21 @@ test('every category formula is registered in the engine', () => {
     }
 });
 
+test('every registered function appears in a category exactly once', () => {
+    // The reverse direction matters just as much: FORMULA_CATEGORIES is the list
+    // the UI and getFormulaCounts() report, so an implemented function missing
+    // from it is invisible to both -- twenty-two of them were, including XLOOKUP
+    // and the whole dynamic-array family.
+    const engine = createFormulaEngine();
+    const names = getAllFormulaNames();
+    const listed = new Set(names);
+    const unlisted = [...engine.functionRegistry.keys()].filter(name => !listed.has(name));
+    assert.deepEqual(unlisted, [], `not in FORMULA_CATEGORIES: ${unlisted.join(', ')}`);
+    // A function in two categories is counted twice, which inflated the total.
+    assert.equal(names.length, listed.size, `a function is listed twice in FORMULA_CATEGORIES`);
+    assert.equal(getFormulaCounts().TOTAL, listed.size);
+});
+
 // ── diff engine ───────────────────────────────────────────────────────────
 
 test('CellChangeTracker coalesces repeated changes', () => {
