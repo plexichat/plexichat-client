@@ -17,13 +17,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 import { createFormulaEngine } from '../../src/js/suite/apps/plexisum/formula-engine/index.js';
 
-const TABLE = JSON.parse(readFileSync(
-    new URL('./data/formula-parity-cases.json', import.meta.url),
-    'utf8',
-));
+const TABLE_URL = new URL('./data/formula-parity-cases.json', import.meta.url);
+const TABLE_BYTES = readFileSync(TABLE_URL);
+const TABLE = JSON.parse(TABLE_BYTES);
+
+// The two repositories each commit a copy of this file, and each engine tests
+// itself against the copy it ships. Pinning the digest turns "the copies must
+// stay byte-identical" from a comment into a test: edit either copy without
+// mirroring it and the digest below stops matching, which fails *here* rather
+// than leaving the two engines silently asserting different contracts.
+const TABLE_SHA256 = 'a4b49db67e4298b0cdaf01548268532ce030d819d4abf805e0591762dadd9e82';
+
+test('case table matches the shared digest', () => {
+    const digest = createHash('sha256').update(TABLE_BYTES).digest('hex');
+    assert.equal(
+        digest,
+        TABLE_SHA256,
+        'formula-parity-cases.json changed. Copy it byte-for-byte to '
+        + 'plexichat/src/tests/suite/formula_parity_cases.json and update '
+        + 'TABLE_SHA256 in both parity tests to ' + digest,
+    );
+});
 
 /**
  * Turn "A5" into a 0-based {row, col}.
