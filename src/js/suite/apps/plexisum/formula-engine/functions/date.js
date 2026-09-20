@@ -56,6 +56,29 @@ function holidaySerials(arg) {
     return serials;
 }
 
+// First day of the week (0 = Sunday) for Excel's WEEKNUM return types. Type 21
+// is ISO-8601 and gets its own algorithm, so it is absent here on purpose.
+const WEEK_START_DAYS = {
+    1: 0, // week begins Sunday (the default)
+    2: 1, // week begins Monday
+    11: 1,
+    12: 2,
+    13: 3,
+    14: 4,
+    15: 5,
+    16: 6,
+    17: 0
+};
+
+// ISO-8601 week number: week 1 is the one containing the year's first
+// Thursday, and weeks run Monday through Sunday.
+function isoWeekNumber(date) {
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
+    const week1 = new Date(d.getFullYear(), 0, 4);
+    return 1 + Math.round(((d.getTime() - week1.getTime()) / MS_PER_DAY - 3 + (week1.getDay() + 6) % 7) / 7);
+}
+
 export const DateFunctions = {
     /**
      * DATE(year, month, day)
@@ -186,19 +209,33 @@ export const DateFunctions = {
     
     /**
      * WEEKNUM(serial_number, [return_type])
+     *
+     * Every return type except 21 numbers from the week containing January 1
+     * of the date's own year, so only the first day of the week changes
+     * between them. Ignoring `return_type` made the Sunday-first default
+     * behave like ISO-8601, so WEEKNUM(DATE(2024, 1, 7)) reported 1 where
+     * Excel reports 2.
      */
     WEEKNUM: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
         
         const date = serialToDate(toNumber(args[0]));
+        const returnType = args.length === 2 ? toNumber(args[1]) : 1;
         
-        // Get ISO week number
-        const d = new Date(date);
-        d.setHours(0, 0, 0, 0);
-        d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
-        const week1 = new Date(d.getFullYear(), 0, 4);
+        if (returnType === 21) return isoWeekNumber(date);
         
-        return 1 + Math.round(((d.getTime() - week1.getTime()) / 86400000 - 3 + (week1.getDay() + 6) % 7) / 7);
+        const startDay = WEEK_START_DAYS[returnType];
+        if (startDay === undefined) throw new Error(ErrorCodes.NUM);
+        
+        const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        const weekStart = new Date(day);
+        weekStart.setDate(day.getDate() - ((day.getDay() - startDay + 7) % 7));
+        
+        const jan1 = new Date(day.getFullYear(), 0, 1);
+        const firstWeekStart = new Date(jan1);
+        firstWeekStart.setDate(jan1.getDate() - ((jan1.getDay() - startDay + 7) % 7));
+        
+        return 1 + Math.round((weekStart.getTime() - firstWeekStart.getTime()) / (7 * MS_PER_DAY));
     },
     
     /**

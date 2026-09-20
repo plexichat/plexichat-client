@@ -274,6 +274,36 @@ test('date functions', () => {
     expectNumber(engine.evaluate('=DAYS(45306, 45300)', r), 6);
 });
 
+test('WEEKNUM honors its return_type', () => {
+    // The return type was accepted and then ignored, so every call behaved
+    // like ISO-8601 type 21. Excel's default (type 1) numbers from the week
+    // containing January 1 with Sunday as the first day, so Sunday Jan 7 2024
+    // opens week 2 where ISO-8601 still says week 1.
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Jan 1 2024 is a Monday, so the week containing it runs Sun Dec 31 to Sat Jan 6.
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 1))', r), 1);
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 7))', r), 2);
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 7), 1)', r), 2);
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 8), 1)', r), 2);
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 17))', r), 3);
+    // A Sunday-start year can run to week 53.
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2023, 12, 31), 1)', r), 53);
+
+    // Type 2 (and its synonym 11) starts the week on Monday, which puts Sunday
+    // Jan 7 back into week 1; type 12 starts on Tuesday.
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 7), 2)', r), 1);
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 7), 11)', r), 1);
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 7), 12)', r), 2);
+
+    // Type 21 is ISO-8601: week 1 holds the year's first Thursday.
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 7), 21)', r), 1);
+    expectNumber(engine.evaluate('=WEEKNUM(DATE(2024, 1, 15), 21)', r), 3);
+
+    // An unrecognized return type is #NUM!, as in Excel.
+    assert.equal(engine.evaluate('=WEEKNUM(DATE(2024, 1, 15), 4)', r), '#NUM!');
+});
+
 test('NETWORKDAYS and WORKDAY honor the holidays argument', () => {
     // Both functions document an optional `holidays` argument. Neither used
     // it, so a formula supplying holidays got a plausible-looking count that
