@@ -329,6 +329,24 @@ test('PROPER capitalises each word and lower-cases the rest', () => {
     assert.equal(engine.evaluate('=PROPER("2-cent")', r), '2-Cent');
 });
 
+test('PRODUCT and SUMPRODUCT ignore non-numeric cells', () => {
+    const engine = createFormulaEngine();
+    const cells = makeCells({
+        '0:0': { value: 1 },
+        '1:0': { value: 2 },
+        '2:0': { value: 3 },
+        '0:1': { value: 4 },
+        '1:1': { value: 'x', value_type: 'text' },
+        '2:1': { value: 5.5 },
+    });
+    const r = resolverFrom(cells);
+    // Excel skips text in a range instead of failing the whole formula, the
+    // way SUM/MIN/MAX already did.
+    expectNumber(engine.evaluate('=PRODUCT(A1:B3)', r), 1 * 2 * 3 * 4 * 5.5);
+    // ...and SUMPRODUCT counts a text entry as zero.
+    expectNumber(engine.evaluate('=SUMPRODUCT(A1:A3, B1:B3)', r), 1 * 4 + 2 * 0 + 3 * 5.5);
+});
+
 test('SUBSTITUTE replaces a specific instance', () => {
     const engine = createFormulaEngine();
     const r = () => null;

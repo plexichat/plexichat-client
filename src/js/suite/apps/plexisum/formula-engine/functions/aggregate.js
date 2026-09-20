@@ -156,9 +156,16 @@ export const AggregateFunctions = {
             if (isNumeric(val)) {
                 product *= val;
                 found = true;
-            } else if (val !== null && val !== undefined && val !== '') {
-                product *= toNumber(val);
-                found = true;
+            } else if (typeof val === 'string' && val.trim() !== '') {
+                // Excel ignores non-numeric text in a range: a "hi" cell
+                // neither contributes to nor fails the product. Calling
+                // toNumber here threw and turned the whole formula into
+                // #VALUE!, unlike SUM/MIN/MAX which skip such cells.
+                const num = parseFloat(val.trim());
+                if (!isNaN(num)) {
+                    product *= num;
+                    found = true;
+                }
             }
         });
         if (error) return error;
@@ -204,11 +211,19 @@ export const AggregateFunctions = {
                 let product = 1;
                 for (const matrix of matrices) {
                     const val = matrix[r][c];
-                    if (val === null || val === undefined) {
+                    // Excel treats a blank or non-numeric entry as zero rather
+                    // than failing the whole product; toNumber("x") threw and
+                    // turned the result into #VALUE!.
+                    if (val === null || val === undefined || val === '') {
                         product = 0;
                         break;
                     }
-                    product *= toNumber(val);
+                    const num = typeof val === 'number' ? val : parseFloat(String(val).trim());
+                    if (Number.isNaN(num)) {
+                        product = 0;
+                        break;
+                    }
+                    product *= num;
                 }
                 total += product;
             }
