@@ -181,6 +181,25 @@ test:unit:
   needs: []
   allow_failure: false
 
+# The PlexiSum engine's cross-engine contract gets its own job.
+#
+# The shared case table (tests/unit/data/formula-parity-cases.json) is the
+# statement of the formula semantics this engine and the PlexiSum server engine
+# must both satisfy, and the parity test also pins the table's digest so an
+# edit to either repository's copy that is not mirrored in the other fails
+# here. Running it as a named job keeps a broken contract a blocking, visible
+# check instead of one red line buried in test:unit.
+test:formula_parity:
+  extends: .node_base
+  stage: test
+  timeout: 15m
+  cache:
+    policy: pull
+  script:
+    - node --test --test-reporter=spec tests/unit/formula-parity.test.mjs
+  needs: []
+  allow_failure: false
+
 test:bench:
   extends: .node_base
   stage: test
