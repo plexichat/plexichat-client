@@ -21,6 +21,41 @@ function flattenRange(value) {
 }
 
 /**
+ * The block an OFFSET anchor range spans, used when height/width are omitted.
+ *
+ * "A1:B2" spans two rows and two columns, so OFFSET(A1:B2, 0, 0) is the whole
+ * block rather than just its top-left cell. Handles both RANGE_REF shapes: the
+ * tokenizer's single-token value string and the parser's start/end children.
+ *
+ * @param {Object} refNode - The range AST node used as the anchor.
+ * @param {number} row - Anchor row (0-based, the block's top-left).
+ * @param {number} col - Anchor column (0-based, the block's top-left).
+ * @param {Object} namedRanges - Named range bindings.
+ * @returns {{height: number, width: number}} The block dimensions.
+ */
+function anchorShape(refNode, row, col, namedRanges) {
+    let endRef = null;
+    if (typeof refNode.value === 'string' && refNode.value.includes(':')) {
+        endRef = refNode.value.split(':')[1];
+    } else {
+        const last = (refNode.children || [])
+            .filter(child => child && child.type === 'cell_ref')
+            .pop();
+        if (last) endRef = String(last.value);
+    }
+    if (!endRef) return { height: 1, width: 1 };
+    try {
+        const end = parseCellRef(endRef, namedRanges);
+        return {
+            height: Math.abs(end.row - row) + 1,
+            width: Math.abs(end.col - col) + 1,
+        };
+    } catch {
+        return { height: 1, width: 1 };
+    }
+}
+
+/**
  * Read a rectangular block of cells anchored at (row + rowOffset,
  * col + colOffset). Shared by both OFFSET code paths.
  */
@@ -250,8 +285,14 @@ export const LookupFunctions = {
             const { sheet, row, col } = parseCellRef(ref, ctx.evaluator.namedRanges);
             const rowOffset = toNumber(ctx.evalArg(raw[1]));
             const colOffset = toNumber(ctx.evalArg(raw[2]));
-            const height = raw.length >= 4 ? toNumber(ctx.evalArg(raw[3])) : 1;
-            const width = raw.length === 5 ? toNumber(ctx.evalArg(raw[4])) : 1;
+            // An omitted height/width defaults to the *shape of the anchor
+            // range*, not to 1: OFFSET(A1:B2, 0, 0) is the whole two-by-two
+            // block, as Excel and the server engine both report.
+            const shape = refNode.type === 'range_ref'
+                ? anchorShape(refNode, row, col, ctx.evaluator.namedRanges)
+                : { height: 1, width: 1 };
+            const height = raw.length >= 4 ? toNumber(ctx.evalArg(raw[3])) : shape.height;
+            const width = raw.length === 5 ? toNumber(ctx.evalArg(raw[4])) : shape.width;
             return offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width);
         }
         

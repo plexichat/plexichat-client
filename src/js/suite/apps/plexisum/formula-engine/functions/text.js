@@ -202,7 +202,12 @@ export const TextFunctions = {
         const format = toText(args[1]);
         
         if (typeof value === 'number') {
-            if (format === '0') return Math.round(value).toString();
+            // Excel rounds half away from zero, the same rule ROUND follows.
+            // Math.round rounds a negative half toward +Infinity, so
+            // TEXT(-0.5, "0") answered "0" where Excel says "-1".
+            if (format === '0') {
+                return (value < 0 ? -Math.round(-value) : Math.round(value)).toString();
+            }
             if (format === '0.0') return value.toFixed(1);
             if (format === '0.00') return value.toFixed(2);
             if (format === ',') return value.toLocaleString('en-US', { maximumFractionDigits: 0 });
