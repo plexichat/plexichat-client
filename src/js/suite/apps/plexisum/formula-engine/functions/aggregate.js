@@ -215,6 +215,9 @@ export const AggregateFunctions = {
                 let product = 1;
                 for (const matrix of matrices) {
                     const val = matrix[r][c];
+                    // An error cell propagates -- Excel returns it from
+                    // SUMPRODUCT rather than folding it in as a zero.
+                    if (isError(val)) return val;
                     // Excel treats a blank or non-numeric entry as zero rather
                     // than failing the whole product; toNumber("x") threw and
                     // turned the result into #VALUE!.

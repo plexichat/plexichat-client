@@ -1611,3 +1611,142 @@ test('rangeReader streams formula cells through cycle detection', () => {
     const fast2 = createFormulaEngine({ disableCache: true, rangeReader: store2.rangeReader });
     assert.equal(fast2.evaluate('=SUM(A1:A2)', store2.resolver), '#CYCLE!');
 });
+
+
+test('tokenizer lexes a dotted function name', () => {
+
+    // ERROR.TYPE is registered, but the lexer used to stop at the dot and throw,
+
+    // so the function was unreachable.
+
+    const tokens = tokenize('ERROR.TYPE(1/0)');
+
+    assert.equal(tokens[0].type, 'function');
+
+    assert.equal(tokens[0].value, 'ERROR.TYPE');
+
+    // A decimal number is still a single number token.
+
+    const decimal = tokenize('=A1+1.5');
+
+    assert.equal(decimal[3].type, 'number');
+
+    assert.equal(decimal[3].value, 1.5);
+
+});
+
+
+
+
+
+
+test('an error value from a cell propagates like a raised error', () => {
+
+    // A referenced cell holding #DIV/0! is a value, not a thrown error, and it
+
+    // has to travel the same way. The coercion helpers used to mangle it:
+
+    // ABS reported #VALUE! and PROPER re-cased the error text.
+
+    const cells = makeCells({
+
+        '0:0': { value_type: 'formula', formula: '1/0' },
+
+    });
+
+    const r = resolverFrom(cells);
+
+    const engine = createFormulaEngine();
+
+    for (const formula of ['=ABS(A1)', '=ROUND(A1, 0)', '=PROPER(A1)', '=SUM(A1)',
+
+        '=LEFT(A1, 1)', '=DATE(A1, 1, 1)']) {
+
+        assert.equal(engine.evaluate(formula, r), '#DIV/0!', formula);
+
+    }
+
+    // COUNT/COUNTA classify it instead, and the IS* family inspects it.
+
+    expectNumber(engine.evaluate('=COUNT(A1)', r), 0);
+
+    expectNumber(engine.evaluate('=COUNTA(A1)', r), 1);
+
+    assert.equal(engine.evaluate('=ISERROR(A1)', r), true);
+
+    assert.equal(engine.evaluate('=ISNUMBER(A1)', r), false);
+
+});
+
+
+
+test('SUMPRODUCT propagates an error cell', () => {
+
+    const cells = makeCells({
+
+        '0:0': { value_type: 'number', value: 2 },
+
+        '0:1': { value_type: 'formula', formula: '1/0' },
+
+    });
+
+    const engine = createFormulaEngine();
+
+    assert.equal(
+
+        engine.evaluate('=SUMPRODUCT(A1:A1, B1:B1)', resolverFrom(cells)),
+
+        '#DIV/0!',
+
+    );
+
+});
+
+
+
+
+
+
+test('the IS* family and TYPE inspect an error operand', () => {
+
+    // These answer a question *about* the value, so an error is ordinary input
+
+    // rather than something to propagate.
+
+    const engine = createFormulaEngine();
+
+    const r = () => null;
+
+    assert.equal(engine.evaluate('=ISNUMBER(1/0)', r), false);
+
+    assert.equal(engine.evaluate('=ISTEXT(1/0)', r), false);
+
+    assert.equal(engine.evaluate('=ISBLANK(1/0)', r), false);
+
+    assert.equal(engine.evaluate('=ISLOGICAL(1/0)', r), false);
+
+    assert.equal(engine.evaluate('=ISNONTEXT(1/0)', r), true);
+
+    assert.equal(engine.evaluate('=ISERROR(1/0)', r), true);
+
+    assert.equal(engine.evaluate('=ISERROR(1)', r), false);
+
+    assert.equal(engine.evaluate('=ISNA(NA())', r), true);
+
+    assert.equal(engine.evaluate('=ISNA(1/0)', r), false);
+
+    expectNumber(engine.evaluate('=ERROR.TYPE(1/0)', r), 2);
+
+    // TYPE reports 16 for an error, and that has to be tested before the text
+
+    // branch: an error value is a string, so the old order answered 2.
+
+    expectNumber(engine.evaluate('=TYPE(1/0)', r), 16);
+
+    expectNumber(engine.evaluate('=TYPE(1)', r), 1);
+
+    expectNumber(engine.evaluate('=TYPE("a")', r), 2);
+
+    expectNumber(engine.evaluate('=TYPE(TRUE)', r), 4);
+
+});

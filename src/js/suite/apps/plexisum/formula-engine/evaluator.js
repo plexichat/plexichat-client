@@ -85,11 +85,23 @@ const FLAT_RANGE_FUNCTIONS = new Set(['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MIN'
 const LAZY_FUNCTIONS = new Set(['IF', 'IFERROR', 'IFNA', 'AND', 'OR', 'IFS', 'SWITCH', 'CHOOSE',
     'LET', 'LAMBDA', 'ISREF', 'ISFORMULA', 'SHEET', 'SHEETS',
     'ISERROR', 'ISNA', 'OFFSET',
+    // The IS* family, TYPE and ERROR.TYPE answer a question *about* their
+    // operand, so an argument that raises while evaluating (ISNUMBER(1/0)) is
+    // caught and inspected instead of escaping the whole formula.
+    'ISBLANK', 'ISNUMBER', 'ISTEXT', 'ISLOGICAL', 'ISNONTEXT',
+    'TYPE', 'ERROR.TYPE',
     // COUNT/COUNTA must tolerate an error operand instead of failing on it:
     // they classify each value (COUNT numbers only, COUNTA anything non-empty)
     // rather than propagating the error the way SUM does. That needs the raw
     // argument nodes so a throwing argument can be skipped per-value.
     'COUNT', 'COUNTA']);
+
+// Functions whose eager arguments may legitimately *hold* an error value -- a
+// referenced cell that evaluated to #DIV/0! -- without propagating it.
+// COUNT/COUNTA are lazy and classify errors themselves, the IS*/TYPE/ERROR.TYPE
+// family and OFFSET are lazy too, and COUNTBLANK counts an error cell as
+// non-blank rather than failing.
+const ERROR_TOLERANT_FUNCTIONS = new Set(['COUNTBLANK']);
 
 function isError(value) {
     return typeof value === 'string' && ERROR_CODES.has(value);
@@ -714,11 +726,21 @@ export class FormulaEvaluator {
             // matrix and flattened again. All other functions keep the eager
             // matrix evaluation they depend on (VLOOKUP, INDEX, SORT, ...).
             const deferRanges = FLAT_RANGE_FUNCTIONS.has(funcName);
+            const propagateErrors = !ERROR_TOLERANT_FUNCTIONS.has(funcName);
             args = node.children.map(arg => {
                 if (deferRanges && arg.type === NodeType.RANGE_REF) {
                     return arg;
                 }
-                return this.evaluateNode(arg, resolver, seen, depth + 1);
+                const value = this.evaluateNode(arg, resolver, seen, depth + 1);
+                // An error that arrived as a *value* -- a referenced cell
+                // holding #DIV/0! -- has to propagate exactly like one raised
+                // while evaluating the argument. Without this the coercion
+                // helpers mangled it instead of reporting it: ABS(A5) came back
+                // #VALUE! for a cell holding #DIV/0!.
+                if (propagateErrors && isError(value)) {
+                    throw new Error(value);
+                }
+                return value;
             });
         }
         

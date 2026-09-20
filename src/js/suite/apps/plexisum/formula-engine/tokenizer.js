@@ -60,7 +60,11 @@ const PATTERNS = {
     comma: /,/,
     semicolon: /;/,
     colon: /:/,
-    function: /[A-Za-z_][A-Za-z0-9_]*/
+    // The '.' is allowed so a dotted function name reaches the registry:
+    // ERROR.TYPE is registered, but the lexer used to stop at the dot and
+    // throw "Unexpected character", so the function could never be called.
+    // Numbers are matched first, so "1.5" is still a single NUMBER token.
+    function: /[A-Za-z_][A-Za-z0-9_.]*/
 };
 
 // Boolean constants

@@ -13,40 +13,70 @@ import { parseCellRef } from '../parser.js';
 // are resolved for validity; named sheets outside this model raise #REF!.
 const CURRENT_SHEET_NAME = 'Sheet1';
 
+/**
+ * Resolve the single argument of an IS*-family / TYPE / ERROR.TYPE function.
+ *
+ * Excel's IS* family answers a question *about* a value, so an error operand is
+ * ordinary input -- ISNUMBER(#DIV/0!) is FALSE -- rather than something to
+ * propagate. These functions are registered as lazy (see LAZY_FUNCTIONS), so an
+ * argument that raises while it is evaluated (ISNUMBER(1/0)) is caught here
+ * instead of escaping the whole formula.
+ *
+ * @param {Array} args - Evaluated arguments (non-lazy path).
+ * @param {Object} ctx - Function context supplied by the evaluator.
+ * @returns {{ok: boolean, value: *, error: (string|undefined)}} The operand, or
+ *   the error code that evaluating it raised.
+ */
+function inspectArgument(args, ctx) {
+    if (ctx && ctx.lazy) {
+        const raw = ctx.rawArgs || [];
+        if (raw.length !== 1) throw new Error(ErrorCodes.VALUE);
+        try {
+            return { ok: true, value: ctx.evalArg(raw[0]) };
+        } catch (error) {
+            if (isError(error.message)) return { ok: false, error: error.message };
+            throw error;
+        }
+    }
+    if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+    return { ok: true, value: args[0] };
+}
+
 export const InformationFunctions = {
     /**
      * ISBLANK(value)
      */
-    ISBLANK: (args) => {
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+    ISBLANK: (args, ctx = {}) => {
         // Excel's ISBLANK is TRUE only for a genuinely empty cell. A cell that
         // holds the empty string -- the result of something like
-        // =IF(1=2,"","x") -- contains text, so ISBLANK("") is FALSE.
-        return args[0] === null || args[0] === undefined;
+        // =IF(1=2,"","x") -- contains text, so ISBLANK("") is FALSE, and an
+        // error value is not blank either.
+        const { ok, value } = inspectArgument(args, ctx);
+        return ok && (value === null || value === undefined);
     },
     
     /**
      * ISNUMBER(value)
      */
-    ISNUMBER: (args) => {
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return isNumeric(args[0]);
+    ISNUMBER: (args, ctx = {}) => {
+        const { ok, value } = inspectArgument(args, ctx);
+        return ok && isNumeric(value);
     },
     
     /**
      * ISTEXT(value)
      */
-    ISTEXT: (args) => {
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return typeof args[0] === 'string' && !isError(args[0]);
+    ISTEXT: (args, ctx = {}) => {
+        const { ok, value } = inspectArgument(args, ctx);
+        return ok && typeof value === 'string' && !isError(value);
     },
     
     /**
      * ISLOGICAL(value)
      */
-    ISLOGICAL: (args) => {
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return typeof args[0] === 'boolean';
+    ISLOGICAL: (args, ctx = {}) => {
+        const { ok, value } = inspectArgument(args, ctx);
+        return ok && typeof value === 'boolean';
     },
     
     /**
@@ -71,51 +101,34 @@ export const InformationFunctions = {
      * ISERROR(value)
      */
     ISERROR: (args, ctx = {}) => {
-        // Lazy path: the argument is a raw AST node. Errors raised while
-        // evaluating it (e.g. ISERROR(1/0)) are caught here and reported as
-        // TRUE; anything that evaluates cleanly is inspected for error values.
-        if (ctx.lazy) {
-            if ((ctx.rawArgs || []).length !== 1) throw new Error(ErrorCodes.VALUE);
-            let value;
-            try {
-                value = ctx.evalArg(ctx.rawArgs[0]);
-            } catch (error) {
-                return isError(error.message);
-            }
-            return isError(value);
-        }
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return isError(args[0]);
+        // An argument that raised while it was evaluated (ISERROR(1/0)) is an
+        // error, and so is one that evaluated to an error value.
+        const { ok, value } = inspectArgument(args, ctx);
+        return !ok || isError(value);
     },
     
     /**
      * ISNA(value)
      */
     ISNA: (args, ctx = {}) => {
-        if (ctx.lazy) {
-            if ((ctx.rawArgs || []).length !== 1) throw new Error(ErrorCodes.VALUE);
-            let value;
-            try {
-                value = ctx.evalArg(ctx.rawArgs[0]);
-            } catch (error) {
-                return error.message === ErrorCodes.NA;
-            }
-            return value === ErrorCodes.NA;
-        }
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return args[0] === ErrorCodes.NA;
+        const { ok, error, value } = inspectArgument(args, ctx);
+        return ok ? value === ErrorCodes.NA : error === ErrorCodes.NA;
     },
     
     /**
      * TYPE(value)
      */
-    TYPE: (args) => {
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const value = args[0];
-        if (isNumeric(value)) return 1;
-        if (typeof value === 'string') return 2;
+    TYPE: (args, ctx = {}) => {
+        const { ok, value } = inspectArgument(args, ctx);
+        // 16 is Excel's code for an error value, both for an error operand and
+        // for an argument that raised while evaluating.
+        if (!ok) return 16;
         if (typeof value === 'boolean') return 4;
+        if (isNumeric(value)) return 1;
+        // An error value is a string, so this has to be tested before the
+        // string branch: the old order reported TYPE(#DIV/0!) as 2.
         if (isError(value)) return 16;
+        if (typeof value === 'string') return 2;
         if (Array.isArray(value)) return 64;
         return 1;
     },
@@ -123,9 +136,8 @@ export const InformationFunctions = {
     /**
      * ERROR.TYPE(error_val)
      */
-    'ERROR.TYPE': (args) => {
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const error = args[0];
+    'ERROR.TYPE': (args, ctx = {}) => {
+        const { ok, error, value } = inspectArgument(args, ctx);
         const errorMap = {
             [ErrorCodes.NULL]: 1,
             [ErrorCodes.DIV_ZERO]: 2,
@@ -136,7 +148,7 @@ export const InformationFunctions = {
             [ErrorCodes.NA]: 7,
             [ErrorCodes.CYCLE]: 8
         };
-        return errorMap[error] || ErrorCodes.NA;
+        return errorMap[ok ? value : error] || ErrorCodes.NA;
     },
     
     /**
@@ -172,9 +184,10 @@ export const InformationFunctions = {
     /**
      * ISNONTEXT(value)
      */
-    ISNONTEXT: (args) => {
-        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return typeof args[0] !== 'string' || isError(args[0]);
+    ISNONTEXT: (args, ctx = {}) => {
+        // An error value is not text, so an error operand answers TRUE.
+        const { ok, value } = inspectArgument(args, ctx);
+        return !(ok && typeof value === 'string' && !isError(value));
     },
     
     /**
