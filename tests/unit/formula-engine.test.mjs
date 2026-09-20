@@ -1730,3 +1730,44 @@ test('TEXT rounds half away from zero', () => {
     assert.equal(engine.evaluate('=TEXT(-0.4, "0")', r), '0');
     assert.equal(engine.evaluate('=TEXT(-2.5, "0")', r), '-3');
 });
+
+// ── criteria semantics ───────────────────────────────────────────────────
+
+test('criteria comparisons rank types instead of coercing to a number', () => {
+    // Excel ranks every value (number < text < FALSE < TRUE) and compares
+    // inside its rank, so a text criterion carrying an operator matches the
+    // text cells while a numeric one ignores them. Coercing both sides with
+    // toNumber() either threw #VALUE! or matched nothing.
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: 'one' },
+        '1:0': { value_type: 'text', value: 'two' },
+        '2:0': { value_type: 'text', value: 'three' },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "<>x")', r), 3);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "<>two")', r), 2);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "<two")', r), 2);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, ">one")', r), 2);
+    // Text comparison is case-insensitive, as in Excel.
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "TWO")', r), 1);
+    // Every number sorts below every text value, so a numeric criterion that
+    // only excludes one number still matches all three text cells.
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "<>2")', r), 3);
+    // ... and one that asks for a number above them matches none.
+    expectNumber(engine.evaluate('=SUMIF(A1:A3, ">2")', r), 0);
+});
+
+test('a single cell is a 1x1 range to the criteria functions', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 5 },
+        '0:1': { value_type: 'number', value: 50 },
+    }));
+    expectNumber(engine.evaluate('=COUNTIF(A1, ">=1")', r), 1);
+    expectNumber(engine.evaluate('=COUNTIF(A1, ">9")', r), 0);
+    expectNumber(engine.evaluate('=SUMIF(A1, ">=1", B1)', r), 50);
+    expectNumber(engine.evaluate('=SUMIFS(B1, A1, ">=1")', r), 50);
+    expectNumber(engine.evaluate('=COUNTIFS(A1, ">=1")', r), 1);
+    expectNumber(engine.evaluate('=AVERAGEIFS(B1, A1, ">=1")', r), 50);
+});
