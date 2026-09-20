@@ -124,9 +124,12 @@ export const DateFunctions = {
         const startDate = serialToDate(toNumber(args[0]));
         const months = toNumber(args[1]);
         
-        let month = startDate.getMonth() + months;
-        const year = startDate.getFullYear() + Math.floor(month / 12);
-        month = month % 12;
+        // Normalise to a non-negative month index. JavaScript's % keeps the
+        // sign of the dividend, so a negative `months` would otherwise leave
+        // `month` negative and make Date() roll the year back a second time.
+        const totalMonths = startDate.getMonth() + months;
+        const year = startDate.getFullYear() + Math.floor(totalMonths / 12);
+        const month = ((totalMonths % 12) + 12) % 12;
         
         // Get last day of month
         const lastDay = getDaysInMonth(year, month);
@@ -144,9 +147,12 @@ export const DateFunctions = {
         const startDate = serialToDate(toNumber(args[0]));
         const months = toNumber(args[1]);
         
-        let month = startDate.getMonth() + months;
-        const year = startDate.getFullYear() + Math.floor(month / 12);
-        month = month % 12;
+        // Normalise to a non-negative month index. JavaScript's % keeps the
+        // sign of the dividend, so a negative `months` would otherwise leave
+        // `month` negative and make Date() roll the year back a second time.
+        const totalMonths = startDate.getMonth() + months;
+        const year = startDate.getFullYear() + Math.floor(totalMonths / 12);
+        const month = ((totalMonths % 12) + 12) % 12;
         
         const day = Math.min(startDate.getDate(), getDaysInMonth(year, month));
         const endDate = new Date(year, month, day);

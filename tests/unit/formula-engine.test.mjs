@@ -320,6 +320,13 @@ test('date arithmetic helpers', () => {
     expectNumber(engine.evaluate('=EOMONTH(DATE(2024, 1, 15), 1)', r), 45351);
     // Jan 15 + 3 months = Apr 15, 2024 = serial 45397.
     expectNumber(engine.evaluate('=EDATE(DATE(2024, 1, 15), 3)', r), 45397);
+    // Negative months walk backwards: Jan 15 - 1 month = Dec 15, 2023 (45275),
+    // and the month-end for Dec 2023 is the 31st (45291). EDATE/EOMONTH used
+    // to overshoot by a year because JS % keeps the sign of the dividend.
+    expectNumber(engine.evaluate('=EDATE(DATE(2024, 1, 15), -1)', r), 45275);
+    expectNumber(engine.evaluate('=EOMONTH(DATE(2024, 1, 15), -1)', r), 45291);
+    expectNumber(engine.evaluate('=EDATE(DATE(2024, 1, 15), -13)', r), 44910);
+    expectNumber(engine.evaluate('=EOMONTH(DATE(2024, 1, 15), -13)', r), 44926);
 });
 
 // ── financial ─────────────────────────────────────────────────────────────
