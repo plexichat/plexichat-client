@@ -70,6 +70,56 @@ engine.registerFunctionModule('logical', logicalModule);
 - **Error Handling**: Comprehensive error codes (REF!, VALUE!, NAME!, DIV/0!, etc.)
 - **Column Optimization**: `buildRangeReader()` provides 40x faster bulk reads for column-major data
 
+## Formula semantics
+
+This engine and the PlexiSum server engine (`plexichat`, see its
+`core/suite/sum/README.md`) implement the same formula language and are held to
+the same answers. `tests/unit/data/formula-parity-cases.json` is the
+machine-checked statement of that: every case is evaluated against both engines
+from the identical file, so a semantic change in one engine and not the other
+fails a test instead of drifting silently until someone notices a different
+answer on screen. The server repository carries a byte-identical copy of the
+same file — keep the two in step.
+
+Two rules explain most of the behaviour:
+
+**An error operand propagates.** Pass an error into a function and it comes
+back out, whether it was raised while evaluating the argument (`SUM(1, 1/0)`,
+`ABS(1/0)`) or arrived as the value of a referenced cell (`ABS(A1)` when A1
+holds `#DIV/0!`). The functions that classify an error instead, because they
+answer a question *about* the value rather than computing with it, are
+registered as lazy:
+
+- `COUNT` counts numbers only, so an error is simply not counted;
+- `COUNTA` counts anything non-empty, and an error is data;
+- `COUNTBLANK` counts an error cell as non-blank;
+- the `IS*` family reports `FALSE`, `TYPE` reports `16` and `ERROR.TYPE` reports
+the error's code.
+
+**A text argument is coerced, a referenced value is not.** Excel translates a
+text argument into a number (`SUM("2")` is 2) but never a value read from a
+cell or range (`SUM(A1)` is 0 when A1 holds the text `"2"`), which is why a
+text-formatted number column does not silently add up. `AVERAGE`, `MIN`, `MAX`,
+`PRODUCT` and `COUNT` follow the same rule, and the whole argument has to read
+as a number rather than a prefix of one (`SUM("2abc")` is 0). The range walkers
+report the distinction to their callback as its second argument.
+
+### Known divergences from Excel
+
+Deliberate, and shared with the server engine unless noted:
+
+| Case | Excel | Here |
+|---|---|---|
+| `"a" < "b"` | `TRUE` | `#VALUE!` — comparisons coerce to a number |
+| `SUM(TRUE, 1)` | `2` | `1` — logical *arguments* are not coerced |
+| `COUNTA("")` | `1` | `0` — an empty-text argument counts as empty |
+| `IF("x", 1, 2)` | `#VALUE!` | `1` — non-boolean text is truthy |
+| `"" + 1` | `1` | `#VALUE!` — empty text does not coerce to 0 |
+| `COUNTIF(A1:A3, "tw*")` | wildcard match | `0` — criteria wildcards are not implemented |
+| `DATE`/`YEAR`/`MONTH`/`DAY` before 1900-03-01 | Excel's serials | one day lower; modern serials match |
+| multi-cell `OFFSET` | one reference | a row-major matrix (the server engine uses a flat list) |
+| functions the server engine omits (`ISEVEN`, `ISREF`, `T`, `CLEAN`, most statistical/financial/engineering functions) | implemented | `#NAME?` in the server engine, implemented here |
+
 ## Related Code
 
 - **Tokenizer**: `tokenizer.js:1-138` — Token types and precedence
