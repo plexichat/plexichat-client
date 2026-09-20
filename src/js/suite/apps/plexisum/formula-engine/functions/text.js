@@ -149,7 +149,13 @@ export const TextFunctions = {
      */
     PROPER: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return toText(args[0]).replace(/\b\w/g, c => c.toUpperCase());
+        // Excel capitalises the first letter of every run of letters and
+        // lower-cases the rest, so "hello wORLD" is "Hello World". The old
+        // version only up-cased the first letter and left "WORLD" shouting.
+        return toText(args[0]).replace(
+            /[a-zA-Z]+/g,
+            word => word[0].toUpperCase() + word.slice(1).toLowerCase(),
+        );
     },
     
     /**

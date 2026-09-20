@@ -319,6 +319,16 @@ test('VALUE and NUMBERVALUE parse a whole numeric string', () => {
     assert.equal(engine.evaluate('=NUMBERVALUE("1.5abc")', r), '#VALUE!');
 });
 
+test('PROPER capitalises each word and lower-cases the rest', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Excel starts a new word after any non-letter, so every run of letters is
+    // capitalised at the front and lowered behind it.
+    assert.equal(engine.evaluate('=PROPER("hello wORLD")', r), 'Hello World');
+    assert.equal(engine.evaluate(`=PROPER("o'neil")`, r), "O'Neil");
+    assert.equal(engine.evaluate('=PROPER("2-cent")', r), '2-Cent');
+});
+
 test('SUBSTITUTE replaces a specific instance', () => {
     const engine = createFormulaEngine();
     const r = () => null;
