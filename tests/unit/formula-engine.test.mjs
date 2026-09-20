@@ -221,6 +221,14 @@ test('text functions', () => {
     assert.equal(engine.evaluate('=LEFT("hello", 2)', r), 'he');
     assert.equal(engine.evaluate('=RIGHT("hello", 2)', r), 'lo');
     assert.equal(engine.evaluate('=MID("hello", 2, 3)', r), 'ell');
+    // Zero characters yields the empty string; RIGHT gets its own branch
+    // because slice(-0) would otherwise return the whole string.
+    assert.equal(engine.evaluate('=LEFT("hello", 0)', r), '');
+    assert.equal(engine.evaluate('=RIGHT("hello", 0)', r), '');
+    // A negative character count is #VALUE!, as in Excel.
+    assert.equal(engine.evaluate('=LEFT("hello", -1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=RIGHT("hello", -1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=MID("hello", 2, -1)', r), '#VALUE!');
     assert.equal(engine.evaluate('=TRIM("  hi  ")', r), 'hi');
     assert.equal(engine.evaluate('=CONCAT("a", "b", "c")', r), 'abc');
     assert.equal(engine.evaluate('=REPT("ab", 3)', r), 'ababab');

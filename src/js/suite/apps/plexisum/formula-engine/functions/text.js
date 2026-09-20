@@ -48,6 +48,7 @@ export const TextFunctions = {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
         const text = toText(args[0]);
         const numChars = args.length === 2 ? toNumber(args[1]) : 1;
+        if (numChars < 0) throw new Error(ErrorCodes.VALUE);
         return text.slice(0, numChars);
     },
     
@@ -58,6 +59,10 @@ export const TextFunctions = {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
         const text = toText(args[0]);
         const numChars = args.length === 2 ? toNumber(args[1]) : 1;
+        if (numChars < 0) throw new Error(ErrorCodes.VALUE);
+        // `slice(-0)` is `slice(0)`, i.e. the whole string, so zero needs its
+        // own branch to match the empty result Excel returns.
+        if (numChars === 0) return '';
         return text.slice(-numChars);
     },
     
@@ -71,6 +76,7 @@ export const TextFunctions = {
         const numChars = toNumber(args[2]);
         
         if (startNum < 1) throw new Error(ErrorCodes.VALUE);
+        if (numChars < 0) throw new Error(ErrorCodes.VALUE);
         
         return text.slice(startNum - 1, startNum - 1 + numChars);
     },
