@@ -309,6 +309,12 @@ test('date arithmetic helpers', () => {
     const engine = createFormulaEngine();
     const r = () => null;
     expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 2)', r), 1);
+    // Return type 1 (the default) is Sunday-first: Jan 15 2024 is a Monday,
+    // so it is 2; Sunday is 1 and Saturday is 7.
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 1)', r), 2);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 21), 1)', r), 1);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 20), 1)', r), 7);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15))', r), 2);
     // End of February 2024: 2024 is a leap year, so the last day is the 29th.
     // DATE(2024,1,15) is serial 45306; Jan 31 = 45322; Feb 29 = 45351.
     expectNumber(engine.evaluate('=EOMONTH(DATE(2024, 1, 15), 1)', r), 45351);

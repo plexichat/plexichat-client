@@ -168,7 +168,7 @@ export const DateFunctions = {
         // Adjust based on return type
         switch (returnType) {
             case 1: // 1 = Sunday, 7 = Saturday
-                return weekday === 0 ? 7 : weekday;
+                return weekday + 1;
             case 2: // 1 = Monday, 7 = Sunday
                 return weekday === 0 ? 7 : weekday;
             case 3: // 0 = Monday, 6 = Sunday
