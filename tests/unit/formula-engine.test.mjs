@@ -257,6 +257,26 @@ test('text functions', () => {
     assert.equal(engine.evaluate('=REPT("ab", 3)', r), 'ababab');
 });
 
+test('VALUE and NUMBERVALUE parse a whole numeric string', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // parseFloat() used to stop at the first unreadable character, so a
+    // thousands separator truncated the number and trailing garbage was
+    // silently accepted instead of yielding #VALUE!.
+    expectNumber(engine.evaluate('=VALUE("1,234.5")', r), 1234.5);
+    assert.equal(engine.evaluate('=VALUE("1.5abc")', r), '#VALUE!');
+    assert.equal(engine.evaluate('=VALUE("")', r), '#VALUE!');
+    // Excel also reads a leading currency symbol, a trailing percent sign and
+    // a parenthesised negative.
+    expectNumber(engine.evaluate('=VALUE("$1,000")', r), 1000);
+    expectNumber(engine.evaluate('=VALUE("12%")', r), 0.12);
+    expectNumber(engine.evaluate('=VALUE("(100)")', r), -100);
+    // NUMBERVALUE keeps its locale separators but is just as strict.
+    expectNumber(engine.evaluate('=NUMBERVALUE("2.500,27", ",", ".")', r), 2500.27);
+    expectNumber(engine.evaluate('=NUMBERVALUE("3.5%")', r), 0.035);
+    assert.equal(engine.evaluate('=NUMBERVALUE("1.5abc")', r), '#VALUE!');
+});
+
 test('SUBSTITUTE replaces a specific instance', () => {
     const engine = createFormulaEngine();
     const r = () => null;

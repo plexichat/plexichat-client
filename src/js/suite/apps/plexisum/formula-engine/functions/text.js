@@ -8,6 +8,43 @@
 
 import { toNumber, toText, ErrorCodes } from '../evaluator.js';
 
+// A complete signed decimal, optionally in scientific notation.
+const NUMERIC_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/**
+ * Read a numeric string the way Excel's VALUE does.
+ *
+ * ``parseFloat`` stops at the first character it cannot read, so "1,234"
+ * parsed as 1 and "1.5abc" parsed as 1.5 instead of failing. Excel strips
+ * thousands separators, a leading currency symbol, a trailing percent sign and
+ * a parenthesised negative, then requires the rest to be a complete number.
+ *
+ * @param {string} raw - Text to parse.
+ * @param {string} groupSeparator - Separator to discard, or '' if none left.
+ * @returns {number} The parsed value.
+ * @throws {Error} ``#VALUE!`` when the text is not a number.
+ */
+function parseNumericText(raw, groupSeparator = ',') {
+    let text = raw.trim();
+    if (text === '') throw new Error(ErrorCodes.VALUE);
+    let sign = 1;
+    if (text.startsWith('(') && text.endsWith(')')) {
+        sign = -1;
+        text = text.slice(1, -1).trim();
+    }
+    let scale = 1;
+    if (text.endsWith('%')) {
+        scale = 100;
+        text = text.slice(0, -1).trim();
+    }
+    if (text.startsWith('$')) text = text.slice(1);
+    if (groupSeparator) text = text.split(groupSeparator).join('');
+    if (!NUMERIC_TEXT.test(text)) throw new Error(ErrorCodes.VALUE);
+    const num = parseFloat(text);
+    if (!Number.isFinite(num)) throw new Error(ErrorCodes.VALUE);
+    return (sign * num) / scale;
+}
+
 export const TextFunctions = {
     /**
      * LEN(text)
@@ -182,10 +219,7 @@ export const TextFunctions = {
      */
     VALUE: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const text = toText(args[0]).trim();
-        const num = parseFloat(text);
-        if (isNaN(num)) throw new Error(ErrorCodes.VALUE);
-        return num;
+        return parseNumericText(toText(args[0]));
     },
     
     /**
@@ -194,17 +228,14 @@ export const TextFunctions = {
     NUMBERVALUE: (args) => {
         if (args.length < 1 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
-        let text = toText(args[0]);
         const decimalSep = args.length >= 2 ? toText(args[1]) : '.';
         const groupSep = args.length === 3 ? toText(args[2]) : ',';
+        if (decimalSep === '') throw new Error(ErrorCodes.VALUE);
         
-        // Remove group separators and replace decimal separator
-        text = text.split(groupSep).join('');
-        text = text.split(decimalSep).join('.');
-        
-        const num = parseFloat(text);
-        if (isNaN(num)) throw new Error(ErrorCodes.VALUE);
-        return num;
+        // Remove group separators and replace decimal separator, then validate
+        // the whole string instead of letting parseFloat stop early.
+        const text = toText(args[0]).split(groupSep).join('').split(decimalSep).join('.');
+        return parseNumericText(text, '');
     },
     
     /**
