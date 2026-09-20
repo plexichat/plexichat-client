@@ -156,8 +156,10 @@ export const TextFunctions = {
             if (format === '$') return '$' + value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             if (format === '%') return (value * 100).toFixed(1) + '%';
             if (format.includes('yyyy')) {
-                // Date formatting
-                const date = new Date((value + 25569) * 86400 * 1000);
+                // Date formatting. 25569 is the Excel serial of the Unix
+                // epoch, so it is subtracted to turn a serial back into a JS
+                // timestamp (see parseDate in dynamic-format.js).
+                const date = new Date((value - 25569) * 86400 * 1000);
                 return date.toISOString().split('T')[0];
             }
         }

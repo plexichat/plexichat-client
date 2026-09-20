@@ -234,6 +234,15 @@ test('SUBSTITUTE replaces a specific instance', () => {
     assert.equal(engine.evaluate('=SUBSTITUTE("hello world", "l", "L")', r), 'heLLo worLd');
 });
 
+test('TEXT renders an Excel serial date in the requested year format', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // DATE(2024,1,15) = serial 45306. Adding the Unix-epoch offset instead of
+    // subtracting it pushed the rendered year out to 2164.
+    assert.equal(engine.evaluate('=TEXT(DATE(2024, 1, 15), "yyyy-mm-dd")', r), '2024-01-15');
+    assert.equal(engine.evaluate('=TEXT(45291, "yyyy")', r), '2023-12-31');
+});
+
 test('FIND is case-sensitive, SEARCH is not', () => {
     const engine = createFormulaEngine();
     const r = () => null;
