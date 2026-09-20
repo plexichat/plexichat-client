@@ -10,6 +10,10 @@ import { toNumber, toText, ErrorCodes } from '../evaluator.js';
 // Excel epoch (December 30, 1899)
 const EXCEL_EPOCH = new Date(1899, 11, 30);
 const MS_PER_DAY = 86400000;
+const SECONDS_PER_DAY = 86400;
+
+// Excel's upper bound for each TIME() component; anything above it is #NUM!.
+const MAX_TIME_COMPONENT = 32767;
 
 // Convert Excel serial to Date
 function serialToDate(serial) {
@@ -351,6 +355,10 @@ export const DateFunctions = {
     
     /**
      * TIME(hour, minute, second)
+     *
+     * Excel folds the result into a single day, so TIME(27, 0, 0) is 03:00
+     * (0.125) rather than 27 hours, and each component must fall inside
+     * Excel's documented 0..32767 range or the result is #NUM!.
      */
     TIME: (args) => {
         if (args.length !== 3) throw new Error(ErrorCodes.VALUE);
@@ -359,8 +367,13 @@ export const DateFunctions = {
         const minute = toNumber(args[1]);
         const second = toNumber(args[2]);
         
-        // Return as fraction of day
-        return (hour * 3600 + minute * 60 + second) / 86400;
+        for (const part of [hour, minute, second]) {
+            if (part < 0 || part > MAX_TIME_COMPONENT) throw new Error(ErrorCodes.NUM);
+        }
+        
+        // Return as a fraction of the day, wrapped past midnight.
+        const seconds = (hour * 3600 + minute * 60 + second) % SECONDS_PER_DAY;
+        return seconds / SECONDS_PER_DAY;
     },
     
     /**

@@ -293,6 +293,29 @@ test('NOW keeps the time of day', () => {
     expectNumber(engine.evaluate('=HOUR(NOW())', r), base.getHours());
 });
 
+test('TIME folds into a single day', () => {
+    // The components were summed without wrapping, so TIME(27, 0, 0) claimed
+    // 1.125 days instead of 03:00 (0.125), and negative components produced a
+    // nonsense serial instead of Excel's #NUM!.
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=TIME(0, 0, 0)', r), 0);
+    expectNumber(engine.evaluate('=TIME(24, 0, 0)', r), 0);
+    // 27:00 is 03:00 the next day, and the clock accessors agree.
+    expectNumber(engine.evaluate('=TIME(27, 0, 0)', r), 0.125);
+    expectNumber(engine.evaluate('=HOUR(TIME(27, 0, 0))', r), 3);
+    // Minutes and seconds roll into the hour the same way.
+    expectNumber(engine.evaluate('=MINUTE(TIME(0, 90, 0))', r), 30);
+    expectNumber(engine.evaluate('=TIME(12, 30, 0)', r), 12.5 / 24);
+    expectNumber(engine.evaluate('=HOUR(TIME(23, 59, 59))', r), 23);
+
+    // A component outside Excel's 0..32767 window is #NUM!.
+    assert.equal(engine.evaluate('=TIME(-1, 0, 0)', r), '#NUM!');
+    assert.equal(engine.evaluate('=TIME(0, -1, 0)', r), '#NUM!');
+    assert.equal(engine.evaluate('=TIME(0, 0, -1)', r), '#NUM!');
+    assert.equal(engine.evaluate('=TIME(32768, 0, 0)', r), '#NUM!');
+});
+
 test('WEEKNUM honors its return_type', () => {
     // The return type was accepted and then ignored, so every call behaved
     // like ISO-8601 type 21. Excel's default (type 1) numbers from the week
