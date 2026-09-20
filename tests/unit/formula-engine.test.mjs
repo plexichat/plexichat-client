@@ -231,6 +231,27 @@ test('ROUND family rounds halves away from zero and respects sign', () => {
     expectNumber(engine.evaluate('=ROUND(1, 99999999999)', r), 1);
 });
 
+test('CEILING and FLOOR follow Excel sign rules', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Signs matching: the magnitude rounds away from zero.
+    expectNumber(engine.evaluate('=CEILING(2.5, 1)', r), 3);
+    expectNumber(engine.evaluate('=CEILING(-2.5, -2)', r), -4);
+    expectNumber(engine.evaluate('=FLOOR(3.7, 2)', r), 2);
+    expectNumber(engine.evaluate('=FLOOR(-2.5, -2)', r), -2);
+    // A negative number with a positive significance mirrors the direction:
+    // CEILING moves toward zero, FLOOR away from it.
+    expectNumber(engine.evaluate('=CEILING(-1.5, 1)', r), -1);
+    expectNumber(engine.evaluate('=FLOOR(-2.5, 1)', r), -3);
+    // A positive number with a negative significance is #NUM!.
+    assert.equal(engine.evaluate('=CEILING(3.1, -3)', r), '#NUM!');
+    assert.equal(engine.evaluate('=FLOOR(2.5, -2)', r), '#NUM!');
+    // The final multiply is snapped to spreadsheet precision instead of
+    // leaking binary noise.
+    expectNumber(engine.evaluate('=FLOOR(1.58, 0.1)', r), 1.5);
+    expectNumber(engine.evaluate('=CEILING(8.26, 0.05)', r), 8.3);
+});
+
 // ── text ──────────────────────────────────────────────────────────────────
 
 test('text functions', () => {

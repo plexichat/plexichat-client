@@ -34,6 +34,40 @@ function roundScaled(scaled, mode) {
 }
 
 /**
+ * Shared implementation of Excel's legacy CEILING and FLOOR.
+ *
+ * Both return a multiple of ``significance``; ``mode`` names the function.
+ * Excel's sign rules are not a plain ceil/floor of the quotient:
+ *
+ * - a positive number with a negative significance is ``#NUM!`` (the old code
+ *   happily returned a value, e.g. ``FLOOR(2.5, -2)`` gave ``4``);
+ * - when the signs match the magnitude rounds away from zero;
+ * - when the number is negative and the significance positive CEILING moves
+ *   toward zero (``CEILING(-1.5, 1)`` is ``-1``) while FLOOR moves away from
+ *   it (``FLOOR(-2.5, 1)`` is ``-3``).
+ *
+ * The result is snapped back to the 15 significant digits a spreadsheet keeps
+ * so the multiply cannot leak binary noise (``FLOOR(1.58, 0.1)`` was
+ * ``1.5000000000000002``).
+ */
+function ceilingOrFloor(args, mode) {
+    if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
+    const num = toNumber(args[0]);
+    const significance = toNumber(args[1]);
+    if (significance === 0) throw new Error(ErrorCodes.DIV_ZERO);
+    if (num > 0 && significance < 0) throw new Error(ErrorCodes.NUM);
+    if (num === 0) return 0;
+    const sameSign = (num < 0) === (significance < 0);
+    const awayFromZero = sameSign ? mode === 'up' : mode === 'down';
+    const magnitude = roundScaled(
+        Math.abs(num) / Math.abs(significance),
+        awayFromZero ? 'up' : 'down',
+    ) * Math.abs(significance);
+    const result = num < 0 ? -magnitude : magnitude;
+    return Number(result.toPrecision(15));
+}
+
+/**
  * Resolve ROUND's optional num_digits argument.
  *
  * Excel truncates a fractional digit count and caps precision at 15 digits;
@@ -121,24 +155,12 @@ export const MathFunctions = {
     /**
      * CEILING(number, significance)
      */
-    CEILING: (args) => {
-        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        const num = toNumber(args[0]);
-        const significance = toNumber(args[1]);
-        if (significance === 0) throw new Error(ErrorCodes.DIV_ZERO);
-        return Math.ceil(num / significance) * significance;
-    },
+    CEILING: (args) => ceilingOrFloor(args, 'up'),
     
     /**
      * FLOOR(number, significance)
      */
-    FLOOR: (args) => {
-        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        const num = toNumber(args[0]);
-        const significance = toNumber(args[1]);
-        if (significance === 0) throw new Error(ErrorCodes.DIV_ZERO);
-        return Math.floor(num / significance) * significance;
-    },
+    FLOOR: (args) => ceilingOrFloor(args, 'down'),
     
     /**
      * GCD(number1, [number2], ...)
