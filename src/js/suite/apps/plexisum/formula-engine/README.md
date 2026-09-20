@@ -104,6 +104,17 @@ text-formatted number column does not silently add up. `AVERAGE`, `MIN`, `MAX`,
 as a number rather than a prefix of one (`SUM("2abc")` is 0). The range walkers
 report the distinction to their callback as its second argument.
 
+**Criteria rank types.** `SUMIF`, `COUNTIF`, `AVERAGEIF` and their
+multi-criteria forms compare each cell against the criteria through Excel's
+sort order — number, then text, then `FALSE`, then `TRUE` — with text compared
+case-insensitively, and the operators `<`, `<=`, `>`, `>=`, `<>` and `=` all
+work on text as well as numbers. So `COUNTIF(range, "<>2")` counts the text
+cells and `COUNTIF(range, ">2")` ignores them. A single cell is a 1×1 range to
+these functions (`COUNTIF(A1, ">=1")`). A row that matches the criteria but
+holds no number in the summed range contributes 0 to `SUMIF`/`SUMIFS`, while
+`AVERAGEIF`/`AVERAGEIFS` skip it entirely — Excel ignores text and blanks in an
+average range, so a match with no number at all is `#DIV/0!`.
+
 ### Known divergences from Excel
 
 Deliberate, and shared with the server engine unless noted:
