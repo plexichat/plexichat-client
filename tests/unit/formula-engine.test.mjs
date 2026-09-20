@@ -251,6 +251,8 @@ test('text functions', () => {
     assert.equal(engine.evaluate('=RIGHT("hello", -1)', r), '#VALUE!');
     assert.equal(engine.evaluate('=MID("hello", 2, -1)', r), '#VALUE!');
     assert.equal(engine.evaluate('=TRIM("  hi  ")', r), 'hi');
+    // Excel collapses internal runs of spaces, not just the ends.
+    assert.equal(engine.evaluate('=TRIM("  a    b  ")', r), 'a b');
     assert.equal(engine.evaluate('=CONCAT("a", "b", "c")', r), 'abc');
     assert.equal(engine.evaluate('=REPT("ab", 3)', r), 'ababab');
 });

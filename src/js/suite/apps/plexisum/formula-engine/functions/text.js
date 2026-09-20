@@ -38,7 +38,11 @@ export const TextFunctions = {
      */
     TRIM: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return toText(args[0]).trim();
+        // Excel deletes leading/trailing spaces and collapses every internal
+        // run down to a single space. A plain ``.trim()`` only handled the
+        // ends, so "a   b" came back unchanged -- and it also stripped tabs,
+        // which Excel's TRIM leaves alone because it only knows about spaces.
+        return toText(args[0]).replace(/ +/g, ' ').replace(/^ | $/g, '');
     },
     
     /**
