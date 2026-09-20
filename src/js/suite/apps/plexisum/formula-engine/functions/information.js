@@ -19,7 +19,10 @@ export const InformationFunctions = {
      */
     ISBLANK: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return args[0] === null || args[0] === undefined || args[0] === '';
+        // Excel's ISBLANK is TRUE only for a genuinely empty cell. A cell that
+        // holds the empty string -- the result of something like
+        // =IF(1=2,"","x") -- contains text, so ISBLANK("") is FALSE.
+        return args[0] === null || args[0] === undefined;
     },
     
     /**

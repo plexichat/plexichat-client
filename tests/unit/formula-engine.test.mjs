@@ -305,6 +305,21 @@ test('FIND is case-sensitive, SEARCH is not', () => {
     assert.equal(engine.evaluate('=FIND("x", "hello")', r), '#VALUE!');
 });
 
+test('ISBLANK is true only for a genuinely empty cell', () => {
+    const engine = createFormulaEngine();
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: '', formula: null },
+        '0:1': { value_type: 'text', value: 'x', formula: null },
+    });
+    const r = resolverFrom(cells);
+    // A cell holding the empty string contains text, so it is not blank.
+    assert.equal(engine.evaluate('=ISBLANK(A1)', r), false);
+    assert.equal(engine.evaluate('=ISBLANK("")', r), false);
+    assert.equal(engine.evaluate('=ISBLANK(B1)', r), false);
+    // An untouched cell really is blank.
+    assert.equal(engine.evaluate('=ISBLANK(A9)', r), true);
+});
+
 // ── date ──────────────────────────────────────────────────────────────────
 
 test('date functions', () => {
