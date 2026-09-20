@@ -7,6 +7,28 @@
 
 import { toNumber, toText, isNumeric, isError, ErrorCodes } from '../evaluator.js';
 
+// A complete signed decimal, optionally in scientific notation. Excel
+// *translates* a text argument into a number, so the whole string has to read
+// as one: parseFloat("2abc") is 2, which Excel refuses.
+const NUMERIC_ARGUMENT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/**
+ * Read a literal text argument the way Excel reads a text number.
+ *
+ * Only arguments typed into the formula reach this -- text inside a referenced
+ * range is never coerced, which is why the range walkers hand their callback a
+ * ``fromRange`` flag.
+ *
+ * @param {*} value - The argument value.
+ * @returns {number|null} The number, or null when the text does not read as one.
+ */
+function coerceArgument(value) {
+    if (typeof value !== 'string') return null;
+    const text = value.trim();
+    if (!NUMERIC_ARGUMENT.test(text)) return null;
+    return Number(text);
+}
+
 export const AggregateFunctions = {
     /**
      * SUM(number1, [number2], ...)
@@ -19,16 +41,19 @@ export const AggregateFunctions = {
     SUM: (args, ctx) => {
         let sum = 0;
         let error = null;
-        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val) => {
+        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val, fromRange) => {
             if (error) return;
             if (isError(val)) { error = val; return; }
             if (isNumeric(val)) {
                 sum += val;
-            } else if (typeof val === 'string' && val.trim() !== '') {
-                // Excel's SUM coerces numeric text but ignores non-numeric
-                // text in a range (a "hi" cell never turns the sum red).
-                const num = parseFloat(val.trim());
-                if (!isNaN(num)) sum += num;
+            } else if (!fromRange) {
+                // A text *argument* that reads as a number is coerced
+                // (SUM("2") is 2); text inside a referenced range is ignored
+                // (SUM(A1) is 0 when A1 holds the text "2"), so a "hi" cell
+                // never turns the sum red and a text-formatted number column
+                // does not silently add up.
+                const num = coerceArgument(val);
+                if (num !== null) sum += num;
             }
         });
         if (error) return error;
@@ -42,15 +67,15 @@ export const AggregateFunctions = {
         let sum = 0;
         let count = 0;
         let error = null;
-        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val) => {
+        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val, fromRange) => {
             if (error) return;
             if (isError(val)) { error = val; return; }
             if (isNumeric(val)) {
                 sum += val;
                 count++;
-            } else if (typeof val === 'string' && val.trim() !== '') {
-                const num = parseFloat(val.trim());
-                if (!isNaN(num)) {
+            } else if (!fromRange) {
+                const num = coerceArgument(val);
+                if (num !== null) {
                     sum += num;
                     count++;
                 }
@@ -72,8 +97,12 @@ export const AggregateFunctions = {
         let count = 0;
         const input = ctx.lazy ? ctx.rawArgs : args;
         ctx.evaluator.forEachRangeValue(input, ctx.resolver, ctx.seen, ctx.depth,
-            (val) => {
+            (val, fromRange) => {
+                // A text argument that reads as a number counts (COUNT("2") is
+                // 1) but text inside a referenced range does not, which is the
+                // same argument/reference split the other aggregates follow.
                 if (isNumeric(val)) count++;
+                else if (!fromRange && coerceArgument(val) !== null) count++;
             }, { onError: 'skip' });
         return count;
     },
@@ -102,15 +131,15 @@ export const AggregateFunctions = {
         let min = Infinity;
         let found = false;
         let error = null;
-        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val) => {
+        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val, fromRange) => {
             if (error) return;
             if (isError(val)) { error = val; return; }
             if (isNumeric(val)) {
                 min = Math.min(min, val);
                 found = true;
-            } else if (typeof val === 'string' && val.trim() !== '') {
-                const num = parseFloat(val.trim());
-                if (!isNaN(num)) {
+            } else if (!fromRange) {
+                const num = coerceArgument(val);
+                if (num !== null) {
                     min = Math.min(min, num);
                     found = true;
                 }
@@ -128,15 +157,15 @@ export const AggregateFunctions = {
         let max = -Infinity;
         let found = false;
         let error = null;
-        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val) => {
+        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val, fromRange) => {
             if (error) return;
             if (isError(val)) { error = val; return; }
             if (isNumeric(val)) {
                 max = Math.max(max, val);
                 found = true;
-            } else if (typeof val === 'string' && val.trim() !== '') {
-                const num = parseFloat(val.trim());
-                if (!isNaN(num)) {
+            } else if (!fromRange) {
+                const num = coerceArgument(val);
+                if (num !== null) {
                     max = Math.max(max, num);
                     found = true;
                 }
@@ -154,19 +183,19 @@ export const AggregateFunctions = {
         let product = 1;
         let found = false;
         let error = null;
-        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val) => {
+        ctx.evaluator.forEachRangeValue(args, ctx.resolver, ctx.seen, ctx.depth, (val, fromRange) => {
             if (error) return;
             if (isError(val)) { error = val; return; }
             if (isNumeric(val)) {
                 product *= val;
                 found = true;
-            } else if (typeof val === 'string' && val.trim() !== '') {
-                // Excel ignores non-numeric text in a range: a "hi" cell
-                // neither contributes to nor fails the product. Calling
-                // toNumber here threw and turned the whole formula into
-                // #VALUE!, unlike SUM/MIN/MAX which skip such cells.
-                const num = parseFloat(val.trim());
-                if (!isNaN(num)) {
+            } else if (!fromRange) {
+                // Text in a range is ignored: a "hi" cell neither contributes
+                // to nor fails the product. Calling toNumber here threw and
+                // turned the whole formula into #VALUE!, unlike SUM/MIN/MAX
+                // which skip such cells.
+                const num = coerceArgument(val);
+                if (num !== null) {
                     product *= num;
                     found = true;
                 }

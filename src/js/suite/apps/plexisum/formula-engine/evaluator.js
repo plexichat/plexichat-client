@@ -544,39 +544,48 @@ export class FormulaEvaluator {
      * streams values to the callback instead of collecting them.
      */
     forEachRangeValue(args, resolver, seen, depth, fn, options = {}) {
-        const walk = (arg) => {
+        // The callback receives the value plus whether it was read out of a
+        // referenced range. Excel coerces a literal text argument that reads as
+        // a number (SUM("2") is 2) but never a value that came from a range
+        // (SUM(A1) is 0 when A1 holds the text "2"), and the aggregates need
+        // that distinction to tell the two apart.
+        const walk = (arg, fromRange = false) => {
             if (arg && typeof arg === 'object' && typeof arg.type === 'string') {
                 // Raw AST node
                 if (arg.type === NodeType.RANGE_REF) {
-                    this.forEachRangeCell(arg, resolver, seen, depth + 1, fn);
-                } else {
-                    let value;
-                    try {
-                        value = this.evaluateNode(arg, resolver, seen, depth + 1);
-                    } catch (error) {
-                        // Callers like COUNT/COUNTA classify error operands
-                        // rather than propagating them, so they choose how a
-                        // throwing argument is handled instead of aborting
-                        // the whole walk: 'skip' drops it (COUNT does not count
-                        // errors), 'pass' yields the error value to fn (COUNTA
-                        // counts it as a non-empty value).
-                        if (options.onError === 'skip' && isError(error.message)) return;
-                        if (options.onError === 'pass' && isError(error.message)) {
-                            fn(error.message);
-                            return;
-                        }
-                        throw error;
-                    }
-                    walk(value);
+                    this.forEachRangeCell(arg, resolver, seen, depth + 1, (val) => fn(val, true));
+                    return;
                 }
+                // A single-cell reference is still a reference: Excel coerces a
+                // text *argument* but never a value read out of a cell, so
+                // SUM(A1) is 0 where SUM("2") is 2.
+                const fromReference = fromRange || arg.type === NodeType.CELL_REF;
+                let value;
+                try {
+                    value = this.evaluateNode(arg, resolver, seen, depth + 1);
+                } catch (error) {
+                    // Callers like COUNT/COUNTA classify error operands
+                    // rather than propagating them, so they choose how a
+                    // throwing argument is handled instead of aborting
+                    // the whole walk: 'skip' drops it (COUNT does not count
+                    // errors), 'pass' yields the error value to fn (COUNTA
+                    // counts it as a non-empty value).
+                    if (options.onError === 'skip' && isError(error.message)) return;
+                    if (options.onError === 'pass' && isError(error.message)) {
+                        fn(error.message, fromReference);
+                        return;
+                    }
+                    throw error;
+                }
+                walk(value, fromReference);
             } else if (Array.isArray(arg)) {
-                // Already-evaluated range values
-                for (const v of arg) walk(v);
+                // Already-evaluated range values, so they count as references.
+                for (const v of arg) walk(v, true);
             } else {
-                fn(arg);
+                fn(arg, fromRange);
             }
         };
-        for (const arg of args) walk(arg);
+        for (const arg of args) walk(arg, false);
     }
 
     /**
@@ -728,7 +737,10 @@ export class FormulaEvaluator {
             const deferRanges = FLAT_RANGE_FUNCTIONS.has(funcName);
             const propagateErrors = !ERROR_TOLERANT_FUNCTIONS.has(funcName);
             args = node.children.map(arg => {
-                if (deferRanges && arg.type === NodeType.RANGE_REF) {
+                // A single-cell reference is deferred alongside a range: the
+                // aggregates have to see that the value came from a reference,
+                // because Excel never coerces a referenced value.
+                if (deferRanges && (arg.type === NodeType.RANGE_REF || arg.type === NodeType.CELL_REF)) {
                     return arg;
                 }
                 const value = this.evaluateNode(arg, resolver, seen, depth + 1);

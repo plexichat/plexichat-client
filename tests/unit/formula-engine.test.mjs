@@ -1750,3 +1750,66 @@ test('the IS* family and TYPE inspect an error operand', () => {
     expectNumber(engine.evaluate('=TYPE(TRUE)', r), 4);
 
 });
+
+
+test('text arguments are coerced but text read from a reference is not', () => {
+
+    // Excel distinguishes a literal argument from a referenced value: SUM("2")
+
+    // is 2 (the text translates into a number) while SUM(A1) is 0 when A1 holds
+
+    // the text "2". Coercing referenced text made a column of text-formatted
+
+    // numbers silently add up.
+
+    const engine = createFormulaEngine();
+
+    const r = () => null;
+
+    expectNumber(engine.evaluate('=SUM("2")', r), 2);
+
+    expectNumber(engine.evaluate('=AVERAGE("2")', r), 2);
+
+    expectNumber(engine.evaluate('=MIN("2")', r), 2);
+
+    expectNumber(engine.evaluate('=MAX("2")', r), 2);
+
+    expectNumber(engine.evaluate('=PRODUCT("2")', r), 2);
+
+    expectNumber(engine.evaluate('=COUNT("2")', r), 1);
+
+    // A text argument has to read as a whole number, not merely a prefix.
+
+    expectNumber(engine.evaluate('=SUM("2abc")', r), 0);
+
+
+
+    const cells = makeCells({
+
+        '0:0': { value_type: 'text', value: '7' },
+
+        '1:0': { value_type: 'number', value: 5 },
+
+    });
+
+    const rr = resolverFrom(cells);
+
+    // A one-cell range and a bare cell reference are both references.
+
+    expectNumber(engine.evaluate('=SUM(A1:A2)', rr), 5);
+
+    expectNumber(engine.evaluate('=SUM(A1:A1)', rr), 0);
+
+    expectNumber(engine.evaluate('=SUM(A1)', rr), 0);
+
+    expectNumber(engine.evaluate('=COUNT(A1:A2)', rr), 1);
+
+    expectNumber(engine.evaluate('=COUNT(A1)', rr), 0);
+
+    expectNumber(engine.evaluate('=PRODUCT(A1:A2)', rr), 5);
+
+    // A range holding no numbers has nothing to average.
+
+    assert.equal(engine.evaluate('=AVERAGE(A1:A1)', rr), '#DIV/0!');
+
+});
