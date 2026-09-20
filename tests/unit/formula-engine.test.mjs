@@ -210,6 +210,27 @@ test('XLOOKUP finds exact matches', () => {
     expectNumber(engine.evaluate('=XLOOKUP("b", A1:A2, B1:B2)', r), 2);
 });
 
+test('ROUND family rounds halves away from zero and respects sign', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Excel breaks ties away from zero; Math.round breaks them toward
+    // +Infinity, so negatives used to come out a step late.
+    expectNumber(engine.evaluate('=ROUND(2.5, 0)', r), 3);
+    expectNumber(engine.evaluate('=ROUND(-2.5, 0)', r), -3);
+    expectNumber(engine.evaluate('=ROUND(-2.25, 1)', r), -2.3);
+    // Binary-float noise must not tip a true half the wrong way.
+    expectNumber(engine.evaluate('=ROUND(2.675, 2)', r), 2.68);
+    // ROUNDUP moves away from zero and ROUNDDOWN toward it, for either sign.
+    expectNumber(engine.evaluate('=ROUNDUP(-2.1, 0)', r), -3);
+    expectNumber(engine.evaluate('=ROUNDUP(2.1, 0)', r), 3);
+    expectNumber(engine.evaluate('=ROUNDDOWN(-2.5, 0)', r), -2);
+    expectNumber(engine.evaluate('=ROUNDDOWN(2.5, 0)', r), 2);
+    // The digit count is truncated and capped so a huge exponent cannot
+    // overflow the power-of-ten factor into NaN.
+    expectNumber(engine.evaluate('=ROUND(1.2345, 1.9)', r), 1.2);
+    expectNumber(engine.evaluate('=ROUND(1, 99999999999)', r), 1);
+});
+
 // ── text ──────────────────────────────────────────────────────────────────
 
 test('text functions', () => {

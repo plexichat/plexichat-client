@@ -7,6 +7,44 @@
 
 import { toNumber, ErrorCodes } from '../evaluator.js';
 
+/**
+ * Round a value that has already been scaled by its power of ten.
+ *
+ * Excel rounds halves away from zero, and ROUNDUP/ROUNDDOWN move away from or
+ * toward zero regardless of sign. JavaScript's Math.round/ceil/floor instead
+ * break ties toward +Infinity and always round toward +Infinity, so negatives
+ * came out a step late (`ROUND(-2.5) -> -2`, `ROUNDDOWN(-2.5) -> -3`).
+ *
+ * A relative epsilon absorbs binary-float noise (2.675 * 100 lands just under
+ * 267.5) without disturbing genuinely sub-half values; it is capped so it can
+ * never shift a large magnitude by more than a rounding step.
+ */
+function roundScaled(scaled, mode) {
+    const magnitude = Math.abs(scaled);
+    const epsilon = Math.min(magnitude * 1e-12, 1e-9);
+    let rounded;
+    if (mode === 'half') {
+        rounded = Math.floor(magnitude + 0.5 + epsilon);
+    } else if (mode === 'up') {
+        rounded = Math.ceil(magnitude - epsilon);
+    } else {
+        rounded = Math.floor(magnitude + epsilon);
+    }
+    return Math.sign(scaled) * rounded;
+}
+
+/**
+ * Resolve ROUND's optional num_digits argument.
+ *
+ * Excel truncates a fractional digit count and caps precision at 15 digits;
+ * without the cap `ROUND(1, 1e11)` computes ``10 ** 1e11`` as Infinity and
+ * returns NaN instead of 1.
+ */
+function roundDigits(args) {
+    if (args.length < 2) return 0;
+    return Math.max(-15, Math.min(15, Math.trunc(toNumber(args[1]))));
+}
+
 export const MathFunctions = {
     /**
      * ABS(number)
@@ -58,10 +96,8 @@ export const MathFunctions = {
      */
     ROUND: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const num = toNumber(args[0]);
-        const digits = args.length === 2 ? toNumber(args[1]) : 0;
-        const factor = Math.pow(10, digits);
-        return Math.round(num * factor) / factor;
+        const factor = Math.pow(10, roundDigits(args));
+        return roundScaled(toNumber(args[0]) * factor, 'half') / factor;
     },
     
     /**
@@ -69,10 +105,8 @@ export const MathFunctions = {
      */
     ROUNDUP: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const num = toNumber(args[0]);
-        const digits = args.length === 2 ? toNumber(args[1]) : 0;
-        const factor = Math.pow(10, digits);
-        return Math.ceil(num * factor) / factor;
+        const factor = Math.pow(10, roundDigits(args));
+        return roundScaled(toNumber(args[0]) * factor, 'up') / factor;
     },
     
     /**
@@ -80,10 +114,8 @@ export const MathFunctions = {
      */
     ROUNDDOWN: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const num = toNumber(args[0]);
-        const digits = args.length === 2 ? toNumber(args[1]) : 0;
-        const factor = Math.pow(10, digits);
-        return Math.floor(num * factor) / factor;
+        const factor = Math.pow(10, roundDigits(args));
+        return roundScaled(toNumber(args[0]) * factor, 'down') / factor;
     },
     
     /**
