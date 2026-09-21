@@ -485,7 +485,7 @@ function criteriaRank(value) {
  * @param {*} left - First value.
  * @param {*} right - Second value.
  */
-function compareValues(left, right) {
+export function compareValues(left, right) {
     const leftRank = criteriaRank(left);
     const rightRank = criteriaRank(right);
     if (leftRank !== rightRank) return leftRank < rightRank ? -1 : 1;

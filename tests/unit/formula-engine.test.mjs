@@ -234,6 +234,73 @@ test('XLOOKUP finds exact matches', () => {
     expectNumber(engine.evaluate('=XLOOKUP("b", A1:A2, B1:B2)', r), 2);
 });
 
+test('MATCH and LOOKUP search the first column of a block', () => {
+    // A block reaches MATCH as a row-major matrix. Flattening the whole
+    // rectangle let a value in column B match at a position that is not a row
+    // at all: with A1="one" and B1=10, MATCH(10, A1:B2, 0) answered 2 - the
+    // row *below* the cell that holds it.
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: 'one' },
+        '0:1': { value_type: 'number', value: 10 },
+        '1:0': { value_type: 'text', value: 'two' },
+        '1:1': { value_type: 'number', value: 20 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=MATCH("one", A1:B2, 0)', r), 1);
+    expectNumber(engine.evaluate('=MATCH("two", A1:B2, 0)', r), 2);
+    assert.equal(engine.evaluate('=MATCH(10, A1:B2, 0)', r), '#N/A');
+    assert.equal(engine.evaluate('=MATCH(20, A1:B2, 0)', r), '#N/A');
+});
+
+test('MATCH ranks types instead of coercing every entry with toNumber', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: 'aaa' },
+        '1:0': { value_type: 'text', value: 'bbb' },
+        '2:0': { value_type: 'text', value: 'ccc' },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    // Sorted ascending, so the answer is the last entry <= the lookup value.
+    // toNumber threw #VALUE! on "aaa" and the old scan swallowed that into
+    // the length of the vector: every one of these answered 3.
+    expectNumber(engine.evaluate('=MATCH("aaa", A1:A3)', r), 1);
+    expectNumber(engine.evaluate('=MATCH("bbb", A1:A3)', r), 2);
+    expectNumber(engine.evaluate('=MATCH("ccc", A1:A3)', r), 3);
+    expectNumber(engine.evaluate('=MATCH("zzz", A1:A3)', r), 3);
+    // match_type -1 walks a descending vector, so ascending data misses it.
+    assert.equal(engine.evaluate('=MATCH("ccc", A1:A3, -1)', r), '#N/A');
+});
+
+test('LOOKUP answers #N/A when nothing is <= the lookup value', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: 'aaa' },
+        '1:0': { value_type: 'text', value: 'bbb' },
+        '2:0': { value_type: 'text', value: 'ccc' },
+        '0:1': { value_type: 'number', value: 10 },
+        '1:1': { value_type: 'number', value: 20 },
+        '2:1': { value_type: 'number', value: 30 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    // LOOKUP assumes an ascending vector and takes the last entry <= the
+    // lookup value. The old scan coerced with toNumber, which threw #VALUE!
+    // on every entry of a text vector and reported no match at all.
+    assert.equal(engine.evaluate('=LOOKUP("bbb", A1:A3)', r), 'bbb');
+    assert.equal(engine.evaluate('=LOOKUP("bb", A1:A3)', r), 'aaa');
+    assert.equal(engine.evaluate('=LOOKUP("zzz", A1:A3)', r), 'ccc');
+    expectNumber(engine.evaluate('=LOOKUP("bbb", A1:A3, B1:B3)', r), 20);
+    // The last entry <= the lookup value, so 25 lands on 20 and 9 finds
+    // nothing at all.
+    expectNumber(engine.evaluate('=LOOKUP(25, B1:B3)', r), 20);
+    assert.equal(engine.evaluate('=LOOKUP(9, B1:B3)', r), '#N/A');
+    // The match position indexes the result vector, not the lookup vector.
+    assert.equal(engine.evaluate('=LOOKUP(20, B1:B3, A1:A3)', r), 'bbb');
+    // Nothing in B is <= 0, so there is no match. This used to fall through
+    // to the last result entry and answer 30.
+    assert.equal(engine.evaluate('=LOOKUP(0, B1:B3)', r), '#N/A');
+});
+
 test('ROUND family rounds halves away from zero and respects sign', () => {
     const engine = createFormulaEngine();
     const r = () => null;

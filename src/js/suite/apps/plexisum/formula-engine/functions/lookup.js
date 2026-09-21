@@ -6,6 +6,7 @@
 
 import { toNumber, toText, isError, truthy, ErrorCodes } from '../evaluator.js';
 import { parseCellRef } from '../parser.js';
+import { compareValues } from './aggregate.js';
 
 // Ranges evaluate as row-major 2D arrays ([[A1,B1],[A2,B2]]); vector-style
 // functions (MATCH, XLOOKUP, LOOKUP) want a flat list. A single row or
@@ -18,6 +19,27 @@ function flattenRange(value) {
         return value;
     }
     return [value];
+}
+
+/**
+ * The 1-D vector a lookup searches.
+ *
+ * A single row is a horizontal vector; any taller block is searched by its
+ * first column, the way VLOOKUP keys on the first column of its table.
+ * Flattening a whole rectangle row-major instead let a value in column B match
+ * at a position that corresponds to no row at all: MATCH("one", A1:B3, 0)
+ * answered 2, a row for a value that is not in column A.
+ *
+ * @param {*} value - An evaluated range (a matrix), a vector, or a scalar.
+ * @returns {Array} The values to search, in order.
+ */
+function lookupVector(value) {
+    if (!Array.isArray(value)) return [value];
+    if (value.length > 0 && Array.isArray(value[0])) {
+        if (value.length === 1) return value[0];
+        return value.map(row => (Array.isArray(row) ? row[0] : row));
+    }
+    return value;
 }
 
 /**
@@ -200,7 +222,7 @@ export const LookupFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const lookupValue = args[0];
-        const array = flattenRange(args[1]);
+        const array = lookupVector(args[1]);
         const matchType = args.length === 3 ? toNumber(args[2]) : 1;
         
         if (matchType === 0) {
@@ -211,18 +233,22 @@ export const LookupFunctions = {
                 }
             }
         } else if (matchType === 1) {
-            // Less than (sorted ascending)
+            // Sorted ascending, so the answer is the last entry that is <= the
+            // lookup value: one before the first entry that is greater.
+            // Entries are ordered the way Excel orders types (number, then
+            // text, then logicals) rather than coerced with toNumber, which
+            // threw #VALUE! the moment a vector held any text.
             for (let i = 0; i < array.length; i++) {
-                if (toNumber(array[i]) > toNumber(lookupValue)) {
+                if (compareValues(array[i], lookupValue) > 0) {
                     if (i === 0) throw new Error(ErrorCodes.NA);
                     return i;
                 }
             }
             return array.length;
         } else if (matchType === -1) {
-            // Greater than (sorted descending)
+            // Sorted descending, the mirror image of type 1.
             for (let i = 0; i < array.length; i++) {
-                if (toNumber(array[i]) < toNumber(lookupValue)) {
+                if (compareValues(array[i], lookupValue) < 0) {
                     if (i === 0) throw new Error(ErrorCodes.NA);
                     return i;
                 }
@@ -319,30 +345,26 @@ export const LookupFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const lookupValue = args[0];
-        const lookupVector = flattenRange(args[1]);
-        const resultVector = args.length === 3 ? flattenRange(args[2]) : lookupVector;
+        const search = lookupVector(args[1]);
+        const results = args.length === 3 ? lookupVector(args[2]) : search;
         
-        const target = toNumber(lookupValue);
+        // Sorted ascending, so the answer is the last entry that is <= the
+        // lookup value and the scan can stop at the first entry that is
+        // greater. Entries are ranked the way Excel orders types, which is
+        // what a text vector needs: toNumber threw #VALUE! on every entry.
         let matchIdx = -1;
-        for (let i = 0; i < lookupVector.length; i++) {
-            const v = toNumber(lookupVector[i]);
-            if (v <= target) {
-                matchIdx = i;
-            } else {
-                // Sorted ascending: once the vector passes the target, every
-                // later entry does too, so the scan can stop.
-                break;
-            }
+        for (let i = 0; i < search.length; i++) {
+            if (compareValues(search[i], lookupValue) <= 0) matchIdx = i;
+            else break;
         }
         
-        if (matchIdx >= 0 && matchIdx < resultVector.length) {
-            return resultVector[matchIdx];
+        // Nothing in the vector is <= the lookup value, so there is no match.
+        // This used to fall back to the last result entry, answering 3 for
+        // LOOKUP(0, A1:A3) over 1,2,3 where every spreadsheet says #N/A.
+        if (matchIdx < 0 || matchIdx >= results.length) {
+            throw new Error(ErrorCodes.NA);
         }
-        if (lookupVector.length > 0 && resultVector.length > 0) {
-            return resultVector[resultVector.length - 1];
-        }
-        
-        throw new Error(ErrorCodes.NA);
+        return results[matchIdx];
     },
     
     /**
