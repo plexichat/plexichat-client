@@ -349,6 +349,28 @@ test('GCD and LCM follow Excel argument rules', () => {
     expectNumber(engine.evaluate('=GCD(A1:A2)', resolverFrom(cells)), 6);
 });
 
+test('CONCAT joins a range cell by cell', () => {
+    // A range argument reaches the function as a row-major matrix, and joining
+    // that with Array#toString put a comma between every cell: CONCAT(A1:A3)
+    // answered "1,2,3" where Excel concatenates the cells into "123".
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'text', value: 'a' },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'text', value: 'b' },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    assert.equal(engine.evaluate('=CONCAT(A1:A2)', r), '12');
+    assert.equal(engine.evaluate('=CONCATENATE(A1:A2)', r), '12');
+    // A 2-D block walks row-major, the same order SUM sees.
+    assert.equal(engine.evaluate('=CONCAT(A1:B2)', r), '1a2b');
+    // A blank cell contributes nothing, and text arguments still concatenate
+    // around the flattened range.
+    assert.equal(engine.evaluate('=CONCAT(A1:A3)', r), '12');
+    assert.equal(engine.evaluate('=CONCAT(A1:A2, "!", B1)', r), '12!a');
+});
+
 test('VALUE and NUMBERVALUE parse a whole numeric string', () => {
     const engine = createFormulaEngine();
     const r = () => null;

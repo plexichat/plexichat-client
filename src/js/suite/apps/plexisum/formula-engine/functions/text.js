@@ -45,6 +45,28 @@ function parseNumericText(raw, groupSeparator = ',') {
     return (sign * num) / scale;
 }
 
+/**
+ * Flatten CONCAT/CONCATENATE arguments to a list of values.
+ *
+ * A range argument reaches the function as a row-major matrix ([[1],[2],[3]]
+ * for A1:A3), and joining that with Array#toString put a comma between every
+ * cell: CONCAT(A1:A3) answered "1,2,3" where Excel concatenates the cells and
+ * the server engine answers "123". Flattening first concatenates cell by cell;
+ * a blank cell flattens to null and toText renders it as the empty string.
+ *
+ * @param {Array} args - The evaluated function arguments.
+ * @returns {Array} Every scalar argument, in order.
+ */
+function concatValues(args) {
+    const values = [];
+    const collect = (value) => {
+        if (Array.isArray(value)) value.forEach(collect);
+        else values.push(value);
+    };
+    args.forEach(collect);
+    return values;
+}
+
 export const TextFunctions = {
     /**
      * LEN(text)
@@ -126,14 +148,14 @@ export const TextFunctions = {
      * CONCAT(text1, [text2], ...)
      */
     CONCAT: (args) => {
-        return args.map(a => toText(a)).join('');
+        return concatValues(args).map(a => toText(a)).join('');
     },
     
     /**
      * CONCATENATE(text1, [text2], ...)
      */
     CONCATENATE: (args) => {
-        return args.map(a => toText(a)).join('');
+        return concatValues(args).map(a => toText(a)).join('');
     },
     
     /**
