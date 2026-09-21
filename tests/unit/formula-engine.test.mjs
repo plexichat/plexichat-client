@@ -301,6 +301,41 @@ test('LOOKUP answers #N/A when nothing is <= the lookup value', () => {
     assert.equal(engine.evaluate('=LOOKUP(0, B1:B3)', r), '#N/A');
 });
 
+test('INDEX truncates its offsets and treats 0 as the whole column or row', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'number', value: 10 },
+        '0:2': { value_type: 'number', value: 100 },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'number', value: 20 },
+        '1:2': { value_type: 'number', value: 200 },
+        '2:0': { value_type: 'number', value: 3 },
+        '2:1': { value_type: 'number', value: 30 },
+        '2:2': { value_type: 'number', value: 300 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=INDEX(A1:C3, 2, 3)', r), 200);
+    // Excel truncates a fractional offset, so 2.7 is column 2. The offset
+    // used to index straight into the array, which answered #REF! because
+    // 2.7 was compared against the block's width.
+    expectNumber(engine.evaluate('=INDEX(A1:C3, 1.9, 2.7)', r), 10);
+    // 0 selects every row / every column of the block, so the whole second
+    // column comes back as a block that SUM can add up. Both engines used to
+    // answer an error here (#VALUE! in this one, #REF! in the server).
+    assert.deepEqual(engine.evaluate('=INDEX(A1:C3, 0, 2)', r), [[10], [20], [30]]);
+    assert.deepEqual(engine.evaluate('=INDEX(A1:C3, 2, 0)', r), [2, 20, 200]);
+    expectNumber(engine.evaluate('=SUM(INDEX(A1:C3, 0, 2))', r), 60);
+    expectNumber(engine.evaluate('=SUM(INDEX(A1:C3, 2, 0))', r), 222);
+    // A negative offset is #VALUE!, one past the block is #REF!.
+    assert.equal(engine.evaluate('=INDEX(A1:C3, -1, 1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=INDEX(A1:C3, 4, 1)', r), '#REF!');
+    assert.equal(engine.evaluate('=INDEX(A1:C3, 1, 4)', r), '#REF!');
+    // A single cell is a 1x1 block, and an error offset still propagates.
+    expectNumber(engine.evaluate('=INDEX(B1, 1)', r), 10);
+    assert.equal(engine.evaluate('=INDEX(A1:C3, 1/0, 1)', r), '#DIV/0!');
+});
+
 test('ROUND family rounds halves away from zero and respects sign', () => {
     const engine = createFormulaEngine();
     const r = () => null;

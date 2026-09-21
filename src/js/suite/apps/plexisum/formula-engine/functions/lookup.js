@@ -78,6 +78,24 @@ function anchorShape(refNode, row, col, namedRanges) {
 }
 
 /**
+ * Collapse an evaluated block to the shape one value can take.
+ *
+ * A single-cell block collapses to its value, a single-row block to a flat
+ * row, and anything larger stays a row-major matrix. OFFSET already read its
+ * blocks this way; INDEX's "whole column/row" forms read them the same way, so
+ * the two functions describe a block identically.
+ *
+ * @param {Array[]} values - A row-major block of cell values.
+ * @returns {*} The collapsed value.
+ */
+function collapseBlock(values) {
+    if (values.length === 1) {
+        return values[0].length === 1 ? values[0][0] : values[0];
+    }
+    return values;
+}
+
+/**
  * Read a rectangular block of cells anchored at (row + rowOffset,
  * col + colOffset). Shared by both OFFSET code paths.
  */
@@ -95,12 +113,7 @@ function offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width) {
         }
         values.push(rowValues);
     }
-    // A single-cell block collapses to its value; a single-row block to a
-    // flat row; anything larger stays a row-major matrix.
-    if (values.length === 1) {
-        return values[0].length === 1 ? values[0][0] : values[0];
-    }
-    return values;
+    return collapseBlock(values);
 }
 
 export const LookupFunctions = {
@@ -193,26 +206,30 @@ export const LookupFunctions = {
     
     /**
      * INDEX(array, row_num, [col_num])
+     *
+     * A 0 in either position means "every one of them", so INDEX(A1:C3, 0, 2)
+     * answers the whole second column (which SUM() can then add up) and
+     * INDEX(A1:C3, 0, 0) the whole block. An offset arrives truncated, as
+     * Excel truncates it, and a negative one is #VALUE!.
      */
     INDEX: (args, _ctx) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
-        const array = Array.isArray(args[0]) ? args[0] : [args[0]];
-        const rowNum = toNumber(args[1]);
-        const colNum = args.length === 3 ? toNumber(args[2]) : 1;
+        // A range arrives row-major; a flat row (a one-row OFFSET) is one row
+        // of the block; anything else is a 1x1 block.
+        const block = Array.isArray(args[0]) ? args[0] : [args[0]];
+        const matrix = block.length > 0 && Array.isArray(block[0]) ? block : [block];
         
-        if (rowNum < 1 || colNum < 1) throw new Error(ErrorCodes.VALUE);
+        const rowNum = Math.trunc(toNumber(args[1]));
+        const colNum = args.length === 3 ? Math.trunc(toNumber(args[2])) : 1;
         
-        // Handle 2D array
-        if (Array.isArray(array[0])) {
-            if (rowNum > array.length) throw new Error(ErrorCodes.REF);
-            if (colNum > array[0].length) throw new Error(ErrorCodes.REF);
-            return array[rowNum - 1][colNum - 1];
+        if (rowNum < 0 || colNum < 0) throw new Error(ErrorCodes.VALUE);
+        if (rowNum > matrix.length || colNum > matrix[0].length) {
+            throw new Error(ErrorCodes.REF);
         }
         
-        // Handle 1D array
-        if (rowNum > array.length) throw new Error(ErrorCodes.REF);
-        return array[rowNum - 1];
+        const rows = rowNum === 0 ? matrix : [matrix[rowNum - 1]];
+        return collapseBlock(rows.map(row => (colNum === 0 ? row : [row[colNum - 1]])));
     },
     
     /**
