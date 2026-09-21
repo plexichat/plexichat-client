@@ -96,6 +96,39 @@ function roundDigits(args) {
     return Math.max(-15, Math.min(15, Math.trunc(toNumber(args[1]))));
 }
 
+// The largest value Excel still treats as an exact integer. GCD and LCM reject
+// anything above it, and LCM rejects a result above it, rather than returning a
+// number the double-precision arithmetic can no longer represent exactly.
+const MAX_EXACT_INTEGER = 2 ** 53;
+
+/**
+ * Read GCD/LCM arguments the way Excel does.
+ *
+ * Excel truncates a non-integer argument toward zero, ignores the shape of the
+ * argument (a range contributes each of its cells), and rejects the whole call
+ * with #NUM! when any argument is negative or above 2^53 -- a non-numeric
+ * argument is #VALUE!, which toNumber already raises. The old code fed the
+ * arguments straight into the Euclidean loop, so GCD(-4, 6) answered 2 and
+ * GCD(1.5, 3) answered 1.5 where Excel says #NUM! and 1.
+ *
+ * @param {Array} args - The evaluated function arguments.
+ * @returns {Array<number>} One truncated, non-negative integer per value.
+ * @throws {Error} ``#VALUE!`` with no arguments, ``#NUM!`` on a bad value.
+ */
+function integerArguments(args) {
+    if (args.length === 0) throw new Error(ErrorCodes.VALUE);
+    const values = [];
+    const collect = (value) => {
+        if (Array.isArray(value)) value.forEach(collect);
+        else values.push(Math.trunc(toNumber(value)));
+    };
+    args.forEach(collect);
+    if (values.some(value => value < 0 || value > MAX_EXACT_INTEGER)) {
+        throw new Error(ErrorCodes.NUM);
+    }
+    return values;
+}
+
 export const MathFunctions = {
     /**
      * ABS(number)
@@ -183,30 +216,23 @@ export const MathFunctions = {
      * GCD(number1, [number2], ...)
      */
     GCD: (args) => {
-        if (args.length === 0) throw new Error(ErrorCodes.VALUE);
-        
+        const values = integerArguments(args);
         const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
-        
-        let result = toNumber(args[0]);
-        for (let i = 1; i < args.length; i++) {
-            result = gcd(result, toNumber(args[i]));
-        }
-        return result;
+        return values.reduce((a, b) => gcd(a, b));
     },
     
     /**
      * LCM(number1, [number2], ...)
      */
     LCM: (args) => {
-        if (args.length === 0) throw new Error(ErrorCodes.VALUE);
-        
+        const values = integerArguments(args);
         const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
-        const lcm = (a, b) => (a * b) / gcd(a, b);
-        
-        let result = toNumber(args[0]);
-        for (let i = 1; i < args.length; i++) {
-            result = lcm(result, toNumber(args[i]));
-        }
+        // Divide before multiplying so the exact integer quotient keeps the
+        // product inside the range a double represents exactly for as long as
+        // possible. A zero anywhere makes the whole least common multiple 0.
+        const lcm = (a, b) => (a === 0 || b === 0 ? 0 : (a / gcd(a, b)) * b);
+        const result = values.reduce((a, b) => lcm(a, b));
+        if (result > MAX_EXACT_INTEGER) throw new Error(ErrorCodes.NUM);
         return result;
     },
     

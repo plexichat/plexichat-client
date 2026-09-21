@@ -323,6 +323,32 @@ test('text functions', () => {
     assert.equal(engine.evaluate('=REPT("ab", 3)', r), 'ababab');
 });
 
+test('GCD and LCM follow Excel argument rules', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    expectNumber(engine.evaluate('=GCD(12, 18)', r), 6);
+    expectNumber(engine.evaluate('=LCM(4, 6)', r), 12);
+    // A non-integer argument is truncated toward zero, not divided into.
+    // The Euclidean loop used to answer 1.5 for GCD(1.5, 3).
+    expectNumber(engine.evaluate('=GCD(1.5, 3)', r), 1);
+    expectNumber(engine.evaluate('=LCM(2.9, 3)', r), 6);
+    // A negative argument is #NUM! rather than a divisor of its absolute
+    // value (GCD(-4, 6) used to answer 2), and so is one past 2^53.
+    assert.equal(engine.evaluate('=GCD(-4, 6)', r), '#NUM!');
+    assert.equal(engine.evaluate('=LCM(-4, 6)', r), '#NUM!');
+    assert.equal(engine.evaluate('=GCD(2^54, 3)', r), '#NUM!');
+    assert.equal(engine.evaluate('=GCD("x", 3)', r), '#VALUE!');
+    // Zero is allowed: it makes the least common multiple zero.
+    expectNumber(engine.evaluate('=LCM(0, 5)', r), 0);
+    expectNumber(engine.evaluate('=GCD(0, 5)', r), 5);
+    // A range contributes each of its cells.
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 12 },
+        '1:0': { value_type: 'number', value: 18 },
+    });
+    expectNumber(engine.evaluate('=GCD(A1:A2)', resolverFrom(cells)), 6);
+});
+
 test('VALUE and NUMBERVALUE parse a whole numeric string', () => {
     const engine = createFormulaEngine();
     const r = () => null;
