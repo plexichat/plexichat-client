@@ -1308,6 +1308,32 @@ test('SHEET, SHEETS and INFO report the single-sheet workbook', () => {
     assert.equal(typeof e.evaluate('=INFO("system")', r), 'string');
 });
 
+test('SHEET and SHEETS accept the current sheet by name or reference', () => {
+    // The workbook is single-sheet named "Sheet1". Naming it explicitly, in
+    // any casing, or anchoring a reference on it must resolve to sheet 1
+    // rather than #REF! (the comparison upper-cases the parsed name, so the
+    // stored constant has to be upper-cased too).
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    expectNumber(e.evaluate('=SHEET("Sheet1")', r), 1);
+    expectNumber(e.evaluate('=SHEET("SHEET1")', r), 1);
+    expectNumber(e.evaluate('=SHEETS("Sheet1")', r), 1);
+    expectNumber(e.evaluate('=SHEET(Sheet1!A1)', r), 1);
+    expectNumber(e.evaluate('=SHEETS(Sheet1!A1)', r), 1);
+    expectNumber(e.evaluate('=SHEET(Sheet1!A1:B2)', r), 1);
+    expectNumber(e.evaluate('=SHEETS(Sheet1!A1:B2)', r), 1);
+});
+
+test('SHEET and SHEETS reject a sheet the workbook does not have', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    assert.equal(e.evaluate('=SHEET("Sheet2")', r), '#REF!');
+    assert.equal(e.evaluate('=SHEETS("Sheet2")', r), '#REF!');
+    assert.equal(e.evaluate('=SHEET(Sheet2!A1)', r), '#REF!');
+    assert.equal(e.evaluate('=SHEETS(Sheet2!A1)', r), '#REF!');
+    assert.equal(e.evaluate('=SHEETS(Sheet2!A1:B2)', r), '#REF!');
+});
+
 test('ISERROR/ISNA catch errors raised inside their argument', () => {
     const r = resolverFrom(new Map());
     const e = createFormulaEngine();

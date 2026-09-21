@@ -11,7 +11,27 @@ import { parseCellRef } from '../parser.js';
 // The current workbook is always single-sheet in the PlexiSum client, so
 // SHEET()/SHEETS() report sheet number 1 and a sheet count of 1. References
 // are resolved for validity; named sheets outside this model raise #REF!.
-const CURRENT_SHEET_NAME = 'Sheet1';
+//
+// Stored upper-cased because every parsed sheet name is upper-cased before it
+// is compared against it -- keeping the display casing here ('Sheet1') meant
+// SHEET("Sheet1") and SHEET(Sheet1!A1) both reported #REF!, since 'SHEET1'
+// never equalled 'Sheet1'.
+const CURRENT_SHEET_NAME = 'SHEET1';
+
+/**
+ * Validate the sheet named by a reference node against this workbook.
+ *
+ * A null/omitted sheet means "the current sheet". Comparison is
+ * case-insensitive, matching Excel's sheet-name rules.
+ *
+ * @param {?string} sheet - Parsed sheet name (or null).
+ * @throws {Error} ``#REF!`` for a named sheet that does not exist here.
+ */
+function assertKnownSheet(sheet) {
+    if (sheet && sheet.toUpperCase() !== CURRENT_SHEET_NAME) {
+        throw new Error(ErrorCodes.REF);
+    }
+}
 
 /**
  * Resolve the single argument of an IS*-family / TYPE / ERROR.TYPE function.
@@ -216,10 +236,15 @@ export const InformationFunctions = {
         if (!node) return 1;
         if (node.type === 'cell_ref') {
             const { sheet } = parseCellRef(String(node.value), ctx.evaluator.namedRanges);
-            if (sheet && sheet.toUpperCase() !== CURRENT_SHEET_NAME) throw new Error(ErrorCodes.REF);
+            assertKnownSheet(sheet);
             return 1;
         }
-        if (node.type === 'range_ref') return 1;
+        if (node.type === 'range_ref') {
+            // Resolve the range's sheet so a range anchored on an unknown sheet
+            // is #REF! too, like the single-cell case above.
+            assertKnownSheet(ctx.evaluator.rangeBounds(node).sheet);
+            return 1;
+        }
         if (node.type === 'string') {
             const name = String(node.value).toUpperCase();
             if (name === CURRENT_SHEET_NAME) return 1;
@@ -237,7 +262,15 @@ export const InformationFunctions = {
     SHEETS: (_args, ctx = {}) => {
         const node = (ctx.rawArgs || [])[0];
         if (!node) return 1;
-        if (node.type === 'cell_ref' || node.type === 'range_ref') return 1;
+        if (node.type === 'cell_ref') {
+            const { sheet } = parseCellRef(String(node.value), ctx.evaluator.namedRanges);
+            assertKnownSheet(sheet);
+            return 1;
+        }
+        if (node.type === 'range_ref') {
+            assertKnownSheet(ctx.evaluator.rangeBounds(node).sheet);
+            return 1;
+        }
         if (node.type === 'string') {
             const name = String(node.value).toUpperCase();
             if (name === CURRENT_SHEET_NAME) return 1;
