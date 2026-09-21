@@ -118,6 +118,12 @@ export function currentRevision(db) {
 
 /** The comparable value for filter evaluation. */
 function comparableValue(cell) {
+    // A row can hold cells in other columns and none at all in the filtered
+    // one, and the server reads that as a blank cell (its own
+    // ``_filter_cell_value`` takes an optional cell). Dereferencing the
+    // missing cell threw here instead, which took the whole viewport read
+    // with it whenever a filter named a column some row does not fill.
+    if (cell == null) return null;
     if (cell.value_type === 'formula') {
         const computed = cell.computed;
         if (computed && typeof computed === 'object' && computed.error != null) return null;
@@ -126,28 +132,56 @@ function comparableValue(cell) {
     return cell.value ?? null;
 }
 
+// The number a filter operand stands for, or null when it is not one: a
+// number, a boolean as 1/0, or text that reads as a whole decimal number. The
+// server's viewport filter reads the same rule (it uses the formula engine's
+// numeric text pattern), and Number() would otherwise accept "0x10" or a
+// whitespace-only string, which is a different number there.
+const FILTER_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+function filterNumber(value) {
+    if (typeof value === 'boolean') return value ? 1 : 0;
+    if (typeof value === 'number') return value;
+    if (typeof value === 'string' && FILTER_NUMBER.test(value.trim())) return Number(value);
+    return null;
+}
+
+/** The canonical text form a filter comparison falls back to (2.0 is "2"). */
+function filterText(value) {
+    if (value == null) return '';
+    return String(value).toLowerCase();
+}
+
 function matchesFilter(value, operator, target) {
     const op = String(operator || '').trim();
     if (op === 'is_empty') return value == null || value === '';
     if (op === 'is_not_empty') return !(value == null || value === '');
+    // Compared through the canonical text form rather than the raw strings:
+    // the server prints a number with str(), which renders 2.0 as "2.0" while
+    // String(2) here is "2", so a "contains 2" filter disagreed on every
+    // computed cell. Both sides fold case for the TRUE/FALSE spelling.
+    const needle = filterText(target);
     if (op === 'contains') {
-        return value != null && String(value).toLowerCase().includes(String(target ?? '').toLowerCase());
+        return value != null && filterText(value).includes(needle);
     }
     if (op === 'not_contains') {
-        return !(value != null && String(value).toLowerCase().includes(String(target ?? '').toLowerCase()));
+        return !(value != null && filterText(value).includes(needle));
     }
     if (value == null) return false;
-    if (op === 'eq') {
-        if (typeof value === 'number' && typeof target === 'number') return value === target;
-        return String(value).toLowerCase() === String(target ?? '').toLowerCase();
+    const number = filterNumber(value);
+    const targetNumber = filterNumber(target);
+    if (op === 'eq' || op === 'neq') {
+        // Two operands that both read as numbers are compared as numbers, even
+        // when one of them arrived as text: the filter panel sends the value
+        // it was given, so "equals 2" has to match a computed 2.
+        const equal = (number != null && targetNumber != null)
+            ? number === targetNumber
+            : filterText(value) === filterText(target);
+        return op === 'eq' ? equal : !equal;
     }
-    if (op === 'neq') {
-        if (typeof value === 'number' && typeof target === 'number') return value !== target;
-        return String(value).toLowerCase() !== String(target ?? '').toLowerCase();
-    }
-    const number = Number(value);
-    const targetNumber = Number(target);
-    if (Number.isNaN(number) || Number.isNaN(targetNumber)) return false;
+    // The four ordering operators need a number on both sides; anything else
+    // (a blank, "abc", "inf", "0x10") has nothing to compare.
+    if (number == null || targetNumber == null) return false;
     if (op === 'gt') return number > targetNumber;
     if (op === 'gte') return number >= targetNumber;
     if (op === 'lt') return number < targetNumber;

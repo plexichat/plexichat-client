@@ -149,6 +149,62 @@ test('drops a filter criterion whose operator is not an operator', () => {
     db.close();
 });
 
+test('filters a column a row has no cell in', () => {
+    // A row can hold cells in other columns and none in the filtered one.
+    // comparableValue dereferenced the missing cell, so the viewport read
+    // threw as soon as a filter named a column some row does not fill; the
+    // server reads the missing cell as a blank and hides the row.
+    const db = makeDb();
+    seed(db);
+    const vp = readViewport(db, 's1', {
+        rowStart: 0, rowEnd: 10, columnStart: 0, columnEnd: 10,
+        filters: [{ column: 1, operator: 'eq', value: 'hello' }],
+    });
+    // Only row 0 has a B cell, and it holds "hello"; rows 1 and 2 have none.
+    assert.deepEqual(vp.hidden_rows, [1, 2]);
+    // An empty cell is what is_empty looks for.
+    const vp2 = readViewport(db, 's1', {
+        rowStart: 0, rowEnd: 10, columnStart: 0, columnEnd: 10,
+        filters: [{ column: 1, operator: 'is_empty' }],
+    });
+    assert.deepEqual(vp2.hidden_rows, [0]);
+    db.close();
+});
+
+test('reads a numeric filter operand the way the server does', () => {
+    // Number() and the server's float() disagreed about which text is a
+    // number: "0x10" was 16 here and nothing there, a whitespace-only value
+    // was 0 here and nothing there, and a boolean compared as text here and
+    // as 1/0 there. Both sides now read the same decimal rule, and two
+    // operands that both read as numbers compare as numbers even when one of
+    // them arrived as the text the filter input holds.
+    const db = makeDb();
+    seed(db);
+    writeCell(db, 's1', { row: 5, column: 0, value: 2.5 });
+    writeCell(db, 's1', { row: 6, column: 0, value: '2.50' });
+    writeCell(db, 's1', { row: 7, column: 0, value: '0x10' });
+    writeCell(db, 's1', { row: 8, column: 0, value: '  ' });
+    writeCell(db, 's1', { row: 9, column: 0, value: true });
+    const hiddenFor = (filter) => readViewport(db, 's1', {
+        rowStart: 5, rowEnd: 10, columnStart: 0, columnEnd: 1,
+        filters: [filter],
+    }).hidden_rows;
+    // A text cell that reads as a number compares numerically, so "2.50"
+    // equals 2.5 and a boolean is 1 for a numeric operand.
+    assert.deepEqual(hiddenFor({ column: 0, operator: 'eq', value: '2.5' }), [7, 8, 9]);
+    assert.deepEqual(hiddenFor({ column: 0, operator: 'eq', value: 1 }), [5, 6, 7, 8]);
+    // "0x10" and "  " are not numbers, so an ordering filter has nothing to
+    // compare: they used to be read as 16 and 0.
+    assert.deepEqual(hiddenFor({ column: 0, operator: 'lt', value: '0x10' }), [5, 6, 7, 8, 9]);
+    assert.deepEqual(hiddenFor({ column: 0, operator: 'gt', value: '  ' }), [5, 6, 7, 8, 9]);
+    // A number still compares as a number, and so does the text that reads
+    // as the same number.
+    assert.deepEqual(hiddenFor({ column: 0, operator: 'gte', value: 2.5 }), [7, 8, 9]);
+    assert.deepEqual(hiddenFor({ column: 0, operator: 'gt', value: 2.5 }), [5, 6, 7, 8, 9]);
+    assert.deepEqual(hiddenFor({ column: 0, operator: 'contains', value: '2' }), [7, 8, 9]);
+    db.close();
+});
+
 test('writes and clears cells', () => {
     const db = makeDb();
     seed(db);
