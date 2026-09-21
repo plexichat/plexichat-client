@@ -196,6 +196,14 @@ export const DateFunctions = {
     
     /**
      * WEEKDAY(serial_number, [return_type])
+     *
+     * Excel's return types 1, 2 and 11-17 all number the weeks 1..7, differing
+     * only in which day is 1 (11 = Monday, 12 = Tuesday, ... 17 = Sunday); type
+     * 3 is the odd one out, numbering 0..6 from Monday. The old switch only
+     * knew 1/2/3 and fell through to the raw 0..6 ``getDay()``, so every
+     * 12..16 answered a day that did not match Excel, and an unknown type was
+     * silently accepted instead of #NUM!. WEEK_START_DAYS already carries the
+     * first day of each type (WEEKNUM uses the same table).
      */
     WEEKDAY: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
@@ -205,17 +213,11 @@ export const DateFunctions = {
         
         const weekday = date.getDay(); // 0 = Sunday, 6 = Saturday
         
-        // Adjust based on return type
-        switch (returnType) {
-            case 1: // 1 = Sunday, 7 = Saturday
-                return weekday + 1;
-            case 2: // 1 = Monday, 7 = Sunday
-                return weekday === 0 ? 7 : weekday;
-            case 3: // 0 = Monday, 6 = Sunday
-                return weekday === 0 ? 6 : weekday - 1;
-            default:
-                return weekday;
-        }
+        if (returnType === 3) return weekday === 0 ? 6 : weekday - 1;
+        
+        const startDay = WEEK_START_DAYS[returnType];
+        if (startDay === undefined) throw new Error(ErrorCodes.NUM);
+        return ((weekday - startDay + 7) % 7) + 1;
     },
     
     /**

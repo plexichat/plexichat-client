@@ -546,6 +546,26 @@ test('NETWORKDAYS and WORKDAY honor the holidays argument', () => {
     expectNumber(engine.evaluate('=WORKDAY(DATE(2024, 1, 15), 0)', r), 45306);
 });
 
+test('WEEKDAY honors every Excel return type', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Jan 15 2024 is a Monday, Jan 16 a Tuesday, Jan 21 a Sunday.
+    // Types 1 and 17 are Sunday-first, 11 Monday-first, 12 Tuesday-first.
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 11)', r), 1);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 21), 11)', r), 7);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 12)', r), 7);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 16), 12)', r), 1);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 13)', r), 6);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 16)', r), 3);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 17)', r), 2);
+    // Type 3 is the odd one out: 0..6 numbered from Monday.
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 3)', r), 0);
+    expectNumber(engine.evaluate('=WEEKDAY(DATE(2024, 1, 21), 3)', r), 6);
+    // Anything outside Excel's documented set is #NUM!, not a raw 0..6 day.
+    assert.equal(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 0)', r), '#NUM!');
+    assert.equal(engine.evaluate('=WEEKDAY(DATE(2024, 1, 15), 99)', r), '#NUM!');
+});
+
 test('date arithmetic helpers', () => {
     const engine = createFormulaEngine();
     const r = () => null;
