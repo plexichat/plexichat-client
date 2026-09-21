@@ -132,6 +132,23 @@ test('applies filters to produce hidden rows', () => {
     db.close();
 });
 
+test('drops a filter criterion whose operator is not an operator', () => {
+    // Only the ten documented operators are valid (api/schemas/sum.py), and
+    // the server drops a criterion that names anything else. A *value type*
+    // such as "number" is not an operator: it used to be accepted here, and
+    // matchesFilter then fell through its operator chain and reported a match
+    // for every numeric cell, so the filter hid nothing at all.
+    const db = makeDb();
+    seed(db);
+    const vp = readViewport(db, 's1', {
+        rowStart: 0, rowEnd: 10, columnStart: 0, columnEnd: 10,
+        filters: [{ column: 0, operator: 'number', value: 10 }],
+    });
+    assert.deepEqual(vp.filters, []);
+    assert.deepEqual(vp.hidden_rows, []);
+    db.close();
+});
+
 test('writes and clears cells', () => {
     const db = makeDb();
     seed(db);

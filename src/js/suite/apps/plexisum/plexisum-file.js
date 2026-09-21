@@ -23,6 +23,14 @@
 
 const VALUE_TYPES = new Set(['text', 'number', 'boolean', 'date', 'formula', 'error', 'blank']);
 
+// The only filter operators the server accepts (see api/schemas/sum.py and
+// SumViewportManager._matches_filter). A criterion naming anything else is
+// dropped on both sides, so the two agree on the same filters payload.
+const FILTER_OPERATORS = new Set([
+    'eq', 'neq', 'gt', 'gte', 'lt', 'lte',
+    'contains', 'not_contains', 'is_empty', 'is_not_empty',
+]);
+
 function jsonParse(value, fallback = null) {
     if (value == null || value === '') return fallback;
     try {
@@ -144,7 +152,9 @@ function matchesFilter(value, operator, target) {
     if (op === 'gte') return number >= targetNumber;
     if (op === 'lt') return number < targetNumber;
     if (op === 'lte') return number <= targetNumber;
-    return true;
+    // Fail closed: normalizeFilters only lets the ten known operators through,
+    // so an unknown one means "no match" rather than "matches everything".
+    return false;
 }
 
 /** Normalize filter criteria (validate column/operator) like the server does. */
@@ -154,9 +164,11 @@ function normalizeFilters(filters) {
         const column = Number(criterion?.column);
         if (!Number.isInteger(column) || column < 0 || column > 16384) continue;
         const operator = String(criterion?.operator ?? 'eq').trim();
-        if (!VALUE_TYPES.has(operator) && !/^(eq|neq|gt|gte|lt|lte|contains|not_contains|is_empty|is_not_empty)$/.test(operator)) {
-            continue;
-        }
+        // Only an operator is an operator. Value types used to be accepted
+        // here too, and matchesFilter then fell through its operator chain to
+        // its default "match", so a criterion such as {operator: 'number'}
+        // matched every numeric cell and the filter hid nothing.
+        if (!FILTER_OPERATORS.has(operator)) continue;
         out.push({ column, operator, value: criterion?.value });
     }
     return out;
