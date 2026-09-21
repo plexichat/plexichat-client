@@ -128,7 +128,7 @@ Deliberate, and shared with the server engine unless noted:
 | `"" + 1` | `1` | `#VALUE!` — empty text does not coerce to 0 |
 | `COUNTIF(A1:A3, "tw*")` | wildcard match | `0` — criteria wildcards are not implemented |
 | `DATE`/`YEAR`/`MONTH`/`DAY` before 1900-03-01 | Excel's serials | one day lower; modern serials match |
-| multi-cell `OFFSET` | one reference | a row-major matrix (the server engine uses a flat list) |
+| multi-cell `OFFSET`, and `INDEX`'s whole-column/whole-row forms | one reference | a row-major matrix (the server engine uses a flat list) |
 | functions the server engine omits (`ISEVEN`, `ISREF`, `T`, `CLEAN`, most statistical/financial/engineering functions) | implemented | `#NAME?` in the server engine, implemented here |
 
 ## Related Code
