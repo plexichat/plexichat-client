@@ -85,14 +85,13 @@ function ceilingOrFloor(args, mode) {
 }
 
 /**
- * Resolve ROUND's optional num_digits argument.
+ * Resolve ROUND's num_digits argument.
  *
  * Excel truncates a fractional digit count and caps precision at 15 digits;
  * without the cap `ROUND(1, 1e11)` computes ``10 ** 1e11`` as Infinity and
  * returns NaN instead of 1.
  */
 function roundDigits(args) {
-    if (args.length < 2) return 0;
     return Math.max(-15, Math.min(15, Math.trunc(toNumber(args[1]))));
 }
 
@@ -176,28 +175,31 @@ export const MathFunctions = {
     },
     
     /**
-     * ROUND(number, [num_digits])
+     * ROUND(number, num_digits)
+     *
+     * Both arguments are required, as in Excel and the server engine: an
+     * omitted num_digits used to default to 0 and round anyway.
      */
     ROUND: (args) => {
-        if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
+        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const factor = Math.pow(10, roundDigits(args));
         return roundScaled(toNumber(args[0]) * factor, 'half') / factor;
     },
     
     /**
-     * ROUNDUP(number, [num_digits])
+     * ROUNDUP(number, num_digits)
      */
     ROUNDUP: (args) => {
-        if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
+        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const factor = Math.pow(10, roundDigits(args));
         return roundScaled(toNumber(args[0]) * factor, 'up') / factor;
     },
     
     /**
-     * ROUNDDOWN(number, [num_digits])
+     * ROUNDDOWN(number, num_digits)
      */
     ROUNDDOWN: (args) => {
-        if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
+        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const factor = Math.pow(10, roundDigits(args));
         return roundScaled(toNumber(args[0]) * factor, 'down') / factor;
     },
