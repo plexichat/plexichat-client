@@ -7,7 +7,7 @@ import { toNumber, ErrorCodes } from '../../evaluator.js';
 import { gaussian, gammaln, regGammaP, betai, numericValues } from './helpers.js';
 import { fact, combin } from './combinatorics.js';
 
-export const DistributionFunctions = {
+const DistributionFunctions = {
     NORMDIST: (args) => {
         if (args.length !== 4) throw new Error(ErrorCodes.VALUE);
         const x = toNumber(args[0]);
@@ -71,6 +71,9 @@ export const DistributionFunctions = {
         const p = toNumber(args[2]);
         const cumulative = !!args[3];
         if (s < 0 || trials < 0 || p < 0 || p > 1) throw new Error(ErrorCodes.NUM);
+        // Excel reports #NUM! when the successes exceed the trials; answering
+        // 0 made a nonsense argument look like a real result.
+        if (s > trials) throw new Error(ErrorCodes.NUM);
         if (cumulative) {
             let sum = 0;
             for (let i = 0; i <= s; i++) {
@@ -237,3 +240,19 @@ export const DistributionFunctions = {
         return result;
     },
 };
+
+// Excel reports #NUM! where the arithmetic overflows a double or leaves the
+// real line. Checking the result once here rather than at every return keeps
+// a NaN or an Infinity from reaching the cell as something that is not a
+// number. A distribution returning an array (FREQUENCY) is left alone.
+const CHECKED_FUNCTIONS = {};
+for (const [name, implementation] of Object.entries(DistributionFunctions)) {
+    CHECKED_FUNCTIONS[name] = (args, ctx) => {
+        const value = implementation(args, ctx);
+        if (typeof value === 'number' && !Number.isFinite(value)) {
+            throw new Error(ErrorCodes.NUM);
+        }
+        return value;
+    };
+}
+export { CHECKED_FUNCTIONS as DistributionFunctions };

@@ -7,7 +7,7 @@
 
 import { toNumber, ErrorCodes } from '../evaluator.js';
 
-export const FinancialFunctions = {
+const FinancialFunctions = {
     /**
      * PMT(rate, nper, pv, [fv], [type])
      * Payment for an annuity
@@ -436,3 +436,19 @@ export const FinancialFunctions = {
         return depreciation;
     }
 };
+
+// Excel reports #NUM! where the arithmetic overflows a double or leaves the
+// real line -- a rate below -1 under a fractional period, a log of a negative
+// number. Checking the result once here rather than at every return keeps a
+// NaN or an Infinity from reaching the cell as something that is not a number.
+const CHECKED_FUNCTIONS = {};
+for (const [name, implementation] of Object.entries(FinancialFunctions)) {
+    CHECKED_FUNCTIONS[name] = (args) => {
+        const value = implementation(args);
+        if (typeof value === 'number' && !Number.isFinite(value)) {
+            throw new Error(ErrorCodes.NUM);
+        }
+        return value;
+    };
+}
+export { CHECKED_FUNCTIONS as FinancialFunctions };

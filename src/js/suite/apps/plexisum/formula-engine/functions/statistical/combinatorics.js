@@ -16,7 +16,7 @@ export function combin(n, k) {
     return Math.round(result);
 }
 
-export const CombinatoricsFunctions = {
+const CombinatoricsFunctions = {
     COMBIN: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const n = Math.floor(toNumber(args[0]));
@@ -68,3 +68,19 @@ export const CombinatoricsFunctions = {
         return Math.round(result);
     },
 };
+
+// Excel reports #NUM! where the arithmetic overflows a double -- a factorial
+// past 170, a binomial coefficient or a permutation past what a double can
+// hold. Checking the result once here rather than at every return keeps an
+// Infinity from reaching the cell as something that is not a number.
+const CHECKED_FUNCTIONS = {};
+for (const [name, implementation] of Object.entries(CombinatoricsFunctions)) {
+    CHECKED_FUNCTIONS[name] = (args) => {
+        const value = implementation(args);
+        if (typeof value === 'number' && !Number.isFinite(value)) {
+            throw new Error(ErrorCodes.NUM);
+        }
+        return value;
+    };
+}
+export { CHECKED_FUNCTIONS as CombinatoricsFunctions };
