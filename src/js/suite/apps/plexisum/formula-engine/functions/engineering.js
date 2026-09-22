@@ -333,6 +333,8 @@ export const EngineeringFunctions = {
     IMARGUMENT: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         const z = parseComplex(args[0]);
+        // Excel returns #DIV/0! for 0+0i; atan2(0, 0) would quietly answer 0.
+        if (z.re === 0 && z.im === 0) throw new Error(ErrorCodes.DIV_ZERO);
         return Math.atan2(z.im, z.re);
     },
 

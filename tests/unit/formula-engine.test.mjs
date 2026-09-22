@@ -1778,6 +1778,17 @@ test('complex results keep the i/j suffix of their input', () => {
     assert.equal(e.evaluate('=IMPRODUCT("1+j", "1-j")', r), '2');
 });
 
+test('IMARGUMENT raises #DIV/0! for a zero complex number', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // Excel documents 0+0i as #DIV/0!; atan2(0, 0) used to answer 0 instead.
+    assert.equal(e.evaluate('=IMARGUMENT("0")', r), '#DIV/0!');
+    assert.equal(e.evaluate('=IMARGUMENT("0+0i")', r), '#DIV/0!');
+    // Any non-zero value still reports its angle.
+    expectNumber(e.evaluate('=IMARGUMENT("1")', r), 0);
+    expectNumber(e.evaluate('=IMARGUMENT("1+i")', r), Math.PI / 4);
+});
+
 test('CONVERT reaches the decimal bit units', () => {
     const r = resolverFrom(new Map());
     const e = createFormulaEngine();
