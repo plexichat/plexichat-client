@@ -575,7 +575,9 @@ export const EngineeringFunctions = {
             'LBF': ['force', 4.4482216152605], 'POUND_FORCE': ['force', 4.4482216152605],
             // Energy (base: joule)
             'J': ['energy', 1], 'JOULE': ['energy', 1], 'JOULES': ['energy', 1],
-            'E': ['energy', 1e-18], 'ERG': ['energy', 1e-7], 'ERGS': ['energy', 1e-7],
+            // Excel's energy unit "e" is the erg (1e-7 J). E used to hold a
+            // stray 1e-18 that corresponds to no energy unit Excel knows.
+            'E': ['energy', 1e-7], 'ERG': ['energy', 1e-7], 'ERGS': ['energy', 1e-7],
             'CAL': ['energy', 4.184], 'CALORIE': ['energy', 4.184], 'CALORIES': ['energy', 4.184],
             'KWH': ['energy', 3600000], 'BTU': ['energy', 1055.05585262],
             'EV': ['energy', 1.602176634e-19], 'ELECTRONVOLT': ['energy', 1.602176634e-19],

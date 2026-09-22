@@ -1808,6 +1808,17 @@ test('CONVERT distinguishes decimal KB from binary KIB', () => {
     expectNumber(e.evaluate('=CONVERT(1, "KB", "KIB")', r), 8000 / 8192);
 });
 
+test('CONVERT reads the energy unit "e" as the erg', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // Excel's energy unit "e" is the erg, i.e. 1e-7 J. The table had 1e-18
+    // against it while spelling the erg correctly as "erg" right beside it.
+    expectNumber(e.evaluate('=CONVERT(1, "e", "J")', r), 1e-7);
+    expectNumber(e.evaluate('=CONVERT(1, "erg", "J")', r), 1e-7);
+    expectNumber(e.evaluate('=CONVERT(1, "erg", "e")', r), 1);
+    expectNumber(e.evaluate('=CONVERT(1, "J", "e")', r), 1e7);
+});
+
 // ── aggregate & math range fixes ──────────────────────────────────────────
 
 test('SUMIFS/COUNTIFS/AVERAGEIFS stay correct with multiple criteria', () => {
