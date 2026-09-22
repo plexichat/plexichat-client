@@ -105,7 +105,11 @@ export const InformationFunctions = {
     ISEVEN: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         const num = toNumber(args[0]);
-        return Math.floor(num) % 2 === 0;
+        // Excel truncates the argument toward zero, the way TRUNC does, and
+        // reports on that integer. Math.floor rounded a negative non-integer
+        // away from zero instead, so ISEVEN(-1.5) answered TRUE for the even
+        // -2 where Excel tests -1 and answers FALSE.
+        return Math.abs(Math.trunc(num)) % 2 === 0;
     },
     
     /**
@@ -114,7 +118,8 @@ export const InformationFunctions = {
     ISODD: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         const num = toNumber(args[0]);
-        return Math.abs(Math.floor(num)) % 2 === 1;
+        // Truncate toward zero, as ISEVEN does: ISODD(-1.5) is ISODD(-1).
+        return Math.abs(Math.trunc(num)) % 2 === 1;
     },
     
     /**
