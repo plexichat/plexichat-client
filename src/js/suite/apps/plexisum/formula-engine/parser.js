@@ -12,6 +12,7 @@ export const NodeType = {
     NUMBER: 'number',
     STRING: 'string',
     BOOLEAN: 'boolean',
+    BLANK: 'blank',
     CELL_REF: 'cell_ref',
     RANGE_REF: 'range_ref',
     BINARY_OP: 'binary_op',
@@ -121,11 +122,14 @@ class Parser {
             this.advance();
             const args = [];
             if (this.peek().type !== TokenType.RPAREN) {
-                args.push(this.parseExpression());
+                args.push(this.parseOmittedArgument());
                 while (this.peek().type === TokenType.COMMA || this.peek().type === TokenType.SEMICOLON) {
                     this.advance();
-                    if (this.peek().type === TokenType.RPAREN) break;
-                    args.push(this.parseExpression());
+                    if (this.peek().type === TokenType.RPAREN) {
+                        args.push(new ASTNode(NodeType.BLANK));
+                        break;
+                    }
+                    args.push(this.parseOmittedArgument());
                 }
             }
             this.expect(TokenType.RPAREN);
@@ -191,21 +195,34 @@ class Parser {
         const args = [];
         
         if (this.peek().type !== TokenType.RPAREN) {
-            args.push(this.parseExpression());
+            args.push(this.parseOmittedArgument());
             
             while (this.peek().type === TokenType.COMMA || this.peek().type === TokenType.SEMICOLON) {
                 this.advance();
-                if (this.peek().type === TokenType.RPAREN) {
-                    // Trailing comma/semicolon
-                    break;
-                }
-                args.push(this.parseExpression());
+                args.push(this.parseOmittedArgument());
             }
         }
         
         this.expect(TokenType.RPAREN);
         
         return new ASTNode(NodeType.FUNCTION_CALL, nameToken.value, args);
+    }
+    
+    /**
+     * Parse one argument, which may be omitted.
+     *
+     * An empty slot between commas -- ``SUM(1,)``, ``SUM(,1)`` or
+     * ``SUM(1,,2)`` -- is Excel's "missing" operand, which behaves exactly like
+     * a blank cell. It used to be dropped for a trailing comma and a parse
+     * error anywhere else, so the two engines disagreed about ``SUM(1,)`` and
+     * only the trailing form was accepted at all.
+     */
+    parseOmittedArgument() {
+        if (this.peek().type === TokenType.COMMA || this.peek().type === TokenType.SEMICOLON ||
+            this.peek().type === TokenType.RPAREN) {
+            return new ASTNode(NodeType.BLANK);
+        }
+        return this.parseExpression();
     }
 }
 

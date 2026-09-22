@@ -296,6 +296,12 @@ export class FormulaEvaluator {
                 
             case NodeType.BOOLEAN:
                 return node.value;
+
+            case NodeType.BLANK:
+                // An omitted argument is Excel's "missing" operand, which
+                // behaves exactly like a blank cell: 0 in arithmetic, '' as
+                // text, and skipped by the aggregates.
+                return null;
                 
             case NodeType.CELL_REF:
                 return this.evaluateCellRef(node.value, resolver, seen, depth);
