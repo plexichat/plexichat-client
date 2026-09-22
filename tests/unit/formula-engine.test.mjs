@@ -823,6 +823,36 @@ test('financial functions', () => {
     expectNumber(engine.evaluate('=SLN(10000, 1000, 5)', r), 1800);
 });
 
+test('financial, distribution and combinatorics ranges and domains', () => {
+    const engine = createFormulaEngine();
+    const cells = makeCells({
+        '0:6': { value_type: 'number', value: -1000 },
+        '1:6': { value_type: 'number', value: 200 },
+        '2:6': { value_type: 'number', value: 300 },
+        '3:6': { value_type: 'number', value: 400 },
+        '4:6': { value_type: 'number', value: 500 },
+        '5:6': { value_type: 'number', value: 600 },
+    });
+    const r = resolverFrom(cells);
+    // A range argument is a series: NPV reads its numbers instead of refusing
+    // the whole argument, and IRR/MIRR/XNPV read the same block.
+    expectNumber(engine.evaluate('=NPV(0.1, G1:G6)', r), 403.94318908578333);
+    expectNumber(engine.evaluate('=IRR(G1:G6)', r), 0.23291940737673406);
+    expectNumber(engine.evaluate('=MIRR(G1:G6, 0.1, 0.12)', r), 0.19115353719309525);
+    // A distribution, and its inverse round-tripping through the CDF.
+    expectNumber(engine.evaluate('=NORMDIST(42, 40, 1.5, TRUE)', r), 0.9087887152305422);
+    expectNumber(engine.evaluate('=GAMMADIST(10, 9, 2, TRUE)', r), 0.06809363472182793);
+    // Excel reports #NUM! for a domain outside the distribution, and when the
+    // number of successes exceeds the trials (it used to answer 0).
+    assert.equal(engine.evaluate('=GAMMALN(0)', r), '#NUM!');
+    assert.equal(engine.evaluate('=BINOMDIST(11, 10, 0.5, FALSE)', r), '#NUM!');
+    // An overflowing factorial or multinomial is #NUM!, not Infinity: the
+    // result used to leak out of the engine as a number that is not one.
+    assert.equal(engine.evaluate('=FACT(171)', r), '#NUM!');
+    assert.equal(engine.evaluate('=MULTINOMIAL(170, 1)', r), '#NUM!');
+    assert.equal(engine.evaluate('=PMT(-2, 1.5, 1000)', r), '#NUM!');
+});
+
 // ── statistical ───────────────────────────────────────────────────────────
 
 test('statistical functions', () => {
