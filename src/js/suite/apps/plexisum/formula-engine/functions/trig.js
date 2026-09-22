@@ -91,10 +91,16 @@ export const TrigFunctions = {
     
     /**
      * SINH(number)
+     *
+     * A hyperbolic sine or cosine past about 710 overflows a double. The raw
+     * Infinity is not a spreadsheet value -- toNumber() refuses it on the way
+     * in -- so Excel's #NUM! is the answer, not a cell that reads Infinity.
      */
     SINH: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return Math.sinh(toNumber(args[0]));
+        const result = Math.sinh(toNumber(args[0]));
+        if (!Number.isFinite(result)) throw new Error(ErrorCodes.NUM);
+        return result;
     },
     
     /**
@@ -102,7 +108,9 @@ export const TrigFunctions = {
      */
     COSH: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return Math.cosh(toNumber(args[0]));
+        const result = Math.cosh(toNumber(args[0]));
+        if (!Number.isFinite(result)) throw new Error(ErrorCodes.NUM);
+        return result;
     },
     
     /**
