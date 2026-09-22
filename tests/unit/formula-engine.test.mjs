@@ -1815,6 +1815,37 @@ test('IMSUB subtracts two complex numbers', () => {
     assert.equal(e.evaluate('=IMSUB("1", "2", "3")', r), '#VALUE!');
 });
 
+test('complex trigonometry and hyperbolic functions match their identities', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // The IMCOS/IMSIN/IMTAN family and its reciprocals and hyperbolic forms
+    // were simply absent, so every call was #NAME?.
+    assert.equal(e.evaluate('=IMCOS("0")', r), '1');
+    assert.equal(e.evaluate('=IMSIN("0")', r), '0');
+    assert.equal(e.evaluate('=IMTAN("0")', r), '0');
+    assert.equal(e.evaluate('=IMCOSH("0")', r), '1');
+    assert.equal(e.evaluate('=IMSINH("0")', r), '0');
+    assert.equal(e.evaluate('=IMTANH("0")', r), '0');
+    assert.equal(e.evaluate('=IMSEC("0")', r), '1');
+    assert.equal(e.evaluate('=IMSECH("0")', r), '1');
+    // cos(i) is cosh(1); sinh(i) is i sin(1); cosh(i) is cos(1); sinh(i) is i sin(1).
+    assert.equal(e.evaluate('=IMCOS("i")', r), '1.54308063481524');
+    assert.equal(e.evaluate('=IMSIN("i")', r), '1.1752011936438i');
+    assert.equal(e.evaluate('=IMCOSH("i")', r), '0.54030230586814');
+    assert.equal(e.evaluate('=IMSINH("i")', r), '0.841470984807897i');
+    // The reciprocal family is the reciprocal of its partner.
+    assert.equal(e.evaluate('=IMCOT("1+i")', r), '0.217621561854403-0.868014142895925i');
+    assert.equal(e.evaluate('=IMSEC("1+i")', r), '0.498337030555187+0.591083841721045i');
+    assert.equal(e.evaluate('=IMCSCH("1+i")', r), '0.303931001628426-0.621518017170428i');
+    // A j-suffixed input keeps its notation, like the rest of the IM* family.
+    assert.equal(e.evaluate('=IMCOS("0j")', r), '1');
+    assert.equal(e.evaluate('=IMSIN("0+1j")', r), '1.1752011936438j');
+    assert.equal(e.evaluate('=IMTANH("1+1j")', r), '1.08392332733869+0.271752585319512j');
+    // Arity is enforced like the rest of the family.
+    assert.equal(e.evaluate('=IMCOS()', r), '#VALUE!');
+    assert.equal(e.evaluate('=IMSIN("1", "2")', r), '#VALUE!');
+});
+
 test('CONVERT reaches the decimal bit units', () => {
     const r = resolverFrom(new Map());
     const e = createFormulaEngine();
@@ -2206,6 +2237,48 @@ test('criteria comparisons rank types instead of coercing to a number', () => {
     expectNumber(engine.evaluate('=COUNTIF(A1:A3, "<>2")', r), 3);
     // ... and one that asks for a number above them matches none.
     expectNumber(engine.evaluate('=SUMIF(A1:A3, ">2")', r), 0);
+});
+
+test('criteria wildcards match text like Excel', () => {
+    // `*`, `?` and `~` pattern-match text cells in criteria. A bare pattern
+    // (COUNTIF(range, "tw*")) and the `=`/`<>` forms match text cells against
+    // the pattern, case-insensitively; a number, a boolean or a blank never
+    // matches a pattern, so "<>tw*" counts them. The relational operators
+    // keep their literal comparison (">tw*" does not pattern-match), and `~`
+    // escapes `*`, `?` and `~` to literals.
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: 'one' },
+        '1:0': { value_type: 'text', value: 'two' },
+        '2:0': { value_type: 'text', value: 'three' },
+        '0:1': { value_type: 'number', value: 10 },
+        '1:1': { value_type: 'number', value: 20 },
+        '2:1': { value_type: 'number', value: 30 },
+        '0:2': { value_type: 'number', value: 2 },
+        '1:2': { value_type: 'boolean', value: true },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "tw*")', r), 1);
+    // Matching is case-insensitive, so "T*" also catches "three".
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "T*")', r), 2);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "t?o")', r), 1);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "*o*")', r), 2);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "=tw*")', r), 1);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "<>tw*")', r), 2);
+    // A pattern only matches text: numbers, booleans and blanks never match,
+    // so the negated form counts them.
+    expectNumber(engine.evaluate('=COUNTIF(C1:C2, "*")', r), 0);
+    expectNumber(engine.evaluate('=COUNTIF(C1:C2, "<>*")', r), 2);
+    // "~" escapes a wildcard to a literal: no cell holds the text "tw*".
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "tw~*")', r), 0);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, "tw~?")', r), 0);
+    // The relational operators compare literally and do not pattern-match.
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, ">tw*")', r), 1);
+    // The multi-criteria forms share the same matcher.
+    expectNumber(engine.evaluate('=SUMIF(A1:A3, "t*", B1:B3)', r), 50);
+    expectNumber(engine.evaluate('=AVERAGEIF(A1:A3, "t*", B1:B3)', r), 25);
+    expectNumber(engine.evaluate('=COUNTIFS(A1:A3, "t*", B1:B3, ">15")', r), 2);
+    expectNumber(engine.evaluate('=SUMIFS(B1:B3, A1:A3, "t*")', r), 50);
 });
 
 test('a single cell is a 1x1 range to the criteria functions', () => {

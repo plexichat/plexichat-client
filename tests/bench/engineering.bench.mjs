@@ -111,6 +111,54 @@ test('bench IMSUB', (t) => {
     benchCase(t, 'IMSUB', '=IMSUB("3+4i", "2+3i")', r, { check: (v) => assert.equal(v, '1+i') });
 });
 
+test('bench IMCOS', (t) => {
+    benchCase(t, 'IMCOS', '=IMCOS("1+i")', r, { check: (v) => assert.equal(v, '0.833730025131149-0.988897705762865i') });
+});
+
+test('bench IMSIN', (t) => {
+    benchCase(t, 'IMSIN', '=IMSIN("1+i")', r, { check: (v) => assert.equal(v, '1.29845758141598+0.634963914784736i') });
+});
+
+test('bench IMTAN', (t) => {
+    benchCase(t, 'IMTAN', '=IMTAN("1+i")', r, { check: (v) => assert.equal(v, '0.271752585319512+1.08392332733869i') });
+});
+
+test('bench IMCSC', (t) => {
+    benchCase(t, 'IMCSC', '=IMCSC("1+i")', r, { check: (v) => assert.equal(v, '0.621518017170428-0.303931001628426i') });
+});
+
+test('bench IMSEC', (t) => {
+    benchCase(t, 'IMSEC', '=IMSEC("1+i")', r, { check: (v) => assert.equal(v, '0.498337030555187+0.591083841721045i') });
+});
+
+test('bench IMCOT', (t) => {
+    benchCase(t, 'IMCOT', '=IMCOT("1+i")', r, { check: (v) => assert.equal(v, '0.217621561854403-0.868014142895925i') });
+});
+
+test('bench IMCOSH', (t) => {
+    benchCase(t, 'IMCOSH', '=IMCOSH("1+i")', r, { check: (v) => assert.equal(v, '0.833730025131149+0.988897705762865i') });
+});
+
+test('bench IMSINH', (t) => {
+    benchCase(t, 'IMSINH', '=IMSINH("1+i")', r, { check: (v) => assert.equal(v, '0.634963914784736+1.29845758141598i') });
+});
+
+test('bench IMTANH', (t) => {
+    benchCase(t, 'IMTANH', '=IMTANH("1+i")', r, { check: (v) => assert.equal(v, '1.08392332733869+0.271752585319512i') });
+});
+
+test('bench IMCSCH', (t) => {
+    benchCase(t, 'IMCSCH', '=IMCSCH("1+i")', r, { check: (v) => assert.equal(v, '0.303931001628426-0.621518017170428i') });
+});
+
+test('bench IMSECH', (t) => {
+    benchCase(t, 'IMSECH', '=IMSECH("1+i")', r, { check: (v) => assert.equal(v, '0.498337030555187-0.591083841721045i') });
+});
+
+test('bench IMCOTH', (t) => {
+    benchCase(t, 'IMCOTH', '=IMCOTH("1+i")', r, { check: (v) => assert.equal(v, '0.868014142895925-0.217621561854403i') });
+});
+
 test('bench IMPRODUCT', (t) => {
     benchCase(t, 'IMPRODUCT', '=IMPRODUCT("1+i", "2+3i")', r, { check: (v) => assert.equal(v, '-1+5i') });
 });

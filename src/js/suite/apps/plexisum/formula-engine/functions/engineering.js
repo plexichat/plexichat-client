@@ -157,6 +157,44 @@ function formatComplex(z, suffix = 'i') {
     return result === '' ? '0' : result;
 }
 
+/**
+ * Divide one complex value by another.
+ *
+ * @param {{re: number, im: number}} a - The dividend.
+ * @param {{re: number, im: number}} b - The divisor.
+ * @returns {{re: number, im: number}} The quotient.
+ * @throws {Error} ``#DIV/0!`` when the divisor is zero.
+ */
+function complexDivide(a, b) {
+    const denom = b.re * b.re + b.im * b.im;
+    if (denom === 0) throw new Error(ErrorCodes.DIV_ZERO);
+    return {
+        re: (a.re * b.re + a.im * b.im) / denom,
+        im: (a.im * b.re - a.re * b.im) / denom,
+    };
+}
+
+// The complex sine and cosine, which the tangent and the three reciprocal
+// functions are built from: sin(a+bi) = sin a cosh b + i cos a sinh b and
+// cos(a+bi) = cos a cosh b - i sin a sinh b.
+function complexSin(z) {
+    return { re: Math.sin(z.re) * Math.cosh(z.im), im: Math.cos(z.re) * Math.sinh(z.im) };
+}
+
+function complexCos(z) {
+    return { re: Math.cos(z.re) * Math.cosh(z.im), im: -Math.sin(z.re) * Math.sinh(z.im) };
+}
+
+// The complex hyperbolic sine and cosine: sinh(a+bi) = sinh a cos b + i cosh a sin b
+// and cosh(a+bi) = cosh a cos b + i sinh a sin b.
+function complexSinh(z) {
+    return { re: Math.sinh(z.re) * Math.cos(z.im), im: Math.cosh(z.re) * Math.sin(z.im) };
+}
+
+function complexCosh(z) {
+    return { re: Math.cosh(z.re) * Math.cos(z.im), im: Math.sinh(z.re) * Math.sin(z.im) };
+}
+
 export const EngineeringFunctions = {
     // ---- Base conversions ----
     BIN2DEC: (args) => {
@@ -404,11 +442,7 @@ export const EngineeringFunctions = {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const a = parseComplex(args[0]);
         const b = parseComplex(args[1]);
-        const denom = b.re * b.re + b.im * b.im;
-        if (denom === 0) throw new Error(ErrorCodes.DIV_ZERO);
-        const re = (a.re * b.re + a.im * b.im) / denom;
-        const im = (a.im * b.re - a.re * b.im) / denom;
-        return formatComplex({ re, im }, a.suffix);
+        return formatComplex(complexDivide(a, b), a.suffix);
     },
 
     IMEXP: (args) => {
@@ -438,15 +472,84 @@ export const EngineeringFunctions = {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const a = parseComplex(args[0]);
         const b = parseComplex(args[1]);
-        const denom = b.re * b.re + b.im * b.im;
-        if (denom === 0) throw new Error(ErrorCodes.DIV_ZERO);
-        const re = (a.re * b.re + a.im * b.im) / denom;
-        const im = (a.im * b.re - a.re * b.im) / denom;
-        const qRe = Math.trunc(re);
-        const qIm = Math.trunc(im);
+        const quotient = complexDivide(a, b);
+        const qRe = Math.trunc(quotient.re);
+        const qIm = Math.trunc(quotient.im);
         const resRe = a.re - (qRe * b.re - qIm * b.im);
         const resIm = a.im - (qRe * b.im + qIm * b.re);
         return formatComplex({ re: resRe, im: resIm }, a.suffix);
+    },
+
+    IMCOS: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexCos(z), z.suffix);
+    },
+
+    IMSIN: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexSin(z), z.suffix);
+    },
+
+    IMTAN: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide(complexSin(z), complexCos(z)), z.suffix);
+    },
+
+    IMCSC: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide({ re: 1, im: 0 }, complexSin(z)), z.suffix);
+    },
+
+    IMSEC: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide({ re: 1, im: 0 }, complexCos(z)), z.suffix);
+    },
+
+    IMCOT: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide(complexCos(z), complexSin(z)), z.suffix);
+    },
+
+    IMCOSH: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexCosh(z), z.suffix);
+    },
+
+    IMSINH: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexSinh(z), z.suffix);
+    },
+
+    IMTANH: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide(complexSinh(z), complexCosh(z)), z.suffix);
+    },
+
+    IMCSCH: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide({ re: 1, im: 0 }, complexSinh(z)), z.suffix);
+    },
+
+    IMSECH: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide({ re: 1, im: 0 }, complexCosh(z)), z.suffix);
+    },
+
+    IMCOTH: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const z = parseComplex(args[0]);
+        return formatComplex(complexDivide(complexCosh(z), complexSinh(z)), z.suffix);
     },
 
     // ---- Bessel functions (series expansion) ----
