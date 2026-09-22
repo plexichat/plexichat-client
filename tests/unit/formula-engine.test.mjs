@@ -1789,6 +1789,19 @@ test('IMARGUMENT raises #DIV/0! for a zero complex number', () => {
     expectNumber(e.evaluate('=IMARGUMENT("1+i")', r), Math.PI / 4);
 });
 
+test('complex results print each part to 15 significant digits', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // Excel renders each part to at most 15 significant digits, so the binary
+    // noise of 0.1 + 0.2 never reaches the text.
+    assert.equal(e.evaluate('=IMSUM("0.1", "0.2")', r), '0.3');
+    assert.equal(e.evaluate('=IMSUM("0.1i", "0.2i")', r), '0.3i');
+    assert.equal(e.evaluate('=IMDIV("1", "3")', r), '0.333333333333333');
+    // Whole and unit coefficients keep their existing spelling.
+    assert.equal(e.evaluate('=IMSUM("1+2i", "3-4i")', r), '4-2i');
+    assert.equal(e.evaluate('=IMCONJUGATE("3-4j")', r), '3+4j');
+});
+
 test('CONVERT reaches the decimal bit units', () => {
     const r = resolverFrom(new Map());
     const e = createFormulaEngine();

@@ -111,6 +111,32 @@ function parseComplex(str) {
     return { re: parseFloat(rePart), im: parseFloat(imPart), suffix: unit };
 }
 
+function trimTrailingZeros(text) {
+    if (text.indexOf('.') === -1) return text;
+    return text.replace(/0+$/, '').replace(/\.$/, '');
+}
+
+/**
+ * Render one coefficient of a complex number the way Excel prints it: at most
+ * 15 significant digits, with trailing zeros stripped.
+ *
+ * `String(value)` exposes binary-floating-point noise that Excel never shows,
+ * so IMSUM("0.1", "0.2") used to answer 0.30000000000000004 where Excel
+ * answers 0.3.
+ *
+ * @param {number} value - The coefficient to render.
+ * @returns {string} The coefficient as text.
+ */
+function formatCoefficient(value) {
+    if (!Number.isFinite(value)) return String(value);
+    if (value === 0) return '0';
+    const text = value.toPrecision(15);
+    const eIndex = text.indexOf('e');
+    if (eIndex === -1) return trimTrailingZeros(text);
+    // Exponential form: trim the mantissa and leave the exponent alone.
+    return trimTrailingZeros(text.slice(0, eIndex)) + text.slice(eIndex);
+}
+
 /**
  * Render ``{re, im}`` in Excel's complex-number text form.
  *
@@ -121,11 +147,12 @@ function parseComplex(str) {
 function formatComplex(z, suffix = 'i') {
     const { re, im } = z;
     let result = '';
-    if (re !== 0) result += re;
+    if (re !== 0) result += formatCoefficient(re);
     if (im !== 0) {
         const sign = im > 0 && re !== 0 ? '+' : (im > 0 ? '' : '-');
-        const mag = Math.abs(im);
-        result += sign + (mag === 1 ? '' : mag) + suffix;
+        // The unit imaginary prints as a bare suffix, with no coefficient.
+        const mag = formatCoefficient(Math.abs(im));
+        result += sign + (mag === '1' ? '' : mag) + suffix;
     }
     return result === '' ? '0' : result;
 }
