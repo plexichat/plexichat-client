@@ -1761,6 +1761,23 @@ test('complex parsing keeps a bare imaginary coefficient imaginary', () => {
     assert.equal(e.evaluate('=IMSUM("4i", "1")', r), '1+4i');
 });
 
+test('complex results keep the i/j suffix of their input', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // Microsoft documents every IM* function as accepting "x+yi or x+yj", and
+    // the suffix belongs to the value's notation rather than the function, so
+    // it has to survive the call. formatComplex used to hard-code "i", which
+    // silently rewrote a j input: IMCONJUGATE("3-4j") gave "3+4i".
+    assert.equal(e.evaluate('=IMCONJUGATE("3-4j")', r), '3+4j');
+    assert.equal(e.evaluate('=IMCONJUGATE("4j")', r), '-4j');
+    assert.equal(e.evaluate('=IMCONJUGATE("3+4i")', r), '3-4i');
+    assert.equal(e.evaluate('=IMSUM("1+2j", "3-4j")', r), '4-2j');
+    assert.equal(e.evaluate('=IMDIV("1+1j", "1-1j")', r), 'j');
+    // A real answer carries no suffix at all.
+    assert.equal(e.evaluate('=IMSUM("3+4j", "-3-4j")', r), '0');
+    assert.equal(e.evaluate('=IMPRODUCT("1+j", "1-j")', r), '2');
+});
+
 test('CONVERT reaches the decimal bit units', () => {
     const r = resolverFrom(new Map());
     const e = createFormulaEngine();

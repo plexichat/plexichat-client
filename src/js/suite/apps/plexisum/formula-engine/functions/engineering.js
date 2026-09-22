@@ -65,23 +65,27 @@ const REAL_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
  * rejected a bare real, which is why IMREAL("3") and IMSUM("4i", "1") were
  * #NUM! where Excel answers 3 and 1+4i.
  *
+ * The suffix (``i`` or ``j``) is reported alongside the coefficients: it is a
+ * property of the value's notation, not of the function, and Excel preserves
+ * it, so ``IMCONJUGATE("3-4j")`` answers ``3+4j`` rather than ``3+4i``.
+ *
  * @param {*} str - The complex number, as text or a number.
- * @returns {{re: number, im: number}} The parsed coefficients.
+ * @returns {{re: number, im: number, suffix: string}} The coefficients and suffix.
  * @throws {Error} ``#NUM!`` when the text is not a complex number.
  */
 function parseComplex(str) {
     const text = String(str).trim();
     if (text === '') throw new Error(ErrorCodes.NUM);
-    const suffix = text[text.length - 1];
-    if (suffix !== 'i' && suffix !== 'j') {
+    const unit = text[text.length - 1];
+    if (unit !== 'i' && unit !== 'j') {
         // No imaginary suffix: a real-only complex number (a + 0i).
         if (!REAL_NUMBER.test(text)) throw new Error(ErrorCodes.NUM);
-        return { re: parseFloat(text), im: 0 };
+        return { re: parseFloat(text), im: 0, suffix: 'i' };
     }
     const body = text.slice(0, -1);
     // A bare suffix is the unit imaginary: "i"/"+i" are 1i and "-i" is -1i.
-    if (body === '' || body === '+') return { re: 0, im: 1 };
-    if (body === '-') return { re: 0, im: -1 };
+    if (body === '' || body === '+') return { re: 0, im: 1, suffix: unit };
+    if (body === '-') return { re: 0, im: -1, suffix: unit };
     // The sign that joins the two terms is the last '+'/'-' that is neither
     // the leading sign nor an exponent sign.
     let split = -1;
@@ -96,25 +100,32 @@ function parseComplex(str) {
     if (split === -1) {
         // No joining sign: the whole body is the imaginary coefficient.
         if (!REAL_NUMBER.test(body)) throw new Error(ErrorCodes.NUM);
-        return { re: 0, im: parseFloat(body) };
+        return { re: 0, im: parseFloat(body), suffix: unit };
     }
     const rePart = body.slice(0, split);
     const imPart = body.slice(split);
     if (!REAL_NUMBER.test(rePart)) throw new Error(ErrorCodes.NUM);
-    if (imPart === '+') return { re: parseFloat(rePart), im: 1 };
-    if (imPart === '-') return { re: parseFloat(rePart), im: -1 };
+    if (imPart === '+') return { re: parseFloat(rePart), im: 1, suffix: unit };
+    if (imPart === '-') return { re: parseFloat(rePart), im: -1, suffix: unit };
     if (!REAL_NUMBER.test(imPart)) throw new Error(ErrorCodes.NUM);
-    return { re: parseFloat(rePart), im: parseFloat(imPart) };
+    return { re: parseFloat(rePart), im: parseFloat(imPart), suffix: unit };
 }
 
-function formatComplex(z) {
+/**
+ * Render ``{re, im}`` in Excel's complex-number text form.
+ *
+ * @param {{re: number, im: number}} z - The coefficients to render.
+ * @param {string} [suffix='i'] - The imaginary unit to print (``i`` or ``j``).
+ * @returns {string} The complex number, e.g. ``3+4i`` or ``-4j``.
+ */
+function formatComplex(z, suffix = 'i') {
     const { re, im } = z;
     let result = '';
     if (re !== 0) result += re;
     if (im !== 0) {
         const sign = im > 0 && re !== 0 ? '+' : (im > 0 ? '' : '-');
         const mag = Math.abs(im);
-        result += sign + (mag === 1 ? '' : mag) + 'i';
+        result += sign + (mag === 1 ? '' : mag) + suffix;
     }
     return result === '' ? '0' : result;
 }
@@ -294,14 +305,7 @@ export const EngineeringFunctions = {
         const im = args.length >= 2 ? toNumber(args[1]) : 0;
         const suffix = args.length === 3 ? String(args[2]).toLowerCase() : 'i';
         if (suffix !== 'i' && suffix !== 'j') throw new Error(ErrorCodes.VALUE);
-        let result = '';
-        if (re !== 0) result += re;
-        if (im !== 0) {
-            const sign = im > 0 && re !== 0 ? '+' : (im > 0 ? '' : '-');
-            const mag = Math.abs(im);
-            result += sign + (mag === 1 ? '' : mag) + suffix;
-        }
-        return result === '' ? '0' : result;
+        return formatComplex({ re, im }, suffix);
     },
 
     IMABS: (args) => {
@@ -323,7 +327,7 @@ export const EngineeringFunctions = {
     IMCONJUGATE: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         const z = parseComplex(args[0]);
-        return formatComplex({ re: z.re, im: -z.im });
+        return formatComplex({ re: z.re, im: -z.im }, z.suffix);
     },
 
     IMARGUMENT: (args) => {
@@ -335,17 +339,21 @@ export const EngineeringFunctions = {
     IMSUM: (args) => {
         if (args.length < 1) throw new Error(ErrorCodes.VALUE);
         let re = 0, im = 0;
+        // The suffix of the first argument names the result's imaginary unit.
+        const suffix = parseComplex(args[0]).suffix;
         for (const arg of args) {
             const z = parseComplex(arg);
             re += z.re;
             im += z.im;
         }
-        return formatComplex({ re, im });
+        return formatComplex({ re, im }, suffix);
     },
 
     IMPRODUCT: (args) => {
         if (args.length < 1) throw new Error(ErrorCodes.VALUE);
         let re = 1, im = 0;
+        // The suffix of the first argument names the result's imaginary unit.
+        const suffix = parseComplex(args[0]).suffix;
         for (const arg of args) {
             const z = parseComplex(arg);
             const newRe = re * z.re - im * z.im;
@@ -353,7 +361,7 @@ export const EngineeringFunctions = {
             re = newRe;
             im = newIm;
         }
-        return formatComplex({ re, im });
+        return formatComplex({ re, im }, suffix);
     },
 
     IMDIV: (args) => {
@@ -364,14 +372,14 @@ export const EngineeringFunctions = {
         if (denom === 0) throw new Error(ErrorCodes.DIV_ZERO);
         const re = (a.re * b.re + a.im * b.im) / denom;
         const im = (a.im * b.re - a.re * b.im) / denom;
-        return formatComplex({ re, im });
+        return formatComplex({ re, im }, a.suffix);
     },
 
     IMEXP: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         const z = parseComplex(args[0]);
         const mag = Math.exp(z.re);
-        return formatComplex({ re: mag * Math.cos(z.im), im: mag * Math.sin(z.im) });
+        return formatComplex({ re: mag * Math.cos(z.im), im: mag * Math.sin(z.im) }, z.suffix);
     },
 
     IMLOG: (args) => {
@@ -379,7 +387,7 @@ export const EngineeringFunctions = {
         const z = parseComplex(args[0]);
         const mag = Math.sqrt(z.re * z.re + z.im * z.im);
         if (mag === 0) throw new Error(ErrorCodes.NUM);
-        return formatComplex({ re: Math.log(mag), im: Math.atan2(z.im, z.re) });
+        return formatComplex({ re: Math.log(mag), im: Math.atan2(z.im, z.re) }, z.suffix);
     },
 
     IMSQRT: (args) => {
@@ -387,7 +395,7 @@ export const EngineeringFunctions = {
         const z = parseComplex(args[0]);
         const r = Math.sqrt(Math.hypot(z.re, z.im));
         const theta = Math.atan2(z.im, z.re) / 2;
-        return formatComplex({ re: r * Math.cos(theta), im: r * Math.sin(theta) });
+        return formatComplex({ re: r * Math.cos(theta), im: r * Math.sin(theta) }, z.suffix);
     },
 
     IMMOD: (args) => {
@@ -402,7 +410,7 @@ export const EngineeringFunctions = {
         const qIm = Math.trunc(im);
         const resRe = a.re - (qRe * b.re - qIm * b.im);
         const resIm = a.im - (qRe * b.im + qIm * b.re);
-        return formatComplex({ re: resRe, im: resIm });
+        return formatComplex({ re: resRe, im: resIm }, a.suffix);
     },
 
     // ---- Bessel functions (series expansion) ----
