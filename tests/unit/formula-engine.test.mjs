@@ -149,6 +149,11 @@ test('IF / AND / OR / NOT / IFERROR / IFNA', () => {
     assert.equal(engine.evaluate('=NOT(FALSE)', r), true);
     assert.equal(engine.evaluate('=IFERROR(1/0, "oops")', r), 'oops');
     assert.equal(engine.evaluate('=IFNA(NA(), "missing")', r), 'missing');
+    // AND/OR need at least one argument. The zero-argument guard sat below the
+    // lazy branch and so never ran: AND() answered TRUE and OR() FALSE where
+    // Excel (and the server engine) say #VALUE!.
+    assert.equal(engine.evaluate('=AND()', r), '#VALUE!');
+    assert.equal(engine.evaluate('=OR()', r), '#VALUE!');
 });
 
 // ── aggregate over ranges ─────────────────────────────────────────────────
@@ -220,6 +225,11 @@ test('VLOOKUP finds values in the first column', () => {
     const engine = createFormulaEngine();
     const r = resolverFrom(cells);
     assert.equal(engine.evaluate('=VLOOKUP(2, A1:B2, 2, FALSE)', r), 'two');
+    // A text key compares against a numeric one the way `=` does, so "2" finds
+    // the row keyed by 2; a lookup value that does not read as a number is a
+    // miss (#N/A), not the #VALUE! the coercion used to raise.
+    assert.equal(engine.evaluate('=VLOOKUP("2", A1:B2, 2, FALSE)', r), 'two');
+    assert.equal(engine.evaluate('=VLOOKUP("x", A1:B2, 2)', r), '#N/A');
 });
 
 test('XLOOKUP finds exact matches', () => {
@@ -1515,6 +1525,21 @@ test('ISERROR/ISNA catch errors raised inside their argument', () => {
     assert.equal(e.evaluate('=ISNA(5)', r), false);
 });
 
+test('ISEVEN/ISODD truncate their argument toward zero', () => {
+    // Excel truncates a non-integer argument the way TRUNC does and tests the
+    // integer part. Math.floor rounded a negative away from zero instead, so
+    // ISEVEN(-1.5) tested -2 and answered TRUE where Excel tests -1.
+    const e = createFormulaEngine();
+    const r = resolverFrom(new Map());
+    assert.equal(e.evaluate('=ISEVEN(-1.5)', r), false);
+    assert.equal(e.evaluate('=ISODD(-1.5)', r), true);
+    assert.equal(e.evaluate('=ISEVEN(-2)', r), true);
+    assert.equal(e.evaluate('=ISODD(-3)', r), true);
+    assert.equal(e.evaluate('=ISEVEN(2.5)', r), true);
+    assert.equal(e.evaluate('=ISODD(3.5)', r), true);
+    assert.equal(e.evaluate('=ISEVEN(0)', r), true);
+});
+
 // ── lookup fixes ──────────────────────────────────────────────────────────
 
 test('LOOKUP returns the largest value <= lookup (last match)', () => {
@@ -1903,8 +1928,13 @@ test('text arguments are coerced but text read from a reference is not', () => {
     expectNumber(engine.evaluate('=MAX("2")', r), 2);
     expectNumber(engine.evaluate('=PRODUCT("2")', r), 2);
     expectNumber(engine.evaluate('=COUNT("2")', r), 1);
-    // A text argument has to read as a whole number, not merely a prefix.
+    // A text argument has to read as a whole number, not merely a prefix --
+    // and the same rule applies to the arithmetic operators and to a numeric
+    // function, which used to take the readable prefix with parseFloat().
     expectNumber(engine.evaluate('=SUM("2abc")', r), 0);
+    assert.equal(engine.evaluate('="2abc"+1', r), '#VALUE!');
+    assert.equal(engine.evaluate('="1e"+1', r), '#VALUE!');
+    assert.equal(engine.evaluate('=ABS("2abc")', r), '#VALUE!');
 
     const cells = makeCells({
         '0:0': { value_type: 'text', value: '7' },
