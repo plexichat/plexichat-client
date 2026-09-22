@@ -134,6 +134,14 @@ was a parse error, so the two engines disagreed about `SUM(1,)`.
 **`^` groups to the left.** `2^3^2` is `(2^3)^2`, i.e. 64, matching Excel (and
 the server engine, which used to be right-associative here).
 
+**A result off the real line is `#NUM!`.** The financial, distribution and
+combinatorics functions report `#NUM!` where double precision overflows or
+leaves the reals — a factorial past 170, a rate below -1 under a fractional
+period, a binomial with more successes than trials, a distribution parameter
+outside its domain — rather than leaking an `Infinity` or a `NaN` into the
+cell. `NPV` reads a range argument as the cash-flow series (its numbers only,
+the way Excel ignores text and logicals inside a reference).
+
 ### Known divergences from Excel
 
 Deliberate, and shared with the server engine unless noted:
@@ -150,7 +158,7 @@ Deliberate, and shared with the server engine unless noted:
 | single-argument `ROUND`/`ROUNDUP`/`ROUNDDOWN` | a formula error | `#VALUE!` — `num_digits` is required |
 | `SINH`/`COSH` of an argument past ~710 | `#NUM!` | `#NUM!` — an overflowing double is not a cell value |
 | multi-cell `OFFSET`, and `INDEX`'s whole-column/whole-row forms | one reference | a row-major matrix (the server engine uses a flat list) |
-| functions the server engine omits (engineering conversions and complex arithmetic, most financial and distribution functions, `XLOOKUP`, the dynamic-array family) | implemented | `#NAME?` in the server engine, implemented here |
+| functions the server engine omits (engineering conversions and complex arithmetic, the regression family, the remaining `*DIST`/`*INV` functions, `XLOOKUP`, the dynamic-array family) | implemented | `#NAME?` in the server engine, implemented here |
 
 An explicitly empty argument is read as a blank value rather than as the
 parameter's default — `LEFT("abc",)` is `""`, not `"a"`. Whether Excel applies
