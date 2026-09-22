@@ -137,13 +137,23 @@ export const LogicalFunctions = {
 
     /**
      * TRUE()
+     *
+     * Zero-argument call form of the TRUE literal, matching Excel and the
+     * server engine (which resolves a bare TRUE as a literal and TRUE() as
+     * a call). A stray argument is #VALUE!.
      */
-    TRUE: () => true,
+    TRUE: (args) => {
+        if (args.length !== 0) throw new Error(ErrorCodes.VALUE);
+        return true;
+    },
 
     /**
      * FALSE()
      */
-    FALSE: () => false,
+    FALSE: (args) => {
+        if (args.length !== 0) throw new Error(ErrorCodes.VALUE);
+        return false;
+    },
 
     /**
      * IFS(condition1, value1, [condition2, value2], ...)
