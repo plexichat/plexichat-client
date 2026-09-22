@@ -15,9 +15,41 @@ const SECONDS_PER_DAY = 86400;
 // Excel's upper bound for each TIME() component; anything above it is #NUM!.
 const MAX_TIME_COMPONENT = 32767;
 
+// The serial range a date can name. The engines cover 0001-01-01 through
+// 9999-12-31 -- the span the server engine's Python date arithmetic reaches --
+// and report #NUM! outside it, as Excel does, rather than letting an Invalid
+// Date leak a NaN into the cell.
+const MIN_DATE_SERIAL = -693593; // 0001-01-01
+const MAX_DATE_SERIAL = 2958465; // 9999-12-31
+
+// Mirrors of the server engine's walk bounds so a formula cannot iterate for
+// hours on a read path: NETWORKDAYS refuses a span wider than this many days
+// and WORKDAY refuses an offset larger than this many workdays.
+const MAX_NETWORKDAYS_SPAN_DAYS = 200000;
+const MAX_WORKDAY_OFFSET_DAYS = 100000;
+
 // Convert Excel serial to Date
 function serialToDate(serial) {
     return new Date(EXCEL_EPOCH.getTime() + serial * MS_PER_DAY);
+}
+
+// Read a serial and reject one that names no representable date.
+function checkedSerial(value) {
+    const serial = toNumber(value);
+    if (!Number.isFinite(serial) || serial < MIN_DATE_SERIAL || serial > MAX_DATE_SERIAL) {
+        throw new Error(ErrorCodes.NUM);
+    }
+    return serial;
+}
+
+// Reject a computed serial that fell outside the representable range (an
+// EOMONTH/EDATE whose month offset pushed the year past 9999).
+function checkedResultSerial(date) {
+    const serial = dateToSerial(date);
+    if (!Number.isFinite(serial) || serial < MIN_DATE_SERIAL || serial > MAX_DATE_SERIAL) {
+        throw new Error(ErrorCodes.NUM);
+    }
+    return serial;
 }
 
 // Convert Date to Excel serial
@@ -97,9 +129,16 @@ export const DateFunctions = {
     DATE: (args) => {
         if (args.length !== 3) throw new Error(ErrorCodes.VALUE);
         
-        let year = toNumber(args[0]);
-        let month = toNumber(args[1]);
-        const day = toNumber(args[2]);
+        let year = Math.trunc(toNumber(args[0]));
+        let month = Math.trunc(toNumber(args[1]));
+        const day = Math.trunc(toNumber(args[2]));
+        
+        // Excel rejects a year outside 0..9999, and adds 1900 to a year in
+        // 0..1899 (DATE(108,1,2) is 2008-01-02). JavaScript's Date only gives
+        // years 0..99 that meaning, so applying the rule here makes the whole
+        // 0..1899 band agree with Excel and the server engine.
+        if (year < 0 || year > 9999) throw new Error(ErrorCodes.NUM);
+        if (year < 1900) year += 1900;
         
         // Normalize month overflow (Excel behavior)
         if (month > 12) {
@@ -109,7 +148,7 @@ export const DateFunctions = {
         
         // Create date and get serial
         const date = new Date(year, month - 1, day);
-        return dateToSerial(date);
+        return checkedResultSerial(date);
     },
     
     /**
@@ -117,7 +156,7 @@ export const DateFunctions = {
      */
     YEAR: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(toNumber(args[0]));
+        const date = serialToDate(checkedSerial(args[0]));
         return date.getFullYear();
     },
     
@@ -126,7 +165,7 @@ export const DateFunctions = {
      */
     MONTH: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(toNumber(args[0]));
+        const date = serialToDate(checkedSerial(args[0]));
         return date.getMonth() + 1;
     },
     
@@ -135,7 +174,7 @@ export const DateFunctions = {
      */
     DAY: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(toNumber(args[0]));
+        const date = serialToDate(checkedSerial(args[0]));
         return date.getDate();
     },
     
@@ -155,8 +194,8 @@ export const DateFunctions = {
     EOMONTH: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(toNumber(args[0]));
-        const months = toNumber(args[1]);
+        const startDate = serialToDate(checkedSerial(args[0]));
+        const months = Math.trunc(toNumber(args[1]));
         
         // Normalise to a non-negative month index. JavaScript's % keeps the
         // sign of the dividend, so a negative `months` would otherwise leave
@@ -169,7 +208,7 @@ export const DateFunctions = {
         const lastDay = getDaysInMonth(year, month);
         const endDate = new Date(year, month, lastDay);
         
-        return dateToSerial(endDate);
+        return checkedResultSerial(endDate);
     },
     
     /**
@@ -178,8 +217,8 @@ export const DateFunctions = {
     EDATE: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(toNumber(args[0]));
-        const months = toNumber(args[1]);
+        const startDate = serialToDate(checkedSerial(args[0]));
+        const months = Math.trunc(toNumber(args[1]));
         
         // Normalise to a non-negative month index. JavaScript's % keeps the
         // sign of the dividend, so a negative `months` would otherwise leave
@@ -191,7 +230,7 @@ export const DateFunctions = {
         const day = Math.min(startDate.getDate(), getDaysInMonth(year, month));
         const endDate = new Date(year, month, day);
         
-        return dateToSerial(endDate);
+        return checkedResultSerial(endDate);
     },
     
     /**
@@ -208,8 +247,8 @@ export const DateFunctions = {
     WEEKDAY: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
         
-        const date = serialToDate(toNumber(args[0]));
-        const returnType = args.length === 2 ? toNumber(args[1]) : 1;
+        const date = serialToDate(checkedSerial(args[0]));
+        const returnType = Math.trunc(args.length === 2 ? toNumber(args[1]) : 1);
         
         const weekday = date.getDay(); // 0 = Sunday, 6 = Saturday
         
@@ -232,8 +271,8 @@ export const DateFunctions = {
     WEEKNUM: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
         
-        const date = serialToDate(toNumber(args[0]));
-        const returnType = args.length === 2 ? toNumber(args[1]) : 1;
+        const date = serialToDate(checkedSerial(args[0]));
+        const returnType = Math.trunc(args.length === 2 ? toNumber(args[1]) : 1);
         
         if (returnType === 21) return isoWeekNumber(date);
         
@@ -257,8 +296,14 @@ export const DateFunctions = {
     NETWORKDAYS: (args) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(toNumber(args[0]));
-        const endDate = serialToDate(toNumber(args[1]));
+        const startDate = serialToDate(checkedSerial(args[0]));
+        const endDate = serialToDate(checkedSerial(args[1]));
+        // Bound the day-by-day walk, mirroring the server engine (and Excel's
+        // #NUM! for an unrepresentable span) so one formula cannot stall a
+        // viewport read.
+        if (Math.abs(endDate - startDate) / MS_PER_DAY > MAX_NETWORKDAYS_SPAN_DAYS) {
+            throw new Error(ErrorCodes.NUM);
+        }
         const holidays = holidaySerials(args[2]);
         
         let count = 0;
@@ -288,8 +333,11 @@ export const DateFunctions = {
     WORKDAY: (args) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(toNumber(args[0]));
+        const startDate = serialToDate(checkedSerial(args[0]));
         const days = Math.trunc(toNumber(args[1]));
+        // Bound the walk, mirroring the server engine: WORKDAY(1, 10^9) would
+        // otherwise loop for hours on a read path.
+        if (Math.abs(days) > MAX_WORKDAY_OFFSET_DAYS) throw new Error(ErrorCodes.NUM);
         const holidays = holidaySerials(args[2]);
         
         const current = new Date(startDate);
