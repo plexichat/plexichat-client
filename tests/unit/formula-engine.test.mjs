@@ -154,6 +154,46 @@ test('IF / AND / OR / NOT / IFERROR / IFNA', () => {
     // Excel (and the server engine) say #VALUE!.
     assert.equal(engine.evaluate('=AND()', r), '#VALUE!');
     assert.equal(engine.evaluate('=OR()', r), '#VALUE!');
+    // Excel's third argument is optional: a false test yields FALSE.
+    assert.equal(engine.evaluate('=IF(1,2)', r), 2);
+    assert.equal(engine.evaluate('=IF(0,2)', r), false);
+    assert.equal(engine.evaluate('=IF(TRUE,1)', r), 1);
+    assert.equal(engine.evaluate('=IF(FALSE,1)', r), false);
+    expectNumber(engine.evaluate('=IF(1,2)+2', r), 4);
+    assert.equal(engine.evaluate('=IF(1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=IF(1,2,3,4)', r), '#VALUE!');
+});
+
+test('an omitted argument is a blank value', () => {
+    // An empty slot between commas is Excel's "missing" operand, which reads
+    // exactly like a blank cell. The leading and middle forms used to be a
+    // parse error and only a trailing comma was tolerated (silently dropped),
+    // so the two engines disagreed about `SUM(1,)`.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({}));
+    expectNumber(engine.evaluate('=SUM(1,)', r), 1);
+    expectNumber(engine.evaluate('=SUM(,1)', r), 1);
+    expectNumber(engine.evaluate('=SUM(1,,2)', r), 3);
+    expectNumber(engine.evaluate('=SUM(,)', r), 0);
+    // A blank num_chars is 0, not the argument's default.
+    assert.equal(engine.evaluate('=LEFT("abc",)', r), '');
+    expectNumber(engine.evaluate('=ROUND(1.5,)', r), 2);
+    assert.equal(engine.evaluate('=IF(FALSE,1,)', r), null);
+    assert.equal(engine.evaluate('=CONCATENATE("a",)', r), 'a');
+    assert.equal(engine.evaluate('=AND(TRUE,)', r), false);
+    expectNumber(engine.evaluate('=MAX(,5)', r), 5);
+});
+
+test('SINH / COSH report #NUM! instead of a non-finite value', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({}));
+    expectNumber(engine.evaluate('=SINH(1)', r), 1.1752011936438014, 1e-12);
+    expectNumber(engine.evaluate('=COSH(1)', r), 1.5430806348152437, 1e-12);
+    expectNumber(engine.evaluate('=TANH(1)', r), 0.7615941559557649, 1e-12);
+    // Past ~710 the double overflows. Infinity is not a spreadsheet value --
+    // toNumber() refuses it on the way in -- so Excel's #NUM! is the answer.
+    assert.equal(engine.evaluate('=SINH(1000)', r), '#NUM!');
+    assert.equal(engine.evaluate('=COSH(1000)', r), '#NUM!');
 });
 
 // ── aggregate over ranges ─────────────────────────────────────────────────
@@ -407,6 +447,10 @@ test('MOD and POWER match Excel on signs and non-finite results', () => {
     expectNumber(engine.evaluate('=0^0', r), 1);
     expectNumber(engine.evaluate('=(-8)^3', r), -512);
     expectNumber(engine.evaluate('=9^0.5', r), 3);
+    // Excel's ^ is left-associative: 2^3^2 is (2^3)^2, not 2^(3^2).
+    expectNumber(engine.evaluate('=2^3^2', r), 64);
+    expectNumber(engine.evaluate('=2^(3^2)', r), 512);
+    expectNumber(engine.evaluate('=2^-1^2', r), 0.25);
 });
 
 // ── text ──────────────────────────────────────────────────────────────────
