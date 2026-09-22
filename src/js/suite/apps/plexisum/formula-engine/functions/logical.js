@@ -13,17 +13,24 @@ import { toNumber, truthy, isError, ErrorCodes } from '../evaluator.js';
 
 export const LogicalFunctions = {
     /**
-     * IF(logical_test, value_if_true, value_if_false)
+     * IF(logical_test, value_if_true, [value_if_false])
+     *
+     * The third argument is optional: IF(test, value_if_true) is legal in
+     * Excel and a false test yields FALSE. Requiring three arguments made
+     * that form -- and any arithmetic on it -- #VALUE!.
      */
     IF: (args, ctx = {}) => {
         const count = ctx.lazy ? ctx.rawArgs.length : args.length;
-        if (count !== 3) throw new Error(ErrorCodes.VALUE);
+        if (count < 2 || count > 3) throw new Error(ErrorCodes.VALUE);
         const condition = ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0];
         if (isError(condition)) return condition;
         if (truthy(condition)) {
             return ctx.lazy ? ctx.evalArg(ctx.rawArgs[1]) : args[1];
         }
-        return ctx.lazy ? ctx.evalArg(ctx.rawArgs[2]) : args[2];
+        if (count === 3) {
+            return ctx.lazy ? ctx.evalArg(ctx.rawArgs[2]) : args[2];
+        }
+        return false;
     },
 
     /**
