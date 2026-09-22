@@ -1802,6 +1802,19 @@ test('complex results print each part to 15 significant digits', () => {
     assert.equal(e.evaluate('=IMCONJUGATE("3-4j")', r), '3+4j');
 });
 
+test('IMSUB subtracts two complex numbers', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // IMSUB was simply missing from the engineering set.
+    assert.equal(e.evaluate('=IMSUB("13+4i", "5+3i")', r), '8+i');
+    assert.equal(e.evaluate('=IMSUB("3+4j", "1+2j")', r), '2+2j');
+    assert.equal(e.evaluate('=IMSUB("5", "2i")', r), '5-2i');
+    assert.equal(e.evaluate('=IMSUB("1", "1")', r), '0');
+    // Arity is enforced like the other binary complex functions.
+    assert.equal(e.evaluate('=IMSUB("1")', r), '#VALUE!');
+    assert.equal(e.evaluate('=IMSUB("1", "2", "3")', r), '#VALUE!');
+});
+
 test('CONVERT reaches the decimal bit units', () => {
     const r = resolverFrom(new Map());
     const e = createFormulaEngine();

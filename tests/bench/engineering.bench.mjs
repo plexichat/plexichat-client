@@ -107,6 +107,10 @@ test('bench IMSUM', (t) => {
     benchCase(t, 'IMSUM', '=IMSUM("1+i", "2+3i")', r, { check: (v) => assert.equal(v, '3+4i') });
 });
 
+test('bench IMSUB', (t) => {
+    benchCase(t, 'IMSUB', '=IMSUB("3+4i", "2+3i")', r, { check: (v) => assert.equal(v, '1+i') });
+});
+
 test('bench IMPRODUCT', (t) => {
     benchCase(t, 'IMPRODUCT', '=IMPRODUCT("1+i", "2+3i")', r, { check: (v) => assert.equal(v, '-1+5i') });
 });

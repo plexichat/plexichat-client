@@ -378,6 +378,13 @@ export const EngineeringFunctions = {
         return formatComplex({ re, im }, suffix);
     },
 
+    IMSUB: (args) => {
+        if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
+        const a = parseComplex(args[0]);
+        const b = parseComplex(args[1]);
+        return formatComplex({ re: a.re - b.re, im: a.im - b.im }, a.suffix);
+    },
+
     IMPRODUCT: (args) => {
         if (args.length < 1) throw new Error(ErrorCodes.VALUE);
         let re = 1, im = 0;
