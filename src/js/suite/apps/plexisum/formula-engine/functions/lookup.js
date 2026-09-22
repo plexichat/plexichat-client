@@ -78,6 +78,33 @@ function anchorShape(refNode, row, col, namedRanges) {
 }
 
 /**
+ * Equality used by V/HLOOKUP to compare a lookup key with a table key.
+ *
+ * Excel compares the two the way `=` does, so the text "1" matches the number
+ * 1. A strict `===` missed that: VLOOKUP("1", A1:C3, 3, FALSE) answered #N/A
+ * here while the server engine (and Excel) find the numeric row. This mirrors
+ * the server's ``_lookup_eq``: blanks match only blanks, anything text-like is
+ * compared as text, and everything else is compared numerically.
+ *
+ * @param {*} a - The lookup value or table key.
+ * @param {*} b - The other side of the comparison.
+ * @returns {boolean} True when the two keys are equal.
+ */
+function lookupEquals(a, b) {
+    const aBlank = a === null || a === undefined;
+    const bBlank = b === null || b === undefined;
+    if (aBlank || bBlank) return aBlank && bBlank;
+    if (typeof a === 'string' || typeof b === 'string') {
+        return toText(a) === toText(b);
+    }
+    try {
+        return toNumber(a) === toNumber(b);
+    } catch {
+        return toText(a) === toText(b);
+    }
+}
+
+/**
  * Collapse an evaluated block to the shape one value can take.
  *
  * A single-cell block collapses to its value, a single-row block to a flat
@@ -135,25 +162,42 @@ export const LookupFunctions = {
         
         // Find matching row
         for (const row of matrix) {
-            if (row[0] === lookupValue) {
+            if (lookupEquals(row[0], lookupValue)) {
                 if (colIndex > row.length) throw new Error(ErrorCodes.REF);
                 return row[colIndex - 1];
             }
         }
         
-        // Approximate match (sorted ascending)
+        // Approximate match (sorted ascending): the last key that is still
+        // <= the lookup value. A text lookup value has no numeric match, and a
+        // text key cannot be ordered, so both are skipped rather than letting
+        // the coercion's #VALUE! escape as the whole formula's answer.
         if (rangeLookup) {
-            for (let i = 0; i < matrix.length; i++) {
-                if (toNumber(matrix[i][0]) > toNumber(lookupValue)) {
-                    if (i === 0) throw new Error(ErrorCodes.NA);
-                    if (colIndex > matrix[i - 1].length) throw new Error(ErrorCodes.REF);
-                    return matrix[i - 1][colIndex - 1];
+            let target;
+            try {
+                target = toNumber(lookupValue);
+            } catch {
+                throw new Error(ErrorCodes.NA);
+            }
+            let bestRow = null;
+            for (const row of matrix) {
+                const key = row[0];
+                if (key === null || key === undefined || key === '') continue;
+                let keyNumber;
+                try {
+                    keyNumber = toNumber(key);
+                } catch {
+                    continue;
+                }
+                if (keyNumber <= target) {
+                    bestRow = row;
+                } else {
+                    break;
                 }
             }
-            if (matrix.length > 0) {
-                const lastRow = matrix[matrix.length - 1];
-                if (colIndex > lastRow.length) throw new Error(ErrorCodes.REF);
-                return lastRow[colIndex - 1];
+            if (bestRow) {
+                if (colIndex > bestRow.length) throw new Error(ErrorCodes.REF);
+                return bestRow[colIndex - 1];
             }
         }
         
@@ -176,29 +220,47 @@ export const LookupFunctions = {
         // Convert to 2D array
         const matrix = Array.isArray(table[0]) ? table : [table];
         
-        if (matrix.length === 0) throw new Error(ErrorCodes.NA);
+        if (matrix.length === 0 || matrix[0].length === 0) throw new Error(ErrorCodes.NA);
+        // A row_index_num past the bottom of the table is #REF!, as Excel (and
+        // the server engine) report it; without this the approximate scan
+        // indexed past the matrix and surfaced as #VALUE!.
+        if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
         
         // Find matching column
         for (let col = 0; col < matrix[0].length; col++) {
-            if (matrix[0][col] === lookupValue) {
+            if (lookupEquals(matrix[0][col], lookupValue)) {
                 if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
                 return matrix[rowIndex - 1][col];
             }
         }
         
-        // Approximate match
+        // Approximate match (sorted ascending): the last key that is still
+        // <= the lookup value, skipping keys that cannot be ordered.
         if (rangeLookup) {
-            for (let col = 0; col < matrix[0].length; col++) {
-                if (toNumber(matrix[0][col]) > toNumber(lookupValue)) {
-                    if (col === 0) throw new Error(ErrorCodes.NA);
-                    if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
-                    return matrix[rowIndex - 1][col - 1];
+            let target;
+            try {
+                target = toNumber(lookupValue);
+            } catch {
+                throw new Error(ErrorCodes.NA);
+            }
+            const keyRow = matrix[0];
+            let best = null;
+            for (let col = 0; col < keyRow.length; col++) {
+                const key = keyRow[col];
+                if (key === null || key === undefined || key === '') continue;
+                let keyNumber;
+                try {
+                    keyNumber = toNumber(key);
+                } catch {
+                    continue;
+                }
+                if (keyNumber <= target) {
+                    best = matrix[rowIndex - 1][col];
+                } else {
+                    break;
                 }
             }
-            if (matrix[0].length > 0) {
-                if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
-                return matrix[rowIndex - 1][matrix[0].length - 1];
-            }
+            if (best !== null) return best;
         }
         
         throw new Error(ErrorCodes.NA);
