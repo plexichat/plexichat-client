@@ -190,7 +190,10 @@ export const InformationFunctions = {
     /**
      * NA()
      */
-    NA: () => {
+    NA: (args) => {
+        // NA takes no arguments; Excel rejects NA(1) rather than ignoring the
+        // operand and answering #N/A, which is what silently accepting it did.
+        if (args.length !== 0) throw new Error(ErrorCodes.VALUE);
         throw new Error(ErrorCodes.NA);
     },
     
