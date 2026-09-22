@@ -23,6 +23,12 @@ export const ErrorCodes = {
 const MAX_CALL_DEPTH = 100;
 const MAX_DEPENDENCIES = 200000;
 
+// A complete signed decimal, optionally in scientific notation. Excel reads a
+// text argument as a number only when the *whole* string does: parseFloat()
+// stops at the first character it cannot read, so "2abc" was silently treated
+// as 2 while Excel (and the server engine) answer #VALUE!.
+const NUMERIC_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 // Helper functions
 function toNumber(value) {
     if (value === null || value === undefined) {
@@ -35,9 +41,9 @@ function toNumber(value) {
         return value;
     }
     if (typeof value === 'string') {
-        const num = parseFloat(value.trim());
-        if (!isNaN(num)) {
-            return num;
+        const text = value.trim();
+        if (NUMERIC_TEXT.test(text)) {
+            return Number(text);
         }
         throw new Error(ErrorCodes.VALUE);
     }
