@@ -123,6 +123,17 @@ text `"1"` against the number 1, as Excel's `=` does, and an approximate match
 whose lookup value does not read as a number is a miss (`#N/A`) rather than an
 error; a `row_index_num` past the bottom of the table is `#REF!`.
 
+**An omitted argument is a blank.** An empty slot between commas — `SUM(1,)`,
+`SUM(,1)` or `SUM(1,,2)` — is Excel's "missing" operand, and both engines read
+it as a blank value: skipped by the aggregates, 0 as a number and `""` as text.
+So `SUM(,)` is 0, `IF(FALSE,1,)` is blank and `LEFT("abc",)` takes 0 characters
+rather than the parameter's default of 1. Only a trailing comma used to be
+tolerated — and it was silently dropped — while a leading or middle empty slot
+was a parse error, so the two engines disagreed about `SUM(1,)`.
+
+**`^` groups to the left.** `2^3^2` is `(2^3)^2`, i.e. 64, matching Excel (and
+the server engine, which used to be right-associative here).
+
 ### Known divergences from Excel
 
 Deliberate, and shared with the server engine unless noted:
@@ -137,8 +148,14 @@ Deliberate, and shared with the server engine unless noted:
 | `COUNTIF(A1:A3, "tw*")` | wildcard match | `0` — criteria wildcards are not implemented |
 | `DATE`/`YEAR`/`MONTH`/`DAY` before 1900-03-01 | Excel's serials | one day lower; modern serials match |
 | single-argument `ROUND`/`ROUNDUP`/`ROUNDDOWN` | a formula error | `#VALUE!` — `num_digits` is required |
+| `SINH`/`COSH` of an argument past ~710 | `#NUM!` | `#NUM!` — an overflowing double is not a cell value |
 | multi-cell `OFFSET`, and `INDEX`'s whole-column/whole-row forms | one reference | a row-major matrix (the server engine uses a flat list) |
-| functions the server engine omits (`ISEVEN`, `ISREF`, `T`, `CLEAN`, most statistical/financial/engineering functions) | implemented | `#NAME?` in the server engine, implemented here |
+| functions the server engine omits (engineering conversions and complex arithmetic, most financial and distribution functions, `XLOOKUP`, the dynamic-array family) | implemented | `#NAME?` in the server engine, implemented here |
+
+An explicitly empty argument is read as a blank value rather than as the
+parameter's default — `LEFT("abc",)` is `""`, not `"a"`. Whether Excel applies
+the default for an empty argument rather than coercing it is not pinned down
+here, so both engines simply agree with each other.
 
 ## Related Code
 
