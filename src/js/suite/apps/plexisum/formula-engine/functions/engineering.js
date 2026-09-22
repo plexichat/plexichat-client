@@ -591,10 +591,14 @@ export const EngineeringFunctions = {
             'MB': ['data', 8388608], 'MIB': ['data', 8388608], 'MIBIBYTE': ['data', 8388608],
             'GB': ['data', 8589934592], 'GIB': ['data', 8589934592], 'GIBIBYTE': ['data', 8589934592],
             'TB': ['data', 8796093022208], 'TIB': ['data', 8796093022208], 'TEBIBYTE': ['data', 8796093022208],
-            'Kbit': ['data', 1000], 'KIBIT': ['data', 1024],
-            'Mbit': ['data', 1000000], 'MIBIT': ['data', 1048576],
-            'Gbit': ['data', 1000000000], 'GIBIT': ['data', 1073741824],
-            'Tbit': ['data', 1000000000000], 'TIBIT': ['data', 1099511627776]
+            // Units are matched after upper-casing (see CONVERT below), so
+            // these keys must be upper-case too. The decimal bit units used
+            // to be spelled 'Kbit'/'Mbit'/'Gbit'/'Tbit' and were therefore
+            // unreachable: CONVERT(1, "kbit", "bit") was #N/A.
+            'KBIT': ['data', 1000], 'KIBIT': ['data', 1024],
+            'MBIT': ['data', 1000000], 'MIBIT': ['data', 1048576],
+            'GBIT': ['data', 1000000000], 'GIBIT': ['data', 1073741824],
+            'TBIT': ['data', 1000000000000], 'TIBIT': ['data', 1099511627776]
         };
 
         const fromUnit = units[from];

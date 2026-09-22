@@ -1761,6 +1761,21 @@ test('complex parsing keeps a bare imaginary coefficient imaginary', () => {
     assert.equal(e.evaluate('=IMSUM("4i", "1")', r), '1+4i');
 });
 
+test('CONVERT reaches the decimal bit units', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // The decimal bit units were spelled with lower-case letters in the unit
+    // table while CONVERT upper-cases both its arguments before matching, so
+    // they were unreachable and every one of these was #N/A.
+    expectNumber(e.evaluate('=CONVERT(1, "kbit", "bit")', r), 1000);
+    expectNumber(e.evaluate('=CONVERT(1, "Mbit", "bit")', r), 1e6);
+    expectNumber(e.evaluate('=CONVERT(1, "Gbit", "bit")', r), 1e9);
+    expectNumber(e.evaluate('=CONVERT(1, "Tbit", "bit")', r), 1e12);
+    // The binary units still resolve to their (larger) powers of two.
+    expectNumber(e.evaluate('=CONVERT(1, "Kibit", "bit")', r), 1024);
+    expectNumber(e.evaluate('=CONVERT(1000, "bit", "kbit")', r), 1);
+});
+
 // ── aggregate & math range fixes ──────────────────────────────────────────
 
 test('SUMIFS/COUNTIFS/AVERAGEIFS stay correct with multiple criteria', () => {
