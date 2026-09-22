@@ -31,6 +31,10 @@ export const LogicalFunctions = {
      */
     AND: (args, ctx = {}) => {
         if (ctx.lazy) {
+            // The zero-argument guard used to sit below the lazy branch only,
+            // so it never ran: AND is always evaluated lazily and AND()
+            // answered TRUE where Excel (and the server engine) say #VALUE!.
+            if (ctx.rawArgs.length === 0) throw new Error(ErrorCodes.VALUE);
             for (const raw of ctx.rawArgs) {
                 const value = ctx.evalArg(raw);
                 if (isError(value)) return value;
@@ -51,6 +55,9 @@ export const LogicalFunctions = {
      */
     OR: (args, ctx = {}) => {
         if (ctx.lazy) {
+            // See AND: the eager zero-argument guard is unreachable because
+            // the evaluator always takes the lazy path.
+            if (ctx.rawArgs.length === 0) throw new Error(ErrorCodes.VALUE);
             for (const raw of ctx.rawArgs) {
                 const value = ctx.evalArg(raw);
                 if (isError(value)) return value;
