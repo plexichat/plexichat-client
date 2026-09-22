@@ -163,7 +163,7 @@ Deliberate, and shared with the server engine unless noted:
 | single-argument `ROUND`/`ROUNDUP`/`ROUNDDOWN` | a formula error | `#VALUE!` — `num_digits` is required |
 | `SINH`/`COSH` of an argument past ~710 | `#NUM!` | `#NUM!` — an overflowing double is not a cell value |
 | multi-cell `OFFSET`, and `INDEX`'s whole-column/whole-row forms | one reference | a row-major matrix (the server engine uses a flat list) |
-| functions the server engine omits (engineering conversions and complex arithmetic, the regression family, the remaining `*DIST`/`*INV` functions, `XLOOKUP`, the dynamic-array family) | implemented | `#NAME?` in the server engine, implemented here |
+| functions the server engine omits (engineering conversions, the regression family, the remaining `*DIST`/`*INV` functions, `XLOOKUP`, the dynamic-array family) | implemented | `#NAME?` in the server engine, implemented here |
 
 An explicitly empty argument is read as a blank value rather than as the
 parameter's default — `LEFT("abc",)` is `""`, not `"a"`. Whether Excel applies
