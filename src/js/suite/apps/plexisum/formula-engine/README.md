@@ -118,6 +118,12 @@ holds no number in the summed range contributes 0 to `SUMIF`/`SUMIFS`, while
 `AVERAGEIF`/`AVERAGEIFS` skip it entirely — Excel ignores text and blanks in an
 average range, so a match with no number at all is `#DIV/0!`.
 
+**Criteria support wildcards.** `SUMIF`, `COUNTIF`, `AVERAGEIF` and their
+multi-criteria forms pattern-match text cells with Excel's wildcards — `*`
+(any run), `?` (one character), `~` to escape either — case-insensitively, in
+a bare pattern (`COUNTIF(range, "tw*")`) and in the `=`/`<>` forms. Only text
+cells can match a pattern; the relational operators compare literally.
+
 **A lookup key compares the way `=` does.** `VLOOKUP` and `HLOOKUP` match the
 text `"1"` against the number 1, as Excel's `=` does, and an approximate match
 whose lookup value does not read as a number is a miss (`#N/A`) rather than an
@@ -153,7 +159,6 @@ Deliberate, and shared with the server engine unless noted:
 | `COUNTA("")` | `1` | `0` — an empty-text argument counts as empty |
 | `IF("x", 1, 2)` | `#VALUE!` | `1` — non-boolean text is truthy |
 | `"" + 1` | `1` | `#VALUE!` — empty text does not coerce to 0 |
-| `COUNTIF(A1:A3, "tw*")` | wildcard match | `0` — criteria wildcards are not implemented |
 | `DATE`/`YEAR`/`MONTH`/`DAY` before 1900-03-01 | Excel's serials | one day lower; modern serials match |
 | single-argument `ROUND`/`ROUNDUP`/`ROUNDDOWN` | a formula error | `#VALUE!` — `num_digits` is required |
 | `SINH`/`COSH` of an argument past ~710 | `#NUM!` | `#NUM!` — an overflowing double is not a cell value |

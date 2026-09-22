@@ -520,12 +520,80 @@ export function compareValues(left, right) {
 }
 
 /**
+ * Report whether a criteria pattern carries an unescaped Excel wildcard.
+ *
+ * `*` matches any run of characters and `?` exactly one; a `~` before `*`,
+ * `?` or `~` escapes it to a literal, so "tw~*" matches the text "tw*"
+ * rather than acting as a pattern.
+ * @param {string} pattern - The criteria text.
+ */
+function hasWildcard(pattern) {
+    for (let i = 0; i < pattern.length; i++) {
+        const char = pattern[i];
+        if (char === '~' && i + 1 < pattern.length && '*?~'.includes(pattern[i + 1])) {
+            i++;
+            continue;
+        }
+        if (char === '*' || char === '?') return true;
+    }
+    return false;
+}
+
+/**
+ * Compile a wildcard pattern to a case-insensitive regex.
+ *
+ * Compiled once per COUNTIF/SUMIF call and closed over by the predicate, so
+ * a 100k-row range does not recompile the same pattern per cell.
+ * @param {string} pattern - The criteria text, already known to hold a wildcard.
+ */
+function wildcardRegExp(pattern) {
+    let source = '';
+    for (let i = 0; i < pattern.length; i++) {
+        const char = pattern[i];
+        if (char === '~' && i + 1 < pattern.length && '*?~'.includes(pattern[i + 1])) {
+            source += escapeRegExp(pattern[i + 1]);
+            i++;
+            continue;
+        }
+        if (char === '*') source += '.*';
+        else if (char === '?') source += '.';
+        // A `~` before an ordinary character (and every other character)
+        // is literal, matching Excel.
+        else source += escapeRegExp(char);
+    }
+    return new RegExp(`^${source}$`, 'is');
+}
+
+function escapeRegExp(char) {
+    return char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Match text against an Excel-style wildcard pattern (`*`, `?`, `~`).
+ * @param {RegExp} compiled - The pattern from {@link wildcardRegExp}.
+ * @param {string} text - The cell text.
+ */
+function wildcardMatch(compiled, text) {
+    compiled.lastIndex = 0;
+    return compiled.test(text);
+}
+
+/**
  * Apply one operator-prefixed criteria to a cell value.
  * @param {string} op - One of >=, <=, <>, >, <, =.
  * @param {*} value - The cell value.
  * @param {string} target - The operand after the operator.
  */
 function criteriaOperator(op, value, target) {
+    if ((op === '=' || op === '<>') && hasWildcard(target)) {
+        // Excel's wildcards only pattern-match text: COUNTIF(range, "=tw*")
+        // matches the text cells starting with "tw", while a number, a
+        // boolean or a blank never matches (so "<>tw*" counts them, the same
+        // way "<>x" already counts every cross-type value today).
+        const matched = typeof value === 'string'
+            && wildcardMatch(wildcardRegExp(target), value);
+        return op === '<>' ? !matched : matched;
+    }
     const operand = NUMERIC_ARGUMENT.test(target) ? Number(target) : target;
     const order = compareValues(value, operand);
     switch (op) {
@@ -547,14 +615,28 @@ function compileCriteria(criteria) {
             // against an empty operand.
             if (criteria.length > op.length && criteria.startsWith(op)) {
                 const target = criteria.slice(op.length).trim();
-                test = (v) => criteriaOperator(op, v, target);
+                if ((op === '=' || op === '<>') && hasWildcard(target)) {
+                    const compiled = wildcardRegExp(target);
+                    test = op === '<>'
+                        ? (v) => typeof v !== 'string' || !wildcardMatch(compiled, v)
+                        : (v) => typeof v === 'string' && wildcardMatch(compiled, v);
+                } else {
+                    test = (v) => criteriaOperator(op, v, target);
+                }
                 break;
             }
         }
         if (!test) {
-            // Exact text match, case-insensitive like Excel's.
-            const needle = criteria.toLowerCase();
-            test = (v) => toText(v).toLowerCase() === needle;
+            if (hasWildcard(criteria)) {
+                // A bare pattern (COUNTIF(range, "tw*")) is Excel's `=` with
+                // wildcards: only text cells can match it.
+                const compiled = wildcardRegExp(criteria);
+                test = (v) => typeof v === 'string' && wildcardMatch(compiled, v);
+            } else {
+                // Exact text match, case-insensitive like Excel's.
+                const needle = criteria.toLowerCase();
+                test = (v) => toText(v).toLowerCase() === needle;
+            }
         }
     } else {
         // Exact value match.
