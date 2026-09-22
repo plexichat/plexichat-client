@@ -72,6 +72,22 @@ function toText(value) {
     return String(value);
 }
 
+/**
+ * Compare two values as text the way Excel's `=` does.
+ *
+ * Excel's text comparison is case-insensitive -- `"a" = "A"` is TRUE and
+ * EXACT is the case-sensitive test -- so a strict `===` here answered FALSE
+ * where Excel, the criteria comparisons and the server engine answer TRUE.
+ * Lookup keys and SWITCH compare the way `=` does, so they use it too.
+ *
+ * @param {*} a - One side of the comparison.
+ * @param {*} b - The other side.
+ * @returns {boolean} True when the two read as the same text.
+ */
+export function textEquals(a, b) {
+    return toText(a).toLowerCase() === toText(b).toLowerCase();
+}
+
 function isNumeric(value) {
     return typeof value === 'number' && !isNaN(value);
 }
@@ -666,12 +682,12 @@ export class FormulaEvaluator {
                 return toText(leftVal) + toText(rightVal);
             case '=':
                 if (typeof leftVal === 'string' || typeof rightVal === 'string') {
-                    return toText(leftVal) === toText(rightVal);
+                    return textEquals(leftVal, rightVal);
                 }
                 return leftVal === rightVal;
             case '<>':
                 if (typeof leftVal === 'string' || typeof rightVal === 'string') {
-                    return toText(leftVal) !== toText(rightVal);
+                    return !textEquals(leftVal, rightVal);
                 }
                 return leftVal !== rightVal;
             case '<':

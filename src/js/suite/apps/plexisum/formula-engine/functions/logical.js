@@ -9,7 +9,26 @@
  * evaluated (e.g. 1/0 under a false condition) never run.
  */
 
-import { toNumber, truthy, isError, ErrorCodes } from '../evaluator.js';
+import { toNumber, truthy, isError, textEquals, ErrorCodes } from '../evaluator.js';
+
+/**
+ * Whether SWITCH's expression matches one of its cases.
+ *
+ * Excel's SWITCH compares the way `=` does, so two text values match
+ * case-insensitively; a logical still never equals its number. The server
+ * engine's `_same_value` holds the same rule.
+ *
+ * @param {*} expression - The value being matched.
+ * @param {*} search - One of the listed cases.
+ * @returns {boolean} True when the case matches.
+ */
+function matchesCase(expression, search) {
+    if (typeof expression === 'string' || typeof search === 'string') {
+        return typeof expression === 'string' && typeof search === 'string'
+            && textEquals(expression, search);
+    }
+    return expression === search;
+}
 
 export const LogicalFunctions = {
     /**
@@ -188,14 +207,14 @@ export const LogicalFunctions = {
             const pairs = ctx.rawArgs.slice(1);
             for (let i = 0; i < pairs.length - 1; i += 2) {
                 const search = ctx.evalArg(pairs[i]);
-                if (expression === search) return ctx.evalArg(pairs[i + 1]);
+                if (matchesCase(expression, search)) return ctx.evalArg(pairs[i + 1]);
             }
             if (pairs.length % 2 === 1) return ctx.evalArg(pairs[pairs.length - 1]);
         } else {
             expression = args[0];
             const pairs = args.slice(1);
             for (let i = 0; i < pairs.length - 1; i += 2) {
-                if (expression === pairs[i]) return pairs[i + 1];
+                if (matchesCase(expression, pairs[i])) return pairs[i + 1];
             }
             if (pairs.length % 2 === 1) return pairs[pairs.length - 1];
         }

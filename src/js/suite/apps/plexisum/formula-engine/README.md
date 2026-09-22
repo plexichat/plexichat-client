@@ -124,14 +124,24 @@ multi-criteria forms pattern-match text cells with Excel's wildcards — `*`
 a bare pattern (`COUNTIF(range, "tw*")`) and in the `=`/`<>` forms. Only text
 cells can match a pattern; the relational operators compare literally.
 
-**A lookup key compares the way `=` does.** `VLOOKUP` and `HLOOKUP` match the
-text `"1"` against the number 1, as Excel's `=` does, and an approximate match
-whose lookup value does not read as a number is a miss (`#N/A`) rather than an
-error; a `row_index_num` past the bottom of the table is `#REF!`.
+**A lookup key compares the way `=` does.** `VLOOKUP`, `HLOOKUP` and `MATCH`
+match the text `"1"` against the number 1, as Excel's `=` does, and an
+approximate match whose lookup value does not read as a number is a miss
+(`#N/A`) rather than an error; a `row_index_num` past the bottom of the table
+is `#REF!`.
+
+**Text compares case-insensitively.** Excel's `=` ignores case — `"a" = "A"` is
+`TRUE`, and `EXACT` is the case-sensitive test — so the `=`/`<>` operators, the
+lookup keys (`MATCH("TWO", …)` finds the text `two`) and `SWITCH`'s cases all
+match without regard to case. The criteria comparisons already did.
 
 **A logical is not its number.** Excel ranks types before comparing, so a
 logical and a number are never equal (`TRUE = 1` is `FALSE`) and a lookup key
 follows: `MATCH(1, {TRUE}, 0)` is `#N/A`.
+
+**A switch propagates an error operand.** `SWITCH` evaluates only the cases it
+reaches, and an error among them is the answer: `SWITCH("B", 1/0, 1, "b", 2,
+3)` is `#DIV/0!` rather than 2, while `SWITCH("a", "a", 1, 1/0, 2)` is 1.
 
 **An omitted argument is a blank.** An empty slot between commas — `SUM(1,)`,
 `SUM(,1)` or `SUM(1,,2)` — is Excel's "missing" operand, and both engines read

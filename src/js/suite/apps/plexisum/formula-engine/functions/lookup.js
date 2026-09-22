@@ -4,7 +4,7 @@
  * VLOOKUP, HLOOKUP, INDEX, MATCH, INDIRECT, OFFSET, LOOKUP, CHOOSE
  */
 
-import { toNumber, toText, isError, truthy, ErrorCodes } from '../evaluator.js';
+import { toNumber, toText, textEquals, isError, truthy, ErrorCodes } from '../evaluator.js';
 import { parseCellRef } from '../parser.js';
 import { compareValues } from './aggregate.js';
 
@@ -81,7 +81,8 @@ function anchorShape(refNode, row, col, namedRanges) {
  * Equality used by V/HLOOKUP to compare a lookup key with a table key.
  *
  * Excel compares the two the way `=` does, so the text "1" matches the number
- * 1. A strict `===` missed that: VLOOKUP("1", A1:C3, 3, FALSE) answered #N/A
+ * 1 and text matches case-insensitively (`VLOOKUP("TWO", ...)` finds `two`).
+ * A strict `===` missed both: VLOOKUP("1", A1:C3, 3, FALSE) answered #N/A
  * here while the server engine (and Excel) find the numeric row. This mirrors
  * the server's ``_lookup_eq``: blanks match only blanks, anything text-like is
  * compared as text, and everything else is compared numerically.
@@ -95,12 +96,17 @@ function lookupEquals(a, b) {
     const bBlank = b === null || b === undefined;
     if (aBlank || bBlank) return aBlank && bBlank;
     if (typeof a === 'string' || typeof b === 'string') {
-        return toText(a) === toText(b);
+        return textEquals(a, b);
+    }
+    if (typeof a === 'boolean' || typeof b === 'boolean') {
+        // A logical never matches a number: Excel ranks types before
+        // comparing, so MATCH(1, {TRUE}, 0) is #N/A rather than 1.
+        return typeof a === 'boolean' && typeof b === 'boolean' && a === b;
     }
     try {
         return toNumber(a) === toNumber(b);
     } catch {
-        return toText(a) === toText(b);
+        return textEquals(a, b);
     }
 }
 
@@ -305,9 +311,12 @@ export const LookupFunctions = {
         const matchType = args.length === 3 ? toNumber(args[2]) : 1;
         
         if (matchType === 0) {
-            // Exact match
+            // Exact match, through the same key comparison every other lookup
+            // uses: a strict `===` answered #N/A for MATCH(5, {"5"}, 0) and
+            // for a key that differed only in case, where Excel (and the
+            // server engine) match.
             for (let i = 0; i < array.length; i++) {
-                if (array[i] === lookupValue) {
+                if (lookupEquals(array[i], lookupValue)) {
                     return i + 1;
                 }
             }
