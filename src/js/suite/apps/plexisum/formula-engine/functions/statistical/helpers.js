@@ -59,6 +59,23 @@ const coerceNumber = (value) => {
 };
 
 /**
+ * Coerce a value the way Excel's "A" statistical functions (AVERAGEA, MAXA,
+ * MINA) read it: a number is itself, a logical is 1/0, and text counts as its
+ * value only when the WHOLE string reads as a number -- parseFloat("2abc") is
+ * 2, which Excel refuses, so a prefix is zero -- and as zero otherwise.
+ *
+ * Unlike ``coerceNumber``, a value that is present is never dropped: the A
+ * variants count a text entry (as zero), so the caller must still count it.
+ *
+ * @param {*} value - The cell value or argument.
+ * @returns {number} Its numeric reading.
+ */
+export function coerceNumberOrZero(value) {
+    const num = coerceNumber(value);
+    return Number.isNaN(num) ? 0 : num;
+}
+
+/**
  * Stream numeric values from args through a callback in one pass, skipping
  * non-numeric cells (Excel ignores text in statistical ranges). With `ctx`
  * present, deferred raw range nodes stream through the evaluator's

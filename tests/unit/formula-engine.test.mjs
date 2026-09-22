@@ -531,6 +531,24 @@ test('PRODUCT and SUMPRODUCT ignore non-numeric cells', () => {
     expectNumber(engine.evaluate('=SUMPRODUCT(A1:A3, B1:B3)', r), 1 * 4 + 2 * 0 + 3 * 5.5);
 });
 
+test('SUMPRODUCT reads text and logicals the way Excel does', () => {
+    const engine = createFormulaEngine();
+    const cells = makeCells({
+        '0:0': { value_type: 'text', value: '2abc' },
+        '1:0': { value_type: 'text', value: '5' },
+        '2:0': { value_type: 'boolean', value: true },
+        '0:1': { value: 3 },
+        '1:1': { value: 4 },
+        '2:1': { value: 5 },
+    });
+    const r = resolverFrom(cells);
+    // A text entry counts only when the whole string reads as a number:
+    // parseFloat("2abc") is 2, which Excel refuses, so it contributes zero.
+    // A logical entry is 1/0.
+    expectNumber(engine.evaluate('=SUMPRODUCT(A1:A3)', r), 6);
+    expectNumber(engine.evaluate('=SUMPRODUCT(A1:A3, B1:B3)', r), 0 * 3 + 5 * 4 + 1 * 5);
+});
+
 test('SUBSTITUTE replaces a specific instance', () => {
     const engine = createFormulaEngine();
     const r = () => null;
@@ -768,6 +786,11 @@ test('statistical functions', () => {
     const r = () => null;
     expectNumber(engine.evaluate('=MEDIAN(3, 1, 2)', r), 2);
     expectNumber(engine.evaluate('=AVERAGEA(1, 2, 3)', r), 2);
+    // The A variants count a text entry as part of the set (as zero) rather
+    // than skipping it, and read it whole: "2abc" is zero, not 2.
+    expectNumber(engine.evaluate('=AVERAGEA("2abc", 3)', r), 1.5);
+    expectNumber(engine.evaluate('=MAXA(1, "2abc", 2)', r), 2);
+    expectNumber(engine.evaluate('=MINA(1, "2abc", 2)', r), 0);
     expectNumber(engine.evaluate('=STDEV(2, 4, 6)', r), 2);
     expectNumber(engine.evaluate('=VAR(2, 4, 6)', r), 4);
     expectNumber(engine.evaluate('=GEOMEAN(2, 8)', r), 4);

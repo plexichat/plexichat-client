@@ -2,8 +2,8 @@
  * Descriptive statistics - location, spread, rank and shape measures.
  */
 
-import { toNumber, isError, ErrorCodes } from '../../evaluator.js';
-import { flattenValues, forEachNumericValue, numericValues, mean, median, quickselect } from './helpers.js';
+import { toNumber, ErrorCodes } from '../../evaluator.js';
+import { flattenValues, forEachNumericValue, numericValues, mean, median, quickselect, coerceNumberOrZero } from './helpers.js';
 
 function percentile(values, p) {
     if (p < 0 || p > 1 || values.length === 0) throw new Error(ErrorCodes.NUM);
@@ -39,27 +39,24 @@ function variancePopulation(values) {
 
 export const DescriptiveFunctions = {
     AVERAGEA: (args, ctx) => {
+        // The A variants count a text entry as part of the average (as zero)
+        // rather than skipping it, so the divisor is every value flattenValues
+        // kept -- blanks were dropped there. parseFloat used to read a numeric
+        // prefix ("2abc" counted as 2); the shared strict coercion reads the
+        // whole string and treats a prefix as zero, like MAXA/MINA below.
         const values = flattenValues(args, ctx);
         if (values.length === 0) throw new Error(ErrorCodes.DIV_ZERO);
-        let sum = 0, count = 0;
-        for (const v of values) {
-            if (typeof v === 'boolean') { sum += v ? 1 : 0; count++; }
-            else if (typeof v === 'number') { sum += v; count++; }
-            else if (typeof v === 'string' && v.trim() !== '' && !isError(v)) {
-                const n = parseFloat(v);
-                if (!isNaN(n)) { sum += n; count++; }
-            }
-        }
-        if (count === 0) throw new Error(ErrorCodes.DIV_ZERO);
-        return sum / count;
+        let sum = 0;
+        for (const v of values) sum += coerceNumberOrZero(v);
+        return sum / values.length;
     },
 
     MAXA: (args, ctx) => {
         const values = flattenValues(args, ctx);
         let max = -Infinity;
         for (const v of values) {
-            const n = typeof v === 'boolean' ? (v ? 1 : 0) : (typeof v === 'number' ? v : parseFloat(v));
-            if (typeof n === 'number' && !isNaN(n) && n > max) max = n;
+            const n = coerceNumberOrZero(v);
+            if (!isNaN(n) && n > max) max = n;
         }
         if (max === -Infinity) return 0;
         return max;
@@ -69,8 +66,8 @@ export const DescriptiveFunctions = {
         const values = flattenValues(args, ctx);
         let min = Infinity;
         for (const v of values) {
-            const n = typeof v === 'boolean' ? (v ? 1 : 0) : (typeof v === 'number' ? v : parseFloat(v));
-            if (typeof n === 'number' && !isNaN(n) && n < min) min = n;
+            const n = coerceNumberOrZero(v);
+            if (!isNaN(n) && n < min) min = n;
         }
         if (min === Infinity) return 0;
         return min;

@@ -38,12 +38,18 @@ function toNumber(value) {
         return value ? 1 : 0;
     }
     if (typeof value === 'number') {
+        // Infinity/NaN is not a spreadsheet value; letting it through let it
+        // reach an int-valued argument (a date serial, a REPT count) as NaN.
+        if (!Number.isFinite(value)) throw new Error(ErrorCodes.NUM);
         return value;
     }
     if (typeof value === 'string') {
         const text = value.trim();
         if (NUMERIC_TEXT.test(text)) {
-            return Number(text);
+            const number = Number(text);
+            // A decimal that overflows a double ("1e999") is #NUM!, not inf.
+            if (!Number.isFinite(number)) throw new Error(ErrorCodes.NUM);
+            return number;
         }
         throw new Error(ErrorCodes.VALUE);
     }

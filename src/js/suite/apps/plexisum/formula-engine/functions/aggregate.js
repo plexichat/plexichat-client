@@ -26,7 +26,10 @@ function coerceArgument(value) {
     if (typeof value !== 'string') return null;
     const text = value.trim();
     if (!NUMERIC_ARGUMENT.test(text)) return null;
-    return Number(text);
+    const number = Number(text);
+    // A decimal that overflows a double ("1e999") is not a number to include,
+    // so the aggregate ignores it rather than adding infinity to the total.
+    return Number.isFinite(number) ? number : null;
 }
 
 export const AggregateFunctions = {
@@ -254,10 +257,21 @@ export const AggregateFunctions = {
                         product = 0;
                         break;
                     }
-                    const num = typeof val === 'number' ? val : parseFloat(String(val).trim());
-                    if (Number.isNaN(num)) {
-                        product = 0;
-                        break;
+                    let num;
+                    if (typeof val === 'number') {
+                        num = val;
+                    } else if (typeof val === 'boolean') {
+                        // A logical entry counts as 1/0, the way Excel reads it.
+                        num = val ? 1 : 0;
+                    } else {
+                        // Text counts only when the WHOLE string reads as a
+                        // number: parseFloat("2abc") is 2, which Excel and the
+                        // server engine both refuse, so that entry is zero.
+                        try {
+                            num = toNumber(val);
+                        } catch {
+                            num = 0;
+                        }
                     }
                     product *= num;
                 }
