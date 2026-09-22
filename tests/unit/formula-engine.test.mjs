@@ -1887,6 +1887,25 @@ test('CONVERT reads the energy unit "e" as the erg', () => {
     expectNumber(e.evaluate('=CONVERT(1, "J", "e")', r), 1e7);
 });
 
+test('CONVERT uses Excel factors for at, cal and m/h', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // Excel documents "at" as an alias of the standard atmosphere, so it is
+    // 101325 Pa; the table held the technical atmosphere (98066.5 Pa).
+    expectNumber(e.evaluate('=CONVERT(1, "at", "Pa")', r), 101325);
+    expectNumber(e.evaluate('=CONVERT(1, "atm", "at")', r), 1);
+    // Excel's "cal" is the IT calorie, 4.1868 J; the table held the
+    // thermodynamic calorie (4.184 J).
+    expectNumber(e.evaluate('=CONVERT(100, "cal", "J")', r), 418.68);
+    expectNumber(e.evaluate('=CONVERT(1, "calorie", "J")', r), 4.1868);
+    // Excel's "m/h" is metres per hour, distinct from "mph" (miles/hour);
+    // the table gave "m/h" the mph factor.
+    expectNumber(e.evaluate('=CONVERT(3600, "m/h", "m/s")', r), 1);
+    expectNumber(e.evaluate('=CONVERT(1, "m/hr", "m/s")', r), 1 / 3600);
+    expectNumber(e.evaluate('=CONVERT(1, "mph", "m/s")', r), 0.44704);
+    expectNumber(e.evaluate('=CONVERT(1, "mi/h", "m/s")', r), 0.44704);
+});
+
 // ── aggregate & math range fixes ──────────────────────────────────────────
 
 test('SUMIFS/COUNTIFS/AVERAGEIFS stay correct with multiple criteria', () => {

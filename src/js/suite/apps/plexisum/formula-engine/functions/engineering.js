@@ -707,7 +707,9 @@ export const EngineeringFunctions = {
             'ATM': ['pressure', 101325], 'ATMOSPHERE': ['pressure', 101325],
             'MMHG': ['pressure', 133.322387415],
             'PSI': ['pressure', 6894.757293168],
-            'BAR': ['pressure', 100000], 'AT': ['pressure', 98066.5],
+            // Excel's "at" is an alias of the standard atmosphere, not the
+            // technical atmosphere (98066.5 Pa) it used to hold.
+            'BAR': ['pressure', 100000], 'AT': ['pressure', 101325],
             // Force (base: newton)
             'N': ['force', 1], 'NEWTON': ['force', 1], 'NEWTONS': ['force', 1],
             'DYN': ['force', 0.00001], 'DYNE': ['force', 0.00001], 'DYNES': ['force', 0.00001],
@@ -717,7 +719,10 @@ export const EngineeringFunctions = {
             // Excel's energy unit "e" is the erg (1e-7 J). E used to hold a
             // stray 1e-18 that corresponds to no energy unit Excel knows.
             'E': ['energy', 1e-7], 'ERG': ['energy', 1e-7], 'ERGS': ['energy', 1e-7],
-            'CAL': ['energy', 4.184], 'CALORIE': ['energy', 4.184], 'CALORIES': ['energy', 4.184],
+            // Excel's "cal" is the IT calorie (4.1868 J). Its thermodynamic
+            // calorie "c" (4.184 J) cannot be expressed here: unit matching
+            // is case-insensitive and "C" is already Celsius.
+            'CAL': ['energy', 4.1868], 'CALORIE': ['energy', 4.1868], 'CALORIES': ['energy', 4.1868],
             'KWH': ['energy', 3600000], 'BTU': ['energy', 1055.05585262],
             'EV': ['energy', 1.602176634e-19], 'ELECTRONVOLT': ['energy', 1.602176634e-19],
             // Power (base: watt)
@@ -728,7 +733,10 @@ export const EngineeringFunctions = {
             'F': ['temperature', null], 'FAHRENHEIT': ['temperature', null], 'FAH': ['temperature', null],
             'K': ['temperature', null], 'KELVIN': ['temperature', null], 'KEL': ['temperature', null],
             // Speed
-            'M/H': ['speed', 0.44704], 'MPH': ['speed', 0.44704], 'MI/H': ['speed', 0.44704],
+            // "m/h" is metres per hour; "mph" (and the "mi/h" spelling) is miles
+            // per hour. "m/h" used to carry the mph factor.
+            'M/H': ['speed', 1 / 3600], 'M/HR': ['speed', 1 / 3600],
+            'MPH': ['speed', 0.44704], 'MI/H': ['speed', 0.44704],
             'KM/H': ['speed', 0.2777777778], 'KMH': ['speed', 0.2777777778], 'KPH': ['speed', 0.2777777778],
             'KN': ['speed', 0.5144444444], 'KNOT': ['speed', 0.5144444444], 'KNOTS': ['speed', 0.5144444444],
             'M/S': ['speed', 1], 'MPS': ['speed', 1], 'M/SEC': ['speed', 1],
