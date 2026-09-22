@@ -129,6 +129,10 @@ text `"1"` against the number 1, as Excel's `=` does, and an approximate match
 whose lookup value does not read as a number is a miss (`#N/A`) rather than an
 error; a `row_index_num` past the bottom of the table is `#REF!`.
 
+**A logical is not its number.** Excel ranks types before comparing, so a
+logical and a number are never equal (`TRUE = 1` is `FALSE`) and a lookup key
+follows: `MATCH(1, {TRUE}, 0)` is `#N/A`.
+
 **An omitted argument is a blank.** An empty slot between commas — `SUM(1,)`,
 `SUM(,1)` or `SUM(1,,2)` — is Excel's "missing" operand, and both engines read
 it as a blank value: skipped by the aggregates, 0 as a number and `""` as text.
