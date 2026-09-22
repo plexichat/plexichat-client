@@ -1793,6 +1793,21 @@ test('CONVERT reaches the decimal bit units', () => {
     expectNumber(e.evaluate('=CONVERT(1000, "bit", "kbit")', r), 1);
 });
 
+test('CONVERT distinguishes decimal KB from binary KIB', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // KB is the conventional decimal kilobyte (1000 bytes = 8000 bits) and
+    // KIB the binary kibibyte (1024 bytes = 8192 bits). They shared one entry,
+    // so the decimal unit had no spelling of its own.
+    expectNumber(e.evaluate('=CONVERT(1, "KB", "bit")', r), 8000);
+    expectNumber(e.evaluate('=CONVERT(1, "KIB", "bit")', r), 8192);
+    expectNumber(e.evaluate('=CONVERT(1, "MB", "bit")', r), 8e6);
+    expectNumber(e.evaluate('=CONVERT(1, "MIB", "bit")', r), 8388608);
+    expectNumber(e.evaluate('=CONVERT(1, "GB", "bit")', r), 8e9);
+    expectNumber(e.evaluate('=CONVERT(1, "TB", "bit")', r), 8e12);
+    expectNumber(e.evaluate('=CONVERT(1, "KB", "KIB")', r), 8000 / 8192);
+});
+
 // ── aggregate & math range fixes ──────────────────────────────────────────
 
 test('SUMIFS/COUNTIFS/AVERAGEIFS stay correct with multiple criteria', () => {

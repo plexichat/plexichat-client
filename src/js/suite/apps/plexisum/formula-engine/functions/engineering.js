@@ -595,10 +595,14 @@ export const EngineeringFunctions = {
             // Bits/bytes
             'BIT': ['data', 1], 'BITS': ['data', 1],
             'BYTE': ['data', 8], 'BYTES': ['data', 8], 'B': ['data', 8],
-            'KB': ['data', 8192], 'KIB': ['data', 8192], 'KIBIBYTE': ['data', 8192],
-            'MB': ['data', 8388608], 'MIB': ['data', 8388608], 'MIBIBYTE': ['data', 8388608],
-            'GB': ['data', 8589934592], 'GIB': ['data', 8589934592], 'GIBIBYTE': ['data', 8589934592],
-            'TB': ['data', 8796093022208], 'TIB': ['data', 8796093022208], 'TEBIBYTE': ['data', 8796093022208],
+            // "KB"/"MB"/... are the conventional decimal multiples (powers of
+            // 10), while "KIB"/"MIB"/... are the binary ones (powers of 2).
+            // KB used to hold the binary factor too, which left the decimal
+            // kilobyte with no way to be named.
+            'KB': ['data', 8000], 'KIB': ['data', 8192], 'KIBIBYTE': ['data', 8192],
+            'MB': ['data', 8000000], 'MIB': ['data', 8388608], 'MIBIBYTE': ['data', 8388608],
+            'GB': ['data', 8000000000], 'GIB': ['data', 8589934592], 'GIBIBYTE': ['data', 8589934592],
+            'TB': ['data', 8000000000000], 'TIB': ['data', 8796093022208], 'TEBIBYTE': ['data', 8796093022208],
             // Units are matched after upper-casing (see CONVERT below), so
             // these keys must be upper-case too. The decimal bit units used
             // to be spelled 'Kbit'/'Mbit'/'Gbit'/'Tbit' and were therefore
