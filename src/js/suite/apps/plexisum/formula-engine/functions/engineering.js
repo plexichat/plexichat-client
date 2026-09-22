@@ -48,19 +48,63 @@ const StatisticalHelpers = {
     },
 };
 
+// A complete signed real number, including scientific notation. Every
+// coefficient of a complex number has to read as one of these.
+const REAL_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/**
+ * Parse Excel complex-number text into ``{re, im}``.
+ *
+ * Accepts the full form ("3+4i", "3-4j"), a term with the real part omitted
+ * ("4i", "-i"), and a plain real number ("3"), which Excel reads as ``3+0i``.
+ *
+ * The old single-regex parse let the optional real group swallow the
+ * coefficient of a trailing-only imaginary term, so "4i" parsed as ``4+1i``:
+ * IMREAL("4i") answered 4 rather than 0, IMAGINARY("4i") answered 1 rather
+ * than 4, and IMABS/IMARGUMENT/IMCONJUGATE were wrong with it. It also
+ * rejected a bare real, which is why IMREAL("3") and IMSUM("4i", "1") were
+ * #NUM! where Excel answers 3 and 1+4i.
+ *
+ * @param {*} str - The complex number, as text or a number.
+ * @returns {{re: number, im: number}} The parsed coefficients.
+ * @throws {Error} ``#NUM!`` when the text is not a complex number.
+ */
 function parseComplex(str) {
     const text = String(str).trim();
-    if (text === 'i' || text === 'j') return { re: 0, im: 1 };
-    if (text === '-i' || text === '-j') return { re: 0, im: -1 };
-    const match = text.match(/^([+-]?\d*\.?\d*(?:[eE][+-]?\d+)?)?([+-]\d*\.?\d*(?:[eE][+-]?\d+)?)?([ij])$/);
-    if (!match) throw new Error(ErrorCodes.NUM);
-    const re = match[1] === undefined || match[1] === '' ? 0 : parseFloat(match[1]);
-    const imPart = match[2];
-    let im;
-    if (imPart === undefined || imPart === '' || imPart === '+') im = 1;
-    else if (imPart === '-') im = -1;
-    else im = parseFloat(imPart);
-    return { re, im };
+    if (text === '') throw new Error(ErrorCodes.NUM);
+    const suffix = text[text.length - 1];
+    if (suffix !== 'i' && suffix !== 'j') {
+        // No imaginary suffix: a real-only complex number (a + 0i).
+        if (!REAL_NUMBER.test(text)) throw new Error(ErrorCodes.NUM);
+        return { re: parseFloat(text), im: 0 };
+    }
+    const body = text.slice(0, -1);
+    // A bare suffix is the unit imaginary: "i"/"+i" are 1i and "-i" is -1i.
+    if (body === '' || body === '+') return { re: 0, im: 1 };
+    if (body === '-') return { re: 0, im: -1 };
+    // The sign that joins the two terms is the last '+'/'-' that is neither
+    // the leading sign nor an exponent sign.
+    let split = -1;
+    for (let k = body.length - 1; k >= 1; k--) {
+        const ch = body[k];
+        if ((ch === '+' || ch === '-')
+            && body[k - 1] !== 'e' && body[k - 1] !== 'E') {
+            split = k;
+            break;
+        }
+    }
+    if (split === -1) {
+        // No joining sign: the whole body is the imaginary coefficient.
+        if (!REAL_NUMBER.test(body)) throw new Error(ErrorCodes.NUM);
+        return { re: 0, im: parseFloat(body) };
+    }
+    const rePart = body.slice(0, split);
+    const imPart = body.slice(split);
+    if (!REAL_NUMBER.test(rePart)) throw new Error(ErrorCodes.NUM);
+    if (imPart === '+') return { re: parseFloat(rePart), im: 1 };
+    if (imPart === '-') return { re: parseFloat(rePart), im: -1 };
+    if (!REAL_NUMBER.test(imPart)) throw new Error(ErrorCodes.NUM);
+    return { re: parseFloat(rePart), im: parseFloat(imPart) };
 }
 
 function formatComplex(z) {

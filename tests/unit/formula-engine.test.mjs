@@ -1744,6 +1744,23 @@ test('BESSELY matches scipy reference values', () => {
     expectNumber(y2b, -0.005868082442208563, 1e-8);
 });
 
+test('complex parsing keeps a bare imaginary coefficient imaginary', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // "4i" is 0+4i. The old regex let its optional real group swallow the
+    // coefficient, so IMREAL was 4 and IMAGINARY was 1.
+    expectNumber(e.evaluate('=IMREAL("4i")', r), 0);
+    expectNumber(e.evaluate('=IMAGINARY("4i")', r), 4);
+    expectNumber(e.evaluate('=IMABS("4i")', r), 4);
+    assert.equal(e.evaluate('=IMCONJUGATE("4i")', r), '-4i');
+    expectNumber(e.evaluate('=IMAGINARY("-4i")', r), -4);
+    // A full form still parses term-by-term...
+    expectNumber(e.evaluate('=IMAGINARY("3-4i")', r), -4);
+    // ...and a plain real is a+0i, as Excel reads it.
+    expectNumber(e.evaluate('=IMREAL("3")', r), 3);
+    assert.equal(e.evaluate('=IMSUM("4i", "1")', r), '1+4i');
+});
+
 // ── aggregate & math range fixes ──────────────────────────────────────────
 
 test('SUMIFS/COUNTIFS/AVERAGEIFS stay correct with multiple criteria', () => {
