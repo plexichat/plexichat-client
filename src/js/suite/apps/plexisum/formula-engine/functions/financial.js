@@ -84,7 +84,22 @@ export const FinancialFunctions = {
         if (args.length < 2) throw new Error(ErrorCodes.VALUE);
         
         const rate = toNumber(args[0]);
-        const cashflows = args.slice(1).map(v => toNumber(v));
+        // A range argument contributes only its numbers: Excel ignores text,
+        // logicals and blanks stored inside a reference. Coercing every
+        // argument with toNumber() refused a whole range -- NPV(0.1, A1:A6)
+        // was #VALUE! -- even though Excel reads it as the series.
+        const cashflows = [];
+        for (const arg of args.slice(1)) {
+            if (Array.isArray(arg)) {
+                for (const item of arg.flat()) {
+                    if (typeof item === 'number' && Number.isFinite(item)) {
+                        cashflows.push(item);
+                    }
+                }
+            } else {
+                cashflows.push(toNumber(arg));
+            }
+        }
         
         let npv = 0;
         for (let i = 0; i < cashflows.length; i++) {
