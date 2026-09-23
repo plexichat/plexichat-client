@@ -111,7 +111,7 @@ const FLAT_RANGE_FUNCTIONS = new Set(['SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MIN'
     'CORREL', 'RSQ', 'SLOPE', 'INTERCEPT', 'STEYX', 'FORECAST', 'FREQUENCY']);
 
 const LAZY_FUNCTIONS = new Set(['IF', 'IFERROR', 'IFNA', 'AND', 'OR', 'IFS', 'SWITCH', 'CHOOSE',
-    'LET', 'LAMBDA', 'ISREF', 'ISFORMULA', 'SHEET', 'SHEETS',
+    'LET', 'LAMBDA', 'ISREF', 'ISFORMULA', 'SHEET', 'SHEETS', 'XLOOKUP',
     'ISERROR', 'ISNA', 'OFFSET',
     // The IS* family, TYPE and ERROR.TYPE answer a question *about* their
     // operand, so an argument that raises while evaluating (ISNUMBER(1/0)) is

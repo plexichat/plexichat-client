@@ -1,7 +1,7 @@
 /**
  * Lookup Functions
  * 
- * VLOOKUP, HLOOKUP, INDEX, MATCH, INDIRECT, OFFSET, LOOKUP, CHOOSE
+ * VLOOKUP, HLOOKUP, INDEX, MATCH, INDIRECT, OFFSET, LOOKUP, XLOOKUP
  */
 
 import { toNumber, toText, textEquals, isError, truthy, ErrorCodes } from '../evaluator.js';
@@ -463,9 +463,6 @@ export const LookupFunctions = {
     },
     
     /**
-     * CHOOSE(index_num, value1, [value2], ...)
-     */
-    /**
      * XLOOKUP(lookup_value, lookup_array, return_array, [if_not_found],
      *         [match_mode], [search_mode])
      *
@@ -474,57 +471,118 @@ export const LookupFunctions = {
      * search_mode: 1 first-to-last (default), -1 last-to-first,
      *              2 binary ascending, -2 binary descending.
      *
+     * The exact forms compare the way `=` does -- text case-insensitively
+     * with numeric text matching its number (`lookupEquals`) -- and the
+     * approximate forms rank types the way Excel sorts them (`compareValues`),
+     * so text orders too. The binary modes scan linearly in the same
+     * direction here: on sorted data the answers agree.
+     *
      * Returns a single value for a 1-column return array, or the whole
      * matching row when return_array spans multiple columns.
      */
-    XLOOKUP: (args, _ctx) => {
-        if (args.length < 3 || args.length > 6) throw new Error(ErrorCodes.VALUE);
-        
-        const lookupValue = args[0];
-        const lookupMatrix = Array.isArray(args[1]) && Array.isArray(args[1][0]) ? args[1] : [flattenRange(args[1])];
-        const returnMatrix = Array.isArray(args[2]) && Array.isArray(args[2][0]) ? args[2] : [flattenRange(args[2])];
-        const ifNotFound = args.length >= 4 ? args[3] : ErrorCodes.NA;
-        const matchMode = args.length >= 5 ? toNumber(args[4]) : 0;
-        const searchMode = args.length >= 6 ? toNumber(args[5]) : 1;
-        
-        if (lookupMatrix.length !== returnMatrix.length) throw new Error(ErrorCodes.VALUE);
-        
+    XLOOKUP: (args, ctx = {}) => {
+        const raw = ctx.lazy ? ctx.rawArgs : null;
+        const count = raw ? raw.length : args.length;
+        if (count < 3 || count > 6) throw new Error(ErrorCodes.VALUE);
+
+        const evalOne = (node) => ctx.evalArg(node);
+        const lookupValue = raw ? evalOne(raw[0]) : args[0];
+        if (isError(lookupValue)) throw new Error(lookupValue);
+        const lookupArg = raw ? evalOne(raw[1]) : args[1];
+        const returnArg = raw ? evalOne(raw[2]) : args[2];
+
+        const toMatrix = (value) =>
+            Array.isArray(value) && Array.isArray(value[0]) ? value : [flattenRange(value)];
+        const lookupMatrix = toMatrix(lookupArg);
+        const returnMatrix = toMatrix(returnArg);
+
+        let matchMode = 0;
+        if (count >= 5) {
+            const modeValue = raw ? evalOne(raw[4]) : args[4];
+            if (isError(modeValue)) throw new Error(modeValue);
+            matchMode = Math.trunc(toNumber(modeValue));
+        }
+        let searchMode = 1;
+        if (count === 6) {
+            const searchValue = raw ? evalOne(raw[5]) : args[5];
+            if (isError(searchValue)) throw new Error(searchValue);
+            searchMode = Math.trunc(toNumber(searchValue));
+        }
+        if (![0, -1, 1, 2].includes(matchMode)) throw new Error(ErrorCodes.VALUE);
+        if (![1, -1, 2, -2].includes(searchMode)) throw new Error(ErrorCodes.VALUE);
+
+        // A single row is a horizontal vector; anything taller is searched
+        // by its first column, the way VLOOKUP keys on the first column.
+        const lookupVector = lookupMatrix.length === 1
+            ? [...lookupMatrix[0]]
+            : lookupMatrix.map((row) => (Array.isArray(row) ? row[0] : row));
+
+        // The return block answers row-wise when it has one row per lookup
+        // entry, and column-wise when both blocks are a single row of the
+        // same length (the horizontal form).
+        let columnWise = false;
+        let returnRows;
+        if (returnMatrix.length === lookupVector.length) {
+            returnRows = returnMatrix;
+        } else if (
+            lookupMatrix.length === 1 &&
+            returnMatrix.length === 1 &&
+            returnMatrix[0].length === lookupVector.length
+        ) {
+            columnWise = true;
+            returnRows = [returnMatrix[0]];
+        } else {
+            throw new Error(ErrorCodes.VALUE);
+        }
+
         // Linear scan respecting search direction.
         const indices = [];
-        if (searchMode === -1) {
-            for (let i = lookupMatrix.length - 1; i >= 0; i--) indices.push(i);
+        if (searchMode === -1 || searchMode === -2) {
+            for (let i = lookupVector.length - 1; i >= 0; i--) indices.push(i);
         } else {
-            for (let i = 0; i < lookupMatrix.length; i++) indices.push(i);
+            for (let i = 0; i < lookupVector.length; i++) indices.push(i);
         }
-        
+
+        // The approximate modes answer the *closest* value on the right
+        // side -- the smallest entry ranked at or above the lookup for mode
+        // 1, the largest at or below it for mode -1 -- rather than the first
+        // entry the scan crosses. Ties keep the first entry in search order.
         let matchedIndex = -1;
+        let bestProbe;
         for (const i of indices) {
-            const probe = lookupMatrix[i][0];
+            const probe = lookupVector[i];
             if (matchMode === 0) {
-                if (probe === lookupValue) { matchedIndex = i; break; }
+                if (lookupEquals(probe, lookupValue)) { matchedIndex = i; break; }
             } else if (matchMode === 2) {
-                if (wildcardPatternMatch(lookupValue, probe)) { matchedIndex = i; break; }
+                if (lookupEquals(probe, lookupValue, true)) { matchedIndex = i; break; }
             } else if (matchMode === 1) {
-                // Exact or next larger (requires ascending order).
-                const p = toNumber(probe);
-                const v = toNumber(lookupValue);
-                if (p === v) { matchedIndex = i; break; }
-                if (p > v) { matchedIndex = i; break; }
+                if (compareValues(probe, lookupValue) >= 0 &&
+                    (matchedIndex === -1 || compareValues(probe, bestProbe) < 0)) {
+                    matchedIndex = i;
+                    bestProbe = probe;
+                }
             } else if (matchMode === -1) {
-                // Exact or next smaller (requires descending order).
-                const p = toNumber(probe);
-                const v = toNumber(lookupValue);
-                if (p === v) { matchedIndex = i; break; }
-                if (p < v) { matchedIndex = i; break; }
+                if (compareValues(probe, lookupValue) <= 0 &&
+                    (matchedIndex === -1 || compareValues(probe, bestProbe) > 0)) {
+                    matchedIndex = i;
+                    bestProbe = probe;
+                }
             }
         }
-        
+
         if (matchedIndex === -1) {
-            if (isError(ifNotFound)) throw new Error(ifNotFound);
-            return ifNotFound;
+            // if_not_found evaluates only on a miss, so a failing fallback
+            // never poisons a hit.
+            if (count >= 4) {
+                const fallback = raw ? evalOne(raw[3]) : args[3];
+                if (isError(fallback)) throw new Error(fallback);
+                return fallback;
+            }
+            throw new Error(ErrorCodes.NA);
         }
-        
-        const resultRow = returnMatrix[matchedIndex];
+
+        if (columnWise) return returnRows[0][matchedIndex];
+        const resultRow = returnRows[matchedIndex];
         if (resultRow.length === 1) return resultRow[0];
         return resultRow;
     }
