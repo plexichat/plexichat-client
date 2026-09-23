@@ -1667,8 +1667,12 @@ test('XLOOKUP supports match modes, wildcards and not-found', () => {
     expectNumber(e.evaluate('=XLOOKUP(3, A1:A5, B1:B5)', r), 30);
     // exact or next larger
     expectNumber(e.evaluate('=XLOOKUP(2.5, A1:A5, B1:B5, "nf", 1)', r), 30);
-    // wildcard: first row whose text starts with item-3
+    // wildcard: first row whose text starts with item-3, ignoring case
     expectNumber(e.evaluate('=XLOOKUP("item-3*", D1:D5, A1:A5, "nf", 2)', r), 3);
+    expectNumber(e.evaluate('=XLOOKUP("ITEM-3*", D1:D5, A1:A5, "nf", 2)', r), 3);
+    // a `~` escapes the wildcard, so this looks for the literal text "*"
+    // rather than matching every row
+    assert.equal(e.evaluate('=XLOOKUP("~*", D1:D5, A1:A5, "nf", 2)', r), 'nf');
     // not found
     assert.equal(e.evaluate('=XLOOKUP(99, A1:A5, B1:B5, "missing")', r), 'missing');
 });

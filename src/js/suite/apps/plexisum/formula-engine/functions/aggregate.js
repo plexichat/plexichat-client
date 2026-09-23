@@ -520,19 +520,21 @@ export function compareValues(left, right) {
 }
 
 /**
- * Report whether a criteria pattern carries an unescaped Excel wildcard.
+ * Report whether text has to be read as an Excel pattern.
  *
- * `*` matches any run of characters and `?` exactly one; a `~` before `*`,
- * `?` or `~` escapes it to a literal, so "tw~*" matches the text "tw*"
- * rather than acting as a pattern.
- * @param {string} pattern - The criteria text.
+ * That is the case when it carries a wildcard -- `*` for any run of
+ * characters, `?` for exactly one -- or an escape sequence, because only the
+ * pattern path honours one: a `~` before `*`, `?` or `~` makes that character
+ * literal, so the criteria "tw~*" matches the text "tw*", where comparing the
+ * string as it stands would look for a tilde. A `~` before an ordinary
+ * character is itself literal, as in Excel.
+ * @param {string} pattern - The criteria or lookup text.
  */
-function hasWildcard(pattern) {
+export function isPattern(pattern) {
     for (let i = 0; i < pattern.length; i++) {
         const char = pattern[i];
         if (char === '~' && i + 1 < pattern.length && '*?~'.includes(pattern[i + 1])) {
-            i++;
-            continue;
+            return true;
         }
         if (char === '*' || char === '?') return true;
     }
@@ -565,7 +567,11 @@ function wildcardRegExp(pattern) {
 }
 
 function escapeRegExp(char) {
-    return char.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+    // `*` and `?` belong here even though the wildcard branches above handle
+    // them first: the only way either reaches this function is through a `~`
+    // escape, which has to compile to a literal -- without them the compiler
+    // threw "Nothing to repeat" on a pattern like "~*".
+    return char.replace(/[.+*?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
@@ -579,19 +585,34 @@ function wildcardMatch(compiled, text) {
 }
 
 /**
+ * Match a value against an Excel wildcard pattern (`*`, `?`, `~`).
+ *
+ * Only text can match a pattern -- a number, a boolean or a blank never does,
+ * the same way COUNTIF(range, "tw*") counts only the text cells. The criteria
+ * comparisons, the exact lookups (V/HLOOKUP, MATCH) and XLOOKUP's wildcard
+ * mode all come through here, so one rule covers every pattern in the engine.
+ *
+ * @param {string} pattern - The pattern, known to carry a wildcard.
+ * @param {*} value - The candidate value.
+ * @returns {boolean} True when the value matches the pattern.
+ */
+export function wildcardPatternMatch(pattern, value) {
+    return typeof value === 'string' && wildcardMatch(wildcardRegExp(pattern), value);
+}
+
+/**
  * Apply one operator-prefixed criteria to a cell value.
  * @param {string} op - One of >=, <=, <>, >, <, =.
  * @param {*} value - The cell value.
  * @param {string} target - The operand after the operator.
  */
 function criteriaOperator(op, value, target) {
-    if ((op === '=' || op === '<>') && hasWildcard(target)) {
+    if ((op === '=' || op === '<>') && isPattern(target)) {
         // Excel's wildcards only pattern-match text: COUNTIF(range, "=tw*")
         // matches the text cells starting with "tw", while a number, a
         // boolean or a blank never matches (so "<>tw*" counts them, the same
         // way "<>x" already counts every cross-type value today).
-        const matched = typeof value === 'string'
-            && wildcardMatch(wildcardRegExp(target), value);
+        const matched = wildcardPatternMatch(target, value);
         return op === '<>' ? !matched : matched;
     }
     const operand = NUMERIC_ARGUMENT.test(target) ? Number(target) : target;
@@ -615,7 +636,7 @@ function compileCriteria(criteria) {
             // against an empty operand.
             if (criteria.length > op.length && criteria.startsWith(op)) {
                 const target = criteria.slice(op.length).trim();
-                if ((op === '=' || op === '<>') && hasWildcard(target)) {
+                if ((op === '=' || op === '<>') && isPattern(target)) {
                     const compiled = wildcardRegExp(target);
                     test = op === '<>'
                         ? (v) => typeof v !== 'string' || !wildcardMatch(compiled, v)
@@ -627,7 +648,7 @@ function compileCriteria(criteria) {
             }
         }
         if (!test) {
-            if (hasWildcard(criteria)) {
+            if (isPattern(criteria)) {
                 // A bare pattern (COUNTIF(range, "tw*")) is Excel's `=` with
                 // wildcards: only text cells can match it.
                 const compiled = wildcardRegExp(criteria);

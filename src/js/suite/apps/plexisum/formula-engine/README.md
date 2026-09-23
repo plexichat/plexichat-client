@@ -121,8 +121,10 @@ average range, so a match with no number at all is `#DIV/0!`.
 **Criteria support wildcards.** `SUMIF`, `COUNTIF`, `AVERAGEIF` and their
 multi-criteria forms pattern-match text cells with Excel's wildcards — `*`
 (any run), `?` (one character), `~` to escape either — case-insensitively, in
-a bare pattern (`COUNTIF(range, "tw*")`) and in the `=`/`<>` forms. Only text
-cells can match a pattern; the relational operators compare literally.
+a bare pattern (`COUNTIF(range, "tw*")`) and in the `=`/`<>` forms. A tilde
+that escapes a wildcard makes the text a pattern too, so `COUNTIF(range,
+"tw~*")` counts the cells holding the literal text `tw*`. Only text cells can
+match a pattern; the relational operators compare literally.
 
 **A lookup key compares the way `=` does.** `VLOOKUP`, `HLOOKUP` and `MATCH`
 match the text `"1"` against the number 1, as Excel's `=` does, and an
@@ -134,6 +136,15 @@ is `#REF!`.
 `TRUE`, and `EXACT` is the case-sensitive test — so the `=`/`<>` operators, the
 lookup keys (`MATCH("TWO", …)` finds the text `two`) and `SWITCH`'s cases all
 match without regard to case. The criteria comparisons already did.
+
+**An exact lookup takes wildcards.** An exact match — `MATCH`'s `match_type`
+0, `VLOOKUP`/`HLOOKUP`'s `FALSE` and `XLOOKUP`'s `match_mode` 2 — reads a
+*text* lookup value as an Excel pattern, so `*`, `?` and `~` mean what they
+already mean to the criteria comparisons: `MATCH("ap*", D1:D3, 0)` is 1,
+`VLOOKUP("T*", B1:C3, 2, FALSE)` is 20, and `MATCH("tw~*", L1, 0)` finds the
+literal `tw*`. A pattern matches text cells only (`MATCH("*", A1:A3, 0)`
+is `#N/A` over a column of numbers), and the approximate forms carry no
+patterns at all, so `VLOOKUP("a*", D1:D3, 1, TRUE)` is `#N/A`.
 
 **A logical is not its number.** Excel ranks types before comparing, so a
 logical and a number are never equal (`TRUE = 1` is `FALSE`) and a lookup key

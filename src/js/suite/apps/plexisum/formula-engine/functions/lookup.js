@@ -6,7 +6,7 @@
 
 import { toNumber, toText, textEquals, isError, truthy, ErrorCodes } from '../evaluator.js';
 import { parseCellRef } from '../parser.js';
-import { compareValues } from './aggregate.js';
+import { compareValues, isPattern, wildcardPatternMatch } from './aggregate.js';
 
 // Ranges evaluate as row-major 2D arrays ([[A1,B1],[A2,B2]]); vector-style
 // functions (MATCH, XLOOKUP, LOOKUP) want a flat list. A single row or
@@ -87,14 +87,23 @@ function anchorShape(refNode, row, col, namedRanges) {
  * the server's ``_lookup_eq``: blanks match only blanks, anything text-like is
  * compared as text, and everything else is compared numerically.
  *
- * @param {*} a - The lookup value or table key.
- * @param {*} b - The other side of the comparison.
+ * ``wildcards`` adds Excel's exact-lookup pattern rule, which the approximate
+ * forms do not have: a text key that reads as a pattern matches text cells
+ * (`MATCH("ap*", D1:D3, 0)` finds `apple`, `MATCH("tw~*", L1, 0)` finds the
+ * literal `tw*`) instead of comparing literally, and only text can match.
+ *
+ * @param {*} a - The table key.
+ * @param {*} b - The lookup value.
+ * @param {boolean} [wildcards] - Whether a text key may be a pattern.
  * @returns {boolean} True when the two keys are equal.
  */
-function lookupEquals(a, b) {
+function lookupEquals(a, b, wildcards = false) {
     const aBlank = a === null || a === undefined;
     const bBlank = b === null || b === undefined;
     if (aBlank || bBlank) return aBlank && bBlank;
+    if (wildcards && typeof b === 'string' && isPattern(b)) {
+        return wildcardPatternMatch(b, a);
+    }
     if (typeof a === 'string' || typeof b === 'string') {
         return textEquals(a, b);
     }
@@ -167,8 +176,7 @@ export const LookupFunctions = {
         const matrix = Array.isArray(table[0]) ? table : table.map(v => [v]);
         
         // Find matching row
-        for (const row of matrix) {
-            if (lookupEquals(row[0], lookupValue)) {
+        for (const row of matrix) {                if (lookupEquals(row[0], lookupValue, !rangeLookup)) {
                 if (colIndex > row.length) throw new Error(ErrorCodes.REF);
                 return row[colIndex - 1];
             }
@@ -233,8 +241,7 @@ export const LookupFunctions = {
         if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
         
         // Find matching column
-        for (let col = 0; col < matrix[0].length; col++) {
-            if (lookupEquals(matrix[0][col], lookupValue)) {
+        for (let col = 0; col < matrix[0].length; col++) {                if (lookupEquals(matrix[0][col], lookupValue, !rangeLookup)) {
                 if (rowIndex > matrix.length) throw new Error(ErrorCodes.REF);
                 return matrix[rowIndex - 1][col];
             }
@@ -316,7 +323,7 @@ export const LookupFunctions = {
             // for a key that differed only in case, where Excel (and the
             // server engine) match.
             for (let i = 0; i < array.length; i++) {
-                if (lookupEquals(array[i], lookupValue)) {
+                if (lookupEquals(array[i], lookupValue, true)) {
                     return i + 1;
                 }
             }
@@ -482,16 +489,6 @@ export const LookupFunctions = {
         
         if (lookupMatrix.length !== returnMatrix.length) throw new Error(ErrorCodes.VALUE);
         
-        const wildcardMatch = (pattern, text) => {
-            if (pattern === text) return true;
-            if (typeof pattern !== 'string' || typeof text !== 'string') return false;
-            // Translate Excel wildcards (*, ?) to a regex; escape everything else.
-            const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-                .replace(/\*/g, '.*')
-                .replace(/\?/g, '.');
-            return new RegExp(`^${escaped}$`, 'i').test(text);
-        };
-        
         // Linear scan respecting search direction.
         const indices = [];
         if (searchMode === -1) {
@@ -506,7 +503,7 @@ export const LookupFunctions = {
             if (matchMode === 0) {
                 if (probe === lookupValue) { matchedIndex = i; break; }
             } else if (matchMode === 2) {
-                if (wildcardMatch(lookupValue, probe)) { matchedIndex = i; break; }
+                if (wildcardPatternMatch(lookupValue, probe)) { matchedIndex = i; break; }
             } else if (matchMode === 1) {
                 // Exact or next larger (requires ascending order).
                 const p = toNumber(probe);
