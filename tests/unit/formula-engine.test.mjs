@@ -2337,3 +2337,62 @@ test('a single cell is a 1x1 range to the criteria functions', () => {
     expectNumber(engine.evaluate('=COUNTIFS(A1, ">=1")', r), 1);
     expectNumber(engine.evaluate('=AVERAGEIFS(B1, A1, ">=1")', r), 50);
 });
+
+test('a scalar or criteria argument is read through its reference', () => {
+    // A1=1, A2=2, A3=3, A5=#DIV/0!, A6="7", B1=10, B2=20, B3=30, B6=TRUE.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 3 },
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+        '5:0': { value_type: 'text', value: '7' },
+        '0:1': { value_type: 'number', value: 10 },
+        '1:1': { value_type: 'number', value: 20 },
+        '2:1': { value_type: 'number', value: 30 },
+        '5:1': { value_type: 'boolean', value: true },
+    }));
+    // The range functions take their arguments unevaluated, so a scalar or a
+    // criterion written as a cell has to be read out of that cell.
+    expectNumber(engine.evaluate('=LARGE(A1:A3, A1)', r), 3);
+    expectNumber(engine.evaluate('=SMALL(A1:A3, A1)', r), 1);
+    expectNumber(engine.evaluate('=LARGE(A1:A3, B6)', r), 3);
+    expectNumber(engine.evaluate('=RANK(A1, A1:A3)', r), 3);
+    expectNumber(engine.evaluate('=RANK(A1, A1:A3, A1)', r), 1);
+    expectNumber(engine.evaluate('=PERCENTILE(A1:A3, A1)', r), 3);
+    expectNumber(engine.evaluate('=QUARTILE(A1:A3, A1)', r), 1.5);
+    expectNumber(engine.evaluate('=COUNTIF(A1:A3, A1)', r), 1);
+    expectNumber(engine.evaluate('=SUMIF(A1:A3, A1, B1:B3)', r), 10);
+    expectNumber(engine.evaluate('=SUMIFS(B1:B3, A1:A3, A1)', r), 10);
+    expectNumber(engine.evaluate('=COUNTIFS(A1:A3, A1)', r), 1);
+    // The cell's text coerces like a literal argument; its error propagates.
+    assert.equal(engine.evaluate('=LARGE(A1:A3, A6)', r), '#NUM!');
+    assert.equal(engine.evaluate('=LARGE(A1:A3, A5)', r), '#DIV/0!');
+});
+
+test('an error operand a branch reaches is the answer', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'formula', formula: '1/0', value: null },
+    }));
+    assert.equal(engine.evaluate('=CHOOSE(A1, "a", "b")', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=SWITCH(A1, 1, "one", "other")', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=SWITCH(2, 1, "one", A1, "other")', r), '#DIV/0!');
+    // Only the cases the scan reaches are evaluated.
+    assert.equal(engine.evaluate('=SWITCH(1, 1, "x", A1, "other")', r), 'x');
+});
+
+test('PERCENTRANK bounds its significance', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 3 },
+    }));
+    assert.equal(engine.evaluate('=PERCENTRANK(A1:A3, 1, 0)', r), '#NUM!');
+    assert.equal(engine.evaluate('=PERCENTRANK(A1:A3, 1, 0.5)', r), '#NUM!');
+    expectNumber(engine.evaluate('=PERCENTRANK(A1:A3, 1, 1)', r), 0.2);
+    // More digits than a double has cannot round anything: the value comes
+    // back whole rather than dividing an infinity by itself.
+    expectNumber(engine.evaluate('=PERCENTRANK(A1:A3, 1, 999)', r), 0.5 / 3);
+});

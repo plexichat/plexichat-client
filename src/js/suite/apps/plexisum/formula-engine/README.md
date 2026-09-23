@@ -107,6 +107,16 @@ operators and the numeric functions apply the same whole-string rule, so
 `"2abc"+1` is `#VALUE!` while `"2"+1` is 3, and a decimal that overflows a
 double (`"1e999"+1`) is `#NUM!` rather than infinity.
 
+**A scalar or a criteria argument is read through its reference.** The range
+functions take their arguments apart — a rank, a quartile, a percent, a
+criteria — and read each one as a single value, so a reference in one of those
+slots is read out of the cell it names: `LARGE(A1:A3, A1)` is 3 and
+`COUNTIF(A1:A3, A1)` is 1. The unevaluated argument node used to reach the
+coercion helper, which answered `#VALUE!` for the first and matched nothing for
+the second, and an error in the cell was not propagated. The rule above — a
+referenced value is not coerced — is about the *range* slots; these are single
+values and read like a literal argument.
+
 **Criteria rank types.** `SUMIF`, `COUNTIF`, `AVERAGEIF` and their
 multi-criteria forms compare each cell against the criteria through Excel's
 sort order — number, then text, then `FALSE`, then `TRUE` — with text compared
@@ -152,7 +162,11 @@ follows: `MATCH(1, {TRUE}, 0)` is `#N/A`.
 
 **A switch propagates an error operand.** `SWITCH` evaluates only the cases it
 reaches, and an error among them is the answer: `SWITCH("B", 1/0, 1, "b", 2,
-3)` is `#DIV/0!` rather than 2, while `SWITCH("a", "a", 1, 1/0, 2)` is 1.
+3)` is `#DIV/0!` rather than 2, while `SWITCH("a", "a", 1, 1/0, 2)` is 1. The
+expression is the same — an error there is reported rather than compared
+unequal to every case, so `SWITCH(1/0, 1, "a", "other")` is `#DIV/0!` and not
+`"other"` — and `CHOOSE` reports an error in its index the same way rather
+than selecting nothing.
 
 **An omitted argument is a blank.** An empty slot between commas — `SUM(1,)`,
 `SUM(,1)` or `SUM(1,,2)` — is Excel's "missing" operand, and both engines read
@@ -200,6 +214,13 @@ rather than the serial JS's own date parsing invents for the text `"1"`
 (`new Date('2')` is February 2001), and a day the month does not have
 (`DATEVALUE("2023-02-29")`) is rejected rather than rolled forward into March.
 `XNPV` reads its dates through the same list.
+
+**`PERCENTRANK`'s `significance`.** Excel rejects a significance below 1 with
+`#NUM!`, and the rank is rounded to that many digits. A double carries about
+15 significant digits, so a larger significance cannot round anything and the
+value comes back unrounded — `PERCENTRANK(A1:A3, 1, 999)` is the same as with
+308. The rounding factor used to overflow here, and dividing the infinity it
+turned into by itself answered a blank.
 
 ### Known divergences from Excel
 
