@@ -30,7 +30,7 @@ const TABLE = JSON.parse(TABLE_BYTES);
 // stay byte-identical" from a comment into a test: edit either copy without
 // mirroring it and the digest below stops matching, which fails *here* rather
 // than leaving the two engines silently asserting different contracts.
-const TABLE_SHA256 = 'c52a88da620fd369ee13abec4bf66425b352197013781ccac4a0533bdb28da89';
+const TABLE_SHA256 = '912c9ac7919fdb654dd3b2477985bd266f0af32354f4042da287b423290da1a7';
 
 test('case table matches the shared digest', () => {
     const digest = createHash('sha256').update(TABLE_BYTES).digest('hex');

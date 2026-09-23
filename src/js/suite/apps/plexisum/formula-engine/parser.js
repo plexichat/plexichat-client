@@ -96,10 +96,14 @@ class Parser {
     parseUnary() {
         const token = this.peek();
         
-        // Unary operators
+        // Unary operators. They nest, so ``--1`` is ``-(-1)`` and ``+-1`` is
+        // ``+(-1)`` just as in Excel; recursing into parseUnary (rather than
+        // parsePostfix) is what allows the repeated signs to chain instead of
+        // leaving the second sign to be read as a binary operator with no left
+        // operand, which surfaced as ``#VALUE!``.
         if (token.type === TokenType.OPERATOR && (token.value === '-' || token.value === '+')) {
             this.advance();
-            const operand = this.parsePostfix();
+            const operand = this.parseUnary();
             return new ASTNode(NodeType.UNARY_OP, token.value, [operand]);
         }
         

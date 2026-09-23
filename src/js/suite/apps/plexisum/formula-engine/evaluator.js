@@ -717,8 +717,10 @@ export class FormulaEvaluator {
         switch (op) {
             case '-':
                 return -toNumber(value);
+            // Unary plus is the identity, as in Excel: `+"2"` stays the text
+            // `"2"` and `+TRUE` stays TRUE. Only unary minus coerces.
             case '+':
-                return toNumber(value);
+                return value;
             case '%':
                 return toNumber(value) / 100;
             default:

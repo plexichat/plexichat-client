@@ -121,6 +121,26 @@ test('arithmetic basics', () => {
     expectNumber(engine.evaluate('=-(3+4)', r), -7);
 });
 
+test('unary signs nest and unary plus is the identity', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Repeated signs nest as unary operators, as in Excel: `--1` is `-(-1)`.
+    // They used to be read as a binary operator with no left operand, which
+    // surfaced as #VALUE!.
+    expectNumber(engine.evaluate('=--1', r), 1);
+    expectNumber(engine.evaluate('=+-1', r), -1);
+    expectNumber(engine.evaluate('=-+1', r), -1);
+    expectNumber(engine.evaluate('=---1', r), -1);
+    expectNumber(engine.evaluate('=-+-+1', r), 1);
+    // Unary minus coerces to a number; unary plus leaves its operand alone, so
+    // Excel's `+"2"` stays the text `"2"` and `+TRUE` stays TRUE.
+    assert.equal(engine.evaluate('=+"2"', r), '2');
+    assert.equal(engine.evaluate('=+"2abc"', r), '2abc');
+    assert.equal(engine.evaluate('=+TRUE', r), true);
+    expectNumber(engine.evaluate('=-"2"', r), -2);
+    expectNumber(engine.evaluate('=-TRUE', r), -1);
+});
+
 test('division by zero returns #DIV/0!', () => {
     const engine = createFormulaEngine();
     assert.equal(engine.evaluate('=1/0', () => null), '#DIV/0!');

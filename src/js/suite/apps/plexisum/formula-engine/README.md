@@ -165,6 +165,13 @@ was a parse error, so the two engines disagreed about `SUM(1,)`.
 **`^` groups to the left.** `2^3^2` is `(2^3)^2`, i.e. 64, matching Excel (and
 the server engine, which used to be right-associative here).
 
+**Unary signs nest, and only unary minus coerces.** Repeated signs are nested
+unary operators, so `--1` is `-(-1)` and `+-1` is `-1`, making `=--1` the
+number 1; they used to be read as a binary operator with no left operand and
+answer `#VALUE!` here. Unary minus converts its operand to a number (`-"2"`
+is -2, `-TRUE` is -1), while unary plus is the identity, as in Excel: `+"2"`
+is the text `"2"` and `+TRUE` is `TRUE`.
+
 **A result off the real line is `#NUM!`.** The financial, distribution and
 combinatorics functions report `#NUM!` where double precision overflows or
 leaves the reals — a factorial past 170, a rate below -1 under a fractional
