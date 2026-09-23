@@ -180,6 +180,27 @@ outside its domain — rather than leaking an `Infinity` or a `NaN` into the
 cell. `NPV` reads a range argument as the cash-flow series (its numbers only,
 the way Excel ignores text and logicals inside a reference).
 
+**A zero discount factor is `#DIV/0!`.** `NPV` and `XNPV` divide by
+`(1 + rate)` raised to the period, so a rate of -1 makes the denominator zero.
+Excel treats that as the division by zero it is, so the answer is `#DIV/0!`
+and not the `#NUM!` the result check above would give an `Infinity`; `MIRR`'s
+discounting follows the same rule.
+
+**`MIRR` needs a sign change.** Excel has no rate to solve for unless the cash
+flows hold at least one negative value (something to discount back) and at
+least one positive one (something to compound forward), so a series that is all
+one sign — a single value included — is `#DIV/0!` rather than the -1 a bare
+0/0 produces.
+
+**`DATEVALUE` reads date text.** The argument goes through one shared list of
+unambiguous shapes — ISO first, then the common US and day-month-name
+spellings — the same list the server engine uses, and a value that names no
+date is `#VALUE!`. A bare number is not date text: `DATEVALUE(1)` is `#VALUE!`
+rather than the serial JS's own date parsing invents for the text `"1"`
+(`new Date('2')` is February 2001), and a day the month does not have
+(`DATEVALUE("2023-02-29")`) is rejected rather than rolled forward into March.
+`XNPV` reads its dates through the same list.
+
 ### Known divergences from Excel
 
 Deliberate, and shared with the server engine unless noted:

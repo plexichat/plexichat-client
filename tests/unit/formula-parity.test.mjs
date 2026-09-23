@@ -16,8 +16,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { createFormulaEngine } from '../../src/js/suite/apps/plexisum/formula-engine/index.js';
 
@@ -30,7 +32,7 @@ const TABLE = JSON.parse(TABLE_BYTES);
 // stay byte-identical" from a comment into a test: edit either copy without
 // mirroring it and the digest below stops matching, which fails *here* rather
 // than leaving the two engines silently asserting different contracts.
-const TABLE_SHA256 = 'a6dbcc9ddd186943d3822347d9ae8054a55ec2f2eb9db1686c6468ebbf4b9709';
+const TABLE_SHA256 = '199b94d9a7573254efcc48fdc01f951317c2fa326b57b94b1d660045914c5267';
 
 test('case table matches the shared digest', () => {
     const digest = createHash('sha256').update(TABLE_BYTES).digest('hex');
@@ -40,6 +42,49 @@ test('case table matches the shared digest', () => {
         'formula-parity-cases.json changed. Copy it byte-for-byte to '
         + 'plexichat/src/tests/suite/formula_parity_cases.json and update '
         + 'TABLE_SHA256 in both parity tests to ' + digest,
+    );
+});
+
+// The server engine ships its copy of the table inside its own repository, so
+// proving the two files are still identical needs the sibling checkout. Without
+// one the digest above still holds this engine to the copy it ships; this
+// closes the remaining gap, where a copy is edited and the other is mirrored
+// wrongly enough to keep both digests self-consistent.
+const SERVER_TABLE = 'src/tests/suite/formula_parity_cases.json';
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+/**
+ * The server engine's copy of this table: the path PLEXICHAT_SERVER_PATH names,
+ * or the sibling plexichat checkout.
+ * @returns {string|null} A path, or null when there is no other checkout.
+ */
+function serverTablePath() {
+    const roots = [];
+    if (process.env.PLEXICHAT_SERVER_PATH) roots.push(process.env.PLEXICHAT_SERVER_PATH);
+    roots.push(join(HERE, '..', '..', '..', 'plexichat'));
+    for (const root of roots) {
+        const candidate = join(root, SERVER_TABLE);
+        if (existsSync(candidate)) return candidate;
+    }
+    return null;
+}
+
+test('the server copy of the case table is byte-identical', (t) => {
+    const serverCopy = serverTablePath();
+    if (serverCopy === null) {
+        t.skip('the other copy lives in the plexichat checkout; set '
+            + 'PLEXICHAT_SERVER_PATH when the two are not siblings');
+        return;
+    }
+    const serverDigest = createHash('sha256')
+        .update(readFileSync(serverCopy))
+        .digest('hex');
+    assert.equal(
+        serverDigest,
+        TABLE_SHA256,
+        `the two copies of the case table have drifted apart: ${serverCopy} is `
+        + `${serverDigest}. Copy one over the other and update TABLE_SHA256 in `
+        + 'both parity tests.',
     );
 });
 
