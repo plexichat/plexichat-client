@@ -2,7 +2,7 @@
  * Descriptive statistics - location, spread, rank and shape measures.
  */
 
-import { toNumber, ErrorCodes } from '../../evaluator.js';
+import { toNumber, resolveArgument, ErrorCodes } from '../../evaluator.js';
 import { flattenValues, forEachNumericValue, numericValues, mean, median, quickselect, coerceNumberOrZero } from './helpers.js';
 
 function percentile(values, p) {
@@ -94,7 +94,7 @@ export const DescriptiveFunctions = {
         // numericValues already returns a fresh array, so quickselect can
         // mutate it in place (no extra [...values] copy as the sort needed).
         const values = numericValues([args[0]], ctx);
-        const k = Math.floor(toNumber(args[1]));
+        const k = Math.floor(toNumber(resolveArgument(args[1], ctx)));
         if (k < 1 || k > values.length) throw new Error(ErrorCodes.NUM);
         // k-th largest == (n-k)-th smallest (0-based).
         return quickselect(values, values.length - k);
@@ -103,15 +103,15 @@ export const DescriptiveFunctions = {
     SMALL: (args, ctx) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const values = numericValues([args[0]], ctx);
-        const k = Math.floor(toNumber(args[1]));
+        const k = Math.floor(toNumber(resolveArgument(args[1], ctx)));
         if (k < 1 || k > values.length) throw new Error(ErrorCodes.NUM);
         return quickselect(values, k - 1);
     },
 
     RANK: (args, ctx) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
-        const target = toNumber(args[0]);
-        const order = args.length === 3 ? toNumber(args[2]) : 0;
+        const target = toNumber(resolveArgument(args[0], ctx));
+        const order = args.length === 3 ? toNumber(resolveArgument(args[2], ctx)) : 0;
         // Competition ranking with no sort and no intermediate array: the
         // rank is 1 + the count of values strictly greater (descending) or
         // strictly less (ascending) than the target, streamed in one pass.
@@ -127,13 +127,13 @@ export const DescriptiveFunctions = {
 
     PERCENTILE: (args, ctx) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        return percentile(numericValues([args[0]], ctx), toNumber(args[1]));
+        return percentile(numericValues([args[0]], ctx), toNumber(resolveArgument(args[1], ctx)));
     },
 
     QUARTILE: (args, ctx) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const values = numericValues([args[0]], ctx);
-        const q = Math.floor(toNumber(args[1]));
+        const q = Math.floor(toNumber(resolveArgument(args[1], ctx)));
         if (q < 0 || q > 4) throw new Error(ErrorCodes.NUM);
         return percentile(values, q / 4);
     },
@@ -181,7 +181,7 @@ export const DescriptiveFunctions = {
     TRIMMEAN: (args, ctx) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         const values = numericValues([args[0]], ctx);
-        const percent = toNumber(args[1]);
+        const percent = toNumber(resolveArgument(args[1], ctx));
         if (percent < 0 || percent >= 1 || values.length === 0) throw new Error(ErrorCodes.NUM);
         const sorted = [...values].sort((a, b) => a - b);
         const trim = Math.floor(sorted.length * percent / 2);
@@ -200,8 +200,8 @@ export const DescriptiveFunctions = {
 
     PERCENTRANK: (args, ctx) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
-        const x = toNumber(args[1]);
-        const significance = args.length === 3 ? toNumber(args[2]) : 3;
+        const x = toNumber(resolveArgument(args[1], ctx));
+        const significance = args.length === 3 ? toNumber(resolveArgument(args[2], ctx)) : 3;
         // One streamed pass for the min/max bounds and the <x / =x counts
         // that (lessThan + 0.5 * equal) / n needs — no sort, no array. The
         // stream order never matters for these counts, so results are

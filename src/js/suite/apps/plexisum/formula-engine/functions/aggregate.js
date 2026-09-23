@@ -5,7 +5,7 @@
  * SUMIF, COUNTIF, AVERAGEIF, SUMIFS, COUNTIFS, AVERAGEIFS
  */
 
-import { toNumber, toText, isNumeric, isError, ErrorCodes } from '../evaluator.js';
+import { toNumber, toText, isNumeric, isError, resolveArgument, ErrorCodes } from '../evaluator.js';
 
 // A complete signed decimal, optionally in scientific notation. Excel
 // *translates* a text argument into a number, so the whole string has to read
@@ -289,7 +289,7 @@ export const AggregateFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const range = ctx.evaluator.getRangeValues([args[0]], ctx.resolver, ctx.seen, ctx.depth);
-        const predicate = compileCriteria(args[1]);
+        const predicate = compileCriteria(args[1], ctx);
         const sumRange = args.length === 3 ? 
             ctx.evaluator.getRangeValues([args[2]], ctx.resolver, ctx.seen, ctx.depth) : 
             range;
@@ -311,7 +311,7 @@ export const AggregateFunctions = {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         
         const range = ctx.evaluator.getRangeValues([args[0]], ctx.resolver, ctx.seen, ctx.depth);
-        const predicate = compileCriteria(args[1]);
+        const predicate = compileCriteria(args[1], ctx);
         
         let count = 0;
         for (const val of range) {
@@ -330,7 +330,7 @@ export const AggregateFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const range = ctx.evaluator.getRangeValues([args[0]], ctx.resolver, ctx.seen, ctx.depth);
-        const predicate = compileCriteria(args[1]);
+        const predicate = compileCriteria(args[1], ctx);
         const avgRange = args.length === 3 ? 
             ctx.evaluator.getRangeValues([args[2]], ctx.resolver, ctx.seen, ctx.depth) : 
             range;
@@ -365,7 +365,7 @@ export const AggregateFunctions = {
         for (let j = 1; j < args.length; j += 2) {
             criteria.push({
                 values: ctx.evaluator.getRangeValues([args[j]], ctx.resolver, ctx.seen, ctx.depth),
-                test: compileCriteria(args[j + 1]),
+                test: compileCriteria(args[j + 1], ctx),
             });
         }
         
@@ -397,7 +397,7 @@ export const AggregateFunctions = {
         for (let j = 0; j < args.length; j += 2) {
             criteria.push({
                 values: ctx.evaluator.getRangeValues([args[j]], ctx.resolver, ctx.seen, ctx.depth),
-                test: compileCriteria(args[j + 1]),
+                test: compileCriteria(args[j + 1], ctx),
             });
         }
         const rangeLength = criteria[0].values.length;
@@ -431,7 +431,7 @@ export const AggregateFunctions = {
         for (let j = 1; j < args.length; j += 2) {
             criteria.push({
                 values: ctx.evaluator.getRangeValues([args[j]], ctx.resolver, ctx.seen, ctx.depth),
-                test: compileCriteria(args[j + 1]),
+                test: compileCriteria(args[j + 1], ctx),
             });
         }
         
@@ -627,7 +627,11 @@ function criteriaOperator(op, value, target) {
     }
 }
 
-function compileCriteria(criteria) {
+function compileCriteria(criteria, ctx) {
+    // The criteria arrives unevaluated (SUMIF/COUNTIF are range functions), so
+    // a criterion written as a reference -- COUNTIF(A1:A3, A1) -- has to be
+    // read from its cell first; comparing the raw node matched nothing.
+    criteria = resolveArgument(criteria, ctx);
     let test;
     if (typeof criteria === 'string') {
         const ops = ['>=', '<=', '<>', '>', '<', '='];

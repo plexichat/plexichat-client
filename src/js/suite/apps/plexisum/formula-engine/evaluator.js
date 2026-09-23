@@ -135,6 +135,38 @@ function isError(value) {
     return typeof value === 'string' && ERROR_CODES.has(value);
 }
 
+/**
+ * Read an argument the evaluator handed over unevaluated.
+ *
+ * FLAT_RANGE_FUNCTIONS receive their arguments as raw AST nodes, which is what
+ * lets a range be streamed and a *referenced* value be told apart from one
+ * written into the formula. Their scalar arguments -- a k, a quartile, a
+ * criteria -- are not range reads, so the node has to be evaluated before the
+ * function can read it; feeding the node to a coercion helper answered #VALUE!
+ * (LARGE(A1:A3, A1)) or matched nothing at all (COUNTIF(A1:A3, A1) was 0).
+ *
+ * An error the cell holds propagates, exactly as it does for an argument the
+ * evaluator evaluated eagerly.
+ *
+ * @param {*} value - The argument, as the function received it.
+ * @param {object} ctx - The function's context.
+ * @returns {*} The argument's value.
+ */
+export function resolveArgument(value, ctx) {
+    if (
+        value !== null
+        && typeof value === 'object'
+        && typeof value.type === 'string'
+        && ctx
+        && typeof ctx.evalArg === 'function'
+    ) {
+        const resolved = ctx.evalArg(value);
+        if (isError(resolved)) throw new Error(resolved);
+        return resolved;
+    }
+    return value;
+}
+
 function truthy(value) {
     if (typeof value === 'boolean') {
         return value;

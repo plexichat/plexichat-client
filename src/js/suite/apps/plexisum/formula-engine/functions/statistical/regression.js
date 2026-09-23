@@ -8,7 +8,7 @@
  * block (coefficients, standard errors, R2/F, and sums of squares).
  */
 
-import { toNumber, ErrorCodes } from '../../evaluator.js';
+import { toNumber, resolveArgument, ErrorCodes } from '../../evaluator.js';
 import { flattenValues, mean } from './helpers.js';
 
 /**
@@ -234,7 +234,7 @@ export const RegressionFunctions = {
 
     FORECAST: (args, ctx) => {
         if (args.length !== 3) throw new Error(ErrorCodes.VALUE);
-        const x0 = toNumber(args[0]);
+        const x0 = toNumber(resolveArgument(args[0], ctx));
         const slope = RegressionFunctions.SLOPE([args[1], args[2]], ctx);
         const y = flattenValues([args[1]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
         const x = flattenValues([args[2]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
