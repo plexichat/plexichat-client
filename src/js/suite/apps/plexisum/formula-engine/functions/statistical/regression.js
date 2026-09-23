@@ -9,7 +9,7 @@
  */
 
 import { toNumber, resolveArgument, ErrorCodes } from '../../evaluator.js';
-import { flattenValues, mean } from './helpers.js';
+import { flattenValues, numericValues, mean } from './helpers.js';
 
 /**
  * Coerce an evaluated argument into a matrix of numbers.
@@ -177,8 +177,8 @@ function predictValues(rows, b, p, useConst) {
 export const RegressionFunctions = {
     CORREL: (args, ctx) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        const x = flattenValues([args[0]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
-        const y = flattenValues([args[1]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
+        const x = numericValues([args[0]], ctx);
+        const y = numericValues([args[1]], ctx);
         if (x.length !== y.length || x.length === 0) throw new Error(ErrorCodes.NA);
         const mx = mean(x), my = mean(y);
         let sxy = 0, sxx = 0, syy = 0;
@@ -198,8 +198,8 @@ export const RegressionFunctions = {
 
     SLOPE: (args, ctx) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        const y = flattenValues([args[0]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
-        const x = flattenValues([args[1]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
+        const y = numericValues([args[0]], ctx);
+        const x = numericValues([args[1]], ctx);
         if (x.length !== y.length || x.length === 0) throw new Error(ErrorCodes.NA);
         const mx = mean(x), my = mean(y);
         let sxy = 0, sxx = 0;
@@ -213,15 +213,15 @@ export const RegressionFunctions = {
 
     INTERCEPT: (args, ctx) => {
         const slope = RegressionFunctions.SLOPE(args, ctx);
-        const y = flattenValues([args[0]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
-        const x = flattenValues([args[1]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
+        const y = numericValues([args[0]], ctx);
+        const x = numericValues([args[1]], ctx);
         return mean(y) - slope * mean(x);
     },
 
     STEYX: (args, ctx) => {
         const slope = RegressionFunctions.SLOPE(args, ctx);
-        const y = flattenValues([args[0]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
-        const x = flattenValues([args[1]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
+        const y = numericValues([args[0]], ctx);
+        const x = numericValues([args[1]], ctx);
         const intercept = mean(y) - slope * mean(x);
         let sum = 0;
         for (let i = 0; i < x.length; i++) {
@@ -236,8 +236,8 @@ export const RegressionFunctions = {
         if (args.length !== 3) throw new Error(ErrorCodes.VALUE);
         const x0 = toNumber(resolveArgument(args[0], ctx));
         const slope = RegressionFunctions.SLOPE([args[1], args[2]], ctx);
-        const y = flattenValues([args[1]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
-        const x = flattenValues([args[2]], ctx).map(v => toNumber(v)).filter(v => !isNaN(v));
+        const y = numericValues([args[1]], ctx);
+        const x = numericValues([args[2]], ctx);
         return slope * x0 + mean(y) - slope * mean(x);
     },
 
