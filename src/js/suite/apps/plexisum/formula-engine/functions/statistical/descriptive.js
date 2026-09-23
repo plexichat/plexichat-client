@@ -202,6 +202,8 @@ export const DescriptiveFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         const x = toNumber(resolveArgument(args[1], ctx));
         const significance = args.length === 3 ? toNumber(resolveArgument(args[2], ctx)) : 3;
+        // Excel rejects a significance below one outright.
+        if (significance < 1) throw new Error(ErrorCodes.NUM);
         // One streamed pass for the min/max bounds and the <x / =x counts
         // that (lessThan + 0.5 * equal) / n needs — no sort, no array. The
         // stream order never matters for these counts, so results are
@@ -217,6 +219,11 @@ export const DescriptiveFunctions = {
         if (n === 0) throw new Error(ErrorCodes.NUM);
         if (x < min || x > max) throw new Error(ErrorCodes.NA);
         const rank = (lessThan + 0.5 * equal) / n;
+        // A double carries ~15 significant digits and 10**exponent stops being
+        // representable past 1e308, so a larger significance returns the
+        // unrounded rank; dividing an infinity by itself gave NaN, which the
+        // sheet read as a blank.
+        if (!Number.isFinite(significance) || Math.floor(significance) > 308) return rank;
         const factor = 10 ** Math.floor(significance);
         return Math.round(rank * factor) / factor;
     },
