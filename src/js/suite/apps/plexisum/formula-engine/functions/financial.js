@@ -6,6 +6,7 @@
  */
 
 import { toNumber, ErrorCodes } from '../evaluator.js';
+import { dateTextSerial } from './date.js';
 
 const FinancialFunctions = {
     /**
@@ -103,7 +104,13 @@ const FinancialFunctions = {
         
         let npv = 0;
         for (let i = 0; i < cashflows.length; i++) {
-            npv += cashflows[i] / Math.pow(1 + rate, i + 1);
+            const discount = Math.pow(1 + rate, i + 1);
+            // A rate of -1 zeroes every discount factor. That is a division by
+            // zero rather than an overflow, so it is #DIV/0! -- the answer this
+            // module already gives MIRR's zero denominator -- and not the #NUM!
+            // an infinite result earns below.
+            if (discount === 0) throw new Error(ErrorCodes.DIV_ZERO);
+            npv += cashflows[i] / discount;
         }
         
         return npv;
@@ -132,6 +139,11 @@ const FinancialFunctions = {
         const den = pv * rate + pmt * (1 + rate * type);
         
         if (den === 0) throw new Error(ErrorCodes.DIV_ZERO);
+        
+        // A rate of -1 (or below) leaves LOG(1+rate) undefined, and a ratio at
+        // or below zero has no logarithm: Excel answers #NUM!. JS would not --
+        // Math.log(0) is -Infinity, so the ratio came back as a finite 0.
+        if (ratePlus1 <= 0 || num / den <= 0) throw new Error(ErrorCodes.NUM);
         
         return Math.log(num / den) / Math.log(ratePlus1);
     },
@@ -317,6 +329,14 @@ const FinancialFunctions = {
         const cashflows = values.map(v => toNumber(v));
         
         const n = cashflows.length - 1;
+        // Excel needs a sign change for a rate to exist at all: at least one
+        // negative cash flow (something to discount back) and at least one
+        // positive one (something to compound forward). A lone value has
+        // neither, and MIRR is #DIV/0! for that as well as for an all-one-sign
+        // series -- it used to fall through to the -1 a bare 0/0 makes.
+        const hasNegative = cashflows.some(value => value < 0);
+        const hasPositive = cashflows.some(value => value > 0);
+        if (n <= 0 || !(hasNegative && hasPositive)) throw new Error(ErrorCodes.DIV_ZERO);
         
         // PV of negative cash flows
         let pvNegative = 0;
@@ -325,7 +345,11 @@ const FinancialFunctions = {
         
         for (let t = 0; t <= n; t++) {
             if (cashflows[t] < 0) {
-                pvNegative += cashflows[t] / Math.pow(1 + financeRate, t);
+                const discount = Math.pow(1 + financeRate, t);
+                // A finance rate of -1 zeroes the discount factor of every
+                // period after the first: #DIV/0!, not an Infinity in the cell.
+                if (discount === 0) throw new Error(ErrorCodes.DIV_ZERO);
+                pvNegative += cashflows[t] / discount;
             } else {
                 fvPositive += cashflows[t] * Math.pow(1 + reinvestRate, n - t);
             }
@@ -349,12 +373,14 @@ const FinancialFunctions = {
         
         if (values.length !== dates.length) throw new Error(ErrorCodes.VALUE);
         
-        // Convert dates to days (Excel serial)
+        // Dates are serials or date text, read with the same shape list
+        // DATEVALUE uses and the server engine reads them by, so text that only
+        // JS's lenient Date parsing would accept is #VALUE! here too.
         const serialDates = dates.map(d => {
             if (typeof d === 'number') return d;
-            const date = new Date(String(d));
-            if (isNaN(date.getTime())) throw new Error(ErrorCodes.VALUE);
-            return date.getTime() / 86400000 + 25569;
+            const serial = dateTextSerial(d);
+            if (serial === null) throw new Error(ErrorCodes.VALUE);
+            return serial;
         });
         
         const startDate = serialDates[0];
@@ -362,7 +388,10 @@ const FinancialFunctions = {
         
         for (let i = 0; i < values.length; i++) {
             const days = serialDates[i] - startDate;
-            npv += toNumber(values[i]) / Math.pow(1 + rate, days / 365);
+            const discount = Math.pow(1 + rate, days / 365);
+            // As in NPV, a rate of -1 zeroes every period after the first.
+            if (discount === 0) throw new Error(ErrorCodes.DIV_ZERO);
+            npv += toNumber(values[i]) / discount;
         }
         
         return npv;

@@ -122,6 +122,78 @@ function isoWeekNumber(date) {
     return 1 + Math.round(((d.getTime() - week1.getTime()) / MS_PER_DAY - 3 + (week1.getDay() + 6) % 7) / 7);
 }
 
+// The date shapes the engine reads from text, mirroring the server engine's
+// _DATEVALUE_FORMATS: unambiguous shapes only -- ISO first, then the common US
+// and day-month-name spellings -- rather than pretending to be a full locale
+// calendar. The order is the server's too, so an ambiguous 01/02/2024 is
+// January 2 on both sides. A shape only matches when its parts name a real
+// calendar date, so "2023-02-29" is rejected instead of rolling into March 1
+// the way `new Date('2023-02-29')` does -- and a bare number names no date at
+// all, where JS's lenient parsing would read "2" as February 2001.
+const MONTH_NAMES = [
+    'january', 'february', 'march', 'april', 'may', 'june',
+    'july', 'august', 'september', 'october', 'november', 'december'
+];
+
+function monthNumber(name) {
+    const lower = name.toLowerCase();
+    for (let index = 0; index < MONTH_NAMES.length; index++) {
+        if (MONTH_NAMES[index] === lower || MONTH_NAMES[index].slice(0, 3) === lower) {
+            return index + 1;
+        }
+    }
+    return null;
+}
+
+function dateFromParts(year, month, day) {
+    if (year === null || month === null || day === null) return null;
+    if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+    const date = new Date(year, month - 1, day);
+    // Only a real date round-trips; a day the month does not have rolls over.
+    if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+        return null;
+    }
+    return date;
+}
+
+// Python's strptime pivots a two-digit year at 69: 69-99 are the 1900s.
+function expandTwoDigitYear(year) {
+    return year <= 68 ? 2000 + year : 1900 + year;
+}
+
+/**
+ * Read Excel date text the way the server engine does.
+ *
+ * @param {unknown} text - The value to read as date text.
+ * @returns {number|null} The Excel serial the text names, or null when it
+ *   names no date.
+ */
+export function dateTextSerial(text) {
+    const value = String(text).trim();
+    if (value === '') return null;
+    const shapes = [
+        // %Y-%m-%dT%H:%M:%S, %Y-%m-%d, %Y/%m/%d, %m/%d/%Y, %m-%d-%Y,
+        // %d-%b-%Y, %b %d, %Y (the -B- and full-name forms share a shape),
+        // %m/%d/%y and %d-%b-%y.
+        [/^(\d{4})-(\d{1,2})-(\d{1,2})T\d{1,2}:\d{1,2}:\d{1,2}$/, (m) => [Number(m[1]), Number(m[2]), Number(m[3])]],
+        [/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (m) => [Number(m[1]), Number(m[2]), Number(m[3])]],
+        [/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/, (m) => [Number(m[1]), Number(m[2]), Number(m[3])]],
+        [/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/, (m) => [Number(m[3]), Number(m[1]), Number(m[2])]],
+        [/^(\d{1,2})-(\d{1,2})-(\d{4})$/, (m) => [Number(m[3]), Number(m[1]), Number(m[2])]],
+        [/^(\d{1,2})-([A-Za-z]+)-(\d{4})$/, (m) => [Number(m[3]), monthNumber(m[2]), Number(m[1])]],
+        [/^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/, (m) => [Number(m[3]), monthNumber(m[1]), Number(m[2])]],
+        [/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/, (m) => [expandTwoDigitYear(Number(m[3])), Number(m[1]), Number(m[2])]],
+        [/^(\d{1,2})-([A-Za-z]+)-(\d{2})$/, (m) => [expandTwoDigitYear(Number(m[3])), monthNumber(m[2]), Number(m[1])]]
+    ];
+    for (const [shape, parts] of shapes) {
+        const match = value.match(shape);
+        if (match === null) continue;
+        const date = dateFromParts(...parts(match));
+        return date === null ? null : dateToSerial(date);
+    }
+    return null;
+}
+
 export const DateFunctions = {
     /**
      * DATE(year, month, day)
@@ -432,11 +504,10 @@ export const DateFunctions = {
     DATEVALUE: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         
-        const text = toText(args[0]);
-        const date = new Date(text);
+        // The argument is date *text*, read through the shared shape list.
+        const serial = dateTextSerial(toText(args[0]));
+        if (serial === null) throw new Error(ErrorCodes.VALUE);
         
-        if (isNaN(date.getTime())) throw new Error(ErrorCodes.VALUE);
-        
-        return dateToSerial(date);
+        return serial;
     }
 };
