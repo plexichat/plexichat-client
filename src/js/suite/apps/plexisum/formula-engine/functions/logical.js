@@ -201,19 +201,26 @@ export const LogicalFunctions = {
     SWITCH: (args, ctx = {}) => {
         const count = ctx.lazy ? ctx.rawArgs.length : args.length;
         if (count < 3) throw new Error(ErrorCodes.VALUE);
-        let expression;
+        // Excel reports an error in the expression itself rather than letting
+        // it compare unequal to every case and fall through to the default
+        // branch, which answered "other" for a #DIV/0! expression.
+        const expression = ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0];
+        if (isError(expression)) return expression;
         if (ctx.lazy) {
-            expression = ctx.evalArg(ctx.rawArgs[0]);
             const pairs = ctx.rawArgs.slice(1);
             for (let i = 0; i < pairs.length - 1; i += 2) {
                 const search = ctx.evalArg(pairs[i]);
+                // An error in a search the scan reaches propagates, exactly as
+                // it does in the server engine; only the searches the scan
+                // actually evaluates take part.
+                if (isError(search)) return search;
                 if (matchesCase(expression, search)) return ctx.evalArg(pairs[i + 1]);
             }
             if (pairs.length % 2 === 1) return ctx.evalArg(pairs[pairs.length - 1]);
         } else {
-            expression = args[0];
             const pairs = args.slice(1);
             for (let i = 0; i < pairs.length - 1; i += 2) {
+                if (isError(pairs[i])) return pairs[i];
                 if (matchesCase(expression, pairs[i])) return pairs[i + 1];
             }
             if (pairs.length % 2 === 1) return pairs[pairs.length - 1];
@@ -228,7 +235,12 @@ export const LogicalFunctions = {
     CHOOSE: (args, ctx = {}) => {
         const count = ctx.lazy ? ctx.rawArgs.length : args.length;
         if (count < 2) throw new Error(ErrorCodes.VALUE);
-        const index = Math.floor(ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : toNumber(args[0]));
+        const indexValue = ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0];
+        // An error in the index propagates -- Excel answers the error, and
+        // flooring the error text to NaN selected nothing and answered
+        // #VALUE! instead.
+        if (isError(indexValue)) return indexValue;
+        const index = Math.floor(toNumber(indexValue));
         const values = ctx.lazy ? ctx.rawArgs.slice(1) : args.slice(1);
         if (index < 1 || index > values.length) throw new Error(ErrorCodes.VALUE);
         return ctx.lazy ? ctx.evalArg(values[index - 1]) : values[index - 1];
