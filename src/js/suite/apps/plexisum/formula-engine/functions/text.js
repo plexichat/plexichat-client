@@ -3,7 +3,7 @@
  * 
  * LEN, UPPER, LOWER, TRIM, LEFT, RIGHT, MID, CONCAT, CONCATENATE
  * EXACT, PROPER, SUBSTITUTE, TEXT, VALUE, NUMBERVALUE, FIND, SEARCH
- * REPLACE, REPT, CLEAN, T, N
+ * REPLACE, REPT, CLEAN, T, N, CHAR, CODE
  */
 
 import { toNumber, toText, ErrorCodes } from '../evaluator.js';
@@ -360,6 +360,26 @@ export const TextFunctions = {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
         return typeof args[0] === 'string' ? args[0] : '';
     },
-    
+
+    /**
+     * CHAR(number)
+     */
+    CHAR: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const number = toNumber(args[0]);
+        const code = Math.trunc(number);
+        if (code < 1 || code > 255) throw new Error(ErrorCodes.VALUE);
+        return String.fromCharCode(code);
+    },
+
+    /**
+     * CODE(text)
+     */
+    CODE: (args) => {
+        if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
+        const text = toText(args[0]);
+        if (!text) throw new Error(ErrorCodes.VALUE);
+        return text.charCodeAt(0);
+    },
 
 };
