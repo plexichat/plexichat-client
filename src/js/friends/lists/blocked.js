@@ -1,6 +1,6 @@
 /**
  * Create a blocked user item element
- * @param {import('../../types.js').Relationship} rel - Relationship object
+ * @param {import('../types.js').Relationship} rel - Relationship object
  * @returns {HTMLElement} Blocked item element
  */
 export function createBlockedItem(rel) {

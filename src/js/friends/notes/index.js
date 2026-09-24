@@ -105,7 +105,7 @@ export function setPersonalNotesLoaded(v) {
 
 /**
  * Get personal notes - loads from cloud first, falls back to local
- * @returns {import('../../types.js').PersonalNote[]}
+ * @returns {import('../types.js').PersonalNote[]}
  */
 export function getPersonalNotes() {
     if (_personalNotesCache !== null) {
@@ -124,7 +124,7 @@ export function getPersonalNotes() {
 /**
  * Save personal notes - saves to localStorage only
  * NOTE: Cloud sync disabled until proper notes channel is implemented on server
- * @param {import('../../types.js').PersonalNote[]} notes - Notes to save
+ * @param {import('../types.js').PersonalNote[]} notes - Notes to save
  */
 export function savePersonalNotes(notes) {
     _personalNotesCache = notes;

@@ -4,7 +4,7 @@
 
 /**
  * Create HTML for a note
- * @param {import('../../types.js').PersonalNote} note - Note object
+ * @param {import('../types.js').PersonalNote} note - Note object
  * @returns {string} HTML string
  */
 export function createNoteHTML(note) {
@@ -33,7 +33,7 @@ export function createNoteHTML(note) {
 /**
  * Setup event handlers for a note element
  * @param {HTMLElement} element - Note element
- * @param {import('../../types.js').PersonalNote} note - Note object
+ * @param {import('../types.js').PersonalNote} note - Note object
  */
 export function setupNoteEventHandlers(element, note) {
     const editBtn = element.querySelector('.edit-btn');
@@ -45,7 +45,7 @@ export function setupNoteEventHandlers(element, note) {
 
 /**
  * Start editing a note
- * @param {import('../../types.js').PersonalNote} note - Note to edit
+ * @param {import('../types.js').PersonalNote} note - Note to edit
  */
 export function startEditNote(note) {
     AppState.editingMessage = { ...note, isNote: true };
