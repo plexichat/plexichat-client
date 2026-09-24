@@ -182,6 +182,17 @@ test('IF / AND / OR / NOT / IFERROR / IFNA', () => {
     expectNumber(engine.evaluate('=IF(1,2)+2', r), 4);
     assert.equal(engine.evaluate('=IF(1)', r), '#VALUE!');
     assert.equal(engine.evaluate('=IF(1,2,3,4)', r), '#VALUE!');
+    // AND/OR do not short-circuit: every argument is evaluated, so an error
+    // anywhere propagates even when an earlier argument already decides the
+    // result, and the first error in argument order wins. Stopping at the
+    // deciding argument answered FALSE for AND(FALSE, 1/0) while the server
+    // engine propagated the error.
+    assert.equal(engine.evaluate('=AND(FALSE, 1/0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=OR(TRUE, 1/0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=AND(FALSE, NA())', r), '#N/A');
+    assert.equal(engine.evaluate('=OR(TRUE, NA())', r), '#N/A');
+    assert.equal(engine.evaluate('=AND(NA(), 1/0)', r), '#N/A');
+    assert.equal(engine.evaluate('=OR(1/0, NA())', r), '#DIV/0!');
 });
 
 test('an omitted argument is a blank value', () => {
@@ -497,6 +508,29 @@ test('text functions', () => {
     assert.equal(engine.evaluate('=TRIM("  a    b  ")', r), 'a b');
     assert.equal(engine.evaluate('=CONCAT("a", "b", "c")', r), 'abc');
     assert.equal(engine.evaluate('=REPT("ab", 3)', r), 'ababab');
+    // Text counts UTF-16 code units, as in Excel: an emoji is two units, so
+    // positions can land inside a surrogate pair and keep the surviving
+    // half, FIND answers unit positions, and CODE reports the first unit.
+    expectNumber(engine.evaluate('=LEN("😀")', r), 2);
+    expectNumber(engine.evaluate('=LEN("😀😃")', r), 4);
+    assert.equal(engine.evaluate('=LEFT("😀😃😄", 1)', r), '\uD83D');
+    assert.equal(engine.evaluate('=RIGHT("😀😃😄", 1)', r), '\uDE04');
+    assert.equal(engine.evaluate('=MID("😀😃😄", 2, 1)', r), '\uDE00');
+    expectNumber(engine.evaluate('=FIND("😃", "😀😃😄")', r), 3);
+    expectNumber(engine.evaluate('=FIND("😄", "😀😃😄", 2)', r), 5);
+    expectNumber(engine.evaluate('=CODE("😀")', r), 55357);
+    // A FIND/SEARCH start past the end of the text is #VALUE! even for an
+    // empty search string: indexOf clamps an out-of-range start, which used
+    // to answer length + 1 here while the server engine said #VALUE!.
+    assert.equal(engine.evaluate('=FIND("", "abc", 5)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=SEARCH("", "abc", 5)', r), '#VALUE!');
+    // REPT is bounded at 32,767 UTF-16 units on both engines, so a single
+    // formula cannot materialise a multi-gigabyte string on a read path. The
+    // cap used to exist only on the server, so a huge repeat answered
+    // #VALUE! there and a giant string here.
+    assert.equal(engine.evaluate('=REPT("x", 32768)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=REPT("😀", 16384)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=REPT("x", 32767)', r).length, 32767);
 });
 
 test('GCD and LCM follow Excel argument rules', () => {

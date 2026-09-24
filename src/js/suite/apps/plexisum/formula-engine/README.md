@@ -96,6 +96,12 @@ registered as lazy:
 - the `IS*` family reports `FALSE`, `TYPE` reports `16` and `ERROR.TYPE` reports
 the error's code.
 
+`AND` and `OR` evaluate every argument — Excel does not short-circuit them —
+so `AND(FALSE, 1/0)` is `#DIV/0!` rather than `FALSE`, and the first error in
+argument order wins (`AND(NA(), 1/0)` is `#N/A`). Stopping at the deciding
+argument used to answer `FALSE` here while the server engine propagated the
+error.
+
 **A text argument is coerced, a referenced value is not.** Excel translates a
 text argument into a number (`SUM("2")` is 2) but never a value read from a
 cell or range (`SUM(A1)` is 0 when A1 holds the text `"2"`), which is why a
@@ -222,6 +228,24 @@ value comes back unrounded — `PERCENTRANK(A1:A3, 1, 999)` is the same as with
 308. The rounding factor used to overflow here, and dividing the infinity it
 turned into by itself answered a blank.
 
+**Text counts UTF-16 code units.** Strings here are UTF-16 by definition, which
+is also how Excel measures text: an astral character (an emoji) is two units,
+so `LEN("😀")` is 2, `FIND("😃", "😀😃😄")` is 3, and a position can land
+inside a surrogate pair and keep the surviving half (`LEFT("😀😃😄", 1)` is the
+lone high surrogate, `MID("😀😃😄", 2, 1)` the lone low one). `CODE` reports
+the first unit, so `CODE("😀")` is 55357, and a `FIND`/`SEARCH` start past the
+end of the text is `#VALUE!` even for an empty search string — `indexOf`
+clamps an out-of-range start, which used to answer length + 1 here. The server
+engine counts the same units through its UTF-16 helpers rather than slicing
+code points directly, which used to answer 1 for `LEN("😀")`.
+
+**`REPT` is bounded.** Both engines refuse to build past 32,767 UTF-16 code
+units — the same units `LEN` counts — so `REPT("x", 32768)` and
+`REPT("😀", 16384)` are `#VALUE!` on either side and a single formula cannot
+materialise a multi-gigabyte string on a read path. The cap used to exist only
+on the server, so a huge repeat answered `#VALUE!` there and a giant string
+here.
+
 ### Known divergences from Excel
 
 Deliberate, and shared with the server engine unless noted:
@@ -237,7 +261,7 @@ Deliberate, and shared with the server engine unless noted:
 | single-argument `ROUND`/`ROUNDUP`/`ROUNDDOWN` | a formula error | `#VALUE!` — `num_digits` is required |
 | `SINH`/`COSH` of an argument past ~710 | `#NUM!` | `#NUM!` — an overflowing double is not a cell value |
 | multi-cell `OFFSET`, and `INDEX`'s whole-column/whole-row forms | one reference | a row-major matrix (the server engine uses a flat list) |
-| functions the server engine omits (engineering conversions, the regression family, the remaining `*DIST`/`*INV` functions, the dynamic-array family) | implemented | `#NAME?` in the server engine, implemented here |
+| the dynamic-array family (`SORT`, `FILTER`, `HSTACK`, `TAKE`, `WRAPROWS`, …), the `LINEST`/`LOGEST`/`TREND`/`GROWTH` regression machinery, the volatile `RAND`/`RANDBETWEEN`/`RANDARRAY` trio, the introspective forms (`ISREF`, `ISFORMULA`, `SHEET`/`SHEETS`, `INFO`, `ISOMITTED`, `LAMBDA`/`LET`) and the array-plumbing wrappers (`ARRAYFORMULA`, `ANDARRAY`, `ORARRAY`) | implemented | `#NAME?` in the server engine, implemented here |
 
 An explicitly empty argument is read as a blank value rather than as the
 parameter's default — `LEFT("abc",)` is `""`, not `"a"`. Whether Excel applies

@@ -8,6 +8,12 @@
 
 import { toNumber, toText, ErrorCodes } from '../evaluator.js';
 
+// The longest string one REPT call may build, in UTF-16 code units. The
+// server engine enforces the same limit (its MAX_REPT_CHARS): a single
+// formula must not materialise a multi-gigabyte string on a read path, and
+// Excel's own cell limit is 32,767 characters.
+const MAX_REPT_UNITS = 32767;
+
 // A complete signed decimal, optionally in scientific notation.
 const NUMERIC_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
@@ -276,13 +282,18 @@ export const TextFunctions = {
      */
     FIND: (args) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
-        
+
         const findText = toText(args[0]);
         const withinText = toText(args[1]);
         const startNum = args.length === 3 ? toNumber(args[2]) : 1;
-        
+
         if (startNum < 1) throw new Error(ErrorCodes.VALUE);
-        
+
+        // indexOf clamps an out-of-range start to the string length, so an
+        // empty search string past the end would answer length + 1 where
+        // Excel (and the server engine) say #VALUE!.
+        if (startNum - 1 > withinText.length) throw new Error(ErrorCodes.VALUE);
+
         const pos = withinText.indexOf(findText, startNum - 1);
         if (pos === -1) throw new Error(ErrorCodes.VALUE);
         return pos + 1;
@@ -293,13 +304,17 @@ export const TextFunctions = {
      */
     SEARCH: (args) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
-        
+
         const findText = toText(args[0]).toLowerCase();
         const withinText = toText(args[1]).toLowerCase();
         const startNum = args.length === 3 ? toNumber(args[2]) : 1;
-        
+
         if (startNum < 1) throw new Error(ErrorCodes.VALUE);
-        
+
+        // See FIND: indexOf clamps an out-of-range start, so an empty search
+        // string past the end would answer length + 1 instead of #VALUE!.
+        if (startNum - 1 > withinText.length) throw new Error(ErrorCodes.VALUE);
+
         const pos = withinText.indexOf(findText, startNum - 1);
         if (pos === -1) throw new Error(ErrorCodes.VALUE);
         return pos + 1;
@@ -326,12 +341,20 @@ export const TextFunctions = {
      */
     REPT: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        
+
         const text = toText(args[0]);
         const times = toNumber(args[1]);
-        
+
         if (times < 0) throw new Error(ErrorCodes.VALUE);
-        
+
+        // Bound the allocation the way the server engine does: REPT("x",
+        // 10**9) would otherwise try to materialise a multi-gigabyte string
+        // on a read path. The limit counts UTF-16 code units -- text.length
+        // -- so both engines refuse the same calls.
+        if (text.length * Math.trunc(times) > MAX_REPT_UNITS) {
+            throw new Error(ErrorCodes.VALUE);
+        }
+
         return text.repeat(times);
     },
     

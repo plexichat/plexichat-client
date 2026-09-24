@@ -3,10 +3,13 @@
  *
  * IF, AND, OR, NOT, IFERROR, IFNA, TRUE, FALSE, IFS, SWITCH.
  *
- * Short-circuiting functions (IF, AND, OR, IFERROR, IFNA, IFS, SWITCH,
- * CHOOSE) receive their arguments lazily: the evaluator passes raw AST nodes
- * in ctx.rawArgs and an evalArg(node) helper, so branches that should not be
- * evaluated (e.g. 1/0 under a false condition) never run.
+ * Short-circuiting functions (IF, IFERROR, IFNA, IFS, SWITCH, CHOOSE)
+ * receive their arguments lazily: the evaluator passes raw AST nodes in
+ * ctx.rawArgs and an evalArg(node) helper, so branches that should not be
+ * evaluated (e.g. 1/0 under a false condition) never run. AND and OR are
+ * lazy for the same plumbing but evaluate every argument: Excel does not
+ * short-circuit them, so an error anywhere propagates (AND(FALSE, 1/0) is
+ * #DIV/0! rather than FALSE) and the first error in argument order wins.
  */
 
 import { toNumber, truthy, isError, textEquals, ErrorCodes } from '../evaluator.js';
@@ -61,12 +64,23 @@ export const LogicalFunctions = {
             // so it never ran: AND is always evaluated lazily and AND()
             // answered TRUE where Excel (and the server engine) say #VALUE!.
             if (ctx.rawArgs.length === 0) throw new Error(ErrorCodes.VALUE);
-            for (const raw of ctx.rawArgs) {
-                const value = ctx.evalArg(raw);
+            // No short-circuit: Excel evaluates every argument, so an error
+            // anywhere propagates even when an earlier argument already
+            // decides the result. A throwing argument counts as the error it
+            // throws (the IFERROR pattern), and the first error in argument
+            // order wins, as on the server engine.
+            const values = ctx.rawArgs.map((raw) => {
+                try {
+                    return ctx.evalArg(raw);
+                } catch (error) {
+                    if (isError(error.message)) return error.message;
+                    throw error;
+                }
+            });
+            for (const value of values) {
                 if (isError(value)) return value;
-                if (!truthy(value)) return false;
             }
-            return true;
+            return values.every((value) => truthy(value));
         }
         if (args.length === 0) throw new Error(ErrorCodes.VALUE);
         for (const arg of args) {
@@ -84,12 +98,20 @@ export const LogicalFunctions = {
             // See AND: the eager zero-argument guard is unreachable because
             // the evaluator always takes the lazy path.
             if (ctx.rawArgs.length === 0) throw new Error(ErrorCodes.VALUE);
-            for (const raw of ctx.rawArgs) {
-                const value = ctx.evalArg(raw);
+            // See AND: no short-circuit, so every argument is evaluated and
+            // the first error in argument order wins.
+            const values = ctx.rawArgs.map((raw) => {
+                try {
+                    return ctx.evalArg(raw);
+                } catch (error) {
+                    if (isError(error.message)) return error.message;
+                    throw error;
+                }
+            });
+            for (const value of values) {
                 if (isError(value)) return value;
-                if (truthy(value)) return true;
             }
-            return false;
+            return values.some((value) => truthy(value));
         }
         if (args.length === 0) throw new Error(ErrorCodes.VALUE);
         for (const arg of args) {
