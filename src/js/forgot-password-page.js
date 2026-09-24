@@ -4,6 +4,12 @@
     var successMessage = document.getElementById("success-message");
     var submitBtn = document.getElementById("submit-btn");
 
+    // This file is loaded on forgot-password.html, but it must survive being
+    // evaluated anywhere: wiring listeners onto a missing element throws on a
+    // null reference and aborts the whole script, turning a page mismatch or a
+    // stripped form into a hard crash. Do nothing instead.
+    if (!form || !errorMessage || !successMessage || !submitBtn) return;
+
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
         errorMessage.textContent = "";

@@ -7,8 +7,9 @@
     // location so the token does not persist in history state for the tab.
     var hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     var tokenParam = hashParams.get("token");
-    if (tokenParam) {
-        document.getElementById("token").value = tokenParam;
+    var tokenField = document.getElementById("token");
+    if (tokenParam && tokenField) {
+        tokenField.value = tokenParam;
         // Strip token from the visible URL.
         var cleanedUrl = window.location.origin + window.location.pathname;
         if (window.history && typeof window.history.replaceState === "function") {
@@ -19,6 +20,11 @@
     var form = document.getElementById("reset-password-form");
     var errorMessage = document.getElementById("error-message");
     var submitBtn = document.getElementById("submit-btn");
+
+    // This file is loaded on reset-password.html, but it must survive being
+    // evaluated anywhere: wiring listeners onto a missing element throws on a
+    // null reference and aborts the whole script. Do nothing instead.
+    if (!form || !errorMessage || !submitBtn || !tokenField) return;
 
     form.addEventListener("submit", async function (e) {
         e.preventDefault();
