@@ -542,13 +542,22 @@ export function isPattern(pattern) {
 }
 
 /**
- * Compile a wildcard pattern to a case-insensitive regex.
+ * Compile a wildcard pattern, folded to lower case.
+ *
+ * Matching folds the pattern and the cell through `toLowerCase()` and applies
+ * this case-sensitively. The regex `i` flag folds a different set of
+ * characters than `toLowerCase()` does (JS matches `K` against the Kelvin sign)
+ * and the server engine folds through `str.lower()` instead, so relying on the
+ * flag made the two disagree; the fold used by the rest of the comparisons -
+ * `textEquals` and the criteria's `=`, both `toLowerCase() === toLowerCase()`
+ * -- is the one that applies here too.
  *
  * Compiled once per COUNTIF/SUMIF call and closed over by the predicate, so
  * a 100k-row range does not recompile the same pattern per cell.
  * @param {string} pattern - The criteria text, already known to hold a wildcard.
  */
 function wildcardRegExp(pattern) {
+    pattern = pattern.toLowerCase();
     let source = '';
     for (let i = 0; i < pattern.length; i++) {
         const char = pattern[i];
@@ -563,7 +572,7 @@ function wildcardRegExp(pattern) {
         // is literal, matching Excel.
         else source += escapeRegExp(char);
     }
-    return new RegExp(`^${source}$`, 'is');
+    return new RegExp(`^${source}$`, 's');
 }
 
 function escapeRegExp(char) {
@@ -581,7 +590,7 @@ function escapeRegExp(char) {
  */
 function wildcardMatch(compiled, text) {
     compiled.lastIndex = 0;
-    return compiled.test(text);
+    return compiled.test(text.toLowerCase());
 }
 
 /**
