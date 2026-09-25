@@ -148,7 +148,14 @@ function monthNumber(name) {
 function dateFromParts(year, month, day) {
     if (year === null || month === null || day === null) return null;
     if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
-    const date = new Date(year, month - 1, day);
+    // `new Date(year, ...)` reads a year in 0..99 as 19xx, so year 0001 came
+    // back as 1901 and failed the round-trip check below -- DATEVALUE rejected
+    // every date from 0001 to 0099 that the server engine reads. setFullYear
+    // takes the year literally, so the round trip (and the serial) names the
+    // year the text does.
+    const date = new Date(0);
+    date.setFullYear(year, month - 1, day);
+    date.setHours(0, 0, 0, 0);
     // Only a real date round-trips; a day the month does not have rolls over.
     if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
         return null;
