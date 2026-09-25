@@ -148,9 +148,14 @@ function formatCoefficient(value) {
  * @param {{re: number, im: number}} z - The coefficients to render.
  * @param {string} [suffix='i'] - The imaginary unit to print (``i`` or ``j``).
  * @returns {string} The complex number, e.g. ``3+4i`` or ``-4j``.
+ * @throws {Error} ``#NUM!`` when a coefficient is not finite. Math.sinh and
+ * friends quietly answer Infinity where the server engine's math raises, and a
+ * coefficient a double cannot hold is not a complex value on either side; the
+ * check keeps ``IMSINH(1e300)`` from printing text like ``Infinity-NaNi``.
  */
 function formatComplex(z, suffix = 'i') {
     const { re, im } = z;
+    if (!Number.isFinite(re) || !Number.isFinite(im)) throw new Error(ErrorCodes.NUM);
     let result = '';
     if (re !== 0) result += formatCoefficient(re);
     if (im !== 0) {
