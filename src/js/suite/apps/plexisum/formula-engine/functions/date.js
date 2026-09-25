@@ -33,6 +33,18 @@ function serialToDate(serial) {
     return new Date(EXCEL_EPOCH.getTime() + serial * MS_PER_DAY);
 }
 
+// Convert the *date part* of an Excel serial to a Date.
+//
+// The fraction of a serial is the time of day, which never moves the date, so
+// the date readers take the serial's integer part. Truncating toward zero
+// (rather than flooring) is what the server engine's `int()` does, so
+// DAY(-2.5) reads 28 on both sides: the raw fraction landed half a day into
+// 1899-12-27 here and answered 27. HOUR/MINUTE/SECOND read the fraction, so
+// they still call serialToDate directly.
+function serialToDateParts(serial) {
+    return serialToDate(Math.trunc(serial));
+}
+
 // Read a serial and reject one that names no representable date.
 function checkedSerial(value) {
     const serial = toNumber(value);
@@ -235,7 +247,7 @@ export const DateFunctions = {
      */
     YEAR: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(checkedSerial(args[0]));
+        const date = serialToDateParts(checkedSerial(args[0]));
         return date.getFullYear();
     },
     
@@ -244,7 +256,7 @@ export const DateFunctions = {
      */
     MONTH: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(checkedSerial(args[0]));
+        const date = serialToDateParts(checkedSerial(args[0]));
         return date.getMonth() + 1;
     },
     
@@ -253,7 +265,7 @@ export const DateFunctions = {
      */
     DAY: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(checkedSerial(args[0]));
+        const date = serialToDateParts(checkedSerial(args[0]));
         return date.getDate();
     },
     
@@ -262,8 +274,12 @@ export const DateFunctions = {
      */
     DAYS: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        const end = toNumber(args[0]);
-        const start = toNumber(args[1]);
+        // DAYS is a whole-day difference: the fraction of a serial is a time
+        // of day, so each date is read through its integer part. Subtracting
+        // the raw serials made DAYS(10.9, 0.1) 10.8 here where the server
+        // engine (and Excel) answer 10.
+        const end = Math.trunc(toNumber(args[0]));
+        const start = Math.trunc(toNumber(args[1]));
         return end - start;
     },
     
@@ -273,7 +289,7 @@ export const DateFunctions = {
     EOMONTH: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(checkedSerial(args[0]));
+        const startDate = serialToDateParts(checkedSerial(args[0]));
         const months = Math.trunc(toNumber(args[1]));
         
         // Normalise to a non-negative month index. JavaScript's % keeps the
@@ -296,7 +312,7 @@ export const DateFunctions = {
     EDATE: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(checkedSerial(args[0]));
+        const startDate = serialToDateParts(checkedSerial(args[0]));
         const months = Math.trunc(toNumber(args[1]));
         
         // Normalise to a non-negative month index. JavaScript's % keeps the
@@ -326,7 +342,7 @@ export const DateFunctions = {
     WEEKDAY: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
         
-        const date = serialToDate(checkedSerial(args[0]));
+        const date = serialToDateParts(checkedSerial(args[0]));
         const returnType = Math.trunc(args.length === 2 ? toNumber(args[1]) : 1);
         
         const weekday = date.getDay(); // 0 = Sunday, 6 = Saturday
@@ -350,7 +366,7 @@ export const DateFunctions = {
     WEEKNUM: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
         
-        const date = serialToDate(checkedSerial(args[0]));
+        const date = serialToDateParts(checkedSerial(args[0]));
         const returnType = Math.trunc(args.length === 2 ? toNumber(args[1]) : 1);
         
         if (returnType === 21) return isoWeekNumber(date);
@@ -375,8 +391,8 @@ export const DateFunctions = {
     NETWORKDAYS: (args) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(checkedSerial(args[0]));
-        const endDate = serialToDate(checkedSerial(args[1]));
+        const startDate = serialToDateParts(checkedSerial(args[0]));
+        const endDate = serialToDateParts(checkedSerial(args[1]));
         // Bound the day-by-day walk, mirroring the server engine (and Excel's
         // #NUM! for an unrepresentable span) so one formula cannot stall a
         // viewport read.
@@ -412,7 +428,7 @@ export const DateFunctions = {
     WORKDAY: (args) => {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
-        const startDate = serialToDate(checkedSerial(args[0]));
+        const startDate = serialToDateParts(checkedSerial(args[0]));
         const days = Math.trunc(toNumber(args[1]));
         // Bound the walk, mirroring the server engine: WORKDAY(1, 10^9) would
         // otherwise loop for hours on a read path.
