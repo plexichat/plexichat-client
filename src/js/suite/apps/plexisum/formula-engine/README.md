@@ -242,6 +242,16 @@ clamps an out-of-range start, which used to answer length + 1 here. The server
 engine counts the same units through its UTF-16 helpers rather than slicing
 code points directly, which used to answer 1 for `LEN("😀")`.
 
+**A number renders the way JavaScript prints it.** Converting a number to text
+-- the `&` operator, `TEXT`'s fallback, `VALUE`, a criteria comparison -- goes
+through the ECMAScript `Number::toString` rule, i.e. `String(value)`: the
+shortest round-tripping decimal, written plainly from `1e-6` up to (but not
+including) `1e21` and in scientific notation otherwise, with no zero padding on
+the exponent. So `1e-5` is `0.00001`, `1e-6` is `0.000001`, `1e-7` is `1e-7`,
+`1e21` is `1e+21` and `1e300` is `1e+300`. The server engine renders numbers
+through the same rule instead of Python's `str`, which disagreed at both ends
+(`1e-05`, `1e-07`, and the full 22- and 301-digit expansions).
+
 **`REPT` is bounded.** Both engines refuse to build past 32,767 UTF-16 code
 units — the same units `LEN` counts — so `REPT("x", 32768)` and
 `REPT("😀", 16384)` are `#VALUE!` on either side and a single formula cannot
