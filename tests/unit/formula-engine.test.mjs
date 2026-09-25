@@ -1802,6 +1802,21 @@ test('BESSELY matches scipy reference values', () => {
     expectNumber(y2b, -0.005868082442208563, 1e-8);
 });
 
+test('BESSELJ/BESSELY answer #NUM! past the range the series can hold', () => {
+    const r = resolverFrom(new Map());
+    const e = createFormulaEngine();
+    // A term of the 40-term series overflows the doubles out here, which used
+    // to leak a NaN into the cell; an overflowing double is not a cell value.
+    assert.equal(e.evaluate('=BESSELJ(281474976710655, 0)', r), '#NUM!');
+    assert.equal(e.evaluate('=BESSELY(281474976710655, 0)', r), '#NUM!');
+    assert.equal(e.evaluate('=BESSELJ(1e308, 0)', r), '#NUM!');
+    assert.equal(e.evaluate('=BESSELY(1e308, 0)', r), '#NUM!');
+    // The Y recurrence runs to a NaN at a huge order; the J series needs no
+    // loop at all there, since every factorial past 170! is already +inf.
+    assert.equal(e.evaluate('=BESSELY(1, 1000000)', r), '#NUM!');
+    expectNumber(e.evaluate('=BESSELJ(1, 1000000)', r), 0);
+});
+
 test('complex parsing keeps a bare imaginary coefficient imaginary', () => {
     const r = resolverFrom(new Map());
     const e = createFormulaEngine();

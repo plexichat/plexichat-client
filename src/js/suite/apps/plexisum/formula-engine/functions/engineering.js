@@ -42,6 +42,11 @@ function toBase(value, base, places, digits = null) {
 // Small local helpers for series expansions (factorial).
 const StatisticalHelpers = {
     fact(n) {
+        // A factorial past 170 leaves the doubles. Returning as soon as it
+        // overflows keeps a huge order from spinning a loop that cannot
+        // produce a representable number; the loop below would answer the
+        // same Infinity.
+        if (n > 170) return Infinity;
         let r = 1;
         for (let i = 2; i <= n; i++) r *= i;
         return r;
@@ -563,9 +568,14 @@ export const EngineeringFunctions = {
         let sum = 0;
         for (let k = 0; k < 40; k++) {
             const term = Math.pow(-1, k) / (StatisticalHelpers.fact(k) * StatisticalHelpers.fact(k + n)) * Math.pow(x / 2, 2 * k + n);
+            // A term past the doubles means the argument is past the range
+            // the 40-term series can hold; an overflowing double is not a
+            // cell value, so the answer is #NUM! rather than a NaN.
+            if (!Number.isFinite(term)) throw new Error(ErrorCodes.NUM);
             sum += term;
             if (Math.abs(term) < 1e-14) break;
         }
+        if (!Number.isFinite(sum)) throw new Error(ErrorCodes.NUM);
         return sum;
     },
 
@@ -584,15 +594,19 @@ export const EngineeringFunctions = {
         const y0Series = (xv) => {
             const j0v = EngineeringFunctions.BESSELJ([xv, 0]);
             let s = (2 / Math.PI) * (Math.log(xv / 2) + gamma) * j0v;
+            if (!Number.isFinite(s)) throw new Error(ErrorCodes.NUM);
             for (let k = 1; k < 40; k++) {
                 let hk = 0;
                 for (let j = 1; j <= k; j++) hk += 1 / j;
                 const term = Math.pow(-1, k - 1) * hk
                     / (StatisticalHelpers.fact(k) * StatisticalHelpers.fact(k))
                     * Math.pow(xv / 2, 2 * k);
+                // As in BESSELJ above, a term past the doubles is #NUM!.
+                if (!Number.isFinite(term)) throw new Error(ErrorCodes.NUM);
                 s += (2 / Math.PI) * term;
                 if (k > 2 && Math.abs(term) < 1e-16) break;
             }
+            if (!Number.isFinite(s)) throw new Error(ErrorCodes.NUM);
             return s;
         };
         const y0 = y0Series(x);
@@ -611,11 +625,19 @@ export const EngineeringFunctions = {
             const eps = 1e-6 * Math.max(1, x);
             y1 = -(y0Series(x + eps) - y0Series(x - eps)) / (2 * eps);
         }
-        if (n === 1) return y1;
+        if (n === 1) {
+            if (!Number.isFinite(y1)) throw new Error(ErrorCodes.NUM);
+            return y1;
+        }
         // Upward recursion: Y_{n+1} = (2n/x) Y_n - Y_{n-1}
         let yPrev = y0, yCurr = y1;
+        if (!Number.isFinite(yCurr)) throw new Error(ErrorCodes.NUM);
         for (let i = 1; i < n; i++) {
             const yNext = (2 * i / x) * yCurr - yPrev;
+            // The recurrence leaves the doubles long before it reaches a huge
+            // order; stopping here keeps the loop from spinning to the end on
+            // values no cell can hold.
+            if (!Number.isFinite(yNext)) throw new Error(ErrorCodes.NUM);
             yPrev = yCurr;
             yCurr = yNext;
         }
