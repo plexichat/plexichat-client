@@ -129,10 +129,13 @@ export const TextFunctions = {
         const text = toText(args[0]);
         const numChars = args.length === 2 ? toNumber(args[1]) : 1;
         if (numChars < 0) throw new Error(ErrorCodes.VALUE);
-        // `slice(-0)` is `slice(0)`, i.e. the whole string, so zero needs its
-        // own branch to match the empty result Excel returns.
-        if (numChars === 0) return '';
-        return text.slice(-numChars);
+        // Truncate before slicing. `slice(-0.5)` is `slice(-0)`, i.e. the
+        // whole string, so RIGHT("abc", 0.5) used to return "abc" where Excel
+        // and the server engine take 0 characters. Zero also needs its own
+        // branch because `slice(-0)` is `slice(0)`, the whole string.
+        const count = Math.trunc(numChars);
+        if (count === 0) return '';
+        return text.slice(-count);
     },
     
     /**
