@@ -81,6 +81,13 @@ fails a test instead of drifting silently until someone notices a different
 answer on screen. The server repository carries a byte-identical copy of the
 same file — keep the two in step.
 
+`tests/unit/formula-cross-engine.test.mjs` adds the live half: a seeded stream
+of random formulas -- the operators and the text, math, date, engineering and
+complex families over the ends of the double range -- is evaluated here and in
+the server engine (under python, see `cross_engine_probe.py`), and a
+disagreement fails the test. It skips unless python and the server checkout are
+present.
+
 Two rules explain most of the behaviour:
 
 **An error operand propagates.** Pass an error into a function and it comes
@@ -92,7 +99,9 @@ registered as lazy:
 
 - `COUNT` counts numbers only, so an error is simply not counted;
 - `COUNTA` counts anything non-empty, and an error is data;
-- `COUNTBLANK` counts an error cell as non-blank;
+- `COUNTBLANK` counts an error *cell* as non-blank, while an error written
+  into the formula still propagates -- `COUNTBLANK(A5)` is 0 and
+  `COUNTBLANK(1/0)` is `#DIV/0!`;
 - the `IS*` family reports `FALSE`, `TYPE` reports `16` and `ERROR.TYPE` reports
 the error's code.
 
@@ -273,7 +282,7 @@ Deliberate, and shared with the server engine unless noted:
 | `DATE`/`YEAR`/`MONTH`/`DAY` before 1900-03-01 | Excel's serials | one day lower; modern serials match |
 | `DATEVALUE` of a text date before 1900-01-01 | `#VALUE!` | read as a serial, so `DATEVALUE("0001-01-01")` is `-693593` |
 | single-argument `ROUND`/`ROUNDUP`/`ROUNDDOWN` | a formula error | `#VALUE!` — `num_digits` is required |
-| `SINH`/`COSH` of an argument past ~710 | `#NUM!` | `#NUM!` — an overflowing double is not a cell value |
+| `SINH`/`COSH` of an argument past ~710, and any complex result whose coefficient a double cannot hold | `#NUM!` | `#NUM!` — an overflowing double is not a cell value |
 | multi-cell `OFFSET`, and `INDEX`'s whole-column/whole-row forms | one reference | a row-major matrix (the server engine uses a flat list) |
 | the dynamic-array family (`SORT`, `FILTER`, `HSTACK`, `TAKE`, `WRAPROWS`, …), the `LINEST`/`LOGEST`/`TREND`/`GROWTH` regression machinery, the volatile `RAND`/`RANDBETWEEN`/`RANDARRAY` trio, the introspective forms (`ISREF`, `ISFORMULA`, `SHEET`/`SHEETS`, `INFO`, `ISOMITTED`, `LAMBDA`/`LET`) and the array-plumbing wrappers (`ARRAYFORMULA`, `ANDARRAY`, `ORARRAY`) | implemented | `#NAME?` in the server engine, implemented here |
 
