@@ -1,0 +1,272 @@
+/**
+ * Differential fuzz: this engine against the server engine, live.
+ *
+ * The mirror image of the server repository's ``test_sum_cross_engine_fuzz.py``.
+ * That one hands a seeded stream of random formulas to this engine under node;
+ * this one generates its own seeded stream and hands it to the server engine
+ * under python (see ``cross_engine_probe.py``), so a divergence is caught from
+ * either side of the pair -- and a checkout that only has this engine can still
+ * run the check whenever python and the server repository are present.
+ *
+ * The stream covers random doubles and random text through the operators and
+ * the text, math, logical, date, engineering and complex families: the corners
+ * an enumerated alphabet leaves out. The magnitudes run out to the ends of the
+ * double range on purpose, which is where the number-to-text rule and the
+ * complex overflow rule live.
+ *
+ * A number is compared with the same tolerance the server-side fuzz uses (the
+ * transcendental functions call each runtime's own libm, which can differ by
+ * one unit in the last place); text, booleans, errors, blanks and exceptions
+ * are compared exactly.
+ *
+ * Run with: node --test tests/unit/formula-cross-engine.test.mjs
+ * Set PLEXICHAT_SERVER_PATH (and PLEXICHAT_PYTHON) when the two repositories
+ * are not siblings.
+ */
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { createFormulaEngine } from '../../src/js/suite/apps/plexisum/formula-engine/index.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TABLE_URL = new URL('./data/formula-parity-cases.json', import.meta.url);
+const TABLE = JSON.parse(readFileSync(TABLE_URL));
+const PROBE = join(HERE, 'cross_engine_probe.py');
+const SERVER_ENTRY = join('src', 'core', 'suite', 'sum', 'formulas.py');
+
+// The fuzz is seeded, so a failure names the formula and both answers and does
+// not depend on the run order.
+const SEED = 20260925;
+const ITERATIONS = 1200;
+
+// The characters both runtimes case-fold and match identically: ASCII, a few
+// accented letters, the sharp s and its capital, the micro sign and Greek mu,
+// the sigma pair, the dotted/dotless i, and the wildcard characters the
+// criteria match on.
+const TEXT_ALPHABET = "abcABC 012.*?~-_ßẞåÅµμσςİıéÉ'!@#";
+
+const BINARY_OPERATORS = ['+', '-', '*', '/', '^', '&', '=', '<>', '<', '>', '<=', '>='];
+const ONE_ARG = ['LEN', 'UPPER', 'LOWER', 'TRIM', 'CLEAN', 'PROPER', 'VALUE',
+    'NUMBERVALUE', 'ISNUMBER', 'ISTEXT', 'ISLOGICAL', 'ISBLANK', 'N', 'T', 'TYPE',
+    'ABS', 'SIGN', 'INT', 'TRUNC', 'SQRT', 'EXP', 'LN', 'LOG10', 'SIN', 'COS', 'TAN',
+    'ASIN', 'ACOS', 'ATAN', 'SINH', 'COSH', 'TANH', 'ERF', 'ERFC', 'FACT', 'CHAR',
+    'CODE', 'ROUND', 'DATEVALUE', 'DAY', 'MONTH', 'YEAR', 'WEEKDAY', 'SUMSQ',
+    'IMABS', 'IMREAL', 'IMAGINARY', 'IMARGUMENT', 'IMSQRT', 'IMEXP', 'IMLOG',
+    'IMSINH', 'IMCOSH', 'IMTANH'];
+const TWO_ARG = ['POWER', 'MOD', 'SUM', 'AVERAGE', 'MIN', 'MAX', 'PRODUCT', 'COUNT',
+    'COUNTA', 'EXACT', 'FIND', 'SEARCH', 'SUBSTITUTE', 'REPT', 'CONCATENATE', 'DAYS',
+    'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'LEFT', 'RIGHT', 'DELTA', 'GESTEP', 'BITAND',
+    'BITOR', 'BITXOR', 'COMBIN', 'PERMUT', 'IMSUM', 'IMSUB', 'IMPRODUCT', 'IMDIV',
+    'IMMOD', 'COMPLEX'];
+const THREE_ARG = ['IF', 'MID', 'SUM', 'AVERAGE', 'MAX', 'COUNT', 'REPLACE', 'DATE',
+    'TIME', 'IMSUM'];
+
+/**
+ * A deterministic 32-bit linear congruential generator.
+ * @param {number} seed - The starting state.
+ * @returns {() => number} The next value in [0, 1).
+ */
+function makeRng(seed) {
+    let state = seed >>> 0;
+    return () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 2 ** 32;
+    };
+}
+
+/**
+ * A random double as a literal both tokenizers read the same way.
+ *
+ * ``toString`` spells the shortest decimal that round-trips, which is also what
+ * Python's ``float`` reads, so both engines start from the identical double.
+ * The exponent range reaches both ends of a double on purpose.
+ * @param {() => number} rng - The generator.
+ */
+function randomNumber(rng) {
+    const roll = rng();
+    if (roll < 0.35) return String(Math.floor(rng() * 101) - 50);
+    if (roll < 0.65) return String((rng() - 0.5) * 2e4);
+    const exponent = rng() < 0.75 ? Math.floor(rng() * 41) - 20 : 300;
+    return String((rng() || 0.5) * 2 ** exponent * (rng() < 0.5 ? 1 : -1));
+}
+
+/**
+ * Random text, quoted for a formula.
+ * @param {() => number} rng - The generator.
+ */
+function randomText(rng) {
+    const length = Math.floor(rng() * 9);
+    let text = '';
+    for (let index = 0; index < length; index += 1) {
+        text += TEXT_ALPHABET[Math.floor(rng() * TEXT_ALPHABET.length)];
+    }
+    return `"${text.replaceAll('"', '""')}"`;
+}
+
+function operand(rng) {
+    return rng() < 0.5 ? randomNumber(rng) : randomText(rng);
+}
+
+/**
+ * The seeded formula stream.
+ * @returns {string[]} The formulas to compare.
+ */
+function formulas() {
+    const rng = makeRng(SEED);
+    const generated = [];
+    for (let index = 0; index < ITERATIONS; index += 1) {
+        const roll = rng();
+        if (roll < 0.3) {
+            const operator = BINARY_OPERATORS[Math.floor(rng() * BINARY_OPERATORS.length)];
+            generated.push(`(${operand(rng)})${operator}(${operand(rng)})`);
+        } else if (roll < 0.4) {
+            generated.push(`${rng() < 0.5 ? '-' : '+'}(${operand(rng)})`);
+        } else if (roll < 0.68) {
+            const name = ONE_ARG[Math.floor(rng() * ONE_ARG.length)];
+            generated.push(`${name}(${operand(rng)})`);
+        } else if (roll < 0.9) {
+            const name = TWO_ARG[Math.floor(rng() * TWO_ARG.length)];
+            generated.push(`${name}(${operand(rng)},${operand(rng)})`);
+        } else {
+            const name = THREE_ARG[Math.floor(rng() * THREE_ARG.length)];
+            generated.push(`${name}(${operand(rng)},${operand(rng)},${operand(rng)})`);
+        }
+    }
+    return generated;
+}
+
+/** Turn "A5" into a 0-based {row, col}, as the parity test does. */
+function parseRef(ref) {
+    const letters = ref.replace(/[^A-Za-z]/g, '').toUpperCase();
+    const digits = ref.replace(/[^0-9]/g, '');
+    let column = 0;
+    for (const char of letters) column = column * 26 + (char.charCodeAt(0) - 64);
+    return { row: Number(digits) - 1, col: column - 1 };
+}
+
+const CELLS = new Map();
+for (const [ref, entry] of Object.entries(TABLE.grid)) {
+    const { row, col } = parseRef(ref);
+    const cell = entry && typeof entry === 'object'
+        ? { value_type: 'formula', value: null, formula: entry.formula }
+        : { value_type: typeof entry, value: entry, formula: null };
+    CELLS.set(`${row},${col}`, cell);
+}
+
+function resolver(sheet, row, col) {
+    return CELLS.get(`${row},${col}`) ?? null;
+}
+
+/** Encode a result the way the Python probe does. */
+function typed(value) {
+    if (typeof value === 'boolean') return { kind: 'boolean', value };
+    if (typeof value === 'number') {
+        if (!Number.isFinite(value)) return { kind: 'nonfinite', value: String(value) };
+        return { kind: 'number', value };
+    }
+    if (value === null || value === undefined) return { kind: 'blank' };
+    if (typeof value === 'string' && value.startsWith('#')) {
+        return { kind: 'error', value };
+    }
+    return { kind: 'text', value };
+}
+
+/** Compare two typed results, tolerating a libm ulp on a number. */
+function same(ours, theirs) {
+    if (ours.kind !== theirs.kind) return false;
+    if (ours.kind === 'number') {
+        const left = Number(ours.value);
+        const right = Number(theirs.value);
+        if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
+        return Math.abs(left - right) <= 1e-9 + 1e-12 * Math.max(Math.abs(left), Math.abs(right));
+    }
+    return ours.value === theirs.value;
+}
+
+function describe(result) {
+    if (result.kind === 'blank') return 'blank';
+    return `${result.kind}:${result.value}`;
+}
+
+/** The server checkout: PLEXICHAT_SERVER_PATH, or a sibling directory. */
+function serverRoot() {
+    const roots = [];
+    if (process.env.PLEXICHAT_SERVER_PATH) roots.push(resolve(process.env.PLEXICHAT_SERVER_PATH));
+    roots.push(resolve(HERE, '..', '..', '..', 'plexichat'));
+    for (const root of roots) {
+        if (existsSync(join(root, SERVER_ENTRY))) return root;
+    }
+    return null;
+}
+
+/** The interpreter to run the probe with. */
+function pythonFor(root) {
+    if (process.env.PLEXICHAT_PYTHON) return process.env.PLEXICHAT_PYTHON;
+    const venv = join(root, '.venv', 'bin', 'python');
+    if (existsSync(venv)) return venv;
+    const windows = join(root, '.venv', 'Scripts', 'python.exe');
+    if (existsSync(windows)) return windows;
+    return 'python3';
+}
+
+const ROOT = serverRoot();
+const UNAVAILABLE = ROOT
+    ? false
+    : 'the cross-engine fuzz needs python and the plexichat server checkout; '
+        + 'set PLEXICHAT_SERVER_PATH when the two are not siblings';
+
+/** Run the batch through the server engine under python. */
+function serverResults(list) {
+    const completed = spawnSync(
+        pythonFor(ROOT),
+        [PROBE, fileURLToPath(TABLE_URL), ROOT],
+        {
+            input: JSON.stringify({ formulas: list }),
+            encoding: 'utf8',
+            timeout: 300000,
+            maxBuffer: 64 * 1024 * 1024,
+        },
+    );
+    assert.equal(
+        completed.status,
+        0,
+        'the server probe failed:\n' + (completed.stderr || completed.stdout),
+    );
+    const results = JSON.parse(completed.stdout).results;
+    assert.equal(results.length, list.length, 'the server probe lost a result');
+    return results;
+}
+
+test('the two engines agree on random formulas', { skip: UNAVAILABLE }, () => {
+    const list = formulas();
+    const engine = createFormulaEngine();
+    const ours = list.map((formula) => {
+        try {
+            return typed(engine.evaluate(formula, resolver));
+        } catch (error) {
+            return { kind: 'throw', value: String(error && error.message) };
+        }
+    });
+    const theirs = serverResults(list);
+
+    const divergences = [];
+    list.forEach((formula, index) => {
+        if (!same(ours[index], theirs[index])) {
+            divergences.push(
+                `${formula}   client ${describe(ours[index])}   server ${describe(theirs[index])}`,
+            );
+        }
+    });
+    assert.equal(
+        divergences.length,
+        0,
+        `${divergences.length} of ${list.length} generated formulas answered differently `
+        + '(client vs server):\n  ' + divergences.slice(0, 25).join('\n  ')
+        + '\nAdd the agreed answer to the shared case table, or fix the engine that is wrong.',
+    );
+});
