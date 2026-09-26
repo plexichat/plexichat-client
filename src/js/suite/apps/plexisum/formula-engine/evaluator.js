@@ -23,6 +23,13 @@ export const ErrorCodes = {
 const MAX_CALL_DEPTH = 100;
 const MAX_DEPENDENCIES = 200000;
 
+// Cap on the per-argument iteration count of the numeric loops that walk one
+// step per unit of an argument (DB's depreciation periods, BINOMDIST's summed
+// successes, POISSON's summed events). Those arguments are unrestricted
+// doubles, so without this a single formula could drive the loop for hours; a
+// value past the cap is #NUM!. Shared with the server engine.
+export const MAX_LOOP_ITERATIONS = 100000;
+
 // A complete signed decimal, optionally in scientific notation. Excel reads a
 // text argument as a number only when the *whole* string does: parseFloat()
 // stops at the first character it cannot read, so "2abc" was silently treated

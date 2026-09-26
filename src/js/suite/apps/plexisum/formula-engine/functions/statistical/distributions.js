@@ -3,7 +3,7 @@
  * weibull, gamma, and beta CDFs/PDFs plus their inverses.
  */
 
-import { toNumber, ErrorCodes } from '../../evaluator.js';
+import { toNumber, ErrorCodes, MAX_LOOP_ITERATIONS } from '../../evaluator.js';
 import { gaussian, gammaln, regGammaP, betai, numericValues } from './helpers.js';
 import { fact, combin } from './combinatorics.js';
 
@@ -75,9 +75,18 @@ const DistributionFunctions = {
         // 0 made a nonsense argument look like a real result.
         if (s > trials) throw new Error(ErrorCodes.NUM);
         if (cumulative) {
+            // One term per success. A count large enough to make that unbounded
+            // work is #NUM! rather than a hang: a formula is untrusted input.
+            if (s > MAX_LOOP_ITERATIONS) throw new Error(ErrorCodes.NUM);
             let sum = 0;
+            // combin(trials, i) rebuilds its running product from scratch on
+            // every call, which makes the sum quadratic. Walk the same product
+            // once here, rounding each step exactly as combin does, so every
+            // term stays identical while each iteration is O(1).
+            let coefficient = 1;
             for (let i = 0; i <= s; i++) {
-                sum += combin(trials, i) * Math.pow(p, i) * Math.pow(1 - p, trials - i);
+                if (i > 0) coefficient = coefficient * (trials - (i - 1)) / i;
+                sum += Math.round(coefficient) * Math.pow(p, i) * Math.pow(1 - p, trials - i);
             }
             return sum;
         }
@@ -91,8 +100,17 @@ const DistributionFunctions = {
         const cumulative = !!args[2];
         if (x < 0 || lambda <= 0) throw new Error(ErrorCodes.NUM);
         if (cumulative) {
+            if (x > MAX_LOOP_ITERATIONS) throw new Error(ErrorCodes.NUM);
             let sum = 0;
-            for (let i = 0; i <= x; i++) sum += Math.exp(-lambda) * Math.pow(lambda, i) / fact(i);
+            // fact(i) rebuilds the product up to i on every term, which makes
+            // the sum quadratic. Carry the same product across the loop instead
+            // -- fact(i) is exactly that running product -- so every term stays
+            // identical while each iteration is O(1).
+            let factorial = 1;
+            for (let i = 0; i <= x; i++) {
+                if (i >= 2 && Number.isFinite(factorial)) factorial *= i;
+                sum += Math.exp(-lambda) * Math.pow(lambda, i) / factorial;
+            }
             return sum;
         }
         return Math.exp(-lambda) * Math.pow(lambda, x) / fact(x);
@@ -205,7 +223,13 @@ const DistributionFunctions = {
         let lo = 0, hi = 1;
         for (let i = 0; i < 100; i++) {
             const mid = (lo + hi) / 2;
-            if (betai(mid, alpha, beta) < p) lo = mid; else hi = mid;
+            const cdf = betai(mid, alpha, beta);
+            // An incomplete beta that left the reals cannot be inverted: the
+            // parameters are past what the double arithmetic can resolve, so
+            // answer #NUM! rather than converging on whatever the overflow
+            // left behind (the server engine makes the same check).
+            if (!Number.isFinite(cdf)) throw new Error(ErrorCodes.NUM);
+            if (cdf < p) lo = mid; else hi = mid;
             if (hi - lo < 1e-12) break;
         }
         const t = (lo + hi) / 2;

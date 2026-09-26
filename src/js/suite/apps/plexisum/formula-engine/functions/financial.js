@@ -5,7 +5,7 @@
  * Loan and investment calculations with precise formulas.
  */
 
-import { toNumber, ErrorCodes } from '../evaluator.js';
+import { toNumber, ErrorCodes, MAX_LOOP_ITERATIONS } from '../evaluator.js';
 import { dateTextSerial } from './date.js';
 
 const FinancialFunctions = {
@@ -452,6 +452,10 @@ const FinancialFunctions = {
         let depreciation = 0;
         
         for (let i = 1; i <= period; i++) {
+            // A period long enough to walk this loop for hours is not a
+            // depreciation either engine can answer for; a formula is untrusted
+            // input, so it is #NUM! rather than a hang.
+            if (i > MAX_LOOP_ITERATIONS) throw new Error(ErrorCodes.NUM);
             if (i === 1) {
                 depreciation = cost * rate * month / 12;
             } else if (i === life + 1) {
@@ -460,6 +464,13 @@ const FinancialFunctions = {
                 depreciation = bookValue * rate;
             }
             bookValue -= depreciation;
+            // Past life + 1 every remaining period takes the bookValue * rate
+            // branch, and once that has underflowed to zero it stays zero: the
+            // book no longer moves, so the remaining periods cannot change the
+            // answer and the loop can stop. The life + 1 branch itself is
+            // excluded -- its (12 - month) factor makes it zero for a
+            // twelve-month year, and the periods after it are nonzero again.
+            if (depreciation === 0 && i > life + 1) break;
         }
         
         return depreciation;

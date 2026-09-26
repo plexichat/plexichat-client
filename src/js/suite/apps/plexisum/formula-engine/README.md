@@ -214,6 +214,18 @@ series can hold; at a huge order with a small `x`, `BESSELJ` underflows to
 `0` while the `BESSELY` recurrence leaves the doubles (`#NUM!`). `NPV` reads a range argument as the cash-flow series (its
 numbers only, the way Excel ignores text and logicals inside a reference).
 
+**A per-unit loop is bounded.** `DB` walks one period at a time, and
+`BINOMDIST`/`POISSON` sum one term per success or event. Those arguments are
+unrestricted doubles, so without a bound a single formula could drive the loop
+for hours; past `MAX_LOOP_ITERATIONS` steps the answer is `#NUM!` rather than a
+hang, shared with the server engine. The depreciation loop also stops as soon
+as its step underflows to zero past the asset's life, because the book can no
+longer move and the remaining periods cannot change the answer. The cumulative
+sums walk their own term product rather than rebuilding it, so each step is
+O(1) and the bound is the iteration count alone. The same rule covers the
+inverse distributions: `GAMMAINV`/`BETAINV` answer `#NUM!` where a factor
+leaves the doubles mid-solve, the server engine answering the same #NUM!.
+
 **A zero discount factor is `#DIV/0!`.** `NPV` and `XNPV` divide by
 `(1 + rate)` raised to the period, so a rate of -1 makes the denominator zero.
 Excel treats that as the division by zero it is, so the answer is `#DIV/0!`
