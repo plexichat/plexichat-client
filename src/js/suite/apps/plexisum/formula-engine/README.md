@@ -354,6 +354,37 @@ parameter's default — `LEFT("abc",)` is `""`, not `"a"`. Whether Excel applies
 the default for an empty argument rather than coercing it is not pinned down
 here, so both engines simply agree with each other.
 
+### Still-open engine-to-engine differences
+
+A range used where a single value is expected follows the pooled-argument
+rule — a one-cell range is that cell, an error cell propagates and more than
+one cell is `#VALUE!` — so `LEN(A1:A3)` is `#VALUE!` and `LEN(A1:A5)` is
+`#DIV/0!` here and on the server, and the shared case table holds both sides
+to it. `tests/unit/formula-sweep.test.mjs` is the exhaustive counterpart: it
+calls every registered function at arities zero through four over numbers,
+text, an error, a blank, a logical, a cell, a multi-cell range and the error
+cell, compares each answer with the server engine live, and fails on any
+disagreement outside the three classes below. (The client-only functions — the
+introspective forms and the regression machinery — are excluded: the server
+answers `#NAME?` for them, as the table above records.)
+
+- a **multi-cell range passed where one value is expected**. The two engines
+  order their argument checks differently around a range, so a function that
+  flattens its arguments (the value and text families) and a function that
+  evaluates a slot directly (`IF`, `NOT`, `AND`, the lookup and criteria
+  slots) do not agree on every corner. The one-cell range, the plain
+  multi-cell range and the error cell are the three cases the table pins;
+  other combinations are open.
+- the **order of the arity check and error propagation**: whether a stray
+  argument to a fixed-arity call is `#VALUE!` before or after an error operand
+  is propagated differs by function.
+- a **matrix result** such as `FREQUENCY`: the differential probes compare a
+  matrix by identity, so the two sides never read as equal even when the
+  counts match.
+
+None of these change an ordinary formula; each shows up only on a malformed
+call (a stray argument, a range where a scalar belongs) or an error operand.
+
 ## Related Code
 
 - **Tokenizer**: `tokenizer.js:1-138` — Token types and precedence
