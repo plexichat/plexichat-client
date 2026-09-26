@@ -14,6 +14,13 @@
  * double range on purpose, which is where the number-to-text rule and the
  * complex overflow rule live.
  *
+ * A call-contract stream rides alongside it -- every fixed-arity name at
+ * arities zero to four, seeded fractional time serials, and the conversions,
+ * criteria ranges and lookups whose error order the two engines have
+ * disagreed about -- so the corners the generic draw never reaches are
+ * compared from this side too, without needing the server checkout to be
+ * present for anything other than the live comparison.
+ *
  * A number is compared with the same tolerance the server-side fuzz uses (the
  * transcendental functions call each runtime's own libm, which can differ by
  * one unit in the last place); text, booleans, errors, blanks and exceptions
@@ -162,6 +169,72 @@ function powerFormulas() {
     return generated;
 }
 
+// The call contract gets a stream of its own: the generic draw above only
+// calls each function at a valid arity with everyday operands, so it never
+// tried a stray argument (the server engine used to answer 1 for ABS(1, 2)),
+// a fractional time serial (SECOND rounded where this engine truncates), a
+// conversion whose number *and* places are bad (places is coerced first), an
+// error written into a criteria range against an error cell, or a lookup over
+// a range holding an error cell. A separate seed keeps every other function's
+// generated formulas byte-identical.
+const CONTRACT_SEED = 20260928;
+const CONTRACT_TIME_ITERATIONS = 200;
+
+// Every one-argument name called with two, every two-argument name with
+// three, and the optional-argument forms with one too many. The operand is
+// always valid, so a wrong arity is the only thing that can fail, which is
+// what makes a silently ignored extra argument visible. NOW and TODAY read the
+// clock, so they are absent.
+const CONTRACT_ARITY_NAMES = ['ABS', 'ACOS', 'ASIN', 'ATAN', 'COS', 'DEGREES',
+    'INT', 'ISBLANK', 'ISNUMBER', 'ISTEXT', 'LEN', 'LOWER', 'RADIANS', 'SIN',
+    'SQRT', 'TAN', 'TRIM', 'UPPER', 'CEILING', 'COUNTIF', 'FLOOR', 'MOD',
+    'POWER', 'ROUND', 'ROUNDDOWN', 'ROUNDUP', 'NETWORKDAYS', 'WORKDAY'];
+
+// Conversions whose number *and* places are bad: places is coerced first, so
+// the answer is the places error rather than the number one.
+const CONTRACT_ORDER_CALLS = ['BIN2OCT(18,"abc")', 'BIN2OCT(18.985,"abc")',
+    'BIN2HEX("101","y")', 'HEX2BIN("12345678901","x")',
+    'OCT2BIN("77777777777","z")', 'DEC2BIN(5,"x")'];
+
+// Criteria calls over a computed error (which propagates) and over the error
+// cell the shared table's grid holds in A5 (which only fails to match).
+const CONTRACT_RANGE_CALLS = ['COUNTIF(1/0,1)', 'SUMIF(1/0,1)',
+    'SUMIF(1,1,1/0)', 'SUMIFS(1/0,1,1)', 'COUNTIFS(1/0,1)',
+    'COUNTIF(1/0,NA())', 'SUMIF(NA(),1,1/0)', 'COUNTIF(A5,1)', 'SUMIF(A5,1)',
+    'COUNTIF(A1:A5,2)', 'SUMIF(A1:A5,1,A1:A5)', 'COUNTIF(INDIRECT("A5"),1)'];
+
+// Lookups over the grid's A1:A5, which holds an error cell the lookup never
+// touches, plus the computed-error keys that still propagate out of one.
+const CONTRACT_LOOKUP_CALLS = ['INDEX(A1:A5,2)', 'MATCH(2,A1:A5,0)',
+    'LOOKUP(2,A1:A5)', 'XLOOKUP(2,A1:A5,A1:A5)',
+    'COUNTIF(OFFSET(A1,0,0,5,1),2)', 'INDEX(A1:A3,1/0)',
+    'MATCH(1/0,A1:A3,0)'];
+
+/**
+ * The call-contract stream: wrong arities, fractional time, conversion order,
+ * criteria-range errors and cell-by-cell lookups.
+ * @returns {string[]} The formulas to compare.
+ */
+function contractFormulas() {
+    const generated = [];
+    for (const name of CONTRACT_ARITY_NAMES) {
+        for (let arity = 0; arity <= 4; arity += 1) {
+            generated.push(`${name}(${Array(arity).fill('1').join(',')})`);
+        }
+    }
+    const rng = makeRng(CONTRACT_SEED);
+    const timeNames = ['HOUR', 'MINUTE', 'SECOND'];
+    for (let index = 0; index < CONTRACT_TIME_ITERATIONS; index += 1) {
+        const serial = (rng() - 0.5) * 200000 + rng();
+        const name = timeNames[Math.floor(rng() * timeNames.length)];
+        generated.push(`${name}(${serial})`);
+    }
+    generated.push(...CONTRACT_ORDER_CALLS);
+    generated.push(...CONTRACT_RANGE_CALLS);
+    generated.push(...CONTRACT_LOOKUP_CALLS);
+    return generated;
+}
+
 function formulas() {
     const rng = makeRng(SEED);
     const generated = [];
@@ -289,7 +362,7 @@ function serverResults(list) {
 }
 
 test('the two engines agree on random formulas', { skip: UNAVAILABLE }, () => {
-    const list = formulas().concat(powerFormulas());
+    const list = formulas().concat(powerFormulas(), contractFormulas());
     const engine = createFormulaEngine();
     const ours = list.map((formula) => {
         try {
