@@ -44,6 +44,17 @@ const SERVER_ENTRY = join('src', 'core', 'suite', 'sum', 'formulas.py');
 const SEED = 20260925;
 const ITERATIONS = 1200;
 
+// The power and root operators get a stream of their own for the same reason
+// the Bessel pair did on the server side: the narrow corners are the
+// *magnitudes*, and the generic draw above reaches the ends of the double range
+// only occasionally and almost never as a base and an exponent that meet on an
+// edge. The pairs here are built to land on them -- a base past one with an
+// exponent big enough to overflow, a denormal under a root, a negative base
+// under a fractional exponent -- which is where the two engines' libm and their
+// overflow rules can part company.
+const POWER_SEED = 20260927;
+const POWER_ITERATIONS = 400;
+
 // The characters both runtimes case-fold and match identically: ASCII, a few
 // accented letters, the sharp s and its capital, the micro sign and Greek mu,
 // the sigma pair, the dotted/dotless i, and the wildcard characters the
@@ -116,6 +127,41 @@ function operand(rng) {
  * The seeded formula stream.
  * @returns {string[]} The formulas to compare.
  */
+/**
+ * A magnitude for the power/root stream: the small integers that make a root
+ * exact, the fractions that make a fractional exponent, and a power of two at
+ * either end of the range -- the bases and exponents where a power overflows to
+ * #NUM! or a root underflows toward a denormal.
+ * @param {() => number} rng - The generator.
+ */
+function powerOperand(rng) {
+    const roll = rng();
+    if (roll < 0.25) return String(Math.floor(rng() * 21) - 10);
+    if (roll < 0.45) return String([0.5, 1.5, 2.0, 0.1, 0.9, -0.5, -2.0][Math.floor(rng() * 7)]);
+    if (roll < 0.7) return String(rng() * 2 - 1);
+    const exponent = roll < 0.85 ? Math.floor(rng() * 1024) : -Math.floor(rng() * 1075);
+    return String(2 ** exponent);
+}
+
+/**
+ * Powers and roots whose bases and exponents meet the range's ends.
+ * @returns {string[]} The formulas to compare.
+ */
+function powerFormulas() {
+    const rng = makeRng(POWER_SEED);
+    const generated = [];
+    for (let index = 0; index < POWER_ITERATIONS; index += 1) {
+        const roll = rng();
+        const base = powerOperand(rng);
+        const exponent = powerOperand(rng);
+        if (roll < 0.4) generated.push(`POWER(${base},${exponent})`);
+        else if (roll < 0.7) generated.push(`(${base})^(${exponent})`);
+        else if (roll < 0.85) generated.push(`SQRT(${base})`);
+        else generated.push(`(${base})^(1/(${exponent}))`);
+    }
+    return generated;
+}
+
 function formulas() {
     const rng = makeRng(SEED);
     const generated = [];
@@ -243,7 +289,7 @@ function serverResults(list) {
 }
 
 test('the two engines agree on random formulas', { skip: UNAVAILABLE }, () => {
-    const list = formulas();
+    const list = formulas().concat(powerFormulas());
     const engine = createFormulaEngine();
     const ours = list.map((formula) => {
         try {
