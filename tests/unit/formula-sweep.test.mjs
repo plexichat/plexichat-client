@@ -13,16 +13,17 @@
  *
  * Every divergence must fall under one of the *documented, still-open* classes
  * below; anything else fails, so a new disagreement cannot slip in unnoticed
- * while the open ones stay visible. The fixed scalar-slot behaviour is pinned
- * separately by the shared case table, which both engines are held to. The
- * client-only functions (the introspective forms and the regression machinery)
- * answer #NAME? on the server, so they are excluded from the sweep entirely:
+ * while the open ones stay visible. The fixed behaviour -- the scalar-slot
+ * range rule, the arity-first rejection of a stray argument and the
+ * propagation of an error operand -- is pinned separately by the shared case
+ * table, which both engines are held to. The client-only functions (the
+ * introspective forms and the regression machinery) answer #NAME? on the
+ * server, so they are excluded from the sweep entirely:
  *
- * - ``range-arg``: a multi-cell range -- not fully pinned; the two engines
- *   order their argument checks differently around a range.
- * - ``error-operand``: an error written into the formula or read from the
- *   error cell A5 -- the arity check and error propagation are ordered
- *   differently on the two sides.
+ * - ``range-arg``: a multi-cell range where one value is expected -- not fully
+ *   pinned; the server flattens a range before dispatch while the client reads
+ *   it per slot, so the two disagree on the corners the shared table does not
+ *   pin.
  * - ``array-result``: a function that answers a matrix (FREQUENCY); the probes
  *   compare a matrix by identity, so the two can never read as equal.
  *
@@ -83,14 +84,9 @@ const OPEN_RULES = [
     },
     {
         id: 'range-arg',
-        // A multi-cell range (``A1:A5``): the two engines order their argument
-        // checks differently around a range.
+        // A multi-cell range (``A1:A5``): the server flattens it before
+        // dispatch, the client reads it per slot.
         matches: ({ formula }) => /\d+:[A-Z]+\d+/.test(formula),
-    },
-    {
-        id: 'error-operand',
-        // An error written into the formula, or the error cell A5.
-        matches: ({ formula }) => /1\/0|NA\(\)|\bA5\b/.test(formula),
     },
 ];
 
