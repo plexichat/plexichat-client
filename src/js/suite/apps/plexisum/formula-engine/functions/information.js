@@ -5,7 +5,7 @@
  * TYPE, ERROR.TYPE, N, NA, ISREF, ISTEXT, ISNONTEXT, ISFORMULA
  */
 
-import { toNumber, isNumeric, isError, ErrorCodes } from '../evaluator.js';
+import { toNumber, isNumeric, isError, scalarize, ErrorCodes } from '../evaluator.js';
 import { parseCellRef } from '../parser.js';
 
 // The current workbook is always single-sheet in the PlexiSum client, so
@@ -181,7 +181,9 @@ export const InformationFunctions = {
      */
     N: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const value = args[0];
+        // A range arrives as a matrix; N reads one value, so a multi-cell
+        // range is #VALUE! and an error cell propagates, as on the server.
+        const value = scalarize(args[0]);
         if (isNumeric(value)) return value;
         if (typeof value === 'boolean') return value ? 1 : 0;
         return 0;

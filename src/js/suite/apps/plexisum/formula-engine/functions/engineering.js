@@ -5,7 +5,7 @@
  * and special engineering functions (ERF, GESTEP, DELTA, CONVERT).
  */
 
-import { toNumber, ErrorCodes } from '../evaluator.js';
+import { toNumber, scalarize, ErrorCodes } from '../evaluator.js';
 
 function parseBase(text, base) {
     const cleaned = String(text).trim().toUpperCase().replace(/^0[X]/i, '');
@@ -209,7 +209,14 @@ export const EngineeringFunctions = {
     // ---- Base conversions ----
     BIN2DEC: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        // scalarize, then String(): a range argument arrives as a matrix and
+        // String() alone joins it with commas, so BIN2DEC(A1:A5) read
+        // "1,2,3,x,#DIV/0!" -- past the 10-digit limit, hence #NUM! -- where
+        // the server engine propagates the error cell (#DIV/0!) or rejects a
+        // multi-cell range with #VALUE!. String() is kept for the blank ("null",
+        // hence #NUM!) and the JavaScript number spelling the server's
+        // ``_js_string`` mirrors. The base conversions below read it the same way.
+        const text = String(scalarize(args[0])).trim();
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const isNegative = text.length === 10 && text[0] === '1';
         let value = parseBase(text, 2);
@@ -227,7 +234,7 @@ export const EngineeringFunctions = {
 
     BIN2HEX: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         const places = args.length === 2 ? toNumber(args[1]) : undefined;
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const isNegative = text.length === 10 && text[0] === '1';
@@ -239,7 +246,7 @@ export const EngineeringFunctions = {
 
     HEX2BIN: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         const places = args.length === 2 ? toNumber(args[1]) : undefined;
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const value = parseBase(text, 16);
@@ -249,7 +256,7 @@ export const EngineeringFunctions = {
 
     BIN2OCT: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         const places = args.length === 2 ? toNumber(args[1]) : undefined;
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const isNegative = text.length === 10 && text[0] === '1';
@@ -261,7 +268,7 @@ export const EngineeringFunctions = {
 
     OCT2BIN: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         const places = args.length === 2 ? toNumber(args[1]) : undefined;
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const value = parseBase(text, 8);
@@ -280,7 +287,7 @@ export const EngineeringFunctions = {
 
     HEX2DEC: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const isNegative = text.length === 10 && (text[0] === 'F' || text[0] === 'f');
         let value = parseBase(text, 16);
@@ -299,7 +306,7 @@ export const EngineeringFunctions = {
 
     OCT2DEC: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const isNegative = text.length === 10 && text[0] === '7';
         let value = parseBase(text, 8);
@@ -309,7 +316,7 @@ export const EngineeringFunctions = {
 
     HEX2OCT: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         const places = args.length === 2 ? toNumber(args[1]) : undefined;
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const isNegative = text.length === 10 && (text[0] === 'F' || text[0] === 'f');
@@ -322,7 +329,7 @@ export const EngineeringFunctions = {
 
     OCT2HEX: (args) => {
         if (args.length < 1 || args.length > 2) throw new Error(ErrorCodes.VALUE);
-        const text = String(args[0]).trim();
+        const text = String(scalarize(args[0])).trim();
         const places = args.length === 2 ? toNumber(args[1]) : undefined;
         if (text.length > 10) throw new Error(ErrorCodes.NUM);
         const isNegative = text.length === 10 && text[0] === '7';

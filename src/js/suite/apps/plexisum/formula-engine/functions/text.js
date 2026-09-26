@@ -6,7 +6,7 @@
  * REPLACE, REPT, CLEAN, T, N, CHAR, CODE
  */
 
-import { toNumber, toText, ErrorCodes } from '../evaluator.js';
+import { toNumber, toText, isError, scalarize, ErrorCodes } from '../evaluator.js';
 
 // The longest string one REPT call may build, in UTF-16 code units. The
 // server engine enforces the same limit (its MAX_REPT_CHARS): a single
@@ -67,7 +67,13 @@ function concatValues(args) {
     const values = [];
     const collect = (value) => {
         if (Array.isArray(value)) value.forEach(collect);
-        else values.push(value);
+        else {
+            // An error cell inside a range propagates out of CONCAT the way an
+            // error operand written into the formula does: CONCAT(A1:A5) is
+            // #DIV/0! when A5 holds 1/0, not "123x#DIV/0!".
+            if (isError(value)) throw new Error(value);
+            values.push(value);
+        }
     };
     args.forEach(collect);
     return values;
@@ -384,7 +390,10 @@ export const TextFunctions = {
      */
     T: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        return typeof args[0] === 'string' ? args[0] : '';
+        // A range arrives as a matrix; T reads one value, so a multi-cell
+        // range is #VALUE! and an error cell propagates, as on the server.
+        const value = scalarize(args[0]);
+        return typeof value === 'string' ? value : '';
     },
 
     /**

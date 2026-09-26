@@ -36,8 +36,45 @@ export const MAX_LOOP_ITERATIONS = 100000;
 // as 2 while Excel (and the server engine) answer #VALUE!.
 const NUMERIC_TEXT = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
+/**
+ * Reduce a value that may have arrived as a range to the single scalar a
+ * scalar slot expects.
+ *
+ * A reference argument reaches a function as a scalar or a matrix (a range),
+ * and the scalar functions read exactly one value. Array#toString joins a
+ * matrix with commas, so LEN(A1:A3) answered 5 for "1,2,3" where the server
+ * engine answers #VALUE! -- a range is not a scalar and the comma-join is not
+ * Excel's meaning. The server's pooled-argument rule is followed instead:
+ *
+ * - an error cell inside the range propagates, exactly as an error operand
+ *   written into the formula does (LEN(A1:A5) is #DIV/0! when A5 holds 1/0);
+ * - a range of exactly one cell is that cell (LEN(A1:A1) is 1);
+ * - anything else -- zero cells, or more than one -- is #VALUE!, the
+ *   fixed-arity rejection the server gives a stray value.
+ *
+ * A non-array value is returned unchanged.
+ *
+ * @param {*} value - The argument as the function received it.
+ * @returns {*} The single scalar it names.
+ */
+function scalarize(value) {
+    if (!Array.isArray(value)) return value;
+    const cells = [];
+    const collect = (entry) => {
+        if (Array.isArray(entry)) entry.forEach(collect);
+        else cells.push(entry);
+    };
+    collect(value);
+    for (const cell of cells) {
+        if (isError(cell)) throw new Error(cell);
+    }
+    if (cells.length === 1) return cells[0];
+    throw new Error(ErrorCodes.VALUE);
+}
+
 // Helper functions
 function toNumber(value) {
+    value = scalarize(value);
     if (value === null || value === undefined) {
         return 0;
     }
@@ -64,6 +101,7 @@ function toNumber(value) {
 }
 
 function toText(value) {
+    value = scalarize(value);
     if (value === null || value === undefined) {
         return '';
     }
@@ -898,4 +936,4 @@ export class FormulaEvaluator {
 }
 
 // Export helper functions for use in function modules
-export { toNumber, toText, isNumeric, isError, truthy };
+export { toNumber, toText, isNumeric, isError, truthy, scalarize };
