@@ -203,6 +203,7 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         presence: [],
         presenceTimer: null,
         syncTimer: null,
+        syncPolling: false,
         liveHandler: null,
         disposed: false,
         error: null,
@@ -2854,17 +2855,25 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         // events already keep the grid live, so skip the poll (it would only
         // perform a redundant full workbook read).
         state.syncTimer = window.setInterval(async () => {
-            if (state.disposed) return;
+            if (state.disposed || state.syncPolling) return;
             const connected = typeof window.WebSocketManager !== 'undefined'
                 && typeof window.WebSocketManager.isConnected === 'function'
                 && window.WebSocketManager.isConnected();
             if (connected) return;
-            const fresh = await getSumWorkbook(state.workbookId);
-            if (!fresh?.error) {
-                const remoteRevision = Number(fresh.current_revision) || 0;
-                if (remoteRevision > state.revision) {
-                    await loadViewport();
+            state.syncPolling = true;
+            try {
+                const fresh = await getSumWorkbook(state.workbookId);
+                if (!fresh?.error) {
+                    const remoteRevision = Number(fresh.current_revision) || 0;
+                    if (remoteRevision > state.revision) {
+                        await loadViewport();
+                    }
                 }
+            } catch {
+                // Poll fallback is best-effort: a failed read must not surface
+                // as an unhandled rejection inside the interval callback.
+            } finally {
+                state.syncPolling = false;
             }
         }, 15000);
         if (window.LiveUpdate && typeof window.LiveUpdate.on === 'function') {
