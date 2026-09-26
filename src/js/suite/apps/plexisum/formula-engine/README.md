@@ -144,7 +144,12 @@ optional sum range.
 **The time of day truncates through whole milliseconds.** This engine's clock
 keeps integer milliseconds, so a serial naming 41.8 seconds is the 41st second
 -- `SECOND(0.04701185841617224)` is 41, not the 42 a round to the nearest
-second would give; the server engine reads it the same way.
+second would give; the server engine reads it the same way. The readers also
+name a time *on a date*, so a serial whose date part is outside the covered
+span is `#NUM!` like every other date reader, rather than an Invalid `Date`
+leaking a `NaN` into the cell. The range is checked on the serial's date part
+(its integer part, truncated toward zero), so `2958465.5` -- which still names
+9999-12-31 -- is valid.
 
 **Places is coerced before a conversion's input is validated.** The base
 conversions read their `places` argument first, so a bad number *and* bad

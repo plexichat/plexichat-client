@@ -28,6 +28,19 @@ const MAX_DATE_SERIAL = 2958465; // 9999-12-31
 const MAX_NETWORKDAYS_SPAN_DAYS = 200000;
 const MAX_WORKDAY_OFFSET_DAYS = 100000;
 
+// Build a local Date from calendar parts.
+//
+// `new Date(year, ...)` reads a year in 0..99 as 19xx, so a date in the years
+// 0001..0099 -- reachable through a serial near the bottom of the range -- was
+// built in the 1900s and answered a serial ~694000 too high. setFullYear takes
+// the year literally, the same route dateFromParts() below takes.
+function localDate(year, monthIndex, day) {
+    const date = new Date(0);
+    date.setFullYear(year, monthIndex, day);
+    date.setHours(0, 0, 0, 0);
+    return date;
+}
+
 // Convert Excel serial to Date
 function serialToDate(serial) {
     return new Date(EXCEL_EPOCH.getTime() + serial * MS_PER_DAY);
@@ -46,9 +59,16 @@ function serialToDateParts(serial) {
 }
 
 // Read a serial and reject one that names no representable date.
+//
+// The serial's integer part (truncated toward zero) is the date and its
+// fraction is a time of day, so the range is checked on the part, not the raw
+// serial: 2958465.5 still names 9999-12-31 and is valid. Checking the raw
+// serial rejected that day here while the server engine accepted it.
 function checkedSerial(value) {
     const serial = toNumber(value);
-    if (!Number.isFinite(serial) || serial < MIN_DATE_SERIAL || serial > MAX_DATE_SERIAL) {
+    if (!Number.isFinite(serial)) throw new Error(ErrorCodes.NUM);
+    const day = Math.trunc(serial);
+    if (day < MIN_DATE_SERIAL || day > MAX_DATE_SERIAL) {
         throw new Error(ErrorCodes.NUM);
     }
     return serial;
@@ -78,7 +98,7 @@ function dateTimeToSerial(date) {
 
 // Get days in month
 function getDaysInMonth(year, month) {
-    return new Date(year, month + 1, 0).getDate();
+    return localDate(year, month + 1, 0).getDate();
 }
 
 // Collect the day-serials of an optional `holidays` argument into a Set.
@@ -128,9 +148,9 @@ const WEEK_START_DAYS = {
 // ISO-8601 week number: week 1 is the one containing the year's first
 // Thursday, and weeks run Monday through Sunday.
 function isoWeekNumber(date) {
-    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const d = localDate(date.getFullYear(), date.getMonth(), date.getDate());
     d.setDate(d.getDate() + 3 - (d.getDay() + 6) % 7);
-    const week1 = new Date(d.getFullYear(), 0, 4);
+    const week1 = localDate(d.getFullYear(), 0, 4);
     return 1 + Math.round(((d.getTime() - week1.getTime()) / MS_PER_DAY - 3 + (week1.getDay() + 6) % 7) / 7);
 }
 
@@ -301,7 +321,7 @@ export const DateFunctions = {
         
         // Get last day of month
         const lastDay = getDaysInMonth(year, month);
-        const endDate = new Date(year, month, lastDay);
+        const endDate = localDate(year, month, lastDay);
         
         return checkedResultSerial(endDate);
     },
@@ -323,7 +343,7 @@ export const DateFunctions = {
         const month = ((totalMonths % 12) + 12) % 12;
         
         const day = Math.min(startDate.getDate(), getDaysInMonth(year, month));
-        const endDate = new Date(year, month, day);
+        const endDate = localDate(year, month, day);
         
         return checkedResultSerial(endDate);
     },
@@ -374,11 +394,11 @@ export const DateFunctions = {
         const startDay = WEEK_START_DAYS[returnType];
         if (startDay === undefined) throw new Error(ErrorCodes.NUM);
         
-        const day = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+        const day = localDate(date.getFullYear(), date.getMonth(), date.getDate());
         const weekStart = new Date(day);
         weekStart.setDate(day.getDate() - ((day.getDay() - startDay + 7) % 7));
         
-        const jan1 = new Date(day.getFullYear(), 0, 1);
+        const jan1 = localDate(day.getFullYear(), 0, 1);
         const firstWeekStart = new Date(jan1);
         firstWeekStart.setDate(jan1.getDate() - ((jan1.getDay() - startDay + 7) % 7));
         
@@ -448,7 +468,10 @@ export const DateFunctions = {
             }
         }
         
-        return dateToSerial(current);
+        // The walk can pass the end of the covered span; the result then
+        // names no date and is #NUM!, the way EOMONTH/EDATE report their own
+        // out-of-range results.
+        return checkedResultSerial(current);
     },
     
     /**
@@ -476,7 +499,10 @@ export const DateFunctions = {
      */
     HOUR: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(toNumber(args[0]));
+        // The readers name a time of day on a date, so an out-of-range serial
+        // is #NUM! like every other date reader. Reading it unchecked let an
+        // Invalid Date leak a NaN into the cell for a huge serial.
+        const date = serialToDate(checkedSerial(args[0]));
         return date.getHours();
     },
     
@@ -485,7 +511,7 @@ export const DateFunctions = {
      */
     MINUTE: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(toNumber(args[0]));
+        const date = serialToDate(checkedSerial(args[0]));
         return date.getMinutes();
     },
     
@@ -494,7 +520,7 @@ export const DateFunctions = {
      */
     SECOND: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(toNumber(args[0]));
+        const date = serialToDate(checkedSerial(args[0]));
         return date.getSeconds();
     },
     
