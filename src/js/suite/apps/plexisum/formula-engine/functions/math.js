@@ -5,7 +5,7 @@
  * GCD, LCM, RAND, RANDBETWEEN, SIGN, SUMSQ, SUMX2MY2, SUMX2PY2, SUMXY2
  */
 
-import { toNumber, ErrorCodes } from '../evaluator.js';
+import { toNumber, isError, ErrorCodes } from '../evaluator.js';
 
 /**
  * Round a value that has already been scaled by its power of ten.
@@ -116,12 +116,21 @@ const MAX_EXACT_INTEGER = 2 ** 53;
  */
 function integerArguments(args) {
     if (args.length === 0) throw new Error(ErrorCodes.VALUE);
-    const values = [];
+    const raw = [];
     const collect = (value) => {
         if (Array.isArray(value)) value.forEach(collect);
-        else values.push(Math.trunc(toNumber(value)));
+        else raw.push(value);
     };
     args.forEach(collect);
+    // An error cell anywhere in a range propagates before any coercion, as the
+    // server engine's propagation loop scans the flattened argument first:
+    // GCD(A1:A5) with a text cell *and* an error cell is the error, not the
+    // #VALUE! the text alone would earn. Without this scan toNumber() read the
+    // error text as ordinary text and answered #VALUE!.
+    for (const value of raw) {
+        if (isError(value)) throw new Error(value);
+    }
+    const values = raw.map(value => Math.trunc(toNumber(value)));
     if (values.some(value => value < 0 || value > MAX_EXACT_INTEGER)) {
         throw new Error(ErrorCodes.NUM);
     }
@@ -271,14 +280,20 @@ export const MathFunctions = {
      */
     SUMSQ: (args) => {
         if (args.length === 0) throw new Error(ErrorCodes.VALUE);
-        let sum = 0;
+        // Ranges arrive as row-major 2D arrays; flatten before squaring. An
+        // error cell anywhere propagates before any coercion (see GCD).
+        const raw = [];
         for (const arg of args) {
-            // Ranges arrive as row-major 2D arrays; flatten before squaring.
-            const values = Array.isArray(arg) ? arg.flat() : [arg];
-            for (const v of values) {
-                const num = toNumber(v);
-                sum += num * num;
-            }
+            if (Array.isArray(arg)) raw.push(...arg.flat());
+            else raw.push(arg);
+        }
+        for (const value of raw) {
+            if (isError(value)) throw new Error(value);
+        }
+        let sum = 0;
+        for (const value of raw) {
+            const num = toNumber(value);
+            sum += num * num;
         }
         // A sum of squares that leaves the doubles is #NUM!, not an infinity
         // on the sheet; the server engine answers the same.

@@ -263,7 +263,10 @@ export const LogicalFunctions = {
         // Excel reports an error in the expression itself rather than letting
         // it compare unequal to every case and fall through to the default
         // branch, which answered "other" for a #DIV/0! expression.
-        const expression = ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0];
+        // The expression is one scalar, so a range read where it belongs
+        // follows the pooled rule (an error cell propagates, a multi-cell
+        // range is #VALUE!), as the server engine's SWITCH does.
+        const expression = scalarize(ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0]);
         if (isError(expression)) return expression;
         if (ctx.lazy) {
             const pairs = ctx.rawArgs.slice(1);

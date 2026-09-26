@@ -5,7 +5,7 @@
  * SUMIF, COUNTIF, AVERAGEIF, SUMIFS, COUNTIFS, AVERAGEIFS
  */
 
-import { toNumber, toText, isNumeric, isError, resolveArgument, ErrorCodes } from '../evaluator.js';
+import { toNumber, toText, isNumeric, isError, resolveArgument, scalarize, ErrorCodes } from '../evaluator.js';
 
 // A complete signed decimal, optionally in scientific notation. Excel
 // *translates* a text argument into a number, so the whole string has to read
@@ -639,8 +639,12 @@ function criteriaOperator(op, value, target) {
 function compileCriteria(criteria, ctx) {
     // The criteria arrives unevaluated (SUMIF/COUNTIF are range functions), so
     // a criterion written as a reference -- COUNTIF(A1:A3, A1) -- has to be
-    // read from its cell first; comparing the raw node matched nothing.
-    criteria = resolveArgument(criteria, ctx);
+    // read from its cell first; comparing the raw node matched nothing. The
+    // criteria is one scalar, so a range read where it belongs follows the
+    // pooled rule: an error cell propagates and a multi-cell range is #VALUE!.
+    // Without this COUNTIF(A1:A5, A1:A5) compared the whole matrix and
+    // answered 0 where the server engine propagates the error.
+    criteria = scalarize(resolveArgument(criteria, ctx));
     let test;
     if (typeof criteria === 'string') {
         const ops = ['>=', '<=', '<>', '>', '<', '='];

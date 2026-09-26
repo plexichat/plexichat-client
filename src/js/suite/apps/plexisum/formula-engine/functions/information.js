@@ -51,15 +51,37 @@ function inspectArgument(args, ctx) {
     if (ctx && ctx.lazy) {
         const raw = ctx.rawArgs || [];
         if (raw.length !== 1) throw new Error(ErrorCodes.VALUE);
+        let evaluated;
         try {
-            return { ok: true, value: ctx.evalArg(raw[0]) };
+            evaluated = ctx.evalArg(raw[0]);
         } catch (error) {
             if (isError(error.message)) return { ok: false, error: error.message };
             throw error;
         }
+        return { ok: true, value: inspectOperand(evaluated) };
     }
     if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-    return { ok: true, value: args[0] };
+    return { ok: true, value: inspectOperand(args[0]) };
+}
+
+/**
+ * Reduce a range operand to the one value the IS* and TYPE family inspects.
+ *
+ * Excel's inspectors answer a question about a single value, and a multi-cell
+ * range is not one -- so it is #VALUE!, the same answer the server engine
+ * gives (`len(values) != 1`). A one-cell range is that cell. An error cell is
+ * left alone rather than propagated: this family treats an error as ordinary
+ * input (ISNUMBER(#DIV/0!) is FALSE), so a *single* error cell is inspected
+ * and a multi-cell range is #VALUE! either way.
+ *
+ * @param {*} value - An evaluated argument.
+ * @returns {*} The single value, or throws ``#VALUE!`` for a multi-cell range.
+ */
+function inspectOperand(value) {
+    if (!Array.isArray(value)) return value;
+    const cells = value.flat(Infinity);
+    if (cells.length !== 1) throw new Error(ErrorCodes.VALUE);
+    return cells[0];
 }
 
 export const InformationFunctions = {

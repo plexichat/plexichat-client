@@ -79,6 +79,12 @@ const REAL_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
  * @throws {Error} ``#NUM!`` when the text is not a complex number.
  */
 function parseComplex(str) {
+    // A range in the scalar slot follows the pooled rule: an error cell
+    // propagates, a one-cell range is that cell and more than one cell is
+    // #VALUE!, exactly as the server engine's complex family does. Without
+    // scalarize() String(array) comma-joined the cells and every one of them
+    // failed to parse into #NUM!.
+    str = scalarize(str);
     const text = String(str).trim();
     if (text === '') throw new Error(ErrorCodes.NUM);
     const unit = text[text.length - 1];
