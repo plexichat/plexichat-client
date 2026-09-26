@@ -366,30 +366,30 @@ A range used where a single value is expected follows the pooled-argument
 rule — a one-cell range is that cell, an error cell propagates and more than
 one cell is `#VALUE!` — so `LEN(A1:A3)` is `#VALUE!` and `LEN(A1:A5)` is
 `#DIV/0!` here and on the server, and the shared case table holds both sides
-to it. `tests/unit/formula-sweep.test.mjs` is the exhaustive counterpart: it
-calls every registered function at arities zero through four over numbers,
-text, an error, a blank, a logical, a cell, a multi-cell range and the error
-cell, compares each answer with the server engine live, and fails on any
-disagreement outside the two classes below. The arity-first rule and the
-propagation of an error operand are pinned by the shared case table. (The
-client-only functions — the introspective forms and the regression machinery —
-are excluded: the server answers `#NAME?` for them, as the table above
-records.)
+to it. Every scalar slot follows it — the value and text families, the
+lookup and criteria slots, the `LARGE`/`RANK`/`PERCENTRANK` parameter slots
+and the financial arguments — and the server engine applies it per argument
+too, so a range in any one of those slots agrees. The IS*/TYPE inspectors are
+the one refinement: they answer a question *about* a single value and treat an
+error as input, so a one-cell range is inspected (`ISBLANK(A5)` is FALSE) while
+a multi-cell range is `#VALUE!` rather than propagating the error cell.
+`tests/unit/formula-sweep.test.mjs` is
+the exhaustive counterpart: it calls every registered function at arities zero
+through four over numbers, text, an error, a blank, a logical, a cell, a
+multi-cell range and the error cell, compares each answer with the server
+engine live, and fails on any disagreement outside the one class below. The
+arity-first rule and the propagation of an error operand are pinned by the
+shared case table. (The client-only functions — the introspective forms and
+the regression machinery — are excluded: the server answers `#NAME?` for them,
+as the table above records.)
 
-- a **multi-cell range passed where one value is expected**. The server
-  flattens a range before dispatch, so an error cell inside it reaches a
-  function that only wanted one value, while this engine reads the range per
-  slot and applies the pooled rule. A function that flattens its arguments
-  (the value and text families) and a function that evaluates a slot directly
-  (`IF`, `NOT`, `AND`, the lookup and criteria slots) therefore do not agree
-  on every corner. The one-cell range, the plain multi-cell range and the
-  error cell are the three cases the table pins; other combinations are open.
 - a **matrix result** such as `FREQUENCY`: the differential probes compare a
   matrix by identity, so the two sides never read as equal even when the
   counts match.
 
-None of these change an ordinary formula; the first shows up only on a range
-where a scalar belongs, the second only on an array-returning function.
+The sweep agrees on every function at every arity over the whole operand
+alphabet; the only remaining divergence is that matrix comparison, which is an
+artifact of the probe rather than a different answer.
 
 ## Related Code
 
