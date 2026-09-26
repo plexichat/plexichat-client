@@ -252,6 +252,17 @@ series can hold; at a huge order with a small `x`, `BESSELJ` underflows to
 `0` while the `BESSELY` recurrence leaves the doubles (`#NUM!`). `NPV` reads a range argument as the cash-flow series (its
 numbers only, the way Excel ignores text and logicals inside a reference).
 
+**A squared term is bounded by the doubles.** The spread and cross-product
+aggregates -- `AVEDEV`, `DEVSQ`, `STDEV`, `STDEVP`, `VAR`, `VARP`, `SUMSQ`,
+`SUMX2MY2`, `SUMX2PY2`, `SUMXY` -- sum terms that overflow long before their
+inputs do: the square of `1e300` is not a double. Excel answers `#NUM!` there,
+and so does this engine, rather than letting an `Infinity` or the `NaN` of an
+`inf - inf` onto the sheet. The server engine's `** 2` used to raise an
+`OverflowError` out of the evaluator where the multiplication here answered
+`Infinity`, so `STDEV(1e300, -1)` crashed there and leaked a non-number here;
+both now answer `#NUM!`. `AVEDEV` is included because its absolute deviations
+can overflow the sum the same way.
+
 **A per-unit loop is bounded.** `DB` walks one period at a time, and
 `BINOMDIST`/`POISSON` sum one term per success or event. Those arguments are
 unrestricted doubles, so without a bound a single formula could drive the loop

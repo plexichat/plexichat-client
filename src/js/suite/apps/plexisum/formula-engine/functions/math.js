@@ -280,6 +280,9 @@ export const MathFunctions = {
                 sum += num * num;
             }
         }
+        // A sum of squares that leaves the doubles is #NUM!, not an infinity
+        // on the sheet; the server engine answers the same.
+        if (!Number.isFinite(sum)) throw new Error(ErrorCodes.NUM);
         return sum;
     },
     
@@ -299,6 +302,9 @@ export const MathFunctions = {
             const yi = toNumber(y[i]);
             sum += xi * xi - yi * yi;
         }
+        // A sum of squares past the doubles is #NUM!, not an infinity or the
+        // NaN an ``inf - inf`` leaves; the server engine answers the same.
+        if (!Number.isFinite(sum)) throw new Error(ErrorCodes.NUM);
         return sum;
     },
     
@@ -318,6 +324,7 @@ export const MathFunctions = {
             const yi = toNumber(y[i]);
             sum += xi * xi + yi * yi;
         }
+        if (!Number.isFinite(sum)) throw new Error(ErrorCodes.NUM);
         return sum;
     },
     
@@ -335,6 +342,7 @@ export const MathFunctions = {
         for (let i = 0; i < x.length; i++) {
             sum += toNumber(x[i]) * toNumber(y[i]);
         }
+        if (!Number.isFinite(sum)) throw new Error(ErrorCodes.NUM);
         return sum;
     },
     

@@ -21,12 +21,18 @@ function percentile(values, p) {
     return loVal + (hiVal - loVal) * (rank - lo);
 }
 
+// The squared deviations are where the spread measures overflow: the sum of
+// the squares leaves the doubles long before the values themselves do. An
+// overflowing double is not a cell value, so the variance (and every function
+// built on it) answers #NUM!, matching the server engine.
 function varianceSample(values) {
     if (values.length < 2) throw new Error(ErrorCodes.DIV_ZERO);
     const m = mean(values);
     let sum = 0;
     for (const v of values) sum += (v - m) * (v - m);
-    return sum / (values.length - 1);
+    const variance = sum / (values.length - 1);
+    if (!Number.isFinite(variance)) throw new Error(ErrorCodes.NUM);
+    return variance;
 }
 
 function variancePopulation(values) {
@@ -34,7 +40,9 @@ function variancePopulation(values) {
     const m = mean(values);
     let sum = 0;
     for (const v of values) sum += (v - m) * (v - m);
-    return sum / values.length;
+    const variance = sum / values.length;
+    if (!Number.isFinite(variance)) throw new Error(ErrorCodes.NUM);
+    return variance;
 }
 
 export const DescriptiveFunctions = {
@@ -159,7 +167,9 @@ export const DescriptiveFunctions = {
         const m = mean(values);
         let sum = 0;
         for (const v of values) sum += Math.abs(v - m);
-        return sum / values.length;
+        const result = sum / values.length;
+        if (!Number.isFinite(result)) throw new Error(ErrorCodes.NUM);
+        return result;
     },
 
     DEVSQ: (args, ctx) => {
@@ -167,6 +177,7 @@ export const DescriptiveFunctions = {
         const m = mean(values);
         let sum = 0;
         for (const v of values) sum += (v - m) * (v - m);
+        if (!Number.isFinite(sum)) throw new Error(ErrorCodes.NUM);
         return sum;
     },
 
