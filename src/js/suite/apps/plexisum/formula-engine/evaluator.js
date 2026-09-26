@@ -168,7 +168,12 @@ const LAZY_FUNCTIONS = new Set(['IF', 'IFERROR', 'IFNA', 'AND', 'OR', 'IFS', 'SW
     // they classify each value (COUNT numbers only, COUNTA anything non-empty)
     // rather than propagating the error the way SUM does. That needs the raw
     // argument nodes so a throwing argument can be skipped per-value.
-    'COUNT', 'COUNTA']);
+    'COUNT', 'COUNTA',
+    // PI ignores its arguments entirely, so they must not be evaluated at all:
+    // PI(1/0) is 3.14159..., not #DIV/0!. Reading the argument eagerly raised
+    // the division error before the body could ignore it, and the server engine
+    // answers the constant either way.
+    'PI']);
 
 // Functions whose eager arguments may legitimately *hold* an error value -- a
 // referenced cell that evaluated to #DIV/0! -- without propagating it.
