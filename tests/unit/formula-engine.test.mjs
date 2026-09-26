@@ -1815,6 +1815,18 @@ test('BESSELJ/BESSELY answer #NUM! past the range the series can hold', () => {
     // loop at all there, since every factorial past 170! is already +inf.
     assert.equal(e.evaluate('=BESSELY(1, 1000000)', r), '#NUM!');
     expectNumber(e.evaluate('=BESSELJ(1, 1000000)', r), 0);
+    // The order rules the server engine mirrors: a negative order is #NUM!,
+    // Y past x = 0 is #NUM!, J at x = 0 is 1 or 0, a fractional order floors,
+    // and an order or an argument no double can hold is #NUM! not a crash.
+    assert.equal(e.evaluate('=BESSELJ(1.5, -1)', r), '#NUM!');
+    assert.equal(e.evaluate('=BESSELY(1.5, -1)', r), '#NUM!');
+    assert.equal(e.evaluate('=BESSELY(0, 0)', r), '#NUM!');
+    expectNumber(e.evaluate('=BESSELJ(0, 0)', r), 1);
+    expectNumber(e.evaluate('=BESSELJ(0, 3)', r), 0);
+    expectNumber(e.evaluate('=BESSELJ(1.5, 2.9)', r), 0.2320876721442147, 1e-9);
+    assert.equal(e.evaluate('=BESSELJ(1, 1e400)', r), '#NUM!');
+    assert.equal(e.evaluate('=BESSELY(1, 1e400)', r), '#NUM!');
+    assert.equal(e.evaluate('=BESSELJ(1e400, 0)', r), '#NUM!');
 });
 
 test('complex parsing keeps a bare imaginary coefficient imaginary', () => {
