@@ -209,8 +209,10 @@ combinatorics functions report `#NUM!` where double precision overflows or
 leaves the reals — a factorial past 170, a rate below -1 under a fractional
 period, a binomial with more successes than trials, a distribution parameter
 outside its domain — rather than leaking an `Infinity` or a `NaN` into the
-cell. `NPV` reads a range argument as the cash-flow series (its numbers only,
-the way Excel ignores text and logicals inside a reference).
+cell. `BESSELJ`/`BESSELY` follow the same rule past the range their 40-term
+series can hold; at a huge order with a small `x`, `BESSELJ` underflows to
+`0` while the `BESSELY` recurrence leaves the doubles (`#NUM!`). `NPV` reads a range argument as the cash-flow series (its
+numbers only, the way Excel ignores text and logicals inside a reference).
 
 **A zero discount factor is `#DIV/0!`.** `NPV` and `XNPV` divide by
 `(1 + rate)` raised to the period, so a rate of -1 makes the denominator zero.
