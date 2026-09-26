@@ -404,16 +404,27 @@ export const LookupFunctions = {
                 ref = String(first.value);
             }
             const { sheet, row, col } = parseCellRef(ref, ctx.evaluator.namedRanges);
-            const rowOffset = toNumber(ctx.evalArg(raw[1]));
-            const colOffset = toNumber(ctx.evalArg(raw[2]));
+            // The offsets are read lazily, so the evaluator's eager error
+            // propagation never sees them: an error operand has to be
+            // propagated here, the way the server checks each one for an
+            // error before coercing. Without this OFFSET(A5, A5, A5) coerced
+            // the error text and answered #VALUE! where the server answers
+            // #DIV/0!.
+            const scalar = (node) => {
+                const value = ctx.evalArg(node);
+                if (isError(value)) throw new Error(value);
+                return toNumber(value);
+            };
+            const rowOffset = scalar(raw[1]);
+            const colOffset = scalar(raw[2]);
             // An omitted height/width defaults to the *shape of the anchor
             // range*, not to 1: OFFSET(A1:B2, 0, 0) is the whole two-by-two
             // block, as Excel and the server engine both report.
             const shape = refNode.type === 'range_ref'
                 ? anchorShape(refNode, row, col, ctx.evaluator.namedRanges)
                 : { height: 1, width: 1 };
-            const height = raw.length >= 4 ? toNumber(ctx.evalArg(raw[3])) : shape.height;
-            const width = raw.length === 5 ? toNumber(ctx.evalArg(raw[4])) : shape.width;
+            const height = raw.length >= 4 ? scalar(raw[3]) : shape.height;
+            const width = raw.length === 5 ? scalar(raw[4]) : shape.width;
             return offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width);
         }
         

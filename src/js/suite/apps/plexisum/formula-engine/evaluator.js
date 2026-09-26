@@ -6,6 +6,7 @@
  */
 
 import { NodeType, parseCellRef, parseFormula } from './parser.js';
+import { validArity } from './arity.js';
 
 // Error codes
 export const ErrorCodes = {
@@ -836,6 +837,13 @@ export class FormulaEvaluator {
             throw new Error(ErrorCodes.NAME);
         }
         
+        // A stray argument is #VALUE! before any argument is evaluated, so a
+        // function called with the wrong number of arguments never lets an
+        // error operand decide the answer (see arity.js).
+        if (!validArity(funcName, node.children.length)) {
+            throw new Error(ErrorCodes.VALUE);
+        }
+
         const lazy = LAZY_FUNCTIONS.has(funcName);
         let args;
         if (lazy) {

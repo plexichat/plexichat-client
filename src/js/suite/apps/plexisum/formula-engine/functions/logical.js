@@ -12,7 +12,27 @@
  * #DIV/0! rather than FALSE) and the first error in argument order wins.
  */
 
-import { toNumber, truthy, isError, textEquals, ErrorCodes } from '../evaluator.js';
+import { toNumber, truthy, isError, scalarize, textEquals, ErrorCodes } from '../evaluator.js';
+
+/**
+ * Flatten range arguments into the cell values AND/OR read.
+ *
+ * Excel's AND/OR accept a range and logically combine every cell, so
+ * AND(A1:A3) is TRUE over 1, 2, 3. A range reaches the function as a
+ * row-major matrix, which used to be truthy as an object -- AND(A1:A5)
+ * answered TRUE even when A5 held an error. Flattening reads the cells the
+ * way the server engine now does.
+ *
+ * @param {*} value - An evaluated argument (a scalar or a nested array).
+ * @param {Array} out - Collects the scalar values.
+ */
+function collectLogical(value, out) {
+    if (Array.isArray(value)) {
+        for (const entry of value) collectLogical(entry, out);
+        return;
+    }
+    out.push(value);
+}
 
 /**
  * Whether SWITCH's expression matches one of its cases.
@@ -44,7 +64,10 @@ export const LogicalFunctions = {
     IF: (args, ctx = {}) => {
         const count = ctx.lazy ? ctx.rawArgs.length : args.length;
         if (count < 2 || count > 3) throw new Error(ErrorCodes.VALUE);
-        const condition = ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0];
+        // The condition is a single value: a multi-cell range is not one, so
+        // it answers #VALUE!/propagates an error cell (the server engine's
+        // range rule) rather than reading the matrix as a truthy object.
+        const condition = scalarize(ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0]);
         if (isError(condition)) return condition;
         if (truthy(condition)) {
             return ctx.lazy ? ctx.evalArg(ctx.rawArgs[1]) : args[1];
@@ -68,26 +91,29 @@ export const LogicalFunctions = {
             // anywhere propagates even when an earlier argument already
             // decides the result. A throwing argument counts as the error it
             // throws (the IFERROR pattern), and the first error in argument
-            // order wins, as on the server engine.
-            const values = ctx.rawArgs.map((raw) => {
+            // order wins, as on the server engine. A range argument is read
+            // cell by cell (see collectLogical).
+            const values = [];
+            for (const raw of ctx.rawArgs) {
                 try {
-                    return ctx.evalArg(raw);
+                    collectLogical(ctx.evalArg(raw), values);
                 } catch (error) {
-                    if (isError(error.message)) return error.message;
-                    throw error;
+                    if (isError(error.message)) values.push(error.message);
+                    else throw error;
                 }
-            });
+            }
             for (const value of values) {
                 if (isError(value)) return value;
             }
             return values.every((value) => truthy(value));
         }
         if (args.length === 0) throw new Error(ErrorCodes.VALUE);
-        for (const arg of args) {
-            if (isError(arg)) return arg;
-            if (!truthy(arg)) return false;
+        const values = [];
+        collectLogical(args, values);
+        for (const value of values) {
+            if (isError(value)) return value;
         }
-        return true;
+        return values.every((value) => truthy(value));
     },
 
     /**
@@ -99,26 +125,29 @@ export const LogicalFunctions = {
             // the evaluator always takes the lazy path.
             if (ctx.rawArgs.length === 0) throw new Error(ErrorCodes.VALUE);
             // See AND: no short-circuit, so every argument is evaluated and
-            // the first error in argument order wins.
-            const values = ctx.rawArgs.map((raw) => {
+            // the first error in argument order wins. A range argument is
+            // read cell by cell (see collectLogical).
+            const values = [];
+            for (const raw of ctx.rawArgs) {
                 try {
-                    return ctx.evalArg(raw);
+                    collectLogical(ctx.evalArg(raw), values);
                 } catch (error) {
-                    if (isError(error.message)) return error.message;
-                    throw error;
+                    if (isError(error.message)) values.push(error.message);
+                    else throw error;
                 }
-            });
+            }
             for (const value of values) {
                 if (isError(value)) return value;
             }
             return values.some((value) => truthy(value));
         }
         if (args.length === 0) throw new Error(ErrorCodes.VALUE);
-        for (const arg of args) {
-            if (isError(arg)) return arg;
-            if (truthy(arg)) return true;
+        const values = [];
+        collectLogical(args, values);
+        for (const value of values) {
+            if (isError(value)) return value;
         }
-        return false;
+        return values.some((value) => truthy(value));
     },
 
     /**
@@ -126,8 +155,12 @@ export const LogicalFunctions = {
      */
     NOT: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        if (isError(args[0])) return args[0];
-        return !truthy(args[0]);
+        // A range in a scalar slot follows the server engine's rule: an error
+        // cell propagates, a one-cell range is that cell, more than one cell
+        // is #VALUE!.
+        const value = scalarize(args[0]);
+        if (isError(value)) return value;
+        return !truthy(value);
     },
 
     /**
@@ -140,7 +173,9 @@ export const LogicalFunctions = {
         // fallback is returned instead.
         if (ctx.lazy) {
             try {
-                const value = ctx.evalArg(ctx.rawArgs[0]);
+                // A range value follows the server engine's rule, and the
+                // error or #VALUE! it raises is the error IFERROR catches.
+                const value = scalarize(ctx.evalArg(ctx.rawArgs[0]));
                 if (isError(value)) return ctx.evalArg(ctx.rawArgs[1]);
                 return value;
             } catch (error) {
@@ -161,7 +196,9 @@ export const LogicalFunctions = {
         if (ctx.lazy) {
             let value;
             try {
-                value = ctx.evalArg(ctx.rawArgs[0]);
+                // A range value follows the server engine's rule; only the
+                // #N/A it may raise is substituted (a #VALUE! propagates).
+                value = scalarize(ctx.evalArg(ctx.rawArgs[0]));
             } catch (error) {
                 // NA() throws #N/A; treat a thrown NA like a returned one.
                 if (error && error.message === ErrorCodes.NA) {
