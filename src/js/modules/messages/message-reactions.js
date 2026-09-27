@@ -52,31 +52,49 @@ const MessageReactions = {
         const channelId = AppState.currentChannel.id;
 
         this.removeReactionLocal(messageId, emoji);
+        this._renderReactions(channelId);
+
+        let result;
+        try {
+            result = await PlexiAPI.removeReaction(channelId, messageId, emoji);
+        } catch (err) {
+            // A thrown call failed just as a {error} result did, so it has to
+            // roll the optimistic removal back too. The old catch only
+            // toasted, leaving the reaction gone on screen -- addReaction
+            // already rolled back on both paths.
+            result = { error: { message: err?.message || String(err) } };
+        }
+        if (result && result.error) {
+            this.restoreReactionLocal(messageId, emoji);
+            this._renderReactions(channelId);
+            window.showToast('Failed to remove reaction', 'error');
+        }
+    },
+
+    /**
+     * Put an optimistically removed reaction back. ``removeReactionLocal``
+     * leaves a still-counted reaction at ``count - 1`` with ``me`` cleared and
+     * drops a lone one entirely, so the restore increments or re-adds to match.
+     */
+    restoreReactionLocal(messageId, emoji) {
+        const channelId = AppState.currentChannel?.id;
+        if (!channelId) return;
+        const messages = AppState.messages[channelId] || [];
+        const message = messages.find(m => String(m.id) === String(messageId));
+        if (!message) return;
+        message.reactions = message.reactions || [];
+        const existingReaction = message.reactions.find(r => r.emoji === emoji);
+        if (!existingReaction) {
+            message.reactions.push({ emoji: emoji, count: 1, me: true });
+        } else {
+            existingReaction.count++;
+            existingReaction.me = true;
+        }
+    },
+
+    _renderReactions(channelId) {
         if (typeof MessageUI !== 'undefined' && typeof MessageUI.renderMessages === 'function') {
             MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
-        }
-
-        try {
-            const result = await PlexiAPI.removeReaction(channelId, messageId, emoji);
-            if (result.error) {
-                // Rollback
-                const messages = AppState.messages[channelId] || [];
-                const message = messages.find(m => String(m.id) === String(messageId));
-                if (message) {
-                    message.reactions = message.reactions || [];
-                    const existingReaction = message.reactions.find(r => r.emoji === emoji);
-                    if (!existingReaction) {
-                        message.reactions.push({ emoji: emoji, count: 1, me: true });
-                    } else {
-                        existingReaction.count++;
-                        existingReaction.me = true;
-                    }
-                }
-                if (typeof MessageUI !== 'undefined') MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
-                window.showToast('Failed to remove reaction', 'error');
-            }
-        } catch {
-            window.showToast('Failed to remove reaction', 'error');
         }
     },
 
