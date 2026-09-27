@@ -791,12 +791,16 @@ export class FormulaEvaluator {
                 if (typeof leftVal === 'string' || typeof rightVal === 'string') {
                     return textEquals(leftVal, rightVal);
                 }
-                return leftVal === rightVal;
+                // A range operand is scalarized first, as toNumber/toText do:
+                // two matrices are never compared by reference, so
+                // `=A1:A3=A1:A3` is the matrix's #VALUE! rather than a bare
+                // FALSE that no other context produces.
+                return scalarize(leftVal) === scalarize(rightVal);
             case '<>':
                 if (typeof leftVal === 'string' || typeof rightVal === 'string') {
                     return !textEquals(leftVal, rightVal);
                 }
-                return leftVal !== rightVal;
+                return scalarize(leftVal) !== scalarize(rightVal);
             case '<':
                 return toNumber(leftVal) < toNumber(rightVal);
             case '>':
