@@ -4,7 +4,7 @@
  * VLOOKUP, HLOOKUP, INDEX, MATCH, INDIRECT, OFFSET, LOOKUP, XLOOKUP
  */
 
-import { toNumber, toText, textEquals, isError, truthy, ErrorCodes } from '../evaluator.js';
+import { toNumber, toText, textEquals, isError, truthy, scalarize, ErrorCodes } from '../evaluator.js';
 import { parseCellRef } from '../parser.js';
 import { compareValues, isPattern, wildcardPatternMatch } from './aggregate.js';
 
@@ -98,6 +98,12 @@ function anchorShape(refNode, row, col, namedRanges) {
  * @returns {boolean} True when the two keys are equal.
  */
 function lookupEquals(a, b, wildcards = false) {
+    // The lookup value is one slot, scalarized before any comparison -- the
+    // same read the server's ``_lookup_eq`` makes first. Doing it here means a
+    // multi-cell key is #VALUE! (MATCH(A1:A2, A1:A5, 0)) and an error cell in
+    // one propagates (MATCH(A1:A5, A1:A5, 0) is #DIV/0!), instead of the
+    // boolean/text branches below short-circuiting to a plain miss.
+    b = scalarize(b);
     const aBlank = a === null || a === undefined;
     const bBlank = b === null || b === undefined;
     if (aBlank || bBlank) return aBlank && bBlank;
@@ -172,15 +178,33 @@ export const LookupFunctions = {
     VLOOKUP: (args, _ctx) => {
         if (args.length < 3 || args.length > 4) throw new Error(ErrorCodes.VALUE);
         
-        const lookupValue = args[0];
-        const table = Array.isArray(args[1]) ? args[1] : [args[1]];
-        const colIndex = toNumber(args[2]);
-        const rangeLookup = args.length === 4 ? truthy(args[3]) : true;
-        
+        // The column index is coerced before the lookup value or the table is
+        // read, as the server engine orders it: VLOOKUP(A1:A5, 1, "x") is the
+        // #VALUE! from the index, not the lookup range's error cell. It is
+        // truncated toward zero like the server's ``int(...)``: a fractional
+        // index (AVERAGE(A1, 0.5, "2") is 1.1666) must select column 1, where
+        // the raw value compared past the last column and answered #REF!.
+        const colIndex = Math.trunc(toNumber(args[2]));
         if (colIndex < 1) throw new Error(ErrorCodes.VALUE);
+        
+        // The lookup value is one slot: an error cell propagates and a
+        // multi-cell value is #VALUE!, read *before* the index is checked
+        // against the table, so VLOOKUP(A1:A5, A1:A5, 2) is the range's
+        // #DIV/0! rather than the index's #REF!.
+        const lookupValue = scalarize(args[0]);
+        
+        const table = Array.isArray(args[1]) ? args[1] : [args[1]];
+        const rangeLookup = args.length === 4 ? truthy(args[3]) : true;
         
         // Ranges are already row-major 2D; a scalar becomes a 1x1 matrix.
         const matrix = Array.isArray(table[0]) ? table : table.map(v => [v]);
+        
+        // The column index is validated against the table's width *before* the
+        // search, as the server engine (and Excel) report it: an index past the
+        // last column is #REF! even when no row would match
+        // (VLOOKUP(-1, 0.5, 2) is #REF!, not #N/A). Checking only inside the
+        // match loop let a miss answer #N/A first.
+        if (matrix.length > 0 && colIndex > matrix[0].length) throw new Error(ErrorCodes.REF);
         
         // Find matching row
         for (const row of matrix) {                if (lookupEquals(row[0], lookupValue, !rangeLookup)) {
@@ -231,12 +255,17 @@ export const LookupFunctions = {
     HLOOKUP: (args, _ctx) => {
         if (args.length < 3 || args.length > 4) throw new Error(ErrorCodes.VALUE);
         
-        const lookupValue = args[0];
-        const table = Array.isArray(args[1]) ? args[1] : [args[1]];
-        const rowIndex = toNumber(args[2]);
-        const rangeLookup = args.length === 4 ? truthy(args[3]) : true;
-        
+        // Index first, then the lookup value slot, the same order as VLOOKUP
+        // and the server engine: a bad index is #VALUE! before a bad lookup
+        // value, and the range's error cell propagates before the index is
+        // checked against the table height. The index truncates toward zero,
+        // like the server's ``int(...)``.
+        const rowIndex = Math.trunc(toNumber(args[2]));
         if (rowIndex < 1) throw new Error(ErrorCodes.VALUE);
+        
+        const lookupValue = scalarize(args[0]);
+        const table = Array.isArray(args[1]) ? args[1] : [args[1]];
+        const rangeLookup = args.length === 4 ? truthy(args[3]) : true;
         
         // Convert to 2D array
         const matrix = Array.isArray(table[0]) ? table : [table];
@@ -322,7 +351,10 @@ export const LookupFunctions = {
         
         const lookupValue = args[0];
         const array = lookupVector(args[1]);
-        const matchType = args.length === 3 ? toNumber(args[2]) : 1;
+        // Truncate toward zero, mirroring the server engine's
+        // ``int(_to_number(...))``: a fractional type must land on 0, 1 or -1
+        // (MATCH(1, 1, 0.5) is the exact match 1, not a fall-through to #N/A).
+        const matchType = args.length === 3 ? Math.trunc(toNumber(args[2])) : 1;
         
         if (matchType === 0) {
             // Exact match, through the same key comparison every other lookup
@@ -431,8 +463,12 @@ export const LookupFunctions = {
                 if (isError(value)) throw new Error(value);
                 return toNumber(value);
             };
-            const rowOffset = scalar(raw[1]);
-            const colOffset = scalar(raw[2]);
+            // Truncate toward zero, as the server engine's ``int(_to_number())``
+            // does: a fractional offset indexes a cell, so a raw 0.5 read a
+            // fractional coordinate the resolver had no cell for and answered
+            // blank where the server reads the anchor cell.
+            const rowOffset = Math.trunc(scalar(raw[1]));
+            const colOffset = Math.trunc(scalar(raw[2]));
             // An omitted height/width defaults to the *shape of the anchor
             // range*, not to 1: OFFSET(A1:B2, 0, 0) is the whole two-by-two
             // block, as Excel and the server engine both report.
@@ -456,8 +492,8 @@ export const LookupFunctions = {
             throw new Error(ErrorCodes.REF);
         }
         const { sheet, row, col } = eagerAnchor;
-        const rowOffset = toNumber(args[1]);
-        const colOffset = toNumber(args[2]);
+        const rowOffset = Math.trunc(toNumber(args[1]));
+        const colOffset = Math.trunc(toNumber(args[2]));
         const height = args.length >= 4 ? toNumber(args[3]) : 1;
         const width = args.length === 5 ? toNumber(args[4]) : 1;
         if (!(height >= 1) || !(width >= 1)) throw new Error(ErrorCodes.REF);
