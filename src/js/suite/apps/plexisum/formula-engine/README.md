@@ -362,7 +362,7 @@ here, so both engines simply agree with each other.
 
 ### Engine-to-engine differences
 
-None remain. A range used where a single value is expected follows the
+**Per argument, none.** A range used where a single value is expected follows the
 pooled-argument rule — a one-cell range is that cell, an error cell propagates
 and more than one cell is `#VALUE!` — so `LEN(A1:A3)` is `#VALUE!` and
 `LEN(A1:A5)` is `#DIV/0!` here and on the server, and the shared case table
@@ -378,7 +378,9 @@ multi-cell range is `#VALUE!` rather than propagating the error cell.
 every registered function at arities zero through four over numbers, text, an
 error, a blank, a logical, a cell, a multi-cell range and the error cell,
 compares each answer with the server engine live, and fails on any
-disagreement — there is no open class left. The arity-first rule and the
+disagreement — there is no open class left *in that per-arity shape*. It
+repeats one operand at every slot, though, so it never compares two different
+operands in one call. The arity-first rule and the
 propagation of an error operand are pinned by the shared case table. (The
 client-only functions — the introspective forms and the regression machinery —
 are excluded: the server answers `#NAME?` for them, as the table above
@@ -393,6 +395,31 @@ slot where the server answers the pooled error (or propagates the error cell),
 and `FREQUENCY` propagated a computed error operand the server had been
 dropping. Both are fixed, and `FREQUENCY`'s matrix answer is now held to the
 same standard as any other.
+
+**Mixed operands, one open class.** A second, mixed-operand sweep now calls
+each covered function with two different operands (and a rotating triple). The
+server checks every eager argument before the body and lets the pooled
+aggregates propagate a formula-written error ahead of a referenced error cell,
+so most of this class closed. What remains is a call whose **first** argument
+fails a coercion (a text where a number or a complex value belongs) while a
+**later** argument is a multi-cell range holding an error cell: this engine
+processes the first argument and answers its `#VALUE!`/`#NUM!`, the server
+still reaches the range's error. Those functions are listed as `OPEN_MIXED` in
+the sweep and excluded from the mixed pass:
+
+- the `ROUND`/`POWER`/`CEILING`/`FLOOR`/`MOD` doubles
+- the base conversions and bitwise set (`BIN2DEC`...`OCT2HEX`, `BITAND`...
+  `BITXOR`), `DELTA`, `GESTEP`, `ERF`, `ATAN2`, `BESSELJ`, `BESSELY`
+- the date shifts (`DAYS`, `EDATE`, `EOMONTH`, `WEEKDAY`, `WEEKNUM`,
+  `NETWORKDAYS`, `WORKDAY`)
+- the lookups `MATCH`, `LOOKUP`, `VLOOKUP`, `HLOOKUP`
+- `SUMPRODUCT`, `FORECAST`, `RANK`, `PERCENTRANK`, `MULTINOMIAL`, `CONCAT`,
+  `CONCATENATE` and the `IM*` pair forms (`IMDIV`, `IMSUB`, `IMMOD`,
+  `IMPRODUCT`, `IMSUM`)
+
+Closing the class needs per-slot coercion in those families, so it is a
+project of its own rather than a quiet allowance. A divergence in any *other*
+function fails the mixed sweep, so a new one cannot slip in unnoticed.
 
 ## Related Code
 
