@@ -80,7 +80,13 @@ export function replaceSelectionHtml(html) {
     var fragment;
     try {
         fragment = range.createContextualFragment(String(html == null ? "" : html));
-    } catch {}
+    } catch {
+        // A failed parse must not fall through: the old code swallowed the
+        // throw and then read `fragment.lastChild` off an undefined value,
+        // which crashed inside the editor. Report failure the way the
+        // no-selection path does.
+        return false;
+    }
     range.deleteContents();
     var lastNode = fragment.lastChild;
     range.insertNode(fragment);
@@ -162,9 +168,13 @@ export function toggleInlineElement(command, _editorElement) {
     }
 
     var wrapper = document.createElement(tag);
-try {
+    try {
         wrapper.appendChild(range.extractContents());
-      } catch {}
+    } catch {
+        // The selection could not be moved into the wrapper; inserting an
+        // empty one would silently change the document, so report failure.
+        return false;
+    }
     range.insertNode(wrapper);
     return true;
 }
@@ -206,7 +216,10 @@ export function applyInlineStyle(styleName, value, _editorElement) {
     Object.assign(wrapper.style, style);
     try {
         wrapper.appendChild(range.extractContents());
-    } catch {}
+    } catch {
+        // See toggleInlineElement: an empty wrapper is not a result.
+        return false;
+    }
     range.insertNode(wrapper);
     return true;
 }
