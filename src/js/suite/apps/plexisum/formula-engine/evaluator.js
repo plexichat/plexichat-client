@@ -752,10 +752,16 @@ export class FormulaEvaluator {
     evaluateBinaryOp(node, resolver, seen, depth) {
         const [left, right] = node.children;
         const leftVal = this.evaluateNode(left, resolver, seen, depth + 1);
-        const rightVal = this.evaluateNode(right, resolver, seen, depth + 1);
         
-        // Check for errors
+        // Errors win left-first and the right operand is not evaluated once
+        // the left one has failed. Reading a cell that holds an error yields
+        // the error *value* (#DIV/0!), while a function body that fails
+        // *throws* (#N/A from NA()) and is only turned into a value at the
+        // top level. Evaluating the right operand eagerly let that throw
+        // unwind before the left error was inspected, so ``A5+NA()`` answered
+        // #N/A where Excel and the server engine answer A5's #DIV/0!.
         if (isError(leftVal)) return leftVal;
+        const rightVal = this.evaluateNode(right, resolver, seen, depth + 1);
         if (isError(rightVal)) return rightVal;
         
         const op = node.value;
