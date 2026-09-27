@@ -61,8 +61,12 @@ export function buildWorkerSource(userSource, timeoutMs) {
         "var __output = [];\n" +
         "function __post(t, m) { try { self.postMessage({ type: t, message: m }); } catch (e) {} }\n" +
         "var __console = {\n" +
+        // ``console.error`` streams as ``stderr`` rather than ``error``: the
+        // main thread treats an ``error`` event as the fatal stop signal, so
+        // sending console.error as ``error`` ended the run (and printed
+        // ``$ exit``) as soon as user code logged one, dropping the rest.
         "  log: function () { __post('log', Array.prototype.map.call(arguments, String).join(' ')); },\n" +
-        "  error: function () { __post('error', Array.prototype.map.call(arguments, String).join(' ')); },\n" +
+        "  error: function () { __post('stderr', Array.prototype.map.call(arguments, String).join(' ')); },\n" +
         "  warn: function () { __post('log', Array.prototype.map.call(arguments, String).join(' ')); },\n" +
         "  info: function () { __post('log', Array.prototype.map.call(arguments, String).join(' ')); },\n" +
         "  debug: function () { __post('log', Array.prototype.map.call(arguments, String).join(' ')); }\n" +
@@ -127,6 +131,10 @@ export function runCodeSandboxed(source, opts) {
                 clearTimeout(hardTimer);
                 hardTimer = null;
             }
+            // Terminate the worker: a completed worker stays alive (and holds
+            // the blob) until it is terminated, so a user who runs code
+            // repeatedly would leak one live Worker per run.
+            try { if (worker) worker.terminate(); } catch {}
             try { URL.revokeObjectURL(url); } catch {}
             resolve();
         };

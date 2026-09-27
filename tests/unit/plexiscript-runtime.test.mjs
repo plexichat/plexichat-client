@@ -37,6 +37,38 @@ test('buildWorkerSource declares one undefined arg per blocked global', () => {
     assert.ok(undefinedCount >= 16, `expected >= 16 undefined args, got ${undefinedCount}`);
 });
 
+/** Run the generated worker program with a mock `self`, capturing messages. */
+function runWorkerSource(source) {
+    const src = buildWorkerSource(source, 1000);
+    const messages = [];
+    const fakeSelf = { postMessage: (message) => messages.push(message), close: () => {} };
+    // The worker program only needs `self` and the timer functions.
+    new Function('self', 'setTimeout', 'clearTimeout', src)(fakeSelf, setTimeout, clearTimeout);
+    return messages;
+}
+
+test('console.error streams as stderr, never the fatal error event', () => {
+    // A console.error line used to arrive as the same `error` event the main
+    // thread treats as the fatal stop signal, so one logged error ended the
+    // run early and dropped the output after it.
+    const messages = runWorkerSource('console.error("boom"); console.log("after");');
+    const types = messages.map((m) => m.type);
+    assert.deepEqual(
+        messages.find((m) => m.type === 'stderr'),
+        { type: 'stderr', message: 'boom' },
+    );
+    assert.ok(!types.includes('error'), 'console.error must not post the fatal error event');
+    assert.ok(messages.some((m) => m.type === 'log' && m.message === 'after'), 'output after console.error is lost');
+    assert.equal(types[types.length - 1], 'done');
+});
+
+test('a thrown error still posts the fatal error event then done', () => {
+    const messages = runWorkerSource('throw new Error("nope");');
+    const types = messages.map((m) => m.type);
+    assert.ok(types.includes('error'), 'a thrown error should post the fatal error event');
+    assert.equal(types[types.length - 1], 'done');
+});
+
 test('isRunnableInBrowser only allows JS-family languages', () => {
     assert.equal(isRunnableInBrowser('javascript'), true);
     assert.equal(isRunnableInBrowser('typescript'), true);

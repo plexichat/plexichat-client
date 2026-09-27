@@ -52,7 +52,7 @@ export function createRunPanel(ctx) {
     runCodeSandboxed(source, {
       onEvent: function (ev) {
         if (!ev || ev.type === "done") return;
-        appendTerminalLine(ev.message || "", ev.type === "error" ? "error" : "log");
+        appendTerminalLine(ev.message || "", ev.type === "error" || ev.type === "stderr" ? "error" : "log");
       },
     }).then(function () {
       appendTerminalLine("$ exit", "cmd");

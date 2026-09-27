@@ -89,6 +89,13 @@ if (isRunnableInBrowser('javascript')) {
 }
 ```
 
+Event types: `log` for `console.log` (and `warn`/`info`/`debug`), `stderr`
+for `console.error`, `error` for the fatal stop signal (a thrown error or the
+sandbox timeout) and `done` for completion. `console.error` streams as
+`stderr` precisely so a logged error is not mistaken for the fatal `error`
+event -- sending both as `error` ended the run (and printed `$ exit`) as soon
+as user code logged one, dropping the rest of its output.
+
 ### Get completions
 
 ```js
