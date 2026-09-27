@@ -188,11 +188,38 @@ that escapes a wildcard makes the text a pattern too, so `COUNTIF(range,
 "tw~*")` counts the cells holding the literal text `tw*`. Only text cells can
 match a pattern; the relational operators compare literally.
 
+**A reference is exactly the tokenized form.** An absolute marker is accepted at
+either end of a cell — `$A1`, `A$1`, `$A$1`, `$A$1:$B$2` — and `$` is ignored,
+as Excel ignores it. The tokenizer used to reach for the reference pattern only
+after an identifier matched, so a *leading* `$` fell through to "Unexpected
+character": `$A1` and `$A$1` were `#VALUE!` while `A$1` worked.
+
+A colon is part of a reference only when both endpoints are literal cells
+(`A1:B2`), the same shape the server engine folds into one token. Any other
+colon is not a range and answers `#VALUE!`: `1:1` (a whole-row reference),
+`A:A`, `A1 : B2`, `(A1):(B2)`, `A1:INDEX(...)` and `OFFSET(A1,0,0):B2`. The
+parser used to build a range from *any* colon and default a non-reference
+endpoint to A1, so `1:1` read as A1:A1 and a computed endpoint silently
+collapsed (`OFFSET(A1,0,0):B2` became A1:B2).
+
 **A lookup key compares the way `=` does.** `VLOOKUP`, `HLOOKUP` and `MATCH`
 match the text `"1"` against the number 1, as Excel's `=` does, and an
 approximate match whose lookup value does not read as a number is a miss
 (`#N/A`) rather than an error; a `row_index_num` past the bottom of the table
-is `#REF!`.
+is `#REF!`. The lookup value is one slot, scalarized before the comparison, so
+its error cell propagates (`MATCH(A1:A5, A1:A5, 0)` is `#DIV/0!`), a multi-cell
+value is `#VALUE!` even against a boolean key (`MATCH(A1:A3, FALSE, 0)`), and
+the value is read before the index is checked (`VLOOKUP(A1:A5, A1:A5, 2)`
+propagates the key's `#DIV/0!` rather than the index's `#REF!`). The column/row
+index and `MATCH`'s `match_type` truncate toward zero, as the server engine's
+`int(...)` does, so `MATCH(1, 1, 0.5)` is the exact match 1, `VLOOKUP(1, A1:B2,
+1.9)` reads column 1, and a `col_index_num` past the table's width is `#REF!`
+checked *before* the search (`VLOOKUP(-1, 0.5, 2)` is `#REF!`, not `#N/A`).
+
+**`OFFSET` truncates its offsets and keeps a reference.** The `rows` and `cols`
+offsets truncate toward zero, as Excel (and the server engine) read them, so
+`OFFSET(A2, 0.5, 0)` is A2 and `OFFSET(A2, 0.5, A1)` is B2; a raw fractional
+offset used to index a coordinate no cell sat at and answered blank.
 
 **A lookup reads its range cell by cell.** `INDEX`, `MATCH`, `OFFSET`,
 `INDIRECT`, `LOOKUP` and `XLOOKUP` walk the cells they need rather than
@@ -249,7 +276,10 @@ is -2, `-TRUE` is -1), while unary plus is the identity, as in Excel: `+"2"`
 is the text `"2"` and `+TRUE` is `TRUE`. A coercion failure is an error
 *value*: `-"abc"` is `#VALUE!`, and `IFERROR(-"abc", 9)` is 9 because the
 failure is the value the operand produced, not an exception that unwinds past
-the catcher.
+the catcher. A unary plus is dropped at parse time — the server engine reduces
+`+` to its operand — so a shape-sensitive function still reads the reference it
+wraps: `SUMIF(+(A5), 1)` is 0 (the error cell simply does not match) and
+`OFFSET(+(A1), 0, 0)` is A1, where a kept `+` node made both a computed value.
 
 **`&` binds between arithmetic and comparison.** `1&1+1` is `1&(1+1)` (the
 text "12") and `1=1&1` is `1=(1&1)` (FALSE). Concatenation used to sit below

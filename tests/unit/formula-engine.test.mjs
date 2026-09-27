@@ -2616,3 +2616,100 @@ test('a unary coercion failure is an error value an error-catcher sees', () => {
     assert.equal(engine.evaluate('=IFERROR(-"abc",9)', none), 9);
     assert.equal(engine.evaluate('=IFERROR("abc"%,9)', none), 9);
 });
+
+test('a colon the tokenizer did not fold into a range is not a range', () => {
+    // The server engine has no colon operator: it folds "A1:B2" into a single
+    // reference token and rejects any other colon, so `1:1` (a whole-row
+    // reference), `A:A`, a spaced `A1 : B2` and a computed endpoint are all
+    // #VALUE!. Building a range from any colon and defaulting a non-reference
+    // endpoint to A1 made `1:1` read as A1:A1 and `OFFSET(A1,0,0):B2`
+    // collapse to A1:B2.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'text', value: 'one' },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'text', value: 'two' },
+    }));
+    for (const formula of ['=1:1', '=A:A', '=A1 : B2', '=OFFSET(A1,0,0):B2']) {
+        assert.equal(engine.evaluate(formula, r), '#VALUE!', formula);
+    }
+    // A folded range still works, in either direction.
+    assert.deepEqual(engine.evaluate('=A1:B2', r), [[1, 'one'], [2, 'two']]);
+    assert.deepEqual(engine.evaluate('=B2:A1', r), [[1, 'one'], [2, 'two']]);
+});
+
+test('an absolute reference may start with a dollar sign', () => {
+    // The cellRef pattern was only tried after an identifier match, so a
+    // leading '$' fell through to "Unexpected character" and both $A1 and
+    // $A$1 were #VALUE! while A$1 worked.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'text', value: 'one' },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'text', value: 'two' },
+    }));
+    assert.equal(engine.evaluate('=$A$1', r), 1);
+    assert.equal(engine.evaluate('=$A1', r), 1);
+    assert.equal(engine.evaluate('=SUM($A$1:$B$2)', r), 3);
+});
+
+test('a lookup index and match type truncate toward zero', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'text', value: 'one' },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'text', value: 'two' },
+    }));
+    // int() on the server: a fractional match type lands on 0, 1 or -1, and a
+    // fractional index selects its truncated column instead of running past
+    // the last one.
+    assert.equal(engine.evaluate('=MATCH(1,1,0.5)', r), 1);
+    assert.equal(engine.evaluate('=VLOOKUP(1,A1:B2,1.9)', r), 1);
+    // The column index is checked against the table width before the search,
+    // so a miss with a bad index is #REF!, not #N/A.
+    assert.equal(engine.evaluate('=VLOOKUP(-1,0.5,2)', r), '#REF!');
+
+    const withError = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+    }));
+    // ... but the lookup value slot is read before that check, so its error
+    // cell propagates first.
+    assert.equal(engine.evaluate('=VLOOKUP(A1:A5,A1:A5,2)', withError), '#DIV/0!');
+    // The exact comparison scalarizes the lookup value: a boolean key against
+    // a multi-cell value is #VALUE!, not a plain miss.
+    assert.equal(engine.evaluate('=MATCH(A1:A3,FALSE,0)', withError), '#VALUE!');
+});
+
+test('OFFSET truncates a fractional offset toward zero', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '0:1': { value_type: 'text', value: 'one' },
+        '1:0': { value_type: 'number', value: 2 },
+        '1:1': { value_type: 'text', value: 'two' },
+    }));
+    // A raw 0.5 offset read a fractional coordinate no cell sat at; the server
+    // truncates with int(), so these read the anchor cell.
+    assert.equal(engine.evaluate('=OFFSET(A2,0.5,0)', r), 2);
+    assert.equal(engine.evaluate('=OFFSET(A2,0.5,A1)', r), 'two');
+});
+
+test('a unary plus is the identity at parse time', () => {
+    // Dropping the node -- the server reduces `+` to its operand -- keeps a
+    // shape-sensitive function reading a reference argument as a reference:
+    // SUMIF(+(A5), 1) is 0 (the error cell simply does not match) and
+    // OFFSET(+(A1), 0, 0) is A1, where a kept node made both a computed value.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+    }));
+    assert.equal(engine.evaluate('=SUMIF(+(A5),1)', r), 0);
+    assert.equal(engine.evaluate('=OFFSET(+(A1),0,0)', r), 1);
+    assert.equal(engine.evaluate('=+"2"', r), '2');
+    assert.equal(engine.evaluate('=+-1', r), -1);
+});
