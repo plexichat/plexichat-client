@@ -2467,3 +2467,19 @@ test('PERCENTRANK bounds its significance', () => {
     // back whole rather than dividing an infinity by itself.
     expectNumber(engine.evaluate('=PERCENTRANK(A1:A3, 1, 999)', r), 0.5 / 3);
 });
+
+test('a long-lived engine resets its dependency budget per formula', () => {
+    // The budget bounds one formula's dependency graph. It used to accumulate
+    // across every formula the engine evaluated, so once MAX_DEPENDENCIES was
+    // reached every later formula -- even SUM(1) -- answered #NUM!. A small cap
+    // keeps the regression fast.
+    const engine = createFormulaEngine({ maxDependencies: 50, disableCache: true });
+    for (let i = 0; i < 40; i += 1) engine.evaluate(`DEVSQ(SUM(${i}))`, () => null);
+    assert.equal(engine.evaluate('SUM(1)', () => null), 1);
+    assert.equal(engine.evaluate('DEVSQ(SUM(1))', () => null), 0);
+
+    // A genuinely runaway cycle is still caught.
+    const cyclic = { value_type: 'formula', value: null, formula: 'A1' };
+    const cyclicResolver = (sheet, row, col) => (row === 0 && col === 0 ? cyclic : null);
+    assert.equal(engine.evaluate('A1', cyclicResolver), '#CYCLE!');
+});

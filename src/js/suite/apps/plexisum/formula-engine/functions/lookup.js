@@ -148,7 +148,14 @@ function offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width) {
         for (let c = col + colOffset; c < col + colOffset + width; c++) {
             const cell = ctx.resolver(sheet, r, c);
             if (cell) {
-                rowValues.push(cell.formula ? ctx.evaluator.evaluate(cell.formula, ctx.resolver) : cell.value);
+                // Route a formula-bearing cell through readFormulaCell so the
+                // nested read shares the caller's `seen` set and depth: it
+                // keeps the dependency budget and the cycle/depth guards
+                // accounting for the work, instead of starting a fresh
+                // top-level evaluation that resets them.
+                rowValues.push(cell.formula
+                    ? ctx.evaluator.readFormulaCell(sheet, r, c, cell, ctx.resolver, ctx.seen, ctx.depth + 1)
+                    : cell.value);
             } else {
                 rowValues.push(null);
             }
@@ -368,7 +375,10 @@ export const LookupFunctions = {
             
             if (!cell) return null;
             if (cell.formula) {
-                return ctx.evaluator.evaluate(cell.formula, ctx.resolver);
+                // Share the caller's `seen`/`depth` so a self-referential
+                // INDIRECT (A1 = INDIRECT("A1")) is caught by the cycle/depth
+                // guard rather than recursing until the stack overflows.
+                return ctx.evaluator.readFormulaCell(sheet, row, col, cell, ctx.resolver, ctx.seen, ctx.depth + 1);
             }
             return cell.value;
         } catch (error) {

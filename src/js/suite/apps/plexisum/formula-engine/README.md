@@ -412,6 +412,31 @@ arguments eagerly. A lookup value that is a multi-cell range stays a matrix
 that compares equal to nothing, and `SUMPRODUCT` reports a shape mismatch
 before an error cell. The shared case table pins each corner.
 
+**Nested calls and three operands.** Two shapes the sweeps above never build
+were added: every covered function called with *three* distinct operands (all
+7^3 orderings, not the rotating triple) and with a nested call in a slot
+(`COUNT(ABS("x"))`). The nested shape found a real defect in this engine's
+lifetime state:
+
+- **the dependency budget is now per formula.** `used` -- the counter the
+  runaway-cycle guard compares with `maxDependencies` -- was never reset
+  between top-level evaluations, so one engine (a workbook is served by one)
+  accumulated it across every formula it ever evaluated and, once the cap was
+  reached, answered `#NUM!` for *everything*, `SUM(1)` included. It resets on a
+  fresh top-level call, and `INDIRECT`/`OFFSET` nested reads now share the
+  caller's `seen`/`depth` so a self-referential one is caught by the cycle
+  guard instead of overflowing the stack.
+
+The server-side counterpart -- a nested call that fails now yields its error
+*value* rather than raising past the enclosing function -- is recorded in the
+server README. Its classified answers (`COUNT`, the `IS*` family, `TYPE`,
+`PI`, `IFERROR`) are pinned by the shared table.
+
+Still open, and deliberately not pinned: **89 three-operand cases across nine
+functions** -- a per-family slot-coercion order rather than one shared rule
+(the lookups, `OFFSET`, the criteria pair, `DATE`/`TIME`, `MID`). The per-arity
+and mixed-operand sweeps do not reach this shape.
+
 ## Related Code
 
 - **Tokenizer**: `tokenizer.js:1-138` — Token types and precedence

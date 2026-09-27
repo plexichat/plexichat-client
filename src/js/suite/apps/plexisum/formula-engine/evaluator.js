@@ -351,7 +351,19 @@ export class FormulaEvaluator {
         if (!this.disableCache && this.cache.has(cacheKey)) {
             return this.cache.get(cacheKey);
         }
-        
+
+        // Reset the dependency budget for a fresh top-level evaluation.
+        // Nested formula-cell evaluations pass their `seen` set through (see
+        // readFormulaCell / readRangeCell), so the budget keeps accumulating
+        // across one formula's dependency graph and only the outermost call
+        // resets it. Without this the counter grew across every formula a
+        // long-lived engine evaluated -- one engine serves a whole workbook --
+        // and once MAX_DEPENDENCIES was reached *every* later formula answered
+        // #NUM!, including `SUM(1)`.
+        if (options.seen === undefined) {
+            this.used = 0;
+        }
+
         try {
             // Parse and evaluate. Nested formula cells pass their "seen" set
             // and depth through so cycles that span multiple cells are
