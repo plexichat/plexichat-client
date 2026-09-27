@@ -483,12 +483,19 @@ matrix's #VALUE!). The ``=``/``<>`` cases used to compare two arrays by
 reference and answer a bare FALSE/TRUE, which no other context produced; they
 now scalarize first, matching ``toNumber``/``toText`` and the server engine.
 
-One residual class stays open: when the *right* operand's evaluation *raises*
-its error (a nested call such as ``NA()`` or ``ABS("x")``) while the left is an
-error *cell*, this engine's exception aborts before the operator's left-first
-error check, so ``A5 + NA()`` is #N/A where the server answers #DIV/0!. The two
-engines represent a nested failure as an exception and as a value
-respectively, so this ordering artifact is not aligned.
+**A binary operator is left-first, and short-circuits.** An error *cell* on
+the left (``A5``) beats a *thrown* failure on the right (``NA()``,
+``ABS("x")``), so ``A5 + NA()`` is #DIV/0!. This engine evaluates the right
+operand only once the left has not failed; evaluating it eagerly let a throw
+unwind before the left-first error check -- the last open operand-ordering
+class -- and answered #N/A where the server answers #DIV/0!.
+
+**MATCH reads its exact-match key as one scalar slot.** A multi-cell key is
+scalarized by ``lookupEquals`` (its ``toNumber``/``toText``), so
+``MATCH(A1:A5, A1:A5, 0)`` propagates the key's #DIV/0! and ``MATCH(A1:A2,
+A1:A5, 0)`` is #VALUE!. The approximate branches rank the key instead, so
+``MATCH(A1:A5, "x")`` is #N/A. LOOKUP and XLOOKUP keep their own key rule,
+which the server shares.
 
 The fixed-arity text functions and the criteria/sum ranges are the server-side
 counterparts: those bodies read their slots in their own order and align

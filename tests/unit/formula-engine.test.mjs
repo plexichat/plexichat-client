@@ -2561,3 +2561,37 @@ test('a long-lived engine resets its dependency budget per formula', () => {
     const cyclicResolver = (sheet, row, col) => (row === 0 && col === 0 ? cyclic : null);
     assert.equal(engine.evaluate('A1', cyclicResolver), '#CYCLE!');
 });
+
+test('a binary operator answers the left error before the right operand runs', () => {
+    // An error *cell* reads as an error value, but a function body that fails
+    // *throws* (NA()) and only becomes a value at the top level. Evaluating the
+    // right operand eagerly let that throw unwind before the left error was
+    // inspected, so `A5+NA()` answered #N/A where Excel and the server engine
+    // answer A5's #DIV/0!.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+    }));
+    assert.equal(engine.evaluate('=A5+NA()', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=A5&NA()', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=A5+ABS("x")', r), '#DIV/0!');
+    // The mirror image still answers the left operand's error.
+    assert.equal(engine.evaluate('=NA()+A5', r), '#N/A');
+});
+
+test('MATCH reads its exact-match key as one scalar slot', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 3 },
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+    }));
+    // lookupEquals scalarizes the key (via toNumber/toText): an error cell in a
+    // multi-cell key propagates and a multi-cell key with no error is #VALUE!.
+    assert.equal(engine.evaluate('=MATCH(A1:A5,A1:A5,0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=MATCH(A1:A2,A1:A5,0)', r), '#VALUE!');
+    // The approximate branches rank the key instead of coercing it.
+    assert.equal(engine.evaluate('=MATCH(A1:A5,"x")', r), '#N/A');
+});
