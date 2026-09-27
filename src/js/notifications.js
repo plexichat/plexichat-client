@@ -314,42 +314,62 @@ var NotificationManager = window.NotificationManager || {
     
     async markRead(notificationId) {
         const notif = this.notifications.find(n => String(n.id) === String(notificationId));
-        try {
-            if (notif && notif.server) {
-                await PlexiAPI.request('PUT', `/users/@me/notifications/${notificationId.replace(/^srv-/, '')}/read`);
+        // The server row is confirmed before the local flag flips.
+        // PlexiAPI.request *resolves* with ``{error}`` rather than throwing,
+        // so the await has to be inspected: an unchecked call left the row
+        // read (and the badge lowered) when the server refused, and the next
+        // load brought the notification back unread. The old rollback could
+        // not repair that -- it treated a call that never mutated anything as
+        // if it had, so a failure marked an already-read row unread and *raised*
+        // the count.
+        if (notif && notif.server) {
+            let result;
+            try {
+                result = await PlexiAPI.request(
+                    'PUT',
+                    `/users/@me/notifications/${String(notificationId).replace(/^srv-/, '')}/read`
+                );
+            } catch (err) {
+                console.warn('Failed to mark notification read:', err);
+                return;
             }
-            if (notif && !notif.read) {
-                notif.read = true;
-                this.unreadCount = Math.max(0, this.unreadCount - 1);
-                this._saveLocal();
-                this.updateBadge();
-                this.renderNotifications();
+            if (result && result.error) {
+                console.warn('Failed to mark notification read:', result.error);
+                return;
             }
-        } catch (err) {
-            console.warn('Failed to mark notification read:', err);
-            if (notif) {
-                notif.read = false;
-                this.unreadCount = Math.max(0, this.unreadCount + 1);
-                this.renderNotifications();
-                this.updateBadge();
-            }
+        }
+        if (notif && !notif.read) {
+            notif.read = true;
+            this.unreadCount = Math.max(0, this.unreadCount - 1);
+            this._saveLocal();
+            this.updateBadge();
+            this.renderNotifications();
         }
     },
     
     async markAllRead() {
         const hadUnread = this.notifications.some(n => !n.read);
+        // Same rule as markRead: only clear the badge once the server has
+        // confirmed. An unchecked await cleared every row locally even when
+        // the request failed, so the unread rows vanished until the next load.
+        let result;
         try {
-            await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
-            this.notifications.forEach(n => n.read = true);
-            this.unreadCount = 0;
-            this._saveLocal();
-            this.updateBadge();
-            this.renderNotifications();
-            if (hadUnread) {
-                window.showToast('All notifications marked as read', 'success');
-            }
+            result = await PlexiAPI.request('PUT', '/users/@me/notifications/read-all');
         } catch (err) {
             console.warn('Failed to mark all read:', err);
+            return;
+        }
+        if (result && result.error) {
+            console.warn('Failed to mark all read:', result.error);
+            return;
+        }
+        this.notifications.forEach(n => n.read = true);
+        this.unreadCount = 0;
+        this._saveLocal();
+        this.updateBadge();
+        this.renderNotifications();
+        if (hadUnread) {
+            window.showToast('All notifications marked as read', 'success');
         }
     },
 

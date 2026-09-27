@@ -55,3 +55,50 @@ test('ordinary messages do not create client-invented notifications', async () =
     });
     assert.equal(manager.notifications.length, 0);
 });
+
+// PlexiAPI.request resolves with {error} instead of throwing, so a mark-read
+// has to inspect the result. The old code treated the await as success and its
+// rollback fired only on a thrown error, which never happened: a refused call
+// left the row read (badge lowered) while the server kept it unread, and a
+// thrown one marked an already-read row unread and *raised* the count.
+test('a refused mark-read leaves the notification unread', async () => {
+    reset();
+    globalThis.PlexiAPI = { request: async () => ({ error: { code: 500, message: 'boom' } }) };
+    manager.notifications = [{ id: 'srv-7', read: false, server: true }];
+    manager.unreadCount = 1;
+
+    await manager.markRead('srv-7');
+
+    assert.equal(manager.notifications[0].read, false, 'the row stays unread');
+    assert.equal(manager.unreadCount, 1, 'the badge count is untouched');
+    delete globalThis.PlexiAPI;
+});
+
+test('a confirmed mark-read flips the row and lowers the badge', async () => {
+    reset();
+    globalThis.PlexiAPI = { request: async () => ({ success: true }) };
+    manager.notifications = [{ id: 'srv-8', read: false, server: true }];
+    manager.unreadCount = 1;
+
+    await manager.markRead('srv-8');
+
+    assert.equal(manager.notifications[0].read, true);
+    assert.equal(manager.unreadCount, 0);
+    delete globalThis.PlexiAPI;
+});
+
+test('a refused mark-all-read does not clear the badge', async () => {
+    reset();
+    globalThis.PlexiAPI = { request: async () => ({ error: { code: 500 } }) };
+    manager.notifications = [
+        { id: 'srv-9', read: false, server: true },
+        { id: 'srv-10', read: false, server: true },
+    ];
+    manager.unreadCount = 2;
+
+    await manager.markAllRead();
+
+    assert.equal(manager.unreadCount, 2, 'the count is unchanged');
+    assert.ok(manager.notifications.every(n => !n.read), 'the rows stay unread');
+    delete globalThis.PlexiAPI;
+});
