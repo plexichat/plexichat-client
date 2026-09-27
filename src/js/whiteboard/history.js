@@ -22,15 +22,57 @@ export function createHistoryUi(ctx) {
     if (redoBtn) redoBtn.disabled = state.redoStack.length === 0 || state.readOnly;
   }
 
-  function undo() {
-    if (state.readOnly || state.undoStack.length === 0) return;
-    const stroke = state.undoStack.pop();
-    state.redoStack.push(stroke);
+  // The undo stack is heterogeneous: a freehand stroke pushes the stroke
+  // itself, while a frame or connector pushes a ``{kind, id}`` marker (see
+  // draw.js). undo/redo used to treat every entry as a stroke, so a marker
+  // was never matched in ``state.strokes`` -- the frame or connector silently
+  // stayed put -- and redo *pushed the marker into* ``state.strokes``, leaving
+  // a junk object that ``io.js`` persisted. Each kind is now removed and
+  // restored from its own list, and the object is stashed on the entry so
+  // redo can put it back.
+  function removeEntry(entry) {
+    if (entry && entry.kind === "frame") {
+      const frames = state.frames || [];
+      const idx = frames.findIndex((f) => f.id === entry.id);
+      if (idx !== -1) {
+        entry.removed = frames[idx];
+        frames.splice(idx, 1);
+      }
+      return;
+    }
+    if (entry && entry.kind === "connector") {
+      const connectors = state.connectors || [];
+      const idx = connectors.findIndex((c) => c.id === entry.id);
+      if (idx !== -1) {
+        entry.removed = connectors[idx];
+        connectors.splice(idx, 1);
+      }
+      return;
+    }
     // Keep the persisted stroke list in sync so an undone stroke does not
     // resurrect after reload: the snapshot serializes ``state.strokes``, which
     // must always reflect exactly what is visible.
-    const idx = state.strokes.indexOf(stroke);
+    const idx = state.strokes.indexOf(entry);
     if (idx !== -1) state.strokes.splice(idx, 1);
+  }
+
+  function restoreEntry(entry) {
+    if (entry && entry.kind === "frame") {
+      if (entry.removed) (state.frames || []).push(entry.removed);
+      return;
+    }
+    if (entry && entry.kind === "connector") {
+      if (entry.removed) (state.connectors || []).push(entry.removed);
+      return;
+    }
+    state.strokes.push(entry);
+  }
+
+  function undo() {
+    if (state.readOnly || state.undoStack.length === 0) return;
+    const entry = state.undoStack.pop();
+    state.redoStack.push(entry);
+    removeEntry(entry);
     state.dirty = true;
     replayStrokes();
     updateUndoButtons();
@@ -39,9 +81,9 @@ export function createHistoryUi(ctx) {
 
   function redo() {
     if (state.readOnly || state.redoStack.length === 0) return;
-    const stroke = state.redoStack.pop();
-    state.undoStack.push(stroke);
-    state.strokes.push(stroke);
+    const entry = state.redoStack.pop();
+    state.undoStack.push(entry);
+    restoreEntry(entry);
     state.dirty = true;
     replayStrokes();
     updateUndoButtons();
