@@ -67,6 +67,24 @@ const EXCLUDED = new Set([
     'RAND', 'RANDBETWEEN', 'NOW', 'TODAY',
 ]);
 
+// A mixed-operand sweep calls a function with two (or three) *different*
+// operands, which the per-arity sweep above never does -- it repeats one
+// operand at every slot. The mixed sweep still finds a known open class, so
+// these functions are excluded and the engine README records why. Every other
+// function is held to full agreement: a divergence in one of them, or a new
+// divergence in an open-class function that is not recorded here, fails.
+// Remove a name only once its mixed-operand answers agree on both engines.
+const OPEN_MIXED = new Set([
+    'ATAN2', 'BESSELJ', 'BESSELY', 'BIN2DEC', 'BITAND', 'BITLSHIFT', 'BITOR',
+    'BITRSHIFT', 'BITXOR', 'CEILING', 'COMPLEX', 'CONCAT', 'CONCATENATE',
+    'DAYS', 'DEC2BIN', 'DEC2HEX', 'DEC2OCT', 'DELTA', 'EDATE', 'EOMONTH',
+    'ERF', 'FLOOR', 'FORECAST', 'GESTEP', 'HEX2DEC', 'HLOOKUP', 'IMDIV',
+    'IMMOD', 'IMPRODUCT', 'IMSUB', 'IMSUM', 'LOOKUP', 'MATCH', 'MOD',
+    'MULTINOMIAL', 'NETWORKDAYS', 'OCT2DEC', 'PERCENTRANK', 'POWER', 'RANK',
+    'ROUND', 'ROUNDDOWN', 'ROUNDUP', 'SUMPRODUCT', 'VLOOKUP', 'WEEKDAY',
+    'WEEKNUM', 'WORKDAY',
+]);
+
 // The operand alphabet. Each function is called at arity zero through four, so
 // a stray argument is exercised; the operands rotate so every function meets
 // each one. A5 is the fixture's error cell (1/0) and A1:A5 the multi-cell range.
@@ -225,5 +243,59 @@ test('every function agrees with the server', { skip: UNAVAILABLE }, () => {
         `${divergences.length} of ${formulas.length} formulas answered differently `
         + '(client vs server):\n  ' + divergences.slice(0, 25).join('\n  ')
         + '\nFix the engine that is wrong, or add the agreed answer to the shared case table.',
+    );
+});
+
+// The two- and three-operand alphabet for the mixed sweep. It is deliberately
+// small: every pair and a rotating triple already reaches the error precedence,
+// the range/error-cell split and the coercion corners the open class records.
+const MIXED_OPERANDS = ['1', '"x"', '1/0', 'NA()', 'A1', 'A5', 'A1:A5'];
+
+/** Every covered function with two different operands, and a rotating triple. */
+function mixedSweep(engine) {
+    const formulas = [];
+    for (const name of engine.functionRegistry.keys()) {
+        if (EXCLUDED.has(name) || OPEN_MIXED.has(name)) continue;
+        for (const a of MIXED_OPERANDS) {
+            for (const b of MIXED_OPERANDS) formulas.push(`${name}(${a},${b})`);
+        }
+        for (let base = 0; base < MIXED_OPERANDS.length; base += 1) {
+            const slots = [0, 1, 2].map(
+                (index) => MIXED_OPERANDS[(base + index) % MIXED_OPERANDS.length],
+            );
+            formulas.push(`${name}(${slots.join(',')})`);
+        }
+    }
+    return formulas;
+}
+
+test('every covered function agrees with the server on mixed operands', { skip: UNAVAILABLE }, () => {
+    const engine = createFormulaEngine();
+    const formulas = mixedSweep(engine);
+    const theirs = serverResults(formulas);
+
+    const divergences = [];
+    formulas.forEach((formula, index) => {
+        let ours;
+        try {
+            ours = typed(engine.evaluate(formula, resolver));
+        } catch (error) {
+            ours = { kind: 'throw', value: String(error && error.message) };
+        }
+        const other = theirs[index];
+        if (same(ours, other)) return;
+        divergences.push(
+            `${formula}   client ${describe(ours)}   server ${describe(other)}`,
+        );
+    });
+
+    assert.equal(
+        divergences.length,
+        0,
+        `${divergences.length} of ${formulas.length} mixed-operand formulas `
+        + 'answered differently (client vs server):\n  '
+        + divergences.slice(0, 25).join('\n  ')
+        + '\nA function outside OPEN_MIXED diverged, or a listed one needs its '
+        + 'entry removed now that it agrees.',
     );
 });
