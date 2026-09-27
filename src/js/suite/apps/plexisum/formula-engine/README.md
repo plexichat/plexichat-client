@@ -396,30 +396,21 @@ and `FREQUENCY` propagated a computed error operand the server had been
 dropping. Both are fixed, and `FREQUENCY`'s matrix answer is now held to the
 same standard as any other.
 
-**Mixed operands, one open class.** A second, mixed-operand sweep now calls
-each covered function with two different operands (and a rotating triple). The
-server checks every eager argument before the body and lets the pooled
-aggregates propagate a formula-written error ahead of a referenced error cell,
-so most of this class closed. What remains is a call whose **first** argument
-fails a coercion (a text where a number or a complex value belongs) while a
-**later** argument is a multi-cell range holding an error cell: this engine
-processes the first argument and answers its `#VALUE!`/`#NUM!`, the server
-still reaches the range's error. Those functions are listed as `OPEN_MIXED` in
-the sweep and excluded from the mixed pass:
+**Mixed operands, no open class.** A second, mixed-operand sweep now calls
+each covered function with two different operands (and a rotating triple),
+which the per-arity sweep never does. Every covered function agrees, so the
+allowance is gone: `OPEN_MIXED` is empty and a divergence in any covered
+function fails the run.
 
-- the `ROUND`/`POWER`/`CEILING`/`FLOOR`/`MOD` doubles
-- the base conversions and bitwise set (`BIN2DEC`...`OCT2HEX`, `BITAND`...
-  `BITXOR`), `DELTA`, `GESTEP`, `ERF`, `ATAN2`, `BESSELJ`, `BESSELY`
-- the date shifts (`DAYS`, `EDATE`, `EOMONTH`, `WEEKDAY`, `WEEKNUM`,
-  `NETWORKDAYS`, `WORKDAY`)
-- the lookups `MATCH`, `LOOKUP`, `VLOOKUP`, `HLOOKUP`
-- `SUMPRODUCT`, `FORECAST`, `RANK`, `PERCENTRANK`, `MULTINOMIAL`, `CONCAT`,
-  `CONCATENATE` and the `IM*` pair forms (`IMDIV`, `IMSUB`, `IMMOD`,
-  `IMPRODUCT`, `IMSUM`)
-
-Closing the class needs per-slot coercion in those families, so it is a
-project of its own rather than a quiet allowance. A divergence in any *other*
-function fails the mixed sweep, so a new one cannot slip in unnoticed.
+It closed once this engine's argument model was matched on the server: each
+argument is read as a *slot* (`scalarize`/`toNumber`) -- a one-cell block is
+that value, an error in a slot propagates when the body reads it, and a
+multi-cell range where one value belongs is `#VALUE!` -- so an earlier slot's
+coercion (an index, a match type, a leading number) beats an error cell in a
+later range, while a flat reader such as `RANK` still evaluates its scalar
+arguments eagerly. A lookup value that is a multi-cell range stays a matrix
+that compares equal to nothing, and `SUMPRODUCT` reports a shape mismatch
+before an error cell. The shared case table pins each corner.
 
 ## Related Code
 

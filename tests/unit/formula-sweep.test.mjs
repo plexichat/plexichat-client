@@ -69,20 +69,13 @@ const EXCLUDED = new Set([
 
 // A mixed-operand sweep calls a function with two (or three) *different*
 // operands, which the per-arity sweep above never does -- it repeats one
-// operand at every slot. The mixed sweep still finds a known open class, so
-// these functions are excluded and the engine README records why. Every other
-// function is held to full agreement: a divergence in one of them, or a new
-// divergence in an open-class function that is not recorded here, fails.
-// Remove a name only once its mixed-operand answers agree on both engines.
+// operand at every slot. It used to find an open class (a coercion in an
+// earlier slot beating an error cell in a later range); both engines now read
+// each argument as its own slot, so there is no class left and every covered
+// function is held to full agreement. The set is kept so a future allowance
+// has an obvious home, but it is empty -- a divergence in any covered
+// function fails the run.
 const OPEN_MIXED = new Set([
-    'ATAN2', 'BESSELJ', 'BESSELY', 'BIN2DEC', 'BITAND', 'BITLSHIFT', 'BITOR',
-    'BITRSHIFT', 'BITXOR', 'CEILING', 'COMPLEX', 'CONCAT', 'CONCATENATE',
-    'DAYS', 'DEC2BIN', 'DEC2HEX', 'DEC2OCT', 'DELTA', 'EDATE', 'EOMONTH',
-    'ERF', 'FLOOR', 'FORECAST', 'GESTEP', 'HEX2DEC', 'HLOOKUP', 'IMDIV',
-    'IMMOD', 'IMPRODUCT', 'IMSUB', 'IMSUM', 'LOOKUP', 'MATCH', 'MOD',
-    'MULTINOMIAL', 'NETWORKDAYS', 'OCT2DEC', 'PERCENTRANK', 'POWER', 'RANK',
-    'ROUND', 'ROUNDDOWN', 'ROUNDUP', 'SUMPRODUCT', 'VLOOKUP', 'WEEKDAY',
-    'WEEKNUM', 'WORKDAY',
 ]);
 
 // The operand alphabet. Each function is called at arity zero through four, so
