@@ -388,6 +388,11 @@ export function handleGatewayDispatch(manager, eventType, data) {
                 if (data.all_read) {
                     NotificationManager.notifications.forEach(n => n.read = true);
                     NotificationManager.unreadCount = 0;
+                    // Persist: loadNotifications() keeps the stored entry for
+                    // an id it already has, so a read flag that only lived in
+                    // memory came back unread on the next load (a reload or
+                    // another tab).
+                    NotificationManager._saveLocal();
                     NotificationManager.updateBadge();
                     NotificationManager.renderNotifications();
                 } else if (data.id) {
@@ -403,6 +408,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
                     if (notif && !notif.read && data.read) {
                         notif.read = true;
                         NotificationManager.unreadCount = Math.max(0, NotificationManager.unreadCount - 1);
+                        NotificationManager._saveLocal();
                         NotificationManager.updateBadge();
                         NotificationManager.renderNotifications();
                     }

@@ -87,6 +87,39 @@ test('a confirmed mark-read flips the row and lowers the badge', async () => {
     delete globalThis.PlexiAPI;
 });
 
+// The gateway NOTIFICATION_UPDATE is how a read on another tab (or a server
+// side mark) lands here. loadNotifications() keeps the *stored* entry for an
+// id it already has, so the update has to persist: an in-memory-only read
+// flag came back unread on the next load.
+test('a gateway all-read update persists to local storage', async () => {
+    reset();
+    globalThis.NotificationManager = manager;
+    const dispatch = await import('../../src/js/websocket-dispatch.js');
+    manager.notifications = [{ id: 'srv-1', read: false, server: true }];
+    manager.unreadCount = 1;
+
+    dispatch.handleGatewayDispatch({}, 'NOTIFICATION_UPDATE', { all_read: true });
+
+    assert.equal(manager.notifications[0].read, true);
+    assert.equal(manager.unreadCount, 0);
+    const stored = JSON.parse(localStorage.getItem(manager._storageKey()));
+    assert.equal(stored[0].read, true, 'the read state survives the next load');
+});
+
+test('a gateway single-read update persists to local storage', async () => {
+    reset();
+    globalThis.NotificationManager = manager;
+    const dispatch = await import('../../src/js/websocket-dispatch.js');
+    manager.notifications = [{ id: 'srv-5', read: false, server: true }];
+    manager.unreadCount = 1;
+
+    dispatch.handleGatewayDispatch({}, 'NOTIFICATION_UPDATE', { id: '5', read: true });
+
+    assert.equal(manager.notifications[0].read, true);
+    const stored = JSON.parse(localStorage.getItem(manager._storageKey()));
+    assert.equal(stored[0].read, true, 'the read state survives the next load');
+});
+
 test('a refused mark-all-read does not clear the badge', async () => {
     reset();
     globalThis.PlexiAPI = { request: async () => ({ error: { code: 500 } }) };
