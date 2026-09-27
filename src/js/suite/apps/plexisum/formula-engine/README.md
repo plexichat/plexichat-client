@@ -475,6 +475,25 @@ reads 0 divergences across 15,118 array-argument forms.
 scalar-slot rule and answering its error cell. It now returns the matrix too,
 so ``A1:A5``, ``+A1:A5`` and ``(A1:A5)`` spill alike on both engines.
 
+**A range operand in a binary operator is scalarized.** A range reference
+evaluates to an array here; the operator applies it only when it runs, so the
+other operand's error is not masked (``A1:A3 + A5`` is A5's #DIV/0!) and the
+operator then scalarizes the array (``A1:A3 = A1:A3`` and ``A1:A3 & 1`` are the
+matrix's #VALUE!). The ``=``/``<>`` cases used to compare two arrays by
+reference and answer a bare FALSE/TRUE, which no other context produced; they
+now scalarize first, matching ``toNumber``/``toText`` and the server engine.
+
+One residual class stays open: when the *right* operand's evaluation *raises*
+its error (a nested call such as ``NA()`` or ``ABS("x")``) while the left is an
+error *cell*, this engine's exception aborts before the operator's left-first
+error check, so ``A5 + NA()`` is #N/A where the server answers #DIV/0!. The two
+engines represent a nested failure as an exception and as a value
+respectively, so this ordering artifact is not aligned.
+
+The fixed-arity text functions and the criteria/sum ranges are the server-side
+counterparts: those bodies read their slots in their own order and align
+criteria and sum ranges by flat index, and the shared table pins each corner.
+
 ## Related Code
 
 - **Tokenizer**: `tokenizer.js:1-138` — Token types and precedence

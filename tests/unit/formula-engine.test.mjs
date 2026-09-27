@@ -2526,6 +2526,26 @@ test('COUNTBLANK propagates a returned error but not a referenced cell', () => {
     assert.equal(engine.evaluate('=COUNTBLANK("")', r), 1);
 });
 
+test('a range operand in a binary operator is scalarized', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 3 },
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+    }));
+    // A range reference is kept an array until the operator applies it, so the
+    // *other* operand's error is not masked by the range's own #VALUE!.
+    assert.equal(engine.evaluate('=A1:A3+A5', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=A1:A3-A5', r), '#DIV/0!');
+    // The operator then scalarizes the array: two matrices are never compared
+    // by reference (that used to answer a bare FALSE/TRUE), and a matrix where
+    // one value belongs is #VALUE!.
+    assert.equal(engine.evaluate('=A1:A3=A1:A3', r), '#VALUE!');
+    assert.equal(engine.evaluate('=A1:A3=1', r), '#VALUE!');
+    assert.equal(engine.evaluate('=A1:A3&1', r), '#VALUE!');
+});
+
 test('a long-lived engine resets its dependency budget per formula', () => {
     // The budget bounds one formula's dependency graph. It used to accumulate
     // across every formula the engine evaluated, so once MAX_DEPENDENCIES was
