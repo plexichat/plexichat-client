@@ -11,19 +11,19 @@
  * comma-joined here (``LEN(A1:A3)`` was 5 for "1,2,3") where the server
  * propagates an error cell or answers #VALUE!.
  *
- * Every divergence must fall under the documented class below; anything else
- * fails, so a new disagreement cannot slip in unnoticed. The behaviour that
- * used to diverge here -- the scalar-slot range rule, the arity-first
- * rejection of a stray argument and the propagation of an error operand -- is
- * now pinned by the shared case table, which both engines are held to, and
- * the range rule holds across the whole grid (every function at arities zero
- * through four over numbers, text, a blank, an error, logicals, a cell and the
- * multi-cell range now agrees). The client-only functions (the introspective
- * forms and the regression machinery) answer #NAME? on the server, so they are
- * excluded from the sweep entirely:
- *
- * - ``array-result``: a function that answers a matrix (FREQUENCY); the probes
- *   compare a matrix by identity, so the two can never read as equal.
+ * Every divergence fails the run: there is no open class left. The behaviour
+ * that used to diverge here -- the scalar-slot range rule, the arity-first
+ * rejection of a stray argument, the propagation of an error operand and the
+ * comparison of a matrix result -- is now pinned by the shared case table,
+ * which both engines are held to, and the range rule holds across the whole
+ * grid (every function at arities zero through four over numbers, text, a
+ * blank, an error, logicals, a cell and the multi-cell range now agrees). The
+ * old ``array-result`` allowance compared a matrix by identity, which masked a
+ * real FREQUENCY disagreement (a computed error operand was dropped there and
+ * propagated here); the probes now compare a matrix element by element, so a
+ * matrix answer is held to the same standard as any other. The client-only
+ * functions (the introspective forms and the regression machinery) answer
+ * #NAME? on the server, so they are excluded from the sweep entirely.
  *
  * Run with: node --test tests/unit/formula-sweep.test.mjs
  * Set PLEXICHAT_SERVER_PATH (and PLEXICHAT_PYTHON) when the two repositories
@@ -56,9 +56,9 @@ const CLIENT_ONLY = new Set([
 
 // The volatile trio reads the clock or the RNG, so two runs do not agree with
 // themselves and there is nothing to compare. The dynamic-array family answers
-// a matrix the two probes cannot compare by identity; the sweep excludes it the
-// same way the shared table does, and the array family is ergonomic plumbing
-// rather than Excel semantics.
+// #NAME? on the server (it is in the README's divergence row alongside the
+// client-only forms) and is ergonomic plumbing rather than Excel semantics, so
+// the sweep excludes it the same way the shared table does.
 const EXCLUDED = new Set([
     ...CLIENT_ONLY,
     'ARRAYFORMULA', 'FILTER', 'SORT', 'UNIQUE', 'SEQUENCE', 'RANDARRAY',
@@ -71,16 +71,6 @@ const EXCLUDED = new Set([
 // a stray argument is exercised; the operands rotate so every function meets
 // each one. A5 is the fixture's error cell (1/0) and A1:A5 the multi-cell range.
 const OPERANDS = ['1', '0', '"2"', '"abc"', '""', '1/0', 'NA()', 'TRUE', 'A1', 'A1:A5', 'A5', '-1'];
-
-// One row is a documented still-open class. The predicate names the rule, so a
-// failure can say *why* an answer was excused and a divergence outside every
-// rule fails the test.
-const OPEN_RULES = [
-    {
-        id: 'array-result',
-        matches: ({ ours, theirs }) => Array.isArray(ours.value) || Array.isArray(theirs.value),
-    },
-];
 
 /** Turn "A5" into a 0-based {row, col}, as the parity test does. */
 function parseRef(ref) {
@@ -112,6 +102,11 @@ function typed(value) {
         return { kind: 'number', value };
     }
     if (value === null || value === undefined) return { kind: 'blank' };
+    if (Array.isArray(value)) {
+        // A matrix result is compared element by element, so a matching matrix
+        // reads as equal instead of diverging on identity.
+        return { kind: 'array', value: value.map(typed) };
+    }
     if (typeof value === 'string' && value.startsWith('#')) {
         return { kind: 'error', value };
     }
@@ -126,6 +121,10 @@ function same(ours, theirs) {
         const right = Number(theirs.value);
         if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
         return Math.abs(left - right) <= 1e-9 + 1e-12 * Math.max(Math.abs(left), Math.abs(right));
+    }
+    if (ours.kind === 'array') {
+        if (ours.value.length !== theirs.value.length) return false;
+        return ours.value.every((item, index) => same(item, theirs.value[index]));
     }
     return ours.value === theirs.value;
 }
@@ -200,13 +199,11 @@ function sweep() {
     return { engine, formulas };
 }
 
-test('every function agrees with the server outside the documented open classes', { skip: UNAVAILABLE }, () => {
+test('every function agrees with the server', { skip: UNAVAILABLE }, () => {
     const { engine, formulas } = sweep();
     const theirs = serverResults(formulas);
 
-    const excused = new Map();
-    const uncovered = [];
-    let divergences = 0;
+    const divergences = [];
 
     formulas.forEach((formula, index) => {
         let ours;
@@ -217,28 +214,16 @@ test('every function agrees with the server outside the documented open classes'
         }
         const other = theirs[index];
         if (same(ours, other)) return;
-        divergences += 1;
-
-        const row = { formula, ours, theirs: other };
-        const rule = OPEN_RULES.find((candidate) => candidate.matches(row));
-        if (rule) {
-            excused.set(rule.id, (excused.get(rule.id) || 0) + 1);
-        } else {
-            uncovered.push(
-                `${formula}   client ${describe(ours)}   server ${describe(other)}`,
-            );
-        }
+        divergences.push(
+            `${formula}   client ${describe(ours)}   server ${describe(other)}`,
+        );
     });
 
     assert.equal(
-        uncovered.length,
+        divergences.length,
         0,
-        `${uncovered.length} of ${divergences} divergences are outside every documented `
-        + 'open class (fix the engine that is wrong, or add the class to OPEN_RULES '
-        + 'and the READMEs):\n  ' + uncovered.slice(0, 25).join('\n  '),
+        `${divergences.length} of ${formulas.length} formulas answered differently `
+        + '(client vs server):\n  ' + divergences.slice(0, 25).join('\n  ')
+        + '\nFix the engine that is wrong, or add the agreed answer to the shared case table.',
     );
-    // Keep the open surface visible in the run output without pinning its size.
-    for (const { id } of OPEN_RULES) {
-        if (excused.has(id)) process.stderr.write(`  ${id}: ${excused.get(id)}\n`);
-    }
 });

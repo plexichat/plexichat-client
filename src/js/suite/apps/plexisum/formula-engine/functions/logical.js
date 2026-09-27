@@ -70,10 +70,15 @@ export const LogicalFunctions = {
         const condition = scalarize(ctx.lazy ? ctx.evalArg(ctx.rawArgs[0]) : args[0]);
         if (isError(condition)) return condition;
         if (truthy(condition)) {
-            return ctx.lazy ? ctx.evalArg(ctx.rawArgs[1]) : args[1];
+            // The chosen branch is one value, so a range read where it belongs
+            // follows the pooled rule too (see scalarize): a multi-cell range
+            // is #VALUE! and an error cell in it propagates. Returning the raw
+            // matrix answered an array where the server engine answers the
+            // error, which a matrix-blind comparison had been hiding.
+            return scalarize(ctx.lazy ? ctx.evalArg(ctx.rawArgs[1]) : args[1]);
         }
         if (count === 3) {
-            return ctx.lazy ? ctx.evalArg(ctx.rawArgs[2]) : args[2];
+            return scalarize(ctx.lazy ? ctx.evalArg(ctx.rawArgs[2]) : args[2]);
         }
         return false;
     },
@@ -176,15 +181,17 @@ export const LogicalFunctions = {
                 // A range value follows the server engine's rule, and the
                 // error or #VALUE! it raises is the error IFERROR catches.
                 const value = scalarize(ctx.evalArg(ctx.rawArgs[0]));
-                if (isError(value)) return ctx.evalArg(ctx.rawArgs[1]);
-                return value;
+                if (!isError(value)) return value;
             } catch (error) {
-                if (isError(error.message)) return ctx.evalArg(ctx.rawArgs[1]);
-                throw error;
+                if (!isError(error.message)) throw error;
             }
+            // The fallback is one value too, so it follows the same pooled
+            // rule; evaluating it once (outside the catch) keeps the range
+            // from being read twice.
+            return scalarize(ctx.evalArg(ctx.rawArgs[1]));
         }
-        if (isError(args[0])) return args[1];
-        return args[0];
+        if (isError(args[0])) return scalarize(args[1]);
+        return scalarize(args[0]);
     },
 
     /**
@@ -202,15 +209,15 @@ export const LogicalFunctions = {
             } catch (error) {
                 // NA() throws #N/A; treat a thrown NA like a returned one.
                 if (error && error.message === ErrorCodes.NA) {
-                    return ctx.evalArg(ctx.rawArgs[1]);
+                    return scalarize(ctx.evalArg(ctx.rawArgs[1]));
                 }
                 throw error;
             }
-            if (value === ErrorCodes.NA) return ctx.evalArg(ctx.rawArgs[1]);
+            if (value === ErrorCodes.NA) return scalarize(ctx.evalArg(ctx.rawArgs[1]));
             return value;
         }
-        if (args[0] === ErrorCodes.NA) return args[1];
-        return args[0];
+        if (args[0] === ErrorCodes.NA) return scalarize(args[1]);
+        return scalarize(args[0]);
     },
 
     /**
@@ -241,14 +248,17 @@ export const LogicalFunctions = {
         if (count < 2 || count % 2 !== 0) throw new Error(ErrorCodes.VALUE);
         if (ctx.lazy) {
             for (let i = 0; i < ctx.rawArgs.length; i += 2) {
-                const condition = ctx.evalArg(ctx.rawArgs[i]);
+                // A condition and its value are each one value, so both
+                // follow the pooled rule (the server engine's IFS does).
+                const condition = scalarize(ctx.evalArg(ctx.rawArgs[i]));
                 if (isError(condition)) return condition;
-                if (truthy(condition)) return ctx.evalArg(ctx.rawArgs[i + 1]);
+                if (truthy(condition)) return scalarize(ctx.evalArg(ctx.rawArgs[i + 1]));
             }
         } else {
             for (let i = 0; i < args.length; i += 2) {
-                if (isError(args[i])) return args[i];
-                if (truthy(args[i])) return args[i + 1];
+                const condition = scalarize(args[i]);
+                if (isError(condition)) return condition;
+                if (truthy(condition)) return scalarize(args[i + 1]);
             }
         }
         throw new Error(ErrorCodes.NA);
@@ -271,21 +281,26 @@ export const LogicalFunctions = {
         if (ctx.lazy) {
             const pairs = ctx.rawArgs.slice(1);
             for (let i = 0; i < pairs.length - 1; i += 2) {
-                const search = ctx.evalArg(pairs[i]);
-                // An error in a search the scan reaches propagates, exactly as
-                // it does in the server engine; only the searches the scan
-                // actually evaluates take part.
+                // A search key and its result are each one value, so both
+                // follow the pooled rule; an error in a search the scan reaches
+                // propagates, as in the server engine.
+                const search = scalarize(ctx.evalArg(pairs[i]));
                 if (isError(search)) return search;
-                if (matchesCase(expression, search)) return ctx.evalArg(pairs[i + 1]);
+                if (matchesCase(expression, search)) {
+                    return scalarize(ctx.evalArg(pairs[i + 1]));
+                }
             }
-            if (pairs.length % 2 === 1) return ctx.evalArg(pairs[pairs.length - 1]);
+            if (pairs.length % 2 === 1) {
+                return scalarize(ctx.evalArg(pairs[pairs.length - 1]));
+            }
         } else {
             const pairs = args.slice(1);
             for (let i = 0; i < pairs.length - 1; i += 2) {
-                if (isError(pairs[i])) return pairs[i];
-                if (matchesCase(expression, pairs[i])) return pairs[i + 1];
+                const search = scalarize(pairs[i]);
+                if (isError(search)) return search;
+                if (matchesCase(expression, search)) return scalarize(pairs[i + 1]);
             }
-            if (pairs.length % 2 === 1) return pairs[pairs.length - 1];
+            if (pairs.length % 2 === 1) return scalarize(pairs[pairs.length - 1]);
         }
         throw new Error(ErrorCodes.NA);
     },
@@ -305,7 +320,9 @@ export const LogicalFunctions = {
         const index = Math.floor(toNumber(indexValue));
         const values = ctx.lazy ? ctx.rawArgs.slice(1) : args.slice(1);
         if (index < 1 || index > values.length) throw new Error(ErrorCodes.VALUE);
-        return ctx.lazy ? ctx.evalArg(values[index - 1]) : values[index - 1];
+        // The chosen value is one value, so a range read where it belongs
+        // follows the pooled rule, as the server engine's CHOOSE does.
+        return scalarize(ctx.lazy ? ctx.evalArg(values[index - 1]) : values[index - 1]);
     },
 
     /**

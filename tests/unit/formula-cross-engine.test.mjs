@@ -289,6 +289,12 @@ function typed(value) {
         return { kind: 'number', value };
     }
     if (value === null || value === undefined) return { kind: 'blank' };
+    if (Array.isArray(value)) {
+        // A matrix result (FREQUENCY, the dynamic-array family) is compared
+        // element by element; without this it fell through to ``text`` and two
+        // matching matrices never read as equal.
+        return { kind: 'array', value: value.map(typed) };
+    }
     if (typeof value === 'string' && value.startsWith('#')) {
         return { kind: 'error', value };
     }
@@ -303,6 +309,10 @@ function same(ours, theirs) {
         const right = Number(theirs.value);
         if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
         return Math.abs(left - right) <= 1e-9 + 1e-12 * Math.max(Math.abs(left), Math.abs(right));
+    }
+    if (ours.kind === 'array') {
+        if (ours.value.length !== theirs.value.length) return false;
+        return ours.value.every((item, index) => same(item, theirs.value[index]));
     }
     return ours.value === theirs.value;
 }

@@ -55,6 +55,12 @@ def _typed(value: Any) -> Dict[str, Any]:
         return {"kind": "number", "value": number}
     if value is None:
         return {"kind": "blank"}
+    if isinstance(value, (list, tuple)):
+        # A function that answers a matrix (FREQUENCY, the dynamic-array
+        # family) encodes element by element. Without this the list fell
+        # through to ``text`` and two matching matrices never read as equal,
+        # because a JSON array is compared by identity on the node side.
+        return {"kind": "array", "value": [_typed(item) for item in value]}
     if isinstance(value, str) and value.startswith("#"):
         return {"kind": "error", "value": value}
     return {"kind": "text", "value": value}

@@ -360,36 +360,39 @@ parameter's default — `LEFT("abc",)` is `""`, not `"a"`. Whether Excel applies
 the default for an empty argument rather than coercing it is not pinned down
 here, so both engines simply agree with each other.
 
-### Still-open engine-to-engine differences
+### Engine-to-engine differences
 
-A range used where a single value is expected follows the pooled-argument
-rule — a one-cell range is that cell, an error cell propagates and more than
-one cell is `#VALUE!` — so `LEN(A1:A3)` is `#VALUE!` and `LEN(A1:A5)` is
-`#DIV/0!` here and on the server, and the shared case table holds both sides
-to it. Every scalar slot follows it — the value and text families, the
-lookup and criteria slots, the `LARGE`/`RANK`/`PERCENTRANK` parameter slots
-and the financial arguments — and the server engine applies it per argument
-too, so a range in any one of those slots agrees. The IS*/TYPE inspectors are
-the one refinement: they answer a question *about* a single value and treat an
-error as input, so a one-cell range is inspected (`ISBLANK(A5)` is FALSE) while
-a multi-cell range is `#VALUE!` rather than propagating the error cell.
-`tests/unit/formula-sweep.test.mjs` is
-the exhaustive counterpart: it calls every registered function at arities zero
-through four over numbers, text, an error, a blank, a logical, a cell, a
-multi-cell range and the error cell, compares each answer with the server
-engine live, and fails on any disagreement outside the one class below. The
-arity-first rule and the propagation of an error operand are pinned by the
-shared case table. (The client-only functions — the introspective forms and
-the regression machinery — are excluded: the server answers `#NAME?` for them,
-as the table above records.)
+None remain. A range used where a single value is expected follows the
+pooled-argument rule — a one-cell range is that cell, an error cell propagates
+and more than one cell is `#VALUE!` — so `LEN(A1:A3)` is `#VALUE!` and
+`LEN(A1:A5)` is `#DIV/0!` here and on the server, and the shared case table
+holds both sides to it. Every scalar slot follows it — the value and text
+families, the lookup and criteria slots, the `LARGE`/`RANK`/`PERCENTRANK`
+parameter slots, the financial arguments, and the whole branching family
+(`IF`, `IFERROR`, `IFNA`, `IFS`, `SWITCH`, `CHOOSE`: conditions, branch values,
+search keys, results and the fallback). The IS*/TYPE inspectors are the one
+refinement: they answer a question *about* a single value and treat an error as
+input, so a one-cell range is inspected (`ISBLANK(A5)` is FALSE) while a
+multi-cell range is `#VALUE!` rather than propagating the error cell.
+`tests/unit/formula-sweep.test.mjs` is the exhaustive counterpart: it calls
+every registered function at arities zero through four over numbers, text, an
+error, a blank, a logical, a cell, a multi-cell range and the error cell,
+compares each answer with the server engine live, and fails on any
+disagreement — there is no open class left. The arity-first rule and the
+propagation of an error operand are pinned by the shared case table. (The
+client-only functions — the introspective forms and the regression machinery —
+are excluded: the server answers `#NAME?` for them, as the table above
+records.)
 
-- a **matrix result** such as `FREQUENCY`: the differential probes compare a
-  matrix by identity, so the two sides never read as equal even when the
-  counts match.
-
-The sweep agrees on every function at every arity over the whole operand
-alphabet; the only remaining divergence is that matrix comparison, which is an
-artifact of the probe rather than a different answer.
+Closing the last gaps needed both engines. The probes compared a **matrix
+result** such as `FREQUENCY` by identity, so two matching matrices never read
+as equal; they now compare a matrix element by element, which exposed — and
+let the shared table pin — a real disagreement the permissive comparison had
+hidden: the branching functions returned a raw matrix for a range in a value
+slot where the server answers the pooled error (or propagates the error cell),
+and `FREQUENCY` propagated a computed error operand the server had been
+dropping. Both are fixed, and `FREQUENCY`'s matrix answer is now held to the
+same standard as any other.
 
 ## Related Code
 
