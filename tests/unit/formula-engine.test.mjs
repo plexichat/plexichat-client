@@ -2595,3 +2595,24 @@ test('MATCH reads its exact-match key as one scalar slot', () => {
     // The approximate branches rank the key instead of coercing it.
     assert.equal(engine.evaluate('=MATCH(A1:A5,"x")', r), '#N/A');
 });
+
+test('concatenation sits between arithmetic and comparison', () => {
+    // Excel's precedence: `&` binds looser than arithmetic and tighter than
+    // the comparison operators. Putting it below comparison made `1=1&1`
+    // answer the text "TRUE1" instead of FALSE.
+    const engine = createFormulaEngine();
+    const none = () => null;
+    assert.equal(engine.evaluate('=1&1+1', none), '12');
+    assert.equal(engine.evaluate('=1&2*3', none), '16');
+    assert.equal(engine.evaluate('=1=1&1', none), false);
+    assert.equal(engine.evaluate('=1&1=1', none), false);
+    assert.equal(engine.evaluate('=1<2&3', none), true);
+});
+
+test('a unary coercion failure is an error value an error-catcher sees', () => {
+    const engine = createFormulaEngine();
+    const none = () => null;
+    assert.equal(engine.evaluate('=-"abc"', none), '#VALUE!');
+    assert.equal(engine.evaluate('=IFERROR(-"abc",9)', none), 9);
+    assert.equal(engine.evaluate('=IFERROR("abc"%,9)', none), 9);
+});

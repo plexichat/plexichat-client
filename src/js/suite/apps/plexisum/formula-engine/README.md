@@ -62,7 +62,7 @@ engine.registerFunctionModule('logical', logicalModule);
 ## Features
 
 - **Token Types**: Numbers, strings, cell references, ranges, operators, functions, parentheses
-- **Operator Precedence**: Standard mathematical precedence (comparison < addition < multiplication < power)
+- **Operator Precedence**: Excel's order, low to high: comparison (`=`, `<>`, `<`, `>`, `<=`, `>=`), concatenation (`&`), addition/subtraction, multiplication/division, power (`^`), `%`
 - **AST Node Types**: Literals, cell references, ranges, binary/unary expressions, function calls
 - **Memoization**: Caches evaluated results for performance
 - **Cycle Detection**: Prevents infinite recursion in circular references
@@ -246,7 +246,14 @@ unary operators, so `--1` is `-(-1)` and `+-1` is `-1`, making `=--1` the
 number 1; they used to be read as a binary operator with no left operand and
 answer `#VALUE!` here. Unary minus converts its operand to a number (`-"2"`
 is -2, `-TRUE` is -1), while unary plus is the identity, as in Excel: `+"2"`
-is the text `"2"` and `+TRUE` is `TRUE`.
+is the text `"2"` and `+TRUE` is `TRUE`. A coercion failure is an error
+*value*: `-"abc"` is `#VALUE!`, and `IFERROR(-"abc", 9)` is 9 because the
+failure is the value the operand produced, not an exception that unwinds past
+the catcher.
+
+**`&` binds between arithmetic and comparison.** `1&1+1` is `1&(1+1)` (the
+text "12") and `1=1&1` is `1=(1&1)` (FALSE). Concatenation used to sit below
+the comparison operators, so `1=1&1` answered the text "TRUE1".
 
 **A result off the real line is `#NUM!`.** The financial, distribution and
 combinatorics functions report `#NUM!` where double precision overflows or
