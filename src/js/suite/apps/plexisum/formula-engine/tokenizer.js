@@ -112,12 +112,15 @@ export function tokenize(text) {
         }
         
         // Quoted sheet-qualified references (e.g. 'Sheet 1'!A1) start with a
-        // single quote, which no identifier pattern can match. Try the cellRef
-        // pattern here so the whole reference stays one token.
-        if (text[pos] === "'") {
-            const quotedRef = PATTERNS.cellRef.exec(text.slice(pos));
-            if (quotedRef && quotedRef.index === 0) {
-                const ref = quotedRef[0];
+        // single quote, and an absolute reference (e.g. $A$1, $A1:$B$2) starts
+        // with a dollar sign. Neither character begins an identifier, so the
+        // identifier branch below never reaches for the cellRef pattern on
+        // them; try it here so the whole reference stays one token instead of
+        // failing on the leading character.
+        if (text[pos] === "'" || text[pos] === '$') {
+            const rawRef = PATTERNS.cellRef.exec(text.slice(pos));
+            if (rawRef && rawRef.index === 0) {
+                const ref = rawRef[0];
                 tokens.push(new Token(ref.includes(':') ? TokenType.RANGE_REF : TokenType.CELL_REF, ref, pos));
                 pos += ref.length;
                 continue;

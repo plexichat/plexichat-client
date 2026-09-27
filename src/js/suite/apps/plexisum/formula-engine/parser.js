@@ -81,10 +81,14 @@ class Parser {
                 const right = this.parseExpression(precedence);
                 left = new ASTNode(NodeType.BINARY_OP, token.value, [left, right]);
             } else if (token.type === TokenType.COLON) {
-                // Range operator
-                this.advance();
-                const right = this.parseUnary();
-                left = new ASTNode(NodeType.RANGE_REF, null, [left, right]);
+                // A colon that the tokenizer did not fold into a single range
+                // token is not a range at all: the server engine has no colon
+                // operator, so `1:1`, `A:A`, `A1 : B2`, `A1:INDEX(...)` and
+                // `OFFSET(...):B2` are all parse errors there. Treating the
+                // colon as an operator here turned a non-reference endpoint
+                // (`1:1`) into a range defaulted to A1 and let a computed one
+                // (`OFFSET(A1,0,0):B2`) collapse to A1:B2. Reject it instead.
+                throw new Error('Unexpected range operator');
             } else {
                 break;
             }
@@ -104,7 +108,17 @@ class Parser {
         if (token.type === TokenType.OPERATOR && (token.value === '-' || token.value === '+')) {
             this.advance();
             const operand = this.parseUnary();
-            return new ASTNode(NodeType.UNARY_OP, token.value, [operand]);
+            // A unary plus is the identity, so it is dropped at parse time
+            // rather than kept as a node -- the server engine reduces it the
+            // same way (``return operand`` for ``+``). Keeping the node changed
+            // how a shape-sensitive function read its reference argument:
+            // SUMIF(+(A5), 1) saw a computed value and propagated the error
+            // cell where the server reads the A5 reference (a non-matching
+            // #DIV/0! cell is 0), and OFFSET(+(A1), 0, 0) was rejected as
+            // not-a-reference instead of answering A1.
+            return token.value === '-'
+                ? new ASTNode(NodeType.UNARY_OP, token.value, [operand])
+                : operand;
         }
         
         return this.parsePostfix();
