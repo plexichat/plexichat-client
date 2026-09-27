@@ -417,6 +417,26 @@ test('INDEX truncates its offsets and treats 0 as the whole column or row', () =
     assert.equal(engine.evaluate('=INDEX(A1:C3, 1/0, 1)', r), '#DIV/0!');
 });
 
+test('a bare range is a matrix and a matrix in a scalar slot is #VALUE!', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '0:1': { value: 10 },
+        '1:0': { value: 2 }, '1:1': { value: 20 },
+        '2:0': { value: 3 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    // A bare range reads as the row-major matrix, as the server engine does.
+    assert.deepEqual(e.evaluate('=A1:B2', r), [[1, 10], [2, 20]]);
+    // A whole column keeps its orientation; a whole row stays a flat vector.
+    assert.deepEqual(e.evaluate('=INDEX(A1:B2, 0, 2)', r), [[10], [20]]);
+    assert.deepEqual(e.evaluate('=INDEX(A1:B2, 1, 0)', r), [1, 10]);
+    // A nested call answering a matrix follows the pooled scalarize rule in a
+    // value slot, while an array-valued lookup array still searches each cell.
+    assert.equal(e.evaluate('=NUMBERVALUE(A1:A3)', r), '#VALUE!');
+    assert.equal(e.evaluate('=IF(1, OFFSET(A1, 0, 0, 3, 1))', r), '#VALUE!');
+    expectNumber(e.evaluate('=MATCH(3, OFFSET(A1, 0, 0, 3, 1), 0)', r), 3);
+});
+
 test('ROUND family rounds halves away from zero and respects sign', () => {
     const engine = createFormulaEngine();
     const r = () => null;

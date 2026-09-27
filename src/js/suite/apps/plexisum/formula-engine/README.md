@@ -459,6 +459,22 @@ did not propagate a *computed* scalar error in its lookup or return array --
 unary-plus identity over one, `+A5` -- keeps its error as a *cell* that simply
 fails to match. The shared table pins both directions.
 
+**Array-valued arguments.** Calling each function with an array-valued
+argument -- ``FREQUENCY``'s matrix and the ranges ``OFFSET``/``INDEX``/
+``INDIRECT`` produce -- in *every* slot, not only the first, left the server
+the odd one out again: it had this engine's ``scalarize`` rule but did not
+apply it to the branching slots, the criteria operands or ``NUMBERVALUE``, and
+read a plain multi-cell range's first element where this engine answers the
+pooled error. The server now matches, the last shape bugs (``XLOOKUP``'s plain
+multi-cell lookup value, ``PERCENTRANK``'s half-away-from-zero rounding,
+``INDEX``/``MATCH``/``LOOKUP`` vector shape) are fixed, and the differential
+reads 0 divergences across 15,118 array-argument forms.
+
+**A bare range expression.** A top-level formula that is just a range
+(``A1:A5``) returns the matrix here; the server was reading it with the
+scalar-slot rule and answering its error cell. It now returns the matrix too,
+so ``A1:A5``, ``+A1:A5`` and ``(A1:A5)`` spill alike on both engines.
+
 ## Related Code
 
 - **Tokenizer**: `tokenizer.js:1-138` — Token types and precedence
