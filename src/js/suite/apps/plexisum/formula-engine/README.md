@@ -447,6 +447,18 @@ either -- `COUNTBLANK(SUM(A5))` is `#DIV/0!`, matching the server -- while a
 referenced error cell still reads as a value (`COUNTBLANK(A5)` is 0) because
 `COUNTBLANK` defers references.
 
+**Deeper shapes.** Four more shapes the sweeps above never build were checked
+against the server and agree: a function called with *four* distinct operands
+(and all four the same), a call nested *two* deep, a *reference-producing*
+nested call (`OFFSET`/`INDEX`/`INDIRECT`) in a slot, and the empty-argument
+forms (`LEFT("abc",)`, `SUM(1,)`). They exposed one last defect here: `XLOOKUP`
+did not propagate a *computed* scalar error in its lookup or return array --
+`XLOOKUP(1, SUM(A1:A5), 1)` answered `#N/A` where every other lookup
+(`VLOOKUP`, `HLOOKUP`, `MATCH`, `LOOKUP`, `INDEX`) and the server answer
+`#DIV/0!`. It now propagates one eagerly, while a plain reference -- and a
+unary-plus identity over one, `+A5` -- keeps its error as a *cell* that simply
+fails to match. The shared table pins both directions.
+
 ## Related Code
 
 - **Tokenizer**: `tokenizer.js:1-138` — Token types and precedence

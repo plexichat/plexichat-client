@@ -1741,6 +1741,30 @@ test('XLOOKUP supports match modes, wildcards and not-found', () => {
     assert.equal(e.evaluate('=XLOOKUP(99, A1:A5, B1:B5, "missing")', r), 'missing');
 });
 
+test('XLOOKUP propagates a computed array error but keeps a reference error cell', () => {
+    // A1:A5 with an error cell at A5, the shape the shared fixture uses.
+    const cells = makeCells({
+        '0:0': { value: 1 }, '1:0': { value: 2 }, '2:0': { value: 3 },
+        '3:0': { value: 'x' }, '4:0': { formula: '1/0' },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    // A *computed* scalar error in the lookup or return array propagates
+    // eagerly, like every other lookup's array argument. It used to become a
+    // 1x1 vector that matched nothing, answering #N/A where Excel and the
+    // server engine answer the error.
+    assert.equal(e.evaluate('=XLOOKUP(1, SUM(A1:A5), 1)', r), '#DIV/0!');
+    assert.equal(e.evaluate('=XLOOKUP(1, 1, SUM(A1:A5))', r), '#DIV/0!');
+    assert.equal(e.evaluate('=XLOOKUP(1, SUM(A1:A5), SUM(A1:A5))', r), '#DIV/0!');
+    assert.equal(e.evaluate('=XLOOKUP(1, 1/0, 1)', r), '#DIV/0!');
+    // A plain reference -- and a unary-plus identity over one -- keeps the
+    // error as a *cell*, so it is searched and simply fails to match.
+    assert.equal(e.evaluate('=XLOOKUP(1, A5, 1)', r), '#N/A');
+    assert.equal(e.evaluate('=XLOOKUP(1, +A5, 1)', r), '#N/A');
+    // Unary minus computes a value, so the error propagates.
+    assert.equal(e.evaluate('=XLOOKUP(1, -A5, 1)', r), '#DIV/0!');
+});
+
 test('OFFSET returns a scalar for a 1x1 block', () => {
     const cells = makeCells({
         '0:0': { value: 1 }, '1:0': { value: 2 }, '2:0': { value: 3 },

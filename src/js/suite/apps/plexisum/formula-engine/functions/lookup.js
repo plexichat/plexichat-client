@@ -525,6 +525,27 @@ export const LookupFunctions = {
         if (isError(lookupValue)) throw new Error(lookupValue);
         const lookupArg = raw ? evalOne(raw[1]) : args[1];
         const returnArg = raw ? evalOne(raw[2]) : args[2];
+        // A *computed* scalar error in either array argument propagates eagerly,
+        // the way every other lookup reads its array (VLOOKUP/HLOOKUP/MATCH/
+        // LOOKUP and INDEX all answer the error). A plain reference is the
+        // exception -- its error is a cell, so it stays a value and the scan
+        // simply fails to match, which keeps XLOOKUP(2, A1:A5, A1:A5) and
+        // XLOOKUP(A1, A5, A1:A5) agreeing with the server. Without this a
+        // computed error became a 1x1 vector that matched nothing, so
+        // XLOOKUP(1, SUM(A1:A5), 1) answered #N/A where Excel -- and the server
+        // engine -- answer #DIV/0!.
+        // Unary plus is the identity, so `+A5` is the same cell as `A5` (the
+        // server's parser folds it away before the lookup ever sees it).
+        const isReference = (node) => {
+            let current = node;
+            while (current && current.type === 'unary_op' && current.value === '+') {
+                current = current.children && current.children[0];
+            }
+            return current != null
+                && (current.type === 'cell_ref' || current.type === 'range_ref');
+        };
+        if (isError(lookupArg) && !isReference(raw && raw[1])) throw new Error(lookupArg);
+        if (isError(returnArg) && !isReference(raw && raw[2])) throw new Error(returnArg);
 
         const toMatrix = (value) =>
             Array.isArray(value) && Array.isArray(value[0]) ? value : [flattenRange(value)];
