@@ -351,9 +351,15 @@ var ArtifactEditor = (function () {
         // first let peers apply an op whose rev was not yet durable, so a
         // concurrent REST write from another tab could clobber it on reload
         // (lost update). Only ops that are already committed are fanned out.
+        // Declared here, not inside the block below, because the durable-rev
+        // read after the block needs the server's echoed rev. A block-scoped
+        // ``const res`` there left the later read resolving to an undeclared
+        // name, so a successful save threw ``ReferenceError: res is not
+        // defined`` and never marked saved or broadcast the op.
+        let res = null;
         if (typeof window.PlexiAPI !== "undefined" &&
             typeof window.PlexiAPI.updateArtifact === "function") {
-            const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+            res = await window.PlexiAPI.updateArtifact(state.artifactId, {
                 payload: payload,
                 // Top-level expected rev: the server guards the write with an
                 // atomic ``UPDATE ... WHERE rev = ?`` on the dedicated rev

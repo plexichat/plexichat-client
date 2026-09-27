@@ -120,6 +120,8 @@ Open the editor with:
 
 The editor uses CodeMirror 6 and autosaves on debounce (~1 s) via opcode 62. Subscribe with `WebSocketManager.subscribeArtifact(id)` (opcode 60), unsubscribe with opcode 61, and apply remote ops only when `rev` is newer than the local revision.
 
+Autosave persists over REST *before* it broadcasts the op, and commits the revision the server echoes back (falling back to `state.rev + 1`), so the local chain stays in lockstep with the server's atomic `rev` guard. A `409` re-fetches and re-bases: matching content is acknowledged as saved, a genuinely newer revision wins last-write-wins with the local text stashed on the conflict bar.
+
 ## `whiteboard.js`
 
 Open the whiteboard with:
