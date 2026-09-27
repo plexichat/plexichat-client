@@ -721,6 +721,16 @@ test('NOW keeps the time of day', () => {
     expectNumber(engine.evaluate('=HOUR(NOW())', r), base.getHours());
 });
 
+test('NOW and TODAY take no arguments', () => {
+    // A stray argument used to be ignored, so NOW(1) answered the clock;
+    // Excel rejects the call and the server engine answers #VALUE!.
+    const engine = createFormulaEngine();
+    const r = () => null;
+    assert.equal(engine.evaluate('=NOW(1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=TODAY(1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=TODAY("x")', r), '#VALUE!');
+});
+
 test('TIME folds into a single day', () => {
     // The components were summed without wrapping, so TIME(27, 0, 0) claimed
     // 1.125 days instead of 03:00 (0.125), and negative components produced a
