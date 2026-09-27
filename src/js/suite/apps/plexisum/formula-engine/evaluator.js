@@ -76,6 +76,15 @@ function scalarize(value) {
 // Helper functions
 function toNumber(value) {
     value = scalarize(value);
+    if (isError(value)) {
+        // An error is not text to coerce. A scalar error argument propagates
+        // before the function body runs, but an error reached as one element
+        // of a flattened range (x[i] in SUMX2MY2) has to propagate here -- the
+        // string branch below would otherwise answer #VALUE! for a #DIV/0!
+        // cell. The server engine's _read_number propagates it, so this keeps
+        // an embedded error cell reading the same on both sides.
+        throw new Error(value);
+    }
     if (value === null || value === undefined) {
         return 0;
     }
