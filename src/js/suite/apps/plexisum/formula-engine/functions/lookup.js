@@ -403,7 +403,13 @@ export const LookupFunctions = {
                 if (!first) throw new Error(ErrorCodes.VALUE);
                 ref = String(first.value);
             }
-            const { sheet, row, col } = parseCellRef(ref, ctx.evaluator.namedRanges);
+            let anchor;
+            try {
+                anchor = parseCellRef(ref, ctx.evaluator.namedRanges);
+            } catch {
+                throw new Error(ErrorCodes.REF);
+            }
+            const { sheet, row, col } = anchor;
             // The offsets are read lazily, so the evaluator's eager error
             // propagation never sees them: an error operand has to be
             // propagated here, the way the server checks each one for an
@@ -425,6 +431,7 @@ export const LookupFunctions = {
                 : { height: 1, width: 1 };
             const height = raw.length >= 4 ? scalar(raw[3]) : shape.height;
             const width = raw.length === 5 ? scalar(raw[4]) : shape.width;
+            if (!(height >= 1) || !(width >= 1)) throw new Error(ErrorCodes.REF);
             return offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width);
         }
         
@@ -432,11 +439,18 @@ export const LookupFunctions = {
         // reference arrives as a resolved string like "A1".
         if (args.length < 3 || args.length > 5) throw new Error(ErrorCodes.VALUE);
         const ref = String(args[0]).split(':')[0];
-        const { sheet, row, col } = parseCellRef(ref, ctx.evaluator.namedRanges);
+        let eagerAnchor;
+        try {
+            eagerAnchor = parseCellRef(ref, ctx.evaluator.namedRanges);
+        } catch {
+            throw new Error(ErrorCodes.REF);
+        }
+        const { sheet, row, col } = eagerAnchor;
         const rowOffset = toNumber(args[1]);
         const colOffset = toNumber(args[2]);
         const height = args.length >= 4 ? toNumber(args[3]) : 1;
         const width = args.length === 5 ? toNumber(args[4]) : 1;
+        if (!(height >= 1) || !(width >= 1)) throw new Error(ErrorCodes.REF);
         return offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width);
     },
     

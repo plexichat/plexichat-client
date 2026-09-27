@@ -8,7 +8,11 @@
 import { toNumber, scalarize, ErrorCodes } from '../evaluator.js';
 
 function parseBase(text, base) {
-    const cleaned = String(text).trim().toUpperCase().replace(/^0[X]/i, '');
+    let cleaned = String(text).trim().toUpperCase();
+    // Only the hexadecimal conversions accept a 0X prefix. X is not a
+    // binary or octal digit, so stripping it there turned BIN2DEC("0X10")
+    // into 2 instead of #NUM!.
+    if (base === 16) cleaned = cleaned.replace(/^0X/, '');
     let value = 0;
     for (const char of cleaned) {
         const digit = parseInt(char, base);
