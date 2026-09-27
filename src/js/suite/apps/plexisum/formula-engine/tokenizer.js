@@ -22,12 +22,15 @@ export const TokenType = {
     EOF: 'eof'
 };
 
-// Operator precedence
+// Operator precedence. Higher binds tighter; this is Excel's order, so ``&``
+// sits between arithmetic and the comparison operators: ``1&1+1`` is ``1&(1+1)``
+// ("12") and ``1=1&1`` is ``1=(1&1)`` (FALSE). Putting ``&`` below comparison
+// made ``1=1&1`` answer the text "TRUE1".
 export const OPERATOR_PRECEDENCE = {
     ':': 1,
     ',': 2,
-    '&': 3,
-    '=': 4, '<>': 4, '<': 4, '>': 4, '<=': 4, '>=': 4,
+    '=': 3, '<>': 3, '<': 3, '>': 3, '<=': 3, '>=': 3,
+    '&': 4,
     '+': 5, '-': 5,
     '*': 6, '/': 6,
     '^': 7,
