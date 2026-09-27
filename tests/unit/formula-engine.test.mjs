@@ -2468,6 +2468,20 @@ test('PERCENTRANK bounds its significance', () => {
     expectNumber(engine.evaluate('=PERCENTRANK(A1:A3, 1, 999)', r), 0.5 / 3);
 });
 
+test('COUNTBLANK propagates a returned error but not a referenced cell', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+    }));
+    // A referenced error cell is a value COUNTBLANK reads and counts as
+    // non-blank; a written error, and one a nested call *returns*, propagate.
+    assert.equal(engine.evaluate('=COUNTBLANK(A5)', r), 0);
+    assert.equal(engine.evaluate('=COUNTBLANK(1/0)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=COUNTBLANK(SUM(A5))', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=COUNTBLANK("")', r), 1);
+});
+
 test('a long-lived engine resets its dependency budget per formula', () => {
     // The budget bounds one formula's dependency graph. It used to accumulate
     // across every formula the engine evaluated, so once MAX_DEPENDENCIES was

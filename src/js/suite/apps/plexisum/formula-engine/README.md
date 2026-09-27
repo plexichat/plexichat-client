@@ -432,10 +432,20 @@ The server-side counterpart -- a nested call that fails now yields its error
 server README. Its classified answers (`COUNT`, the `IS*` family, `TYPE`,
 `PI`, `IFERROR`) are pinned by the shared table.
 
-Still open, and deliberately not pinned: **89 three-operand cases across nine
-functions** -- a per-family slot-coercion order rather than one shared rule
-(the lookups, `OFFSET`, the criteria pair, `DATE`/`TIME`, `MID`). The per-arity
-and mixed-operand sweeps do not reach this shape.
+The **three-operand shape** is now closed as well: the mixed-operand sweep's
+rotating triple never compares three *different* operands, and calling every
+function with all 7^3 orderings found 89 disagreements -- all of them on the
+server, in a per-family slot-coercion order its pooled reader got wrong. The
+server now reads those slots the way this engine does, and the shared table
+pins a representative case from every family (`MID`/`DATE`/`TIME`, `OFFSET`,
+`VLOOKUP`/`HLOOKUP`, `XLOOKUP` and the criteria pair). No divergence remains.
+
+Closing the last two cases needed a change here: `COUNTBLANK` counted an error
+a nested call *returned* (`COUNTBLANK(SUM(A5))` was 0) but propagated one its
+own evaluator raised (`COUNTBLANK(1/0)` was `#DIV/0!`). It now propagates
+either -- `COUNTBLANK(SUM(A5))` is `#DIV/0!`, matching the server -- while a
+referenced error cell still reads as a value (`COUNTBLANK(A5)` is 0) because
+`COUNTBLANK` defers references.
 
 ## Related Code
 

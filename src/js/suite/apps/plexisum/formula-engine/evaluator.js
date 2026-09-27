@@ -185,11 +185,14 @@ const LAZY_FUNCTIONS = new Set(['IF', 'IFERROR', 'IFNA', 'AND', 'OR', 'IFS', 'SW
     'PI']);
 
 // Functions whose eager arguments may legitimately *hold* an error value -- a
-// referenced cell that evaluated to #DIV/0! -- without propagating it.
-// COUNT/COUNTA are lazy and classify errors themselves, the IS*/TYPE/ERROR.TYPE
-// family and OFFSET are lazy too, and COUNTBLANK counts an error cell as
-// non-blank rather than failing.
-const ERROR_TOLERANT_FUNCTIONS = new Set(['COUNTBLANK']);
+// referenced cell that evaluated to #DIV/0! -- without propagating it. There
+// are none: COUNT/COUNTA are lazy and classify errors themselves, the
+// IS*/TYPE/ERROR.TYPE family and OFFSET are lazy too, and COUNTBLANK defers
+// references, so a referenced error cell still reads as a value
+// (COUNTBLANK(A5) is 0) while an error *returned* by an eager argument now
+// propagates like a raised one -- COUNTBLANK(SUM(A5)) is #DIV/0!, matching the
+// server engine and the COUNTBLANK(1/0) case.
+const ERROR_TOLERANT_FUNCTIONS = new Set();
 
 function isError(value) {
     return typeof value === 'string' && ERROR_CODES.has(value);
