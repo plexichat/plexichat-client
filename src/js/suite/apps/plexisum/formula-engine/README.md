@@ -173,7 +173,11 @@ about zero (`DAY(-0.9999999999999999)` is 29, because the serial stores as -1).
 `DAYS`, `EDATE`, `EOMONTH`, `WORKDAY` and `NETWORKDAYS` read a serial the same
 way, so each stays on the day the stored value names. The covered range is
 checked on the rounded part, so a serial that rounds *into* the span is valid
-even when its raw fraction lies just outside.
+even when its raw fraction lies just outside. A holiday names the day its
+rounded serial's integer part (truncated toward zero, like the server's
+`int()`), so `NETWORKDAYS(45292, 45292, 45291.99999999999)` counts the holiday
+and answers 0, and `NETWORKDAYS(-2, -2, -2.5)` counts -2 rather than flooring
+to -3.
 
 **`GCD` and `LCM` read their arguments one at a time.** Each argument is
 coerced and checked as it is reached, so an earlier argument's `#NUM!` is

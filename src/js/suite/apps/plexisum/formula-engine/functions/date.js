@@ -70,14 +70,16 @@ function serialToDateParts(serial) {
 
 // Read a serial and reject one that names no representable date.
 //
-// The serial's integer part (truncated toward zero) is the date and its
-// fraction is a time of day, so the range is checked on the part, not the raw
-// serial: 2958465.5 still names 9999-12-31 and is valid. Checking the raw
-// serial rejected that day here while the server engine accepted it.
+// The serial's integer part (truncated toward zero, after rounding to Excel's
+// 15 significant digits) is the date and its fraction is a time of day, so the
+// range is checked on the rounded part, not the raw serial: 2958465.5 still
+// names 9999-12-31 and is valid, while 2958465.999999999 stores as 2958466
+// and is #NUM!. Checking the raw serial accepted that day here while the
+// server engine rejected it.
 function checkedSerial(value) {
     const serial = toNumber(value);
     if (!Number.isFinite(serial)) throw new Error(ErrorCodes.NUM);
-    const day = Math.trunc(serial);
+    const day = Math.trunc(roundSerial(serial));
     if (day < MIN_DATE_SERIAL || day > MAX_DATE_SERIAL) {
         throw new Error(ErrorCodes.NUM);
     }
@@ -134,7 +136,10 @@ function getDaysInMonth(year, month) {
 // cells). Excel ignores blanks and non-date entries inside a holiday range
 // rather than failing the whole formula, so a stray label cell must not turn a
 // valid NETWORKDAYS into #VALUE!; toNumber() throws on such a value, hence the
-// guard.
+// guard. Each holiday names the day its rounded serial's integer part
+// (truncated toward zero, matching the server engine's `int()`), so a serial
+// a hair below a boundary counts as the boundary's day and DAY(-2.5)'s -2 is
+// not floored to -3.
 function holidaySerials(arg) {
     const serials = new Set();
     if (arg === null || arg === undefined) return serials;
@@ -147,7 +152,7 @@ function holidaySerials(arg) {
         } catch {
             return;
         }
-        if (Number.isFinite(numeric)) serials.add(Math.floor(numeric));
+        if (Number.isFinite(numeric)) serials.add(Math.trunc(roundSerial(numeric)));
     };
 
     for (const row of Array.isArray(arg) ? arg : [arg]) {

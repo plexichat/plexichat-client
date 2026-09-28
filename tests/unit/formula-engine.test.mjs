@@ -2784,8 +2784,15 @@ test('the date readers round a serial to 15 significant digits', () => {
     assert.equal(engine.evaluate('=WORKDAY(45291.99999999999, 1)', r), 45293);
     assert.equal(engine.evaluate('=NETWORKDAYS(45291.99999999999, 45292)', r), 1);
     // The date range is checked on the rounded part, not the raw serial: a
-    // serial in range whose fraction is a time of day still names 9999-12-31.
+    // serial in range whose fraction is a time of day still names 9999-12-31,
+    // while one that stores outside the span is #NUM!.
     assert.equal(engine.evaluate('=YEAR(2958465.5)', r), 9999);
+    assert.equal(engine.evaluate('=YEAR(2958465.999999999)', r), '#NUM!');
+    // A holiday names the day its rounded serial's integer part (truncated
+    // toward zero): 45291.99999999999 counts as 45292, and -2.5 as -2.
+    assert.equal(engine.evaluate('=NETWORKDAYS(45292, 45292, 45291.99999999999)', r), 0);
+    assert.equal(engine.evaluate('=NETWORKDAYS(-2, -2, -2.5)', r), 0);
+    assert.equal(engine.evaluate('=WORKDAY(-3, 1, -2.5)', r), -1);
 });
 
 test('the spread measures sum the way the server does', () => {
