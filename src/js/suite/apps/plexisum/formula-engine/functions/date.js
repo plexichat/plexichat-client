@@ -46,16 +46,26 @@ function serialToDate(serial) {
     return new Date(EXCEL_EPOCH.getTime() + serial * MS_PER_DAY);
 }
 
+// Round a serial to the 15 significant decimal digits Excel stores.
+//
+// Excel keeps only 15 significant digits, so a serial carrying more is stored
+// rounded: 45291.99999999999 is stored as 45292 and names 2024-01-01, and
+// 0.9999999999999999 is stored as 1 (midnight). Every date *and* time part is
+// read from that rounded serial.
+function roundSerial(serial) {
+    return Number(serial.toPrecision(15));
+}
+
 // Convert the *date part* of an Excel serial to a Date.
 //
 // The fraction of a serial is the time of day, which never moves the date, so
 // the date readers take the serial's integer part. Truncating toward zero
 // (rather than flooring) is what the server engine's `int()` does, so
 // DAY(-2.5) reads 28 on both sides: the raw fraction landed half a day into
-// 1899-12-27 here and answered 27. HOUR/MINUTE/SECOND read the fraction, so
-// they still call serialToDate directly.
+// 1899-12-27 here and answered 27. The serial is rounded to Excel's 15 digits
+// first, so a value a hair below a day boundary reads the boundary's date.
 function serialToDateParts(serial) {
-    return serialToDate(Math.trunc(serial));
+    return serialToDate(Math.trunc(roundSerial(serial)));
 }
 
 // Read a serial and reject one that names no representable date.
@@ -85,8 +95,7 @@ function checkedSerial(value) {
 // fraction *up*, so a serial a hair below a second answered the next second;
 // the server engine (and Excel) answer the lower one.
 function timeOfDaySeconds(serial) {
-    const rounded = Number(serial.toPrecision(15));
-    const totalMs = Math.trunc(rounded * MS_PER_DAY);
+    const totalMs = Math.trunc(roundSerial(serial) * MS_PER_DAY);
     const dayMs = ((totalMs % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY;
     return Math.floor(dayMs / 1000);
 }
@@ -312,11 +321,12 @@ export const DateFunctions = {
     DAYS: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
         // DAYS is a whole-day difference: the fraction of a serial is a time
-        // of day, so each date is read through its integer part. Subtracting
-        // the raw serials made DAYS(10.9, 0.1) 10.8 here where the server
-        // engine (and Excel) answer 10.
-        const end = Math.trunc(toNumber(args[0]));
-        const start = Math.trunc(toNumber(args[1]));
+        // of day, so each date is read through its integer part (rounded to
+        // Excel's 15 digits first). Subtracting the raw serials made
+        // DAYS(10.9, 0.1) 10.8 here where the server engine (and Excel)
+        // answer 10.
+        const end = Math.trunc(roundSerial(toNumber(args[0])));
+        const start = Math.trunc(roundSerial(toNumber(args[1])));
         return end - start;
     },
     

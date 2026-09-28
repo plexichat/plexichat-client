@@ -2757,6 +2757,37 @@ test('the time readers round a serial to 15 significant digits', () => {
     assert.equal(engine.evaluate('=SECOND(0.04701185841617224)', r), 41);
 });
 
+test('the date readers round a serial to 15 significant digits', () => {
+    // The same 15-digit storage rule the time readers follow decides a date
+    // part, because Excel stores the serial before either reads it. A serial a
+    // hair below a day boundary is stored as the boundary: 45291.99999999999
+    // rounds to 45292 and names 2024-01-01, so every date part answers the
+    // boundary's, not the raw fraction's.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({}));
+    assert.equal(engine.evaluate('=YEAR(45291.99999999999)', r), 2024);
+    assert.equal(engine.evaluate('=MONTH(45291.99999999999)', r), 1);
+    assert.equal(engine.evaluate('=DAY(45291.99999999999)', r), 1);
+    assert.equal(engine.evaluate('=WEEKDAY(45291.99999999999)', r), 2);
+    // The rule is symmetric about zero: -0.9999999999999999 stores as -1.
+    assert.equal(engine.evaluate('=YEAR(-0.9999999999999999)', r), 1899);
+    assert.equal(engine.evaluate('=MONTH(-0.9999999999999999)', r), 12);
+    assert.equal(engine.evaluate('=DAY(-0.9999999999999999)', r), 29);
+    assert.equal(engine.evaluate('=WEEKDAY(-0.9999999999999999)', r), 6);
+    // DAYS, EDATE, EOMONTH, WORKDAY and NETWORKDAYS read a serial they round
+    // the same way, so each stays on the day the stored value names.
+    assert.equal(engine.evaluate('=DAYS(10.9, 0.1)', r), 10);
+    assert.equal(engine.evaluate('=DAYS(0.9, 0.1)', r), 0);
+    assert.equal(engine.evaluate('=DAYS(45291.99999999999, 45292)', r), 0);
+    assert.equal(engine.evaluate('=EDATE(45291.99999999999, 1)', r), 45323);
+    assert.equal(engine.evaluate('=EOMONTH(45291.99999999999, 1)', r), 45351);
+    assert.equal(engine.evaluate('=WORKDAY(45291.99999999999, 1)', r), 45293);
+    assert.equal(engine.evaluate('=NETWORKDAYS(45291.99999999999, 45292)', r), 1);
+    // The date range is checked on the rounded part, not the raw serial: a
+    // serial in range whose fraction is a time of day still names 9999-12-31.
+    assert.equal(engine.evaluate('=YEAR(2958465.5)', r), 9999);
+});
+
 test('the spread measures sum the way the server does', () => {
     // A plain left-to-right sum lands a unit in the last place away from the
     // server's compensated sum, which only shows once the value is spelled as

@@ -164,6 +164,17 @@ leaking a `NaN` into the cell. The range is checked on the serial's date part
 (its integer part, truncated toward zero), so `2958465.5` -- which still names
 9999-12-31 -- is valid.
 
+**The same 15-digit rounding decides a date part.** Excel stores the serial
+before any reader sees it, so the rule is not the time readers' alone: a serial
+a hair below a day boundary is stored as the boundary, and `YEAR`, `MONTH`,
+`DAY` and `WEEKDAY` answer the boundary's date. `YEAR(45291.99999999999)` is
+2024 (the serial stores as 45292, i.e. 2024-01-01), and the rule is symmetric
+about zero (`DAY(-0.9999999999999999)` is 29, because the serial stores as -1).
+`DAYS`, `EDATE`, `EOMONTH`, `WORKDAY` and `NETWORKDAYS` read a serial the same
+way, so each stays on the day the stored value names. The covered range is
+checked on the rounded part, so a serial that rounds *into* the span is valid
+even when its raw fraction lies just outside.
+
 **`GCD` and `LCM` read their arguments one at a time.** Each argument is
 coerced and checked as it is reached, so an earlier argument's `#NUM!` is
 answered before a later argument is even read: `GCD(-1, "x")` is `#NUM!`, not
