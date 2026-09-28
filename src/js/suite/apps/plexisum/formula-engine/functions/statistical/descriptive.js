@@ -3,7 +3,7 @@
  */
 
 import { toNumber, resolveArgument, ErrorCodes } from '../../evaluator.js';
-import { flattenValues, forEachNumericValue, numericValues, mean, median, quickselect, coerceNumberOrZero } from './helpers.js';
+import { flattenValues, forEachNumericValue, numericValues, mean, median, quickselect, coerceNumberOrZero, sumNumbers } from './helpers.js';
 
 function percentile(values, p) {
     if (p < 0 || p > 1 || values.length === 0) throw new Error(ErrorCodes.NUM);
@@ -28,8 +28,7 @@ function percentile(values, p) {
 function varianceSample(values) {
     if (values.length < 2) throw new Error(ErrorCodes.DIV_ZERO);
     const m = mean(values);
-    let sum = 0;
-    for (const v of values) sum += (v - m) * (v - m);
+    const sum = sumNumbers(values, (v) => (v - m) * (v - m));
     const variance = sum / (values.length - 1);
     if (!Number.isFinite(variance)) throw new Error(ErrorCodes.NUM);
     return variance;
@@ -38,8 +37,7 @@ function varianceSample(values) {
 function variancePopulation(values) {
     if (values.length === 0) throw new Error(ErrorCodes.DIV_ZERO);
     const m = mean(values);
-    let sum = 0;
-    for (const v of values) sum += (v - m) * (v - m);
+    const sum = sumNumbers(values, (v) => (v - m) * (v - m));
     const variance = sum / values.length;
     if (!Number.isFinite(variance)) throw new Error(ErrorCodes.NUM);
     return variance;
@@ -165,9 +163,7 @@ export const DescriptiveFunctions = {
     AVEDEV: (args, ctx) => {
         const values = numericValues(args, ctx);
         const m = mean(values);
-        let sum = 0;
-        for (const v of values) sum += Math.abs(v - m);
-        const result = sum / values.length;
+        const result = sumNumbers(values, (v) => Math.abs(v - m)) / values.length;
         if (!Number.isFinite(result)) throw new Error(ErrorCodes.NUM);
         return result;
     },
@@ -175,8 +171,7 @@ export const DescriptiveFunctions = {
     DEVSQ: (args, ctx) => {
         const values = numericValues(args, ctx);
         const m = mean(values);
-        let sum = 0;
-        for (const v of values) sum += (v - m) * (v - m);
+        const sum = sumNumbers(values, (v) => (v - m) * (v - m));
         if (!Number.isFinite(sum)) throw new Error(ErrorCodes.NUM);
         return sum;
     },

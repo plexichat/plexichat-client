@@ -113,11 +113,36 @@ export function numericValues(args, ctx) {
 }
 
 /** Arithmetic mean. */
+/**
+ * Add numbers the way the server engine's ``sum()`` does.
+ *
+ * Python's ``sum()`` over floats uses Neumaier compensated summation, so a
+ * plain left-to-right loop can land a unit in the last place away from the
+ * server and, once the value is concatenated, print a different string:
+ * ``VAR(1e3, 12, 1, 2, 3)&""`` was ``198223.30000000002`` with the naive loop
+ * and ``198223.3`` on the server. The compensation costs one extra term per
+ * value and leaves a small exact sum unchanged.
+ *
+ * @param {Iterable<number>} values - The numbers to add.
+ * @param {(value: *) => number} [transform] - Optional per-value mapping.
+ * @returns {number} The compensated sum.
+ */
+export function sumNumbers(values, transform) {
+    let sum = 0;
+    let compensation = 0;
+    for (const raw of values) {
+        const value = transform ? transform(raw) : raw;
+        const total = sum + value;
+        if (Math.abs(sum) >= Math.abs(value)) compensation += (sum - total) + value;
+        else compensation += (value - total) + sum;
+        sum = total;
+    }
+    return sum + compensation;
+}
+
 export function mean(values) {
     if (values.length === 0) throw new Error(ErrorCodes.DIV_ZERO);
-    let sum = 0;
-    for (const v of values) sum += v;
-    return sum / values.length;
+    return sumNumbers(values) / values.length;
 }
 
 /**
