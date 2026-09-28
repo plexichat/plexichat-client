@@ -87,6 +87,39 @@ test.describe('UI surface', () => {
         await expect(page.locator('#emoji-picker')).toBeVisible();
     });
 
+    test('picking an emoji sends the reaction and paints the chip', async ({ page }) => {
+        await openChannel(page);
+
+        const message = page.locator('.message').first();
+        if (await page.evaluate(() => window.matchMedia('(hover: none)').matches)) {
+            await message.evaluate((el) => el.classList.add('show-actions'));
+        } else {
+            await message.hover();
+        }
+        await message.locator('.emoji-btn').click();
+        await expect(page.locator('#emoji-picker')).toBeVisible();
+
+        // Pin the category so the first item is a plain unicode emoji rather
+        // than a server emoji (or the empty server tab).
+        await page.locator('#emoji-picker .emoji-tab[data-category="Smileys"]').click();
+        const item = page.locator('#emoji-picker .emoji-item:not(.custom-emoji)').first();
+        const emoji = await item.getAttribute('data-emoji');
+        expect(emoji).toBeTruthy();
+
+        const put = page.waitForRequest(request =>
+            request.method() === 'PUT' && request.url().includes('/reactions/')
+        );
+        await item.click();
+        await put;
+
+        // The picker drives window.addReaction, whose optimistic update paints
+        // the chip before the server confirms.
+        const chip = page.locator(`.reaction[data-emoji="${emoji}"]`);
+        await expect(chip).toBeVisible();
+        await expect(chip.locator('.reaction-count')).toHaveText('1');
+        await expect(chip).toHaveClass(/me/);
+    });
+
     test('report modal submits a message report through the API', async ({ page }) => {
         await openChannel(page);
 

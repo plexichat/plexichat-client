@@ -151,6 +151,51 @@ test.describe('Feature surfaces', () => {
         await expect(menu.locator('#scheduled-btn')).toHaveCount(0);
     });
 
+    test('a refused push unregister keeps the token and re-enables the button', async ({ page, isMobile }) => {
+        test.skip(isMobile, 'user-panel tools menu is a desktop layout surface');
+
+        // The Disable button only renders for a granted permission, and the
+        // flow only unregisters when a stored endpoint exists.
+        await page.addInitScript(() => {
+            const FakeNotification = function () {};
+            FakeNotification.permission = 'granted';
+            FakeNotification.requestPermission = async () => 'granted';
+            Object.defineProperty(window, 'Notification', {
+                value: FakeNotification,
+                configurable: true,
+                writable: true,
+            });
+            localStorage.setItem('plexi_push_token', 'https://push.example/endpoint');
+        });
+        await openChannel(page);
+
+        // Refuse every unregister attempt (the request layer retries a 5xx
+        // once before the flow gives up).
+        await page.route('**/api/v1/features/push/tokens/**', (route) => {
+            if (route.request().method() !== 'DELETE') return route.fallback();
+            return route.fulfill({
+                status: 500,
+                contentType: 'application/json',
+                body: JSON.stringify({ error: { code: 500, message: 'unregister failed' } }),
+            });
+        });
+
+        await page.locator('#tools-btn').click();
+        await page.locator('#push-settings-btn').click();
+
+        const disable = page.locator('#disable-push-btn');
+        await expect(disable).toBeVisible();
+        await disable.click();
+
+        // The refusal is reported, the endpoint is kept for a retry, and the
+        // button is usable again instead of claiming success.
+        await expect(page.locator('#toast-container .toast.error')).toContainText('Failed to disable');
+        await expect(disable).toBeEnabled();
+        expect(
+            await page.evaluate(() => localStorage.getItem('plexi_push_token')),
+        ).toBe('https://push.example/endpoint');
+    });
+
     test('context menu Forward opens the forward modal and posts the forward', async ({ page }) => {
         await openChannel(page, {
             dmChannels: [
