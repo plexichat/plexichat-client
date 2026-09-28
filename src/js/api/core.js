@@ -378,12 +378,23 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     }
   }
 
+  // A FormData / Blob / URLSearchParams body has to reach fetch untouched:
+  // JSON.stringify() serializes a FormData to "{}" (silently dropping the
+  // upload), and the browser must set the multipart boundary itself, so the
+  // JSON content type would corrupt it. Every other body keeps the JSON path.
+  const isRawBody =
+    typeof data === "object" &&
+    data !== null &&
+    ((typeof FormData !== "undefined" && data instanceof FormData) ||
+      (typeof Blob !== "undefined" && data instanceof Blob) ||
+      (typeof URLSearchParams !== "undefined" && data instanceof URLSearchParams));
+
   const headers = {
     Accept: "application/json",
   };
   // Only send Content-Type when a body will be present — GETs and
   // body-less requests otherwise trigger an unnecessary CORS preflight.
-  if (data !== null && data !== undefined) {
+  if (data !== null && data !== undefined && !isRawBody) {
     headers["Content-Type"] = "application/json";
   }
 
@@ -409,7 +420,9 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   }
 
   const options = { method, headers, credentials: "include" };
-  if (data !== null && data !== undefined) options.body = JSON.stringify(data);
+  if (data !== null && data !== undefined) {
+    options.body = isRawBody ? data : JSON.stringify(data);
+  }
 
   const controller = new AbortController();
   _activeControllers.add(controller);
