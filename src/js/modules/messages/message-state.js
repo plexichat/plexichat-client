@@ -3,6 +3,8 @@
  * Handles API calls, IndexDB caching, and real-time state updates.
  */
 
+import { retryWhenTransient } from '../../api/retry.js';
+
 window.MessageState = window.MessageState || (function() {
     return {
         messagesFetchedAt: {},
@@ -274,22 +276,18 @@ window.MessageState = window.MessageState || (function() {
                 window.renderMessages(channelId);
             }
 
-            // PlexiAPI normally resolves with {error} — transport failures
-            // included, since api/core.js request() normalizes them — so the
-            // refusal branch below covers the everyday failure. A wrapper can
-            // still reject before it reaches request() (for example
-            // encodeURIComponent on a malformed emoji), and a rejection must
-            // not leave the optimistic toggle half-applied. Funnel a throw
-            // into the same {error} shape so the rollback and toast run either
-            // way, as MessageReactions.removeReaction does.
-            let result;
-            try {
-                result = isRemoving
-                    ? await PlexiAPI.removeReaction(channelId, messageId, emoji)
-                    : await PlexiAPI.addReaction(channelId, messageId, emoji);
-            } catch (err) {
-                result = { error: { message: (err && err.message) || String(err) } };
-            }
+            // A reaction PUT/DELETE is idempotent, so a transient failure (a
+            // dropped connection, a 503) gets one quiet retry before the
+            // optimistic toggle is rolled back. retryWhenTransient also
+            // normalises a thrown call — a wrapper can reject before it reaches
+            // request(), e.g. encodeURIComponent on a malformed emoji — into
+            // the same {error} shape, so a rejection never leaves the toggle
+            // half-applied either.
+            const result = await retryWhenTransient(() =>
+                isRemoving
+                    ? PlexiAPI.removeReaction(channelId, messageId, emoji)
+                    : PlexiAPI.addReaction(channelId, messageId, emoji)
+            );
 
             if (result && result.error) {
                 if (isRemoving) {

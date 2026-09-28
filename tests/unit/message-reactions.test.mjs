@@ -78,6 +78,24 @@ test('a successful remove keeps the optimistic removal', async () => {
     assert.equal(message.reactions[0].me, false);
 });
 
+test('a transient remove failure is retried before rolling back', async () => {
+    const message = { id: 'r1', reactions: [{ emoji: '\u{1F44D}', count: 1, me: true }] };
+    makeState(message);
+    let calls = 0;
+    globalThis.PlexiAPI = {
+        removeReaction: async () => {
+            calls += 1;
+            // The first attempt is a dropped connection; the retry succeeds.
+            return calls === 1 ? { error: { code: 0, message: 'network' } } : {};
+        },
+    };
+
+    await MessageReactions.removeReaction('r1', '\u{1F44D}');
+
+    assert.equal(calls, 2, 'the idempotent DELETE is retried once');
+    assert.equal(message.reactions.length, 0, 'the removal stands once the retry succeeds');
+});
+
 test('a refused add repaints the rolled-back reaction', async () => {
     const message = { id: 'a1', reactions: [] };
     makeState(message);

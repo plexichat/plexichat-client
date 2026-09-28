@@ -45,6 +45,18 @@ test('a refused disable restores the button so the flow can be retried', () => {
   assert.match(body, /disableBtn\.textContent = 'Disable Push Notifications';/);
 });
 
+test('both unregister calls are wrapped in the bounded retry', () => {
+  assert.match(
+    push,
+    /import \{ retryWhenTransient \} from '\.\.\/api\/retry\.js';/,
+    'the retry helper is imported',
+  );
+  const wrapped = push.match(
+    /retryWhenTransient\(\(\) =>\s*\n\s*PlexiAPI\.unregisterPushToken(ById)?\(/g,
+  ) || [];
+  assert.equal(wrapped.length, 2, 'both unregister calls go through the retry helper');
+});
+
 test('removing a device answers a refused unregister before reporting success', () => {
   const body = handler('.unregister-device-btn');
   const call = body.indexOf('PlexiAPI.unregisterPushTokenById(');

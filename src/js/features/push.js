@@ -1,4 +1,5 @@
 
+import { retryWhenTransient } from '../api/retry.js';
 
 export async function registerPushNotifications() {
     if (!('Notification' in window)) {
@@ -137,7 +138,11 @@ export async function showPushSettingsModal() {
             try {
                 const token = localStorage.getItem('plexi_push_token');
                 if (token) {
-                    const res = await PlexiAPI.unregisterPushToken(token);
+                    // Unregistering is idempotent, so a transient failure is
+                    // retried once before the flow reports it.
+                    const res = await retryWhenTransient(() =>
+                        PlexiAPI.unregisterPushToken(token)
+                    );
                     // PlexiAPI resolves with {error} rather than throwing, so
                     // the catch below never saw a refused unregister: the local
                     // token was dropped and "disabled" reported while the
@@ -187,7 +192,9 @@ export async function showPushSettingsModal() {
                     btn.addEventListener('click', async () => {
                         btn.disabled = true;
                         try {
-                            const res = await PlexiAPI.unregisterPushTokenById(btn.dataset.tokenId);
+                            const res = await retryWhenTransient(() =>
+                                PlexiAPI.unregisterPushTokenById(btn.dataset.tokenId)
+                            );
                             // Same as the disable flow: a refused removal comes
                             // back as {error} rather than throwing, so without
                             // this the row vanished and "removed" was claimed

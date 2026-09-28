@@ -4,6 +4,8 @@
  * Extracted from message-ui.js
  */
 
+import { retryWhenTransient } from '../../api/retry.js';
+
 const MessageReactions = {
     /**
      * Add a reaction to a message with optimistic update.
@@ -28,19 +30,17 @@ const MessageReactions = {
         // Re-render
         this._renderReactions(channelId);
 
-        // API call
-        try {
-            const result = await PlexiAPI.addReaction(channelId, messageId, emoji);
-            if (result.error) {
-                // Rollback optimistic update. Repaint like removeReaction does:
-                // the optimistic paint above is still on screen, so without
-                // this a refused add left the reaction showing while the server
-                // never recorded it.
-                this.removeReactionLocal(messageId, emoji);
-                this._renderReactions(channelId);
-                window.showToast('Failed to add reaction', 'error');
-            }
-        } catch {
+        // API call. A reaction PUT is idempotent, so a transient failure (a
+        // dropped connection, a 503) gets one quiet retry before the optimistic
+        // add is rolled back and the user is told it failed.
+        const result = await retryWhenTransient(
+            () => PlexiAPI.addReaction(channelId, messageId, emoji)
+        );
+        if (result.error) {
+            // Rollback optimistic update. Repaint like removeReaction does:
+            // the optimistic paint above is still on screen, so without
+            // this a refused add left the reaction showing while the server
+            // never recorded it.
             this.removeReactionLocal(messageId, emoji);
             this._renderReactions(channelId);
             window.showToast('Failed to add reaction', 'error');
@@ -57,16 +57,11 @@ const MessageReactions = {
         this.removeReactionLocal(messageId, emoji);
         this._renderReactions(channelId);
 
-        let result;
-        try {
-            result = await PlexiAPI.removeReaction(channelId, messageId, emoji);
-        } catch (err) {
-            // A thrown call failed just as a {error} result did, so it has to
-            // roll the optimistic removal back too. The old catch only
-            // toasted, leaving the reaction gone on screen -- addReaction
-            // already rolled back on both paths.
-            result = { error: { message: err?.message || String(err) } };
-        }
+        // Idempotent DELETE: retry a transient failure once before rolling the
+        // optimistic removal back.
+        const result = await retryWhenTransient(
+            () => PlexiAPI.removeReaction(channelId, messageId, emoji)
+        );
         if (result && result.error) {
             this.restoreReactionLocal(messageId, emoji);
             this._renderReactions(channelId);
