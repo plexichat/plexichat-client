@@ -137,13 +137,26 @@ export async function showPushSettingsModal() {
             try {
                 const token = localStorage.getItem('plexi_push_token');
                 if (token) {
-                    await PlexiAPI.unregisterPushToken(token);
+                    const res = await PlexiAPI.unregisterPushToken(token);
+                    // PlexiAPI resolves with {error} rather than throwing, so
+                    // the catch below never saw a refused unregister: the local
+                    // token was dropped and "disabled" reported while the
+                    // server still held the endpoint. Answer the error and keep
+                    // the token so a retry can still find it.
+                    if (res && res.error) {
+                        if (typeof showToast === 'function') window.showToast('Failed to disable: ' + res.error.message, 'error');
+                        disableBtn.disabled = false;
+                        disableBtn.textContent = 'Disable Push Notifications';
+                        return;
+                    }
                     localStorage.removeItem('plexi_push_token');
                 }
                 if (typeof showToast === 'function') window.showToast('Push notifications disabled', 'success');
                 showPushSettingsModal();
             } catch {
                 if (typeof showToast === 'function') window.showToast('Failed to disable', 'error');
+                disableBtn.disabled = false;
+                disableBtn.textContent = 'Disable Push Notifications';
             }
         });
     }
@@ -174,11 +187,21 @@ export async function showPushSettingsModal() {
                     btn.addEventListener('click', async () => {
                         btn.disabled = true;
                         try {
-                            await PlexiAPI.unregisterPushTokenById(btn.dataset.tokenId);
+                            const res = await PlexiAPI.unregisterPushTokenById(btn.dataset.tokenId);
+                            // Same as the disable flow: a refused removal comes
+                            // back as {error} rather than throwing, so without
+                            // this the row vanished and "removed" was claimed
+                            // while the device stayed registered.
+                            if (res && res.error) {
+                                if (typeof showToast === 'function') window.showToast('Failed to remove device: ' + res.error.message, 'error');
+                                btn.disabled = false;
+                                return;
+                            }
                             if (typeof showToast === 'function') window.showToast('Device removed', 'success');
                             showPushSettingsModal();
                         } catch {
                             if (typeof showToast === 'function') window.showToast('Failed to remove device', 'error');
+                            btn.disabled = false;
                         }
                     });
                 });

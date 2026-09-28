@@ -112,6 +112,10 @@ Access the ratchet cache through getters in `index.js:44`:
 
 The module also wraps `window.selectChannel` to save the last chat position before switching channels and to fetch threads for the new channel.
 
+### Push unregistration
+
+The disable-push button and each device's Remove button call `PlexiAPI.unregisterPushToken`/`unregisterPushTokenById` inside a `try`. `PlexiAPI` resolves with `{error}` rather than throwing, so the `catch` never saw a refusal: the disable flow dropped the local token and toasted "disabled" while the server still held the endpoint, and the device row vanished while the device stayed registered. Both now read `res.error` first, toast the failure and re-enable the button instead.
+
 ### Thread actions
 
 The thread drawer's join, leave, archive, lock and delete buttons all go through `runThreadAction` (in `thread.js`). `PlexiAPI` resolves with `{ error }` rather than throwing, so a button that awaits its call and then toasts unconditionally reports a success the server refused; `runThreadAction` inspects the result first, toasts the failure and returns `false`, and each caller then leaves the UI as it was. The archived-threads toggle and the message list read `res.error` the same way.
