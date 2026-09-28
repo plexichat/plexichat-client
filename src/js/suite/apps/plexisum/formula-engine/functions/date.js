@@ -452,11 +452,21 @@ export const DateFunctions = {
             throw new Error(ErrorCodes.NUM);
         }
         const holidays = holidaySerials(args[2]);
+        // A reversed span counts negative, as Excel does: walk the ordered
+        // span forward, then negate. A holiday counts the same day either way,
+        // so only the sign changes.
+        let sign = 1;
+        let from = startDate;
+        let to = endDate;
+        if (from > to) {
+            [from, to] = [to, from];
+            sign = -1;
+        }
         
         let count = 0;
-        const current = new Date(startDate);
+        const current = new Date(from);
         
-        while (current <= endDate) {
+        while (current <= to) {
             const day = current.getDay();
             // Not Sunday or Saturday, and not a listed holiday. A holiday that
             // lands on a weekend is already excluded, so it cannot subtract
@@ -467,7 +477,7 @@ export const DateFunctions = {
             current.setDate(current.getDate() + 1);
         }
         
-        return count;
+        return sign * count;
     },
     
     /**

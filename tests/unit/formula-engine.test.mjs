@@ -2793,6 +2793,11 @@ test('the date readers round a serial to 15 significant digits', () => {
     assert.equal(engine.evaluate('=NETWORKDAYS(45292, 45292, 45291.99999999999)', r), 0);
     assert.equal(engine.evaluate('=NETWORKDAYS(-2, -2, -2.5)', r), 0);
     assert.equal(engine.evaluate('=WORKDAY(-3, 1, -2.5)', r), -1);
+    // A reversed span counts negative, as Excel does: the same workdays are
+    // counted forward, then negated, so a holiday counts either way.
+    assert.equal(engine.evaluate('=NETWORKDAYS(DATE(2024,1,10),DATE(2024,1,1))', r), -8);
+    assert.equal(engine.evaluate('=NETWORKDAYS(DATE(2024,1,1),DATE(2024,1,10),DATE(2024,1,2))', r), 7);
+    assert.equal(engine.evaluate('=NETWORKDAYS(DATE(2024,1,10),DATE(2024,1,1),DATE(2024,1,2))', r), -7);
 });
 
 test('the spread measures sum the way the server does', () => {
