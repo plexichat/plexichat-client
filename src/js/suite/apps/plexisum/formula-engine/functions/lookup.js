@@ -559,8 +559,6 @@ export const LookupFunctions = {
         const evalOne = (node) => ctx.evalArg(node);
         const lookupValue = raw ? evalOne(raw[0]) : args[0];
         if (isError(lookupValue)) throw new Error(lookupValue);
-        const lookupArg = raw ? evalOne(raw[1]) : args[1];
-        const returnArg = raw ? evalOne(raw[2]) : args[2];
         // A *computed* scalar error in either array argument propagates eagerly,
         // the way every other lookup reads its array (VLOOKUP/HLOOKUP/MATCH/
         // LOOKUP and INDEX all answer the error). A plain reference is the
@@ -580,7 +578,15 @@ export const LookupFunctions = {
             return current != null
                 && (current.type === 'cell_ref' || current.type === 'range_ref');
         };
+        // Read the lookup array -- and answer its error -- *before* evaluating
+        // the return array. The server reads the two blocks in this order and
+        // returns the first error, so a later argument that *raises* must not
+        // pre-empt the lookup array's error: with both arrays evaluated first,
+        // XLOOKUP(0, 1/0, LCM(-1, 1)) answered the return array's #NUM! where
+        // Excel -- and the server -- answer the lookup array's #DIV/0!.
+        const lookupArg = raw ? evalOne(raw[1]) : args[1];
         if (isError(lookupArg) && !isReference(raw && raw[1])) throw new Error(lookupArg);
+        const returnArg = raw ? evalOne(raw[2]) : args[2];
         if (isError(returnArg) && !isReference(raw && raw[2])) throw new Error(returnArg);
 
         const toMatrix = (value) =>
