@@ -2721,3 +2721,53 @@ test('a unary plus is the identity at parse time', () => {
     assert.equal(engine.evaluate('=+"2"', r), '2');
     assert.equal(engine.evaluate('=+-1', r), -1);
 });
+
+test('XLOOKUP reads its lookup array before its return array', () => {
+    // The lookup array's error must be answered before the return array is
+    // evaluated: with both read first, a return array that *raises* (LCM's
+    // #NUM!) unwound past the lookup array's error. The server reads the two
+    // blocks in order and returns the first error.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({}));
+    assert.equal(engine.evaluate('=XLOOKUP(0,1/0,LCM(-1,1))', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=XLOOKUP(0,1/0,NA())', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=XLOOKUP(0,1,NA())', r), '#N/A');
+    assert.equal(engine.evaluate('=XLOOKUP(0,NA(),1/0)', r), '#N/A');
+});
+
+test('the time readers round a serial to 15 significant digits', () => {
+    // Excel keeps only 15 significant decimal digits, so a serial a hair below
+    // a second rounds up before the time is read (0.9999999999999999 is 1),
+    // while a serial carrying more than 15 digits rounds down first
+    // (28/3 is 9.33333333333333, i.e. 07:59:59). Reading through a Date built
+    // on the Excel epoch let its ~2e12 ms width round the leftover fraction up
+    // instead, so the two engines disagreed in both directions at a boundary.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({}));
+    assert.equal(engine.evaluate('=HOUR(28/3)', r), 7);
+    assert.equal(engine.evaluate('=MINUTE(28/3)', r), 59);
+    assert.equal(engine.evaluate('=SECOND(28/3)', r), 59);
+    assert.equal(engine.evaluate('=HOUR(9.333333333333332)', r), 7);
+    assert.equal(engine.evaluate('=MINUTE(9.333333333333332)', r), 59);
+    assert.equal(engine.evaluate('=SECOND(9.333333333333332)', r), 59);
+    assert.equal(engine.evaluate('=HOUR(0.9999999999999999)', r), 0);
+    assert.equal(engine.evaluate('=MINUTE(0.9999999999999999)', r), 0);
+    assert.equal(engine.evaluate('=SECOND(0.9999999999999999)', r), 0);
+    // The whole-second truncation the table already pins is unchanged.
+    assert.equal(engine.evaluate('=SECOND(0.04701185841617224)', r), 41);
+});
+
+test('the spread measures sum the way the server does', () => {
+    // A plain left-to-right sum lands a unit in the last place away from the
+    // server's compensated sum, which only shows once the value is spelled as
+    // text: VAR(1e3, 12, 1, 2, 3) is 198223.30000000002 with the naive loop and
+    // 198223.3 on the server.
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({}));
+    assert.equal(engine.evaluate('=VAR(1e3,12,1,2,3)&""', r), '198223.3');
+    assert.equal(engine.evaluate('=VAR(1e3,12,1)&""', r), '329044.33333333326');
+    assert.equal(engine.evaluate('=VAR(2,4,6)', r), 4);
+    assert.equal(engine.evaluate('=STDEV(2,4,6)', r), 2);
+    assert.equal(engine.evaluate('=DEVSQ(1,2,3)', r), 2);
+    assert.equal(engine.evaluate('=AVEDEV(1,2,3,4)', r), 1);
+});

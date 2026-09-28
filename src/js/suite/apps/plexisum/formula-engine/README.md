@@ -147,15 +147,29 @@ function (`PMT(1/0, 1/0, 1/0)` and `GCD(1/0)` are `#DIV/0!`); `toNumber` reads
 a scalar slot through the pooled `scalarize` rule, so an error is propagated
 rather than coerced into `#VALUE!`.
 
-**The time of day truncates through whole milliseconds.** This engine's clock
-keeps integer milliseconds, so a serial naming 41.8 seconds is the 41st second
--- `SECOND(0.04701185841617224)` is 41, not the 42 a round to the nearest
-second would give; the server engine reads it the same way. The readers also
+**The time of day truncates through whole milliseconds, after Excel's 15-digit
+rounding.** Excel keeps only 15 significant decimal digits, so the serial is
+rounded there before the time is read: a serial naming 41.8 seconds is the
+41st second -- `SECOND(0.04701185841617224)` is 41, not the 42 a round to the
+nearest second would give -- a value a hair below a boundary rounds *to* it
+(`HOUR(0.9999999999999999)` is 0), and one carrying more than 15 digits rounds
+at that digit (`MINUTE(28/3)` is 59, because `28/3` is stored as
+`9.33333333333333`, i.e. 07:59:59). The time is then read from the whole
+milliseconds the serial carries; building a `Date` on the Excel epoch instead
+let its ~2e12 ms width round the leftover fraction up, so a serial a hair
+below a second answered the next second. The readers also
 name a time *on a date*, so a serial whose date part is outside the covered
 span is `#NUM!` like every other date reader, rather than an Invalid `Date`
 leaking a `NaN` into the cell. The range is checked on the serial's date part
 (its integer part, truncated toward zero), so `2958465.5` -- which still names
 9999-12-31 -- is valid.
+
+**`GCD` and `LCM` read their arguments one at a time.** Each argument is
+coerced and checked as it is reached, so an earlier argument's `#NUM!` is
+answered before a later argument is even read: `GCD(-1, "x")` is `#NUM!`, not
+the `#VALUE!` the text alone would earn. Coercing every argument up front (the
+old `map`) let a later `#VALUE!` pre-empt the earlier `#NUM!`. An error cell
+anywhere in the arguments still propagates first, as `GCD(A1:A5)` does.
 
 **Places is coerced before a conversion's input is validated.** The base
 conversions read their `places` argument first, so a bad number *and* bad
@@ -304,7 +318,11 @@ and so does this engine, rather than letting an `Infinity` or the `NaN` of an
 `OverflowError` out of the evaluator where the multiplication here answered
 `Infinity`, so `STDEV(1e300, -1)` crashed there and leaked a non-number here;
 both now answer `#NUM!`. `AVEDEV` is included because its absolute deviations
-can overflow the sum the same way.
+can overflow the sum the same way. The sum itself is compensated, as the
+server engine's Python `sum()` is: a plain left-to-right loop landed a unit in
+the last place away, which only showed once the value was spelled as text --
+`VAR(1e3, 12, 1, 2, 3) & ""` printed `198223.30000000002` here against
+`198223.3` on the server.
 
 **A per-unit loop is bounded.** `DB` walks one period at a time, and
 `BINOMDIST`/`POISSON` sum one term per success or event. Those arguments are
@@ -494,7 +512,11 @@ did not propagate a *computed* scalar error in its lookup or return array --
 (`VLOOKUP`, `HLOOKUP`, `MATCH`, `LOOKUP`, `INDEX`) and the server answer
 `#DIV/0!`. It now propagates one eagerly, while a plain reference -- and a
 unary-plus identity over one, `+A5` -- keeps its error as a *cell* that simply
-fails to match. The shared table pins both directions.
+fails to match. The shared table pins both directions. A later argument that
+*raises* no longer pre-empts the lookup array's error either: the handler now
+reads the lookup array, and answers its error, before it evaluates the return
+array, so `XLOOKUP(0, 1/0, LCM(-1, 1))` is the lookup array's `#DIV/0!` rather
+than `LCM`'s `#NUM!`.
 
 **Array-valued arguments.** Calling each function with an array-valued
 argument -- ``FREQUENCY``'s matrix and the ranges ``OFFSET``/``INDEX``/

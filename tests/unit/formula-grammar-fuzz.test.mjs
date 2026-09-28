@@ -208,8 +208,8 @@ function serverResults(list) {
     return results;
 }
 
-test('the two engines agree on grammar-generated formulas', { skip: UNAVAILABLE }, () => {
-    const list = formulas();
+/** The formulas in a stream the two engines answer differently. */
+function disagreements(list) {
     const engine = createFormulaEngine();
     const ours = list.map((formula) => {
         try {
@@ -220,19 +220,113 @@ test('the two engines agree on grammar-generated formulas', { skip: UNAVAILABLE 
     });
     const theirs = serverResults(list);
 
-    const divergences = [];
+    const found = [];
     list.forEach((formula, index) => {
         if (!same(ours[index], theirs[index])) {
-            divergences.push(
+            found.push(
                 `${formula}   client ${describe(ours[index])}   server ${describe(theirs[index])}`,
             );
         }
     });
+    return found;
+}
+
+/** Fail the test when a stream disagrees, naming up to twenty-five cases. */
+function assertAgrees(list, label) {
+    const found = disagreements(list);
     assert.equal(
-        divergences.length,
+        found.length,
         0,
-        `${divergences.length} of ${list.length} grammar-generated formulas answered differently `
-        + '(client vs server):\n  ' + divergences.slice(0, 25).join('\n  ')
+        `${found.length} of ${list.length} ${label} answered differently (client vs server):\n  `
+        + found.slice(0, 25).join('\n  ')
         + '\nFix the engine that is wrong, or add the agreed answer to the shared case table.',
     );
+}
+
+test('the two engines agree on grammar-generated formulas', { skip: UNAVAILABLE }, () => {
+    assertAgrees(formulas(), 'grammar-generated formulas');
+});
+
+// ── the wide stream ───────────────────────────────────────────────────────
+//
+// The first stream's alphabet is deliberately narrow. This one draws from the
+// families the later audits covered -- date, text, financial, engineering,
+// information and statistical -- so a regression in argument ordering, slot
+// reading or the time serial is caught the same way. It leaves out the
+// functions whose last place is decided by the platform's math library (the
+// trigonometric and hyperbolic family, EXP/LN/LOG, ERF, the Bessel and gamma
+// helpers, and the distributions built on them): those can differ by one ulp
+// between the two engines' libms, and a text result such as UPPER(ATAN2(a, b))
+// compares exactly, so a platform difference would read as a disagreement.
+// Those functions have their own pinned cases in the shared table.
+const WIDE_SEED = 20261001;
+const WIDE_ITERATIONS = 2000;
+
+const WIDE_NUMBERS = ['0', '1', '2', '-1', '0.5', '1e3', '1/0', '2024', '12', '31', '100', '-7'];
+const WIDE_TEXTS = ['""', '"a"', '"abc"', '"2"', '"x y"', '"2024-01-01"', '"0"', '"%"', '"#"', '"MCMXII"'];
+const WIDE_REFS = ['A1', 'A2', 'A5', 'B1', 'B6', '$A$1', 'C1', 'F2', 'H1', 'K3'];
+const WIDE_RANGES = ['A1:A3', 'A1:A5', 'B1:B2', '$A$1:$A$3', 'Sheet1!A1:A3', 'C1:C3', 'F1:F3'];
+const WIDE_UNARY_FNS = [
+    'ABS', 'LEN', 'N', 'T', 'ISNUMBER', 'ISTEXT', 'ISBLANK', 'ISERROR', 'ISNA', 'ISLOGICAL',
+    'ISEVEN', 'ISODD', 'TYPE', 'SIGN', 'INT', 'UPPER', 'LOWER', 'TRIM', 'PROPER', 'VALUE',
+    'YEAR', 'MONTH', 'DAY', 'HOUR', 'MINUTE', 'SECOND', 'DATEVALUE', 'CLEAN', 'CHAR', 'CODE',
+    'FACT', 'FACTDOUBLE', 'DEGREES', 'RADIANS', 'NOT',
+];
+const WIDE_BINARY_FNS = [
+    'MOD', 'ROUND', 'ROUNDUP', 'ROUNDDOWN', 'LEFT', 'RIGHT', 'REPT', 'EXACT', 'DAYS', 'EDATE',
+    'EOMONTH', 'WEEKDAY', 'WEEKNUM', 'NETWORKDAYS', 'WORKDAY', 'DATE', 'TIME', 'DELTA', 'GESTEP',
+    'COMBIN', 'PERMUT', 'GCD', 'LCM', 'BIN2DEC', 'HEX2DEC', 'DEC2BIN', 'DEC2HEX', 'DEC2OCT',
+    'OCT2DEC', 'TEXT', 'FIND', 'SEARCH', 'SUBSTITUTE', 'REPLACE', 'MID', 'IMSUM', 'IMSUB',
+    'IMPRODUCT', 'IMDIV', 'BITAND', 'BITOR', 'BITXOR', 'BITLSHIFT', 'BITRSHIFT', 'CONVERT',
+    'NUMBERVALUE', 'POWER',
+];
+const WIDE_CALL_FNS = [
+    'SUM', 'AVERAGE', 'MAX', 'MIN', 'PRODUCT', 'COUNT', 'COUNTA', 'SUMPRODUCT',
+    'SUMIF', 'COUNTIF', 'COUNTIFS', 'SUMIFS', 'AVERAGEIF', 'AVERAGEIFS',
+    'INDEX', 'MATCH', 'OFFSET', 'VLOOKUP', 'HLOOKUP', 'LOOKUP', 'XLOOKUP', 'INDIRECT',
+    'IF', 'IFERROR', 'IFNA', 'AND', 'OR', 'CHOOSE', 'SWITCH', 'IFS',
+    'MEDIAN', 'MODE', 'LARGE', 'SMALL', 'RANK', 'PERCENTILE', 'PERCENTRANK', 'QUARTILE',
+    'STDEV', 'STDEVP', 'VAR', 'VARP', 'AVEDEV', 'DEVSQ', 'HARMEAN', 'STANDARDIZE', 'TRIMMEAN',
+    'MAXA', 'MINA', 'AVERAGEA', 'CORREL', 'SLOPE', 'INTERCEPT', 'FORECAST', 'RSQ', 'STEYX',
+    'FREQUENCY', 'MULTINOMIAL', 'COMBINA',
+    'NPV', 'PMT', 'FV', 'PV', 'IRR', 'MIRR', 'NPER', 'RATE', 'SLN', 'SYD', 'PPMT', 'IPMT',
+    'DB', 'XNPV', 'IMREAL', 'IMAGINARY', 'IMABS', 'COMPLEX', 'PI',
+    'CONCAT', 'CONCATENATE',
+];
+const WIDE_OPERATORS = ['+', '-', '*', '/', '^', '&', '=', '<>', '<', '>', '<=', '>='];
+
+/** Generate a bounded expression from the wide grammar. */
+function wideExpression(rng, depth) {
+    const pick = (list) => list[Math.floor(rng() * list.length)];
+    if (depth <= 0) {
+        const roll = rng();
+        if (roll < 0.3) return pick(WIDE_NUMBERS);
+        if (roll < 0.45) return pick(WIDE_TEXTS);
+        if (roll < 0.65) return pick(WIDE_REFS);
+        if (roll < 0.8) return pick(WIDE_RANGES);
+        if (roll < 0.9) return 'NA()';
+        return pick(['TRUE', 'FALSE']);
+    }
+    const roll = rng();
+    if (roll < 0.3) return `(${wideExpression(rng, depth - 1)}${pick(WIDE_OPERATORS)}${wideExpression(rng, depth - 1)})`;
+    if (roll < 0.38) return `${pick(['-', '+'])}(${wideExpression(rng, depth - 1)})`;
+    if (roll < 0.5) return `${pick(WIDE_UNARY_FNS)}(${wideExpression(rng, depth - 1)})`;
+    if (roll < 0.6) return `${pick(WIDE_BINARY_FNS)}(${wideExpression(rng, depth - 1)},${wideExpression(rng, depth - 1)})`;
+    const arity = 2 + Math.floor(rng() * 2);
+    const args = Array.from({ length: arity }, () => wideExpression(rng, depth - 1));
+    return `${pick(WIDE_CALL_FNS)}(${args.join(',')})`;
+}
+
+/** The seeded stream of wide-grammar formulas. */
+function wideFormulas() {
+    const rng = makeRng(WIDE_SEED);
+    const generated = [];
+    for (let index = 0; index < WIDE_ITERATIONS; index += 1) {
+        generated.push(wideExpression(rng, 1 + Math.floor(rng() * 3)));
+    }
+    return generated;
+}
+
+test('the two engines agree on wide grammar-generated formulas', { skip: UNAVAILABLE }, () => {
+    assertAgrees(wideFormulas(), 'wide grammar-generated formulas');
 });
