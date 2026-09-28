@@ -3,9 +3,7 @@
  * @module api/servers
  */
 
-import { request, _getAccessToken } from './core.js';
-import { state } from './state.js';
-import { logout } from './auth.js';
+import { request, requestUpload } from './core.js';
 import { uploadFile } from './media.js';
 
 /**
@@ -265,55 +263,14 @@ async function getEmoji(serverId, emojiId) {
  * @returns {Promise<ApiResponse<Emoji>>}
  */
 async function createEmoji(serverId, name, imageFile) {
-  if (!state.token) {
-    console.error("No access token available for emoji creation");
-    return { error: { message: "Not authenticated" } };
-  }
+  const formData = new FormData();
+  formData.append("name", name);
+  formData.append("image", imageFile);
 
-  try {
-    const formData = new FormData();
-    formData.append("name", name);
-    formData.append("image", imageFile);
-
-    const headers = {
-      Authorization: `Bearer ${state.token}`,
-      "X-Plexichat-Request": "1",
-    };
-    const accessToken = _getAccessToken();
-    if (accessToken) {
-      headers["X-API-Access-Token"] = accessToken;
-    }
-
-    const response = await fetch(
-      `${state.baseUrl}/servers/${serverId}/emojis`,
-      {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: formData,
-      },
-    );
-
-    if (response.status === 401) {
-      logout();
-      if (window.location.pathname !== "/") {
-        window.location.href = "/";
-      }
-      return { error: { message: "Session expired" } };
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      return (
-        errorData || { error: { message: `HTTP error ${response.status}` } }
-      );
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error("Create emoji error:", error);
-    return { error: { message: error.message || "Network error" } };
-  }
+  // Shared pipeline instead of a hand-rolled fetch: cookie-only sessions are
+  // no longer refused for carrying no bearer token in state, a 401 is silently
+  // refreshed rather than forcing a logout, and failures arrive as {error}.
+  return requestUpload(`/servers/${serverId}/emojis`, formData);
 }
 
 /**
@@ -357,56 +314,12 @@ async function getServerStickers(serverId) {
  * @returns {Promise<ApiResponse<Sticker>>}
  */
 async function createSticker(serverId, name, imageFile, tags = null) {
-  if (!state.token) {
-    console.error("No access token available for sticker creation");
-    return { error: { message: "Not authenticated" } };
-  }
+  const formData = new FormData();
+  formData.append("name", name);
+  formData.append("image", imageFile);
+  if (tags) formData.append("tags", tags);
 
-  try {
-    const formData = new FormData();
-    formData.append("name", name);
-    formData.append("image", imageFile);
-    if (tags) formData.append("tags", tags);
-
-    const headers = {
-      Authorization: `Bearer ${state.token}`,
-      "X-Plexichat-Request": "1",
-    };
-    const accessToken = _getAccessToken();
-    if (accessToken) {
-      headers["X-API-Access-Token"] = accessToken;
-    }
-
-    const response = await fetch(
-      `${state.baseUrl}/servers/${serverId}/stickers`,
-      {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: formData,
-      },
-    );
-
-    if (response.status === 401) {
-      logout();
-      if (window.location.pathname !== "/") {
-        window.location.href = "/";
-      }
-      return { error: { message: "Session expired" } };
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      return (
-        errorData || { error: { message: `HTTP error ${response.status}` } }
-      );
-    }
-
-    return await response.json();
-  } catch (err) {
-    console.error("Create sticker error:", err);
-    return { error: { message: err.message || "Network error" } };
-  }
+  return requestUpload(`/servers/${serverId}/stickers`, formData);
 }
 
 /**
@@ -427,30 +340,7 @@ async function deleteSticker(stickerId) {
 async function trackStickerUsage(stickerId, messageId) {
   const formData = new FormData();
   formData.append("message_id", messageId);
-
-  const headers = { "X-Plexichat-Request": "1" };
-  if (state.token) {
-    headers["Authorization"] = `Bearer ${state.token}`;
-  }
-  const accessToken = _getAccessToken();
-  if (accessToken) {
-    headers["X-API-Access-Token"] = accessToken;
-  }
-
-  try {
-    const response = await fetch(
-      `${state.baseUrl}/stickers/${stickerId}/send`,
-      {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: formData,
-      },
-    );
-    return await response.json();
-  } catch (error) {
-    return { error: { code: 0, message: error.message } };
-  }
+  return requestUpload(`/stickers/${stickerId}/send`, formData);
 }
 
 /**

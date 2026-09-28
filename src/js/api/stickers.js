@@ -3,9 +3,7 @@
  * @module api/stickers
  */
 
-import { request } from './core.js';
-import { state } from './state.js';
-import { logout } from './auth.js';
+import { request, requestUpload } from './core.js';
 
 /**
  * Get stickers for a server.
@@ -25,52 +23,16 @@ async function getServerStickers(serverId) {
  * @returns {Promise<ApiResponse<Sticker>>}
  */
 async function createSticker(serverId, name, imageFile, tags = null) {
-  if (!state.token) {
-    console.error("No session token available for sticker creation");
-    return { error: { message: "Not authenticated" } };
-  }
+  const formData = new FormData();
+  formData.append("name", name);
+  formData.append("image", imageFile);
+  if (tags) formData.append("tags", tags);
 
-  try {
-    const formData = new FormData();
-    formData.append("name", name);
-    formData.append("image", imageFile);
-    if (tags) formData.append("tags", tags);
-
-    const headers = {};
-    if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
-    const accessToken = state.accessToken;
-    if (accessToken) headers["X-API-Access-Token"] = accessToken;
-
-    const response = await fetch(
-      `${state.baseUrl}/servers/${serverId}/stickers`,
-      {
-        method: "POST",
-        headers,
-        credentials: "include",
-        body: formData,
-      },
-    );
-
-    if (response.status === 401) {
-      logout();
-      if (window.location.pathname !== "/") {
-        window.location.href = "/";
-      }
-      return { error: { message: "Session expired" } };
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      return (
-        errorData || { error: { message: `HTTP error ${response.status}` } }
-      );
-    }
-
-    return await response.json();
-  } catch (err) {
-    console.error("Create sticker error:", err);
-    return { error: { message: err.message || "Network error" } };
-  }
+  // A missing bearer token is not "not authenticated": cookie-only sessions
+  // carry no token in state, and the old guard refused them outright. The
+  // shared pipeline attaches whatever credential exists and lets the server
+  // decide; it also refreshes a 401 instead of force-logging-out.
+  return requestUpload(`/servers/${serverId}/stickers`, formData);
 }
 
 /**

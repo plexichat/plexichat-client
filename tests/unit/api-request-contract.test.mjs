@@ -25,6 +25,8 @@ Object.defineProperty(globalThis, 'navigator', {
 });
 
 const { request } = await import('../../src/js/api/core.js');
+const { uploadAvatar } = await import('../../src/js/api/media.js');
+const { createEmoji } = await import('../../src/js/api/servers.js');
 
 /** A minimal successful fetch response for the request() pipeline. */
 function okResponse() {
@@ -78,4 +80,49 @@ test('an ordinary object body is still JSON-encoded', async () => {
 
     assert.equal(captured.body, '{"name":"wave"}');
     assert.equal(captured.headers['Content-Type'], 'application/json');
+});
+
+// The upload wrappers used to run their own fetch with hand-written auth
+// headers, which skipped the shared pipeline (silent 401 refresh, error
+// normalisation, cache invalidation). They now go through requestUpload().
+test('an avatar upload goes through the shared request pipeline', async () => {
+    let captured = null;
+    globalThis.fetch = async (url, options) => {
+        captured = { url, options };
+        return okResponse();
+    };
+
+    await uploadAvatar(new Blob(['x'], { type: 'image/png' }));
+
+    assert.equal(captured.options.method, 'POST');
+    assert.match(captured.url, /\/users\/@me\/avatar$/);
+    assert.ok(captured.options.body instanceof FormData);
+    assert.equal(captured.options.headers['X-Plexichat-Request'], '1');
+    assert.equal(captured.options.headers['Content-Type'], undefined);
+});
+
+test('an emoji upload goes through the shared request pipeline', async () => {
+    let captured = null;
+    globalThis.fetch = async (url, options) => {
+        captured = { url, options };
+        return okResponse();
+    };
+
+    await createEmoji(7, 'wave', new Blob(['x'], { type: 'image/png' }));
+
+    assert.equal(captured.options.method, 'POST');
+    assert.match(captured.url, /\/servers\/7\/emojis$/);
+    assert.ok(captured.options.body instanceof FormData);
+    assert.equal(captured.options.headers['Content-Type'], undefined);
+});
+
+test('an upload transport failure resolves {error}', async () => {
+    globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+
+    let result;
+    await assert.doesNotReject(async () => {
+        result = await uploadAvatar(new Blob(['x']));
+    });
+
+    assert.equal(result.error.code, 0);
 });

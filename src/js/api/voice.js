@@ -3,8 +3,7 @@
  * @module api/voice
  */
 
-import { request, _getAccessToken } from './core.js';
-import { state } from './state.js';
+import { request, requestUpload } from './core.js';
 
 /**
  * Send a voice message (metadata only).
@@ -58,27 +57,9 @@ async function uploadVoiceMessage(
   formData.append("audio", audioBlob, `voice_${Date.now()}.webm`);
   if (waveform) formData.append("waveform", waveform);
 
-  const headers = { "X-Plexichat-Request": "1" };
-  if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
-  const accessToken = _getAccessToken();
-  if (accessToken) headers["X-API-Access-Token"] = accessToken;
-
-  try {
-    const response = await fetch(state.baseUrl + "/features/voice-messages/upload", {
-      method: "POST",
-      headers,
-      body: formData,
-      credentials: "include",
-    });
-    const text = await response.text();
-    try {
-      return JSON.parse(text);
-    } catch {
-      return { raw: text };
-    }
-  } catch (err) {
-    return { error: { code: 0, message: err.message || "Network error" } };
-  }
+  // Multipart through the shared pipeline: the hand-rolled fetch duplicated
+  // the auth headers and returned a raw body on failure instead of {error}.
+  return requestUpload("/features/voice-messages/upload", formData);
 }
 
 export {

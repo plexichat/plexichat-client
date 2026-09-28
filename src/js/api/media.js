@@ -3,7 +3,7 @@
  * @module api/media
  */
 
-import { request, _getAccessToken } from './core.js';
+import { request, requestUpload } from './core.js';
 import { state } from './state.js';
 
 /**
@@ -15,27 +15,10 @@ import { state } from './state.js';
 async function uploadFile(endpoint, file) {
   const formData = new FormData();
   formData.append("file", file);
-
-  const headers = { "X-Plexichat-Request": "1" };
-  if (state.token) {
-    headers["Authorization"] = `Bearer ${state.token}`;
-  }
-  const accessToken = _getAccessToken();
-  if (accessToken) {
-    headers["X-API-Access-Token"] = accessToken;
-  }
-
-  try {
-    const response = await fetch(state.baseUrl + endpoint, {
-      method: "POST",
-      headers,
-      credentials: "include",
-      body: formData,
-    });
-    return await response.json();
-  } catch (error) {
-    return { error: { code: 0, message: error.message } };
-  }
+  // The shared pipeline adds the auth headers, refreshes an expired session
+  // instead of force-logging-out, normalises failures into {error}, and
+  // invalidates the affected caches; the raw fetch here did none of that.
+  return requestUpload(endpoint, formData);
 }
 
 /**
@@ -203,29 +186,10 @@ async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
   const formData = new FormData();
   formData.append("file", new Blob([chunkData]));
 
-  let url = `${state.baseUrl}/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
+  let url = `/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
   if (checksum) url += `&chunk_checksum=${checksum}`;
 
-  const headers = { "X-Plexichat-Request": "1" };
-  if (state.token) {
-    headers["Authorization"] = `Bearer ${state.token}`;
-  }
-  const accessToken = _getAccessToken();
-  if (accessToken) {
-    headers["X-API-Access-Token"] = accessToken;
-  }
-
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers,
-      credentials: "include",
-      body: formData,
-    });
-    return await response.json();
-  } catch (error) {
-    return { error: { code: 0, message: error.message } };
-  }
+  return requestUpload(url, formData);
 }
 
 /**

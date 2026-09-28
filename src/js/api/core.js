@@ -626,6 +626,31 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
 }
 
 /**
+ * How long a multipart upload may take before it is aborted. File transfers
+ * legitimately run longer than the 30s JSON-request default.
+ * @type {number}
+ */
+const UPLOAD_TIMEOUT_MS = 300000;
+
+/**
+ * POST a multipart/raw body (FormData, Blob) through {@link request}.
+ *
+ * The hand-rolled fetches this replaced each re-implemented the auth headers
+ * and skipped the rest of the pipeline, so an expired session during an upload
+ * was force-logged-out instead of silently refreshed and a failure came back as
+ * a raw body rather than the standard {error} envelope. Everything but the
+ * JSON encoding and the longer timeout is the shared request() behaviour.
+ *
+ * @param {string} endpoint - API endpoint (appended to the base URL)
+ * @param {FormData|Blob} body - The multipart/raw body
+ * @param {string} [method="POST"] - HTTP method
+ * @returns {Promise<ApiResponse>}
+ */
+function requestUpload(endpoint, body, method = "POST") {
+  return request(method, endpoint, body, false, 0, UPLOAD_TIMEOUT_MS);
+}
+
+/**
  * XHR-based request with upload progress events (fetch cannot report them).
  *
  * Conventions mirror {@link request}: it resolves (never rejects) with the
@@ -869,6 +894,7 @@ export {
   getCacheStats,
   cleanupCache,
   request,
+  requestUpload,
   requestWithProgress,
   _parseRetryAfter,
   _notifyRateLimit,
