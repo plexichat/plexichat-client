@@ -42,6 +42,29 @@ export async function showThreadSlowmodeDialog(channelOrThreadId) {
 const _threadsCache = {}; // channelId -> threads[]
 let _activeThreadId = null;
 
+/**
+ * Run a thread action and report its outcome.
+ *
+ * PlexiAPI.request resolves with ``{error}`` rather than throwing, so an action
+ * that merely awaits its call reports success even when the server refused it.
+ * Inspect the result first: a failure toasts and answers false, so the caller
+ * can leave the UI as it was instead of advertising a change that never landed.
+ *
+ * @param {Promise<*>} call - The API call, already started.
+ * @param {string} message - The success toast.
+ * @param {string} [tone] - The success toast tone.
+ * @returns {Promise<boolean>} True when the server accepted the call.
+ */
+async function runThreadAction(call, message, tone = 'success') {
+    const result = await call;
+    if (result && result.error) {
+        window.showToast('Failed: ' + result.error.message, 'error');
+        return false;
+    }
+    window.showToast(message, tone);
+    return true;
+}
+
 export async function fetchThreadsForChannel(channelId) {
     if (!channelId) return [];
     try {
@@ -85,14 +108,18 @@ export async function showThreadsPane() {
         pane.querySelector('#threads-archived-toggle').addEventListener('click', async (e) => {
             const btn = e.currentTarget;
             const showingArchived = btn.dataset.mode === 'archived';
-            if (showingArchived) { btn.dataset.mode=''; btn.textContent='Show archived'; renderThreadsList(getCachedThreads(channelId)); }
-            else {
-                btn.dataset.mode='archived';
-                btn.textContent='Show active';
-                const res = await PlexiAPI.listArchivedThreads(channelId);
-                const list = Array.isArray(res) ? res : (res.results||[]);
-                renderThreadsList(list, true);
+            if (showingArchived) { btn.dataset.mode=''; btn.textContent='Show archived'; renderThreadsList(getCachedThreads(channelId)); return; }
+            const res = await PlexiAPI.listArchivedThreads(channelId);
+            // Read the failure from the result before flipping the button, so a
+            // refused request leaves the toggle (and the list) where they were.
+            if (res.error) {
+                window.showToast('Failed to load archived threads: ' + res.error.message, 'error');
+                return;
             }
+            btn.dataset.mode='archived';
+            btn.textContent='Show active';
+            const list = Array.isArray(res) ? res : (res.results||[]);
+            renderThreadsList(list, true);
         });
     }
     pane.classList.add('open');
@@ -191,15 +218,27 @@ export async function openThread(threadId) {
             const inp = drawer.querySelector('#thread-input');
             const text = inp.value.trim(); if (!text) return;
             inp.value='';
-            try { await PlexiAPI.sendThreadMessage(_activeThreadId, text); await refreshThreadMessages(); } catch(err){ window.showToast('Send failed: '+err.message,'error'); }
+            try {
+                const res = await PlexiAPI.sendThreadMessage(_activeThreadId, text);
+                // PlexiAPI resolves with {error} rather than throwing, so the
+                // catch below never saw a refused send. Answer it here and put
+                // the text back so the message is not lost.
+                if (res && res.error) {
+                    window.showToast('Send failed: ' + res.error.message, 'error');
+                    inp.value = text;
+                    return;
+                }
+                await refreshThreadMessages();
+            } catch(err){ window.showToast('Send failed: '+err.message,'error'); inp.value = text; }
         });
-        drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{ await PlexiAPI.joinThread(_activeThreadId); window.showToast('Joined','success'); });
-        drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{ await PlexiAPI.leaveThread(_activeThreadId); window.showToast('Left','info'); drawer.classList.remove('open'); });
-        drawer.querySelector('#thread-archive-btn').addEventListener('click', async ()=>{ await PlexiAPI.archiveThread(_activeThreadId); window.showToast('Archived','success'); await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id)); });
-        drawer.querySelector('#thread-lock-btn').addEventListener('click', async ()=>{ await PlexiAPI.lockThread(_activeThreadId); window.showToast('Locked','success'); });
+        drawer.querySelector('#thread-join-btn').addEventListener('click', async ()=>{ await runThreadAction(PlexiAPI.joinThread(_activeThreadId), 'Joined'); });
+        drawer.querySelector('#thread-leave-btn').addEventListener('click', async ()=>{ if (await runThreadAction(PlexiAPI.leaveThread(_activeThreadId), 'Left', 'info')) drawer.classList.remove('open'); });
+        drawer.querySelector('#thread-archive-btn').addEventListener('click', async ()=>{ if (!await runThreadAction(PlexiAPI.archiveThread(_activeThreadId), 'Archived')) return; await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id)); });
+        drawer.querySelector('#thread-lock-btn').addEventListener('click', async ()=>{ await runThreadAction(PlexiAPI.lockThread(_activeThreadId), 'Locked'); });
         drawer.querySelector('#thread-delete-btn').addEventListener('click', async ()=>{
             if (!confirm('Delete this thread?')) return;
-            await PlexiAPI.deleteThread(_activeThreadId); window.showToast('Deleted','success'); drawer.classList.remove('open');
+            if (!await runThreadAction(PlexiAPI.deleteThread(_activeThreadId), 'Deleted')) return;
+            drawer.classList.remove('open');
             await fetchThreadsForChannel(AppState.currentChannel?.id); renderThreadsList(getCachedThreads(AppState.currentChannel?.id));
         });
     }
@@ -220,6 +259,7 @@ async function refreshThreadMessages() {
     container.innerHTML = '<div class="empty-state"><p>Loading…</p></div>';
     try {
         const res = await PlexiAPI.getThreadMessages(_activeThreadId, {limit:50});
+        if (res.error) { container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(res.error.message)}</p></div>`; return; }
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
         container.innerHTML = msgs.map(m=>{ const _ts = m.created_at||m.timestamp||0; const _d = new Date(_ts > 0 && _ts < 1e12 ? _ts*1000 : _ts); return `<div class="thread-msg"><div class="thread-msg-author">${window.escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${window.escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
