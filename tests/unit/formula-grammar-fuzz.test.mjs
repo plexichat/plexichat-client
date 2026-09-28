@@ -330,3 +330,65 @@ function wideFormulas() {
 test('the two engines agree on wide grammar-generated formulas', { skip: UNAVAILABLE }, () => {
     assertAgrees(wideFormulas(), 'wide grammar-generated formulas');
 });
+
+// ── the reference stream ──────────────────────────────────────────────────
+//
+// Both streams above draw a reference from a fixed list of addresses. This one
+// draws from *reference-producing calls* -- OFFSET, INDEX and INDIRECT -- so a
+// call that yields a reference turns up where a function reads a range: as the
+// whole argument, as one slot of several, nested in both positions of a binary
+// expression, and inside another reference producer. Those are the shapes whose
+// evaluation order and slot reading the engines have disagreed about before.
+//
+// An array constant (``{1,2}``) is a leaf here too. Neither engine implements
+// one -- both answer ``#VALUE!`` for every form, including inside a producer --
+// so the stream pins that shared rejection instead of a fix, and would catch a
+// future divergence if only one engine learned to read one.
+const REF_SEED = 20261002;
+const REF_ITERATIONS = 2000;
+
+const REF_PRODUCER_FNS = ['OFFSET', 'INDEX', 'INDIRECT'];
+const REF_PRODUCERS = [
+    'OFFSET(A1,0,0)', 'OFFSET(A1,1,1)', 'OFFSET(A1,0,0,2,2)', 'OFFSET(A1,0,0,2,1)',
+    'INDEX(A1:C3,2,2)', 'INDEX(A1:C3,0,2)', 'INDEX(A1:C3,2,0)',
+    'INDIRECT("A2")', 'INDIRECT("C1:C3")', 'INDIRECT("A1:A5")',
+];
+const REF_LEAVES = [
+    ...WIDE_NUMBERS, ...WIDE_TEXTS, ...WIDE_REFS, ...WIDE_RANGES, ...REF_PRODUCERS,
+    '{1,2}', '{1;2;3}', '{"x","y"}',
+];
+const REF_SLOT_FNS = [
+    'SUM', 'AVERAGE', 'COUNT', 'COUNTA', 'MAX', 'MIN', 'PRODUCT',
+    'MATCH', 'VLOOKUP', 'HLOOKUP', 'XLOOKUP', 'LOOKUP', 'INDEX', 'OFFSET', 'CHOOSE',
+    'SUMIF', 'COUNTIF', 'SUMIFS', 'COUNTIFS', 'AND', 'OR', 'IF', 'EXACT', 'N',
+    'WORKDAY', 'NETWORKDAYS', 'EDATE', 'EOMONTH', 'STDEV', 'VAR', 'MEDIAN',
+];
+
+/** Generate a bounded expression from the reference grammar. */
+function refExpression(rng, depth) {
+    const pick = (list) => list[Math.floor(rng() * list.length)];
+    if (depth <= 0) return pick(REF_LEAVES);
+    const roll = rng();
+    if (roll < 0.3) {
+        return `(${refExpression(rng, depth - 1)}${pick(WIDE_OPERATORS)}${refExpression(rng, depth - 1)})`;
+    }
+    if (roll < 0.4) return `${pick(['-', '+'])}(${refExpression(rng, depth - 1)})`;
+    if (roll < 0.6) return `${pick(REF_PRODUCER_FNS)}(${refExpression(rng, depth - 1)})`;
+    const arity = 1 + Math.floor(rng() * 3);
+    const args = Array.from({ length: arity }, () => refExpression(rng, depth - 1));
+    return `${pick(REF_SLOT_FNS)}(${args.join(',')})`;
+}
+
+/** The seeded stream of reference-slot formulas. */
+function refFormulas() {
+    const rng = makeRng(REF_SEED);
+    const generated = [];
+    for (let index = 0; index < REF_ITERATIONS; index += 1) {
+        generated.push(refExpression(rng, 1 + Math.floor(rng() * 3)));
+    }
+    return generated;
+}
+
+test('the two engines agree on reference-producing nested calls', { skip: UNAVAILABLE }, () => {
+    assertAgrees(refFormulas(), 'reference-producing nested calls');
+});
