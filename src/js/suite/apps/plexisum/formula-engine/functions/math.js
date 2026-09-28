@@ -130,9 +130,18 @@ function integerArguments(args) {
     for (const value of raw) {
         if (isError(value)) throw new Error(value);
     }
-    const values = raw.map(value => Math.trunc(toNumber(value)));
-    if (values.some(value => value < 0 || value > MAX_EXACT_INTEGER)) {
-        throw new Error(ErrorCodes.NUM);
+    // Coerce and validate one argument at a time, left to right, the way the
+    // server's per-argument loop does: an earlier argument's #NUM! is answered
+    // before a later argument is even read, so GCD(-1, "x") is #NUM! and not
+    // the #VALUE! the text alone would earn. Mapping every argument first gave
+    // the later #VALUE! precedence over the earlier #NUM!.
+    const values = [];
+    for (const value of raw) {
+        const number = Math.trunc(toNumber(value));
+        if (number < 0 || number > MAX_EXACT_INTEGER) {
+            throw new Error(ErrorCodes.NUM);
+        }
+        values.push(number);
     }
     return values;
 }

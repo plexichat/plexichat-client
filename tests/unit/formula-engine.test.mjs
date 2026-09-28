@@ -568,6 +568,14 @@ test('GCD and LCM follow Excel argument rules', () => {
     assert.equal(engine.evaluate('=LCM(-4, 6)', r), '#NUM!');
     assert.equal(engine.evaluate('=GCD(2^54, 3)', r), '#NUM!');
     assert.equal(engine.evaluate('=GCD("x", 3)', r), '#VALUE!');
+    // Arguments are read left to right, the way the server engine's
+    // per-argument loop does: an earlier argument's #NUM! is answered before
+    // a later argument is even read. Mapping every argument first gave the
+    // later #VALUE! precedence (GCD(-1, "x") answered #VALUE!).
+    assert.equal(engine.evaluate('=GCD(-1, "x")', r), '#NUM!');
+    assert.equal(engine.evaluate('=LCM(-1, "x")', r), '#NUM!');
+    assert.equal(engine.evaluate('=GCD("x", -1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=LCM("x", -1)', r), '#VALUE!');
     // Zero is allowed: it makes the least common multiple zero.
     expectNumber(engine.evaluate('=LCM(0, 5)', r), 0);
     expectNumber(engine.evaluate('=GCD(0, 5)', r), 5);
