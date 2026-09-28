@@ -143,6 +143,14 @@ export async function showUserAuditLogsModal(serverId = null) {
         filter.addEventListener('change', async () => {
             const sid = filter.value || null;
             const res = await PlexiAPI.getUserAuditLogs(sid);
+            // PlexiAPI.request resolves with ``{error}`` rather than throwing,
+            // so the failure has to be read from the result: without this the
+            // error object fell through to the renderer, whose ``entries.map``
+            // threw on it, leaving the list stale and the filter unresponsive.
+            if (res.error) {
+                showToast('Failed to load audit logs: ' + res.error.message, 'error');
+                return;
+            }
             const filtered = res.entries || res || [];
             _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered);
         });

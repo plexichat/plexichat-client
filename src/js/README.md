@@ -201,4 +201,4 @@ This delegates to the state-layer cache controls defined in `messages.js`.
 
 ## Error handling
 
-`PlexiAPI` never throws on API failure. Instead, it returns `{ error: { code, message } }`. Always check `result.error` before reading the payload.
+`PlexiAPI` never throws on API failure. Instead, it returns `{ error: { code, message } }`. Always check `result.error` before reading the payload — a call site that skips the check reads the error object as if it were the payload. The audit-log server filter in `features/reports.js` did exactly that: it handed `{ error }` to its renderer, whose `entries.map` threw and left the list stale, until it was fixed to answer the error first.
