@@ -74,6 +74,23 @@ function checkedSerial(value) {
     return serial;
 }
 
+// The whole seconds past midnight a serial names, read the way Excel does.
+//
+// Excel keeps only 15 significant decimal digits, so a serial carrying more is
+// rounded there before the time is read: 0.9999999999999999 is stored as 1 and
+// reads midnight, not 23:59:59. The value is then truncated to the whole
+// milliseconds a Date carries, so 9.33333333333333 -- a serial a computed VAR
+// can land on -- is 07:59:59, not 08:00:00. Reading through a Date built on the
+// Excel epoch instead let the epoch's ~2e12 ms width round the leftover
+// fraction *up*, so a serial a hair below a second answered the next second;
+// the server engine (and Excel) answer the lower one.
+function timeOfDaySeconds(serial) {
+    const rounded = Number(serial.toPrecision(15));
+    const totalMs = Math.trunc(rounded * MS_PER_DAY);
+    const dayMs = ((totalMs % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY;
+    return Math.floor(dayMs / 1000);
+}
+
 // Reject a computed serial that fell outside the representable range (an
 // EOMONTH/EDATE whose month offset pushed the year past 9999).
 function checkedResultSerial(date) {
@@ -502,8 +519,7 @@ export const DateFunctions = {
         // The readers name a time of day on a date, so an out-of-range serial
         // is #NUM! like every other date reader. Reading it unchecked let an
         // Invalid Date leak a NaN into the cell for a huge serial.
-        const date = serialToDate(checkedSerial(args[0]));
-        return date.getHours();
+        return Math.floor(timeOfDaySeconds(checkedSerial(args[0])) / 3600);
     },
     
     /**
@@ -511,8 +527,7 @@ export const DateFunctions = {
      */
     MINUTE: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(checkedSerial(args[0]));
-        return date.getMinutes();
+        return Math.floor((timeOfDaySeconds(checkedSerial(args[0])) % 3600) / 60);
     },
     
     /**
@@ -520,8 +535,7 @@ export const DateFunctions = {
      */
     SECOND: (args) => {
         if (args.length !== 1) throw new Error(ErrorCodes.VALUE);
-        const date = serialToDate(checkedSerial(args[0]));
-        return date.getSeconds();
+        return timeOfDaySeconds(checkedSerial(args[0])) % 60;
     },
     
     /**
