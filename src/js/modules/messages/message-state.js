@@ -282,11 +282,23 @@ window.MessageState = window.MessageState || (function() {
                 window.renderMessages(channelId);
             }
 
-            const result = isRemoving
-                ? await PlexiAPI.removeReaction(channelId, messageId, emoji)
-                : await PlexiAPI.addReaction(channelId, messageId, emoji);
+            // PlexiAPI resolves with {error} for a request the server refuses,
+            // but a transport failure is still RE-THROWN (see
+            // api/core.js request()): the refusal branch below never ran for a
+            // network drop, so the optimistic toggle stayed on screen and the
+            // rejection escaped to the click handler. Funnel a throw into the
+            // same {error} shape so the rollback and toast already written for
+            // a refusal also cover it.
+            let result;
+            try {
+                result = isRemoving
+                    ? await PlexiAPI.removeReaction(channelId, messageId, emoji)
+                    : await PlexiAPI.addReaction(channelId, messageId, emoji);
+            } catch (err) {
+                result = { error: { message: (err && err.message) || String(err) } };
+            }
 
-            if (result.error) {
+            if (result && result.error) {
                 if (isRemoving) {
                     const rollbackReaction = message.reactions.find((r) => r.emoji === emoji);
                     if (rollbackReaction) {
