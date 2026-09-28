@@ -50,8 +50,10 @@
 
     window.sendMessage = (...args) => state.sendMessage(...args);
     window.editMessage = (...args) => state.editMessage(...args);
-    window.addReaction = (...args) => state.addReaction(...args);
-    window.removeReaction = (...args) => state.removeReaction(...args);
+    // window.addReaction / window.removeReaction are owned by
+    // modules/messages/message-reactions.js. Rebinding them here to the
+    // MessageState stubs shadowed the optimistic implementation (this bridge
+    // loads last), so a picked emoji skipped its optimistic update entirely.
     window.toggleReaction = (...args) => state.toggleReaction(...args);
     window.pinMessage = (...args) => state.pinMessage(...args);
     window.unpinMessage = (...args) => state.unpinMessage(...args);

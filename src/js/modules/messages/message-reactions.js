@@ -26,20 +26,23 @@ const MessageReactions = {
         }
 
         // Re-render
-        if (typeof MessageUI !== 'undefined' && typeof MessageUI.renderMessages === 'function') {
-            MessageUI.renderMessages(channelId, { setupMessageEventHandlers: window.setupMessageEventHandlers });
-        }
+        this._renderReactions(channelId);
 
         // API call
         try {
             const result = await PlexiAPI.addReaction(channelId, messageId, emoji);
             if (result.error) {
-                // Rollback optimistic update
+                // Rollback optimistic update. Repaint like removeReaction does:
+                // the optimistic paint above is still on screen, so without
+                // this a refused add left the reaction showing while the server
+                // never recorded it.
                 this.removeReactionLocal(messageId, emoji);
+                this._renderReactions(channelId);
                 window.showToast('Failed to add reaction', 'error');
             }
         } catch {
             this.removeReactionLocal(messageId, emoji);
+            this._renderReactions(channelId);
             window.showToast('Failed to add reaction', 'error');
         }
     },

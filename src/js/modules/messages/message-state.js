@@ -226,18 +226,10 @@ window.MessageState = window.MessageState || (function() {
             if (typeof showToast === 'function') window.showToast("Message deleted", "success");
         },
 
-        async addReaction(messageId, emoji) {
-            if (!AppState.currentChannel) return;
-            const result = await PlexiAPI.addReaction(AppState.currentChannel.id, messageId, emoji);
-            if (result.error && typeof showToast === 'function') window.showToast("Failed to add reaction: " + result.error.message, "error");
-        },
-
-        async removeReaction(messageId, emoji) {
-            if (!AppState.currentChannel) return;
-            const result = await PlexiAPI.removeReaction(AppState.currentChannel.id, messageId, emoji);
-            if (result.error && typeof showToast === 'function') window.showToast("Failed to remove reaction: " + result.error.message, "error");
-        },
-
+        // Reaction add/remove live in modules/messages/message-reactions.js,
+        // which is the single owner of window.addReaction / window.removeReaction.
+        // The non-optimistic stubs that used to sit here made the global bridge
+        // in messages.js shadow that implementation.
         async toggleReaction(messageId, emoji, renderCallback = null) {
             if (!AppState.currentChannel) return;
             const channelId = AppState.currentChannel.id;
@@ -282,13 +274,14 @@ window.MessageState = window.MessageState || (function() {
                 window.renderMessages(channelId);
             }
 
-            // PlexiAPI resolves with {error} for a request the server refuses,
-            // but a transport failure is still RE-THROWN (see
-            // api/core.js request()): the refusal branch below never ran for a
-            // network drop, so the optimistic toggle stayed on screen and the
-            // rejection escaped to the click handler. Funnel a throw into the
-            // same {error} shape so the rollback and toast already written for
-            // a refusal also cover it.
+            // PlexiAPI normally resolves with {error} — transport failures
+            // included, since api/core.js request() normalizes them — so the
+            // refusal branch below covers the everyday failure. A wrapper can
+            // still reject before it reaches request() (for example
+            // encodeURIComponent on a malformed emoji), and a rejection must
+            // not leave the optimistic toggle half-applied. Funnel a throw
+            // into the same {error} shape so the rollback and toast run either
+            // way, as MessageReactions.removeReaction does.
             let result;
             try {
                 result = isRemoving

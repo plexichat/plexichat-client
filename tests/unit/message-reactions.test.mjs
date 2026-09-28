@@ -7,12 +7,20 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { Window } from 'happy-dom';
 
 const window = new Window();
 globalThis.window = window;
 globalThis.document = window.document;
 globalThis.localStorage = window.localStorage;
+
+// _renderReactions looks the renderer up as a global; record the repaints so a
+// rollback that forgets to repaint is visible.
+const RENDERS = [];
+globalThis.MessageUI = window.MessageUI = {
+    renderMessages: (channelId) => RENDERS.push(channelId),
+};
 
 await import('../../src/js/modules/messages/message-reactions.js');
 const MessageReactions = window.MessageReactions;
@@ -68,4 +76,44 @@ test('a successful remove keeps the optimistic removal', async () => {
     assert.equal(message.reactions.length, 1);
     assert.equal(message.reactions[0].count, 1, 'the caller\'s own reaction is gone');
     assert.equal(message.reactions[0].me, false);
+});
+
+test('a refused add repaints the rolled-back reaction', async () => {
+    const message = { id: 'a1', reactions: [] };
+    makeState(message);
+    globalThis.PlexiAPI = { addReaction: async () => ({ error: { message: 'no' } }) };
+    RENDERS.length = 0;
+
+    await MessageReactions.addReaction('a1', '\u{1F44D}');
+
+    assert.equal(message.reactions.length, 0, 'the optimistic reaction is gone again');
+    assert.equal(RENDERS.length, 2, 'the optimistic paint and the rollback both repaint');
+});
+
+test('a thrown add repaints the rolled-back reaction', async () => {
+    const message = { id: 'a2', reactions: [] };
+    makeState(message);
+    globalThis.PlexiAPI = { addReaction: async () => { throw new Error('network'); } };
+    RENDERS.length = 0;
+
+    await MessageReactions.addReaction('a2', '\u{1F44D}');
+
+    assert.equal(message.reactions.length, 0, 'the optimistic reaction is gone again');
+    assert.equal(RENDERS.length, 2, 'the optimistic paint and the rollback both repaint');
+});
+
+// messages.js loads after the message modules and used to rebind these two
+// globals to the non-optimistic MessageState stubs, so the emoji picker and the
+// context menu skipped the optimistic path. Reactions have a single owner now.
+test('message-reactions.js is the only owner of the reaction globals', () => {
+    const messages = fs.readFileSync(new URL('../../src/js/messages.js', import.meta.url), 'utf8');
+    const state = fs.readFileSync(new URL('../../src/js/modules/messages/message-state.js', import.meta.url), 'utf8');
+    const reactions = fs.readFileSync(new URL('../../src/js/modules/messages/message-reactions.js', import.meta.url), 'utf8');
+
+    assert.doesNotMatch(messages, /window\.addReaction\s*=/, 'messages.js must not shadow window.addReaction');
+    assert.doesNotMatch(messages, /window\.removeReaction\s*=/, 'messages.js must not shadow window.removeReaction');
+    assert.match(reactions, /window\.addReaction\s*=/, 'message-reactions.js owns window.addReaction');
+    assert.match(reactions, /window\.removeReaction\s*=/, 'message-reactions.js owns window.removeReaction');
+    assert.doesNotMatch(state, /async addReaction\s*\(/, 'MessageState must not duplicate addReaction');
+    assert.doesNotMatch(state, /async removeReaction\s*\(/, 'MessageState must not duplicate removeReaction');
 });
