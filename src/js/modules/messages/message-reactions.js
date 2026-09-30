@@ -17,9 +17,16 @@ const MessageReactions = {
         const message = messages.find(m => String(m.id) === String(messageId));
         if (!message) return;
 
-        // Optimistic update
+        // Optimistic update. Adding is idempotent: if the caller already owns
+        // this emoji, the server PUT records nothing new, so bumping the local
+        // count here would show a phantom +1 (the emoji picker and the
+        // context-menu "Add Reaction" both call addReaction unconditionally).
+        // There is nothing to reconcile, so skip the request and the repaint.
         message.reactions = message.reactions || [];
         const existingReaction = message.reactions.find(r => r.emoji === emoji);
+        if (existingReaction && existingReaction.me) {
+            return;
+        }
         if (!existingReaction) {
             message.reactions.push({ emoji: emoji, count: 1, me: true });
         } else {

@@ -135,3 +135,37 @@ test('message-reactions.js is the only owner of the reaction globals', () => {
     assert.doesNotMatch(state, /async addReaction\s*\(/, 'MessageState must not duplicate addReaction');
     assert.doesNotMatch(state, /async removeReaction\s*\(/, 'MessageState must not duplicate removeReaction');
 });
+
+// Adding an emoji the caller already reacted with is a no-op on the server
+// (PUT is idempotent), so it must be a no-op locally too. The emoji picker and
+// the context-menu "Add Reaction" both call addReaction unconditionally, so a
+// local increment here showed a phantom extra vote for the same user.
+test('re-adding an emoji the user already owns does not double-count', async () => {
+    const message = { id: 'a3', reactions: [{ emoji: '\u{1F44D}', count: 1, me: true }] };
+    makeState(message);
+    let calls = 0;
+    globalThis.PlexiAPI = {
+        addReaction: async () => { calls += 1; return {}; },
+    };
+    RENDERS.length = 0;
+
+    await MessageReactions.addReaction('a3', '\u{1F44D}');
+
+    assert.equal(message.reactions[0].count, 1, 'the existing reaction is left alone');
+    assert.equal(message.reactions[0].me, true);
+    assert.equal(calls, 0, 'no redundant idempotent request is sent');
+    assert.equal(RENDERS.length, 0, 'nothing changed, so nothing repaints');
+});
+
+// The same add must still register the caller when other people (only) had
+// reacted with the emoji: there is no `me` yet, so the tally grows by one.
+test('adding an emoji other users reacted with counts the caller once', async () => {
+    const message = { id: 'a4', reactions: [{ emoji: '\u{1F44D}', count: 3, me: false }] };
+    makeState(message);
+    globalThis.PlexiAPI = { addReaction: async () => ({}) };
+
+    await MessageReactions.addReaction('a4', '\u{1F44D}');
+
+    assert.equal(message.reactions[0].count, 4, 'the caller is added to the tally');
+    assert.equal(message.reactions[0].me, true);
+});
