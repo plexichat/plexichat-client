@@ -82,6 +82,37 @@ function constantTimeEqual(a, b) {
   return diff === 0;
 }
 
+// Canonical decimal id: optional zero, or a non-zero digit run with no
+// leading zeros. This is exactly what the server emits via str(int(id)).
+const DECIMAL_ID_RE = /^(0|[1-9][0-9]*)$/;
+
+/**
+ * Normalize a snowflake id to its exact decimal string.
+ *
+ * 64-bit snowflakes exceed ``Number.MAX_SAFE_INTEGER``, so a JS number
+ * silently rounds and the derived HKDF salt / AAD no longer matches the
+ * server. Accept strings and BigInt; reject an unsafe number loudly rather
+ * than producing a key that can never be decrypted.
+ * @param {string|number|bigint} value
+ * @param {string} name
+ * @returns {string}
+ */
+function idToDecimalString(value, name) {
+  if (typeof value === "bigint") {
+    return value.toString();
+  }
+  if (typeof value === "number") {
+    if (!Number.isSafeInteger(value)) {
+      throw new RangeError(
+        name +
+          " must be passed as a string or BigInt; a JavaScript number cannot represent a 64-bit id exactly",
+      );
+    }
+    return String(value);
+  }
+  return String(value);
+}
+
 /**
  * Base64 helpers. The decrypt path accepts both standard and
  * URL-safe alphabets; the encrypt path always emits standard.
@@ -193,10 +224,11 @@ class PlexiRatchet {
     }
     const intervalIdStr = tail.slice(0, colon);
     const b64 = tail.slice(colon + 1);
-    if (!constantTimeEqual(intervalIdStr, String(Number(intervalIdStr)))) {
+    // Exact canonical check: comparing against String(Number(...)) would
+    // itself round a 64-bit interval id and wrongly reject valid envelopes.
+    if (!DECIMAL_ID_RE.test(intervalIdStr)) {
       throw new Error("invalid interval id in envelope");
     }
-    const intervalIdNum = Number(intervalIdStr);
     const blob = base64ToBytes(b64);
     if (blob.length <= NONCE_BYTES) {
       throw new Error("envelope too short to contain nonce");
@@ -204,11 +236,14 @@ class PlexiRatchet {
     const nonce = blob.slice(0, NONCE_BYTES);
     const ciphertext = blob.slice(NONCE_BYTES);
 
-    const interval = await this._findInterval(channelId, intervalIdNum);
+    const interval = await this._findInterval(channelId, intervalIdStr);
     if (!interval) {
       throw new Error("interval not found locally or on server");
     }
-    if (Number(interval.interval_id) !== intervalIdNum) {
+    if (
+      idToDecimalString(interval.interval_id, "interval.interval_id") !==
+      intervalIdStr
+    ) {
       throw new Error("interval mismatch");
     }
     const startKey = base64ToBytes(interval.start_key);
@@ -247,7 +282,10 @@ class PlexiRatchet {
     if (!interval) {
       throw new Error("no active interval for channel");
     }
-    const intervalIdStr = String(interval.interval_id);
+    const intervalIdStr = idToDecimalString(
+      interval.interval_id,
+      "interval.interval_id",
+    );
     const startKey = base64ToBytes(interval.start_key);
     const nonce = crypto.getRandomValues(new Uint8Array(NONCE_BYTES));
     const key = await this._deriveKey(startKey, intervalIdStr, nonce, messageId);
@@ -274,9 +312,10 @@ class PlexiRatchet {
    */
   async _deriveKey(ikm, intervalIdStr, nonce, messageId) {
     const salt = encoder.encode(intervalIdStr);
+    const messageIdStr = idToDecimalString(messageId, "messageId");
     const info = concat(
       nonce,
-      encoder.encode(String(messageId)),
+      encoder.encode(messageIdStr),
       encoder.encode(CONTEXT_TAG),
     );
     const baseKey = await crypto.subtle.importKey(
@@ -308,9 +347,13 @@ class PlexiRatchet {
    * @param {number} intervalId
    * @returns {Promise<object|null>}
    */
-  async _findInterval(channelId, intervalId) {
+  async _findInterval(channelId, intervalIdStr) {
     const active = await this.getActiveInterval(channelId);
-    if (active && Number(active.interval_id) === intervalId) {
+    if (
+      active &&
+      idToDecimalString(active.interval_id, "interval.interval_id") ===
+        intervalIdStr
+    ) {
       return active;
     }
     if (this.api && typeof this.api.getChannelIntervals === "function") {
@@ -318,7 +361,10 @@ class PlexiRatchet {
         const list = await this.api.getChannelIntervals(String(channelId));
         if (Array.isArray(list)) {
           for (const item of list) {
-            if (Number(item.interval_id) === intervalId) {
+            if (
+              idToDecimalString(item.interval_id, "interval.interval_id") ===
+              intervalIdStr
+            ) {
               return item;
             }
           }
@@ -337,6 +383,7 @@ const _internals = {
   bytesToBase64,
   base64ToBytes,
   constantTimeEqual,
+  idToDecimalString,
   WIRE_PREFIX,
   CONTEXT_TAG,
   NONCE_BYTES,

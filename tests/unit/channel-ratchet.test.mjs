@@ -119,3 +119,48 @@ test('getActiveInterval caches per channel and tolerates a missing server interv
     assert.equal(api.getChannelRatchetCalls.filter((c) => c === '99').length, 1, 'second lookup must be served from cache');
     assert.equal(await makeRatchet(makeApi({ interval: null })).getActiveInterval('404'), null, 'no server interval yields null');
 });
+
+test('decrypts a server-produced v3 envelope (cross-implementation vector)', async () => {
+    // Known-answer vector generated with the server's ChannelRatchetManager:
+    // HKDF-SHA256(salt=interval_id, info=nonce||message_id||context_tag),
+    // AAD="ENC:3:"+interval_id. Pins client/server wire-format compatibility,
+    // including snowflake ids larger than Number.MAX_SAFE_INTEGER.
+    const startKeyB64 = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
+    const envelope =
+        'ENC:3:1234567890123456789:AAECAwQFBgcICQoLq0pWzQoJ2HaEExRMexfoJCQ1L4TJIqD/zZ/3XmyqPS5/';
+    const api = makeApi({
+        interval: { interval_id: '1234567890123456789', start_key: startKeyB64 },
+    });
+    const ratchet = makeRatchet(api);
+    assert.equal(
+        await ratchet.decrypt('42', '987654321098765432', envelope),
+        'cross-impl vector',
+    );
+});
+
+test('a 64-bit interval id is accepted while leading zeros are rejected', async () => {
+    const ratchet = makeRatchet(makeApi());
+    // The canonical check must not round a snowflake-sized id via Number():
+    // this reaches the length check rather than "invalid interval id".
+    await assert.rejects(
+        () =>
+            ratchet.decrypt(
+                '42',
+                '1',
+                WIRE_PREFIX + '1234567890123456789:' + btoa('short'),
+            ),
+        /envelope too short/,
+    );
+    await assert.rejects(
+        () => ratchet.decrypt('42', '1', WIRE_PREFIX + '0123:' + btoa('short')),
+        /invalid interval id/,
+    );
+});
+
+test('an unsafe numeric message id is rejected instead of silently rounding', async () => {
+    const ratchet = makeRatchet(makeApi());
+    await assert.rejects(
+        () => ratchet.encrypt('42', Number.MAX_SAFE_INTEGER + 2, 'x'),
+        /must be passed as a string or BigInt/,
+    );
+});
