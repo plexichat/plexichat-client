@@ -61,6 +61,20 @@ async function getChannelRatchet(channelId) {
 }
 
 /**
+ * List ratchet intervals for a channel, newest first. Used by the
+ * client ratchet to resolve an envelope whose interval is no longer
+ * active. Resolves to an array (empty on error) so callers can iterate
+ * without null checks.
+ * @param {string|number} channelId
+ * @returns {Promise<Array<Object>>}
+ */
+async function getChannelIntervals(channelId) {
+  const result = await request("GET", `/channels/${channelId}/ratchet/intervals`);
+  if (result && Array.isArray(result.intervals)) return result.intervals;
+  return [];
+}
+
+/**
  * Get channel webhooks.
  * @param {string|number} channelId
  * @returns {Promise<ApiResponse<Webhook[]>>}
@@ -195,6 +209,7 @@ export {
   updateChannel,
   deleteChannel,
   getChannelRatchet,
+  getChannelIntervals,
   getChannelWebhooks,
   triggerTyping,
   getPinnedMessages,

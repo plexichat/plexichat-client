@@ -40,7 +40,15 @@ window.MessageState = window.MessageState || (function() {
             const p = (async () => {
                 const result = await PlexiAPI.getMessages(cid, 50);
                 if (result && result.error) return null;
-                const messages = Array.isArray(result) ? result : [];
+                let messages = Array.isArray(result) ? result : [];
+                // Server responses are plaintext; this only touches ENC:3:
+                // ratchet envelopes so a ciphertext blob is never rendered as
+                // if it were text. It is a no-op for normal traffic.
+                if (typeof window.decryptChannelMessageContent === 'function') {
+                    messages = await Promise.all(
+                        messages.map((m) => window.decryptChannelMessageContent(cid, m)),
+                    );
+                }
                 messages.sort((a, b) => a.created_at - b.created_at);
 
                 AppState.messages[cid] = messages;
