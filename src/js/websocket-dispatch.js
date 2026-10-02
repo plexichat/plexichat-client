@@ -119,12 +119,19 @@ export function handleGatewayDispatch(manager, eventType, data) {
             const ratchetChannelId = data && (data.conversation_id !== undefined ? data.conversation_id : data.channel_id);
             if (ratchetChannelId !== undefined && ratchetChannelId !== null) {
                 try {
-                    if (window.RatchetIntervalCache && typeof window.RatchetIntervalCache.delete === 'function') {
-                        window.RatchetIntervalCache.delete(ratchetChannelId);
-                    }
-                    const inst = window.__plexiRatchetInstance;
-                    if (inst && typeof inst.invalidate === 'function') {
-                        inst.invalidate(ratchetChannelId);
+                    if (typeof window.invalidateChannelRatchet === 'function') {
+                        // Preferred path: evicts both the module cache and the
+                        // live PlexiRatchet instance's in-memory intervals.
+                        window.invalidateChannelRatchet(ratchetChannelId);
+                    } else {
+                        // Fallback for load order before features/ratchet.js runs.
+                        if (window.RatchetIntervalCache && typeof window.RatchetIntervalCache.delete === 'function') {
+                            window.RatchetIntervalCache.delete(ratchetChannelId);
+                        }
+                        const inst = window.__plexiRatchetInstance;
+                        if (inst && typeof inst.invalidate === 'function') {
+                            inst.invalidate(ratchetChannelId);
+                        }
                     }
                 } catch (err) {
                     void err;
