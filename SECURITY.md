@@ -1,6 +1,6 @@
 # Security policy for the Plexichat client
 
-Last updated: 2026-08-28
+Last updated: 2026-10-03
 
 ## Report a problem
 
@@ -138,6 +138,16 @@ Use the correct server keys from `plexichat/config_defaults.py`:
 - `connect-src` is limited to the API origin and `/gateway`.
 - You can test with `csp_report_only`.
 
+### Local workbook files
+
+- A `.plexisum` file is untrusted input: it may arrive from a download or a
+  shared drive. Its zstd body is decoded as a bounded stream and rejected once
+  the payload would pass `MAX_DECOMPRESSED_SIZE` (64 MiB), so a small
+  compressed bomb cannot expand without bound before the checksum check. See
+  `src/js/suite/apps/plexisum/container.js`.
+- A workbook's formula cells are evaluated locally; the formula engine bounds
+  what a single formula can materialise (see the formula-engine README).
+
 ### Session
 
 - Cookies are `HttpOnly`. JavaScript cannot read them.
@@ -175,5 +185,6 @@ Do not include these features in your security scope. The code has no implementa
 
 | Date | Change |
 |------|--------|
+| 2026-10-03 | Decode `.plexisum` containers as a bounded stream under `MAX_DECOMPRESSED_SIZE`, so a decompression bomb is rejected instead of expanded |
 | 2026-08-28 | Fix PKCE (`code_challenge` S256 required, `code_verifier` on callback), `redirect_uri` allow-list, presence `404`, gateway `/gateway`, health `/api/v1/ready`, opcodes `50` and `60-67`, intents `20` and `21`, RBAC wildcard rejection, infra versions, and config keys |
 | 2025-01 | Reduce DNS cache TTL from 5 minutes to 30 seconds |

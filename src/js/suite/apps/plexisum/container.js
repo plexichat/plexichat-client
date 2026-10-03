@@ -20,6 +20,12 @@ const HEADER_SIZE = 16;
 const CHECKSUM_SIZE = 32;
 const VERSION = 1;
 
+// Decompression-bomb guard, mirroring the server's ``MAX_DECOMPRESSED_SIZE``:
+// a crafted ``.plexisum`` file can compress to a few kilobytes and expand to
+// gigabytes, so decoding is streamed and aborts as soon as the output would
+// pass this ceiling instead of materialising the whole payload first.
+export const MAX_DECOMPRESSED_SIZE = 64 * 1024 * 1024;
+
 export const COMPRESS_NONE = 0;
 export const COMPRESS_ZSTD = 1;
 const FLAG_WAL = 1 << 0;
@@ -55,11 +61,59 @@ function bytesEqual(a, b) {
 }
 
 /**
+ * Decompress zstd *data* under a size ceiling.
+ *
+ * fzstd's one-shot ``decompress`` allocates the full output up front, so a
+ * small compressed bomb expands without bound before any size check runs. The
+ * streaming ``Decompress`` class hands over each output chunk as it is
+ * produced; the handler aborts the moment the cumulative size would pass
+ * *maxOutputSize*, so the allocation stays bounded.
+ *
+ * @param {Uint8Array} data - The compressed body.
+ * @param {number} maxOutputSize - The largest payload to accept, in bytes.
+ * @returns {Promise<Uint8Array>} The decompressed payload.
+ * @throws {Error} When the output would exceed the ceiling or the stream is invalid.
+ */
+async function decompressBounded(data, maxOutputSize) {
+    const { Decompress } = await import('fzstd');
+    const parts = [];
+    let total = 0;
+    let overflow = false;
+    const decompressor = new Decompress((chunk) => {
+        total += chunk.length;
+        if (total > maxOutputSize) {
+            // Throwing from the handler unwinds ``push`` at the chunk that
+            // crossed the ceiling, so the stream stops there instead of
+            // building the rest of the payload.
+            overflow = true;
+            throw new Error('Decompressed container exceeds size limit');
+        }
+        parts.push(chunk);
+    });
+    try {
+        decompressor.push(data, true);
+    } catch (error) {
+        if (overflow) {
+            throw new Error(
+                `Decompressed container exceeds size limit (${total} > ${maxOutputSize})`,
+                { cause: error },
+            );
+        }
+        throw new Error(`Invalid zstandard payload: ${error.message}`, { cause: error });
+    }
+    return concat(...parts);
+}
+
+/**
  * Decode a PlexiSum container into its raw SQLite bytes.
  * @param {Uint8Array|ArrayBuffer|Array} data
+ * @param {{maxDecompressedSize?: number}} [options] - Overrides the
+ *   decompression ceiling (the server's own ``decode_container`` takes the
+ *   same bound as a parameter; a test uses a small one).
  * @returns {Promise<{dbBytes: Uint8Array, walBytes: Uint8Array|null, metadata: Object}>}
  */
-export async function decodeContainer(data) {
+export async function decodeContainer(data, options = {}) {
+    const maxDecompressedSize = options.maxDecompressedSize ?? MAX_DECOMPRESSED_SIZE;
     const bytes = toU8(data);
     if (bytes.length < HEADER_SIZE + CHECKSUM_SIZE) {
         throw new Error('Data too short to be a valid PlexiSum container');
@@ -80,8 +134,7 @@ export async function decodeContainer(data) {
 
     let payload;
     if (compression === COMPRESS_ZSTD) {
-        const { decompress } = await import('fzstd');
-        payload = decompress(compressedBody);
+        payload = await decompressBounded(compressedBody, maxDecompressedSize);
     } else if (compression === COMPRESS_NONE) {
         payload = compressedBody;
     } else {
