@@ -241,15 +241,26 @@ export const AggregateFunctions = {
             if (rows > 0 && matrix[0].length !== cols) throw new Error(ErrorCodes.VALUE);
         }
         
+        // An error cell propagates -- Excel returns it from SUMPRODUCT rather
+        // than folding it in as a zero. The scan runs before the product is
+        // folded because the fold short-circuits on a blank or non-numeric
+        // entry, so SUMPRODUCT("", A5) must still report A5's error instead of
+        // the zero the empty text slot reached first. The server engine scans
+        // every matrix up front for the same reason.
+        for (const matrix of matrices) {
+            for (const row of matrix) {
+                for (const val of row) {
+                    if (isError(val)) return val;
+                }
+            }
+        }
+        
         let total = 0;
         for (let r = 0; r < rows; r++) {
             for (let c = 0; c < cols; c++) {
                 let product = 1;
                 for (const matrix of matrices) {
                     const val = matrix[r][c];
-                    // An error cell propagates -- Excel returns it from
-                    // SUMPRODUCT rather than folding it in as a zero.
-                    if (isError(val)) return val;
                     // Excel treats a blank or non-numeric entry as zero rather
                     // than failing the whole product; toNumber("x") threw and
                     // turned the result into #VALUE!.
@@ -373,7 +384,11 @@ export const AggregateFunctions = {
         for (let i = 0; i < sumRange.length; i++) {
             let match = true;
             for (const c of criteria) {
-                if (!c.test(c.values[i])) {
+                // A criteria range shorter than the spine has no entry at this
+                // position, so the row cannot match: reading `undefined` let it
+                // slip through an exact-match test like the empty-string
+                // criteria and count, which the server engine refuses.
+                if (i >= c.values.length || !c.test(c.values[i])) {
                     match = false;
                     break;
                 }
@@ -406,7 +421,11 @@ export const AggregateFunctions = {
         for (let i = 0; i < rangeLength; i++) {
             let match = true;
             for (const c of criteria) {
-                if (!c.test(c.values[i])) {
+                // A criteria range shorter than the spine has no entry at this
+                // position, so the row cannot match: reading `undefined` let it
+                // slip through an exact-match test like the empty-string
+                // criteria and count, which the server engine refuses.
+                if (i >= c.values.length || !c.test(c.values[i])) {
                     match = false;
                     break;
                 }
@@ -440,7 +459,11 @@ export const AggregateFunctions = {
         for (let i = 0; i < avgRange.length; i++) {
             let match = true;
             for (const c of criteria) {
-                if (!c.test(c.values[i])) {
+                // A criteria range shorter than the spine has no entry at this
+                // position, so the row cannot match: reading `undefined` let it
+                // slip through an exact-match test like the empty-string
+                // criteria and count, which the server engine refuses.
+                if (i >= c.values.length || !c.test(c.values[i])) {
                     match = false;
                     break;
                 }

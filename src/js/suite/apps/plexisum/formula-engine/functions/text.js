@@ -309,7 +309,10 @@ export const TextFunctions = {
 
         const findText = toText(args[0]);
         const withinText = toText(args[1]);
-        const startNum = args.length === 3 ? toNumber(args[2]) : 1;
+        // Excel truncates a fractional start_num toward zero (FIND("","",1.5)
+        // searches from 1); the raw fraction leaked into the past-the-end check
+        // below and answered #VALUE! where the server engine returns 1.
+        const startNum = args.length === 3 ? Math.trunc(toNumber(args[2])) : 1;
 
         if (startNum < 1) throw new Error(ErrorCodes.VALUE);
 
@@ -331,7 +334,9 @@ export const TextFunctions = {
 
         const findText = toText(args[0]).toLowerCase();
         const withinText = toText(args[1]).toLowerCase();
-        const startNum = args.length === 3 ? toNumber(args[2]) : 1;
+        // Truncated like FIND: a fractional start_num is not the past-the-end
+        // error the raw value produced.
+        const startNum = args.length === 3 ? Math.trunc(toNumber(args[2])) : 1;
 
         if (startNum < 1) throw new Error(ErrorCodes.VALUE);
 

@@ -727,6 +727,20 @@ test('FIND is case-sensitive, SEARCH is not', () => {
     assert.equal(engine.evaluate('=FIND("x", "hello")', r), '#VALUE!');
 });
 
+test('FIND and SEARCH truncate a fractional start_num', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // Excel truncates start_num toward zero, so a fractional start does not
+    // fall past the end of the text: FIND("","",1.5) searches from 1 and
+    // answers 1, where the raw fraction leaked into the past-the-end check.
+    expectNumber(engine.evaluate('=FIND("", "", 1.5)', r), 1);
+    expectNumber(engine.evaluate('=SEARCH("", "", 1.5)', r), 1);
+    expectNumber(engine.evaluate('=FIND("b", "abc", 2.5)', r), 2);
+    // A start that truncates below 1 is still #VALUE!.
+    assert.equal(engine.evaluate('=FIND("b", "abc", 0.5)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=FIND("b", "abc", -0.5)', r), '#VALUE!');
+});
+
 test('ISBLANK is true only for a genuinely empty cell', () => {
     const engine = createFormulaEngine();
     const cells = makeCells({
@@ -2322,6 +2336,19 @@ test('SUMPRODUCT propagates an error cell', () => {
     );
 });
 
+test('SUMPRODUCT propagates an error past a non-numeric short-circuit', () => {
+    const cells = makeCells({
+        '4:0': { value_type: 'formula', formula: '1/0', value: null },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    // The empty text slot folds to zero, but it must not short-circuit past
+    // the error cell in the next matrix: Excel and the server engine return
+    // the error, where reaching the error only as the fold walked answered 0.
+    assert.equal(engine.evaluate('=SUMPRODUCT("", A5)', r), '#DIV/0!');
+    assert.equal(engine.evaluate('=SUMPRODUCT("", A5, "")', r), '#DIV/0!');
+});
+
 test('the IS* family and TYPE inspect an error operand', () => {
     // These answer a question *about* the value, so an error is ordinary input
     // rather than something to propagate.
@@ -2483,6 +2510,23 @@ test('a single cell is a 1x1 range to the criteria functions', () => {
     expectNumber(engine.evaluate('=SUMIFS(B1, A1, ">=1")', r), 50);
     expectNumber(engine.evaluate('=COUNTIFS(A1, ">=1")', r), 1);
     expectNumber(engine.evaluate('=AVERAGEIFS(B1, A1, ">=1")', r), 50);
+});
+
+test('a criteria range shorter than the spine never matches', () => {
+    const engine = createFormulaEngine();
+    const r = resolverFrom(makeCells({
+        '0:0': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 3 },
+    }));
+    // The criteria range is one scalar cell; positions past it have no entry,
+    // so they cannot match. Reading `undefined` let the empty-string criteria
+    // match them -- SUMIFS answered 5 where Excel and the server engine say 0.
+    expectNumber(engine.evaluate('=SUMIFS(A1:A3, 0, "")', r), 0);
+    expectNumber(engine.evaluate('=SUMIFS(A1:A3, 0, "=0")', r), 1);
+    expectNumber(engine.evaluate('=SUMIFS(A1:A3, "", "")', r), 1);
+    assert.equal(engine.evaluate('=AVERAGEIFS(A1:A3, 0, "")', r), '#DIV/0!');
+    expectNumber(engine.evaluate('=AVERAGEIFS(A1:A3, "", "")', r), 1);
 });
 
 test('a scalar or criteria argument is read through its reference', () => {
