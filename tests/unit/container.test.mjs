@@ -99,3 +99,19 @@ test('a decompression bomb is rejected at the size ceiling', async () => {
     });
     assert.equal(dbBytes.length, BOMB_PAYLOAD_SIZE);
 });
+
+test('the size ceiling is a boundary, not an off-by-one', async () => {
+    // The guard aborts only once the cumulative output would *pass* the
+    // ceiling, so the bomb decodes at a ceiling equal to its payload and is
+    // rejected one byte below it.
+    const container = b64ToU8(BOMB_B64);
+    const { dbBytes } = await decodeContainer(container, {
+        maxDecompressedSize: BOMB_PAYLOAD_SIZE,
+    });
+    assert.equal(dbBytes.length, BOMB_PAYLOAD_SIZE);
+
+    await assert.rejects(
+        () => decodeContainer(container, { maxDecompressedSize: BOMB_PAYLOAD_SIZE - 1 }),
+        /exceeds size limit/,
+    );
+});
