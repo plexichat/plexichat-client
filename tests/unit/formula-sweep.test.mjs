@@ -299,3 +299,64 @@ test('every covered function agrees with the server on mixed operands', { skip: 
         + 'entry removed now that it agrees.',
     );
 });
+
+// The four-operand battery. The two- and three-operand sweeps above pair
+// *different* operands in the first three slots, but the only arity-4 calls the
+// single-operand sweep makes repeat one operand in every slot. A function with
+// a fourth argument therefore never met a mixed shape, and that blind spot hid
+// two regressions: an XLOOKUP range `if_not_found` returned as a matrix where
+// the server reads the scalar slot and answers #VALUE!, and DB(0, ...) answering
+// 0 where a zero cost is #NUM!. The alphabet keeps a zero, a negative, a
+// fraction, a multi-cell range and an error, which are the shapes those bugs
+// turned on. A1:A3 is used rather than A1:A5 because A5 is the fixture's error
+// cell: a range carrying an error propagates it on both engines, which would
+// hide the range-shape rule the fallback bug was about.
+const MIXED4_OPERANDS = ['0', '-1', '0.5', 'A1:A3', '1/0'];
+
+/** Every covered function called with four different operands. */
+function quadSweep(engine) {
+    const formulas = [];
+    for (const name of engine.functionRegistry.keys()) {
+        if (EXCLUDED.has(name) || OPEN_MIXED.has(name)) continue;
+        for (const a of MIXED4_OPERANDS) {
+            for (const b of MIXED4_OPERANDS) {
+                for (const c of MIXED4_OPERANDS) {
+                    for (const d of MIXED4_OPERANDS) {
+                        formulas.push(`${name}(${a},${b},${c},${d})`);
+                    }
+                }
+            }
+        }
+    }
+    return formulas;
+}
+
+test('every covered function agrees with the server on four mixed operands', { skip: UNAVAILABLE }, () => {
+    const engine = createFormulaEngine();
+    const formulas = quadSweep(engine);
+    const theirs = serverResults(formulas);
+
+    const divergences = [];
+    formulas.forEach((formula, index) => {
+        let ours;
+        try {
+            ours = typed(engine.evaluate(formula, resolver));
+        } catch (error) {
+            ours = { kind: 'throw', value: String(error && error.message) };
+        }
+        const other = theirs[index];
+        if (same(ours, other)) return;
+        divergences.push(
+            `${formula}   client ${describe(ours)}   server ${describe(other)}`,
+        );
+    });
+
+    assert.equal(
+        divergences.length,
+        0,
+        `${divergences.length} of ${formulas.length} four-operand formulas `
+        + 'answered differently (client vs server):\n  '
+        + divergences.slice(0, 25).join('\n  ')
+        + '\nFix the engine that is wrong, or add the agreed answer to the shared case table.',
+    );
+});
