@@ -6,6 +6,26 @@
 
 import { toNumber, toText, isNumeric, isError, truthy, ErrorCodes } from '../evaluator.js';
 
+/**
+ * Read WRAPROWS/WRAPCOLS's `wrap_count`.
+ *
+ * Excel returns #NUM! when the count is below 1 and truncates a fractional
+ * count toward zero, so WRAPROWS(vector, 2.9) wraps by 2. The raw value used
+ * to be the loop bound, so a count of zero or a negative -- WRAPROWS(A1:A4, 0)
+ * or WRAPROWS(A1:A4, -1) -- spun the step loop forever, and a fraction left a
+ * row whose length was not a whole number of cells. Both are #NUM! now, and a
+ * whole number wraps a whole number of cells.
+ *
+ * @param {*} value - The evaluated `wrap_count` argument.
+ * @returns {number} The count, truncated toward zero.
+ * @throws {Error} ``#NUM!`` when the count is below 1.
+ */
+function wrapCount(value) {
+    const count = Math.trunc(toNumber(value));
+    if (count < 1) throw new Error(ErrorCodes.NUM);
+    return count;
+}
+
 export const AdvancedFunctions = {
     /**
      * ARRAYFORMULA(array_formula)
@@ -274,13 +294,13 @@ export const AdvancedFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const vector = Array.isArray(args[0]) ? args[0] : [args[0]];
-        const wrapCount = toNumber(args[1]);
+        const count = wrapCount(args[1]);
         const padWith = args.length === 3 ? args[2] : null;
         
         const result = [];
-        for (let i = 0; i < vector.length; i += wrapCount) {
-            const row = vector.slice(i, i + wrapCount);
-            while (row.length < wrapCount) {
+        for (let i = 0; i < vector.length; i += count) {
+            const row = vector.slice(i, i + count);
+            while (row.length < count) {
                 row.push(padWith);
             }
             result.push(row);
@@ -297,15 +317,15 @@ export const AdvancedFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const vector = Array.isArray(args[0]) ? args[0] : [args[0]];
-        const wrapCount = toNumber(args[1]);
+        const count = wrapCount(args[1]);
         const padWith = args.length === 3 ? args[2] : null;
         
-        const rows = Math.ceil(vector.length / wrapCount);
+        const rows = Math.ceil(vector.length / count);
         const result = [];
         
         for (let r = 0; r < rows; r++) {
             const row = [];
-            for (let c = 0; c < wrapCount; c++) {
+            for (let c = 0; c < count; c++) {
                 const index = r + c * rows;
                 row.push(index < vector.length ? vector[index] : padWith);
             }

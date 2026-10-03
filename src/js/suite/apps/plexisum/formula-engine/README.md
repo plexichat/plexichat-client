@@ -353,6 +353,14 @@ O(1) and the bound is the iteration count alone. The same rule covers the
 inverse distributions: `GAMMAINV`/`BETAINV` answer `#NUM!` where a factor
 leaves the doubles mid-solve, the server engine answering the same #NUM!.
 
+**A wrap count below one is `#NUM!`.** `WRAPROWS`/`WRAPCOLS` use their
+`wrap_count` as the loop step, and the raw argument was that step: a count of
+zero or a negative spun the step loop forever, so a single formula could hang
+the engine. Excel rejects a count below 1 with `#NUM!` and truncates a
+fractional count toward zero, so `WRAPROWS(A1:A4, 0)` and
+`WRAPROWS(A1:A4, -1)` are now `#NUM!` rather than a hang, and
+`WRAPROWS(A1:A4, 2.9)` wraps by 2 instead of leaving a two-and-a-bit-cell row.
+
 **A zero discount factor is `#DIV/0!`.** `NPV` and `XNPV` divide by
 `(1 + rate)` raised to the period, so a rate of -1 makes the denominator zero.
 Excel treats that as the division by zero it is, so the answer is `#DIV/0!`

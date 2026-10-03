@@ -1883,6 +1883,33 @@ test('FILTER keeps rows whose include value is truthy', () => {
     assert.deepEqual(e.evaluate('=FILTER(A1:A5, E1:E5)', r), [[1], [3], [5]]);
 });
 
+test('WRAPROWS/WRAPCOLS reject a wrap count below 1 and truncate a fraction', () => {
+    // The raw wrap_count used to be the loop step, so a zero or a negative
+    // -- WRAPROWS(A1:A4, 0), WRAPROWS(A1:A4, -1) -- spun forever, and a
+    // fractional count left a row whose length was not a whole number of
+    // cells. Excel returns #NUM! below 1 and truncates a fraction toward zero.
+    const cells = makeCells({
+        '0:0': { value: 1 }, '1:0': { value: 2 },
+        '2:0': { value: 3 }, '3:0': { value: 4 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    assert.equal(e.evaluate('=WRAPROWS(A1:A4, 0)', r), '#NUM!');
+    assert.equal(e.evaluate('=WRAPROWS(A1:A4, -1)', r), '#NUM!');
+    assert.equal(e.evaluate('=WRAPCOLS(A1:A4, 0)', r), '#NUM!');
+    assert.equal(e.evaluate('=WRAPCOLS(A1:A4, -2)', r), '#NUM!');
+    // A fraction below one truncates to zero, which is the same #NUM!.
+    assert.equal(e.evaluate('=WRAPROWS(A1:A4, 0.9)', r), '#NUM!');
+    // A whole number wraps a whole number of cells, as before. A column
+    // range reaches the function as a column matrix, so each wrapped row
+    // holds the cell arrays it was built from.
+    assert.deepEqual(e.evaluate('=WRAPROWS(A1:A4, 2)', r), [[[1], [2]], [[3], [4]]]);
+    // A fractional count truncates toward zero, so 2.9 wraps by 2 rather than
+    // leaving a two-and-a-bit-cell row.
+    assert.deepEqual(e.evaluate('=WRAPROWS(A1:A4, 2.9)', r), [[[1], [2]], [[3], [4]]]);
+    assert.deepEqual(e.evaluate('=WRAPCOLS(A1:A4, 2.9)', r), [[[1], [3]], [[2], [4]]]);
+});
+
 // ── financial fixes ───────────────────────────────────────────────────────
 
 test('IRR/MIRR/XNPV accept cell ranges', () => {
