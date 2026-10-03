@@ -687,6 +687,17 @@ test('SUBSTITUTE replaces a specific instance', () => {
     assert.equal(engine.evaluate('=SUBSTITUTE("hello world", "l", "L", 2)', r), 'helLo world');
     assert.equal(engine.evaluate('=SUBSTITUTE("aaa", "a", "b", 2)', r), 'aba');
     assert.equal(engine.evaluate('=SUBSTITUTE("hello world", "l", "L")', r), 'heLLo worLd');
+    // Excel truncates a fractional instance_num, as the server engine's int()
+    // does. Without the truncation the loop never matched the fractional
+    // instance and fell through to the replace-all branch, so 1.5 replaced
+    // every occurrence ("bbbb") instead of only the first ("baaa").
+    assert.equal(engine.evaluate('=SUBSTITUTE("aaaa", "a", "b", 1.5)', r), 'baaa');
+    assert.equal(engine.evaluate('=SUBSTITUTE("aaaa", "a", "b", 2.5)', r), 'abaa');
+    assert.equal(engine.evaluate('=SUBSTITUTE("hello world", "l", "L", 1.9)', r), 'heLlo world');
+    // A value that truncates below one occurrence is #VALUE!, not a
+    // replace-all.
+    assert.equal(engine.evaluate('=SUBSTITUTE("aaaa", "a", "b", 0.5)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=SUBSTITUTE("aaaa", "a", "b", -0.5)', r), '#VALUE!');
 });
 
 test('TEXT renders an Excel serial date in the requested year format', () => {

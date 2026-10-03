@@ -208,7 +208,15 @@ export const TextFunctions = {
         if (oldText === '') return text;
         
         if (args.length === 4) {
-            const instanceNum = toNumber(args[3]);
+            // Excel truncates a fractional instance_num to an integer, the
+            // same rule it applies to every count argument (the server engine
+            // reads it with ``int()``). Without the truncation the loop below
+            // never matched ``count === instanceNum`` for a fractional value,
+            // so it walked every occurrence and then fell through to the
+            // replace-all branch: SUBSTITUTE("aaaa", "a", "b", 1.5) answered
+            // "bbbb" where Excel substitutes only the first and answers
+            // "baaa".
+            const instanceNum = Math.trunc(toNumber(args[3]));
             if (instanceNum < 1) throw new Error(ErrorCodes.VALUE);
             
             // Replace only the Nth occurrence
