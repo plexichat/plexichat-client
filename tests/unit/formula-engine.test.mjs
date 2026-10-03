@@ -523,6 +523,12 @@ test('text functions', () => {
     assert.equal(engine.evaluate('=LEFT("hello", -1)', r), '#VALUE!');
     assert.equal(engine.evaluate('=RIGHT("hello", -1)', r), '#VALUE!');
     assert.equal(engine.evaluate('=MID("hello", 2, -1)', r), '#VALUE!');
+    assert.equal(engine.evaluate('=REPLACE("hello", 2, 3, "XY")', r), 'hXYo');
+    // REPLACE follows the same rule: a negative num_chars is #VALUE!. The
+    // old slice bound duplicated the untouched prefix instead, so
+    // REPLACE("hello", 2, -1, "X") answered "hXhello".
+    assert.equal(engine.evaluate('=REPLACE("hello", 2, -1, "X")', r), '#VALUE!');
+    assert.equal(engine.evaluate('=REPLACE("hello", 2, -0.5, "X")', r), '#VALUE!');
     assert.equal(engine.evaluate('=TRIM("  hi  ")', r), 'hi');
     // Excel collapses internal runs of spaces, not just the ends.
     assert.equal(engine.evaluate('=TRIM("  a    b  ")', r), 'a b');

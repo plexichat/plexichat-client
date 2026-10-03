@@ -341,6 +341,12 @@ export const TextFunctions = {
         const newText = toText(args[3]);
         
         if (startNum < 1) throw new Error(ErrorCodes.VALUE);
+        // Excel rejects a negative num_chars with #VALUE!, the same rule LEFT,
+        // RIGHT and MID already apply. Without the check the slice bound
+        // ``startNum - 1 + numChars`` fell below the insertion point and the
+        // untouched prefix was duplicated: REPLACE("hello", 2, -1, "X")
+        // answered "hXhello".
+        if (numChars < 0) throw new Error(ErrorCodes.VALUE);
         
         return oldText.slice(0, startNum - 1) + newText + oldText.slice(startNum - 1 + numChars);
     },
