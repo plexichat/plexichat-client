@@ -515,6 +515,13 @@ test('text functions', () => {
     assert.equal(engine.evaluate('=LEFT("hello", 2)', r), 'he');
     assert.equal(engine.evaluate('=RIGHT("hello", 2)', r), 'lo');
     assert.equal(engine.evaluate('=MID("hello", 2, 3)', r), 'ell');
+    // Excel truncates fractional start_num/num_chars before slicing, as the
+    // server engine's int() does. Slicing with the raw floats truncated each
+    // bound separately, so MID("hello", 1.9, 1.9) sliced (0, 2) for "he"
+    // instead of MID("hello", 1, 1) = "h".
+    assert.equal(engine.evaluate('=MID("hello", 1.9, 1.9)', r), 'h');
+    assert.equal(engine.evaluate('=MID("hello", 2.5, 1.5)', r), 'e');
+    assert.equal(engine.evaluate('=MID("abcdef", 2.9, 2.9)', r), 'bc');
     // Zero characters yields the empty string; RIGHT gets its own branch
     // because slice(-0) would otherwise return the whole string.
     assert.equal(engine.evaluate('=LEFT("hello", 0)', r), '');

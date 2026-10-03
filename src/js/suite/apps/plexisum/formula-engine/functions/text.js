@@ -156,7 +156,14 @@ export const TextFunctions = {
         if (startNum < 1) throw new Error(ErrorCodes.VALUE);
         if (numChars < 0) throw new Error(ErrorCodes.VALUE);
         
-        return text.slice(startNum - 1, startNum - 1 + numChars);
+        // Excel truncates fractional start_num/num_chars to integers before
+        // slicing, the same rule the server engine applies with int(). Slicing
+        // with the raw floats truncated each slice bound separately via
+        // ToInteger, so MID("hello", 1.9, 1.9) sliced (0, 2) and answered "he"
+        // where Excel answers MID("hello", 1, 1) = "h".
+        const start = Math.trunc(startNum);
+        const count = Math.trunc(numChars);
+        return text.slice(start - 1, start - 1 + count);
     },
     
     /**
