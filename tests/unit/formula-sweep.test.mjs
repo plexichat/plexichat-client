@@ -242,7 +242,14 @@ test('every function agrees with the server', { skip: UNAVAILABLE }, () => {
 // The two- and three-operand alphabet for the mixed sweep. It is deliberately
 // small: every pair and a rotating triple already reaches the error precedence,
 // the range/error-cell split and the coercion corners the open class records.
-const MIXED_OPERANDS = ['1', '"x"', '1/0', 'NA()', 'A1', 'A5', 'A1:A5'];
+// Negative integers and fractions are included because the single-operand
+// sweep only ever repeats *one* operand in every slot: a function with an
+// index/count argument is exercised at e.g. LEFT(-1,-1), which never pairs a
+// positive index with a negative count. Mixing the two is the shape that
+// surfaced SUBSTITUTE's missing instance_num truncation, so a future
+// regression in the negative-argument class is caught here rather than on
+// screen.
+const MIXED_OPERANDS = ['1', '"x"', '1/0', 'NA()', 'A1', 'A5', 'A1:A5', '-1', '-0.5'];
 
 /** Every covered function with two different operands, and a rotating triple. */
 function mixedSweep(engine) {
