@@ -4,7 +4,7 @@
  * Array formulas, pivots, and other advanced functionality
  */
 
-import { toNumber, toText, isNumeric, isError, truthy, ErrorCodes } from '../evaluator.js';
+import { toNumber, toText, isNumeric, isError, truthy, ErrorCodes, MAX_BLOCK_CELLS } from '../evaluator.js';
 
 /**
  * Read WRAPROWS/WRAPCOLS's `wrap_count`.
@@ -24,6 +24,28 @@ function wrapCount(value) {
     const count = Math.trunc(toNumber(value));
     if (count < 1) throw new Error(ErrorCodes.NUM);
     return count;
+}
+
+/**
+ * Truncate a dynamic-array function's row/column counts and bound their
+ * product.
+ *
+ * Excel truncates a fractional count toward zero. A product past
+ * ``MAX_ARRAY_CELLS`` is #NUM!; a non-positive count is left as it is, so the
+ * caller's loop simply yields no cells (the existing behaviour).
+ *
+ * @param {*} rows - The evaluated rows argument.
+ * @param {*} columns - The evaluated columns argument.
+ * @returns {{rows: number, columns: number}} The truncated counts.
+ * @throws {Error} ``#NUM!`` when the two counts would materialise too much.
+ */
+function boundedDimensions(rows, columns) {
+    const rowCount = Math.trunc(toNumber(rows));
+    const columnCount = Math.trunc(toNumber(columns));
+    if (rowCount > 0 && columnCount > 0 && rowCount * columnCount > MAX_BLOCK_CELLS) {
+        throw new Error(ErrorCodes.NUM);
+    }
+    return { rows: rowCount, columns: columnCount };
 }
 
 export const AdvancedFunctions = {
@@ -140,13 +162,17 @@ export const AdvancedFunctions = {
         const columns = args.length >= 2 ? toNumber(args[1]) : 1;
         const start = args.length >= 3 ? toNumber(args[2]) : 1;
         const step = args.length >= 4 ? toNumber(args[3]) : 1;
+        // Bound the materialised array before the loops run: the counts are
+        // unrestricted doubles, so SEQUENCE(1e9) or SEQUENCE(1e5, 1e5) used to
+        // allocate until the process died.
+        const dims = boundedDimensions(rows, columns);
         
         const result = [];
         let current = start;
         
-        for (let r = 0; r < rows; r++) {
+        for (let r = 0; r < dims.rows; r++) {
             const row = [];
-            for (let c = 0; c < columns; c++) {
+            for (let c = 0; c < dims.columns; c++) {
                 row.push(current);
                 current += step;
             }
@@ -168,11 +194,17 @@ export const AdvancedFunctions = {
         const min = args.length >= 3 ? toNumber(args[2]) : 0;
         const max = args.length >= 4 ? toNumber(args[3]) : 1;
         const wholeNumber = args.length >= 5 ? args[4] : false;
+        // Excel requires the minimum to be strictly below the maximum; the
+        // generator used to invert the range instead (min 5, max 1 returned
+        // values between 1 and 5).
+        if (min >= max) throw new Error(ErrorCodes.VALUE);
+        // Bound the materialised array before the loops run (see SEQUENCE).
+        const dims = boundedDimensions(rows, columns);
         
         const result = [];
-        for (let r = 0; r < rows; r++) {
+        for (let r = 0; r < dims.rows; r++) {
             const row = [];
-            for (let c = 0; c < columns; c++) {
+            for (let c = 0; c < dims.columns; c++) {
                 let value = Math.random() * (max - min) + min;
                 if (wholeNumber) {
                     value = Math.round(value);
@@ -193,13 +225,24 @@ export const AdvancedFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const array = Array.isArray(args[0]) ? args[0] : [args[0]];
-        const rows = toNumber(args[1]);
-        const columns = args.length === 3 ? toNumber(args[2]) : undefined;
+        // A negative count takes from the end of the array, as Excel does: the
+        // raw slice treated every count as a from-the-start offset, so
+        // TAKE(A1:A5, -2) returned the first three rows instead of the last
+        // two. A fractional count truncates toward zero.
+        const rows = Math.trunc(toNumber(args[1]));
+        const columns = args.length === 3 ? Math.trunc(toNumber(args[2])) : undefined;
         
-        let result = array.slice(0, rows);
+        let result = rows >= 0
+            ? array.slice(0, rows)
+            : array.slice(Math.max(0, array.length + rows));
         
         if (columns !== undefined && Array.isArray(result[0])) {
-            result = result.map(row => row.slice(0, columns));
+            result = result.map(row => {
+                if (!Array.isArray(row)) return row;
+                return columns >= 0
+                    ? row.slice(0, columns)
+                    : row.slice(Math.max(0, row.length + columns));
+            });
         }
         
         return result;
@@ -213,13 +256,24 @@ export const AdvancedFunctions = {
         if (args.length < 2 || args.length > 3) throw new Error(ErrorCodes.VALUE);
         
         const array = Array.isArray(args[0]) ? args[0] : [args[0]];
-        const rows = toNumber(args[1]);
-        const columns = args.length === 3 ? toNumber(args[2]) : undefined;
+        // A negative count drops from the end of the array, as Excel does: the
+        // raw slice dropped from the start, so DROP(A1:A5, -2) removed the
+        // first two rows instead of the last two. A fractional count truncates
+        // toward zero.
+        const rows = Math.trunc(toNumber(args[1]));
+        const columns = args.length === 3 ? Math.trunc(toNumber(args[2])) : undefined;
         
-        let result = array.slice(rows);
+        let result = rows >= 0
+            ? array.slice(rows)
+            : array.slice(0, Math.max(0, array.length + rows));
         
         if (columns !== undefined && Array.isArray(result[0])) {
-            result = result.map(row => row.slice(columns));
+            result = result.map(row => {
+                if (!Array.isArray(row)) return row;
+                return columns >= 0
+                    ? row.slice(columns)
+                    : row.slice(0, Math.max(0, row.length + columns));
+            });
         }
         
         return result;
@@ -388,11 +442,14 @@ export const AdvancedFunctions = {
         const rows = toNumber(args[1]);
         const columns = args.length >= 3 ? toNumber(args[2]) : array[0]?.length || 0;
         const padWith = args.length === 4 ? args[3] : null;
+        // Bound the materialised array before the loops run (see SEQUENCE):
+        // EXPAND(x, 1e9, 1e9) used to allocate until the process died.
+        const dims = boundedDimensions(rows, columns);
         
         const result = [];
-        for (let r = 0; r < rows; r++) {
+        for (let r = 0; r < dims.rows; r++) {
             const row = [];
-            for (let c = 0; c < columns; c++) {
+            for (let c = 0; c < dims.columns; c++) {
                 if (r < array.length && c < (array[r]?.length || 0)) {
                     row.push(array[r][c]);
                 } else {

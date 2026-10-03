@@ -4,7 +4,7 @@
  * VLOOKUP, HLOOKUP, INDEX, MATCH, INDIRECT, OFFSET, LOOKUP, XLOOKUP
  */
 
-import { toNumber, toText, textEquals, isError, truthy, scalarize, ErrorCodes } from '../evaluator.js';
+import { toNumber, toText, textEquals, isError, truthy, scalarize, ErrorCodes, MAX_BLOCK_CELLS } from '../evaluator.js';
 import { parseCellRef } from '../parser.js';
 import { compareValues, isPattern, wildcardPatternMatch } from './aggregate.js';
 
@@ -148,6 +148,11 @@ function collapseBlock(values) {
  * col + colOffset). Shared by both OFFSET code paths.
  */
 function offsetRead(ctx, sheet, row, col, rowOffset, colOffset, height, width) {
+    // The height and width are unrestricted doubles, so OFFSET(A1,0,0,1e9,1e9)
+    // used to walk a block of 10^18 cells until the process died. A span past
+    // the sheet's cell count is #NUM! rather than an allocation the engine
+    // cannot honour.
+    if (height * width > MAX_BLOCK_CELLS) throw new Error(ErrorCodes.NUM);
     const values = [];
     for (let r = row + rowOffset; r < row + rowOffset + height; r++) {
         const rowValues = [];

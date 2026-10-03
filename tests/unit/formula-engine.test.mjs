@@ -1910,6 +1910,54 @@ test('WRAPROWS/WRAPCOLS reject a wrap count below 1 and truncate a fraction', ()
     assert.deepEqual(e.evaluate('=WRAPCOLS(A1:A4, 2.9)', r), [[[1], [3]], [[2], [4]]]);
 });
 
+test('dynamic-array functions bound what they materialise', () => {
+    // A row/column count or a span is an unrestricted double, so a formula is
+    // untrusted input: SEQUENCE(1e9) etc.
+    // The following calls used to allocate until the process died instead of
+    // returning promptly with #NUM! (Excel's own "array is too large").
+    const e = createFormulaEngine();
+    const r = () => null;
+    assert.equal(e.evaluate('=SEQUENCE(1e9)', r), '#NUM!');
+    assert.equal(e.evaluate('=SEQUENCE(100000, 100000)', r), '#NUM!');
+    assert.equal(e.evaluate('=RANDARRAY(1e9)', r), '#NUM!');
+    assert.equal(e.evaluate('=RANDARRAY(100000, 100000)', r), '#NUM!');
+    assert.equal(e.evaluate('=EXPAND(SEQUENCE(3), 1e9, 1e9)', r), '#NUM!');
+    assert.equal(e.evaluate('=EXPAND(SEQUENCE(3), 1e9)', r), '#NUM!');
+    // OFFSET builds its block from the height and width too.
+    assert.equal(e.evaluate('=OFFSET(A1, 0, 0, 100000, 100000)', r), '#NUM!');
+    assert.equal(e.evaluate('=OFFSET(A1, 0, 0, 1e9, 1e9)', r), '#NUM!');
+    // A result the engine can honour still computes, so the bound is a bound,
+    // a negative or zero rows argument already yields an empty array rather
+    // than an error.
+    assert.equal(e.evaluate('=SEQUENCE(1000, 1000)', r).length, 1000);
+    assert.deepEqual(e.evaluate('=SEQUENCE(-1)', r), []);
+    // RANDARRAY requires the minimum to be strictly below the maximum; the
+    // generator used to invert the range instead of reporting #VALUE!.
+    assert.deepEqual(e.evaluate('=RANDARRAY(2, 1, 0, 1)', r).length, 2);
+    assert.equal(e.evaluate('=RANDARRAY(3, 3, 5, 1)', r), '#VALUE!');
+    assert.equal(e.evaluate('=RANDARRAY(3, 3, 1, 1)', r), '#VALUE!');
+});
+
+test('TAKE and DROP read a negative count from the end of the array', () => {
+    // A negative count takes (TAKE) or drops (DROP) from the end of the array,
+    // as Excel does. The raw slice treated every count as a from-the-start
+    // offset, so TAKE(A1:A5, -2) returned the first three rows instead of the
+    // last two and DROP(A1:A5, -2) dropped the first two rows of A1:A5.
+    const cells = makeCells({
+        '0:0': { value: 1 }, '1:0': { value: 2 }, '2:0': { value: 3 },
+        '3:0': { value: 4 }, '4:0': { value: 5 },
+    });
+    const e = createFormulaEngine();
+    const r = resolverFrom(cells);
+    // A range reaches TAKE/DROP as a column matrix, so each row is a cell
+    // array.
+    assert.deepEqual(e.evaluate('=TAKE(A1:A5, 2)', r), [[1], [2]]);
+    assert.deepEqual(e.evaluate('=TAKE(A1:A5, -2)', r), [[4], [5]]);
+    assert.deepEqual(e.evaluate('=DROP(A1:A5, 2)', r), [[3], [4], [5]]);
+    // Dropping the last two rows leaves the first three.
+    assert.deepEqual(e.evaluate('=DROP(A1:A5, -2)', r), [[1], [2], [3]]);
+});
+
 // ── financial fixes ───────────────────────────────────────────────────────
 
 test('IRR/MIRR/XNPV accept cell ranges', () => {

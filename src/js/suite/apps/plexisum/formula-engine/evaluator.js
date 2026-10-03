@@ -31,6 +31,13 @@ const MAX_DEPENDENCIES = 200000;
 // value past the cap is #NUM!. Shared with the server engine.
 export const MAX_LOOP_ITERATIONS = 100000;
 
+// The largest block a function may materialise, in cells. A row/span argument
+// is an unrestricted double, so without a bound OFFSET(A1,0,0,1e9,1e9) and
+// EXPAND/SEQUENCE/RANDARRAY with huge counts allocate until the process dies.
+// Excel caps a sheet at 2^20 rows, so a block past that is #NUM! rather than
+// an allocation the engine cannot honour. Shared with the server engine.
+export const MAX_BLOCK_CELLS = 1_048_576;
+
 // A complete signed decimal, optionally in scientific notation. Excel reads a
 // text argument as a number only when the *whole* string does: parseFloat()
 // stops at the first character it cannot read, so "2abc" was silently treated

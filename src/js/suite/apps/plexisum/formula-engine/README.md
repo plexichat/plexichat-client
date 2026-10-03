@@ -417,6 +417,22 @@ materialise a multi-gigabyte string on a read path. The cap used to exist only
 on the server, so a huge repeat answered `#VALUE!` there and a giant string
 here.
 
+**A materialised array is bounded.** A row/column count or a block span is an
+unrestricted double, so the dynamic-array functions bound what they build at
+`MAX_BLOCK_CELLS` cells and answer `#NUM!` past it, the same rule `REPT`
+follows for a string. `SEQUENCE(1e9)`, `RANDARRAY(1e9)`,
+`EXPAND(x, 1e9, 1e9)` and `OFFSET(A1, 0, 0, 1e9, 1e9)` used to allocate until
+the process died; the 100k-cell benchmarks sit well under the cap, so a real
+sheet is unaffected. `RANDARRAY` also requires its minimum to be strictly
+below its maximum, as Excel does, where the generator used to invert the range
+(min 5, max 1 returned values between 1 and 5).
+
+**A negative `TAKE`/`DROP` count reads from the end.** Excel's negative
+`rows`/`columns` take (or drop) from the end of the array, and a fractional
+count truncates toward zero. The raw slice treated every count as a
+from-the-start offset, so `TAKE(A1:A5, -2)` returned the first three rows
+instead of the last two and `DROP(A1:A5, -2)` dropped the first two rows.
+
 ### Known divergences from Excel
 
 Deliberate, and shared with the server engine unless noted:
