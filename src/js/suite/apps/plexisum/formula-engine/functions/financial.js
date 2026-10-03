@@ -445,7 +445,11 @@ const FinancialFunctions = {
         const period = toNumber(args[3]);
         const month = args.length === 5 ? toNumber(args[4]) : 12;
         
-        if (life <= 0) throw new Error(ErrorCodes.NUM);
+        // A zero cost makes the rate ``(salvage / cost)`` undefined, so Excel
+        // rejects it with #NUM! rather than answering 0 (the server engine
+        // checks this too). Without it a period below 1 skipped the loop and
+        // returned 0 where the server returns #NUM!.
+        if (life <= 0 || cost === 0) throw new Error(ErrorCodes.NUM);
         
         const rate = 1 - Math.pow(salvage / cost, 1 / life);
         let bookValue = cost;

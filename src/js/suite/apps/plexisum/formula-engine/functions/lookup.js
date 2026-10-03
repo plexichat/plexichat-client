@@ -674,7 +674,11 @@ export const LookupFunctions = {
             if (count >= 4) {
                 const fallback = raw ? evalOne(raw[3]) : args[3];
                 if (isError(fallback)) throw new Error(fallback);
-                return fallback;
+                // if_not_found is a scalar slot, so a multi-cell range reads
+                // through the pooled rule -- #VALUE! -- rather than returning
+                // the matrix the raw evaluation produced. The server evaluates
+                // the same argument with _eval and answers #VALUE! for it.
+                return scalarize(fallback);
             }
             throw new Error(ErrorCodes.NA);
         }

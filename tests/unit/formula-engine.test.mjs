@@ -953,6 +953,18 @@ test('financial functions', () => {
     expectNumber(engine.evaluate('=SLN(10000, 1000, 5)', r), 1800);
 });
 
+test('DB rejects a zero cost', () => {
+    const engine = createFormulaEngine();
+    const r = () => null;
+    // A zero cost leaves ``salvage / cost`` undefined, so Excel answers #NUM!.
+    // Without the guard a period below 1 skipped the loop and returned 0,
+    // where the server engine returns #NUM!.
+    assert.equal(engine.evaluate('=DB(0, 0, 1, 0)', r), '#NUM!');
+    assert.equal(engine.evaluate('=DB(0, 100, 5, 1)', r), '#NUM!');
+    // A zero *period* with a real cost is a plain zero, not an error.
+    expectNumber(engine.evaluate('=DB(1000, 100, 5, 0)', r), 0);
+});
+
 test('financial, distribution and combinatorics ranges and domains', () => {
     const engine = createFormulaEngine();
     const cells = makeCells({
@@ -1829,6 +1841,21 @@ test('XLOOKUP propagates a computed array error but keeps a reference error cell
     assert.equal(e.evaluate('=XLOOKUP(1, +A5, 1)', r), '#N/A');
     // Unary minus computes a value, so the error propagates.
     assert.equal(e.evaluate('=XLOOKUP(1, -A5, 1)', r), '#DIV/0!');
+});
+
+test('XLOOKUP reads a range if_not_found through the scalar slot', () => {
+    const cells = makeCells({
+        '0:0': { value: 1 }, '1:0': { value: 2 }, '2:0': { value: 3 },
+    });
+    const r = resolverFrom(cells);
+    const e = createFormulaEngine();
+    // if_not_found is one value, so a multi-cell range reads through the
+    // pooled rule as #VALUE!; returning the matrix left the client engine out
+    // of step with the server engine on the same argument.
+    assert.equal(e.evaluate('=XLOOKUP(0, 1, 0, A1:A3)', r), '#VALUE!');
+    // A single cell and a computed scalar are still the fallback value.
+    expectNumber(e.evaluate('=XLOOKUP(0, 1, 0, A1)', r), 1);
+    expectNumber(e.evaluate('=XLOOKUP(0, 1, 0, SUM(A1:A3))', r), 6);
 });
 
 test('OFFSET returns a scalar for a 1x1 block', () => {
