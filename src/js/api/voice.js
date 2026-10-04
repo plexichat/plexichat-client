@@ -14,7 +14,7 @@ import { request, requestUpload } from './core.js';
  * @param {number} size
  * @param {string} url
  * @param {Array<number>} [waveform]
- * @returns {Promise<ApiResponse<{voice_message_id: string}>>}
+ * @returns {Promise<ApiResponse<{success: boolean, voice_message: Object}>>}
  */
 async function sendVoiceMessage(
   conversationId,
@@ -43,7 +43,7 @@ async function sendVoiceMessage(
  * @param {number} durationMs
  * @param {Blob} audioBlob
  * @param {Array<number>} [waveform]
- * @returns {Promise<ApiResponse<{voice_message_id: string, url: string}>>}
+ * @returns {Promise<ApiResponse<{success: boolean, voice_message: Object}>>}
  */
 async function uploadVoiceMessage(
   conversationId,
