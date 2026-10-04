@@ -203,7 +203,14 @@ var NotificationManager = window.NotificationManager || {
 
     _channelFromLink(link) {
         if (!link) return null;
-        const m = link.match(/\/channels\/([^/]+)\/([^/]+)(?:\/[^/]+)?$/);
+        // `/channels/{server_id}/{channel_id}/{message_id}` — the channel is
+        // the second segment. The server also emits a channel-less
+        // `/channels/{server_id}/{message_id}` form, whose second segment is
+        // the *message*: returning it as a channel would navigate the click
+        // to a bogus channel (and pop a "Failed to load channel" toast), so
+        // require the full three-segment shape and treat the rest as
+        // non-navigable.
+        const m = link.match(/\/channels\/([^/]+)\/([^/]+)\/[^/]+\/?$/);
         if (!m) return null;
         return m[2];
     },
