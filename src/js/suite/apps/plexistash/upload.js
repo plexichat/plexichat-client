@@ -86,7 +86,9 @@ function activeUploadContext() {
     let collectionId = null;
     const activeCollection = home?.querySelector('.plexistash-collection.is-active[data-collection-id]');
     const rawId = activeCollection?.dataset.collectionId;
-    if (rawId && /^\d+$/.test(String(rawId))) collectionId = Number(rawId);
+    // Snowflake ids exceed Number.MAX_SAFE_INTEGER: keep the raw string so
+    // Number() cannot round it onto a different collection.
+    if (rawId && /^\d+$/.test(String(rawId))) collectionId = String(rawId);
     return { scope: 'personal', collectionId };
 }
 
@@ -302,7 +304,7 @@ export async function uploadStashFiles(files, options = {}) {
                 content_type: file.type || guessContentType(file.name) || 'application/octet-stream',
                 scope,
                 collection_id: collectionId != null && collectionId !== ''
-                    ? Number(collectionId)
+                    ? String(collectionId)
                     : null,
             };
             // Real progress via XHR; fall back to the plain fetch path only

@@ -3181,8 +3181,9 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         const form = document.createElement('div');
         form.className = 'plexisum-grant-form';
         const userId = document.createElement('input');
-        userId.type = 'number';
-        userId.min = '1';
+        // Text (not number): a 64-bit snowflake loses precision as a Number.
+        userId.type = 'text';
+        userId.inputMode = 'numeric';
         userId.placeholder = 'User ID';
         userId.setAttribute('aria-label', 'User ID to share with');
         const perms = document.createElement('select');
@@ -3193,8 +3194,8 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
         share.className = 'btn btn-primary btn-sm';
         share.textContent = 'Share';
         share.addEventListener('click', async () => {
-            const subjectId = Number(userId.value);
-            if (!subjectId || subjectId < 1) {
+            const subjectId = String(userId.value).trim();
+            if (!/^\d+$/.test(subjectId) || BigInt(subjectId) < 1n) {
                 window.showToast('Enter a valid user ID', 'warning');
                 return;
             }

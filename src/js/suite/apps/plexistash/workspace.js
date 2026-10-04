@@ -323,7 +323,7 @@ export function mountStashWorkspace(container, item, { onBack } = {}) {
             .filter(Boolean);
         const body = { description: description || null, tags };
         const collectionValue = $('.plexistash-collection')?.value || null;
-        body.collection_id = collectionValue ? Number(collectionValue) : null;
+        body.collection_id = collectionValue ? String(collectionValue) : null;
         if (state.item.item_type === 'note') {
             const content = $('.plexistash-note-content').value;
             body.metadata = {

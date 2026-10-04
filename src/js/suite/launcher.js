@@ -2363,7 +2363,7 @@ async function openStashCreator({ initialType = null } = {}) {
                     content: bytesToBase64(bytes),
                     content_type: file.type || 'application/octet-stream',
                     scope: 'personal',
-                    collection_id: collectionId ? Number(collectionId) : null,
+                    collection_id: collectionId ? String(collectionId) : null,
                 });
                 if (result?.error) {
                     fail(result.error.message || 'Upload failed');
@@ -2398,7 +2398,7 @@ async function openStashCreator({ initialType = null } = {}) {
                 item_type: type,
                 title,
                 scope: 'personal',
-                collection_id: collectionId ? Number(collectionId) : null,
+                collection_id: collectionId ? String(collectionId) : null,
                 metadata,
             });
             if (result?.error) {
