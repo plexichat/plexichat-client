@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 // but a value that is already a rounded JS Number is stored rounded and comes
 // back wrong forever. Every id-valued value written to storage must therefore
 // be normalized with String(...) (or JSON.stringify for a collection of ids).
+// All three write paths are covered for both storage areas: `.setItem(...)`,
+// the `safeStorageSet(area, key, value)` helper, and direct assignment
+// (`sessionStorage.foo = id`, `localStorage['k'] = id`).
 
 const SRC_ROOT = fileURLToPath(new URL('../../src/js', import.meta.url));
 const PROJECT_ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -55,21 +58,50 @@ function splitArgs(args) {
   return parts;
 }
 
+const ID_RE = new RegExp(`(?:^|[^\\w$])${ID_EXPR}(?:[^\\w$]|$)`);
+
+function isUnsafeIdValue(value) {
+  if (!ID_RE.test(value)) return false;
+  // A String(...) normalization or a JSON.stringify(...) collection is safe.
+  if (/^String\s*\(/.test(value) || /^JSON\.stringify\s*\(/.test(value)) return false;
+  return true;
+}
+
 export function findUnsafeIdStorage(src, file = '<inline>') {
   const hits = [];
-  const call = /\.setItem\s*\(/g;
+  const add = (index, key, value) => {
+    const line = src.slice(0, index).split('\n').length;
+    hits.push({ file, line, key, value });
+  };
+
   let match;
-  while ((match = call.exec(src))) {
+  const setItem = /\.setItem\s*\(/g;
+  while ((match = setItem.exec(src))) {
     const openIndex = match.index + match[0].length - 1;
     const args = splitArgs(balancedArg(src, openIndex));
     if (args.length < 2) continue;
     const value = args[1].trim();
-    if (!new RegExp(`(?:^|[^\\w$])${ID_EXPR}(?:[^\\w$]|$)`).test(value)) continue;
-    // A String(...) normalization or a JSON.stringify(...) collection is safe.
-    if (/^String\s*\(/.test(value) || /^JSON\.stringify\s*\(/.test(value)) continue;
-    const line = src.slice(0, match.index).split('\n').length;
-    hits.push({ file, line, key: args[0].trim(), value });
+    if (isUnsafeIdValue(value)) add(match.index, args[0].trim(), value);
   }
+
+  // safeStorageSet(storage, key, value) — the guarded helper wrapping setItem.
+  const safeSet = /safeStorageSet\s*\(/g;
+  while ((match = safeSet.exec(src))) {
+    const openIndex = match.index + match[0].length - 1;
+    const args = splitArgs(balancedArg(src, openIndex));
+    if (args.length < 3) continue;
+    const value = args[2].trim();
+    if (isUnsafeIdValue(value)) add(match.index, args[1].trim(), value);
+  }
+
+  // Direct assignment: localStorage.foo = id / sessionStorage['k'] = id.
+  const assign =
+    /(?:local|session)Storage(?:\.[A-Za-z_$][\w$]*|\[[^\]]+\])\s*=(?!=)\s*([^;]+)/g;
+  while ((match = assign.exec(src))) {
+    const value = match[1].trim();
+    if (isUnsafeIdValue(value)) add(match.index, match[0].split('=')[0].trim(), value);
+  }
+
   return hits;
 }
 
@@ -88,6 +120,33 @@ test('matcher flags a raw id write but accepts stringified forms', () => {
     0,
   );
   assert.equal(findUnsafeIdStorage("localStorage.setItem('k', 'static-value');").length, 0);
+  // The guarded helper and direct assignment are write paths too.
+  assert.equal(
+    findUnsafeIdStorage(
+      "safeStorageSet(sessionStorage, 'plexichat-last-channel-id', settings.last_channel_id);",
+    ).length,
+    1,
+  );
+  assert.equal(
+    findUnsafeIdStorage(
+      "safeStorageSet(sessionStorage, 'k', String(settings.last_channel_id));",
+    ).length,
+    0,
+  );
+  assert.equal(
+    findUnsafeIdStorage('sessionStorage.idCache = message.id;').length,
+    1,
+  );
+  assert.equal(findUnsafeIdStorage("localStorage['k'] = user_id;").length, 1);
+  assert.equal(
+    findUnsafeIdStorage('sessionStorage.foo = \'static-value\';').length,
+    0,
+  );
+  // An assignment comparison must not be mistaken for a write.
+  assert.equal(
+    findUnsafeIdStorage('if (localStorage.foo === bar.id) { go(); }').length,
+    0,
+  );
 });
 
 test('no client storage write persists a raw (un-stringified) id', () => {
