@@ -296,6 +296,26 @@ async function mockPlexiApi(page, overrides = {}) {
             return fulfillJson(scheduled, 201);
         }
         if (apiPath === '/features/forward' && method === 'POST') return fulfillJson({ success: true });
+        if (apiPath === '/features/voice-messages/upload' && method === 'POST') {
+            const uploaded = {
+                success: true,
+                voice_message: {
+                    id: 'voice-1',
+                    conversation_id: 'channel-1',
+                    message_id: 'msg-voice-1',
+                    duration_ms: 1000,
+                },
+            };
+            (overrides.voiceUploads ??= []).push(uploaded);
+            return fulfillJson(uploaded, 201);
+        }
+        if (apiPath === '/features/voice-messages' && method === 'POST') {
+            // The metadata-only variant must never be reached by the recorder:
+            // it carries a data: URL the server rejects. Record it so a spec
+            // can assert the client did not fall back to it.
+            (overrides.voiceMetadataPosts ??= []).push(request.postDataJSON ? request.postDataJSON() : {});
+            return fulfillJson({ error: { message: 'data: URLs are rejected' } }, 400);
+        }
         if (apiPath === '/features/users/@me/profile' && method === 'GET') {
             return fulfillJson(overrides.profile ?? { user_id: fixtures.user.id, bio: '', status: '', status_emoji: '', pronouns: '', location: '', timezone: 'UTC' });
         }

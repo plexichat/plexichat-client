@@ -12,7 +12,7 @@ This module provides two entry points: `index.js` for recording and sending voic
 |---|---|---|
 | `showVoiceRecorder()` | Toggles the recorder panel | Creates `voice-recorder-panel` if needed, requests microphone access with `navigator.mediaDevices.getUserMedia({ audio: true })`, starts `MediaRecorder`, shows a timer, and enables the Send button. If already recording, stops recording and sends the audio. |
 | `_stopVoiceRecording(cancel)` | Stops the current recording | Clears the timer interval, hides the panel, discards buffered chunks when `cancel` is `true`, and stops all media tracks. Returns a `Promise` that resolves when the recorder stops. |
-| `_sendVoiceRecording()` | Encodes and sends the recording | Validates that a channel is selected, rejects audio larger than 3.75 MB (approximately 2 minutes), encodes the `audio/webm` blob to base64, and calls `PlexiAPI.sendVoiceMessage()`. |
+| `_sendVoiceRecording()` | Uploads the recording | Validates that a channel is selected, rejects audio larger than 3.75 MB (approximately 2 minutes), and uploads the raw `audio/webm` `Blob` through the multipart endpoint via `PlexiAPI.uploadVoiceMessage()`. |
 
 ### Flow
 
