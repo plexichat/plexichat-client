@@ -339,7 +339,7 @@ async function deleteSticker(stickerId) {
  */
 async function trackStickerUsage(stickerId, messageId) {
   const formData = new FormData();
-  formData.append("message_id", messageId);
+  formData.append("message_id", String(messageId));
   return requestUpload(`/stickers/${stickerId}/send`, formData);
 }
 

@@ -52,7 +52,7 @@ async function uploadVoiceMessage(
   waveform = null,
 ) {
   const formData = new FormData();
-  formData.append("conversation_id", conversationId);
+  formData.append("conversation_id", String(conversationId));
   formData.append("duration_ms", durationMs);
   formData.append("audio", audioBlob, `voice_${Date.now()}.webm`);
   if (waveform) formData.append("waveform", waveform);
