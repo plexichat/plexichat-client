@@ -75,7 +75,7 @@ async function restoreStashItem(itemId) {
 async function getStashCollections(serverId = '') {
     const query = serverId === '' || serverId === null || serverId === undefined
         ? ''
-        : `?server_id=${encodeURIComponent(serverId)}`;
+        : `?server_id=${encodeURIComponent(String(serverId))}`;
     return request('GET', `/suite/stash/collections${query}`, null, false);
 }
 

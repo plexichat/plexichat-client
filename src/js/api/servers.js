@@ -423,7 +423,7 @@ async function getServerAutomodViolations(
   before = null,
 ) {
   let url = `/servers/${serverId}/automod/violations?limit=${limit}`;
-  if (userId) url += `&user_id=${userId}`;
+  if (userId) url += `&user_id=${encodeURIComponent(String(userId))}`;
   if (before) url += `&before=${before}`;
   return request("GET", url, null, false);
 }

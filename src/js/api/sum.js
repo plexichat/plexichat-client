@@ -125,7 +125,7 @@ async function setSumPresence(workbookId) {
 }
 
 async function exportSumXlsx(workbookId, sheetId = null) {
-    const query = sheetId ? `?sheet_id=${encodeURIComponent(sheetId)}` : '';
+    const query = sheetId ? `?sheet_id=${encodeURIComponent(String(sheetId))}` : '';
     return request('GET', `/suite/sum/workbooks/${encodeURIComponent(workbookId)}/xlsx${query}`, null, false);
 }
 

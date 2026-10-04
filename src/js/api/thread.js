@@ -42,8 +42,8 @@ async function lockThread(threadId) { return request("POST", `/threads/${threadI
 async function unlockThread(threadId) { return request("POST", `/threads/${threadId}/unlock`); }
 async function getThreadMessages(threadId, { limit=50, before_id=null, after_id=null }={}) {
   let url = `/threads/${threadId}/messages?limit=${limit}`;
-  if (before_id) url += `&before_id=${before_id}`;
-  if (after_id) url += `&after_id=${after_id}`;
+  if (before_id) url += `&before_id=${encodeURIComponent(String(before_id))}`;
+  if (after_id) url += `&after_id=${encodeURIComponent(String(after_id))}`;
   return request("GET", url);
 }
 async function sendThreadMessage(threadId, content) {
