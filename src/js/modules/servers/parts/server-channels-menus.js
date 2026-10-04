@@ -207,7 +207,8 @@ async function selectChannel(channelId) {
     // Track recent DMs for eager prefetching
     if (isDM) {
         let recent = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
-        recent = [channelId, ...recent.filter(id => String(id) !== String(channelId))].slice(0, 20);
+        // Store the exact decimal string; a numeric id would round in JSON.
+        recent = [String(channelId), ...recent.filter(id => String(id) !== String(channelId))].slice(0, 20);
         localStorage.setItem('plexichat-recent-dms', JSON.stringify(recent));
     }
 

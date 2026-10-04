@@ -141,9 +141,11 @@ export async function loadCloudSettingsForSettingsPage() {
             }
         }
         if (settings.fixed_dm_id) {
-            localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+            // Normalize with String(): a snowflake id must be stored as its
+            // exact decimal string, never as a rounded JSON number.
+            localStorage.setItem('plexichat-fixed-dm-id', String(settings.fixed_dm_id));
             const fdmiInput = document.getElementById('fixed-dm-id');
-            if (fdmiInput) fdmiInput.value = settings.fixed_dm_id;
+            if (fdmiInput) fdmiInput.value = String(settings.fixed_dm_id);
         }
 
         console.log('Cloud settings loaded for settings page');

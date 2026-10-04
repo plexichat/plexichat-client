@@ -203,14 +203,16 @@ export async function loadCloudSettings() {
             if (settings.default_dm_behavior) {
                 localStorage.setItem('plexichat-default-dm-behavior', settings.default_dm_behavior);
             }
+            // Snowflake ids must be stored as their exact decimal string; a
+            // numeric value would be rounded once it passed through JSON.
             if (settings.fixed_dm_id) {
-                localStorage.setItem('plexichat-fixed-dm-id', settings.fixed_dm_id);
+                localStorage.setItem('plexichat-fixed-dm-id', String(settings.fixed_dm_id));
             }
             if (settings.last_dm_id) {
-                localStorage.setItem('plexichat-last-dm', settings.last_dm_id);
+                localStorage.setItem('plexichat-last-dm', String(settings.last_dm_id));
             }
             if (settings.last_channel_id) {
-                localStorage.setItem('plexichat-last-channel-id', settings.last_channel_id);
+                localStorage.setItem('plexichat-last-channel-id', String(settings.last_channel_id));
             }
 
             console.log('Cloud settings loaded');
