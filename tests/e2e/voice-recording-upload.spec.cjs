@@ -95,4 +95,38 @@ test.describe('Voice message recording', () => {
         );
         expect(upload.postData() || '').not.toContain('data:audio');
     });
+
+    test('cancelling a recording discards the clip without uploading', async ({
+        page,
+    }) => {
+        await stubMicrophoneAndRecorder(page);
+
+        const { session } = await authenticateWithMocks(page);
+        expect(session.status).toBe(200);
+
+        const voiceRequests = [];
+        page.on('request', (request) => {
+            if (/\/api\/v1\/features\/voice-messages(\/upload)?$/.test(request.url())) {
+                voiceRequests.push(request);
+            }
+        });
+
+        await page.goto('/app/servers/server-1/channels/channel-1');
+        await page.waitForFunction(
+            () => window.PLEXICHAT_APP_BOOTSTRAPPED === true,
+            null,
+            { timeout: 10000 },
+        );
+
+        await page.locator('#voice-msg-btn').click();
+        const panel = page.locator('#voice-recorder-panel');
+        await expect(panel).toBeVisible();
+
+        await page.locator('#voice-rec-cancel-btn').click();
+        await expect(panel).toHaveClass(/hidden/);
+
+        // Give any (unexpected) send a chance to fire before asserting none did.
+        await page.waitForTimeout(500);
+        expect(voiceRequests).toHaveLength(0);
+    });
 });
