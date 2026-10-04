@@ -970,8 +970,13 @@ export function diffBlocks(oldBlocks, newBlocks) {
  * have applied the same set of ops.
  */
 export function createOtClient(clientId, initialDoc) {
+    // ``clientId`` is the OT identity. It is compared with strict equality
+    // against ``client_id`` on wire ops (self-echo suppression) and serialized
+    // as-is. A numeric snowflake would round past 2**53 and, once the gateway
+    // stringifies ``client_id``, would no longer match its own echoed op — so
+    // normalize once to the exact decimal string here.
     const state = {
-        clientId,
+        clientId: String(clientId),
         doc: cloneDoc({ blocks: normalizeBlocks((initialDoc && initialDoc.blocks) || []) }),
         clock: 0,
         pending: [], // local ops awaiting ack, each with a ``_base`` snapshot
