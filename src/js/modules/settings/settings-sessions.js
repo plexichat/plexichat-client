@@ -198,7 +198,10 @@ async function revokePasskey(passkeyId) {
 }
 
 async function renamePasskey(passkeyId) {
-    const passkey = currentPasskeys.find(pk => pk.id == passkeyId);
+    // Normalize with String(): ids arrive as decimal strings from the API
+    // and as dataset strings from the DOM, and loose equality would silently
+    // coerce a 64-bit snowflake through Number and miss the match.
+    const passkey = currentPasskeys.find(pk => String(pk.id) === String(passkeyId));
     if (!passkey) return;
     const newName = prompt('Enter a new name:', passkey.device_name);
     if (!newName || newName.trim() === passkey.device_name) return;
