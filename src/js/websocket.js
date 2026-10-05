@@ -734,6 +734,16 @@ var WebSocketManager = window.WebSocketManager || {
     },
 
     onClose(event) {
+        // An intentional disconnect() must not be treated as a dropped
+        // connection. Without this guard the close event fired by
+        // disconnect() still reached scheduleReconnect() below, so a logout
+        // (which disconnects, then nulls the session) queued a reconnect that
+        // came back up unauthenticated.
+        if (this._intentionalDisconnect) {
+            this._intentionalDisconnect = false;
+            this.stopHeartbeat();
+            return;
+        }
         // Don't log or show errors if tab is hidden - this is expected behavior
         if (!this.isTabHidden) {
             console.log('WebSocket closed:', event.code, event.reason);
@@ -858,18 +868,29 @@ var WebSocketManager = window.WebSocketManager || {
 
         this.reconnectTimeout = setTimeout(() => {
             this.reconnectTimeout = null;
+            // Re-check state at fire time, not just at schedule time. The tab
+            // can be re-shown, or a fresh socket can already be live (e.g. the
+            // visibility handler raced us), and opening a second socket would
+            // orphan the first and double every inbound event. This callback
+            // also fires after a disconnect(), so honour that too.
+            if (this._intentionalDisconnect || this.isTabHidden) return;
+            if (this.isConnected()) return;
             this.connect();
         }, delay);
     },
 
     reconnect() {
         if (AppState.ws) {
+            this._intentionalDisconnect = true;
             AppState.ws.close();
         }
         this.connect();
     },
 
     disconnect() {
+        // Set BEFORE closing so the resulting close event is recognised as
+        // intentional and does not schedule a reconnect.
+        this._intentionalDisconnect = true;
         this.stopHeartbeat();
         if (this.reconnectTimeout) {
             clearTimeout(this.reconnectTimeout);
