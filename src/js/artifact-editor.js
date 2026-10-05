@@ -270,42 +270,28 @@ var ArtifactEditor = (function () {
         if (bar) bar.classList.add("hidden");
     }
 
-    async function copyConflictVersion() {
+    function copyConflictVersion() {
         const text = state.conflictCopy;
         if (text == null) return;
-        let copied = false;
-        try {
-            if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-                await navigator.clipboard.writeText(text);
-                copied = true;
+        // Route through the shared helper so the copy is awaited and reported
+        // honestly; it carries the non-secure-context execCommand fallback this
+        // handler used to inline.
+        const copyFailure = "Could not copy - select the text manually before closing.";
+        if (typeof window.copyToClipboard !== "function") {
+            if (typeof window.showToast === "function") {
+                window.showToast(copyFailure, "error");
             }
-        } catch {
-            // Fall through to the execCommand fallback below.
+            return;
         }
-        if (!copied) {
-            // Non-secure-context fallback (async clipboard unavailable).
-            try {
-                const ta = document.createElement("textarea");
-                ta.value = text;
-                ta.style.position = "fixed";
-                ta.style.opacity = "0";
-                document.body.appendChild(ta);
-                ta.select();
-                copied = document.execCommand("copy");
-                ta.remove();
-            } catch {
-                copied = false;
-            }
-        }
-        if (typeof window.showToast === "function") {
-            window.showToast(
-                copied
-                    ? "Your unsaved version copied to the clipboard."
-                    : "Could not copy - select the text manually before closing.",
-                copied ? "success" : "error",
-            );
-        }
-        if (copied) hideConflictBar();
+        window
+            .copyToClipboard(
+                text,
+                "Your unsaved version copied to the clipboard.",
+                copyFailure,
+            )
+            .then((copied) => {
+                if (copied) hideConflictBar();
+            });
     }
 
     function markLive(actorId) {

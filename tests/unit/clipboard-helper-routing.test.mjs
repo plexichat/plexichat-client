@@ -10,9 +10,10 @@ import { fileURLToPath } from 'node:url';
 // non-secure origin without any UI feedback, so call sites that fire it and
 // then toast success lie to the user.
 //
-// `artifact-editor.js` is intentionally excluded: its conflict copy keeps a
-// synchronous `document.execCommand('copy')` fallback for non-secure
-// contexts, which the async-only helper cannot provide.
+// `plexiscribe/toolbar.js` is out of scope: it reads the clipboard for paste
+// (`readText`), it does not copy.
+//
+// `ui/clipboard.js` is the helper itself and necessarily calls `writeText`.
 const SRC_ROOT = fileURLToPath(new URL('../../src/js', import.meta.url));
 
 const ROUTED_FILES = [
@@ -21,6 +22,8 @@ const ROUTED_FILES = [
   'settings/profile/status.js',
   'modules/settings/settings-profile.js',
   'modules/servers/parts/server-settings-data.js',
+  'artifact-editor.js',
+  'suite/apps/plexisum/local-viewer.js',
 ];
 
 test('user-facing copy actions route through copyToClipboard', () => {

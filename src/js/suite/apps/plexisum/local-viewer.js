@@ -782,14 +782,21 @@ export function mountLocalPlexisum(container, {
         // Keep the typed snapshots so an internal paste preserves value types,
         // formulas, and styles (external text re-parses via parseEntry).
         state.clipboardCells = snapshots;
-        if (window.navigator?.clipboard?.writeText) {
-            window.navigator.clipboard.writeText(state.clipboard).catch(() => {});
-        }
         const width = bounds.columnEnd - bounds.columnStart + 1;
         const height = bounds.rowEnd - bounds.rowStart + 1;
-        setBanner(`Copied ${width}×${height} cell${width * height === 1 ? '' : 's'}.`);
-        if (typeof window.showToast === 'function') {
-            window.showToast(`Copied ${width}×${height} cell${width * height === 1 ? '' : 's'}`, 'success');
+        const label = `${width}×${height} cell${width * height === 1 ? '' : 's'}`;
+        setBanner(`Copied ${label}.`);
+        // The in-app buffer above is set regardless, so an internal paste still
+        // works. The system clipboard write goes through the shared helper so a
+        // blocked write is reported instead of toasted as a success.
+        if (typeof window.copyToClipboard === 'function') {
+            window.copyToClipboard(
+                state.clipboard,
+                `Copied ${label}`,
+                `Copied ${label} to the in-app clipboard only`,
+            );
+        } else if (typeof window.showToast === 'function') {
+            window.showToast(`Copied ${label}`, 'success');
         }
     }
 

@@ -69,8 +69,10 @@ test('the unsaved version is stashed and recoverable via the conflict bar', () =
   assert.ok(stashBlock < applyBlock, 'stash happens before the remote overwrite');
   assert.match(editor, /showConflictBar\(\)/);
   assert.match(editor, /MODAL_ID \+ "-conflict-copy"/);
-  assert.match(editor, /navigator\.clipboard\.writeText\(text\)/);
-  assert.match(editor, /document\.execCommand\("copy"\)/);
+  // The copy is delegated to the shared helper, which reports the real
+  // outcome and (unlike the old inline code) carries the legacy fallback.
+  assert.match(editor, /\.copyToClipboard\(/);
+  assert.match(editor, /Your unsaved version copied to the clipboard\./);
 });
 
 test('the conflict bar is cleared on open, close, and successful save', () => {
