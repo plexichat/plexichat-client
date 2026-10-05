@@ -89,6 +89,13 @@ export async function handleEditSubmit(e) {
     const value = input?.value.trim();
     const error = document.getElementById('edit-error');
 
+    // Guard against a double submit: nothing here disabled the button or set
+    // aria-busy, so a double-click issued two PATCH /users/@me requests. The
+    // loser could surface its error after the winner had already closed the
+    // modal, leaving a stale message behind.
+    const submitBtn = e.target?.querySelector('button[type="submit"]');
+    if (submitBtn?.disabled) return;
+
     if (!value) {
         error.textContent = 'This field is required.';
         return;
@@ -115,7 +122,28 @@ export async function handleEditSubmit(e) {
         data[field] = value;
     }
 
-    const result = await PlexiAPI.updateMe(data);
+    const originalLabel = submitBtn?.textContent;
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.setAttribute('aria-busy', 'true');
+        if (originalLabel) submitBtn.textContent = 'Saving…';
+    }
+
+    let result;
+    try {
+        result = await PlexiAPI.updateMe(data);
+    } catch (err) {
+        console.error('Failed to save settings:', err);
+        error.textContent = 'Failed to save. Please try again.';
+        return;
+    } finally {
+        // Always re-enable, so a failed save does not lock the form.
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.removeAttribute('aria-busy');
+            if (originalLabel) submitBtn.textContent = originalLabel;
+        }
+    }
 
     if (result.error) {
         let errorMsg = result.error.message;

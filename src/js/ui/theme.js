@@ -259,38 +259,85 @@ const MESSAGING_SETTING_KEYS = new Set([
 ]);
 
 const _settingSyncTimers = {};
+
+/** Latest unsynced value per key, so a flush can send it immediately. */
+const _pendingSyncValues = {};
+
+/**
+ * Perform the actual sync for one key. Shared by the debounced path and the
+ * unload flush so the two can never diverge.
+ * @param {string} key
+ * @param {*} value
+ */
+function _runSettingSync(key, value) {
+    const api = typeof window !== 'undefined' ? window.PlexiAPI : null;
+    if (!api) return;
+
+    // Messaging settings have their own structured API.
+    if (MESSAGING_SETTING_KEYS.has(key)) {
+        const data = {};
+        if (key === 'allow_dms_from') {
+            // Enum string ('everyone' | 'friends' | 'none'): pass through
+            // untouched so the server validator sees the real value.
+            data[key] = value;
+        } else if (value === true || value === 'true') {
+            data[key] = true;
+        } else if (value === false || value === 'false') {
+            data[key] = false;
+        } else {
+            // Unknown shape: pass through for server-side validation
+            // instead of silently coercing to the wrong boolean.
+            data[key] = value;
+        }
+        api.updateMessagingSettings(data).catch(err => {
+            console.warn(`Failed to sync messaging setting ${key}:`, err);
+        });
+    } else {
+        // Default to generic key-value store
+        api.setSetting(key, value).catch(err => {
+            console.warn(`Failed to sync ${key} to cloud:`, err);
+        });
+    }
+}
+
+/**
+ * Send every debounced-but-unsent setting now.
+ *
+ * The debounce is 1s, so changing a setting and then closing the tab (or
+ * backgrounding it on mobile, which is the normal way to leave the app) threw
+ * the timer away and the change never reached the cloud: it looked saved
+ * locally but reverted on the next sign-in from another device.
+ */
+export function flushPendingSettingSyncs() {
+    for (const key of Object.keys(_pendingSyncValues)) {
+        const value = _pendingSyncValues[key];
+        delete _pendingSyncValues[key];
+        if (_settingSyncTimers[key]) {
+            clearTimeout(_settingSyncTimers[key]);
+            delete _settingSyncTimers[key];
+        }
+        _runSettingSync(key, value);
+    }
+}
+
+if (typeof window !== 'undefined' && !window.PLEXICHAT_SYNC_FLUSH_BOUND) {
+    window.PLEXICHAT_SYNC_FLUSH_BOUND = true;
+    // `visibilitychange` is the reliable one on mobile; `pagehide` covers
+    // desktop tab close and bfcache eviction.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushPendingSettingSyncs();
+    });
+    window.addEventListener('pagehide', flushPendingSettingSyncs);
+}
+
 export function syncSettingToCloud(key, value, delay = 1000) {
     if (_settingSyncTimers[key]) {
         clearTimeout(_settingSyncTimers[key]);
     }
+    _pendingSyncValues[key] = value;
     _settingSyncTimers[key] = setTimeout(() => {
-        const api = typeof window !== 'undefined' ? window.PlexiAPI : null;
-        if (!api) return;
-
-        // Messaging settings have their own structured API.
-        if (MESSAGING_SETTING_KEYS.has(key)) {
-            const data = {};
-            if (key === 'allow_dms_from') {
-                // Enum string ('everyone' | 'friends' | 'none'): pass through
-                // untouched so the server validator sees the real value.
-                data[key] = value;
-            } else if (value === true || value === 'true') {
-                data[key] = true;
-            } else if (value === false || value === 'false') {
-                data[key] = false;
-            } else {
-                // Unknown shape: pass through for server-side validation
-                // instead of silently coercing to the wrong boolean.
-                data[key] = value;
-            }
-            api.updateMessagingSettings(data).catch(err => {
-                console.warn(`Failed to sync messaging setting ${key}:`, err);
-            });
-        } else {
-            // Default to generic key-value store
-            api.setSetting(key, value).catch(err => {
-                console.warn(`Failed to sync ${key} to cloud:`, err);
-            });
-        }
+        delete _settingSyncTimers[key];
+        delete _pendingSyncValues[key];
+        _runSettingSync(key, value);
     }, delay);
 }
