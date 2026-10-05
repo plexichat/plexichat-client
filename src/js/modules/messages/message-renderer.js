@@ -20,6 +20,13 @@ const MessageRenderer = {
         this._lastRenderTime = now;
         this._lastRenderedChannelId = String(channelId);
 
+        // A repaint means any in-flight loadSecureMedia poll belongs to markup
+        // that no longer exists. Left alone, switching channels let every poll
+        // run to exhaustion (10 x 100ms each) against dead element ids.
+        if (window.MessageParser && typeof window.MessageParser._cancelMediaRetryTimers === 'function') {
+            window.MessageParser._cancelMediaRetryTimers();
+        }
+
         const list = document.getElementById("messages-list");
         if (!list) return;
 
@@ -224,7 +231,7 @@ const MessageRenderer = {
             return `
                 <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" data-message-id="${window.escapeAttribute(String(message.id ?? ''))}" data-author-id="${window.escapeAttribute(String(message.author_id ?? ''))}" data-artifact-id="${window.escapeAttribute(String(message.metadata?.artifact_id || ''))}">
                     ${!actuallyCompact ? `
-                    <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${message.author_id}">
+                    <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                         <span class="avatar-initials">${initials}</span>
                         <span class="presence-dot ${presenceClass}"></span>
                     </div>
@@ -233,7 +240,7 @@ const MessageRenderer = {
                         ${replyRef}
                         ${!actuallyCompact ? `
                         <div class="message-header">
-                            <span class="message-author clickable-author" data-user-id="${message.author_id}">${window.escapeHtml(message.author_username || "Unknown User")}</span>
+                            <span class="message-author clickable-author" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">${window.escapeHtml(message.author_username || "Unknown User")}</span>
                             <span class="message-timestamp">${formatTimestamp(message.created_at)}</span>
                         </div>
                         ` : ""}

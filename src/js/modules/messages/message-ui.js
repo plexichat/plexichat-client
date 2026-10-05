@@ -464,7 +464,7 @@ window.MessageUI = window.MessageUI || (function () {
                         .replace(/&lt;mark&gt;/g, "<mark>")
                         .replace(/&lt;\/mark&gt;/g, "</mark>");
                 }
-                return `<div class="search-result" data-message-id="${msg.id}" data-channel-id="${msg.channel_id || ''}"><div class="search-result-header"><span class="search-author">${window.escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+                return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${window.escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
             }).join("");
             container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
                 const chanId = el.dataset.channelId;

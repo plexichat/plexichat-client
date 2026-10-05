@@ -7,6 +7,8 @@
 const MessageParser = {
     _emojiLookupMap: null,
     _emojiLookupServerId: null,
+    /** Outstanding loadSecureMedia poll timers, so teardown can drop them. */
+    _mediaRetryTimers: new Set(),
 
     _getEmojiLookupMap() {
         const currentServerId = AppState.currentServer?.id;
@@ -248,11 +250,22 @@ const MessageParser = {
     async loadSecureMedia(id, url, type, retryCount = 0) {
         const el = document.getElementById(id);
         if (!el) {
+            // The element is not in the DOM yet, so poll for it. These timers
+            // were never tracked or cancelled: switching channels left them all
+            // running to exhaustion (10 x 100ms each, one per pending
+            // attachment) against element ids that no longer existed. Tracking
+            // them lets _cancelMediaRetryTimers() drop the lot on teardown.
             if (retryCount < 10) {
-                setTimeout(() => this.loadSecureMedia(id, url, type, retryCount + 1), 100);
+                const timer = setTimeout(() => {
+                    this._mediaRetryTimers.delete(timer);
+                    this.loadSecureMedia(id, url, type, retryCount + 1);
+                }, 100);
+                this._mediaRetryTimers.add(timer);
             }
             return;
         }
+        // The element exists, so this poll round is done.
+        this._cancelMediaRetryTimers();
         if (!window.PlexiAPI) return;
 
         try {
@@ -274,6 +287,15 @@ const MessageParser = {
         } catch (err) {
             console.error(`Error loading secure media for ${id}:`, err);
         }
+    },
+
+    /**
+     * Drop every outstanding loadSecureMedia poll timer.
+     */
+    _cancelMediaRetryTimers() {
+        if (!this._mediaRetryTimers) return;
+        for (const timer of this._mediaRetryTimers) clearTimeout(timer);
+        this._mediaRetryTimers.clear();
     },
 
     renderPoll(message) {
