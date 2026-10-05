@@ -144,7 +144,13 @@ const ContextMenu = {
         this.element.style.left = '0px';
         this.element.style.top = '0px';
         this.element.classList.remove('hidden');
-        const rect = this.element.getBoundingClientRect();
+        // Measure the untransformed layout box. The entrance animation scales
+        // the menu to 0.96 and shifts it up 4px, so getBoundingClientRect()
+        // returned a shrunken box; placing the menu by that box then let the
+        // settled menu grow past the cursor and swallow the very click that
+        // opened it (Playwright: "<menu> intercepts pointer events").
+        const menuWidth = this.element.offsetWidth;
+        const menuHeight = this.element.offsetHeight;
         const margin = 8;
 
         // Place the menu beside the cursor with a real gap, never on top of it.
@@ -169,18 +175,18 @@ const ContextMenu = {
         const roomBelow = window.innerHeight - y;
         const roomAbove = y;
         let openUp = roomAbove > roomBelow;
-        if (Math.abs(roomAbove - roomBelow) < rect.height) {
+        if (Math.abs(roomAbove - roomBelow) < menuHeight) {
             // Neither side fits comfortably, so fall back to a stable rule
             // rather than one that flips on a few pixels of jitter.
             openUp = y > window.innerHeight / 2;
         }
-        top = openUp ? y - rect.height - gap : y + gap;
+        top = openUp ? y - menuHeight - gap : y + gap;
 
-        if (left + rect.width + gap > window.innerWidth) {
-            left = x - rect.width - gap;
+        if (left + menuWidth + gap > window.innerWidth) {
+            left = x - menuWidth - gap;
         }
-        left = Math.min(Math.max(left, margin), Math.max(margin, window.innerWidth - rect.width - margin));
-        top = Math.min(Math.max(top, margin), Math.max(margin, window.innerHeight - rect.height - margin));
+        left = Math.min(Math.max(left, margin), Math.max(margin, window.innerWidth - menuWidth - margin));
+        top = Math.min(Math.max(top, margin), Math.max(margin, window.innerHeight - menuHeight - margin));
 
         this.element.style.left = `${left}px`;
         this.element.style.top = `${top}px`;
