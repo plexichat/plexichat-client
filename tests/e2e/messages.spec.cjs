@@ -243,4 +243,32 @@ test.describe('Messages', () => {
         await expect(page.locator('.message', { hasText: 'A brand new message' })).toBeVisible();
         await expect(page.locator('.message-text').last()).toContainText('A brand new message');
     });
+
+    test('keeps the composer draft when a send is refused', async ({ page }) => {
+        const { session } = await authenticateWithMocks(page, {
+            api: { messagesByChannel: { 'channel-1': [] } },
+        });
+        expect(session.status).toBe(200);
+
+        // Refuse the send so the client must surface the failure and keep the
+        // draft for a retry rather than clearing it as if it had sent.
+        await page.route('**/api/v1/channels/channel-1/messages', async route => {
+            if (route.request().method() !== 'POST') return route.fallback();
+            await route.fulfill({
+                status: 500,
+                contentType: 'application/json',
+                body: JSON.stringify({ error: { code: 500, message: 'server exploded' } }),
+            });
+        });
+
+        await page.goto('/app/servers/server-1/channels/channel-1');
+        await page.waitForFunction(() => window.PLEXICHAT_APP_BOOTSTRAPPED === true, null, { timeout: 10000 });
+
+        const input = page.locator('#message-input');
+        await input.fill('do not lose me');
+        await page.locator('#message-form button[type="submit"]').click();
+
+        await expect(page.locator('.toast.error', { hasText: 'Failed to send message' })).toBeVisible();
+        await expect(input).toHaveValue('do not lose me');
+    });
 });

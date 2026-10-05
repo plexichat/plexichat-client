@@ -146,6 +146,35 @@ test.describe('Message edit and delete', () => {
         await expect(message.locator('.message-text')).not.toContainText('My original message text');
     });
 
+    test('keeps the text and edit mode when an edit is refused', async ({ page }) => {
+        await openChannel(page);
+
+        await page.locator('.message[data-message-id="msg-own"]').click({ button: 'right' });
+        await page.locator('#context-menu .context-menu-item[data-action="edit"]').click();
+
+        const input = page.locator('#message-input');
+        await expect(input).toHaveValue('My original message text');
+        await expect(input).toHaveAttribute('data-edit-id', 'msg-own');
+
+        // Refuse the PATCH. The composer must stay in edit mode with the
+        // revised text, so the edit can be retried instead of being lost.
+        await page.route('**/api/v1/channels/channel-1/messages/msg-own', async route => {
+            if (route.request().method() !== 'PATCH') return route.fallback();
+            await route.fulfill({
+                status: 500,
+                contentType: 'application/json',
+                body: JSON.stringify({ error: { code: 500, message: 'edit conflict' } }),
+            });
+        });
+
+        await input.fill('My revised message text');
+        await page.locator('#message-form button[type="submit"]').click();
+
+        await expect(page.locator('.toast.error', { hasText: 'Failed to edit message' })).toBeVisible();
+        await expect(input).toHaveValue('My revised message text');
+        await expect(input).toHaveAttribute('data-edit-id', 'msg-own');
+    });
+
     test('deleting an own message confirms and removes it from the DOM', async ({ page }) => {
         await openChannel(page);
         await expect(page.locator('.message[data-message-id="msg-own"]')).toBeVisible();
