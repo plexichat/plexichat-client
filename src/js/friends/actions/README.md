@@ -53,6 +53,9 @@ Handles both numeric and string IDs. Compares against `AppState.currentUser.id` 
 ## Common behavior
 
 * Shows toasts for success and error cases.
+* Returns an explicit signal: `true` when the mutation succeeded, `null`
+  when it was refused (or the confirmation dialog was dismissed). Callers
+  should keep their dialog open on `null` rather than dismiss it.
 * Refreshes the sidebar with `loadFriendsList()` after each mutation.
 * Uses globals: `PlexiAPI`, `AppState`, `showToast`, `selectChannel`.
 
