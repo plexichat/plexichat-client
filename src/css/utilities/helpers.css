@@ -58,7 +58,7 @@
     padding: var(--space-md);
     border-radius: var(--radius-md);
     margin-bottom: var(--space-lg);
-    font-size: var(--font-sm);
+    font-size: var(--text-sm);
     line-height: 1.5;
     animation: fadeIn 0.3s ease-out;
 }

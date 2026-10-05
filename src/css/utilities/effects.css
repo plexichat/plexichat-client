@@ -140,10 +140,16 @@
     to   { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes shimmer {
-    0%   { background-position: -200% 0; }
-    100% { background-position: 200% 0; }
-}
+/* NOTE: `shimmer` is intentionally NOT redefined here. It lives in
+   utilities/animations.css, which is imported one line earlier. This file
+   used to declare a second `@keyframes shimmer` using percentages
+   (-200% -> 200%); because this file loads later and both rules have the
+   same specificity, the percentage version silently replaced the pixel one.
+   The consumers (`.skeleton` in animations.css and
+   `.attachment-preview.loading` in features/messages.css) are built against
+   a `background-size: 800px 100%` tile and animate -400px -> 400px, i.e.
+   exactly one tile, which loops seamlessly. The percentage version swept
+   ~3200px, which is four tiles, so the highlight jumped on every loop. */
 
 /* ==================== Scrollbar Styling (theme-aware) ==================== */
 body ::-webkit-scrollbar {
@@ -164,9 +170,21 @@ body ::-webkit-scrollbar-thumb:hover {
     background: rgb(255, 255, 255, 0.15);
 }
 
-/* ==================== Focus Ring ==================== */
-*:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px rgb(0, 255, 198, 0.25), 0 0 0 4px rgb(0, 255, 198, 0.08);
-    border-radius: 4px;
-}
+/* ==================== Focus Ring ====================
+   Intentionally empty. The global keyboard focus indicator is
+   `base/reset.css` (`*:focus-visible { outline: 2px solid var(--accent) }`).
+
+   This block previously redefined `*:focus-visible` with a hardcoded
+   `rgb(0,255,198,...)` box-shadow at the same specificity, and because
+   utilities/effects.css is imported after base/reset.css it won everywhere.
+   That override was removed because it: (1) silently defeated every
+   theme's accent and the runtime accent override with a theme-blind teal,
+   (2) sat at ~1.4:1 contrast on near-black surfaces (WCAG 2.2 SC 1.4.11
+   wants >= 3:1 for non-text indicators), (3) replaced rather than added to
+   `box-shadow`, wiping the elevation ring on every focusable surface, and
+   (4) forced `border-radius: 4px` on everything, snapping `--sq-*` squircles
+   to 4px corners on focus.
+
+   Components that want the layered offset-ring treatment should use the
+   documented `var(--focus-ring)` token instead (see components/buttons.css,
+   components/inputs.css, components/context-menu.css). */

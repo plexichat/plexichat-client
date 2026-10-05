@@ -266,7 +266,7 @@
     justify-content: space-between;
     padding: var(--space-xs) var(--space-sm);
     border-bottom: 1px solid var(--border);
-    background: var(--surface-muted);
+    background: var(--bg-tertiary);
 }
 
 .plexisum-feature-head strong {
@@ -444,7 +444,7 @@
 .plexisum-readonly-banner {
     padding: 8px 14px;
     font-size: var(--text-sm);
-    color: var(--text-warning);
+    color: var(--color-warning);
     background: color-mix(in srgb, var(--warning) 12%, transparent);
     border-bottom: 1px solid var(--border);
 }

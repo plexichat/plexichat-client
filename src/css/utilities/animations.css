@@ -286,3 +286,31 @@
 ::-webkit-scrollbar-thumb:hover {
     background: var(--text-muted);
 }
+
+/* ==================== Reduced Motion: resting state ====================
+   base/reset.css clamps every animation to a single 0.01ms iteration, which
+   is the right call for one-shot transitions but wrong for the looping
+   animations: one iteration leaves them parked on their 100% keyframe, so a
+   decorative orb stays permanently displaced, a speaking participant's dot
+   stays permanently enlarged, and a morph spinner freezes mid-blob.
+
+   The selectors below are the loops whose 100% frame is not visually equal
+   to their 0% frame, so freezing them is a visible bug rather than a
+   harmless static frame. Cancelling them (rather than clamping them) drops
+   each element back onto its own un-animated layout style, which is the
+   correct resting appearance.
+
+   Loops that DO end where they start -- `spin-arc` and `pcx-orbit`, both full
+   360deg rotations -- are deliberately absent: clamping them to one iteration
+   is indistinguishable from a static element, so they need no override. */
+@media (prefers-reduced-motion: reduce) {
+    .ambient-bg::before,
+    .ambient-bg::after,
+    .recording-dot,
+    .voice-indicator-icon,
+    .skeleton,
+    .attachment-preview.loading,
+    .pcx-morph {
+        animation: none !important;
+    }
+}

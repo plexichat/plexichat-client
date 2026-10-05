@@ -127,13 +127,17 @@
     transform: scale(1.1);
 }
 
+/* Each chip must paint the colour its sibling radio actually selects, or the
+   swatch lies about what you are about to apply. "teal" and "violet" both
+   disagreed with their input value before this was corrected. */
+.accent-chip[data-accent="default"] { background: #54a98c; }
 .accent-chip[data-accent="green"] { background: #4ade80; }
-.accent-chip[data-accent="teal"] { background: #00FFC6; }
+.accent-chip[data-accent="teal"] { background: #14b8a6; }
 .accent-chip[data-accent="cyan"] { background: #64ffda; }
 .accent-chip[data-accent="sky"] { background: #38bdf8; }
 .accent-chip[data-accent="blue"] { background: #60a5fa; }
 .accent-chip[data-accent="indigo"] { background: #6366f1; }
-.accent-chip[data-accent="violet"] { background: #8B5CF6; }
+.accent-chip[data-accent="violet"] { background: #a78bfa; }
 .accent-chip[data-accent="fuchsia"] { background: #d946ef; }
 .accent-chip[data-accent="pink"] { background: #f472b6; }
 .accent-chip[data-accent="red"] { background: #e94560; }

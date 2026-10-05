@@ -108,7 +108,7 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
 .status-tooltip {
     position: fixed;
     background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
+    border: 1px solid var(--border);
     border-radius: 8px;
     padding: 8px 12px;
     z-index: 1000;
@@ -127,8 +127,8 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
 .tooltip-click-hint {
     margin-top: 6px;
     font-size: 11px;
-    color: var(--primary-color);
-    border-top: 1px solid var(--border-color);
+    color: var(--accent);
+    border-top: 1px solid var(--border);
     padding-top: 4px;
     text-align: center;
 }
@@ -170,7 +170,7 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--primary-color);
+    background: var(--accent);
     color: white;
     font-weight: bold;
     flex-shrink: 0;
@@ -1019,7 +1019,7 @@ body.compact-mode .message-avatar {
   position: fixed;
   min-width: 140px;
   background: var(--bg-secondary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 10px 30px rgb(0, 0, 0, 0.35);
   padding: 6px;
@@ -1454,7 +1454,7 @@ body.compact-mode .message-avatar {
   bottom: 60px;
   right: 16px;
   z-index: 100;
-  background: var(--surface);
+  background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 24px;
   padding: 8px 16px;

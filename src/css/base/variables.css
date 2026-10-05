@@ -4,6 +4,13 @@
  */
 
 :root {
+    /* Let the UA render form controls, scrollbars, the canvas and the
+       default focus ring against the app's own palette. Without this the
+       browser kept its light defaults regardless of theme, so date
+       pickers, autofill, and the unfocused scrollbar stuck out on the dark
+       themes. Overridden to `light` by the light theme block. */
+    color-scheme: dark;
+
     /* ==================== Spacing Scale ==================== */
     --space-xs: 4px;
     --space-sm: 8px;
@@ -131,13 +138,28 @@
     --border: oklch(28% 0.005 240deg);
     --border-strong: oklch(38% 0.005 240deg);
 
-    /* Ring / focus */
-    --ring: oklch(78% 0.17 165deg);
+    /* Ring / focus
+       Aliased to --accent rather than pinned to a literal. It used to be a
+       fixed teal oklch() that no theme overrode and that theme-init.js never
+       updated, so focus rings stayed teal while buttons took the user's
+       runtime accent -- two competing "accent" systems in one UI. Aliasing
+       it means it tracks each theme's --accent and the runtime override for
+       free. (The global keyboard ring itself is `outline: 2px solid
+       var(--accent)` in base/reset.css; this token backs the layered
+       offset-ring treatment behind --focus-ring.) */
+    --ring: var(--accent);
 
     /* Interactive surface tints (white overlays read on any dark hue) */
     --surface-hover: rgb(255 255 255 / 0.045);
     --surface-active: rgb(255 255 255 / 0.08);
     --surface-selected: rgb(var(--accent-rgb), 0.1);
+
+    /* Elevated panel background. suite/plexisum-univer.css consumed
+       var(--surface-elevated, #232733) with a hardcoded dark fallback and
+       `!important`, so the Univer grid rendered dark in the light theme
+       because the token was never defined. Aliasing it to --bg-elevated
+       makes those rules theme-aware while keeping the fallback harmless. */
+    --surface-elevated: var(--bg-elevated);
 
     /* ==================== Semantic Design Tokens ====================
        Component-facing aliases. These resolve through the primitive
@@ -188,9 +210,16 @@
 
 /* Light Theme */
 [data-theme="light"] {
+    color-scheme: light;
+
     --bg-primary: oklch(97% 0 0deg);
     --bg-secondary: oklch(100% 0 0deg);
     --bg-tertiary: oklch(93% 0 0deg);
+
+    /* Floating surfaces (modals, toasts, context menus, dropdowns) read
+       --bg-elevated. It was left at the dark :root value here, so the light
+       theme rendered dark modals and dark menus on a white page. */
+    --bg-elevated: oklch(100% 0 0deg);
     --bg-hover: oklch(88% 0 0deg);
     --text-primary: oklch(15% 0 0deg);
     --text-secondary: oklch(35% 0 0deg);
@@ -201,6 +230,9 @@
     --surface-hover: rgb(0 0 0 / 0.045);
     --surface-active: rgb(0 0 0 / 0.08);
     --surface-selected: rgb(var(--accent-rgb), 0.12);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06);
+    --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08);
+    --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.1);
     --shadow-menu: 0 8px 24px -6px rgb(0 0 0 / 0.14), 0 2px 8px rgb(0 0 0 / 0.08);
     --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.18), 0 4px 12px rgb(0 0 0 / 0.1);
 }
@@ -210,10 +242,15 @@
     --bg-primary: oklch(6% 0.005 240deg);
     --bg-secondary: oklch(9% 0.005 240deg);
     --bg-tertiary: oklch(12% 0.005 240deg);
+    --bg-elevated: oklch(14% 0.005 240deg);
     --bg-hover: oklch(16% 0.005 240deg);
     --text-primary: oklch(90% 0 0deg);
-    --text-secondary: oklch(65% 0 0deg);
-    --text-muted: oklch(45% 0 0deg);
+    --text-secondary: oklch(70% 0 0deg);
+
+    /* Was 45% (2.81:1 on --bg-primary, 2.73:1 on --bg-tertiary) -- below
+       WCAG AA for the timestamps, placeholders and loading labels that read
+       this token. */
+    --text-muted: oklch(60% 0.005 240deg);
     --border: oklch(17% 0.005 240deg);
 }
 
@@ -222,10 +259,13 @@
     --bg-primary: oklch(6% 0.01 260deg);
     --bg-secondary: oklch(9% 0.01 260deg);
     --bg-tertiary: oklch(12% 0.01 260deg);
+    --bg-elevated: oklch(14% 0.01 260deg);
     --bg-hover: oklch(16% 0.01 260deg);
     --text-primary: oklch(92% 0 0deg);
-    --text-secondary: oklch(70% 0 0deg);
-    --text-muted: oklch(50% 0 0deg);
+    --text-secondary: oklch(75% 0 0deg);
+
+    /* Was 50% (3.49:1) -- below AA. */
+    --text-muted: oklch(60% 0.01 260deg);
     --border: oklch(18% 0.01 260deg);
     --accent: oklch(78% 0.2 160deg);
     --accent-rgb: 0, 245, 200;
@@ -238,10 +278,13 @@
     --bg-primary: oklch(10% 0.015 150deg);
     --bg-secondary: oklch(13% 0.015 150deg);
     --bg-tertiary: oklch(16% 0.015 150deg);
+    --bg-elevated: oklch(18% 0.015 150deg);
     --bg-hover: oklch(20% 0.015 150deg);
     --text-primary: oklch(92% 0.01 150deg);
-    --text-secondary: oklch(72% 0.01 150deg);
-    --text-muted: oklch(52% 0.01 150deg);
+    --text-secondary: oklch(76% 0.01 150deg);
+
+    /* Was 52% (3.75:1) -- below AA. */
+    --text-muted: oklch(63% 0.01 150deg);
     --border: oklch(22% 0.015 150deg);
     --accent: oklch(70% 0.2 145deg);
     --accent-rgb: 64, 230, 128;
@@ -249,16 +292,18 @@
     --accent-soft: color-mix(in oklch, oklch(70% 0.2 145deg) 16%, transparent);
 }
 
-/* Ocean Theme */
+/* Ocean Theme (default) */
 [data-theme="ocean"] {
     --bg-primary: oklch(8% 0.015 250deg);
     --bg-secondary: oklch(12% 0.018 250deg);
     --bg-tertiary: oklch(16% 0.02 250deg);
-    --bg-hover: oklch(21% 0.022 250deg);
     --bg-elevated: oklch(19% 0.02 250deg);
-    --text-primary: oklch(82% 0.012 250deg);
-    --text-secondary: oklch(64% 0.012 250deg);
-    --text-muted: oklch(50% 0.012 250deg);
+    --bg-hover: oklch(21% 0.022 250deg);
+    --text-primary: oklch(88% 0.012 250deg);
+    --text-secondary: oklch(70% 0.012 250deg);
+
+    /* Was 50% (3.47:1) -- below AA, in the default theme. */
+    --text-muted: oklch(63% 0.012 250deg);
     --border: oklch(25% 0.018 250deg);
     --accent: oklch(72% 0.18 200deg);
     --accent-rgb: 77, 208, 225;
@@ -271,10 +316,13 @@
     --bg-primary: oklch(10% 0.02 320deg);
     --bg-secondary: oklch(14% 0.02 320deg);
     --bg-tertiary: oklch(18% 0.02 320deg);
+    --bg-elevated: oklch(21% 0.02 320deg);
     --bg-hover: oklch(22% 0.02 320deg);
     --text-primary: oklch(92% 0.01 320deg);
-    --text-secondary: oklch(70% 0.01 320deg);
-    --text-muted: oklch(50% 0.01 320deg);
+    --text-secondary: oklch(75% 0.01 320deg);
+
+    /* Was 50% (3.42:1) -- below AA. */
+    --text-muted: oklch(63% 0.01 320deg);
     --border: oklch(24% 0.02 320deg);
     --accent: oklch(65% 0.2 25deg);
     --accent-rgb: 255, 107, 107;
@@ -282,15 +330,21 @@
     --accent-soft: color-mix(in oklch, oklch(65% 0.2 25deg) 16%, transparent);
 }
 
-/* Nord Theme */
+/* Nord Theme
+   Nord is the highest-lightness palette (backgrounds run 25-40%), so muted
+   text needs to sit much higher here than in the other themes to clear AA
+   against --bg-tertiary and --bg-hover. */
 [data-theme="nord"] {
     --bg-primary: oklch(25% 0.01 250deg);
     --bg-secondary: oklch(30% 0.01 250deg);
     --bg-tertiary: oklch(35% 0.01 250deg);
+    --bg-elevated: oklch(38% 0.01 250deg);
     --bg-hover: oklch(40% 0.01 250deg);
-    --text-primary: oklch(95% 0.01 250deg);
-    --text-secondary: oklch(82% 0.01 250deg);
-    --text-muted: oklch(58% 0.01 250deg);
+    --text-primary: oklch(97% 0.01 250deg);
+    --text-secondary: oklch(88% 0.01 250deg);
+
+    /* Was 58% (3.74:1) -- below AA. */
+    --text-muted: oklch(78% 0.01 250deg);
     --border: oklch(40% 0.01 250deg);
     --accent: oklch(72% 0.1 210deg);
     --accent-rgb: 136, 192, 208;
