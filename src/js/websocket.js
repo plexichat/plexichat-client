@@ -741,7 +741,13 @@ var WebSocketManager = window.WebSocketManager || {
         // came back up unauthenticated.
         if (this._intentionalDisconnect) {
             this._intentionalDisconnect = false;
-            this.stopHeartbeat();
+            // Only silence the connection we are actually closing. reconnect()
+            // swaps AppState.ws for a fresh socket before this stale close
+            // arrives, and stopping the heartbeat then would kill the new
+            // connection's keepalive. disconnect() has already stopped it.
+            if (event?.target === AppState.ws) {
+                this.stopHeartbeat();
+            }
             return;
         }
         // Don't log or show errors if tab is hidden - this is expected behavior
