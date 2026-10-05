@@ -446,7 +446,10 @@ var ArtifactEditor = (function () {
             state.saveTimer = null;
         }
         await autosave();
-        if (typeof window.showToast === "function") {
+        // autosave clears the dirty flag only when the write landed; a 409
+        // conflict or an error leaves it set and has already surfaced its own
+        // message, so do not also claim the artifact was saved.
+        if (typeof window.showToast === "function" && !state.dirty) {
             window.showToast("Artifact saved.", "success");
         }
     }

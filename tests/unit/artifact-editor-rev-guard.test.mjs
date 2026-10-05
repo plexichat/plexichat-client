@@ -75,6 +75,15 @@ test('the unsaved version is stashed and recoverable via the conflict bar', () =
   assert.match(editor, /Your unsaved version copied to the clipboard\./);
 });
 
+test('a save that a conflict or error dropped is never reported as saved', () => {
+  // ``markSaved`` clears ``state.dirty`` only on a durable write; the manual
+  // save toast must be gated on it, otherwise a 409 conflict shows both the
+  // conflict warning and an "Artifact saved." success.
+  const manualSave = editor.indexOf('async function manualSave');
+  assert.ok(manualSave !== -1, 'manualSave present');
+  assert.match(editor, /!state\.dirty[\s\S]{0,80}Artifact saved\./);
+});
+
 test('the conflict bar is cleared on open, close, and successful save', () => {
   // markSaved resolves the conflict (editor matches the persisted rev) and
   // open/close reset the stash so a stale bar never lingers.
