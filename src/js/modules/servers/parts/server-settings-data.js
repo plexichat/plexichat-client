@@ -220,26 +220,16 @@ function openWebhookSecretModal(webhookUrl) {
             btn.addEventListener('click', () => modal.classList.add('hidden'));
         });
 
-        modal.querySelector('#copy-webhook-token-btn')?.addEventListener('click', async () => {
+        modal.querySelector('#copy-webhook-token-btn')?.addEventListener('click', () => {
             const tokenInput = document.getElementById('webhook-secret-token');
             if (!tokenInput?.value) return;
-            try {
-                await navigator.clipboard.writeText(tokenInput.value);
-                window.showToast('Webhook token copied', 'success');
-                         } catch {
-                window.showToast('Failed to copy webhook token', 'error');
-            }
+            window.copyToClipboard(tokenInput.value, 'Webhook token copied');
         });
 
-        modal.querySelector('#copy-webhook-url-btn')?.addEventListener('click', async () => {
+        modal.querySelector('#copy-webhook-url-btn')?.addEventListener('click', () => {
             const urlInput = document.getElementById('webhook-secret-url');
             if (!urlInput?.value) return;
-            try {
-                await navigator.clipboard.writeText(urlInput.value);
-                window.showToast('Webhook URL copied', 'success');
-            } catch {
-                window.showToast('Failed to copy webhook URL', 'error');
-            }
+            window.copyToClipboard(urlInput.value, 'Webhook URL copied');
         });
     }
 

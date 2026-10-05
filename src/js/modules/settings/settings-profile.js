@@ -146,11 +146,7 @@ function showDisable2FA() {
 
 function copyUserId() {
     if (currentUser?.id) {
-        if (typeof window.copyToClipboard === 'function') {
-            window.copyToClipboard(String(currentUser.id), 'User ID copied!');
-        } else {
-            navigator.clipboard.writeText(String(currentUser.id));
-        }
+        window.copyToClipboard(String(currentUser.id), 'User ID copied!');
     }
 }
 

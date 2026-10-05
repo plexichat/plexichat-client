@@ -609,9 +609,8 @@ async function showMemberProfile(member) {
                 window.sendFriendRequest(userId);
                 document.getElementById('user-profile-modal')?.classList.add('hidden');
             });
-            document.getElementById('profile-copy-id-btn')?.addEventListener('click', async () => {
-                await navigator.clipboard.writeText(String(userId));
-                window.showToast('User ID copied', 'success');
+            document.getElementById('profile-copy-id-btn')?.addEventListener('click', () => {
+                window.copyToClipboard(String(userId), 'User ID copied');
             });
         }
     }

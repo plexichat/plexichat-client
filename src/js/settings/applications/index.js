@@ -273,11 +273,7 @@ export function setupApplicationHandlers() {
         var tokenDisplay = document.getElementById('bot-token-value');
         var token = tokenDisplay.dataset.token;
         if (token) {
-            navigator.clipboard.writeText(token).then(function() {
-                window.showToast('Token copied to clipboard', 'success');
-            }).catch(function() {
-                window.showToast('Failed to copy token', 'error');
-            });
+            window.copyToClipboard(token, 'Token copied to clipboard');
         }
     });
 
