@@ -153,7 +153,12 @@ var WebSocketManager = window.WebSocketManager || {
         }
     },
 
-    handleMessage(data) {
+    handleMessage(rawData) {
+        // Normalize inbound ids at the receive boundary, mirroring the send
+        // funnel. A frame that (regression) carries a numeric snowflake would
+        // otherwise round past 2**53 and poison every comparison and cache key
+        // derived from it. Non-id values are untouched.
+        const data = stringifySnowflakeIds(rawData);
         const { op, d, s, t } = data;
 
         if (s) this.lastSequence = s;
