@@ -3,7 +3,7 @@
  */
 
 import { handleGatewayDispatch } from './websocket-dispatch';
-import { stringifySnowflakeIds } from './snowflakes';
+import { stringifySnowflakeIds } from './snowflakes.js';
 
 var WS_OPCODES = window.WS_OPCODES || {
     DISPATCH: 0,

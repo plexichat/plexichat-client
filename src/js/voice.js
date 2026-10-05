@@ -3,7 +3,37 @@
  * Multi-peer (mesh) WebRTC using the gateway for signaling.
  */
 
-import { stringifySnowflakeIds } from './snowflakes';
+/**
+ * Normalize ``id`` / ``*_id`` / ``*_ids`` fields to decimal strings.
+ *
+ * Mirror of ``src/js/snowflakes.js``. Voice frames are written straight to
+ * ``AppState.ws`` (they bypass the websocket ``send`` funnel), so the ids must
+ * be normalized here. This module is loaded as a plain script by the DOM tests,
+ * which eval the source and cannot resolve an ESM import, hence the local
+ * copy rather than an import of the shared helper.
+ */
+function stringifySnowflakeIds(value) {
+    if (Array.isArray(value)) {
+        return value.map(function (item) { return stringifySnowflakeIds(item); });
+    }
+    if (value && typeof value === 'object') {
+        var out = {};
+        Object.keys(value).forEach(function (key) {
+            var item = value[key];
+            if (key === 'id' || key.endsWith('_id') || key.endsWith('_ids')) {
+                if (Array.isArray(item)) {
+                    out[key] = item.map(function (v) { return v == null ? v : String(v); });
+                } else {
+                    out[key] = item == null ? item : String(item);
+                }
+            } else {
+                out[key] = stringifySnowflakeIds(item);
+            }
+        });
+        return out;
+    }
+    return value;
+}
 
 var VoiceManager = window.VoiceManager || {
     // Connection state

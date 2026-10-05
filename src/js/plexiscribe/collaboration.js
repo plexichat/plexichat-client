@@ -1,4 +1,4 @@
-import { stringifySnowflakeIds } from '../snowflakes';
+import { stringifySnowflakeIds } from '../snowflakes.js';
 
 var pendingOps = [];
 var wsConnection = null;

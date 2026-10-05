@@ -114,7 +114,8 @@ test('a server-initiated offer is answered on the SFU session', async () => {
 
   const answer = sent.find((m) => m.op === vm.OPCODES.VOICE_SDP_ANSWER);
   assert.ok(answer, 'no SDP answer was sent');
-  assert.equal(answer.d.channel_id, 5);
+  // Outbound frames normalize snowflake ids to exact decimal strings.
+  assert.equal(answer.d.channel_id, '5');
   assert.equal(answer.d.sdp, 'v=0\r\nsfu-answer');
 });
 
