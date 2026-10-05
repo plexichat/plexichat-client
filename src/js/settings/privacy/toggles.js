@@ -7,6 +7,35 @@ import { syncSettingToCloud } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
+ * Persist a messaging toggle and report the real outcome.
+ *
+ * These handlers used to fire `updateMessagingSettings` without awaiting it
+ * and then toast success unconditionally, so a rejected write (or a 4xx in the
+ * body) still told the user the setting had changed. Await the write, revert
+ * the control when it is refused, and surface the failure.
+ *
+ * @param {HTMLInputElement} input - the toggle that changed
+ * @param {string} key - messaging-settings field to write
+ * @param {string} successMessage - toast text on success
+ * @param {(reverted: boolean) => void} [onRevert] - extra revert side effect
+ */
+async function saveMessagingToggle(input, key, successMessage, onRevert) {
+    const requested = input.checked;
+    try {
+        const result = await PlexiAPI.updateMessagingSettings({ [key]: requested });
+        if (result && result.error) {
+            throw new Error(result.error.message || String(result.error));
+        }
+        window.showToast(successMessage, 'success');
+    } catch (err) {
+        console.warn(`Failed to update messaging setting ${key}:`, err);
+        input.checked = !requested;
+        if (typeof onRevert === 'function') onRevert(!requested);
+        window.showToast('Failed to update settings', 'error');
+    }
+}
+
+/**
  * Sets up privacy toggle handlers
  * @function
  * @export
@@ -42,19 +71,31 @@ export function setupPrivacyToggles() {
     });
 
     document.getElementById('read-receipts')?.addEventListener('change', (e) => {
-        PlexiAPI.updateMessagingSettings({ read_receipts_enabled: e.target.checked });
-        window.showToast('Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        void saveMessagingToggle(
+            e.target,
+            'read_receipts_enabled',
+            'Read receipts ' + (e.target.checked ? 'enabled' : 'disabled'),
+        );
     });
 
     document.getElementById('typing-indicators')?.addEventListener('change', (e) => {
-        PlexiAPI.updateMessagingSettings({ typing_indicators_enabled: e.target.checked });
-        window.showToast('Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        void saveMessagingToggle(
+            e.target,
+            'typing_indicators_enabled',
+            'Typing indicators ' + (e.target.checked ? 'enabled' : 'disabled'),
+        );
     });
 
     document.getElementById('compact-messages')?.addEventListener('change', (e) => {
-        localStorage.setItem('plexichat-compact-messages-enabled', e.target.checked.toString());
-        PlexiAPI.updateMessagingSettings({ compact_messages_enabled: e.target.checked });
-        window.showToast('Message compaction ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        const requested = e.target.checked;
+        localStorage.setItem('plexichat-compact-messages-enabled', requested.toString());
+        void saveMessagingToggle(
+            e.target,
+            'compact_messages_enabled',
+            'Message compaction ' + (requested ? 'enabled' : 'disabled'),
+            (reverted) =>
+                localStorage.setItem('plexichat-compact-messages-enabled', reverted.toString()),
+        );
     });
 
     document.getElementById('show-online-status')?.addEventListener('change', (e) => {
