@@ -7,8 +7,12 @@
 const MessageParser = {
     _emojiLookupMap: null,
     _emojiLookupServerId: null,
-    /** Outstanding loadSecureMedia poll timers, so teardown can drop them. */
-    _mediaRetryTimers: new Set(),
+    /**
+     * Outstanding loadSecureMedia poll timers, keyed by element id, so a
+     * resolved element can cancel just its own chain while a teardown can
+     * still drop them all.
+     */
+    _mediaRetryTimers: new Map(),
 
     _getEmojiLookupMap() {
         const currentServerId = AppState.currentServer?.id;
@@ -254,18 +258,27 @@ const MessageParser = {
             // were never tracked or cancelled: switching channels left them all
             // running to exhaustion (10 x 100ms each, one per pending
             // attachment) against element ids that no longer existed. Tracking
-            // them lets _cancelMediaRetryTimers() drop the lot on teardown.
+            // them by id lets a single poll drop its own chain (below) while
+            // _cancelMediaRetryTimers() still drops the lot on teardown.
             if (retryCount < 10) {
+                // One live timer per element id: a fresh round replaces the
+                // previous chain instead of stacking a second one.
+                this._cancelMediaRetryTimer(id);
                 const timer = setTimeout(() => {
-                    this._mediaRetryTimers.delete(timer);
+                    // Only clear our own entry; a newer chain may have replaced
+                    // it while this callback was queued.
+                    if (this._mediaRetryTimers.get(id) === timer) {
+                        this._mediaRetryTimers.delete(id);
+                    }
                     this.loadSecureMedia(id, url, type, retryCount + 1);
                 }, 100);
-                this._mediaRetryTimers.add(timer);
+                this._mediaRetryTimers.set(id, timer);
             }
             return;
         }
-        // The element exists, so this poll round is done.
-        this._cancelMediaRetryTimers();
+        // The element exists, so this poll round is done. Cancel only this
+        // element's chain; every other pending attachment keeps polling.
+        this._cancelMediaRetryTimer(id);
         if (!window.PlexiAPI) return;
 
         try {
@@ -290,11 +303,24 @@ const MessageParser = {
     },
 
     /**
+     * Drop the outstanding loadSecureMedia poll timer for one element id.
+     * @param {string} id - Element id whose poll chain should stop
+     */
+    _cancelMediaRetryTimer(id) {
+        if (!this._mediaRetryTimers) return;
+        const timer = this._mediaRetryTimers.get(id);
+        if (timer) {
+            clearTimeout(timer);
+            this._mediaRetryTimers.delete(id);
+        }
+    },
+
+    /**
      * Drop every outstanding loadSecureMedia poll timer.
      */
     _cancelMediaRetryTimers() {
         if (!this._mediaRetryTimers) return;
-        for (const timer of this._mediaRetryTimers) clearTimeout(timer);
+        for (const timer of this._mediaRetryTimers.values()) clearTimeout(timer);
         this._mediaRetryTimers.clear();
     },
 
