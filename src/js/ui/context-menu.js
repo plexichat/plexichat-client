@@ -20,6 +20,15 @@ import { renderMenuLoading } from './loading.js';
 const ContextMenu = {
     element: null,
 
+    /** Element that had focus when the menu opened, restored on hide(). */
+    _previouslyFocused: null,
+
+    /** Currently focused menu item, for roving arrow-key navigation. */
+    _activeIndex: -1,
+
+    /** True while a menu is open; gates the global keydown handler. */
+    _isOpen: false,
+
     /**
      * Initialize context menu
      */
@@ -32,6 +41,53 @@ const ContextMenu = {
                 this.hide();
             }
         });
+        // Keyboard support. The menu is the primary surface for message,
+        // member, channel and server actions and previously had none of this:
+        // items were unfocusable divs with no role, so it was mouse-only.
+        document.addEventListener('keydown', (e) => {
+            if (!this._isOpen) return;
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                this.hide();
+                return;
+            }
+            if (e.key === 'Tab') {
+                // A context menu is not in the tab order; Escape is the way out.
+                e.preventDefault();
+                this.hide();
+                return;
+            }
+            if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' &&
+                e.key !== 'Home' && e.key !== 'End') return;
+            const focusable = this._getNavigableItems();
+            if (focusable.length === 0) return;
+            e.preventDefault();
+            let next;
+            if (e.key === 'ArrowDown') {
+                next = this._activeIndex + 1 >= focusable.length ? 0 : this._activeIndex + 1;
+            } else if (e.key === 'ArrowUp') {
+                next = this._activeIndex <= 0 ? focusable.length - 1 : this._activeIndex - 1;
+            } else if (e.key === 'Home') {
+                next = 0;
+            } else {
+                next = focusable.length - 1;
+            }
+            this._activeIndex = next;
+            focusable[next].focus();
+        });
+    },
+
+    /**
+     * Menu items that arrow-key navigation may land on. Loading placeholders
+     * and separators are skipped.
+     * @returns {HTMLElement[]}
+     */
+    _getNavigableItems() {
+        if (!this.element) return [];
+        return Array.from(
+            this.element.querySelectorAll('.context-menu-item:not(.loading-item)'),
+        );
     },
 
     /**
@@ -43,18 +99,24 @@ const ContextMenu = {
     show(x, y, items) {
         if (!this.element) return;
 
+        this._previouslyFocused = document.activeElement;
+        this._isOpen = true;
+
         const itemsContainer = this.element.querySelector('.context-menu-items');
         itemsContainer.innerHTML = items.map(item => {
             if (item.separator) {
-                return '<div class="context-menu-separator"></div>';
+                return '<div class="context-menu-separator" role="separator"></div>';
             }
             if (item.loading) {
-                return `<div class="context-menu-item loading-item">${renderMenuLoading(item.label || 'Loading...')}</div>`;
+                return `<div class="context-menu-item loading-item" role="menuitem" aria-disabled="true">${renderMenuLoading(item.label || 'Loading...')}</div>`;
             }
             const dangerClass = item.danger ? 'danger' : '';
             const iconClassAttr = item.iconClass ? ` ${window.escapeHtml(item.iconClass)}` : '';
             const iconHtml = item.icon ? `<i class="ph ph-${window.escapeHtml(item.icon)}${iconClassAttr}"></i>` : '';
-            return `<div class="context-menu-item ${dangerClass}" data-action="${window.escapeAttribute(item.action)}">${iconHtml}<span class="context-menu-label">${window.escapeHtml(item.label)}</span></div>`;
+            // role="menuitem" + tabindex="-1" makes the row reachable via the
+            // roving arrow-key handler above without putting every item in the
+            // document tab order.
+            return `<div class="context-menu-item ${dangerClass}" role="menuitem" tabindex="-1" data-action="${window.escapeAttribute(item.action)}">${iconHtml}<span class="context-menu-label">${window.escapeHtml(item.label)}</span></div>`;
         }).join('');
 
         itemsContainer.querySelectorAll('.context-menu-item:not(.loading-item)').forEach(el => {
@@ -66,9 +128,67 @@ const ContextMenu = {
             });
         });
 
-        this.element.style.left = `${Math.min(x, window.innerWidth - 200)}px`;
-        this.element.style.top = `${Math.min(y, window.innerHeight - 300)}px`;
+        this.element.setAttribute('role', 'menu');
+        const container = this.element.querySelector('.context-menu-items');
+        if (container) container.setAttribute('role', 'none');
+
+        // Measure the rendered menu and clamp it against the actual viewport,
+        // rather than assuming it is always 200x300. The old fixed guesses both
+        // under-clamped (long menus ran off the right/bottom edge) and
+        // over-clamped (short menus jumped far from the cursor).
+        // Position against the menu's real measured size, not a fixed guess. The old
+        // `innerWidth - 200` / `innerHeight - 300` constants clamped correctly
+        // only for menus of exactly that size: a long menu overflowed the
+        // bottom edge (unreachable items), and a short one was shoved far from
+        // the cursor.
+        this.element.style.left = '0px';
+        this.element.style.top = '0px';
         this.element.classList.remove('hidden');
+        const rect = this.element.getBoundingClientRect();
+        const margin = 8;
+
+        // Place the menu beside the cursor with a real gap, never on top of it.
+        //
+        // The old code clamped against fixed 200x300 guesses: a long menu
+        // overflowed the bottom edge and its lower items were unreachable,
+        // while a short one was shoved far from the cursor. Measuring the
+        // rendered menu fixes that.
+        //
+        // Measuring alone is not enough, and neither is flipping. This app
+        // opens the status menu from a single click on the avatar and the
+        // edit-profile dialog from a double-click on that same avatar, so a
+        // menu whose corner lands exactly on the click point covers the
+        // trigger's centre and swallows the second click -- Playwright reports
+        // it as "<menu> intercepts pointer events", and a real user cannot
+        // double-click their own avatar either. The `gap` keeps the cursor
+        // outside the menu on whichever side it opens.
+        const gap = 4;
+        let left = x;
+        let top;
+
+        const roomBelow = window.innerHeight - y;
+        const roomAbove = y;
+        let openUp = roomAbove > roomBelow;
+        if (Math.abs(roomAbove - roomBelow) < rect.height) {
+            // Neither side fits comfortably, so fall back to a stable rule
+            // rather than one that flips on a few pixels of jitter.
+            openUp = y > window.innerHeight / 2;
+        }
+        top = openUp ? y - rect.height - gap : y + gap;
+
+        if (left + rect.width + gap > window.innerWidth) {
+            left = x - rect.width - gap;
+        }
+        left = Math.min(Math.max(left, margin), Math.max(margin, window.innerWidth - rect.width - margin));
+        top = Math.min(Math.max(top, margin), Math.max(margin, window.innerHeight - rect.height - margin));
+
+        this.element.style.left = `${left}px`;
+        this.element.style.top = `${top}px`;
+
+        // Move focus into the menu so the arrow keys have somewhere to start.
+        const focusable = this._getNavigableItems();
+        this._activeIndex = focusable.length > 0 ? 0 : -1;
+        if (this._activeIndex === 0) focusable[0].focus();
     },
 
     /**
@@ -86,6 +206,16 @@ const ContextMenu = {
      */
     hide() {
         if (this.element) this.element.classList.add('hidden');
+        if (!this._isOpen) return;
+        this._isOpen = false;
+        this._activeIndex = -1;
+        // Return focus to whatever opened the menu. Leaving focus on a now
+        // hidden menu item dropped it on <body> and lost the user's place.
+        const previous = this._previouslyFocused;
+        this._previouslyFocused = null;
+        if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+            previous.focus();
+        }
     }
 };
 

@@ -1,4 +1,54 @@
-import { escapeCssSelector } from './sanitize.js';
+import { escapeCssSelector, escapeHtml } from './sanitize.js';
+
+// Elements that can receive keyboard focus, used by the Tab trap below.
+const FOCUSABLE_SELECTOR = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+/**
+ * Open modals, oldest first. Escape and the Tab trap act on the LAST entry
+ * only. This did not exist before: every modal was found by querying the DOM,
+ * so the handler could not tell which one the user was actually looking at.
+ */
+const modalStack = [];
+
+function getFocusable(modal) {
+    return Array.from(modal.querySelectorAll(FOCUSABLE_SELECTOR)).filter((el) => {
+        if (el.disabled) return false;
+        if (el.getAttribute('aria-hidden') === 'true') return false;
+        // offsetParent is null for display:none subtrees, which is how a
+        // hidden tab panel or a collapsed section inside the modal looks.
+        return el.offsetParent !== null || el === document.activeElement;
+    });
+}
+
+/**
+ * Make everything behind the topmost modal inert so Tab cannot walk out of the
+ * dialog into the app. Only applied when the modal is a direct child of
+ * <body>; for a dialog nested in some other container we do not know which
+ * siblings are safe to disable, so we leave the DOM alone and rely on the Tab
+ * trap alone.
+ */
+function syncInertState() {
+    document.querySelectorAll('[data-modal-inerted]').forEach((el) => {
+        el.removeAttribute('inert');
+        el.removeAttribute('aria-hidden');
+        el.removeAttribute('data-modal-inerted');
+    });
+    const top = modalStack[modalStack.length - 1];
+    if (!top || top.parentElement !== document.body) return;
+    Array.from(document.body.children).forEach((el) => {
+        if (el === top) return;
+        el.setAttribute('inert', '');
+        el.setAttribute('aria-hidden', 'true');
+        el.setAttribute('data-modal-inerted', '');
+    });
+}
 
 /**
  * Open a modal by ID
@@ -7,9 +57,27 @@ import { escapeCssSelector } from './sanitize.js';
 export function openModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
+        // Remember where focus came from so closeModal can put it back. Without
+        // this, closing a dialog dropped focus to <body> and keyboard users
+        // had to tab from the top of the document to recover their place.
+        if (!modalStack.includes(modal)) {
+            modal._previouslyFocused = document.activeElement;
+            modalStack.push(modal);
+        }
         modal.classList.remove('hidden');
-        const firstInput = modal.querySelector('input:not([type="hidden"])');
-        if (firstInput) firstInput.focus();
+        if (!modal.hasAttribute('role')) modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        if (!modal.hasAttribute('tabindex')) modal.setAttribute('tabindex', '-1');
+        syncInertState();
+        // Prefer the first genuinely focusable control. The old code looked
+        // only for `input:not([type="hidden"])`, so a dialog whose first
+        // control was a button or a select started with nothing focused.
+        const focusables = getFocusable(modal);
+        if (focusables.length > 0) {
+            focusables[0].focus();
+        } else {
+            modal.focus();
+        }
     }
 }
 
@@ -20,6 +88,7 @@ export function openModal(modalId) {
 export function closeModal(modalId) {
     const modal = document.getElementById(modalId);
     if (modal) {
+        const wasTracked = modalStack.indexOf(modal) !== -1;
         modal.classList.add('hidden');
         const form = modal.querySelector('form');
         if (form) form.reset();
@@ -27,6 +96,14 @@ export function closeModal(modalId) {
         errors.forEach(e => e.textContent = '');
         if (modalId === 'create-channel-modal' && typeof window.resetCreateChannelModal === 'function') {
             window.resetCreateChannelModal();
+        }
+        if (wasTracked) {
+            modalStack.splice(modalStack.indexOf(modal), 1);
+            syncInertState();
+            const previous = modal._previouslyFocused;
+            if (previous && typeof previous.focus === 'function' && document.contains(previous)) {
+                previous.focus();
+            }
         }
     }
 }
@@ -65,11 +142,46 @@ export function setupModalCloseHandlers() {
 
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
-            document.querySelectorAll('.modal:not(.hidden)').forEach(modal => {
-                if (modal.dataset.persistent !== 'true') {
-                    window.closeModal(modal.id);
-                }
-            });
+            // Close ONLY the topmost dismissible modal. This used to loop over
+            // every `.modal:not(.hidden)` and close all of them, so one Escape
+            // press discarded a whole stack of stacked dialogs and left the
+            // user on the page with no idea which one they had been in.
+            const top = modalStack[modalStack.length - 1];
+            if (top) {
+                // A persistent modal (forced username change, account
+                // suspended) is a hard stop: nothing beneath it may be closed
+                // while it is on screen.
+                if (top.dataset.persistent === 'true') return;
+                window.closeModal(top.id);
+            }
+        }
+    });
+
+    // Keep Tab inside the topmost modal. Without this, Tab walked straight out
+    // of an open dialog and into the app behind it, which made the two
+    // `data-persistent` modals escapable by keyboard despite refusing Escape.
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const top = modalStack[modalStack.length - 1];
+        if (!top) return;
+        const focusables = getFocusable(top);
+        if (focusables.length === 0) {
+            e.preventDefault();
+            top.focus();
+            return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        const insideModal = active && top.contains(active);
+        if (e.shiftKey) {
+            if (!insideModal || active === first) {
+                e.preventDefault();
+                last.focus();
+            }
+        } else if (!insideModal || active === last) {
+            e.preventDefault();
+            first.focus();
         }
     });
 }
@@ -201,11 +313,11 @@ export function showRateLimitModal(info = {}) {
             <div class="modal-body">
                 <p>You're sending requests a little too quickly, so the server is rate limiting you. We'll automatically back off and retry shortly.</p>
                 <dl class="rate-limit-details">
-                    <div><dt>Type</dt><dd>${endpoint}</dd></div>
-                    <div><dt>Bucket</dt><dd>${bucket}</dd></div>
-                    <div><dt>Retry after</dt><dd>${retryAfter != null ? retryAfter + 's' : 'n/a'}</dd></div>
-                    <div><dt>Remaining</dt><dd>${remaining}</dd></div>
-                    <div><dt>Resets in</dt><dd>${resetText}</dd></div>
+                    <div><dt>Type</dt><dd>${escapeHtml(endpoint)}</dd></div>
+                    <div><dt>Bucket</dt><dd>${escapeHtml(bucket)}</dd></div>
+                    <div><dt>Retry after</dt><dd>${escapeHtml(retryAfter != null ? retryAfter + 's' : 'n/a')}</dd></div>
+                    <div><dt>Remaining</dt><dd>${escapeHtml(String(remaining))}</dd></div>
+                    <div><dt>Resets in</dt><dd>${escapeHtml(resetText)}</dd></div>
                 </dl>
             </div>
             <div class="modal-actions">
