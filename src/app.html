@@ -10,10 +10,10 @@
             href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
             rel="stylesheet"
         />
-        <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/config.js?v=a.1.0-117-cfg1"></script>
+        <script src="/js/theme-init.js"></script>
+        <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/js/suite-hash-capture.js"></script>
-        <script type="module" src="/js/theme-init.js"></script>
     </head>
     <body class="app-page">
         <!-- Ambient background effects for Next theme -->
@@ -22,7 +22,6 @@
         <div class="ambient-arc ambient-arc-1" aria-hidden="true"></div>
         <div class="ambient-arc ambient-arc-2" aria-hidden="true"></div>
 
-        <!-- Layout / default-server / runtime-version bootstrap lives in /js/theme-init.js -->
 
         <div class="app-container">
             <!-- Server Sidebar -->
@@ -521,8 +520,10 @@
             </div>
         </nav>
 
-        <!-- Context Menu -->
-        <div id="context-menu" class="context-menu hidden">
+        <!-- Context Menu. role/aria-modal are set imperatively by
+             ui/context-menu.js on show() and hide(); tabindex="-1" is what
+             lets the menu receive focus so its arrow-key navigation works. -->
+        <div id="context-menu" class="context-menu hidden" role="menu" tabindex="-1">
             <div class="context-menu-items"></div>
         </div>
 
@@ -1115,7 +1116,7 @@
         <!-- Main App — Vite bundled -->
         <script type="module" src="/js/entry-main.js"></script>
         <script type="module" src="/js/app.js"></script>
-    
+
         <!-- Export Transcript Modal -->
         <div id="export-transcript-modal" class="modal hidden">
             <div class="modal-overlay"></div>

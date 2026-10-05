@@ -52,7 +52,7 @@ Apply a theme on `<html>`:
 <html data-theme="ocean">
 ```
 
-You set the accent at runtime in `src/js/theme-init.js:106` with `document.documentElement.style.setProperty('--accent', color)`. You store the accent in `localStorage` under `plexichat-accent`.
+You set the accent at runtime in `public/js/theme-init.js` with `document.documentElement.style.setProperty('--accent', color)`. You store the accent in `localStorage` under `plexichat-accent`.
 
 ## Load order
 

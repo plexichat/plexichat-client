@@ -8,7 +8,10 @@ import { settingFlag } from '../../src/js/ui/theme.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const themeJs = readFileSync(join(here, '../../src/js/ui/theme.js'), 'utf8');
-const themeInitJs = readFileSync(join(here, '../../src/js/theme-init.js'), 'utf8');
+// theme-init.js lives in public/js (not src/js): it must be a classic
+// parser-blocking script so the theme applies before first paint, and Vite
+// does not emit non-module <script src> tags from the HTML entries.
+const themeInitJs = readFileSync(join(here, '../../public/js/theme-init.js'), 'utf8');
 const themeConfigJs = readFileSync(
     join(here, '../../src/js/modules/settings/theme-config.js'),
     'utf8'

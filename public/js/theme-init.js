@@ -2,6 +2,26 @@
  * Theme and layout initialization — runs before page render.
  * Must be loaded as early as possible (first script tag) to prevent
  * flash of incorrect theme or layout.
+ *
+ * WHY THIS LIVES IN public/js AND NOT src/js
+ *
+ * This file must be a CLASSIC (parser-blocking) script, not `type="module"`.
+ * `type="module"` implies `defer`, which pushes execution behind document
+ * parse, so the first paint always used the `:root` dark palette and only then
+ * re-resolved the cascade once this ran — a dark -> default -> user-theme flash
+ * on every page load.
+ *
+ * Vite does NOT emit non-module `<script src>` tags as build assets: it leaves
+ * the URL untouched, so a classic script referenced from an HTML entry resolves
+ * to a path that does not exist in `dist/` and 404s. Referencing this file from
+ * `src/js` therefore silently produced an unbuilt, never-executing script.
+ * Files under `publicDir` are copied verbatim to the output root and served
+ * as-is, which is exactly what a dependency-free IIFE needs. That is also why
+ * its siblings (`config-bootstrap.js`, `register-page.js`, `settings-page.js`,
+ * `error-page.js`) already live here.
+ *
+ * Consequence: this file is outside the ESLint `src/js/**` glob. Keep it
+ * dependency-free and side-effect-ordered.
  */
 (function () {
     function normalizeHexColor(color) {
@@ -22,11 +42,13 @@
         ];
     }
     function getHoverColor(color) {
-        // For OKLCH: return a slightly darkened OKLCH string via lightness reduction.
-        // We parse the hex, convert to OKLCH lightness, then clamp.
+        // Darken by walking each channel down ~12%. This previously ADDED 30
+        // to every channel despite its comment claiming "slightly darkened",
+        // which made hover states lighter than the resting accent and made
+        // light-on-hover text lose contrast instead of gain it.
         var rgb = hexToRgb(color);
         return rgb.map(function (value) {
-            return Math.min(255, value + 30).toString(16).padStart(2, '0');
+            return Math.max(0, Math.round(value * 0.88)).toString(16).padStart(2, '0');
         }).reduce(function (result, part) { return result + part; }, '#');
     }
     function getLayoutMode() {
@@ -86,11 +108,27 @@
             return CSS.supports('color', 'oklch(0.5 0.1 180)');
         }
     });
-    var theme = localStorage.getItem('plexichat-theme') || DEFAULT_THEME;
-    var accent = localStorage.getItem('plexichat-accent') || DEFAULT_ACCENT;
+    // localStorage access throws outright in Safari private mode and in any
+    // context where storage is blocked by policy. Reading it unguarded aborted
+    // this whole IIFE, so the page fell back to whatever CSS happened to
+    // define and no theme was ever applied.
+    function readStored(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    }
+    var theme = readStored('plexichat-theme') || DEFAULT_THEME;
+    var accent = readStored('plexichat-accent') || DEFAULT_ACCENT;
     var layoutMode = DEFAULT_LAYOUT_MODE;
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-layout-mode', layoutMode);
+    // Mirror the layout mode onto <html> as well as <body>. The design-system
+    // rules are written against `body.theme-next`, so the body class is still
+    // authoritative, but having the marker on the root means CSS can key off the
+    // layout mode before <body> has been parsed.
+    applyLayoutClass(document.documentElement, layoutMode);
     applyAccentVariables(accent);
     window.PLEXICHAT_LAYOUT_MODE = layoutMode;
     // Propagate the config-injected runtime values into the window globals

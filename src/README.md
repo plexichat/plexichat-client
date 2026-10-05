@@ -144,7 +144,10 @@ Each `.html` file is a full HTML5 document. You do not use Jinja2 templating.
 
 Each page includes:
 
-- `<script type="module" src="/js/theme-init.js">` — first in `<head>`
+- `<script src="/js/theme-init.js"></script>` — first in `<head>`, ahead of the
+  stylesheet, so the saved theme is applied before first paint. A classic script
+  (no `type="module"`), because module semantics imply `defer`. It lives in
+  `public/js/` since Vite does not emit non-module script tags from HTML entries.
 - `<script>window.PLEXICHAT_DEFAULT_SERVER = '';</script>` — top of `<body>`
 - `<link rel="stylesheet" href="/css/entry-main.css">` — main CSS
 - Page-specific `<script type="module" src="/js/entry-*.js">` — bottom of `<body>`

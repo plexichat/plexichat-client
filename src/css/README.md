@@ -142,7 +142,7 @@ tints instead of opaque `--bg-hover` fills, so hover states stay subtle on any
 theme. Message avatars and server icons are squircles; server icons morph to a
 circle on hover.
 
-You set accent variables at runtime with `src/js/theme-init.js`. You store the
+You set accent variables at runtime with `public/js/theme-init.js`. You store the
 accent in `localStorage.plexichat-accent`; the runtime value is pinned as an
 inline style on `<html>` and takes precedence over theme blocks.
 
