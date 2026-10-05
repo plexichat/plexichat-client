@@ -75,7 +75,13 @@ export async function handlePresenceSubmit(e) {
  */
 export function copyUserId() {
     if (currentUser?.id) {
-        navigator.clipboard.writeText(currentUser.id);
-        window.showToast('User ID copied!', 'success');
+        // Was a bare `navigator.clipboard.writeText(...)` followed by an
+        // unconditional success toast: on a plain-http origin the write
+        // rejects and the user was told it had worked.
+        if (typeof window.copyToClipboard === 'function') {
+            window.copyToClipboard(String(currentUser.id), 'User ID copied!');
+        } else {
+            navigator.clipboard.writeText(String(currentUser.id));
+        }
     }
 }
