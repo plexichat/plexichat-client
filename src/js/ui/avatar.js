@@ -4,8 +4,25 @@
 
 import { getAvatarUrl, getServerIconUrl } from './media.js';
 
+// Only these colour syntaxes may ever reach a `style="background: ..."`
+// attribute. Callers interpolate getAvatarColor() straight into inline
+// styles, and the list it indexes comes from
+// window.PLEXICHAT_CAPABILITIES.avatars.default_colors, which is a
+// server-supplied object that ui/capabilities.js replaces wholesale. A
+// double quote or a "}" in one of those strings would break out of the
+// attribute. This mirrors sanitize.js#sanitizeCssColor's allowlist.
+const SAFE_CSS_COLOR = /^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.]+\s*[, ]\s*[\d.]+\s*[, ]\s*[\d.]+\s*[,/]?\s*[\d.%]*\s*\)|hsla?\(\s*[\d.]+(?:deg)?\s*[, ]\s*[\d.]+%?\s*[, ]\s*[\d.]+%?\s*[,/]?\s*[\d.%]*\s*\)|oklch\(\s*[\d.]+%?\s+[\d.]+\s+[\d.]+deg\s*\))$/;
+const DEFAULT_AVATAR_COLOR = '#4a5568';
+
 export function getAvatarColor(seed) {
-    const colors = window.PLEXICHAT_CAPABILITIES.avatars.default_colors;
+    const caps = window.PLEXICHAT_CAPABILITIES || {};
+    const avatars = caps.avatars || {};
+    let colors = avatars.default_colors;
+    // Guard the shape as well as each entry: a non-array (or a missing list)
+    // previously produced the literal string "undefined" as the CSS value.
+    if (!Array.isArray(colors) || colors.length === 0) {
+        colors = [DEFAULT_AVATAR_COLOR];
+    }
     // Must match src/core/avatars/manager/defaults.py:_djb2 so the client
     // placeholder colour equals the server-rendered default SVG colour.
     const bytes = new TextEncoder().encode(String(seed).trim().toLowerCase());
@@ -13,7 +30,9 @@ export function getAvatarColor(seed) {
     for (let i = 0; i < bytes.length; i++) {
         h = ((h << 5) + h + bytes[i]) >>> 0;
     }
-    return colors[h % colors.length];
+    const chosen = colors[h % colors.length];
+    const value = String(chosen ?? '').trim();
+    return SAFE_CSS_COLOR.test(value) ? value : DEFAULT_AVATAR_COLOR;
 }
 
 /**
@@ -29,10 +48,16 @@ export function refreshAvatarCache() {
  */
 export function getAvatarInitials(username) {
     if (!username) return '?';
-    const name = username.trim();
+    // Strip everything that is not a letter, digit or combining mark before
+    // slicing. The result is interpolated into innerHTML at several call
+    // sites, so this is a display string, not markup: reducing it to
+    // harmless code points here means callers do not each have to remember
+    // to escape it. Also collapses whitespace so a name that starts with a
+    // space does not render as an empty-looking avatar.
+    const name = String(username).trim().replace(/[^\p{L}\p{N}\p{M}]+/gu, '');
     if (name.length === 0) return '?';
     // Return first 2 characters, or just 1 if username is 1 char
-    return name.substring(0, Math.min(2, name.length)).toUpperCase();
+    return Array.from(name).slice(0, 2).join('').toUpperCase();
 }
 
 /**
