@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url';
 // localStorage/sessionStorage serialize through JSON (strings stay strings),
 // but a value that is already a rounded JS Number is stored rounded and comes
 // back wrong forever. Every id-valued value written to storage must therefore
-// be normalized with String(...) (or JSON.stringify for a collection of ids).
-// All three write paths are covered for both storage areas: `.setItem(...)`,
-// the `safeStorageSet(area, key, value)` helper, and direct assignment
+// be normalized with String(...). A `JSON.stringify(...)` collection of ids is
+// accepted as-is, but an object literal inside it is inspected for id-keyed
+// properties whose value is not String(...)-wrapped. All three write paths are
+// covered for both storage areas: `.setItem(...)`, the
+// `safeStorageSet(area, key, value)` helper, and direct assignment
 // (`sessionStorage.foo = id`, `localStorage['k'] = id`).
 
 const SRC_ROOT = fileURLToPath(new URL('../../src/js', import.meta.url));
@@ -60,11 +62,34 @@ function splitArgs(args) {
 
 const ID_RE = new RegExp(`(?:^|[^\\w$])${ID_EXPR}(?:[^\\w$]|$)`);
 
+// An id-keyed property inside a JSON.stringify(...) argument, e.g.
+// JSON.stringify({ id: user.id, channel_id: channel.id }).
+const ID_OBJECT_KEY = /(?:^|[{,\s])([a-z][a-z0-9_]*_id|id)\s*:\s*([^,}\]]+)/g;
+
+/**
+ * True when a JSON.stringify(...) argument embeds an id-keyed property whose
+ * value is not String(...)-wrapped. A bare collection (`JSON.stringify(ids)` /
+ * `JSON.stringify([...this.mutedChannels])`) is not inspected: the ids there
+ * are opaque and conventionally already strings.
+ */
+function stringifyEmbedsRawId(value) {
+  const call = value.match(/^JSON\.stringify\s*\(/);
+  if (!call) return false;
+  const inner = value.slice(call[0].length);
+  ID_OBJECT_KEY.lastIndex = 0;
+  let match;
+  while ((match = ID_OBJECT_KEY.exec(inner))) {
+    if (!/^String\s*\(/.test(match[2].trim())) return true;
+  }
+  return false;
+}
+
 function isUnsafeIdValue(value) {
-  if (!ID_RE.test(value)) return false;
-  // A String(...) normalization or a JSON.stringify(...) collection is safe.
-  if (/^String\s*\(/.test(value) || /^JSON\.stringify\s*\(/.test(value)) return false;
-  return true;
+  // A String(...) normalization is always safe.
+  if (/^String\s*\(/.test(value)) return false;
+  // A JSON.stringify(...) call is safe only when it does not embed a raw id.
+  if (/^JSON\.stringify\s*\(/.test(value)) return stringifyEmbedsRawId(value);
+  return ID_RE.test(value);
 }
 
 export function findUnsafeIdStorage(src, file = '<inline>') {
@@ -117,6 +142,25 @@ test('matcher flags a raw id write but accepts stringified forms', () => {
   assert.equal(
     findUnsafeIdStorage("localStorage.setItem('k', JSON.stringify([...this.mutedChannels]));")
       .length,
+    0,
+  );
+  // A JSON.stringify object literal that embeds a raw id is NOT safe...
+  assert.equal(
+    findUnsafeIdStorage("localStorage.setItem('k', JSON.stringify({ id: user.id }));")
+      .length,
+    1,
+  );
+  assert.equal(
+    findUnsafeIdStorage(
+      "localStorage.setItem('k', JSON.stringify({ message_id: msg.id, total: 3 }));",
+    ).length,
+    1,
+  );
+  // ...but String(...)-wrapping the id makes it safe.
+  assert.equal(
+    findUnsafeIdStorage(
+      "localStorage.setItem('k', JSON.stringify({ id: String(user.id), channel_id: String(c.id) }));",
+    ).length,
     0,
   );
   assert.equal(findUnsafeIdStorage("localStorage.setItem('k', 'static-value');").length, 0);
