@@ -3,6 +3,7 @@
  */
 
 import { handleGatewayDispatch } from './websocket-dispatch';
+import { stringifySnowflakeIds } from './snowflakes';
 
 var WS_OPCODES = window.WS_OPCODES || {
     DISPATCH: 0,
@@ -589,7 +590,9 @@ var WebSocketManager = window.WebSocketManager || {
 
     send(data) {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) {
-            AppState.ws.send(JSON.stringify(data));
+            // Normalize every outbound id at the single funnel so a numeric
+            // snowflake can never reach the wire (and the server) rounded.
+            AppState.ws.send(JSON.stringify(stringifySnowflakeIds(data)));
         }
     },
 

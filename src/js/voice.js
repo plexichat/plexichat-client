@@ -3,6 +3,8 @@
  * Multi-peer (mesh) WebRTC using the gateway for signaling.
  */
 
+import { stringifySnowflakeIds } from './snowflakes';
+
 var VoiceManager = window.VoiceManager || {
     // Connection state
     peerConnections: new Map(), // peerUserId(string) -> RTCPeerConnection
@@ -901,7 +903,9 @@ _setupSpeakingDetection() {
     _sendVoiceStateUpdate() {
         if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) return;
 
-        AppState.ws.send(JSON.stringify({
+        // Voice frames bypass the websocket ``send`` funnel (they write to
+        // ``AppState.ws`` directly), so normalize ids here too.
+        AppState.ws.send(JSON.stringify(stringifySnowflakeIds({
             op: this.OPCODES.VOICE_STATE_UPDATE,
             d: {
                 channel_id: this.currentChannelId,
@@ -910,7 +914,7 @@ _setupSpeakingDetection() {
                 self_video: this.isVideoEnabled,
                 self_stream: this.isScreenSharing
             }
-        }));
+        })));
     },
 
     /**
@@ -919,10 +923,12 @@ _setupSpeakingDetection() {
     _sendVoiceMessage(opcode, data) {
         if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) return;
 
-        AppState.ws.send(JSON.stringify({
+        // Signaling payloads carry channel_id / target_user_id / peer_id;
+        // stringify them at this single choke point so every caller is safe.
+        AppState.ws.send(JSON.stringify(stringifySnowflakeIds({
             op: opcode,
             d: data
-        }));
+        })));
     },
 
     /**

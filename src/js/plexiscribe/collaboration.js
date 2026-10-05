@@ -1,3 +1,5 @@
+import { stringifySnowflakeIds } from '../snowflakes';
+
 var pendingOps = [];
 var wsConnection = null;
 var opCounter = 0;
@@ -313,7 +315,7 @@ function broadcastDelta(delta) {
     }
     if (!wsConnection || wsConnection.readyState !== WebSocket.OPEN) return false;
 
-    wsConnection.send(JSON.stringify({ op: 62, d: { artifact_id: String(artifactId), op: op } }));
+    wsConnection.send(JSON.stringify(stringifySnowflakeIds({ op: 62, d: { artifact_id: artifactId, op: op } })));
     return true;
 }
 
