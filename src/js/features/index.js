@@ -181,8 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const standardItems = [
                 { label: 'Reply', action: 'reply', icon: 'arrow-bend-up-left', handler: () => { if (typeof setReplyTo === 'function') setReplyTo(message); }},
                 { label: 'Copy Text', action: 'copy', icon: 'copy', handler: () => {
-                    navigator.clipboard.writeText(message.content || '');
-                    if (typeof showToast === 'function') window.showToast('Copied to clipboard', 'success');
+                    window.copyToClipboard(message.content || '', 'Copied to clipboard');
                 }},
                 { separator: true },
             ];

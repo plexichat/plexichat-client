@@ -20,8 +20,8 @@ const MessageActions = {
                     if (typeof window.addReaction === 'function') window.addReaction(message.id, emoji);
                 }, serverId);
             }},
-            { label: "Copy Text", action: "copy", icon: "copy", handler: () => { navigator.clipboard.writeText(message.content || ""); if (typeof showToast === 'function') window.showToast("Copied to clipboard", "success"); } },
-            { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { navigator.clipboard.writeText(message.id); if (typeof showToast === 'function') window.showToast("Message ID copied", "success"); } },
+            { label: "Copy Text", action: "copy", icon: "copy", handler: () => { window.copyToClipboard(message.content || "", "Copied to clipboard"); } },
+            { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { window.copyToClipboard(String(message.id), "Message ID copied"); } },
             { separator: true },
             { label: isPinned ? "Unpin Message" : "Pin Message", action: "pin", icon: "push-pin", handler: () => isPinned ? (typeof window.unpinMessage === 'function' ? window.unpinMessage(message.id) : null) : (typeof window.pinMessage === 'function' ? window.pinMessage(message.id) : null) },
         ];

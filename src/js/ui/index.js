@@ -136,6 +136,7 @@ import {
     sanitizeUrl,
     sanitizeCssColor,
 } from './sanitize.js';
+import { copyToClipboard } from './clipboard.js';
 
 // Preserve the original ui.js runtime globals so non-module callers keep working.
 window.EmojiPicker = EmojiPicker;
@@ -181,5 +182,6 @@ Object.assign(window, {
     escapeAttribute,
     sanitizeUrl,
     sanitizeCssColor,
+    copyToClipboard,
     scrollToMessage,
 });

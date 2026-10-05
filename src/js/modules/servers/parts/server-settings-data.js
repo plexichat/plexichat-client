@@ -80,8 +80,7 @@ async function loadServerEmoji(serverId) {
     // Add event listeners
     list.querySelectorAll('.copy-emoji-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-            navigator.clipboard.writeText(btn.dataset.code);
-            window.showToast('Emoji code copied!', 'success');
+            window.copyToClipboard(btn.dataset.code, 'Emoji code copied!');
         });
     });
     
