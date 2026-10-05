@@ -54,6 +54,7 @@ var VoiceManager = window.VoiceManager || {
     _consented: false,
     _pttMode: false,
     _pttKey: 'KeyV',
+    _contextMenuBindTimer: null,
     _speakingDetectionEnabled: true,
     _connectionStatsInterval: null,
     _turnRefreshTimer: null,
@@ -1626,17 +1627,38 @@ setAcousticDefenseEnabled(enabled) {
         }
     },
 
+    /**
+     * True when a key event originated in a text-entry context, so push-to-talk
+     * can ignore it. The handler is bound to `document`, so without this check
+     * typing "v" in the composer unmuted the microphone AND still inserted the
+     * character; the same applied to any focused input, textarea or
+     * contenteditable, including the search box and settings forms.
+     * @param {KeyboardEvent} e
+     * @returns {boolean}
+     */
+    _isTypingTarget(e) {
+        const target = e.target;
+        if (!target || !target.tagName) return false;
+        const tag = target.tagName.toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        return target.isContentEditable === true;
+    },
+
     _setupPttListeners() {
         this._removePttListeners();
         this._pttKeyDownHandler = (e) => {
-            if (e.code === this._pttKey && this._pttMode) {
-                this.setSelfMute(false);
-            }
+            if (e.code !== this._pttKey || !this._pttMode) return;
+            if (this._isTypingTarget(e)) return;
+            // PTT is a held-key interaction, so stop the browser scrolling or
+            // quick-finding on the same key.
+            e.preventDefault();
+            this.setSelfMute(false);
         };
         this._pttKeyUpHandler = (e) => {
-            if (e.code === this._pttKey && this._pttMode) {
-                this.setSelfMute(true);
-            }
+            if (e.code !== this._pttKey || !this._pttMode) return;
+            if (this._isTypingTarget(e)) return;
+            e.preventDefault();
+            this.setSelfMute(true);
         };
         document.addEventListener('keydown', this._pttKeyDownHandler);
         document.addEventListener('keyup', this._pttKeyUpHandler);
@@ -1670,11 +1692,11 @@ setAcousticDefenseEnabled(enabled) {
 
         menu.innerHTML = `
             <div class="voice-context-menu-item" data-action="mute">
-                ${isMuted ? 'Unmute' : 'Mute'} @${username}
+                ${isMuted ? 'Unmute' : 'Mute'} @${window.escapeHtml(username)}
             </div>
             <div class="voice-context-menu-item" data-action="volume">
                 Adjust Volume
-                <input type="range" min="0" max="200" value="100" class="voice-volume-slider" data-peer="${peerId}">
+                <input type="range" min="0" max="200" value="100" class="voice-volume-slider" data-peer="${window.escapeAttribute(peerId)}">
             </div>
             <div class="voice-context-menu-item" data-action="profile">View Profile</div>
         `;
@@ -1708,12 +1730,26 @@ setAcousticDefenseEnabled(enabled) {
                 this._hideParticipantContextMenu();
             }
         };
-        setTimeout(() => {
+        // Deferring the bind by a tick is what stops the same click that opened
+        // the menu from immediately dismissing it. It also opened a leak: hide()
+        // ran (on disconnect, or on the next right-click) before this timer
+        // fired, cleared the handler reference, and then the timer attached a
+        // document listener that nothing would ever remove. Keep the timer id
+        // so hide() can cancel it, and re-check that the menu is still live.
+        this._contextMenuBindTimer = setTimeout(() => {
+            this._contextMenuBindTimer = null;
+            if (!this._contextMenuDismissHandler || !menu.isConnected) return;
             document.addEventListener('click', this._contextMenuDismissHandler);
         }, 0);
     },
 
     _hideParticipantContextMenu() {
+        // Cancel a pending bind first, otherwise it attaches a listener after
+        // this cleanup has already run.
+        if (this._contextMenuBindTimer) {
+            clearTimeout(this._contextMenuBindTimer);
+            this._contextMenuBindTimer = null;
+        }
         const menu = document.getElementById('voice-context-menu');
         if (menu) menu.remove();
         if (this._contextMenuDismissHandler) {
