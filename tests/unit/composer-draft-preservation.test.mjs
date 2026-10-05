@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const app = fs.readFileSync(new URL('../../src/js/app.js', import.meta.url), 'utf8');
+const cloud = fs.readFileSync(
+  new URL('../../src/js/friends/notes/cloud.js', import.meta.url),
+  'utf8',
+);
 
 // The composer used to clear `messageInput` once, unconditionally, after the
 // edit/send branches. That wiped the draft even when the server refused the
@@ -37,5 +41,42 @@ test('a refused send does not clear the composer draft', () => {
     body,
     /messageInput\.value = "";\s*\n\s*\} finally \{/,
     'no unconditional clear runs after the send/edit branches',
+  );
+});
+
+test('sendPersonalNote reports a refusal with null', () => {
+  assert.match(
+    cloud,
+    /Failed to update note:[\s\S]{0,120}?return null;/,
+    'a refused edit reports null',
+  );
+  assert.match(
+    cloud,
+    /Failed to save note:[\s\S]{0,120}?return null;/,
+    'a refused send reports null',
+  );
+});
+
+test('a refused personal note keeps the draft', () => {
+  const body = submitHandler();
+  assert.match(
+    body,
+    /const saved = await window\.sendPersonalNote\(content\);/,
+    'the notes branch inspects the save result',
+  );
+  assert.match(body, /if \(saved === null\) return;/, 'a refused note keeps the draft');
+});
+
+test('a failed upload batch keeps the files queued', () => {
+  const body = submitHandler();
+  assert.match(
+    body,
+    /if \(results\.length === 0\) \{[\s\S]{0,200}?return;/,
+    'an all-failed upload batch returns before clearing the queue',
+  );
+  assert.match(
+    body,
+    /if \(sent === null\) \{\s*uploadStatus\?\.remove\(\);\s*return;\s*\}\s*messageInput\.value = "";\s*AppState\.pendingAttachments = \[\];\s*clearAttachmentPreviews\(\);/,
+    'the attachment queue is cleared only after a successful send',
   );
 });

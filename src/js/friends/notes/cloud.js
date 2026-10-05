@@ -47,10 +47,11 @@ export async function loadPersonalNotesFromCloud() {
 /**
  * Send a personal note (local or via API)
  * @param {string} content - Note content
- * @returns {Promise<void>}
+ * @returns {Promise<boolean|null>} true when saved, null when refused, so
+ *   the composer can keep the draft instead of clearing it unconditionally.
  */
 export async function sendPersonalNote(content) {
-    if (!content.trim()) return;
+    if (!content.trim()) return null;
 
     // If we have a server-side notes channel, use the regular message API
     if (AppState.currentChannel?.id && AppState.currentChannel.id !== 'personal-notes') {
@@ -68,7 +69,7 @@ export async function sendPersonalNote(content) {
             );
             if (result.error) {
                 window.showToast('Failed to update note: ' + result.error.message, 'error');
-                return;
+                return null;
             }
             AppState.editingMessage = null;
             delete document.getElementById('message-input').dataset.editId;
@@ -78,12 +79,12 @@ export async function sendPersonalNote(content) {
             const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content);
             if (result.error) {
                 window.showToast('Failed to save note: ' + result.error.message, 'error');
-                return;
+                return null;
             }
             // Message will be added via handleNewMessage
             window.showToast('Note saved', 'success');
         }
-        return;
+        return true;
     }
 
     // Fallback to local storage
@@ -139,6 +140,8 @@ export async function sendPersonalNote(content) {
 
         window.showToast('Note saved', 'success');
     }
+
+    return true;
 }
 
 // Import dependencies (external modules are exposed as window globals)

@@ -1557,7 +1557,9 @@ function setupEventListeners() {
 
     // Handle personal notes separately
     if (AppState.currentChannel?.channel_type === "notes") {
-      await window.sendPersonalNote(content);
+      const saved = await window.sendPersonalNote(content);
+      // Keep the note draft when the save is refused, matching the message path.
+      if (saved === null) return;
       messageInput.value = "";
       return;
     }
@@ -1608,35 +1610,42 @@ function setupEventListeners() {
           (r) => r !== null,
         );
 
-        if (results.length > 0) {
-          // Group all successful attachments into the message
-          const attachments = results.map((res) => {
-            const uploaded = res.result || res;
-            return {
-              filename: res.file.name,
-              content_type: uploaded.content_type,
-              size: uploaded.size,
-              url: uploaded.url,
-              hash: uploaded.hash,
-              metadata: {
-                file_id: uploaded.id,
-                thumbnails: uploaded.thumbnails || null,
-              },
-            };
-          });
-
-          const sent = await window.sendMessage(
-            content || "",
-            AppState.replyingTo?.id || null,
-            attachments,
-          );
-          // If the message itself failed after the uploads succeeded, leave
-          // the draft and the attachment queue intact so a retry does not
-          // re-upload the files.
-          if (sent === null) return;
-          messageInput.value = "";
+        if (results.length === 0) {
+          // Every upload was refused. Keep the draft and the file queue so the
+          // user can retry without re-picking the files.
+          uploadStatus?.remove();
+          return;
         }
 
+        // Group all successful attachments into the message
+        const attachments = results.map((res) => {
+          const uploaded = res.result || res;
+          return {
+            filename: res.file.name,
+            content_type: uploaded.content_type,
+            size: uploaded.size,
+            url: uploaded.url,
+            hash: uploaded.hash,
+            metadata: {
+              file_id: uploaded.id,
+              thumbnails: uploaded.thumbnails || null,
+            },
+          };
+        });
+
+        const sent = await window.sendMessage(
+          content || "",
+          AppState.replyingTo?.id || null,
+          attachments,
+        );
+        // If the message itself failed after the uploads succeeded, leave
+        // the draft and the attachment queue intact so a retry does not
+        // re-upload the files.
+        if (sent === null) {
+          uploadStatus?.remove();
+          return;
+        }
+        messageInput.value = "";
         AppState.pendingAttachments = [];
         clearAttachmentPreviews();
       } else if (content) {
