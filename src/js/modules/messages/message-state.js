@@ -166,15 +166,37 @@ window.MessageState = window.MessageState || (function() {
 
                 // Maintain scroll position
                 const scrollHeightBefore = container.scrollHeight;
+                const scrollTopBefore = container.scrollTop;
                 
                 // We need to re-render without scrolling to bottom
                 if (typeof window.renderMessages === 'function') {
                     window.renderMessages(channelId);
-                    
-                    // Adjust scroll to stay at same message
-                    requestAnimationFrame(() => {
-                        container.scrollTop = container.scrollHeight - scrollHeightBefore;
-                    });
+
+                    // Adjust scroll to stay anchored on the same message.
+                    //
+                    // Two bugs lived here. The old expression used the growth
+                    // delta as an absolute scrollTop, which is only correct
+                    // when scrollTopBefore happened to be 0. And it read
+                    // scrollHeight inside a single requestAnimationFrame, while
+                    // renderMessages is throttled (RENDER_THROTTLE_MS) and often
+                    // had not painted yet -- so the delta was 0 and the list
+                    // jumped to the very top, losing the user's place.
+                    //
+                    // Wait (bounded) for the list to actually grow, then apply
+                    // the correct anchor: old position + height delta.
+                    const MAX_ANCHOR_FRAMES = 30; // ~500ms, covers the render throttle
+                    let frames = 0;
+                    const applyAnchor = () => {
+                        const grew = container.scrollHeight > scrollHeightBefore;
+                        if (grew || frames >= MAX_ANCHOR_FRAMES) {
+                            container.scrollTop =
+                                scrollTopBefore + (container.scrollHeight - scrollHeightBefore);
+                            return;
+                        }
+                        frames += 1;
+                        requestAnimationFrame(applyAnchor);
+                    };
+                    requestAnimationFrame(applyAnchor);
                 }
             } catch (err) {
                 console.warn('Failed to load older messages:', err);
@@ -184,13 +206,17 @@ window.MessageState = window.MessageState || (function() {
         },
 
         async sendMessage(content, replyToId = null, attachments = null, embeds = null, poll = null) {
-            if (!AppState.currentChannel) return;
+            if (!AppState.currentChannel) return null;
             if (typeof window.stopTypingIndicator === 'function') window.stopTypingIndicator();
 
             const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content, replyToId, attachments, embeds, poll);
             if (result.error) {
                 if (typeof showToast === 'function') window.showToast("Failed to send message: " + result.error.message, "error");
-                return;
+                // Explicit failure signal. Resolving with no value made a
+                // failed send indistinguishable from a successful one, so
+                // callers cleared the composer's draft and attachments even
+                // though the message never reached the server.
+                return null;
             }
 
             if (result && result.id) {
@@ -199,10 +225,11 @@ window.MessageState = window.MessageState || (function() {
                 if (typeof window.handleNewMessage === 'function') window.handleNewMessage(result);
             }
             if (typeof window.clearReplyTo === 'function') window.clearReplyTo();
+            return result;
         },
 
         async editMessage(messageId, content) {
-            if (!AppState.currentChannel) return;
+            if (!AppState.currentChannel) return null;
             // Optimistic-concurrency token from the RENDERED message: the
             // server rejects the edit (409 EDIT_CONFLICT) when someone else
             // modified it since we last saw it.
@@ -214,13 +241,14 @@ window.MessageState = window.MessageState || (function() {
             const result = await PlexiAPI.editMessage(AppState.currentChannel.id, messageId, content, expectedEditedAt);
             if (result.error) {
                 if (typeof showToast === 'function') window.showToast("Failed to edit message: " + result.error.message, "error");
-                return;
+                return null;
             }
             if (result && result.id) {
                 if (typeof window.handleMessageUpdate === 'function') window.handleMessageUpdate(result);
             }
             if (typeof window.cancelEdit === 'function') window.cancelEdit();
             if (typeof showToast === 'function') window.showToast("Message edited", "success");
+            return result;
         },
 
         async deleteMessage(messageId, handlers) {

@@ -102,6 +102,36 @@ if (!window.PLEXICHAT_APP_READY) {
   });
 }
 
+// Global error surface. There was no window 'error' or 'unhandledrejection'
+// listener anywhere in the client, which is why several failures presented as
+// silence rather than as an error: the message-list pagination latch stayed
+// engaged forever after one rejected fetch, and a batch of clipboard writes
+// reported success while their promises rejected. Both are now caught here.
+if (!window.PLEXICHAT_GLOBAL_ERRORS_BOUND) {
+  window.PLEXICHAT_GLOBAL_ERRORS_BOUND = true;
+
+  window.addEventListener("error", (event) => {
+    console.error("Uncaught error:", event.error || event.message);
+  });
+
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    // Re-thrown control-flow sentinels are not failures worth reporting.
+    if (reason && typeof reason === "object" && reason.__silent === true) return;
+    console.error("Unhandled promise rejection:", reason);
+    const message =
+      (reason && (reason.message || reason.error_description)) ||
+      (typeof reason === "string" ? reason : null);
+    if (message && typeof window.showToast === "function") {
+      try {
+        window.showToast(`Something went wrong: ${message}`, "error");
+      } catch {
+        // The toast surface may itself be the thing that is broken.
+      }
+    }
+  });
+}
+
 // Global typing shims to prevent ReferenceError from breaking UI wiring.
 if (typeof window.sendTypingIndicator !== "function") {
   window.sendTypingIndicator = function sendTypingIndicatorShim() {
@@ -1493,13 +1523,37 @@ function setupEventListeners() {
   const messageForm = document.getElementById("message-form");
   const messageInput = document.getElementById("message-input");
 
+  // In-flight guard for the composer. Enter is mapped to
+  // messageForm.requestSubmit(), and the textarea used to be cleared only
+  // after the awaited round trip, so a fast double-Enter (or key auto-repeat,
+  // or an IME commit) could post the same text twice. One flag plus a
+  // disabled/aria-busy submit button closes that window.
+  let composerSendInFlight = false;
+  const composerSubmitButton = messageForm?.querySelector(
+    'button[type="submit"], .send-btn',
+  );
+
+  function setComposerBusy(isBusy) {
+    if (composerSubmitButton) {
+      composerSubmitButton.disabled = isBusy;
+      composerSubmitButton.setAttribute("aria-busy", isBusy ? "true" : "false");
+    }
+    messageInput?.setAttribute("aria-busy", isBusy ? "true" : "false");
+  }
+
   messageForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (composerSendInFlight) return;
+
     var content = messageInput.value.trim();
     const hasAttachments =
       AppState.pendingAttachments && AppState.pendingAttachments.length > 0;
 
     if (!content && !hasAttachments) return;
+
+    composerSendInFlight = true;
+    setComposerBusy(true);
+    try {
 
     // Handle personal notes separately
     if (AppState.currentChannel?.channel_type === "notes") {
@@ -1511,9 +1565,13 @@ function setupEventListeners() {
     const editId = messageInput.dataset.editId;
 
     if (editId) {
-      await window.editMessage(editId, content);
-      messageInput.value = "";
-      delete messageInput.dataset.editId;
+      const edited = await window.editMessage(editId, content);
+      // Only drop the edit buffer when the server accepted the edit. On
+      // failure the text stays in the box so it can be retried.
+      if (edited !== null) {
+        messageInput.value = "";
+        delete messageInput.dataset.editId;
+      }
     } else {
       // Upload attachments in parallel if any
       if (hasAttachments) {
@@ -1567,23 +1625,36 @@ function setupEventListeners() {
             };
           });
 
-          await window.sendMessage(
+          const sent = await window.sendMessage(
             content || "",
             AppState.replyingTo?.id || null,
             attachments,
           );
+          // If the message itself failed after the uploads succeeded, leave
+          // the draft and the attachment queue intact so a retry does not
+          // re-upload the files.
+          if (sent === null) return;
           messageInput.value = "";
         }
 
         AppState.pendingAttachments = [];
         clearAttachmentPreviews();
       } else if (content) {
-        await window.sendMessage(content, AppState.replyingTo?.id || null);
+        const sent = await window.sendMessage(
+          content,
+          AppState.replyingTo?.id || null,
+        );
+        // Leave the draft in the box on failure so it can be retried.
+        if (sent === null) return;
         messageInput.value = "";
       }
     }
-
-    messageInput.value = "";
+    } finally {
+      // Runs on every exit path, including the early returns above, so the
+      // composer can never be left permanently locked.
+      composerSendInFlight = false;
+      setComposerBusy(false);
+    }
   });
 
   messageInput?.addEventListener("input", (e) => {
@@ -1945,8 +2016,7 @@ function setupEventListeners() {
   document.getElementById("copy-invite-btn")?.addEventListener("click", () => {
     const input = document.getElementById("invite-link");
     if (input) {
-      navigator.clipboard.writeText(input.value);
-      window.showToast("Invite link copied!", "success");
+      window.copyToClipboard(input.value, "Invite link copied!");
     }
   });
 
@@ -1971,8 +2041,7 @@ function setupEventListeners() {
   document.getElementById("copy-code-btn")?.addEventListener("click", () => {
     const codeEl = document.getElementById("invite-code-value");
     if (codeEl) {
-      navigator.clipboard.writeText(codeEl.textContent);
-      window.showToast("Invite code copied!", "success");
+      window.copyToClipboard(codeEl.textContent, "Invite code copied!");
     }
   });
 
