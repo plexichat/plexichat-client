@@ -539,7 +539,7 @@ var NotificationManager = window.NotificationManager || {
                           Array.isArray(message.mentions) &&
                           message.mentions.map(String).includes(myId);
         
-        const avatarUrl = typeof getUserAvatarUrl === 'function' ? getUserAvatarUrl(message.author_id) : null;
+        const avatarUrl = typeof window.getAvatarUrl === 'function' ? window.getAvatarUrl(message.author_id) : null;
 
         const mentionTarget = {
             channel_id: message.channel_id ?? null,
@@ -574,7 +574,7 @@ var NotificationManager = window.NotificationManager || {
     // Handle friend request notification
     onFriendRequest(data) {
         const username = data.username || 'Someone';
-        const avatarUrl = typeof getUserAvatarUrl === 'function' ? getUserAvatarUrl(data.user_id) : null;
+        const avatarUrl = typeof window.getAvatarUrl === 'function' ? window.getAvatarUrl(data.user_id) : null;
         
         this.showBrowserNotification(
             'New Friend Request',

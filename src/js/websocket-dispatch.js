@@ -141,9 +141,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
         }
 
         case 'MESSAGE_ACK':
-            if (typeof handleMessageAck === 'function') {
-                handleMessageAck(data);
-            } else if (window.MessageState && typeof window.MessageState.handleMessageAck === 'function') {
+            if (window.MessageState && typeof window.MessageState.handleMessageAck === 'function') {
                 window.MessageState.handleMessageAck(data);
             }
             break;
