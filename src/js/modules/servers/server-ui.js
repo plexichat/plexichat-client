@@ -156,9 +156,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     const mobileMembersBtn = document.getElementById('mobile-members-btn');
     const contentSubtitle = document.getElementById('content-subtitle');
 
-    if (typeof clearAllTypingState === 'function') {
-        clearAllTypingState();
-    }
+    window.MessageState?.clearAllTypingState?.();
 
     if (serverId === 'home') {
         AppState.currentServer = null;

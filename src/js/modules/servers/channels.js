@@ -180,9 +180,7 @@ async function selectChannel(channelId) {
     // Clear typing state for previous channel and stop our own typing
     const prevChannelId = AppState.currentChannel?.id;
     if (prevChannelId && String(prevChannelId) !== String(channelId)) {
-        if (typeof clearTypingStateForChannel === 'function') {
-            clearTypingStateForChannel(prevChannelId);
-        }
+        window.MessageState?.clearTypingStateForChannel?.(prevChannelId);
         if (typeof stopTypingIndicator === 'function') {
             stopTypingIndicator();
         }

@@ -66,9 +66,7 @@ async function selectChannel(channelId) {
     // Clear typing state for previous channel and stop our own typing
     const prevChannelId = AppState.currentChannel?.id;
     if (prevChannelId && String(prevChannelId) !== String(channelId)) {
-        if (typeof clearTypingStateForChannel === 'function') {
-            clearTypingStateForChannel(prevChannelId);
-        }
+        window.MessageState?.clearTypingStateForChannel?.(prevChannelId);
         if (typeof stopTypingIndicator === 'function') {
             stopTypingIndicator();
         }
@@ -427,6 +425,10 @@ function showServerMenu(x, y, server) {
 /**
  * Open server profile modal (for non-admins to see their profile in this server)
  */
+
+// Expose to the classic-script callers (members.js and channels.js resolve
+// this through the bare global when the timeouts change).
+window.updateMessageInputStatus = updateMessageInputStatus;
 
 export {
   PREFETCH_QUEUE,

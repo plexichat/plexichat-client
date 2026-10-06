@@ -2369,6 +2369,8 @@ function setupEventListeners() {
 // This ensures no conflicts with MobileManager
 
 window.updateUserPanel = updateUserPanel;
+window.showServerStatusNotice = showServerStatusNotice;
+window.hideServerStatusNotice = hideServerStatusNotice;
 
 // Attachment preview functions
 function renderAttachmentPreviews() {

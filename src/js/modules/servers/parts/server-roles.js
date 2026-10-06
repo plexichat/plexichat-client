@@ -373,6 +373,10 @@ function renderRolesList(serverId, roles) {
 
 // ==================== Server Settings Helpers ====================
 
+// Expose to the classic-script callers (live-update.js resolves this through
+// the bare global after an inbound gateway event).
+window.loadServerRoles = loadServerRoles;
+
 export {
   loadServerRoles,
   renderRolesList,

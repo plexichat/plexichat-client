@@ -311,6 +311,7 @@ window.createServer = createServer;
 window.handleInviteCode = handleInviteCode;
 window.refreshUnreadCounts = refreshUnreadCounts;
 window.updateUnreadUI = updateUnreadUI;
+window.updateTotalUnreadBadge = updateTotalUnreadBadge;
 
 export {
   refreshUnreadCounts,

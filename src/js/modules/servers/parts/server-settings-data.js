@@ -613,6 +613,12 @@ function markServerActivity(serverId, hasActivity) {
 
 // ==================== Unread Counts ====================
 
+// Expose to the classic-script callers (live-update.js resolves these through
+// the bare global after an inbound gateway event).
+window.loadServerInvites = loadServerInvites;
+window.loadServerWebhooks = loadServerWebhooks;
+window.loadServerBans = loadServerBans;
+
 export {
   loadChannelSettings,
   loadServerEmoji,

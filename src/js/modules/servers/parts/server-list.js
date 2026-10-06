@@ -228,9 +228,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     const contentSubtitle = document.getElementById('content-subtitle');
     
     // Clear all typing state when switching servers
-    if (typeof clearAllTypingState === 'function') {
-        clearAllTypingState();
-    }
+    window.MessageState?.clearAllTypingState?.();
     
     if (serverId === 'home') {
         // If we are already on the home screen, a second click should
