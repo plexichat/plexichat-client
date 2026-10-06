@@ -297,3 +297,9 @@ export function bufferToBase64url(buffer) {
     const base64 = btoa(binary);
     return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
 }
+
+// Expose the escape helper as a global bridge: the classic-script settings UI
+// resolves it through the bare name (`typeof settingsEscapeHtml`).
+if (typeof window !== 'undefined') {
+    window.settingsEscapeHtml = settingsEscapeHtml;
+}

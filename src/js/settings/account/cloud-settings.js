@@ -180,3 +180,8 @@ export async function loadCloudSettingsForSettingsPage() {
         console.warn('Failed to load messaging settings:', err);
     }
 }
+
+// Classic-script callers resolve this through the bare global.
+if (typeof window !== 'undefined') {
+    window.loadCloudSettingsForSettingsPage = loadCloudSettingsForSettingsPage;
+}

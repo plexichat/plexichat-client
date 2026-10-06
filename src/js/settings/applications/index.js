@@ -313,3 +313,8 @@ export function setupApplicationHandlers() {
         }
     });
 }
+
+// Classic-script callers resolve this through the bare global.
+if (typeof window !== 'undefined') {
+    window.loadApplications = loadApplications;
+}
