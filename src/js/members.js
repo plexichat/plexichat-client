@@ -825,6 +825,7 @@ function hideTierLimitsTooltip() {
 }
 
 window.loadMembers = loadMembers;
+window.renderMembersList = renderMembersList;
 window.showMemberProfile = showMemberProfile;
 window.handleMembersChunk = handleMembersChunk;
 window.unbanMember = unbanMember;

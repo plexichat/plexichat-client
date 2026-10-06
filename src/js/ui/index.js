@@ -116,16 +116,19 @@ import { renderMarkdown, scrollToMessage } from './markdown.js';
 import {
     getAvatarColor,
     refreshAvatarCache,
+    getAvatarInitials,
     renderAvatar,
     renderProfileAvatar,
     loadAvatarByUserId,
     loadServerIconByServerId,
 } from './avatar.js';
+import { getAvatarUrl, getServerIconUrl } from './media.js';
 import {
     applyTheme,
     applyLayoutMode,
     applyAccentColor,
     loadSavedTheme,
+    setupSidebarToggle,
     loadCloudSettings,
     syncSettingToCloud,
 } from './theme.js';
@@ -157,7 +160,11 @@ Object.assign(window, {
     renderMarkdown,
     renderAvatar,
     getAvatarColor,
+    getAvatarUrl,
+    getAvatarInitials,
+    getServerIconUrl,
     refreshAvatarCache,
+    setupSidebarToggle,
     renderProfileAvatar,
     loadAvatarByUserId,
     applyTheme,
