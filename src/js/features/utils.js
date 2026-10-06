@@ -41,8 +41,15 @@ export function escapeAttribute(str) {
  */
 export function formatTimestamp(ts) {
     if (!ts) return '';
-    const date = new Date(typeof ts === 'string' ? ts : ts * 1000);
-    return date.toLocaleString();
+    // The API serves Unix milliseconds. A numeric value below the millisecond
+    // epoch boundary is read as seconds (legacy callers), and a non-numeric
+    // string is parsed as a date string.
+    let value = ts;
+    if (typeof ts === 'number' || /^\d+$/.test(String(ts))) {
+        const n = Number(ts);
+        value = n < 10000000000 ? n * 1000 : n;
+    }
+    return new Date(value).toLocaleString();
 }
 
 /**

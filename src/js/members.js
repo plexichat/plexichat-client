@@ -530,10 +530,11 @@ async function showMemberProfile(member) {
         statusEl.className = `profile-status ${status}`;
     }
     
-    // Populate created at (Unix timestamp is in seconds, need milliseconds)
+    // Populate created at (Unix milliseconds from the REST API)
     const createdAtEl = modal.querySelector('#profile-created-at');
     if (createdAtEl && userData.created_at) {
-        // created_at is Unix timestamp in seconds, multiply by 1000 for JS Date
+        // created_at is Unix milliseconds; tolerate a seconds value from an
+        // older response by scaling anything below the millisecond boundary.
         const timestamp = userData.created_at < 10000000000 ? userData.created_at * 1000 : userData.created_at;
         const date = new Date(timestamp);
         createdAtEl.textContent = date.toLocaleDateString(undefined, {
