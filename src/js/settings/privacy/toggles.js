@@ -46,16 +46,21 @@ export function setupPrivacyToggles() {
         // Map the boolean toggle onto the server's allow_dms_from enum
         // (everyone | friends | none): enabled -> everyone, disabled ->
         // friends only, matching the UI description.
-        const allowedFrom = e.target.checked ? 'everyone' : 'friends';
+        const input = e.target;
+        const requested = input.checked;
+        const allowedFrom = requested ? 'everyone' : 'friends';
         try {
             const result = await PlexiAPI.updateMessagingSettings({ allow_dms_from: allowedFrom });
             if (result && result.error) {
-                window.showToast(result.error.message || result.error || 'Failed to update DM settings', 'error');
-                return;
+                throw new Error(result.error.message || String(result.error));
             }
             window.showToast('DM settings updated', 'success');
         } catch (err) {
+            // Revert the control so it keeps showing the last saved state,
+            // mirroring saveMessagingToggle: otherwise a refused write leaves
+            // the toggle displaying a value the server never stored.
             console.warn('Failed to update DM settings:', err);
+            input.checked = !requested;
             window.showToast('Failed to update DM settings', 'error');
         }
     });
