@@ -8,6 +8,27 @@ import { settingsEscapeHtml, base64urlToBuffer, bufferToBase64url } from '../uti
 import { PlexiAPI } from '../../api.js';
 
 /**
+ * Formats a passkey's creation timestamp for display.
+ *
+ * The API serves ``created_at`` in Unix milliseconds (the passkey manager
+ * stamps it with the millisecond helper). A value below the millisecond
+ * epoch boundary is read as seconds so a legacy response still renders
+ * correctly instead of landing in the year ~55,000.
+ *
+ * @param {number|string|null} createdAt - Passkey creation timestamp
+ * @returns {string} Localized date, or 'Unknown' when absent or invalid
+ * @function
+ * @export
+ * @name formatPasskeyCreatedAt
+ */
+export function formatPasskeyCreatedAt(createdAt) {
+    const value = Number(createdAt);
+    if (!Number.isFinite(value) || value <= 0) return 'Unknown';
+    const ms = value < 10000000000 ? value * 1000 : value;
+    return new Date(ms).toLocaleDateString();
+}
+
+/**
  * Loads passkeys from the server
  * @async
  * @function
@@ -41,7 +62,7 @@ export async function loadPasskeys() {
                         </div>
                         <div class="passkey-details">
                             <span class="passkey-name">${settingsEscapeHtml(pk.device_name || 'Unknown Device')}</span>
-                            <span class="passkey-meta">${pk.device_type || 'Passkey'} • Added ${new Date(pk.created_at * 1000).toLocaleDateString()}</span>
+                            <span class="passkey-meta">${pk.device_type || 'Passkey'} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>
                         </div>
                     </div>
                     <div class="passkey-actions">
