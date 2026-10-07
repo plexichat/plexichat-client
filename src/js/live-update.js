@@ -32,9 +32,14 @@ var LiveUpdate = window.LiveUpdate || (function () {
     function emit(event, data) {
         var hs = listeners[event];
         if (!hs || !hs.length) return;
-        for (var i = 0; i < hs.length; i++) {
+        // Snapshot the handler list: a handler may call on()/off() while an
+        // emit is in progress, and iterating the live array would then skip
+        // handlers (splice shifts indices) or drag newly added handlers into
+        // the current emit. A copy keeps the in-progress emit stable.
+        var snapshot = hs.slice();
+        for (var i = 0; i < snapshot.length; i++) {
             try {
-                hs[i](data);
+                snapshot[i](data);
             } catch (err) {
                 console.error('[LiveUpdate] handler for "' + event + '" threw:', err);
             }
