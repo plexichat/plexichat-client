@@ -43,6 +43,26 @@ const _threadsCache = {}; // channelId -> threads[]
 let _activeThreadId = null;
 
 /**
+ * Normalize a thread message timestamp to a Date.
+ *
+ * The API serves Unix milliseconds but older responses may use seconds, and
+ * either may arrive as a digit-only string. `new Date('1718452800000')` is
+ * Invalid Date while `new Date(1718452800000)` is valid, so coerce
+ * digit-only strings to Number first -- otherwise every thread message with
+ * a string created_at renders "Invalid Date".
+ *
+ * @param {number|string} ts - Unix timestamp (seconds or milliseconds).
+ * @returns {Date} The normalized date.
+ */
+export function normalizeThreadTimestamp(ts) {
+    let value = ts || 0;
+    if (typeof value === 'string' && /^\d+$/.test(value)) {
+        value = Number(value);
+    }
+    return new Date(value > 0 && value < 1e12 ? value * 1000 : value);
+}
+
+/**
  * Run a thread action and report its outcome.
  *
  * PlexiAPI.request resolves with ``{error}`` rather than throwing, so an action
@@ -262,7 +282,7 @@ async function refreshThreadMessages() {
         if (res.error) { container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(res.error.message)}</p></div>`; return; }
         const msgs = Array.isArray(res) ? res : (res.messages||res.results||[]);
         if (msgs.length===0) { container.innerHTML='<div class="empty-state"><p>No messages yet</p></div>'; return; }
-        container.innerHTML = msgs.map(m=>{ const _ts = m.created_at||m.timestamp||0; const _d = new Date(_ts > 0 && _ts < 1e12 ? _ts*1000 : _ts); return `<div class="thread-msg"><div class="thread-msg-author">${window.escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${window.escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
+        container.innerHTML = msgs.map(m=>{ const _d = normalizeThreadTimestamp(m.created_at||m.timestamp||0); return `<div class="thread-msg"><div class="thread-msg-author">${window.escapeHtml(m.author_username||m.author_name||'Unknown')}</div><div class="thread-msg-content">${window.escapeHtml(m.content||'')}</div><div class="thread-msg-time">${_d.toLocaleString()}</div></div>`; }).join('');
         container.scrollTop = container.scrollHeight;
     } catch(e){ container.innerHTML = `<div class="empty-state"><p>Failed to load: ${window.escapeHtml(e.message)}</p></div>`; }
 }
