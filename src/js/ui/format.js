@@ -4,8 +4,18 @@
 
 export function formatTimestamp(timestamp, short = false, allowFuture = false) {
     if (!timestamp) return '';
+    // Coerce digit-only strings to Number first: `new Date('1760000000000')`
+    // is Invalid Date (string parsing), while `new Date(1760000000000)` is
+    // valid. Callers such as the plexiscribe revision history pass
+    // String(created_at), so without this every history row renders
+    // "Invalid Date". Non-numeric strings still fall through to the Date
+    // parser below (ISO dates keep working).
+    let value = timestamp;
+    if (typeof value === 'string' && /^\d+$/.test(value)) {
+        value = Number(value);
+    }
     // Standardize to milliseconds if it's in seconds
-    const normalizedTimestamp = timestamp < 10000000000 ? timestamp * 1000 : timestamp;
+    const normalizedTimestamp = value < 10000000000 ? value * 1000 : value;
     const date = new Date(normalizedTimestamp);
 
     if (short) {
