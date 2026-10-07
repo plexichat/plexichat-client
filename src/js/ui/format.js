@@ -2,6 +2,29 @@
  * Plexichat UI Utilities - Timestamp formatting
  */
 
+/**
+ * Normalize a server timestamp to Unix milliseconds.
+ *
+ * Server timestamps may arrive as Unix milliseconds, as legacy seconds, or as
+ * a digit-only string. `new Date('1718452800000')` is Invalid Date while
+ * `new Date(1718452800000)` is valid, and arithmetic on two Invalid Dates
+ * yields NaN -- so comparisons (e.g. the message time-grouping window) must
+ * normalize first instead of passing the raw value to `new Date()`.
+ *
+ * @param {number|string} timestamp
+ * @returns {number} Unix milliseconds, or NaN when the value is not numeric.
+ */
+export function normalizeTimestampMs(timestamp) {
+    let value = timestamp;
+    if (typeof value === 'string' && /^\d+$/.test(value)) {
+        value = Number(value);
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+        return NaN;
+    }
+    return value > 0 && value < 1e12 ? value * 1000 : value;
+}
+
 export function formatTimestamp(timestamp, short = false, allowFuture = false) {
     if (!timestamp) return '';
     // Coerce digit-only strings to Number first: `new Date('1760000000000')`

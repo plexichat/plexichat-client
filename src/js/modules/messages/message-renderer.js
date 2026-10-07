@@ -5,6 +5,7 @@
  */
 
 import { escapeAttribute } from '../../ui/sanitize.js';
+import { normalizeTimestampMs } from '../../ui/format.js';
 
 const MessageRenderer = {
     /**
@@ -105,7 +106,7 @@ const MessageRenderer = {
             let shouldCompact = false;
             if (compactEnabled && i > 0) {
                 const prev = messages[i - 1];
-                const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+                const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
                 if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
                     shouldCompact = true;
                 }
@@ -140,7 +141,7 @@ const MessageRenderer = {
         const COMPACT_THRESHOLD = 5 * 60 * 1000;
         if (compactEnabled && globalIndex > 0) {
             const prev = messages[globalIndex - 1];
-            const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+            const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
             if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
                 shouldCompact = true;
             }

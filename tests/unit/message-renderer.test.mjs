@@ -70,6 +70,21 @@ test('same-author burst inside 5 minutes renders as compact grouped rows', () =>
     assert.ok(rows[1].querySelector('.message-text'), 'collapsed row still renders its text');
 });
 
+test('digit-only string created_at timestamps still group', () => {
+    // The payload may carry String(created_at): `new Date('1718452800000')` is
+    // Invalid Date, so subtracting raw values gave NaN and grouping silently
+    // stopped. The renderer must normalize before comparing.
+    const now = Date.now();
+    const rows = renderRows([
+        { id: 'str1', channel_id: CHANNEL, author_id: 'user-2', author_username: 'ana', content: 'first', created_at: String(now - 60_000) },
+        { id: 'str2', channel_id: CHANNEL, author_id: 'user-2', author_username: 'ana', content: 'second', created_at: String(now - 30_000) },
+    ]);
+
+    assert.equal(rows[0].classList.contains('message-compact'), false, 'first row of a group is full');
+    assert.equal(rows[1].classList.contains('message-compact'), true,
+        'digit-only string created_at must still group');
+});
+
 test('grouping breaks on author change, long gaps, and replies', () => {
     const now = Date.now();
     const longGap = 10 * 60 * 1000; // > 5-minute compact threshold

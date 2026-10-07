@@ -10,6 +10,7 @@ import { createDebounceGate } from '../../suite/shared/search.js';
 // Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
 // never depends on the window-global bridge installed at app runtime.
 import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
+import { normalizeTimestampMs } from '../../ui/format.js';
 
 window.MessageUI = window.MessageUI || (function () {
     return {
@@ -137,7 +138,7 @@ window.MessageUI = window.MessageUI || (function () {
                 let shouldCompact = false;
                 if (compactEnabled && i > 0) {
                     const prev = messages[i - 1];
-                    const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+                    const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
                     if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
                         shouldCompact = true;
                     }
@@ -202,7 +203,7 @@ window.MessageUI = window.MessageUI || (function () {
             const COMPACT_THRESHOLD = 5 * 60 * 1000;
             if (compactEnabled && globalIndex > 0) {
                 const prev = messages[globalIndex - 1];
-                const timeDiff = Math.abs(new Date(msg.created_at) - new Date(prev.created_at));
+                const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
                 if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
                     shouldCompact = true;
                 }
