@@ -14,11 +14,22 @@
 const ID_KEYS = new Set(['id']);
 
 export function isIdKey(key) {
-  return typeof key === 'string' && (ID_KEYS.has(key) || key.endsWith('_id') || key.endsWith('_ids'));
+  return (
+    typeof key === 'string' &&
+    (ID_KEYS.has(key) ||
+      key.endsWith('_id') ||
+      key.endsWith('_ids') ||
+      // camelCase id keys, matching the server's is_id_field. Only the
+      // capital-I forms, so plain words ending in "id"/"ids" (valid, grid)
+      // still fall through.
+      key.endsWith('Id') ||
+      key.endsWith('Ids'))
+  );
 }
 
 /**
- * Recursively convert ``id`` / ``*_id`` / ``*_ids`` fields to decimal strings.
+ * Recursively convert ``id`` / ``*_id`` / ``*_ids`` / ``*Id`` / ``*Ids`` fields
+ * to decimal strings.
  *
  * Non-id keys and their values (timestamps, counts, flags, SDP payloads) are
  * preserved untouched. ``null`` / ``undefined`` ids stay as they are; the

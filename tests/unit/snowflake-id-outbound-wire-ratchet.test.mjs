@@ -62,8 +62,23 @@ test('stringifySnowflakeIds accepts id keys and leaves other values alone', () =
   assert.equal(isIdKey('id'), true);
   assert.equal(isIdKey('channel_id'), true);
   assert.equal(isIdKey('recipient_ids'), true);
+  // The server's is_id_field also matches camelCase id keys; the client must
+  // mirror it so a camelCase snowflake cannot round silently if one is ever
+  // put on the wire. Only the capital-I forms match, so plain words ending in
+  // "id"/"ids" still fall through.
+  assert.equal(isIdKey('channelId'), true);
+  assert.equal(isIdKey('recipientIds'), true);
+  assert.equal(isIdKey('valid'), false);
+  assert.equal(isIdKey('grid'), false);
   assert.equal(isIdKey('sdp_mid'), false);
   assert.equal(isIdKey('timestamp'), false);
+
+  // A camelCase numeric snowflake is stringified, not left as a Number.
+  // 2**53 is the largest exactly-representable integer, so the expected
+  // string is not itself a JS rounding artifact.
+  assert.deepEqual(stringifySnowflakeIds({ channelId: 9007199254740992 }), {
+    channelId: '9007199254740992',
+  });
 
   // An id that is already the exact decimal string round-trips unchanged.
   assert.deepEqual(stringifySnowflakeIds({ id: '9007199254740993' }), {

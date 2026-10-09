@@ -4,7 +4,8 @@
  */
 
 /**
- * Normalize ``id`` / ``*_id`` / ``*_ids`` fields to decimal strings.
+ * Normalize ``id`` / ``*_id`` / ``*_ids`` / ``*Id`` / ``*Ids`` fields to
+ * decimal strings.
  *
  * Mirror of ``src/js/snowflakes.js``. Voice frames are written straight to
  * ``AppState.ws`` (they bypass the websocket ``send`` funnel), so the ids must
@@ -20,7 +21,8 @@ function stringifySnowflakeIds(value) {
         var out = {};
         Object.keys(value).forEach(function (key) {
             var item = value[key];
-            if (key === 'id' || key.endsWith('_id') || key.endsWith('_ids')) {
+            if (key === 'id' || key.endsWith('_id') || key.endsWith('_ids') ||
+                key.endsWith('Id') || key.endsWith('Ids')) {
                 if (Array.isArray(item)) {
                     out[key] = item.map(function (v) { return v == null ? v : String(v); });
                 } else {
