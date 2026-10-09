@@ -11,6 +11,9 @@ globalThis.localStorage = win.localStorage;
 
 const { PlexiAPI } = await import('../../src/js/api.js');
 const { setupPrivacyToggles } = await import('../../src/js/settings/privacy/toggles.js');
+// The key-value toggles go through the debounced writer in ui/theme.js; the
+// tests flush the pending write instead of waiting out the 1s debounce.
+const { flushPendingSettingSyncs } = await import('../../src/js/ui/theme.js');
 
 function makeToggle(id, checked) {
     document.body.innerHTML = '';
@@ -146,4 +149,71 @@ test('a refused compact-messages update also reverts the localStorage mirror', a
         'false',
         'the local mirror reverts so compaction does not silently change',
     );
+});
+
+test('a refused allow-friend-requests update reverts the toggle without reporting success', async () => {
+    const el = makeToggle('allow-friend-requests', false);
+    const toasts = captureToasts();
+    win.PlexiAPI = PlexiAPI;
+    let written = null;
+    PlexiAPI.setSetting = async (key, value) => {
+        written = { key, value };
+        return { error: { message: 'refused' } };
+    };
+
+    setupPrivacyToggles();
+    el.checked = true;
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    flushPendingSettingSyncs();
+    await settle();
+
+    assert.deepEqual(written, { key: 'allow_friend_requests', value: 'true' });
+    assert.equal(el.checked, false, 'the toggle reverts to the last saved state');
+    assert.ok(toasts.some((t) => t.type === 'error'), 'the failure is surfaced');
+    assert.ok(!toasts.some((t) => t.type === 'success'), 'no false success toast');
+});
+
+test('an accepted allow-friend-requests update reports success and keeps the toggle', async () => {
+    const el = makeToggle('allow-friend-requests', false);
+    const toasts = captureToasts();
+    win.PlexiAPI = PlexiAPI;
+    PlexiAPI.setSetting = async () => ({ success: true });
+
+    setupPrivacyToggles();
+    el.checked = true;
+    el.dispatchEvent(new win.Event('change', { bubbles: true }));
+    flushPendingSettingSyncs();
+    await settle();
+
+    assert.equal(el.checked, true, 'the accepted value is kept');
+    assert.ok(
+        toasts.some((t) => t.type === 'success' && /Friend request settings updated/.test(t.message)),
+    );
+});
+
+test('a refused profile-visibility update restores the previous option', async () => {
+    document.body.innerHTML = '';
+    const sel = document.createElement('select');
+    sel.id = 'profile-visibility';
+    for (const value of ['everyone', 'friends', 'servers', 'none']) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        sel.appendChild(option);
+    }
+    sel.value = 'friends';
+    document.body.appendChild(sel);
+    const toasts = captureToasts();
+    win.PlexiAPI = PlexiAPI;
+    PlexiAPI.setSetting = async () => ({ error: { message: 'refused' } });
+
+    setupPrivacyToggles();
+    sel.value = 'none';
+    sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+    flushPendingSettingSyncs();
+    await settle();
+
+    assert.equal(sel.value, 'friends', 'the select reverts to the last saved option');
+    assert.ok(toasts.some((t) => t.type === 'error'), 'the failure is surfaced');
+    assert.ok(!toasts.some((t) => t.type === 'success'), 'no false success toast');
 });

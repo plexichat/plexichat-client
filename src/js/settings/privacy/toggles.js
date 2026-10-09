@@ -36,6 +36,33 @@ async function saveMessagingToggle(input, key, successMessage, onRevert) {
 }
 
 /**
+ * Persist a generic key-value toggle and report the real outcome.
+ *
+ * Only the messaging toggles were moved onto the awaited path; these KV
+ * handlers still fired the debounced write and toasted success
+ * unconditionally, so a refused write left the control showing a value the
+ * server never stored. Await the write, revert the control on failure, and
+ * surface the error.
+ *
+ * @param {HTMLInputElement} input - the toggle that changed
+ * @param {string} key - setting key to write
+ * @param {string} value - value to send
+ * @param {string} successMessage - toast text on success
+ * @returns {Promise<boolean>} whether the write succeeded
+ */
+async function saveCloudToggle(input, key, value, successMessage) {
+    const previousChecked = !input.checked;
+    const outcome = await syncSettingToCloud(key, value);
+    if (outcome && outcome.ok === false) {
+        input.checked = previousChecked;
+        window.showToast('Failed to update settings', 'error');
+        return false;
+    }
+    window.showToast(successMessage, 'success');
+    return true;
+}
+
+/**
  * Sets up privacy toggle handlers
  * @function
  * @export
@@ -66,13 +93,21 @@ export function setupPrivacyToggles() {
     });
 
     document.getElementById('allow-friend-requests')?.addEventListener('change', (e) => {
-        syncSettingToCloud('allow_friend_requests', e.target.checked.toString());
-        window.showToast('Friend request settings updated', 'success');
+        void saveCloudToggle(
+            e.target,
+            'allow_friend_requests',
+            e.target.checked.toString(),
+            'Friend request settings updated',
+        );
     });
 
     document.getElementById('show-activity')?.addEventListener('change', (e) => {
-        syncSettingToCloud('show_activity_status', e.target.checked.toString());
-        window.showToast('Activity status settings updated', 'success');
+        void saveCloudToggle(
+            e.target,
+            'show_activity_status',
+            e.target.checked.toString(),
+            'Activity status settings updated',
+        );
     });
 
     document.getElementById('read-receipts')?.addEventListener('change', (e) => {
@@ -104,11 +139,16 @@ export function setupPrivacyToggles() {
     });
 
     document.getElementById('show-online-status')?.addEventListener('change', (e) => {
-        syncSettingToCloud('show_online_status', e.target.checked.toString());
-        window.showToast('Online status visibility updated', 'success');
+        void saveCloudToggle(
+            e.target,
+            'show_online_status',
+            e.target.checked.toString(),
+            'Online status visibility updated',
+        );
     });
 
-    document.getElementById('profile-visibility')?.addEventListener('change', (e) => {
+    const profileVisibility = document.getElementById('profile-visibility');
+    if (profileVisibility) {
         // SERVER-SIDE MAPPING CONTRACT: the <select id="profile-visibility">
         // in settings.html offers exactly everyone | friends | servers | none
         // and this handler MUST write one of those four strings verbatim via
@@ -119,9 +159,19 @@ export function setupPrivacyToggles() {
         // client-facing values onto its internal enforcement levels and fails
         // safe to the default for anything unrecognized. Do NOT rename or
         // add option values here without updating that server mapping.
-        syncSettingToCloud('profile_visibility', e.target.value);
-        window.showToast('Profile visibility updated', 'success');
-    });
+        let lastSavedVisibility = profileVisibility.value;
+        profileVisibility.addEventListener('change', async (e) => {
+            const requested = e.target.value;
+            const outcome = await syncSettingToCloud('profile_visibility', requested);
+            if (outcome && outcome.ok === false) {
+                e.target.value = lastSavedVisibility;
+                window.showToast('Failed to update profile visibility', 'error');
+                return;
+            }
+            lastSavedVisibility = requested;
+            window.showToast('Profile visibility updated', 'success');
+        });
+    }
 }
 
 /**

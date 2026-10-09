@@ -264,14 +264,41 @@ const _settingSyncTimers = {};
 const _pendingSyncValues = {};
 
 /**
+ * Waiters for a debounced write, per key. `syncSettingToCloud` returns a
+ * promise that settles when the coalesced write actually completes, so a
+ * caller can revert a control when the server refuses the value.
+ */
+const _pendingSyncResolvers = {};
+
+/** Settle every waiter for `key` with the write outcome. */
+function _settleSettingSync(key, outcome) {
+    const waiters = _pendingSyncResolvers[key];
+    delete _pendingSyncResolvers[key];
+    if (!waiters) return;
+    for (const resolve of waiters) resolve(outcome);
+}
+
+/**
  * Perform the actual sync for one key. Shared by the debounced path and the
  * unload flush so the two can never diverge.
+ *
+ * Returns a promise that always RESOLVES to `{ ok: boolean, error?: any }`
+ * (never rejects): callers can await the real outcome without risking an
+ * unhandled rejection from the many fire-and-forget call sites.
  * @param {string} key
  * @param {*} value
+ * @returns {Promise<{ok: boolean, error?: *}>}
  */
 function _runSettingSync(key, value) {
     const api = typeof window !== 'undefined' ? window.PlexiAPI : null;
-    if (!api) return;
+    if (!api) return Promise.resolve({ ok: true });
+
+    const outcomeOf = (result) =>
+        result && result.error ? { ok: false, error: result.error } : { ok: true };
+    const failed = (err) => {
+        console.warn(`Failed to sync ${key} to cloud:`, err);
+        return { ok: false, error: err };
+    };
 
     // Messaging settings have their own structured API.
     if (MESSAGING_SETTING_KEYS.has(key)) {
@@ -289,15 +316,32 @@ function _runSettingSync(key, value) {
             // instead of silently coercing to the wrong boolean.
             data[key] = value;
         }
-        api.updateMessagingSettings(data).catch(err => {
-            console.warn(`Failed to sync messaging setting ${key}:`, err);
-        });
-    } else {
-        // Default to generic key-value store
-        api.setSetting(key, value).catch(err => {
-            console.warn(`Failed to sync ${key} to cloud:`, err);
-        });
+        return Promise.resolve(api.updateMessagingSettings(data)).then(outcomeOf, failed);
     }
+    // Default to generic key-value store
+    return Promise.resolve(api.setSetting(key, value)).then(outcomeOf, failed);
+}
+
+/**
+ * Run the pending write for one key now and settle its waiters.
+ * @param {string} key
+ */
+function _flushSettingSync(key) {
+    if (_settingSyncTimers[key]) {
+        clearTimeout(_settingSyncTimers[key]);
+        delete _settingSyncTimers[key];
+    }
+    if (!(key in _pendingSyncValues)) {
+        // Nothing queued (already flushed); do not leave a waiter hanging.
+        _settleSettingSync(key, { ok: true });
+        return;
+    }
+    const value = _pendingSyncValues[key];
+    delete _pendingSyncValues[key];
+    _runSettingSync(key, value).then(
+        (outcome) => _settleSettingSync(key, outcome),
+        (err) => _settleSettingSync(key, { ok: false, error: err }),
+    );
 }
 
 /**
@@ -310,13 +354,7 @@ function _runSettingSync(key, value) {
  */
 export function flushPendingSettingSyncs() {
     for (const key of Object.keys(_pendingSyncValues)) {
-        const value = _pendingSyncValues[key];
-        delete _pendingSyncValues[key];
-        if (_settingSyncTimers[key]) {
-            clearTimeout(_settingSyncTimers[key]);
-            delete _settingSyncTimers[key];
-        }
-        _runSettingSync(key, value);
+        _flushSettingSync(key);
     }
 }
 
@@ -331,13 +369,16 @@ if (typeof window !== 'undefined' && !window.PLEXICHAT_SYNC_FLUSH_BOUND) {
 }
 
 export function syncSettingToCloud(key, value, delay = 1000) {
+    // Return a promise for the real write outcome. The debounce may coalesce
+    // several calls for the same key; every waiter settles with the outcome of
+    // the write that actually runs.
+    const settled = new Promise((resolve) => {
+        (_pendingSyncResolvers[key] = _pendingSyncResolvers[key] || []).push(resolve);
+    });
     if (_settingSyncTimers[key]) {
         clearTimeout(_settingSyncTimers[key]);
     }
     _pendingSyncValues[key] = value;
-    _settingSyncTimers[key] = setTimeout(() => {
-        delete _settingSyncTimers[key];
-        delete _pendingSyncValues[key];
-        _runSettingSync(key, value);
-    }, delay);
+    _settingSyncTimers[key] = setTimeout(() => _flushSettingSync(key), delay);
+    return settled;
 }

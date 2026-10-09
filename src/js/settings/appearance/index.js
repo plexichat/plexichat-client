@@ -29,23 +29,47 @@ export function setupTheme() {
 
     const fontSizeInput = document.getElementById('font-size');
     const fontSizeValue = document.getElementById('font-size-value');
+    // Track the last saved font size so a refused write can restore it, and
+    // keep the pending debounced write so the change handler can report its
+    // real outcome instead of toasting success unconditionally.
+    let lastSavedFontSize = localStorage.getItem('plexichat-font-size') || '14';
+    let pendingFontSizeSync = null;
     fontSizeInput?.addEventListener('input', (e) => {
         const size = e.target.value;
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         localStorage.setItem('plexichat-font-size', size);
-        syncSettingToCloud('font_size', size);
+        pendingFontSizeSync = syncSettingToCloud('font_size', size);
     });
 
-    fontSizeInput?.addEventListener('change', () => {
+    fontSizeInput?.addEventListener('change', async () => {
+        const outcome = pendingFontSizeSync ? await pendingFontSizeSync : { ok: true };
+        pendingFontSizeSync = null;
+        if (outcome && outcome.ok === false) {
+            if (fontSizeInput) fontSizeInput.value = lastSavedFontSize;
+            if (fontSizeValue) fontSizeValue.textContent = lastSavedFontSize + 'px';
+            document.documentElement.style.setProperty('--font-size-base', lastSavedFontSize + 'px');
+            localStorage.setItem('plexichat-font-size', lastSavedFontSize);
+            window.showToast('Failed to update font size', 'error');
+            return;
+        }
+        if (fontSizeInput) lastSavedFontSize = fontSizeInput.value;
         window.showToast('Font size updated', 'success');
     });
 
-    document.getElementById('compact-mode')?.addEventListener('change', (e) => {
-        document.body.classList.toggle('compact-mode', e.target.checked);
-        localStorage.setItem('plexichat-compact', e.target.checked);
-        syncSettingToCloud('compact_mode', e.target.checked.toString());
-        window.showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    document.getElementById('compact-mode')?.addEventListener('change', async (e) => {
+        const requested = e.target.checked;
+        const outcome = await syncSettingToCloud('compact_mode', requested.toString());
+        if (outcome && outcome.ok === false) {
+            e.target.checked = !requested;
+            document.body.classList.toggle('compact-mode', !requested);
+            localStorage.setItem('plexichat-compact', (!requested).toString());
+            window.showToast('Failed to update compact mode', 'error');
+            return;
+        }
+        document.body.classList.toggle('compact-mode', requested);
+        localStorage.setItem('plexichat-compact', requested.toString());
+        window.showToast('Compact mode ' + (requested ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
@@ -66,10 +90,18 @@ export function setupTheme() {
     if (desktopNotif) desktopNotif.checked = localStorage.getItem('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = localStorage.getItem('plexichat-sound-enabled') !== 'false';
 
-    document.getElementById('always-show-timestamps')?.addEventListener('change', (e) => {
-        document.body.classList.toggle('hide-timestamps', !e.target.checked);
-        localStorage.setItem('plexichat-hide-timestamps', (!e.target.checked).toString());
-        syncSettingToCloud('always_show_timestamps', e.target.checked.toString());
+    document.getElementById('always-show-timestamps')?.addEventListener('change', async (e) => {
+        const requested = e.target.checked;
+        const outcome = await syncSettingToCloud('always_show_timestamps', requested.toString());
+        if (outcome && outcome.ok === false) {
+            e.target.checked = !requested;
+            document.body.classList.toggle('hide-timestamps', requested);
+            localStorage.setItem('plexichat-hide-timestamps', requested.toString());
+            window.showToast('Failed to update timestamp visibility', 'error');
+            return;
+        }
+        document.body.classList.toggle('hide-timestamps', !requested);
+        localStorage.setItem('plexichat-hide-timestamps', (!requested).toString());
         window.showToast('Timestamp visibility updated', 'success');
     });
 
@@ -78,10 +110,20 @@ export function setupTheme() {
     const timestampToggle = document.getElementById('always-show-timestamps');
     if (timestampToggle) timestampToggle.checked = !hideTimestamps;
 
-    document.getElementById('collapsible-sidebar')?.addEventListener('change', (e) => {
-        localStorage.setItem('plexichat-collapsible-sidebar', e.target.checked.toString());
-        syncSettingToCloud('collapsible_sidebar', e.target.checked.toString());
-        window.showToast('Sidebar toggle ' + (e.target.checked ? 'enabled' : 'disabled') + '. Refresh to apply.', 'success');
+    document.getElementById('collapsible-sidebar')?.addEventListener('change', async (e) => {
+        const requested = e.target.checked;
+        const outcome = await syncSettingToCloud('collapsible_sidebar', requested.toString());
+        if (outcome && outcome.ok === false) {
+            e.target.checked = !requested;
+            localStorage.setItem('plexichat-collapsible-sidebar', (!requested).toString());
+            window.showToast('Failed to update sidebar toggle', 'error');
+            return;
+        }
+        localStorage.setItem('plexichat-collapsible-sidebar', requested.toString());
+        window.showToast(
+            'Sidebar toggle ' + (requested ? 'enabled' : 'disabled') + '. Refresh to apply.',
+            'success',
+        );
     });
 
     const collapsibleSidebar = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
