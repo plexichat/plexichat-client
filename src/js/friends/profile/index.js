@@ -92,7 +92,15 @@ export async function showUserProfile(userId) {
         }
 
         if (createdAtEl && user.created_at) {
-            const date = new Date(user.created_at);
+            // created_at is Unix milliseconds, but it may arrive as a
+            // digit-only string (new Date('1704067200000') is Invalid Date)
+            // or as legacy seconds, so normalize before rendering.
+            let createdAt = user.created_at;
+            if (typeof createdAt === 'string' && /^\d+$/.test(createdAt)) {
+                createdAt = Number(createdAt);
+            }
+            const timestamp = createdAt < 10000000000 ? createdAt * 1000 : createdAt;
+            const date = new Date(timestamp);
             createdAtEl.textContent = date.toLocaleDateString(undefined, {
                 year: 'numeric',
                 month: 'long',

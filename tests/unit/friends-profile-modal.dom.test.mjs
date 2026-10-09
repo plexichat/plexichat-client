@@ -56,10 +56,10 @@ function actionIds() {
     return [...document.querySelectorAll('#profile-actions button')].map((b) => b.id);
 }
 
-async function openProfile({ relationship = null, presence = { status: 'online' } } = {}) {
+async function openProfile({ relationship = null, presence = { status: 'online' }, user = USER } = {}) {
     document.body.innerHTML = MODAL_HTML;
     globalThis.AppState.relationships = relationship ? [relationship] : [];
-    globalThis.PlexiAPI.getUser = async () => ({ ...USER });
+    globalThis.PlexiAPI.getUser = async () => ({ ...user });
     globalThis.PlexiAPI.getPresence = async () => presence;
     await showUserProfile(OTHER);
 }
@@ -69,6 +69,24 @@ test('the profile modal fills in the user fields', async () => {
     assert.equal(document.getElementById('profile-username').textContent, 'other');
     assert.equal(document.getElementById('profile-user-id').textContent, `ID: ${OTHER}`);
     // The timestamp is milliseconds: a seconds reading would render 1970.
+    const created = document.getElementById('profile-created-at').textContent;
+    assert.match(created, /2024/, `expected the 2024 date, got "${created}"`);
+    assert.doesNotMatch(created, /1970/);
+});
+
+test('the profile modal renders a numeric-string created_at', async () => {
+    // The payload may carry String(created_at): new Date('1704067200000')
+    // is Invalid Date while new Date(1704067200000) is valid.
+    await openProfile({ user: { ...USER, created_at: String(USER.created_at) } });
+    const created = document.getElementById('profile-created-at').textContent;
+    assert.match(created, /2024/, `expected the 2024 date, got "${created}"`);
+    assert.doesNotMatch(created, /Invalid Date/);
+});
+
+test('the profile modal renders a legacy seconds created_at', async () => {
+    await openProfile({
+        user: { ...USER, created_at: Math.floor(USER.created_at / 1000) },
+    });
     const created = document.getElementById('profile-created-at').textContent;
     assert.match(created, /2024/, `expected the 2024 date, got "${created}"`);
     assert.doesNotMatch(created, /1970/);
