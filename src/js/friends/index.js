@@ -65,8 +65,12 @@ export async function loadRelationships() {
 
     // F3: snapshot the pre-fetch list so gateway RELATIONSHIP_ADD/REMOVE
     // events that land while the HTTP snapshot is in flight are replayed
-    // over it instead of being clobbered by the stale snapshot.
-    const beforeList = AppState.relationships;
+    // over it instead of being clobbered by the stale snapshot. The copy is
+    // essential: mergeRelationshipSnapshot() detects WS-touched entries by
+    // OBJECT IDENTITY, and handleRelationshipAdd() mutates the live array in
+    // place during the await below. Aliasing it made beforeList contain the
+    // WS change at merge time, so the event was silently dropped.
+    const beforeList = AppState.relationships.slice();
 
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
