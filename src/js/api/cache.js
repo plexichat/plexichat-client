@@ -121,6 +121,20 @@ function _getCached(key, opts = {}) {
 }
 
 /**
+ * Peek at a remembered response WITHOUT dropping it, even when it is expired.
+ * Unlike _getCached this never deletes the entry, so the ETag revalidation
+ * path can still answer a 304 from the stale body after the fresh-cache check
+ * has run its deleting lookup.
+ * @param {string} key
+ * @returns {*|null}
+ */
+function _peekCached(key) {
+    const cached = _cache.get(key);
+    if (!cached) return null;
+    return _cloneCachedValue(cached.data);
+}
+
+/**
  * Set cache entry.
  * @param {string} key
  * @param {*} data
@@ -335,6 +349,7 @@ export {
     _getCacheTTL,
     configureCacheTTL,
     _getCached,
+    _peekCached,
     _setCache,
     invalidateCache,
     _schedulePersistentSave,

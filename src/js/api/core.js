@@ -18,6 +18,7 @@ import {
   _saveTimeout,
   cancelScheduledPersistentSave,
   _getCached,
+  _peekCached,
   _setCache,
   _getCacheTTL,
   configureCacheTTL,
@@ -366,6 +367,14 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
   const cacheKey = `${method}:${endpoint}`;
   const requestGeneration = _sessionGeneration;
 
+  // Capture what the conditional path needs BEFORE the fresh-cache check
+  // below: _getCached() DROPS an expired entry, so a lookup taken afterwards
+  // would find nothing and a 304 could not be answered from the stale body.
+  const etagForRevalidation = method === "GET" ? _etagCache.get(cacheKey) : null;
+  const staleBodyForRevalidation = etagForRevalidation
+    ? _peekCached(cacheKey)
+    : null;
+
   if (method === "GET" && useCache) {
     const cached = _getCached(cacheKey);
     if (cached) return cached;
@@ -412,11 +421,12 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
     headers["X-Plexichat-Request"] = "1";
   }
 
-  // ETag revalidation: if we have a cached ETag for this GET, send it so
-  // the server can reply 304 and avoid resending unchanged bodies.
-  if (method === "GET") {
-    const etag = _etagCache.get(cacheKey);
-    if (etag) headers["If-None-Match"] = etag;
+  // ETag revalidation: send the conditional header only when we still hold a
+  // body to answer a 304 from. Sending it from the remembered ETag alone turned
+  // the 304 into an unparsable empty body and a permanent {error:{code:304}}
+  // loop, because the fresh-cache check above had already dropped the entry.
+  if (method === "GET" && etagForRevalidation && staleBodyForRevalidation) {
+    headers["If-None-Match"] = etagForRevalidation;
   }
 
   const options = { method, headers, credentials: "include" };
@@ -582,8 +592,19 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
       }
 
       if (response.status === 304) {
-        const cached = _getCached(cacheKey, { allowStale: true });
-        if (cached) return cached;
+        const cached =
+          _getCached(cacheKey, { allowStale: true }) ||
+          staleBodyForRevalidation;
+        if (cached) {
+          // Content is unchanged: refresh the entry so it is no longer stale
+          // (guarded so a mid-flight session change cannot repopulate the new
+          // session's cache with the old session's body, mirroring the 200
+          // path below).
+          if (requestGeneration === _sessionGeneration) {
+            _setCache(cacheKey, cached, _getCacheTTL(endpoint));
+          }
+          return cached;
+        }
         // No stale entry to revalidate — fall through to normal handling
       }
 
@@ -886,9 +907,11 @@ export {
   _getCacheTTL,
   configureCacheTTL,
   _getCached,
+  _peekCached,
   _setCache,
   invalidateCache,
   _schedulePersistentSave,
+  cancelScheduledPersistentSave,
   preloadCommonData,
   warmCache,
   getCacheStats,
