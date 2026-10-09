@@ -16,12 +16,14 @@ export function applyTheme(theme, syncToCloud = false) {
     document.documentElement.setAttribute('data-theme', theme);
     localStorage.setItem('plexichat-theme', theme);
 
-    // Sync to cloud if requested (debounced in caller)
+    // Sync to cloud if requested via the canonical debounced writer. Returns
+    // the write outcome (a promise resolving {ok, error}) so a caller can
+    // revert the local apply when the server refuses the value; callers that
+    // only apply locally get null.
     if (syncToCloud && window.PlexiAPI) {
-        window.PlexiAPI.setSetting('theme', theme).catch(err => {
-            console.warn('Failed to sync theme to cloud:', err);
-        });
+        return syncSettingToCloud('theme', theme);
     }
+    return null;
 }
 
 export function applyLayoutMode(mode, syncToCloud = false) {
@@ -40,12 +42,11 @@ export function applyLayoutMode(mode, syncToCloud = false) {
     setupSidebarToggle();
     document.dispatchEvent(new CustomEvent('layoutModeChange', { detail: { mode } }));
 
-    // Sync to cloud if requested
+    // Sync to cloud if requested. Returns the write outcome; see applyTheme.
     if (syncToCloud && window.PlexiAPI) {
-        window.PlexiAPI.setSetting('layout_mode', mode).catch(err => {
-            console.warn('Failed to sync layout mode to cloud:', err);
-        });
+        return syncSettingToCloud('layout_mode', mode);
     }
+    return null;
 }
 
 export function applyAccentColor(color, syncToCloud = false) {
@@ -54,12 +55,11 @@ export function applyAccentColor(color, syncToCloud = false) {
         : color;
     localStorage.setItem('plexichat-accent', normalized);
 
-    // Sync to cloud if requested
+    // Sync to cloud if requested. Returns the write outcome; see applyTheme.
     if (syncToCloud && window.PlexiAPI) {
-        window.PlexiAPI.setSetting('accent_color', normalized).catch(err => {
-            console.warn('Failed to sync accent color to cloud:', err);
-        });
+        return syncSettingToCloud('accent_color', normalized);
     }
+    return null;
 }
 
 export function loadSavedTheme() {

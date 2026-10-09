@@ -14,15 +14,44 @@ import { syncSettingToCloud, applyTheme, applyAccentColor, applyLayoutMode } fro
  */
 export function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
-        input.addEventListener('change', (e) => {
-            applyTheme(e.target.value, true);
+        input.addEventListener('change', async (e) => {
+            const requested = e.target.value;
+            // Capture the applied value before the write so a refused write can
+            // restore both the DOM attribute and the radio selection.
+            const previousTheme = localStorage.getItem('plexichat-theme');
+            // The utils.js applyTheme applies locally only (the window.applyTheme
+            // global is never bound, so it writes nothing to the cloud); the
+            // cloud write goes through the canonical awaited writer.
+            applyTheme(requested, true);
+            const outcome = await syncSettingToCloud('theme', requested);
+            if (outcome && outcome.ok === false) {
+                if (previousTheme) {
+                    applyTheme(previousTheme, true);
+                    const prevInput = document.querySelector(`input[name="theme"][value="${previousTheme}"]`);
+                    if (prevInput) prevInput.checked = true;
+                }
+                window.showToast('Failed to update theme', 'error');
+                return;
+            }
             window.showToast('Theme updated', 'success');
         });
     });
 
     document.querySelectorAll('input[name="accent"]').forEach(input => {
-        input.addEventListener('change', (e) => {
-            applyAccentColor(e.target.value, true);
+        input.addEventListener('change', async (e) => {
+            const requested = e.target.value;
+            const previousAccent = localStorage.getItem('plexichat-accent');
+            applyAccentColor(requested, true);
+            const outcome = await syncSettingToCloud('accent_color', requested);
+            if (outcome && outcome.ok === false) {
+                if (previousAccent) {
+                    applyAccentColor(previousAccent, true);
+                    const prevInput = document.querySelector(`input[name="accent"][value="${previousAccent}"]`);
+                    if (prevInput) prevInput.checked = true;
+                }
+                window.showToast('Failed to update accent color', 'error');
+                return;
+            }
             window.showToast('Accent color updated', 'success');
         });
     });
@@ -131,8 +160,20 @@ export function setupTheme() {
     if (sidebarToggle) sidebarToggle.checked = collapsibleSidebar;
 
     document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
-        input.addEventListener('change', (e) => {
-            applyLayoutMode(e.target.value, true);
+        input.addEventListener('change', async (e) => {
+            const requested = e.target.value;
+            const previousLayout = localStorage.getItem('plexichat-layout-mode');
+            applyLayoutMode(requested, true);
+            const outcome = await syncSettingToCloud('layout_mode', requested);
+            if (outcome && outcome.ok === false) {
+                if (previousLayout) {
+                    applyLayoutMode(previousLayout, true);
+                    const prevInput = document.querySelector(`input[name="layout-mode"][value="${previousLayout}"]`);
+                    if (prevInput) prevInput.checked = true;
+                }
+                window.showToast('Failed to update layout mode', 'error');
+                return;
+            }
             window.showToast('Layout mode updated', 'success');
         });
     });

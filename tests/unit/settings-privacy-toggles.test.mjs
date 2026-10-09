@@ -217,3 +217,99 @@ test('a refused profile-visibility update restores the previous option', async (
     assert.ok(toasts.some((t) => t.type === 'error'), 'the failure is surfaced');
     assert.ok(!toasts.some((t) => t.type === 'success'), 'no false success toast');
 });
+
+// ---------------------------------------------------------------------------
+// Theme / accent / layout writers (ui/theme.js) and setupDefaultDMSettings
+// ---------------------------------------------------------------------------
+
+function makeThemeInputs(theme) {
+    document.body.innerHTML = '';
+    win.localStorage.setItem('plexichat-theme', theme);
+    let selected = null;
+    for (const value of ['ocean', 'dark']) {
+        const el = document.createElement('input');
+        el.type = 'radio';
+        el.name = 'theme';
+        el.value = value;
+        el.checked = value === theme;
+        document.body.appendChild(el);
+        if (el.checked) selected = el;
+    }
+    return selected;
+}
+
+test('a refused theme update reverts the applied theme and reports the failure', async () => {
+    const ocean = makeThemeInputs('ocean');
+    const toasts = captureToasts();
+    win.PlexiAPI = PlexiAPI;
+    PlexiAPI.setSetting = async () => ({ error: { message: 'refused' } });
+    const { setupTheme } = await import('../../src/js/settings/appearance/index.js');
+    setupTheme();
+
+    const dark = document.querySelector('input[name="theme"][value="dark"]');
+    dark.checked = true;
+    dark.dispatchEvent(new win.Event('change', { bubbles: true }));
+    flushPendingSettingSyncs();
+    await settle();
+
+    assert.equal(
+        document.documentElement.getAttribute('data-theme'),
+        'ocean',
+        'the theme reverts to the last saved value',
+    );
+    assert.equal(win.localStorage.getItem('plexichat-theme'), 'ocean');
+    assert.equal(ocean.checked, true, 'the radio selection reverts');
+    assert.ok(toasts.some((t) => t.type === 'error'), 'the failure is surfaced');
+    assert.ok(!toasts.some((t) => t.type === 'success'), 'no false success toast');
+});
+
+test('an accepted theme update reports success and keeps the theme', async () => {
+    makeThemeInputs('ocean');
+    const toasts = captureToasts();
+    win.PlexiAPI = PlexiAPI;
+    PlexiAPI.setSetting = async () => ({ success: true });
+    const { setupTheme } = await import('../../src/js/settings/appearance/index.js');
+    setupTheme();
+
+    const dark = document.querySelector('input[name="theme"][value="dark"]');
+    dark.checked = true;
+    dark.dispatchEvent(new win.Event('change', { bubbles: true }));
+    flushPendingSettingSyncs();
+    await settle();
+
+    assert.equal(document.documentElement.getAttribute('data-theme'), 'dark');
+    assert.equal(win.localStorage.getItem('plexichat-theme'), 'dark');
+    assert.ok(
+        toasts.some((t) => t.type === 'success' && /Theme updated/.test(t.message)),
+        'the accepted write reports success',
+    );
+});
+
+test('a refused default-dm-behavior update restores the previous option', async () => {
+    document.body.innerHTML = '';
+    win.localStorage.setItem('plexichat-default-dm-behavior', 'last');
+    const sel = document.createElement('select');
+    sel.id = 'default-dm-behavior';
+    for (const value of ['last', 'fixed']) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = value;
+        sel.appendChild(option);
+    }
+    document.body.appendChild(sel);
+    const toasts = captureToasts();
+    win.PlexiAPI = PlexiAPI;
+    PlexiAPI.setSetting = async () => ({ error: { message: 'refused' } });
+    const { setupDefaultDMSettings } = await import('../../src/js/settings/privacy/toggles.js');
+    setupDefaultDMSettings();
+
+    sel.value = 'fixed';
+    sel.dispatchEvent(new win.Event('change', { bubbles: true }));
+    flushPendingSettingSyncs();
+    await settle();
+
+    assert.equal(sel.value, 'last', 'the select reverts to the last saved option');
+    assert.equal(win.localStorage.getItem('plexichat-default-dm-behavior'), 'last');
+    assert.ok(toasts.some((t) => t.type === 'error'), 'the failure is surfaced');
+    assert.ok(!toasts.some((t) => t.type === 'success'), 'no false success toast');
+});

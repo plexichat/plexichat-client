@@ -197,21 +197,39 @@ export function setupDefaultDMSettings() {
     if (fixedDmIdInput) {
         fixedDmIdInput.value = localStorage.getItem('plexichat-fixed-dm-id') || '';
 
-        fixedDmIdInput.addEventListener('change', (e) => {
+        fixedDmIdInput.addEventListener('change', async (e) => {
             const val = e.target.value.trim();
+            const previous = localStorage.getItem('plexichat-fixed-dm-id') || '';
             localStorage.setItem('plexichat-fixed-dm-id', val);
-            syncSettingToCloud('fixed_dm_id', val);
+            const outcome = await syncSettingToCloud('fixed_dm_id', val);
+            if (outcome && outcome.ok === false) {
+                localStorage.setItem('plexichat-fixed-dm-id', previous);
+                fixedDmIdInput.value = previous;
+                window.showToast('Failed to save startup conversation ID', 'error');
+                return;
+            }
             window.showToast('Startup conversation ID saved', 'success');
         });
     }
 
-    dmBehaviorSelect.addEventListener('change', (e) => {
+    dmBehaviorSelect.addEventListener('change', async (e) => {
         const behavior = e.target.value;
+        const previous = localStorage.getItem('plexichat-default-dm-behavior') || 'last';
         localStorage.setItem('plexichat-default-dm-behavior', behavior);
-        syncSettingToCloud('default_dm_behavior', behavior);
 
         if (fixedDmContainer) {
             fixedDmContainer.classList.toggle('hidden', behavior !== 'fixed');
+        }
+
+        const outcome = await syncSettingToCloud('default_dm_behavior', behavior);
+        if (outcome && outcome.ok === false) {
+            localStorage.setItem('plexichat-default-dm-behavior', previous);
+            dmBehaviorSelect.value = previous;
+            if (fixedDmContainer) {
+                fixedDmContainer.classList.toggle('hidden', previous !== 'fixed');
+            }
+            window.showToast('Failed to update default DM behavior', 'error');
+            return;
         }
 
         window.showToast('Default DM behavior updated', 'success');
