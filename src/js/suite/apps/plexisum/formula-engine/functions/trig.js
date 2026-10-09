@@ -86,7 +86,13 @@ export const TrigFunctions = {
      */
     ATAN2: (args) => {
         if (args.length !== 2) throw new Error(ErrorCodes.VALUE);
-        return Math.atan2(toNumber(args[0]), toNumber(args[1]));
+        // Excel's ATAN2(x_num, y_num) is mathematically atan2(y_num, x_num);
+        // passing the arguments in order returned the reflected angle.
+        // Evaluate the operands in their original order (arg 0 first) so the
+        // error raised for a bad first argument matches the server engine.
+        const x = toNumber(args[0]);
+        const y = toNumber(args[1]);
+        return Math.atan2(y, x);
     },
     
     /**
