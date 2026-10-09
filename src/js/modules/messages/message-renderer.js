@@ -419,6 +419,10 @@ const MessageRenderer = {
         // attribute or the secure-media proxy.  An empty string tells
         // the caller "do not render".
         const lower = trimmed.toLowerCase();
+        // Reject protocol-relative URLs explicitly: "/" is in the allow list
+        // and "//host/path".startsWith("/") is true, so without this guard
+        // "//evil.com/x" survived to a src/href when no apiBase was set.
+        if (lower.startsWith('//')) return '';
         if (!this._ALLOWED_URL_SCHEMES.some((scheme) => lower.startsWith(scheme))) return '';
         const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
         let resolvedUrl = trimmed;
@@ -429,8 +433,11 @@ const MessageRenderer = {
             resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
         }
         // Re-validate the lifted URL against the allow-list in case a
-        // misconfigured apiBase introduced an unsafe scheme.
-        if (!this._ALLOWED_URL_SCHEMES.some((scheme) => resolvedUrl.toLowerCase().startsWith(scheme))) return '';
+        // misconfigured apiBase introduced an unsafe scheme or reintroduced a
+        // protocol-relative form.
+        const liftedLower = resolvedUrl.toLowerCase();
+        if (liftedLower.startsWith('//')) return '';
+        if (!this._ALLOWED_URL_SCHEMES.some((scheme) => liftedLower.startsWith(scheme))) return '';
         return resolvedUrl;
     },
 

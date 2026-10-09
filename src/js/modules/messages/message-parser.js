@@ -78,6 +78,12 @@ const MessageParser = {
         // routes back through this gate.
         const trimmed = String(url).trim();
         const lower = trimmed.toLowerCase();
+        // Reject protocol-relative URLs explicitly. The allow list below
+        // contains "/" and "//host/path".startsWith("/") is true, so
+        // without this guard "//evil.com/x" was accepted — contradicting
+        // the contract documented above and letting an attacker-controlled
+        // emoji URL load an off-site resource.
+        if (lower.startsWith("//")) return false;
         return this._ALLOWED_URL_SCHEMES.some(
             (scheme) => lower.startsWith(scheme) || lower.startsWith(scheme.toLowerCase())
         );
