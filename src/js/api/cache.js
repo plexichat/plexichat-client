@@ -157,6 +157,11 @@ async function invalidateCache(pattern = null) {
         } catch (e) {
             console.warn("Failed to clear IndexedDB during invalidation:", e);
         }
+        // Persist the removal immediately. The debounced save below would
+        // leave the just-invalidated entry in the localStorage snapshot for
+        // its full 2s window, and a reload inside that window resurrects it
+        // via _loadPersistentCache().
+        _savePersistentCache();
     } else {
         _cache.clear();
         _etagCache.clear();
@@ -266,6 +271,11 @@ function _savePersistentCache() {
                 data: persistentData,
             };
             localStorage.setItem("plexichat_api_cache", JSON.stringify(envelope));
+        } else {
+            // Nothing live left to persist. Drop the envelope instead of
+            // leaving a stale snapshot behind: the entries it described were
+            // just invalidated, and a reload would otherwise restore them.
+            safeStorageRemove(localStorage, "plexichat_api_cache");
         }
     } catch {}
 }
