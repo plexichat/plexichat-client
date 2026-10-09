@@ -588,7 +588,14 @@ var WebSocketManager = window.WebSocketManager || {
             d: {
                 token: token,
                 session_id: this.sessionId,
-                seq: this.lastSequence || 0
+                // Send the last sequence we APPLIED, not merely the last one
+                // we received. RESUMED carries the session's latest sequence
+                // M without applying it, so after a RESUMED the received
+                // cursor is ahead of the applied one; sending it would tell
+                // the server to replay nothing and permanently lose every
+                // event still buffered in (floor, M] if the socket drops
+                // again before the replays land.
+                seq: this.lastAppliedSequence || this.lastSequence || 0
             }
         });
     },

@@ -91,3 +91,31 @@ test('frames without a sequence never advance the dedup floor', () => {
     assert.equal(calls.length, 1, 'unsequenced dispatches are always delivered');
     assert.equal(WebSocketManager.lastAppliedSequence, 8, 'unsequenced frames must not move the floor');
 });
+
+test('RESUME asks for the applied cursor, not the received one RESUMED inflated', async () => {
+    reset({ floor: 3 });
+    // Simulate the post-RESUMED divergence: we received M=10 but have only
+    // applied up to 3. Sending 10 would make the server replay nothing.
+    WebSocketManager.lastSequence = 10;
+    WebSocketManager.sessionId = 'sess-1';
+
+    const sent = [];
+    const originalSend = WebSocketManager.send;
+    const originalGetToken = WebSocketManager.getGatewayToken;
+    WebSocketManager.send = (payload) => sent.push(payload);
+    WebSocketManager.getGatewayToken = async () => 'tok';
+    try {
+        await WebSocketManager.resume();
+    } finally {
+        WebSocketManager.send = originalSend;
+        WebSocketManager.getGatewayToken = originalGetToken;
+    }
+
+    assert.equal(sent.length, 1, 'resume() must emit exactly one RESUME frame');
+    assert.equal(sent[0].op, OP.RESUME);
+    assert.equal(
+        sent[0].d.seq,
+        3,
+        'RESUME.seq must be the applied cursor so buffered events in (3, 10] replay'
+    );
+});
