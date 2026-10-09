@@ -90,10 +90,20 @@ export async function showEditProfileModal() {
             const socialLinks = [];
             // Preserve any existing links for platforms the modal does not edit
             // (e.g. linkedin, youtube) so saving never silently drops them.
+            // The three editable platforms below are authoritative: a cleared
+            // input must clear the stored link, so they are NOT carried over
+            // from the existing set.
+            const editedPlatforms = ['github', 'twitter', 'website'];
             const byPlatform = {};
             if (Array.isArray(existingSocialLinks)) {
                 existingSocialLinks.forEach(link => {
-                    if (link && link.platform) byPlatform[link.platform] = link.url;
+                    if (
+                        link &&
+                        link.platform &&
+                        !editedPlatforms.includes(link.platform)
+                    ) {
+                        byPlatform[link.platform] = link.url;
+                    }
                 });
             }
             const github = modal.querySelector('#profile-github').value.trim();

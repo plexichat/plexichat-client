@@ -534,8 +534,14 @@ async function showMemberProfile(member) {
     const createdAtEl = modal.querySelector('#profile-created-at');
     if (createdAtEl && userData.created_at) {
         // created_at is Unix milliseconds; tolerate a seconds value from an
-        // older response by scaling anything below the millisecond boundary.
-        const timestamp = userData.created_at < 10000000000 ? userData.created_at * 1000 : userData.created_at;
+        // older response by scaling anything below the millisecond boundary,
+        // and coerce digit-only strings (new Date('1704067200000') is
+        // Invalid Date while the numeric form is valid).
+        let createdAt = userData.created_at;
+        if (typeof createdAt === 'string' && /^\d+$/.test(createdAt)) {
+            createdAt = Number(createdAt);
+        }
+        const timestamp = createdAt < 10000000000 ? createdAt * 1000 : createdAt;
         const date = new Date(timestamp);
         createdAtEl.textContent = date.toLocaleDateString(undefined, {
             year: 'numeric',
@@ -690,11 +696,19 @@ async function viewBanList() {
 }
 
 function handleMemberAdd(data) {
-    const serverId = data.server_id || AppState.currentServer?.id;
+    const serverId = data.guild_id || AppState.currentServer?.id;
     if (!serverId || !AppState.members[serverId]) return;
     
-    if (!AppState.members[serverId].find(m => (m.user_id || m.id) === (data.user_id || data.id))) {
-        AppState.members[serverId].push(data);
+    const userId = String(data.user?.id || data.user_id || data.id || '');
+    if (!userId) return;
+    if (!AppState.members[serverId].find(m => String(m.user_id || m.id) === userId)) {
+        AppState.members[serverId].push({
+            user_id: userId,
+            username: data.user?.username,
+            nickname: data.nick,
+            roles: data.roles || [],
+            joined_at: data.joined_at
+        });
         
         if (AppState.currentServer?.id === serverId) {
             renderMembersList(serverId);
@@ -703,18 +717,23 @@ function handleMemberAdd(data) {
 }
 
 function handleMemberUpdate(data) {
-    const serverId = data.server_id || AppState.currentServer?.id;
+    const serverId = data.guild_id || AppState.currentServer?.id;
     if (!serverId || !AppState.members[serverId]) return;
     
-    const index = AppState.members[serverId].findIndex(m => (m.user_id || m.id) === (data.user_id || data.id));
+    const userId = String(data.user?.id || data.user_id || data.id || '');
+    const index = AppState.members[serverId].findIndex(m => String(m.user_id || m.id) === userId);
     if (index !== -1) {
-        AppState.members[serverId][index] = { ...AppState.members[serverId][index], ...data };
+        const patch = {};
+        if (data.nick !== undefined) patch.nickname = data.nick;
+        if (Array.isArray(data.roles)) patch.roles = data.roles;
+        if (data.user?.username !== undefined) patch.username = data.user.username;
+        AppState.members[serverId][index] = { ...AppState.members[serverId][index], ...patch };
         
         if (AppState.currentServer?.id === serverId) {
             renderMembersList(serverId);
             
             // If the updated member is the current user, update input status (timeouts)
-            if (String(data.user_id || data.id) === String(AppState.currentUser?.id)) {
+            if (String(data.user?.id || data.user_id || data.id || '') === String(AppState.currentUser?.id)) {
                 if (typeof updateMessageInputStatus === 'function') {
                     updateMessageInputStatus();
                 }
@@ -724,10 +743,12 @@ function handleMemberUpdate(data) {
 }
 
 function handleMemberRemove(data) {
-    const serverId = data.server_id || AppState.currentServer?.id;
+    const serverId = data.guild_id || AppState.currentServer?.id;
     if (!serverId || !AppState.members[serverId]) return;
     
-    AppState.members[serverId] = AppState.members[serverId].filter(m => (m.user_id || m.id) !== (data.user_id || data.id));
+    const userId = String(data.user?.id || data.user_id || data.id || '');
+    if (!userId) return;
+    AppState.members[serverId] = AppState.members[serverId].filter(m => String(m.user_id || m.id) !== userId);
     
     if (AppState.currentServer?.id === serverId) {
         renderMembersList(serverId);
