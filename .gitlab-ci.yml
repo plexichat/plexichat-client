@@ -393,7 +393,7 @@ build:vite:
 
 ots:timestamp_commit:
   stage: timestamp
-  image: python:3.14.6-slim-trixie
+  image: python:3.14.8-slim-trixie
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
     - pip install opentimestamps
@@ -448,7 +448,7 @@ ots:timestamp_commit:
 
 ots:push_proofs:
   stage: test-and-release
-  image: python:3.14.6-slim-trixie
+  image: python:3.14.8-slim-trixie
   needs:
     - ots:timestamp_commit
   before_script:
