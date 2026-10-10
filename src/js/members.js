@@ -696,7 +696,11 @@ async function viewBanList() {
 }
 
 function handleMemberAdd(data) {
-    const serverId = data.guild_id || AppState.currentServer?.id;
+    // Accept both the nested member shape ({guild_id, user: {...}}) and the
+    // flat shape ({server_id, user_id, username}) that the gateway's shared
+    // event builders emit — same tolerance handleMemberUpdate/Remove use for
+    // the user id.
+    const serverId = data.guild_id || data.server_id || AppState.currentServer?.id;
     if (!serverId || !AppState.members[serverId]) return;
     
     const userId = String(data.user?.id || data.user_id || data.id || '');
@@ -704,10 +708,11 @@ function handleMemberAdd(data) {
     if (!AppState.members[serverId].find(m => String(m.user_id || m.id) === userId)) {
         AppState.members[serverId].push({
             user_id: userId,
-            username: data.user?.username,
+            username: data.user?.username || data.username,
             nickname: data.nick,
             roles: data.roles || [],
-            joined_at: data.joined_at
+            joined_at: data.joined_at,
+            presence: data.presence
         });
         
         if (AppState.currentServer?.id === serverId) {
