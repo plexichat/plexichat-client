@@ -103,7 +103,14 @@ const ContextMenu = {
         this._isOpen = true;
 
         const itemsContainer = this.element.querySelector('.context-menu-items');
-        itemsContainer.innerHTML = items.map(item => {
+        // Rows are dispatched by their INDEX in `items`, not by their `action`
+        // string. Actions are only unique by convention: the reaction hover
+        // list renders one row per emoji all with `action: 'reaction'`, and the
+        // old `items.find(i => i.action === action)` lookup always resolved to
+        // the FIRST match, so clicking "🎉 3" toggled the "👍 1" row's reaction
+        // instead. Indexing makes every row address its own handler regardless
+        // of duplicate (or missing) action ids.
+        itemsContainer.innerHTML = items.map((item, index) => {
             if (item.separator) {
                 return '<div class="context-menu-separator" role="separator"></div>';
             }
@@ -116,13 +123,15 @@ const ContextMenu = {
             // role="menuitem" + tabindex="-1" makes the row reachable via the
             // roving arrow-key handler above without putting every item in the
             // document tab order.
-            return `<div class="context-menu-item ${dangerClass}" role="menuitem" tabindex="-1" data-action="${window.escapeAttribute(item.action)}">${iconHtml}<span class="context-menu-label">${window.escapeHtml(item.label)}</span></div>`;
+            // `data-action` stays as a DOM/automation hook; `data-item-index`
+            // is what the click handler resolves against.
+            return `<div class="context-menu-item ${dangerClass}" role="menuitem" tabindex="-1" data-action="${window.escapeAttribute(item.action)}" data-item-index="${index}">${iconHtml}<span class="context-menu-label">${window.escapeHtml(item.label)}</span></div>`;
         }).join('');
 
         itemsContainer.querySelectorAll('.context-menu-item:not(.loading-item)').forEach(el => {
             el.addEventListener('click', () => {
-                const action = el.dataset.action;
-                const item = items.find(i => i.action === action);
+                const index = Number.parseInt(el.dataset.itemIndex, 10);
+                const item = Number.isInteger(index) ? items[index] : undefined;
                 if (item && item.handler) item.handler();
                 this.hide();
             });

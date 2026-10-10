@@ -4,7 +4,7 @@
  */
 
 import { currentPasskeys, setCurrentPasskeys } from '../state.js';
-import { settingsEscapeHtml, base64urlToBuffer, bufferToBase64url } from '../utils.js';
+import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferToBase64url } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -54,22 +54,28 @@ export async function loadPasskeys() {
         if (passkeysArray.length === 0) {
             passkeyList.innerHTML = '<p class="text-muted">No passkeys registered yet.</p>';
         } else {
+            // `device_type` and `id` are interpolated raw into innerHTML here,
+            // while the neighbouring `device_name` is escaped. `device_type` is
+            // a free-form Optional[str] on the server (no pattern constraint),
+            // so a stored value carrying markup rendered as HTML; `id` was an
+            // unescaped `data-id="..."` attribute sink. Both now go through the
+            // canonical escapers.
             passkeyList.innerHTML = passkeysArray.map(pk => `
-                <div class="passkey-item" data-id="${pk.id}">
+                <div class="passkey-item" data-id="${settingsEscapeAttribute(pk.id)}">
                     <div class="passkey-info">
                         <div class="passkey-icon">
                             <i class="ph ph-lock"></i>
                         </div>
                         <div class="passkey-details">
                             <span class="passkey-name">${settingsEscapeHtml(pk.device_name || 'Unknown Device')}</span>
-                            <span class="passkey-meta">${pk.device_type || 'Passkey'} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>
+                            <span class="passkey-meta">${settingsEscapeHtml(pk.device_type || 'Passkey')} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>
                         </div>
                     </div>
                     <div class="passkey-actions">
-                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${pk.id}">
+                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${settingsEscapeAttribute(pk.id)}">
                             <i class="ph ph-pencil-simple"></i>
                         </button>
-                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${pk.id}">
+                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${settingsEscapeAttribute(pk.id)}">
                             <i class="ph ph-trash"></i>
                         </button>
                     </div>

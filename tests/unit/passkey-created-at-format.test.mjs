@@ -74,3 +74,50 @@ test('formatPasskeyCreatedAt normalises both units', () => {
     assert.equal(formatPasskeyCreatedAt(null), 'Unknown');
     assert.equal(formatPasskeyCreatedAt(''), 'Unknown');
 });
+
+// `device_name` was escaped but `device_type` and `id` were interpolated raw
+// into innerHTML. `device_type` is a free-form Optional[str] on the server, so
+// a stored value carrying markup rendered as HTML; `id` was an unescaped
+// `data-id="..."` attribute sink.
+test('escapes a markup-bearing device_type instead of rendering it', async () => {
+    const meta = await renderMeta({
+        id: '4',
+        device_name: 'Laptop',
+        device_type: '<img src=x onerror="window.__pwned=1">',
+        created_at: CREATED_AT_MS,
+    });
+    assert.ok(meta, 'passkey meta should render');
+    assert.equal(
+        meta.querySelector('img'),
+        null,
+        'device_type must not introduce an element into the DOM',
+    );
+    assert.match(meta.textContent, /<img src=x/, 'the raw text is shown, escaped');
+});
+
+test('escapes a quote-bearing id instead of breaking out of data-id', async () => {
+    document.body.innerHTML =
+        '<div id="passkey-list"></div><button id="add-passkey-btn"></button>';
+    PlexiAPI.listPasskeys = async () => [
+        {
+            id: '" onmouseover="window.__pwned=1',
+            device_name: 'Laptop',
+            device_type: 'platform',
+            created_at: CREATED_AT_MS,
+        },
+    ];
+    await loadPasskeys();
+
+    const item = document.querySelector('.passkey-item');
+    assert.ok(item, 'the passkey row renders');
+    assert.equal(
+        item.getAttribute('onmouseover'),
+        null,
+        'no event-handler attribute may be injected through the id',
+    );
+    assert.equal(
+        item.dataset.id,
+        '" onmouseover="window.__pwned=1',
+        'the full id survives as a data value',
+    );
+});
