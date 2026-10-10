@@ -172,6 +172,11 @@ server {
         try_files /app.html =404;
     }
 
+    # Standalone PlexiSuite shell
+    location ~ ^/suite(/.*)?$ {
+        try_files /suite.html =404;
+    }
+
     # Settings page
     location ~ ^/settings(/.*)?$ {
         try_files /settings.html =404;

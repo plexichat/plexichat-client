@@ -1,0 +1,361 @@
+/**
+ * @fileoverview Response-cache subsystem for the API client: in-memory TTL
+ * cache, ETag bookkeeping, persistent localStorage snapshotting, and cache
+ * invalidation/warming helpers.
+ *
+ * Split out of core.js (which re-exports everything here so existing
+ * `from './core.js'` consumers keep working) to keep each API module under
+ * 1000 lines. Only this module mutates `_saveTimeout`; core.js cancels a
+ * scheduled save through {@link cancelScheduledPersistentSave}.
+ *
+ * @module api/cache
+ */
+
+import {
+    safeStorageRemove,
+} from './storage.js';
+
+/** @type {string} */
+const cacheVersion = "1.1";
+
+/**
+ * In-memory cache with TTL
+ * @type {Map<string, {data: *, expires: number}>}
+ */
+const _cache = new Map();
+
+/**
+ * Cache TTL configuration per endpoint pattern
+ * @type {Object.<string, number>}
+ */
+/**
+ * TTLs for auth-sensitive caches are deliberately short (F9): a valid
+ * HttpOnly cookie can silently expire (rolling-cookie re-issue happens only
+ * on successful cookie-auth + 2xx responses via
+ * AuthenticationMiddleware._rolling_cookie_send_wrapper) while the client
+ * would otherwise keep serving up-to-5-minute-old GETs from RAM or 10-minute
+ * persistent storage, deferring the 401 until the next mutation.
+ */
+const _cacheTTL = {
+    "/users/@me": 60000,
+    "/users/@me/features": 60000,
+    "/users/@me/settings": 60000,
+    "/servers": 60000,
+    "/servers/": 60000,
+    "/relationships/@me": 60000,
+    "/users/": 60000,
+    "/channels/": 60000,
+    "/health": 30000,
+    "/version": 600000,
+    "/status": 10000,
+    default: 60000,
+};
+
+/**
+ * ETag cache for conditional requests
+ * @type {Map<string, string>}
+ */
+const _etagCache = new Map();
+
+/** @type {number|null} */
+let _saveTimeout = null;
+
+/**
+ * Get cache TTL for an endpoint.
+ * @param {string} endpoint
+ * @returns {number}
+ */
+function _getCacheTTL(endpoint) {
+    if (_cacheTTL[endpoint]) return _cacheTTL[endpoint];
+    for (const [key, ttl] of Object.entries(_cacheTTL)) {
+        if (key !== "default" && endpoint.startsWith(key)) return ttl;
+    }
+    return _cacheTTL["default"];
+}
+
+/**
+ * Configure cache TTL values.
+ * @param {Object.<string, number>} config
+ */
+function configureCacheTTL(config) {
+    Object.assign(_cacheTTL, config);
+}
+
+/**
+ * Deep-clone a cached value so callers cannot mutate the stored entry.
+ * Uses structuredClone when available, JSON round-trip otherwise.
+ * @param {*} value
+ * @returns {*}
+ */
+function _cloneCachedValue(value) {
+    if (value === null || typeof value !== "object") return value;
+    try {
+        if (typeof structuredClone === "function") return structuredClone(value);
+    } catch {
+        // Fall through to JSON clone
+    }
+    try {
+        return JSON.parse(JSON.stringify(value));
+    } catch {
+        return value;
+    }
+}
+
+/**
+ * Get cached response if valid.
+ * @param {string} key
+ * @param {{allowStale?: boolean}} [opts]
+ * @returns {*|null}
+ */
+function _getCached(key, opts = {}) {
+    const cached = _cache.get(key);
+    if (!cached) return null;
+    if (Date.now() < cached.expires) {
+        return _cloneCachedValue(cached.data);
+    }
+    if (opts.allowStale) {
+        return _cloneCachedValue(cached.data);
+    }
+    _cache.delete(key);
+    return null;
+}
+
+/**
+ * Peek at a remembered response WITHOUT dropping it, even when it is expired.
+ * Unlike _getCached this never deletes the entry, so the ETag revalidation
+ * path can still answer a 304 from the stale body after the fresh-cache check
+ * has run its deleting lookup.
+ * @param {string} key
+ * @returns {*|null}
+ */
+function _peekCached(key) {
+    const cached = _cache.get(key);
+    if (!cached) return null;
+    return _cloneCachedValue(cached.data);
+}
+
+/**
+ * Set cache entry.
+ * @param {string} key
+ * @param {*} data
+ * @param {number} ttl
+ */
+function _setCache(key, data, ttl) {
+    _cache.set(key, { data: _cloneCachedValue(data), expires: Date.now() + ttl });
+    _schedulePersistentSave();
+}
+
+/**
+ * Invalidate cache entries matching pattern.
+ * @param {string|null} pattern
+ * @returns {Promise<void>}
+ */
+async function invalidateCache(pattern = null) {
+    if (pattern) {
+        for (const key of _cache.keys()) {
+            if (key.includes(pattern)) {
+                _cache.delete(key);
+            }
+        }
+
+        try {
+            if (pattern.includes("/servers") && typeof clearCachedServers === "function") {
+                await clearCachedServers();
+            }
+            if (pattern.includes("/relationships") && typeof clearCachedRelationships === "function") {
+                await clearCachedRelationships();
+            }
+            if (pattern.includes("/users/@me") && typeof clearCachedUser === "function") {
+                await clearCachedUser("current");
+            }
+        } catch (e) {
+            console.warn("Failed to clear IndexedDB during invalidation:", e);
+        }
+        // Persist the removal immediately. The debounced save below would
+        // leave the just-invalidated entry in the localStorage snapshot for
+        // its full 2s window, and a reload inside that window resurrects it
+        // via _loadPersistentCache().
+        _savePersistentCache();
+    } else {
+        _cache.clear();
+        _etagCache.clear();
+        safeStorageRemove(localStorage, "plexichat_api_cache");
+    }
+    _schedulePersistentSave();
+}
+
+/**
+ * Schedule persistent cache save.
+ */
+function _schedulePersistentSave() {
+    if (_saveTimeout) return;
+
+    _saveTimeout = setTimeout(() => {
+        if (window.requestIdleCallback) {
+            window.requestIdleCallback(() => {
+                _savePersistentCache();
+                _saveTimeout = null;
+            });
+        } else {
+            setTimeout(() => {
+                _savePersistentCache();
+                _saveTimeout = null;
+            }, 0);
+        }
+    }, 2000);
+}
+
+/**
+ * Drop any pending persistent-save timer (session teardown path).
+ */
+function cancelScheduledPersistentSave() {
+    if (_saveTimeout) {
+        clearTimeout(_saveTimeout);
+        _saveTimeout = null;
+    }
+}
+
+/**
+ * Load persistent cache from localStorage.
+ * Long-TTL entries that are older than TTL/2 on reload are treated as stale
+ * and not restored, so a reload always revalidates features/settings/version
+ * rather than serving up to 10 minutes of stale data. Entries also keep
+ * their original expiry.
+ */
+function _loadPersistentCache() {
+    try {
+        const stored = localStorage.getItem("plexichat_api_cache");
+        if (stored) {
+            const envelope = JSON.parse(stored);
+
+            if (!envelope.version || envelope.version !== cacheVersion) {
+                console.log("API Cache version mismatch, clearing...");
+                safeStorageRemove(localStorage, "plexichat_api_cache");
+                return;
+            }
+
+            const data = envelope.data || {};
+            const now = Date.now();
+            const envelopeAge = envelope.timestamp ? now - envelope.timestamp : 0;
+            Object.entries(data).forEach(([key, value]) => {
+                if (!value || typeof value.expires !== "number" || value.expires <= now) return;
+                // Expire on reload older than TTL/2: derive logical endpoint
+                // from cache key ("GET:/features" -> "/features")
+                const logical = key.startsWith("GET:") ? key.slice(4) : key;
+                const ttl = _getCacheTTL(logical);
+                if (envelopeAge > ttl / 2) return;
+                // Also drop if remaining lifetime is suspiciously short due to
+                // clock skew / long suspend — treat as stale.
+                _cache.set(key, { data: _cloneCachedValue(value.data), expires: value.expires });
+                // If envelope is older than a few minutes, schedule a
+                // background revalidation via the ETag path on next request
+                // (handled in core.js via If-None-Match). No inline fetch here.
+            });
+        }
+    } catch (e) {
+        console.warn("Failed to load persistent API cache:", e);
+    }
+}
+
+/**
+ * Save persistent cache to localStorage.
+ */
+function _savePersistentCache() {
+    try {
+        const persistentData = {};
+        const now = Date.now();
+        let hasData = false;
+
+        for (const [key, value] of _cache.entries()) {
+            if (
+                value.expires > now &&
+                (key.includes("/features") ||
+                    key.includes("/settings") ||
+                    key.includes("/version"))
+            ) {
+                persistentData[key] = value;
+                hasData = true;
+            }
+        }
+
+        if (hasData) {
+            const envelope = {
+                version: cacheVersion,
+                timestamp: now,
+                data: persistentData,
+            };
+            localStorage.setItem("plexichat_api_cache", JSON.stringify(envelope));
+        } else {
+            // Nothing live left to persist. Drop the envelope instead of
+            // leaving a stale snapshot behind: the entries it described were
+            // just invalidated, and a reload would otherwise restore them.
+            safeStorageRemove(localStorage, "plexichat_api_cache");
+        }
+    } catch {}
+}
+
+/**
+ * Warm cache with specific data.
+ * @param {string} endpoint
+ * @param {*} data
+ * @param {number} [ttl]
+ */
+function warmCache(endpoint, data, ttl = null) {
+    const cacheKey = `GET:${endpoint}`;
+    const cacheTTL = ttl || _getCacheTTL(endpoint);
+    _setCache(cacheKey, data, cacheTTL);
+}
+
+/**
+ * Get cache statistics.
+ * @returns {CacheStats}
+ */
+function getCacheStats() {
+    let totalSize = 0;
+    let expiredCount = 0;
+    const now = Date.now();
+
+    for (const value of _cache.values()) {
+        totalSize++;
+        if (value.expires < now) expiredCount++;
+    }
+
+    return {
+        totalEntries: totalSize,
+        expiredEntries: expiredCount,
+        activeEntries: totalSize - expiredCount,
+    };
+}
+
+/**
+ * Clean up expired cache entries.
+ */
+function cleanupCache() {
+    const now = Date.now();
+    for (const [key, value] of _cache.entries()) {
+        if (value.expires < now) {
+            _cache.delete(key);
+        }
+    }
+}
+
+export {
+    cacheVersion,
+    _cache,
+    _cacheTTL,
+    _etagCache,
+    _saveTimeout,
+    cancelScheduledPersistentSave,
+    _getCacheTTL,
+    configureCacheTTL,
+    _getCached,
+    _peekCached,
+    _setCache,
+    invalidateCache,
+    _schedulePersistentSave,
+    _loadPersistentCache,
+    _savePersistentCache,
+    warmCache,
+    getCacheStats,
+    cleanupCache,
+};

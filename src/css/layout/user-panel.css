@@ -47,42 +47,47 @@
 
 .user-actions {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    flex: 0 0 100%;
+    flex-wrap: nowrap;
+    gap: 2px;
+    flex: 0 0 auto;
     justify-content: flex-end;
-    margin-left: 0;
-    padding-top: 2px;
+    margin-left: auto;
+    padding-top: 0;
 }
 
 .user-actions .icon-btn {
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: var(--radius);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     color: var(--text-secondary);
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border);
+    background: transparent;
+    border: none;
     cursor: pointer;
-    transition: var(--transition);
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
 }
 
 .user-actions .icon-btn:hover {
-    background: var(--bg-hover);
+    background: var(--surface-hover);
     color: var(--text-primary);
 }
 
+.user-actions .icon-btn:active {
+    transform: scale(0.92);
+}
+
 .user-actions .icon-btn svg {
-    width: 20px;
-    height: 20px;
+    width: 18px;
+    height: 18px;
 }
 
 .user-actions .icon-btn.active {
-    background: var(--accent-soft);
+    background: var(--surface-selected);
     color: var(--accent);
-    border-color: color-mix(in srgb, var(--border) 50%, var(--accent) 50%);
+    border-color: transparent;
 }
 
 /* ==================== Tools (kebab) Menu ==================== */
@@ -92,14 +97,16 @@
     right: 12px;
     background: var(--bg-elevated, var(--bg-tertiary));
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-elevated);
+    border-radius: var(--sq);
+    corner-shape: var(--corner-smoothing);
+    box-shadow: var(--shadow-menu);
     padding: 6px;
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-width: 210px;
     z-index: var(--z-dropdown, 50);
+    animation: dropdown-in var(--dur) var(--ease-spring);
 }
 
 .user-tools-menu.hidden {
@@ -113,16 +120,17 @@
     padding: 9px 10px;
     background: transparent;
     border: none;
-    border-radius: var(--radius);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     color: var(--text-secondary);
     font-size: 13px;
     text-align: left;
     cursor: pointer;
-    transition: var(--transition);
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
 .user-tools-item:hover {
-    background: var(--bg-hover);
+    background: var(--surface-hover);
     color: var(--text-primary);
 }
 
@@ -457,7 +465,7 @@
     display: none;
     position: fixed;
     inset: 0;
-    background: rgb(0, 0, 0, 0.6);
+    background: color-mix(in oklch, var(--bg-primary) 70%, transparent);
     z-index: 99;
     opacity: 0;
     transition: opacity 0.3s ease;

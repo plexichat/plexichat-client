@@ -137,6 +137,9 @@ export function importFromHTML(htmlString) {
 
     if (!body) return { blocks: [] };
 
+    // Leaf block tags emit exactly one block and are NOT recursed into; only
+    // unknown/container elements recurse, so a `<p>` no longer duplicates its
+    // text via the child text-node walk.
     function processNode(node) {
         if (node.nodeType === 3) {
             var text = node.textContent.trim();
@@ -153,31 +156,31 @@ export function importFromHTML(htmlString) {
         switch (tag) {
             case "h1":
                 blocks.push({ type: "heading1", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "h2":
                 blocks.push({ type: "heading2", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "h3":
                 blocks.push({ type: "heading3", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "h4":
                 blocks.push({ type: "heading4", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "h5":
                 blocks.push({ type: "heading5", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "h6":
                 blocks.push({ type: "heading6", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "p":
                 blocks.push({ type: "paragraph", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "blockquote":
                 blocks.push({ type: "blockquote", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "pre":
                 blocks.push({ type: "code_block", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "ul":
             case "ol":
                 node.querySelectorAll("li").forEach(function (li) {
@@ -187,32 +190,30 @@ export function importFromHTML(htmlString) {
                         styles: { listStyle: tag === "ol" ? "decimal" : "disc" },
                     });
                 });
-                break;
+                return;
             case "li":
                 blocks.push({ type: "list_item", content: node.textContent.trim(), styles: {} });
-                break;
+                return;
             case "table":
                 blocks.push({ type: "table", content: node.outerHTML.trim(), styles: {} });
-                break;
+                return;
             case "hr":
                 blocks.push({ type: "horizontal_rule", content: "", styles: {} });
-                break;
+                return;
             case "img":
                 blocks.push({
                     type: "image",
                     content: node.getAttribute("src") || "",
                     styles: { alt: node.getAttribute("alt") || "", src: node.getAttribute("src") || "" },
                 });
-                break;
+                return;
             case "a":
                 var linkText = node.textContent.trim();
                 var href = node.getAttribute("href") || "";
                 blocks.push({ type: "paragraph", content: linkText + " (" + href + ")", styles: {} });
-                break;
+                return;
             default:
-                if (node.textContent && node.textContent.trim()) {
-                    blocks.push({ type: "paragraph", content: node.textContent.trim(), styles: {} });
-                }
+                // Unknown/container element: recurse to find known blocks.
                 break;
         }
 

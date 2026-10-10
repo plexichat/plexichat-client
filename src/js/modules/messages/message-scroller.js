@@ -55,8 +55,9 @@ window.MessageScroller = window.MessageScroller || (function() {
 
         let lastAckTime = 0;
         let isLoadingOlder = false;
+        let scrollFrame = 0;
 
-        container.addEventListener("scroll", async () => {
+        const handleScroll = async () => {
             const nearBottom = this.isNearBottom(container, 150);
             
             // nearTop: scrolled near the top of the content
@@ -83,10 +84,32 @@ window.MessageScroller = window.MessageScroller || (function() {
 
             if (nearTop && !isLoadingOlder && container.scrollHeight > container.clientHeight) {
                 isLoadingOlder = true;
-                await loadOlderCallback(container);
-                // Longer debounce to prevent multiple triggers
-                setTimeout(() => { isLoadingOlder = false; }, 2000);
+                // The reset has to be in `finally`. It used to sit after a bare
+                // `await`, so any rejection from loadOlderCallback left the
+                // latch stuck true for the lifetime of the container and
+                // pagination silently stopped working after a single failed
+                // page fetch -- with nothing in the console, because the scroll
+                // handler's own rejection was unobserved.
+                try {
+                    await loadOlderCallback(container);
+                } catch (err) {
+                    console.error("Failed to load older messages:", err);
+                } finally {
+                    // Longer debounce to prevent multiple triggers
+                    setTimeout(() => { isLoadingOlder = false; }, 2000);
+                }
             }
+        };
+
+        // Coalesce bursts of scroll events into one handler run per frame.
+        // Scroll fires far faster than the paint rate, and each run reads
+        // layout (isNearBottom) and can issue an acknowledge request.
+        container.addEventListener("scroll", () => {
+            if (scrollFrame) return;
+            scrollFrame = requestAnimationFrame(() => {
+                scrollFrame = 0;
+                void handleScroll();
+            });
         });
     }
 };

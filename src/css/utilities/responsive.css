@@ -131,7 +131,7 @@ body.mobile-layout .content-header {
     z-index: var(--z-sticky);
     padding: calc(var(--space-sm) + var(--safe-area-top)) var(--space-md) var(--space-sm);
     backdrop-filter: blur(18px);
-    background: rgb(17, 24, 39, 0.92);
+    background: color-mix(in oklch, var(--bg-secondary) 92%, transparent);
     flex-shrink: 0;
 }
 
@@ -184,6 +184,19 @@ body.mobile-layout .message-input-container {
     flex-shrink: 0;
 }
 
+/* Mobile: keep the squircle field compact and reduce edge padding */
+body.mobile-layout .composer {
+    border-radius: var(--sq-lg);
+}
+
+body.mobile-layout .composer-input {
+    padding: 11px 12px 4px;
+}
+
+body.mobile-layout .composer-toolbar {
+    padding: 2px 6px 6px;
+}
+
 body.mobile-layout .notification-dropdown {
     position: fixed;
     top: calc(var(--header-height) + var(--safe-area-top) + 8px);
@@ -201,7 +214,7 @@ body.mobile-layout .mobile-nav {
     z-index: var(--z-nav);
     display: block;
     padding: 8px 12px calc(8px + var(--safe-area-bottom));
-    background: rgb(15, 23, 42, 0.94);
+    background: color-mix(in oklch, var(--bg-secondary) 94%, transparent);
     backdrop-filter: blur(18px);
     border-top: 1px solid var(--border);
     transition: transform var(--transition-slow), opacity var(--transition-fast);
@@ -209,7 +222,7 @@ body.mobile-layout .mobile-nav {
 
 body.mobile-layout .mobile-nav-items {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
     gap: 8px;
 }
 
@@ -249,7 +262,7 @@ body.mobile-layout .mobile-overlay {
     position: fixed;
     inset: 0;
     z-index: calc(var(--z-sidebar) - 1);
-    background: rgb(5, 10, 18, 0.55);
+    background: color-mix(in oklch, var(--bg-primary) 78%, transparent);
 }
 
 body.mobile-layout .mobile-overlay.active {
@@ -407,7 +420,7 @@ body.settings-page.mobile-layout .settings-mobile-header {
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-md);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border);
     background: var(--bg-secondary);
     position: sticky;
     top: 0;

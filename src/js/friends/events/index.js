@@ -24,15 +24,15 @@ export function handleRelationshipAdd(data) {
 
     // Always re-render the friends list if it's currently being displayed
     // or to ensure it's ready when the user switches to it
-    renderFriendsList();
+    window.renderFriendsList();
 
     // Show appropriate toast messages
     if (data.status === 'pending_incoming') {
-        showToast(`New friend request from ${data.username || 'a user'}!`, 'info');
+        window.showToast(`New friend request from ${data.username || 'a user'}!`, 'info');
     } else if (data.status === 'friend') {
-        showToast(`You are now friends with ${data.username || 'a user'}!`, 'success');
+        window.showToast(`You are now friends with ${data.username || 'a user'}!`, 'success');
     } else if (data.status === 'pending_outgoing') {
-        showToast(`Friend request sent to ${data.username || 'a user'}.`, 'success');
+        window.showToast(`Friend request sent to ${data.username || 'a user'}.`, 'success');
     }
 }
 
@@ -48,7 +48,7 @@ export function handleRelationshipRemove(data) {
     // Cache updated relationships
     cacheRelationships(AppState.relationships);
 
-    renderFriendsList();
+    window.renderFriendsList();
 }
 
 /**
@@ -203,4 +203,3 @@ export function updateFriendPresence(userId, status) {
 }
 
 // Import dependencies (external modules are exposed as window globals)
-import { renderFriendsList } from '../index.js';

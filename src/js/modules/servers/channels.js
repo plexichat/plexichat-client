@@ -24,7 +24,7 @@ async function loadChannels(serverId, autoSelect = true) {
 
     const result = await PlexiAPI.getServerChannels(serverId);
     if (result.error) {
-        showToast('Failed to load channels: ' + result.error.message, 'error');
+        window.showToast('Failed to load channels: ' + result.error.message, 'error');
         return;
     }
 
@@ -34,7 +34,7 @@ async function loadChannels(serverId, autoSelect = true) {
 
     if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
         const textChannel = AppState.channels[serverId].find(c => ['text', 'announcement'].includes(c.channel_type));
-        if (textChannel) selectChannel(textChannel.id);
+        if (textChannel) window.selectChannel(textChannel.id);
     }
 }
 
@@ -48,22 +48,32 @@ function renderChannelList(serverId) {
 
     list.innerHTML = '';
 
-    const addChannelBtn = document.createElement('div');
-    addChannelBtn.className = 'channel-category';
-    addChannelBtn.innerHTML = `
-        <span>Channels</span>
-        <button class="add-channel-btn" title="Create Channel">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        </button>
-    `;
-    addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
-        if (typeof window.openCreateChannelModal === 'function') {
-            window.openCreateChannelModal();
-        } else {
-            openModal('create-channel-modal');
-        }
-    });
-    list.appendChild(addChannelBtn);
+    // Only show the + button to users who can actually create channels
+    // (server-side requires the `channels.manage` grant).
+    const canManageChannels =
+        AppState.currentServer &&
+        (String(AppState.currentServer.owner_id) === String(AppState.currentUser?.id) ||
+            (typeof window.hasPermission === 'function' &&
+                (window.hasPermission(serverId, 'channels.manage') ||
+                    window.hasPermission(serverId, 'administrator'))));
+    if (canManageChannels) {
+        const addChannelBtn = document.createElement('div');
+        addChannelBtn.className = 'channel-category';
+        addChannelBtn.innerHTML = `
+            <span>Channels</span>
+            <button class="add-channel-btn" title="Create Channel">
+                <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+            </button>
+        `;
+        addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
+            if (typeof window.openCreateChannelModal === 'function') {
+                window.openCreateChannelModal();
+            } else {
+                window.openModal('create-channel-modal');
+            }
+        });
+        list.appendChild(addChannelBtn);
+    }
 
     uncategorized.forEach(channel => {
         list.appendChild(createChannelItem(channel));
@@ -72,7 +82,7 @@ function renderChannelList(serverId) {
     categories.forEach(category => {
         const catEl = document.createElement('div');
         catEl.className = 'channel-category';
-        catEl.innerHTML = `<span>${escapeHtml(category.name)}</span>`;
+        catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
         list.appendChild(catEl);
 
         channels.filter(c => c.category_id === category.id).forEach(channel => {
@@ -99,7 +109,7 @@ function createChannelItem(channel) {
         ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>`
         : '';
 
-    item.innerHTML = `${icon}<span>${escapeHtml(channel.name)}</span>${badgeHtml}`;
+    item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
 
     if (AppState.currentChannel?.id === channel.id) {
         item.classList.add('active');
@@ -123,12 +133,12 @@ function createChannelItem(channel) {
                 }
                 closeMobilePanels();
             } else {
-                showToast('Voice module not loaded', 'error');
+                window.showToast('Voice module not loaded', 'error');
             }
         });
     } else {
         item.addEventListener('click', () => {
-            selectChannel(channel.id);
+            window.selectChannel(channel.id);
             closeMobilePanels();
         });
     }
@@ -170,9 +180,7 @@ async function selectChannel(channelId) {
     // Clear typing state for previous channel and stop our own typing
     const prevChannelId = AppState.currentChannel?.id;
     if (prevChannelId && String(prevChannelId) !== String(channelId)) {
-        if (typeof clearTypingStateForChannel === 'function') {
-            clearTypingStateForChannel(prevChannelId);
-        }
+        window.MessageState?.clearTypingStateForChannel?.(prevChannelId);
         if (typeof stopTypingIndicator === 'function') {
             stopTypingIndicator();
         }
@@ -183,7 +191,7 @@ async function selectChannel(channelId) {
     if (!channel) {
         const result = await PlexiAPI.getChannel(channelId);
         if (result.error) {
-            showToast('Failed to load channel', 'error');
+            window.showToast('Failed to load channel', 'error');
             return;
         }
         AppState.currentChannel = result;

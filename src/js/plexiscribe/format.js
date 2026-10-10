@@ -80,7 +80,13 @@ export function replaceSelectionHtml(html) {
     var fragment;
     try {
         fragment = range.createContextualFragment(String(html == null ? "" : html));
-    } catch {}
+    } catch {
+        // A failed parse must not fall through: the old code swallowed the
+        // throw and then read `fragment.lastChild` off an undefined value,
+        // which crashed inside the editor. Report failure the way the
+        // no-selection path does.
+        return false;
+    }
     range.deleteContents();
     var lastNode = fragment.lastChild;
     range.insertNode(fragment);
@@ -99,6 +105,8 @@ export function replaceSelectionHtml(html) {
 export function wrapSelectionInLink(url) {
     var trimmed = String(url == null ? "" : url).trim();
     if (!trimmed) return false;
+    // Reject scriptable schemes before they ever reach the DOM (stored XSS).
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) && !/^(https?|mailto):/i.test(trimmed)) return false;
     var sel = getSelectionOrNull();
     if (!sel) return false;
     var range = sel.getRangeAt(0);
@@ -160,9 +168,13 @@ export function toggleInlineElement(command, _editorElement) {
     }
 
     var wrapper = document.createElement(tag);
-try {
+    try {
         wrapper.appendChild(range.extractContents());
-      } catch {}
+    } catch {
+        // The selection could not be moved into the wrapper; inserting an
+        // empty one would silently change the document, so report failure.
+        return false;
+    }
     range.insertNode(wrapper);
     return true;
 }
@@ -204,7 +216,10 @@ export function applyInlineStyle(styleName, value, _editorElement) {
     Object.assign(wrapper.style, style);
     try {
         wrapper.appendChild(range.extractContents());
-    } catch {}
+    } catch {
+        // See toggleInlineElement: an empty wrapper is not a result.
+        return false;
+    }
     range.insertNode(wrapper);
     return true;
 }
@@ -340,6 +355,295 @@ export function insertHorizontalRule() {
     return true;
 }
 
+/**
+ * The currently selected text (empty string when collapsed).
+ */
+export function getSelectedText() {
+    var sel = getSelectionOrNull();
+    return sel ? sel.toString() : "";
+}
+
+/**
+ * Set line spacing on the block containing the selection (single / 1.15 /
+ * 1.5 / double, mirroring Word's line-and-paragraph-spacing gallery).
+ */
+export function setLineSpacing(editorElement, spacing) {
+    var sel = getSelectionOrNull();
+    if (!sel) return false;
+    var block = getBlockElement(sel.anchorNode, editorElement);
+    if (!block) return false;
+    block.style.lineHeight = String(spacing == null ? "1" : spacing);
+    return true;
+}
+
+var INLINE_FORMATTING_SELECTOR = "b, i, u, s, strike, em, strong, sup, sub, font, span[style]";
+
+/**
+ * Remove inline formatting from the selection (or the current block when the
+ * selection is collapsed), leaving plain text — Word's "Clear All Formatting".
+ * Table structure is left untouched.
+ */
+export function clearInlineFormatting(editorElement) {
+    var sel = getSelectionOrNull();
+    if (!sel) return false;
+    var scope;
+    if (sel.isCollapsed || !sel.toString()) {
+        scope = getBlockElement(sel.anchorNode, editorElement);
+    } else {
+        var container = sel.getRangeAt(0).commonAncestorContainer;
+        scope = container && container.nodeType === 1 ? container : container.parentElement;
+    }
+    if (!scope) return false;
+    var targets = [];
+    scope.querySelectorAll(INLINE_FORMATTING_SELECTOR).forEach(function (el) {
+        if (el.closest && el.closest("table")) return;
+        targets.push(el);
+    });
+    targets.forEach(function (el) {
+        var parent = el.parentNode;
+        if (!parent) return;
+        while (el.firstChild) parent.insertBefore(el.firstChild, el);
+        parent.removeChild(el);
+    });
+    return true;
+}
+
+function wrapNode(node, tag) {
+    var el = document.createElement(tag);
+    el.appendChild(node);
+    return el;
+}
+
+/**
+ * Capture the inline formatting at the caret/selection start for the Format
+ * Painter: bold/italic/underline/strike/super/sub plus color/background/font
+ * family/size from any wrapping span.
+ */
+export function copyFormatting() {
+    var sel = getSelectionOrNull();
+    if (!sel) return null;
+    var node = sel.anchorNode;
+    var el = node && node.nodeType === 3 ? node.parentElement : node;
+    var snap = {
+        bold: false,
+        italic: false,
+        underline: false,
+        strikethrough: false,
+        sup: false,
+        sub: false,
+        style: {},
+    };
+    var cur = el;
+    while (cur && cur.nodeType === 1) {
+        var tag = cur.tagName.toLowerCase();
+        if (tag === "b" || tag === "strong") snap.bold = true;
+        else if (tag === "i" || tag === "em") snap.italic = true;
+        else if (tag === "u") snap.underline = true;
+        else if (tag === "s" || tag === "strike") snap.strikethrough = true;
+        else if (tag === "sup") snap.sup = true;
+        else if (tag === "sub") snap.sub = true;
+        else if (tag === "span" && cur.getAttribute("style")) {
+            var cs = window.getComputedStyle(cur);
+            if (cs.color) snap.style.color = cs.color;
+            if (cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") snap.style.backgroundColor = cs.backgroundColor;
+            if (cs.fontFamily) snap.style.fontFamily = cs.fontFamily;
+            if (cs.fontSize) snap.style.fontSize = cs.fontSize;
+        }
+        cur = cur.parentElement;
+    }
+    return snap;
+}
+
+/**
+ * Apply a formatting snapshot (from copyFormatting) to the current selection.
+ */
+export function applyFormattingSnapshot(snap) {
+    if (!snap) return false;
+    var sel = getSelectionOrNull();
+    if (!sel || !sel.toString()) return false;
+    var range = sel.getRangeAt(0);
+    var out = range.extractContents();
+    if (snap.sub) out = wrapNode(out, "sub");
+    if (snap.sup) out = wrapNode(out, "sup");
+    if (snap.strikethrough) out = wrapNode(out, "s");
+    if (snap.underline) out = wrapNode(out, "u");
+    if (snap.italic) out = wrapNode(out, "i");
+    if (snap.bold) out = wrapNode(out, "b");
+    if (snap.style && Object.keys(snap.style).length) {
+        var span = document.createElement("span");
+        Object.assign(span.style, snap.style);
+        span.appendChild(out);
+        out = span;
+    }
+    range.insertNode(out);
+    range.setStartAfter(out);
+    range.collapse(true);
+    restoreSelection(sel, range);
+    return true;
+}
+
+// ---- Table editing --------------------------------------------------------
+
+function getTableFromSelection() {
+    var sel = getSelectionOrNull();
+    if (!sel) return null;
+    var el = sel.anchorNode && sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    while (el && el.nodeType === 1) {
+        if (el.tagName.toLowerCase() === "table") return el;
+        el = el.parentElement;
+    }
+    return null;
+}
+
+function getCellFromSelection() {
+    var sel = getSelectionOrNull();
+    if (!sel) return null;
+    var el = sel.anchorNode && sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    while (el && el.nodeType === 1) {
+        var tag = el.tagName.toLowerCase();
+        if (tag === "td" || tag === "th") return el;
+        if (tag === "table") return null;
+        el = el.parentElement;
+    }
+    return null;
+}
+
+/**
+ * Insert a row above or below the selected cell's row.
+ */
+export function insertTableRow(position) {
+    var cell = getCellFromSelection();
+    if (!cell) return false;
+    var row = cell.parentElement;
+    var cells = row.querySelectorAll("td, th");
+    var newRow = document.createElement("tr");
+    for (var i = 0; i < cells.length; i++) {
+        var c = document.createElement(cells[i].tagName.toLowerCase());
+        c.innerHTML = "<br>";
+        newRow.appendChild(c);
+    }
+    if (position === "above") row.parentElement.insertBefore(newRow, row);
+    else row.parentElement.insertBefore(newRow, row.nextSibling);
+    return true;
+}
+
+/**
+ * Delete the selected cell's row (removing the whole table when it is the
+ * only row).
+ */
+export function deleteTableRow() {
+    var cell = getCellFromSelection();
+    if (!cell) return false;
+    var row = cell.parentElement;
+    var table = row.parentElement;
+    if (table.querySelectorAll("tr").length <= 1) {
+        table.parentNode.removeChild(table);
+        return true;
+    }
+    row.parentNode.removeChild(row);
+    return true;
+}
+
+/**
+ * Insert a column to the left or right of the selected cell.
+ */
+export function insertTableColumn(position) {
+    var cell = getCellFromSelection();
+    if (!cell) return false;
+    var cellIndex = Array.prototype.indexOf.call(cell.parentElement.children, cell);
+    var table = getTableFromSelection();
+    if (!table) return false;
+    var rows = table.querySelectorAll("tr");
+    for (var i = 0; i < rows.length; i++) {
+        var cells = rows[i].querySelectorAll("td, th");
+        if (!cells.length) continue;
+        var refIndex = Math.min(cellIndex, cells.length - 1);
+        var reference = cells[refIndex];
+        var newCell = document.createElement(reference.tagName.toLowerCase());
+        newCell.innerHTML = "<br>";
+        if (position === "left") rows[i].insertBefore(newCell, reference);
+        else reference.parentElement.insertBefore(newCell, reference.nextSibling);
+    }
+    return true;
+}
+
+/**
+ * Delete the selected cell's column (removing the table when it is the only
+ * column).
+ */
+export function deleteTableColumn() {
+    var cell = getCellFromSelection();
+    if (!cell) return false;
+    var cellIndex = Array.prototype.indexOf.call(cell.parentElement.children, cell);
+    var table = getTableFromSelection();
+    if (!table) return false;
+    var firstRowCells = table.querySelectorAll("tr")[0].querySelectorAll("td, th").length;
+    if (firstRowCells <= 1) {
+        table.parentNode.removeChild(table);
+        return true;
+    }
+    table.querySelectorAll("tr").forEach(function (row) {
+        var cells = row.querySelectorAll("td, th");
+        if (cells[cellIndex]) cells[cellIndex].remove();
+    });
+    return true;
+}
+
+/**
+ * Delete the selected table entirely.
+ */
+export function deleteTable() {
+    var table = getTableFromSelection();
+    if (!table) return false;
+    table.parentNode.removeChild(table);
+    return true;
+}
+
+/**
+ * Remove the <a> wrapper around the selection (Word's "Remove Link").
+ */
+export function unlinkSelection() {
+    var sel = getSelectionOrNull();
+    if (!sel) return false;
+    var range = sel.getRangeAt(0);
+    var node = range.commonAncestorContainer;
+    var root = node && node.nodeType === 1 ? node : node.parentElement;
+    if (!root) return false;
+    var anchors = [];
+    if (root.tagName && root.tagName.toLowerCase() === "a") {
+        anchors.push(root);
+    } else if (root.querySelectorAll) {
+        root.querySelectorAll("a").forEach(function (a) { anchors.push(a); });
+    }
+    anchors.forEach(function (a) {
+        var parent = a.parentNode;
+        if (!parent) return;
+        while (a.firstChild) parent.insertBefore(a.firstChild, a);
+        parent.removeChild(a);
+    });
+    return true;
+}
+
+/**
+ * Insert a page-number field ({PAGE}) at the caret. Rendered as "Page N"
+ * on-screen by the editor and as a true page counter in print/export.
+ */
+export function insertPageNumberField() {
+    var sel = getSelectionOrNull();
+    if (!sel) return false;
+    var el = document.createElement("span");
+    el.className = "plexiscribe-page-field";
+    el.setAttribute("data-field", "page");
+    el.textContent = "{PAGE}";
+    var range = sel.getRangeAt(0);
+    range.deleteContents();
+    range.insertNode(el);
+    range.setStartAfter(el);
+    range.collapse(true);
+    restoreSelection(sel, range);
+    return true;
+}
+
 export default {
     replaceSelectionText: replaceSelectionText,
     replaceSelectionHtml: replaceSelectionHtml,
@@ -352,5 +656,17 @@ export default {
     indentBlock: indentBlock,
     outdentBlock: outdentBlock,
     insertHorizontalRule: insertHorizontalRule,
+    getSelectedText: getSelectedText,
+    setLineSpacing: setLineSpacing,
+    clearInlineFormatting: clearInlineFormatting,
+    copyFormatting: copyFormatting,
+    applyFormattingSnapshot: applyFormattingSnapshot,
+    insertTableRow: insertTableRow,
+    deleteTableRow: deleteTableRow,
+    insertTableColumn: insertTableColumn,
+    deleteTableColumn: deleteTableColumn,
+    deleteTable: deleteTable,
+    insertPageNumberField: insertPageNumberField,
+    unlinkSelection: unlinkSelection,
     escapeHtml: escapeHtml,
 };

@@ -2,7 +2,6 @@
  * QR Code Scanner for adding friends
  * @module friends/qr
  */
-import { sendFriendRequest } from './actions/requests.js';
 
 /**
  * QR Code Scanner for adding friends
@@ -190,9 +189,9 @@ const QRScanner = {
             this.stop();
 
             // Send friend request
-            sendFriendRequest(userId).then(() => {
+            window.sendFriendRequest(userId).then(() => {
                 // Close modal after successful request
-                closeModal('add-friend-modal');
+                window.closeModal('add-friend-modal');
             });
         } else {
             errorEl.textContent = 'Invalid QR code. Please scan a Plexichat friend QR code.';

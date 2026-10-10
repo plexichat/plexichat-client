@@ -2,6 +2,9 @@
  * Plexichat WebSocket Connection Handler
  */
 
+import { handleGatewayDispatch } from './websocket-dispatch';
+import { stringifySnowflakeIds } from './snowflakes.js';
+
 var WS_OPCODES = window.WS_OPCODES || {
     DISPATCH: 0,
     HEARTBEAT: 1,
@@ -36,7 +39,16 @@ var WS_OPCODES = window.WS_OPCODES || {
     ARTIFACT_SUBSCRIBE: 60,
     ARTIFACT_UNSUBSCRIBE: 61,
     ARTIFACT_OP: 62,
-    ARTIFACT_SYNC: 63
+    ARTIFACT_SYNC: 63,
+    // Server rejected a stale artifact op (opcode 68): the op's rev was
+    // older than the committed revision, so it was dropped without being
+    // persisted or relayed. The sender must re-fetch and re-base.
+    ARTIFACT_OP_REJECTED: 68,
+    // PlexiSum real-time fabric (collaborative workbooks)
+    SUM_SUBSCRIBE: 64,
+    SUM_UNSUBSCRIBE: 65,
+    SUM_OP: 66,
+    SUM_SYNC: 67
 };
 
 var WebSocketManager = window.WebSocketManager || {
@@ -47,6 +59,10 @@ var WebSocketManager = window.WebSocketManager || {
     sessionId: null,
     isTabHidden: false,
     wasConnectedBeforeHide: false,
+    // Per-tab identity stamped onto artifact ops so the server's ack/relay
+    // echo can be recognized (and ignored) as our own edit instead of being
+    // re-applied as a remote op. Unique per tab so cross-tab sync still works.
+    clientId: 'ws-' + Math.random().toString(36).slice(2) + '-' + Date.now().toString(36),
 
     connect() {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) return;
@@ -114,7 +130,10 @@ var WebSocketManager = window.WebSocketManager || {
     onOpen() {
         console.log('WebSocket connected');
         AppState.wsReconnectAttempts = 0;
-        this.canResume = false; // Reset resume flag
+        // NOTE: canResume is deliberately NOT reset here. The flag must
+        // survive the socket-open event so that HELLO-after-reconnect takes
+        // the resume() branch; it is only cleared when the server invalidates
+        // the session (INVALID_SESSION) or a fresh READY replaces it.
         this._certWarningShown = false; // Reset cert-warning flag after a successful connect
         // Auto-close the certificate warning modal if it was showing
         const certModal = document.getElementById('cert-warning-modal');
@@ -134,7 +153,12 @@ var WebSocketManager = window.WebSocketManager || {
         }
     },
 
-    handleMessage(data) {
+    handleMessage(rawData) {
+        // Normalize inbound ids at the receive boundary, mirroring the send
+        // funnel. A frame that (regression) carries a numeric snowflake would
+        // otherwise round past 2**53 and poison every comparison and cache key
+        // derived from it. Non-id values are untouched.
+        const data = stringifySnowflakeIds(rawData);
         const { op, d, s, t } = data;
 
         if (s) this.lastSequence = s;
@@ -151,9 +175,31 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             case WS_OPCODES.HEARTBEAT_ACK:
+                this._lastHeartbeatAckAt = Date.now();
                 break;
 
             case WS_OPCODES.DISPATCH:
+                // A brand-new session (READY) restarts the server-side
+                // sequence at 1. Any dedup floor left over from a previous
+                // session would swallow the new READY and every subsequent
+                // low-numbered dispatch, so discard it as soon as the new
+                // session begins (covers re-identify after INVALID_SESSION,
+                // non-resumable closes, and failed resumes).
+                if (t === 'READY') {
+                    this.lastAppliedSequence = null;
+                }
+                // De-duplicate replayed events: after a RESUME the server
+                // replays buffered events with s > client_seq, but any event
+                // delivered live during that window is also streamed again.
+                else if (s && this.lastAppliedSequence && s <= this.lastAppliedSequence) {
+                    break;
+                }
+                // RESUMED carries the session's LATEST sequence (M), while
+                // the replayed events that follow carry s in (N, M]. Raising
+                // the dedup floor to M here would discard every replayed
+                // event as a duplicate; instead leave the floor untouched so
+                // the buffered events replay naturally and advance it.
+                if (s && t !== 'RESUMED') this.lastAppliedSequence = s;
                 this.handleDispatch(t, d);
                 break;
 
@@ -162,8 +208,24 @@ var WebSocketManager = window.WebSocketManager || {
                 break;
 
             case WS_OPCODES.INVALID_SESSION:
-                this.sessionId = null;
-                setTimeout(() => this.identify(), 1000);
+                // Discord-style op-9 semantics: d === true means the session
+                // is still valid and the resume attempt merely raced an
+                // active connection, so keep sessionId/canResume and let the
+                // reconnect take the resume() path (F8). Only d === false
+                // invalidates the session and forces a fresh IDENTIFY.
+                if (d === true || (d && d.resumable === true)) {
+                    this.scheduleReconnect();
+                } else {
+                    this.sessionId = null;
+                    this.canResume = false; // Server rejected the session; must re-identify
+                    setTimeout(() => this.identify(), 1000);
+                }
+                break;
+
+            case WS_OPCODES.RATCHET_UPDATE:
+                // The server sends ratchet rotations as a raw op-50 frame
+                // (not a DISPATCH), so route it explicitly.
+                this.handleDispatch(t || 'RATCHET_UPDATE', d);
                 break;
 
             case WS_OPCODES.SERVER_STATUS:
@@ -172,7 +234,7 @@ var WebSocketManager = window.WebSocketManager || {
 
             case WS_OPCODES.VERSION_CHECK:
                 if (d.update_required) {
-                    showToast('Client update required. Please refresh the page.', 'warning');
+                    window.showToast('Client update required. Please refresh the page.', 'warning');
                 }
                 break;
 
@@ -210,386 +272,135 @@ var WebSocketManager = window.WebSocketManager || {
                 const artifactId = d && d.artifact_id;
                 const op = d && d.op;
                 if (artifactId != null && op && typeof op.op_type !== 'undefined') {
-                    if (typeof window.ArtifactEditor !== 'undefined' &&
-                        typeof window.ArtifactEditor.handleRemoteOp === 'function') {
-                        window.ArtifactEditor.handleRemoteOp(artifactId, d.actor_id, op);
+                    // Ack/echo protocol: an op stamped with THIS tab's
+                    // client_id is our own edit coming back (relay or seq
+                    // ack) - never re-apply it as a remote op. Ops carrying
+                    // another id (other tabs/managers, e.g. PlexiScribe's OT
+                    // client ids) still flow through so their owners can
+                    // process acknowledgements themselves.
+                    const ownEcho =
+                        op.client_id != null &&
+                        String(op.client_id) === String(this.clientId);
+                    if (!ownEcho) {
+                        if (typeof window.ArtifactEditor !== 'undefined' &&
+                            typeof window.ArtifactEditor.handleRemoteOp === 'function') {
+                            window.ArtifactEditor.handleRemoteOp(artifactId, d.actor_id, op);
+                        }
+                        if (typeof window.WhiteboardManager !== 'undefined' &&
+                            typeof window.WhiteboardManager.handleRemoteOp === 'function') {
+                            window.WhiteboardManager.handleRemoteOp(artifactId, d.actor_id, op);
+                        }
+                        if (typeof window.PlexiscribeManager !== 'undefined' &&
+                            typeof window.PlexiscribeManager.handleRemoteOp === 'function') {
+                            window.PlexiscribeManager.handleRemoteOp(artifactId, d.actor_id, op, d.seq);
+                        }
+                        if (typeof window.PlexiscriptManager !== 'undefined' &&
+                            typeof window.PlexiscriptManager.handleRemoteOp === 'function') {
+                            window.PlexiscriptManager.handleRemoteOp(artifactId, d.actor_id, op);
+                        }
                     }
-                    if (typeof window.WhiteboardManager !== 'undefined' &&
-                        typeof window.WhiteboardManager.handleRemoteOp === 'function') {
-                        window.WhiteboardManager.handleRemoteOp(artifactId, d.actor_id, op);
-                    }
+                }
+                break;
+            }
+
+            case WS_OPCODES.ARTIFACT_OP_REJECTED: {
+                // A stale edit op (rev older than the committed revision) was
+                // dropped server-side; the frame echoes the offending op so
+                // the owning tab can re-fetch and re-base (see
+                // send_artifact_op_rejected in src/api/websocket/artifacts.py).
+                const artifactId = d && d.artifact_id;
+                if (artifactId != null &&
+                    typeof window.ArtifactEditor !== 'undefined' &&
+                    typeof window.ArtifactEditor.handleRemoteRejected === 'function') {
+                    window.ArtifactEditor.handleRemoteRejected(artifactId, d);
                 }
                 break;
             }
 
             case WS_OPCODES.ARTIFACT_SYNC: {
                 const artifactId = d && d.artifact_id;
-                const snapshot = d && d.snapshot;
-                if (artifactId != null && snapshot) {
-                    if (typeof window.ArtifactEditor !== 'undefined' &&
-                        typeof window.ArtifactEditor.handleRemoteSync === 'function') {
-                        window.ArtifactEditor.handleRemoteSync(artifactId, snapshot);
+                const inlineSnapshot = d && d.snapshot;
+                if (artifactId != null) {
+                    // L36: the gateway omits oversized payloads from the sync
+                    // frame (snapshot_truncated) so N concurrent late joins
+                    // don't push N x 1MB frames. Fetch the body over REST and
+                    // feed it to the same handlers so behavior is identical.
+                    const applySync = (snapshot) => {
+                        if (!snapshot) return;
+                        // The frame's top-level `rev` is the committed column
+                        // value (migration 002) — authoritative even when the
+                        // payload omits one. Merge it in so editors restore
+                        // their rev chain from the column, not a payload hint.
+                        if (d && typeof d.rev === 'number' && snapshot.rev == null) {
+                            snapshot = Object.assign({}, snapshot, { rev: d.rev });
+                        }
+                        if (typeof window.ArtifactEditor !== 'undefined' &&
+                            typeof window.ArtifactEditor.handleRemoteSync === 'function') {
+                            window.ArtifactEditor.handleRemoteSync(artifactId, snapshot);
+                        }
+                        if (typeof window.WhiteboardManager !== 'undefined' &&
+                            typeof window.WhiteboardManager.handleRemoteSync === 'function') {
+                            window.WhiteboardManager.handleRemoteSync(artifactId, snapshot);
+                        }
+                        if (typeof window.PlexiscribeManager !== 'undefined' &&
+                            typeof window.PlexiscribeManager.handleRemoteSync === 'function') {
+                            window.PlexiscribeManager.handleRemoteSync(artifactId, snapshot, d.ops);
+                        }
+                        if (typeof window.PlexiscriptManager !== 'undefined' &&
+                            typeof window.PlexiscriptManager.handleRemoteSync === 'function') {
+                            window.PlexiscriptManager.handleRemoteSync(artifactId, snapshot);
+                        }
+                    };
+                    if (d && d.snapshot_truncated &&
+                        typeof window.PlexiAPI !== 'undefined' &&
+                        typeof window.PlexiAPI.getArtifact === 'function') {
+                        Promise.resolve(window.PlexiAPI.getArtifact(artifactId))
+                            .then((resp) => {
+                                const fetched = (resp && resp.artifact) ? resp.artifact : resp;
+                                if (fetched && fetched.payload && typeof fetched.payload === 'object') {
+                                    // REST responses carry the committed rev at
+                                    // the top level; hand it to applySync via a
+                                    // synthetic frame field.
+                                    applySync(Object.assign({}, fetched.payload, {
+                                        rev: typeof fetched.rev === 'number' ? fetched.rev : undefined,
+                                    }));
+                                } else {
+                                    applySync(inlineSnapshot);
+                                }
+                            })
+                            .catch((e) => {
+                                console.warn('Artifact snapshot fetch failed:', e);
+                                applySync(inlineSnapshot);
+                            });
+                    } else {
+                        applySync(inlineSnapshot);
                     }
-                    if (typeof window.WhiteboardManager !== 'undefined' &&
-                        typeof window.WhiteboardManager.handleRemoteSync === 'function') {
-                        window.WhiteboardManager.handleRemoteSync(artifactId, snapshot);
-                    }
+                }
+                break;
+            }
+
+            case WS_OPCODES.SUM_OP: {
+                if (typeof window.SumRealtime !== 'undefined' &&
+                    typeof window.SumRealtime.handleGatewayOp === 'function') {
+                    window.SumRealtime.handleGatewayOp(d);
+                }
+                break;
+            }
+
+            case WS_OPCODES.SUM_SYNC: {
+                if (typeof window.SumRealtime !== 'undefined' &&
+                    typeof window.SumRealtime.handleGatewaySync === 'function') {
+                    window.SumRealtime.handleGatewaySync(d);
                 }
                 break;
             }
         }
     },
 
+    // DISPATCH event routing lives in ./websocket-dispatch.js (extracted
+    // to keep this facade module small); the public contract is unchanged.
     handleDispatch(eventType, data) {
-        switch (eventType) {
-            case 'READY': {
-                this.sessionId = data.session_id;
-                if (data.user) {
-                    AppState.currentUser = data.user;
-                    updateUserPanel();
-                }
-                // Update the user panel status display based on server-provided data or local fallback
-                const status = data.user?.presence?.status || localStorage.getItem('plexichat-connected-status') || 'online';
-                const displayStatus = status === 'invisible' ? 'offline' : status;
-
-                const statusDisplay = document.getElementById('status-display');
-                const presenceDot = document.getElementById('user-presence-dot');
-                if (statusDisplay) {
-                    statusDisplay.textContent = typeof formatUserStatus !== 'undefined' ? formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
-                }
-                if (presenceDot) {
-                    presenceDot.className = `presence-dot ${displayStatus}`;
-                }
-
-                AppState.currentUserStatus = status;
-                break;
-            }
-
-            case 'MESSAGE_CREATE': {
-                handleNewMessage(data);
-                // Mark server activity indicator
-                if (data.guild_id && typeof markServerActivity === 'function') {
-                    // Only mark if not the current channel/server
-                    const isCurrentChannel = AppState.currentChannel && String(AppState.currentChannel.id) === String(data.channel_id);
-                    if (!isCurrentChannel) {
-                        markServerActivity(data.guild_id, true);
-                    }
-                }
-                // Trigger notification
-                if (typeof NotificationManager !== 'undefined') {
-                    NotificationManager.onNewMessage(data);
-                }
-                break;
-            }
-
-            case 'MESSAGE_UPDATE':
-                handleMessageUpdate(data);
-                break;
-
-            case 'MESSAGE_DELETE':
-                handleMessageDelete(data, {
-                    onMessageDeleteRender: (data) => {
-                        const activeChannelId = AppState.currentChannel?.id;
-                        const eventChannelId = data.channel_id;
-                        if (activeChannelId && (String(activeChannelId) === String(eventChannelId) || !eventChannelId)) {
-                            const msgId = data.id || data.message_id;
-                            const el = document.querySelector(`[data-message-id="${escapeCssSelector(msgId)}"]`);
-                            if (el) el.remove();
-                        }
-                    }
-                });
-                break;
-
-            case 'RATCHET_UPDATE': {
-                if (window.PlexiRatchet && typeof window.PlexiRatchet === 'function' && data && data.channel_id !== undefined) {
-                    try {
-                        const inst = window.__plexiRatchetInstance;
-                        if (inst && typeof inst.invalidate === 'function') {
-                            inst.invalidate(data.channel_id);
-                        }
-                    } catch (err) {
-                        void err;
-                    }
-                }
-                break;
-            }
-
-            case 'MESSAGE_ACK':
-                if (typeof handleMessageAck === 'function') {
-                    handleMessageAck(data);
-                } else if (window.MessageState && typeof window.MessageState.handleMessageAck === 'function') {
-                    window.MessageState.handleMessageAck(data);
-                }
-                break;
-
-            case 'MESSAGE_REACTION_ADD': {
-                if (window.MessageState && typeof window.MessageState.handleReactionAdd === 'function') {
-                    window.MessageState.handleReactionAdd(data, (messageOrId) => {
-                        const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
-                        if (typeof window.renderMessages === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
-                            window.renderMessages(channelId);
-                        }
-                    });
-                }
-                break;
-            }
-
-            case 'MESSAGE_REACTION_REMOVE': {
-                if (window.MessageState && typeof window.MessageState.handleReactionRemove === 'function') {
-                    window.MessageState.handleReactionRemove(data, (messageOrId) => {
-                        const channelId = typeof messageOrId === 'object' ? messageOrId.channel_id : messageOrId;
-                        if (typeof window.renderMessages === 'function' && String(AppState.currentChannel?.id) === String(channelId)) {
-                            window.renderMessages(channelId);
-                        }
-                    });
-                }
-                break;
-            }
-
-            case 'MESSAGE_BOOKMARK_ADD': {
-                // Live-update the bookmarks modal if it's open
-                const bmModal = document.getElementById('bookmarks-modal');
-                if (bmModal && !bmModal.classList.contains('hidden')) {
-                    const list = bmModal.querySelector('#bookmarks-list');
-                    if (list) {
-                        const empty = list.querySelector('.feature-empty');
-                        if (empty) empty.remove();
-                        const exists = list.querySelector(`[data-bookmark-id="${data.bookmark_id}"]`);
-                        if (!exists && data.message_id) {
-                            const item = document.createElement('div');
-                            item.className = 'feature-list-item';
-                            item.dataset.bookmarkId = data.bookmark_id || '';
-                            item.innerHTML = `
-                                <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
-                                <div class="feature-item-content">
-                                    <div class="feature-item-title">${escapeHtml(data.label || (data.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
-                                    <div class="feature-item-preview">${escapeHtml((data.message_content || '').substring(0, 120))}</div>
-                                    <div class="feature-item-meta">${typeof formatTimestamp === 'function' ? formatTimestamp(data.created_at) : ''}</div>
-                                </div>
-                                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${data.message_id}" title="Remove bookmark">&times;</button>
-                            `;
-                            const removeBtn = item.querySelector('.feature-item-remove');
-                            if (removeBtn && typeof PlexiAPI !== 'undefined') {
-                                removeBtn.addEventListener('click', async (e) => {
-                                    e.stopPropagation();
-                                    const res = await PlexiAPI.removeBookmark(removeBtn.dataset.bookmarkMsgId);
-                                    if (!res.error) {
-                                        item.remove();
-                                        if (typeof showToast === 'function') showToast('Bookmark removed', 'success');
-                                    } else if (typeof showToast === 'function') {
-                                        showToast('Failed to remove bookmark', 'error');
-                                    }
-                                });
-                            }
-                            list.appendChild(item);
-                        }
-                    }
-                }
-                break;
-            }
-
-            case 'MESSAGE_BOOKMARK_REMOVE': {
-                const bmModal2 = document.getElementById('bookmarks-modal');
-                if (bmModal2 && !bmModal2.classList.contains('hidden')) {
-                    const list2 = bmModal2.querySelector('#bookmarks-list');
-                    if (list2) {
-                        // Remove by message_id (bookmarks are keyed by message_id in the route)
-                        const items = list2.querySelectorAll('.feature-item-remove');
-                        items.forEach(btn => {
-                            if (String(btn.dataset.bookmarkMsgId) === String(data.message_id)) {
-                                btn.closest('.feature-list-item')?.remove();
-                            }
-                        });
-                        // If list is now empty, show the empty state
-                        if (list2.children.length === 0) {
-                            list2.innerHTML = '<div class="feature-empty">No bookmarks yet. Right-click a message to bookmark it.</div>';
-                        }
-                    }
-                }
-                break;
-            }
-
-            case 'GUILD_CREATE':
-                handleServerCreate(data);
-                break;
-
-            case 'GUILD_UPDATE':
-                handleServerUpdate(data);
-                break;
-
-            case 'GUILD_DELETE':
-                handleServerDelete(data);
-                break;
-
-            case 'CHANNEL_CREATE':
-                handleChannelCreate(data);
-                break;
-
-            case 'CHANNEL_UPDATE':
-                handleChannelUpdate(data);
-                break;
-
-            case 'CHANNEL_DELETE':
-                handleChannelDelete(data);
-                break;
-
-            case 'GUILD_EMOJIS_UPDATE':
-                if (window.EmojiPicker && typeof window.EmojiPicker.updateServerEmojis === 'function') {
-                    window.EmojiPicker.updateServerEmojis(data.guild_id, data.emojis);
-                }
-                break;
-
-            case 'GUILD_STICKERS_UPDATE':
-                if (window.StickerPicker && typeof window.StickerPicker.loadServerStickers === 'function') {
-                    window.StickerPicker.currentServerId = null; // Force refresh
-                    window.StickerPicker.loadServerStickers(data.guild_id);
-                }
-                break;
-
-            case 'GUILD_MEMBER_ADD':
-                handleMemberAdd(data);
-                break;
-
-            case 'GUILD_MEMBER_UPDATE':
-                handleMemberUpdate(data);
-                break;
-
-            case 'GUILD_MEMBER_REMOVE':
-                handleMemberRemove(data);
-                break;
-
-            case 'GUILD_MEMBERS_CHUNK':
-                if (typeof handleMembersChunk === 'function') {
-                    handleMembersChunk(data);
-                }
-                break;
-
-            case 'PRESENCE_UPDATE':
-                handlePresenceUpdate(data);
-                // Update own status display if it's our presence (compare as strings)
-                if (String(data.user_id) === String(AppState.currentUser?.id)) {
-                    const statusDisplay = document.getElementById('status-display');
-                    const presenceDot = document.getElementById('user-presence-dot');
-                    if (statusDisplay) {
-                        const statusText = data.status === 'online' ? 'Online' :
-                            data.status === 'idle' ? 'Away' :
-                                data.status === 'dnd' ? 'Busy' :
-                                    data.status === 'invisible' ? 'Invisible' : 'Offline';
-                        statusDisplay.textContent = data.custom_status || statusText;
-                    }
-                    if (presenceDot) {
-                        presenceDot.className = `presence-dot ${data.status}`;
-                    }
-                }
-                // Update friend list presence indicators
-                updateFriendPresence(data.user_id, data.status);
-                break;
-
-            case 'TYPING_START':
-                handleTypingStart(data);
-                break;
-
-            case 'TYPING_STOP':
-                handleTypingStop(data);
-                break;
-
-            case 'RELATIONSHIP_ADD':
-                handleRelationshipAdd(data);
-                // Trigger notification for friend requests
-                if (data.status === 'pending_incoming' && typeof NotificationManager !== 'undefined') {
-                    NotificationManager.onFriendRequest(data);
-                }
-                break;
-
-            case 'RELATIONSHIP_REMOVE':
-                handleRelationshipRemove(data);
-                break;
-
-            case 'VOICE_STATE_UPDATE':
-                if (typeof VoiceManager !== 'undefined') {
-                    VoiceManager.handleVoiceStateUpdate(data);
-                }
-                break;
-
-            case 'VOICE_SERVER_UPDATE':
-                // Voice server info received after connecting to voice channel
-                if (typeof VoiceManager !== 'undefined') {
-                    VoiceManager.handleVoiceServerUpdate(data);
-                }
-                break;
-
-            case 'INTERACTION_CREATE':
-                if (typeof BotInteractionHandler !== 'undefined') {
-                    BotInteractionHandler.handleInteraction(data.d || data);
-                }
-                break;
-
-            case 'INTERACTION_RESPONSE':
-                if (typeof BotInteractionHandler !== 'undefined') {
-                    BotInteractionHandler.handleResponse(data.d || data);
-                }
-                break;
-
-            case 'SECURITY_LOGOUT':
-                this.handleSecurityLogout(data);
-                break;
-
-            case 'NOTIFICATION_CREATE':
-                if (typeof NotificationManager !== 'undefined') {
-                    NotificationManager.loadNotifications(true);
-                }
-                break;
-
-            case 'NOTIFICATION_UPDATE':
-                if (typeof NotificationManager !== 'undefined') {
-                    if (data.all_read) {
-                        NotificationManager.notifications.forEach(n => n.read = true);
-                        NotificationManager.unreadCount = 0;
-                        NotificationManager.updateBadge();
-                        NotificationManager.renderNotifications();
-                    } else if (data.id) {
-                        const notif = NotificationManager.notifications.find(n => String(n.id) === String(data.id));
-                        if (notif && !notif.read && data.read) {
-                            notif.read = true;
-                            NotificationManager.unreadCount = Math.max(0, NotificationManager.unreadCount - 1);
-                            NotificationManager.updateBadge();
-                            NotificationManager.renderNotifications();
-                        }
-                    }
-                }
-                break;
-
-            case 'NOTIFICATION_DELETE':
-                if (typeof NotificationManager !== 'undefined') {
-                    NotificationManager.loadNotifications();
-                }
-                break;
-
-            // --- New gateway live-update events (routed to window.LiveUpdate) ---
-            case 'USER_UPDATE':
-            case 'MESSAGE_DELETE_BULK':
-            case 'MESSAGE_REACTION_REMOVE_ALL':
-            case 'CHANNEL_PINS_UPDATE':
-            case 'GUILD_ROLE_CREATE':
-            case 'GUILD_ROLE_UPDATE':
-            case 'GUILD_ROLE_DELETE':
-            case 'GUILD_BAN_ADD':
-            case 'GUILD_BAN_REMOVE':
-            case 'INVITE_CREATE':
-            case 'INVITE_DELETE':
-            case 'WEBHOOKS_UPDATE':
-            case 'THREAD_CREATE':
-            case 'THREAD_UPDATE':
-            case 'THREAD_DELETE':
-            case 'SECURITY_ALERT':
-                if (window.LiveUpdate && typeof window.LiveUpdate.handleGateway === 'function') {
-                    window.LiveUpdate.handleGateway(eventType, data);
-                }
-                break;
-
-            default:
-                break;
-        }
+        handleGatewayDispatch(this, eventType, data);
     },
 
     handleSecurityLogout(data) {
@@ -608,7 +419,7 @@ var WebSocketManager = window.WebSocketManager || {
         let helpLinkHtml = '';
         if (typeof PlexiAPI !== 'undefined') {
             const apiBase = PlexiAPI.baseUrl.replace(/\/api\/v1$/, '');
-            const helpUrl = sanitizeUrl(`${apiBase}/docs/api/security-logout`);
+            const helpUrl = window.sanitizeUrl(`${apiBase}/docs/api/security-logout`);
             if (helpUrl) {
                 helpLinkHtml = `
                     <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.9rem;">
@@ -627,7 +438,7 @@ var WebSocketManager = window.WebSocketManager || {
                     <h2>Security Precaution</h2>
                 </div>
                 <div class="modal-body">
-                    <p>${escapeHtml(data.message || 'As a security precaution, you have been logged out of all devices.')}</p>
+                    <p>${window.escapeHtml(data.message || 'As a security precaution, you have been logged out of all devices.')}</p>
                     <p style="margin-top: 1rem;">Your session has been invalidated. You may log in again to resume access.</p>
                     ${helpLinkHtml}
                 </div>
@@ -637,18 +448,26 @@ var WebSocketManager = window.WebSocketManager || {
             </div>
         `;
         document.body.appendChild(modal);
-        modal.querySelector('#security-logout-login-btn')?.addEventListener('click', () => {
+        modal.querySelector('#security-logout-login-btn')?.addEventListener('click', async () => {
+            if (typeof clearCache === 'function') {
+                await clearCache();
+            }
             window.location.href = '/login?force_logout=1';
         });
 
-        // Also clear local data
-        localStorage.removeItem('plexichat-token');
-        localStorage.removeItem('plexichat_token');
-        localStorage.removeItem('plexichat_user');
+        // Also clear local data — F7: the real credential lives in
+        // sessionStorage plexichat_api_access_token (+ legacy localStorage
+        // copy migrated at boot); the old plexichat-token keys are stale.
+        try { sessionStorage.removeItem('plexichat_api_access_token'); } catch {}
+        try { localStorage.removeItem('plexichat_api_access_token'); } catch {}
+        try { localStorage.removeItem('plexichat-token'); } catch {}
+        try { localStorage.removeItem('plexichat_token'); } catch {}
+        try { localStorage.removeItem('plexichat_user'); } catch {}
         if (typeof PlexiAPI !== 'undefined') {
             PlexiAPI.token = null;
+            PlexiAPI.accessToken = null;
         }
-        if (typeof clearCache === 'function') clearCache();
+        try { if (typeof state !== 'undefined' && state) state.token = null; } catch {}
     },
 
     handleServerStatus(data) {
@@ -656,7 +475,7 @@ var WebSocketManager = window.WebSocketManager || {
             if (typeof showServerStatusNotice === 'function') {
                 showServerStatusNotice(data);
             }
-            showToast(data.message || 'Server is shutting down', 'warning');
+            window.showToast(data.message || 'Server is shutting down', 'warning');
         } else if (data.state === 'running' && typeof hideServerStatusNotice === 'function') {
             hideServerStatusNotice();
         }
@@ -664,7 +483,18 @@ var WebSocketManager = window.WebSocketManager || {
 
     startHeartbeat(interval) {
         this.stopHeartbeat();
+        this._lastHeartbeatAckAt = Date.now();
         this.heartbeatInterval = setInterval(() => {
+            // Zombie-socket detection: if no HEARTBEAT_ACK has arrived within
+            // two intervals, the TCP connection is likely half-open. Force a
+            // reconnect instead of silently dropping sends into a dead socket.
+            const now = Date.now();
+            if (this._lastHeartbeatAckAt && now - this._lastHeartbeatAckAt > interval * 2) {
+                console.warn('No heartbeat ACK received - forcing reconnect');
+                this.stopHeartbeat();
+                this.reconnect();
+                return;
+            }
             this.send({ op: WS_OPCODES.HEARTBEAT, d: this.lastSequence });
         }, interval);
     },
@@ -676,12 +506,31 @@ var WebSocketManager = window.WebSocketManager || {
         }
     },
 
-    identify() {
-        // Get token from PlexiAPI (set during init from the bearer
-        // token returned by login/register, or from the cookie-based
-        // /auth/ws-ticket exchange). Fall back to the legacy window
-        // variable for compatibility with embedders.
-        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
+    /**
+     * Fetch a short-lived, single-use gateway ticket from the server.
+     * SECURITY: the long-lived bearer token never leaves the page for the
+     * WebSocket handshake — a `wst.*` ticket is consumed on first use and
+     * expires in seconds. Falls back to the bearer token (or the legacy
+     * window variable) only when the ticket endpoint is unavailable.
+     */
+    async getGatewayToken() {
+        try {
+            if (typeof PlexiAPI !== 'undefined' && typeof PlexiAPI.request === 'function') {
+                const result = await PlexiAPI.request('POST', '/auth/ws-ticket', null, false);
+                if (result && !result.error && result.ticket) {
+                    return result.ticket;
+                }
+            }
+        } catch (e) {
+            console.warn('WS ticket request failed, falling back to bearer token:', e);
+        }
+        return (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
+    },
+
+    async identify() {
+        // Get a gateway ticket (or fall back to the bearer token set during
+        // init from login/register/2FA).
+        const token = await this.getGatewayToken();
         if (!token) {
             console.warn('No auth token available for WebSocket connection - attempting refresh');
             if (typeof PlexiAPI !== 'undefined') {
@@ -705,7 +554,17 @@ var WebSocketManager = window.WebSocketManager || {
             op: WS_OPCODES.IDENTIFY,
             d: {
                 token: token,
-                intents: 32509, // All non-privileged intents (guilds, messages, typing, reactions, DMs)
+                intents: 3178495,
+                // = default_intents() (all non-privileged: guilds, bans,
+                // emojis, integrations, webhooks, invites, voice states,
+                // messages, reactions, typing, DMs) | ARTIFACTS(1<<20)
+                // | SUMS(1<<21) — both non-privileged — plus the
+                // explicitly requested GUILD_MEMBERS(1<<1) and
+                // GUILD_PRESENCES(1<<8). Without members/presences the
+                // server filters out PRESENCE_UPDATE and
+                // GUILD_MEMBERS_CHUNK before they ever reach this client;
+                // without artifacts/sums it drops ARTIFACT_* lifecycle
+                // dispatches.
                 properties: {
                     os: navigator.platform,
                     browser: 'Plexichat Web Client',
@@ -716,8 +575,8 @@ var WebSocketManager = window.WebSocketManager || {
         });
     },
 
-    resume() {
-        const token = (typeof PlexiAPI !== 'undefined' && PlexiAPI.token) || window.PLEXICHAT_TOKEN || '';
+    async resume() {
+        const token = await this.getGatewayToken();
         if (!token || !this.sessionId) {
             console.warn('Cannot resume: missing token or session ID');
             this.identify();
@@ -729,14 +588,23 @@ var WebSocketManager = window.WebSocketManager || {
             d: {
                 token: token,
                 session_id: this.sessionId,
-                seq: this.lastSequence || 0
+                // Send the last sequence we APPLIED, not merely the last one
+                // we received. RESUMED carries the session's latest sequence
+                // M without applying it, so after a RESUMED the received
+                // cursor is ahead of the applied one; sending it would tell
+                // the server to replay nothing and permanently lose every
+                // event still buffered in (floor, M] if the socket drops
+                // again before the replays land.
+                seq: this.lastAppliedSequence || this.lastSequence || 0
             }
         });
     },
 
     send(data) {
         if (AppState.ws && AppState.ws.readyState === WebSocket.OPEN) {
-            AppState.ws.send(JSON.stringify(data));
+            // Normalize every outbound id at the single funnel so a numeric
+            // snowflake can never reach the wire (and the server) rounded.
+            AppState.ws.send(JSON.stringify(stringifySnowflakeIds(data)));
         }
     },
 
@@ -776,12 +644,14 @@ var WebSocketManager = window.WebSocketManager || {
     /**
      * Subscribe this connection to an artifact's real-time fabric.
      * @param {string|number} artifactId - Artifact id to subscribe to.
+     * @param {number} [baseSeq=0] - Last op seq already applied; the server
+     *   replays only ops newer than this (bounded catch-up).
      */
-    subscribeArtifact(artifactId) {
+    subscribeArtifact(artifactId, baseSeq = 0) {
         if (artifactId == null) return;
         this.send({
             op: WS_OPCODES.ARTIFACT_SUBSCRIBE,
-            d: { artifact_id: Number(artifactId) }
+            d: { artifact_id: String(artifactId), base_seq: Number(baseSeq) || 0 }
         });
     },
 
@@ -793,28 +663,100 @@ var WebSocketManager = window.WebSocketManager || {
         if (artifactId == null) return;
         this.send({
             op: WS_OPCODES.ARTIFACT_UNSUBSCRIBE,
-            d: { artifact_id: Number(artifactId) }
+            d: { artifact_id: String(artifactId) }
         });
     },
 
     /**
      * Publish a real-time artifact op to subscribers via the gateway.
+     * A per-tab ``client_id`` is attached (unless the caller supplied its own)
+     * so the server's ack echo can be recognized as OUR op and ignored by
+     * editors instead of being re-applied as a remote edit.
      * @param {string|number} artifactId - Target artifact id.
      * @param {string} opType - Op kind, e.g. "edit".
      * @param {object} data - Op payload (content, rev, language, ...).
      */
     sendArtifactOp(artifactId, opType, data) {
         if (artifactId == null || !opType) return;
+        const opPayload = Object.assign({ op_type: opType }, data || {});
+        if (opPayload.client_id == null) {
+            opPayload.client_id = this.clientId;
+        }
         this.send({
             op: WS_OPCODES.ARTIFACT_OP,
             d: {
-                artifact_id: Number(artifactId),
-                op: Object.assign({ op_type: opType }, data || {})
+                // Snowflake ids exceed Number.MAX_SAFE_INTEGER — send the
+                // exact string; the server parses via int(str).
+                artifact_id: String(artifactId),
+                op: opPayload
+            }
+        });
+    },
+
+    /**
+     * Subscribe this connection to a PlexiSum workbook's real-time fabric.
+     * @param {string|number} workbookId - Workbook id to subscribe to.
+     * @param {number} [baseRevision=0] - Last revision already applied locally.
+     */
+    subscribeSumWorkbook(workbookId, baseRevision = 0) {
+        if (workbookId == null) return;
+        this.send({
+            op: WS_OPCODES.SUM_SUBSCRIBE,
+            d: {
+                workbook_id: String(workbookId),
+                base_revision: Math.max(0, Number(baseRevision) || 0)
+            }
+        });
+    },
+
+    /**
+     * Unsubscribe this connection from a PlexiSum workbook's real-time fabric.
+     * @param {string|number} workbookId - Workbook id to unsubscribe from.
+     */
+    unsubscribeSumWorkbook(workbookId) {
+        if (workbookId == null) return;
+        this.send({
+            op: WS_OPCODES.SUM_UNSUBSCRIBE,
+            d: { workbook_id: String(workbookId) }
+        });
+    },
+
+    /**
+     * Publish a PlexiSum operation envelope to subscribers via the gateway.
+     * The REST apply endpoint remains authoritative; this relays the applied
+     * op so other subscribers can apply it locally.
+     * @param {string|number} workbookId - Target workbook id.
+     * @param {object} envelope - Applied operation envelope (operation_id,
+     *   operation_type, sheet_id, base_revision, result_revision, cells).
+     */
+    sendSumOp(workbookId, envelope) {
+        if (workbookId == null || !envelope || typeof envelope !== 'object') return;
+        this.send({
+            op: WS_OPCODES.SUM_OP,
+            d: {
+                workbook_id: String(workbookId),
+                op: envelope
             }
         });
     },
 
     onClose(event) {
+        // An intentional disconnect() must not be treated as a dropped
+        // connection. Without this guard the close event fired by
+        // disconnect() still reached scheduleReconnect() below, so a logout
+        // (which disconnects, then nulls the session) queued a reconnect that
+        // came back up unauthenticated.
+        if (this._intentionalDisconnect) {
+            this._intentionalDisconnect = false;
+            // Only silence the connection we are actually closing. reconnect()
+            // swaps AppState.ws for a fresh socket before this stale close
+            // arrives, and stopping the heartbeat then would kill the new
+            // connection's keepalive. disconnect() has already stopped it.
+            if (event?.target === AppState.ws) {
+                this.stopHeartbeat();
+            }
+            return;
+        }
         // Don't log or show errors if tab is hidden - this is expected behavior
         if (!this.isTabHidden) {
             console.log('WebSocket closed:', event.code, event.reason);
@@ -842,9 +784,9 @@ var WebSocketManager = window.WebSocketManager || {
 
         if (nonReconnectCodes.includes(event.code)) {
             if (event.code === 4015) {
-                showToast('Client version outdated. Please refresh the page.', 'error');
+                window.showToast('Client version outdated. Please refresh the page.', 'error');
             } else if (event.code === 4004) {
-                showToast('Authentication failed. Redirecting to login...', 'error');
+                window.showToast('Authentication failed. Redirecting to login...', 'error');
                 // Clear session and redirect after a short delay
                 this.sessionId = null;
                 setTimeout(() => {
@@ -901,7 +843,7 @@ var WebSocketManager = window.WebSocketManager || {
         const modal = document.createElement('div');
         modal.id = 'cert-warning-modal';
         modal.className = 'modal';
-        const docsUrl = sanitizeUrl(`${serverUrl}/docs`);
+        const docsUrl = window.sanitizeUrl(`${serverUrl}/docs`);
         modal.innerHTML = `
             <div class="modal-overlay"></div>
             <div class="modal-content modal-warning">
@@ -939,18 +881,29 @@ var WebSocketManager = window.WebSocketManager || {
 
         this.reconnectTimeout = setTimeout(() => {
             this.reconnectTimeout = null;
+            // Re-check state at fire time, not just at schedule time. The tab
+            // can be re-shown, or a fresh socket can already be live (e.g. the
+            // visibility handler raced us), and opening a second socket would
+            // orphan the first and double every inbound event. This callback
+            // also fires after a disconnect(), so honour that too.
+            if (this._intentionalDisconnect || this.isTabHidden) return;
+            if (this.isConnected()) return;
             this.connect();
         }, delay);
     },
 
     reconnect() {
         if (AppState.ws) {
+            this._intentionalDisconnect = true;
             AppState.ws.close();
         }
         this.connect();
     },
 
     disconnect() {
+        // Set BEFORE closing so the resulting close event is recognised as
+        // intentional and does not schedule a reconnect.
+        this._intentionalDisconnect = true;
         this.stopHeartbeat();
         if (this.reconnectTimeout) {
             clearTimeout(this.reconnectTimeout);

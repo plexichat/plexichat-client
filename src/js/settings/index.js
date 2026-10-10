@@ -7,7 +7,7 @@ import { initAccount } from './account/index.js';
 import { setupDeleteAccount } from './account/delete.js';
 import { setupDataExport } from './account/data-export.js';
 import { setupAvatar } from './profile/index.js';
-import { setupTheme, loadSavedTheme } from './appearance/index.js';
+import { setupTheme } from './appearance/index.js';
 import { loadSessions } from './sessions/index.js';
 import { loadServerConfig, checkConnection } from './connection/index.js';
 import { loadApplications } from './applications/index.js';
@@ -32,13 +32,16 @@ export async function init() {
         configUrl ||
         localStorage.getItem("plexichat_server_url") ||
         window.PLEXICHAT_DEFAULT_SERVER ||
-        "";
-    if (savedApiUrl && !window.PLEXICHAT_API_READY) {
-        PlexiAPI.init(savedApiUrl, null);
+        window.location.origin;
+    if (!window.PLEXICHAT_API_READY) {
+        window.PLEXICHAT_API_READY = PlexiAPI.init(savedApiUrl, null);
+    }
+    if (window.PLEXICHAT_API_READY && typeof window.PLEXICHAT_API_READY.then === 'function') {
+        await window.PLEXICHAT_API_READY;
     }
 
     if (typeof loadServerCapabilities === 'function') {
-        loadServerCapabilities();
+        window.loadServerCapabilities();
     }
 
     try {
@@ -61,7 +64,7 @@ export async function init() {
     }
 
     try {
-        loadSavedTheme();
+        window.loadSavedTheme();
         console.log('Theme loaded');
     } catch (e) {
         console.error('Error loading theme:', e);
@@ -202,6 +205,7 @@ export { loadApplications, setupApplicationHandlers } from './applications/index
 export { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
 export { initPlexiscriptSettings } from './artifacts/plexiscript.js';
 export { initWhiteboardSettings } from './artifacts/whiteboard.js';
+export { initPlexisumSettings } from './artifacts/plexisum.js';
 
 export {
     showToast,

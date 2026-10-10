@@ -1,194 +1,167 @@
-# Plexichat Web Client
+# Plexichat web client
 
-[![dev pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/badges/dev/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
-[![master pipeline status](https://gitlab.plexichat.com/plexichat/plexichat-client/badges/master/pipeline.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/container_registry/2)
-[![release](https://gitlab.plexichat.com/plexichat/plexichat-client/-/badges/release.svg)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases)
-[![tag](https://img.shields.io/gitlab/v/tag/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/tags)
-[![issues](https://img.shields.io/gitlab/issues/open/plexichat%2Fplexichat-client?gitlab_url=https://gitlab.plexichat.com)](https://gitlab.plexichat.com/plexichat/plexichat-client/-/issues)
-
-A modern web client for the Plexichat server built with Vite and served via Nginx. The client makes direct API calls to the Plexichat server.
-
-> **Quick Deploy**: No build needed! Download pre-built releases from the [Releases page](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases) and extract to Nginx. See [Deployment Guide](docs/deployment.md) for step-by-step instructions.
+Plexichat web client is a static Vite app that talks to the Plexichat server. You build it with Vite and you serve it with Nginx. Your browser calls the REST API and opens a WebSocket for live updates.
 
 ## Architecture
 
-```
-Browser <---> Nginx (Static Assets) <---> Plexichat API Server
-         HTML/JS/CSS (built)          Direct API calls from JS
+- Nginx serves static HTML, JS, and CSS.
+- Your browser calls the REST API at `/api/v1`.
+- Your browser opens a WebSocket at `/gateway` for live events.
+- The app caches data in IndexedDB for fast reloads.
+
+```text
+Browser -> Nginx (static files) -> Plexichat API at /api/v1
+Browser -> WebSocket at /gateway -> Plexichat gateway
 ```
 
-- Nginx serves static HTML, JavaScript, and CSS assets
-- JavaScript makes direct API calls to the Plexichat server
-- WebSocket connects directly to the Plexichat gateway
-- IndexedDB caching for instant UI rendering on page load
+- The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
+- The gateway path is `/gateway`. See `plexichat-client/vite.config.js:246` and `plexichat/src/api/websocket/gateway.py:261`.
+- The readiness probe is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`.
 
 ## Features
 
-- User registration, login, and 2FA with QR code support
-- Thread support for organized conversations within channels
-- Mention parsing with highlighting and notifications for @user, @role, @everyone, and @here
-- Real-time gateway with WebSocket-based instant updates for messages, presence, and events
-- Friend requests and relationships with proper user display
-- File attachments and media uploads (avatars, attachments)
-- Cloud-synced settings (theme, accent color, font size, compact mode)
-- Customizable themes (`ocean`, `dark`, `midnight`, `forest`, `light`, `sunset`, `nord`)
-- Mobile-responsive layout with hamburger menu
-- Voice channels with WebRTC (mute, deafen, speaking detection)
-- Video calls with camera toggle
-- Screen sharing support
-- Message search with real-time results
-- Pinned messages management
-- Browser and in-app notifications with sounds
-- Personal notes (always visible in friends list)
-- Dedicated server settings page with roles, invites, bans, audit log
-- Feedback submission system
-- Privacy settings (DMs, friend requests, activity status)
-- Tooltips on all interactive elements
-- Compact message display mode
-- Message reactions with emoji support
-- Full Markdown support (bold, italics, code blocks, etc.)
-- Secure OAuth login with PKCE support
-- Clickable usernames in messages to view profiles
-- Dynamic file upload limits based on user tier
-- Visual message editing mode indicator
+You can do the following in the current client:
 
-## Build System
+- Register, log in, and set up 2FA with a QR code.
+- Log in with OAuth using PKCE: you send `code_challenge` with `S256` to start the login, and you send `code_verifier` on the callback. See `plexichat/src/api/routes/auth/oauth.py:122` and `plexichat/src/api/schemas/auth.py:210`. The `redirect_uri` must exactly match the allow-list.
+- Send messages and use threads in channels. Messages include `deleted`, `mentions`, and `poll`/`poll_results` when present.
+- Mention users, roles, `@everyone`, and `@here`. You see highlights and alerts.
+- Receive live updates for messages and presence through the gateway.
+- Manage friends and view user profiles.
+- Upload files and avatars. The server serves files at `/api/v1/media/attachments/{filename}` with a signed URL. See `plexichat/src/api/routes/media_serving.py:30`.
+- Change themes: dark, light, midnight, abyss, forest, ocean, sunset, nord.
+- Sync settings to the cloud (theme, accent, font size, compact mode).
+- Use the app on mobile with a responsive menu.
+- Join voice channels (mute, deafen, speaking indicator) and use video and screen share.
+- Search messages and manage pinned messages.
+- Receive browser and in-app notifications with sounds.
+- Edit personal notes for friends.
+- Manage servers with roles, invites, bans, and an audit log.
+- Send feedback.
+- Set privacy for DMs and activity status.
+- View tooltips and use compact message mode.
+- Add emoji reactions.
+- Use Markdown (bold, italic, code).
 
-This project uses [Vite](https://vitejs.dev/) as its build tool for fast development and optimized production builds.
+The following features do not exist. Do not expect them in the client: bookmarks, message forwarding, scheduled messages, trusted devices, and per-session durations. The code has no implementation for these features.
 
-### Why Vite?
+## Requirements
 
-- Lightning-fast Hot Module Replacement (HMR)
-- Optimized production builds with Rollup
-- Native ES modules support
-- Built-in TypeScript support
-- Efficient code splitting
+- Node.js (see `plexichat-client/package.json` engines if set)
+- Python `3.14` on the server
+- Postgres `18-alpine` and Valkey `9.1.1` on the server. See `docker-compose.yml:25`.
 
-### Development Workflow
+## Install
 
-Start the development server with hot reload:
+1. Clone the repository:
 
-```bash
-npm run dev
-```
+   ```bash
+   git clone https://gitlab.plexichat.com/plexichat/plexichat-client.git
+   ```
 
-The development server will start at `http://localhost:5173` (default Vite port).
+2. Install dependencies:
 
-### Production Build
+   ```bash
+   npm install
+   ```
 
-Build for production:
+The app version is `a.1.0-117`. See `plexichat-client/package.json:3`.
 
-```bash
-npm run build
-```
+## Develop
 
-This creates an optimized build in the `dist/` directory with:
-- Minified JavaScript and CSS
-- Code splitting for optimal loading
-- Asset optimization and hashing
-- Source maps for debugging
+1. Start the dev server:
 
-### Preview Production Build
+   ```bash
+   npm run dev
+   ```
 
-Preview the production build locally:
+2. Open `http://localhost:5173` in your browser.
 
-```bash
-npm run preview
-```
+The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js:237`.
 
-### Build Configuration
+## Build
 
-Vite configuration is in `vite.config.js`. Key settings:
+1. Build for production:
 
-- **Entry Points**: Multiple entry points for different pages (login, main app, settings)
-- **Output Directory**: `dist/`
-- **Asset Handling**: Automatic optimization for images, fonts, and other assets
-- **CSS Processing**: PostCSS with autoprefixer
-- **Code Splitting**: Automatic chunking for optimal loading
+   ```bash
+   npm run build
+   ```
 
-### Build Scripts
+   Vite writes optimized files to `dist/`. You get:
 
-Available npm scripts:
+   - Minified JS and CSS
+   - Hashed file names for cache busting
+   - Source maps for debugging
 
-- `npm run dev` - Start development server with HMR
-- `npm run build` - Create production build
-- `npm run preview` - Preview production build locally
-- `npm run test` - Run Playwright tests on Chromium
-- `npm run test:mobile` - Run mobile-responsive tests
-- `npm run test:ui` - Run tests with Playwright UI
-- `npm run test:headed` - Run tests in headed mode
-- `npm run test:debug` - Debug tests with Playwright inspector
+2. Preview the production build locally:
 
-## Installation
+   ```bash
+   npm run preview
+   ```
 
-```bash
-# Clone the repository
-git clone https://gitlab.plexichat.com/plexichat/plexichat-client.git
+3. Open `http://localhost:4173` in your browser.
 
-# Install Node dependencies
-npm install
-```
+Build configuration lives in `plexichat-client/vite.config.js:171`:
 
-## Configuration
+- Entry files: `index`, `app`, `suite`, `register`, `settings`, `forgot-password`, `reset-password`, `error`, `oauth-callback`
+- Output dir: `dist/`
+- Code splitting keeps the editor and Univer chunks separate from the main chat shell
 
-Plexichat Client is a static application. Configuration is loaded dynamically at runtime from `/config.js` (populating `window.PLEXICHAT_CONFIG`), which allows changing settings without rebuilding the client.
+### Scripts
 
-### Runtime Configuration (`config.js`)
+| Script | Purpose |
+|--------|---------|
+| `npm run dev` | Start the dev server with hot reload |
+| `npm run build` | Build the production bundle to `dist/` |
+| `npm run preview` | Serve the production preview |
+| `npm run test` | Run Playwright tests on Chromium |
+| `npm run test:mobile` | Run mobile tests |
+| `npm run test:ui` | Open the Playwright UI |
+| `npm run test:headed` | Run tests with a browser window |
+| `npm run test:debug` | Debug tests |
 
-The configuration file `/config.js` is served from the Nginx document root and contains:
+## Configure the client
+
+The client is static. You set runtime config in `/config.js` at the Nginx root:
 
 ```javascript
 window.PLEXICHAT_CONFIG = {
-  serverUrl: 'https://api.plexichat.com', // Pre-filled server URL
-  hideServerField: true,                  // Hide server address input for single-server setups
-  defaultTheme: 'ocean'                   // Default visual theme
+  serverUrl: 'https://api.plexichat.com',
+  hideServerField: true,
+  defaultTheme: 'ocean'
 };
 ```
 
-During Docker deployments, this file can be mounted dynamically as a volume (e.g., `./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro`).
+To mount the config in Docker, use:
 
-### API Proxy Configuration in Nginx
+```text
+./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
+```
 
-To route API and Gateway WebSocket connections on a single domain setup:
+## Configure Nginx
+
+### Proxy the API and gateway (single-domain setup)
 
 ```nginx
 location /api/ {
     proxy_pass https://api.plexichat.com;
 }
+location /gateway {
+    proxy_pass https://api.plexichat.com;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+}
 ```
 
-## Running
-
-### Development Mode
-
-Start the Vite development server with hot module replacement:
-
-```bash
-npm run dev
-```
-
-The Vite dev server will be available at `http://localhost:5173`
-
-### Production Mode
-
-For production deployment, build the static assets:
-
-```bash
-npm run build
-```
-
-This creates an optimized build in the `dist/` directory. Serve these static files with Nginx:
+### Serve static files (production)
 
 ```nginx
 server {
     listen 80;
     server_name chat.example.com;
     root /path/to/plexichat-client/dist;
-
-    location / {
-        try_files $uri /index.html;
-    }
-
+    location / { try_files $uri /index.html; }
     location ~\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$ {
         expires 1y;
         add_header Cache-Control "public, immutable";
@@ -196,139 +169,138 @@ server {
 }
 ```
 
-### Automated Releases
+## API details you need to know
 
-When you tag a commit with a version number (e.g., `a.1.0-62`), GitLab CI automatically:
+| Topic | Correct value |
+|-------|---------------|
+| Channel create field | `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:85`. |
+| Message `read_by` | List of `ReaderInfo` objects with `id`, `username`, `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`. |
+| Presence `GET /users/{id}/presence` | Returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:379`. |
+| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/config_defaults.py:273`. |
+| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate`, `PUT /settings/bulk`, media `GET /api/v1/media/attachments/{filename}` |
 
-1. Builds the production assets with Vite
-2. Creates a GitLab Release with the `dist/` archive as a downloadable artifact
-3. Makes the build available on the [Releases page](../../releases)
+## Gateway opcodes and intents
 
-**To deploy from a release:**
+- Opcodes include `50 RATCHET_UPDATE`, `60 ARTIFACT_SUBSCRIBE`, `61 ARTIFACT_UNSUBSCRIBE`, `62 ARTIFACT_OP`, `63 ARTIFACT_SYNC`, `64 SUM_SUBSCRIBE`, `65 SUM_UNSUBSCRIBE`, `66 SUM_OP`, `67 SUM_SYNC`. See `plexichat/src/api/websocket/opcodes.py:40`.
+- Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/core/events/types.py:120`.
 
-```bash
-# Download the dist.zip artifact from GitLab Releases
-# Extract to your Nginx root
-unzip dist.zip -d /path/to/nginx/root
+## Server config keys
 
-# Restart Nginx
-sudo systemctl restart nginx
+If you edit the server config, use these keys. The old keys no longer exist:
+
+| Use this | Not this |
+|----------|----------|
+| `server.host`, `server.port`, `server.reload` | `api.host`, `api.port`, `api.workers` |
+| `api_prefix` | `api.prefix` |
+| Flat `cors` keys | Nested `cors.*` |
+| `tls` | `api.ssl` |
+| SFU `aiortc` (default) | `mediasoup` |
+
+Proof: `plexichat/config_defaults.py:54`, `plexichat/config_defaults.py:131`, `plexichat/config_defaults.py:399`, `plexichat/config_defaults.py:599`.
+
+## Project layout
+
+```text
+plexichat-client/
+  vite.config.js
+  package.json
+  playwright.config.js
+  dist/
+  src/
+    index.html
+    app.html
+    register.html
+    settings.html
+    forgot-password.html
+    reset-password.html
+    error.html
+    oauth-callback.html
+    css/
+    js/
+      api/            # REST clients, see src/js/api/**
+      websocket.js
+      state.js
+      app.js
+      servers.js
+      messages.js
+      friends/
+      members.js
+      channels.js
+      ui.js
+      settings.js
+      notifications.js
+      mobile.js
+      voice.js
+  public/
+  tests/
+  nginx.conf.example
 ```
 
-No local build required--just download the pre-built artifacts!
+## Releases
 
-## Browser Testing
+When you tag `a.1.0-62` or later, CI builds Vite and publishes `dist.zip` to GitLab Releases.
 
-Install Playwright browsers once after `npm install`:
+1. Download `dist.zip`.
+2. Unzip it to your Nginx root:
+
+   ```bash
+   unzip dist.zip -d /path/to/nginx/root
+   sudo systemctl restart nginx
+   ```
+
+## UI design system
+
+The client ships one visual language. Tokens live in `src/css/base/variables.css`;
+see `src/css/README.md` for the full guide.
+
+- **Squircle geometry.** Cards, fields, buttons, pills, and menus use the
+  `--sq*` radius presets with `corner-shape: var(--corner-smoothing)`, which
+  upgrades to true squircles where the browser supports
+  `corner-shape: squircle`. Server icons and message avatars are squircles;
+  server icons morph to a circle on hover.
+- **Flat messages.** Chat messages are borderless rows on the surface. A burst
+  of messages from one author collapses into a tight group (author header once
+  per group, hover timestamps in the left gutter); hover raises a subtle
+  `--surface-hover` tint, never a box.
+- **Motion.** `--ease-out` for entrances, `--ease-spring` (overshooting) for
+  playful pops such as hover actions and toggles, `--ease-swift` for exits.
+  `prefers-reduced-motion` collapses all of it.
+- **Surfaces.** Interactive rows use `--surface-hover` / `--surface-selected`
+  tints; floating surfaces use layered `--shadow-menu` / `--shadow-pop`
+  elevation. Color themes are OKLCH blocks (`data-theme` on `<html>`); the
+  runtime accent (localStorage `plexichat-accent`) is pinned as an inline style
+  and wins over theme blocks.
+
+## Test
+
+1. Install browsers:
+
+   ```bash
+   npx playwright install
+   ```
+
+2. Run tests:
+
+   ```bash
+   npm test
+   npm run test:mobile
+   ```
+
+3. Run unit tests (Node's built-in runner, includes the renderer behavioral
+   suite):
+
+   ```bash
+   node --test tests/unit/*.test.mjs
+   ```
+
+The e2e UI-system spec (`tests/e2e/ui-system.spec.cjs`) asserts the design
+system behaviorally in Chromium: computed styles for flat message rows and the
+squircle composer, hover/focus affordances, theme token flips, and
+reduced-motion handling.
+
+To use a custom server, set:
 
 ```bash
-npx playwright install
-```
-
-Common test commands:
-
-```bash
-# Desktop smoke tests
-npm test
-
-# Mobile-responsive coverage (Pixel 5 + iPhone 12 projects)
-npm run test:mobile
-```
-
-Playwright tests point to a running Vite dev server or production build. Configure via environment variables:
-
-```bash
-# Use custom base URL (default: http://127.0.0.1:5173 for dev, http://127.0.0.1:5000 for preview)
 export TEST_BASE_URL=http://localhost:3000
 npm test
 ```
-
-Notes:
-
-- `test:mobile` runs against the default `mobile-chrome` and `mobile-safari` projects declared in `playwright.config.js`.
-- `TEST_BASE_URL` points Playwright at a running client (dev server or preview build).
-- For local development, start `npm run dev` in one terminal and `npm test` in another.
-
-## Project Structure
-
-```
-plexichat-client/
-+-- vite.config.js      # Vite build configuration
-+-- package.json        # Node dependencies and scripts
-+-- playwright.config.js # E2E test configuration
-+-- dist/               # Production build output (generated by Vite)
-+-- src/                # Source files
-|   +-- index.html      # Login page entry
-|   +-- app.html        # Main app entry
-|   +-- register.html   # Registration page
-|   +-- settings.html   # Settings page
-|   +-- forgot-password.html
-|   +-- reset-password.html
-|   +-- error.html
-|   +-- oauth-callback.html
-|   +-- css/            # Stylesheets
-|   +-- js/             # JavaScript modules
-|       +-- api.js      # Direct API client
-|       +-- websocket.js # WebSocket handler
-|       +-- state.js    # App state & IndexedDB cache
-|       +-- app.js      # Main app logic
-|       +-- servers.js  # Server/channel management
-|       +-- messages.js # Message handling
-|       +-- friends/    # Friend/relationship management (ES modules)
-        |   +-- index.js       # Main entry, initFriendModalTabs, loadRelationships, renderFriendsList
-        |   +-- types.js       # Shared JSDoc @typedef
-        |   +-- qr.js          # QRScanner, generateFriendQRCode
-        |   +-- lists/         # Friend list rendering
-        |   |   +-- friends.js # createFriendItem
-        |   |   +-- requests.js # createFriendRequestItem, createOutgoingRequestItem
-        |   |   +-- dms.js     # loadDMChannels
-        |   |   +-- blocked.js # createBlockedItem
-        |   |   +-- self.js    # createSelfItem
-        |   +-- notes/         # Personal notes
-        |   |   +-- index.js   # openPersonalNotes, loadPersonalNotes, getPersonalNotes, savePersonalNotes
-        |   |   +-- cloud.js   # loadPersonalNotesFromCloud, sendPersonalNote
-        |   |   +-- render.js  # createNoteHTML, setupNoteEventHandlers, startEditNote, deleteNote
-        |   +-- actions/       # Friend actions
-        |   |   +-- requests.js # sendFriendRequest, accept/decline/cancelFriendRequest
-        |   |   +-- friendship.js # removeFriend
-        |   |   +-- blocking.js # blockUser, unblockUser
-        |   |   +-- dm.js      # openDM
-        |   +-- profile/       # User profile
-        |   |   +-- index.js   # showUserProfile, loadUserInfo
-        |   +-- events/        # WebSocket event handlers
-        |   |   +-- index.js   # handleRelationshipAdd/Remove, handlePresenceUpdate, formatStatusText
-        |   +-- context-menu.js # showFriendContextMenu, showReportUserModal, submitUserReport
-|       +-- members.js  # Server member management
-|       +-- channels.js # Channel operations
-|       +-- ui.js       # UI utilities (toast, modals, themes)
-|       +-- settings.js # Settings page
-|       +-- notifications.js # Browser & in-app notifications
-|       +-- mobile.js   # Mobile-specific interactions
-|       +-- voice.js    # Voice/video/screen share (WebRTC)
-+-- public/             # Static assets (copied to dist root)
-|   +-- favicon.svg
-|   +-- robots.txt
-+-- tests/              # Test suites
-|   +-- e2e/            # Playwright end-to-end tests
-+-- nginx.conf.example  # Example Nginx configuration
-```
-
-## Themes
-
-The client supports multiple themes that can be changed in Settings > Appearance:
-
-- **Ocean** (default)
-- **Dark**
-- **Midnight**
-- **Forest**
-- **Light**
-- **Sunset**
-- **Nord**
-
-Accent colors and font sizes are also customizable and sync to the cloud.
-
-## Version
-
-Application version: `a.1.0-117` (Alpha)
-
-`package.json` is present for Node-based tooling such as Playwright and uses its own package version.

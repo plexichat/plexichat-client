@@ -10,33 +10,12 @@
             href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
             rel="stylesheet"
         />
-        <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/config.js?v=a.1.0-117-cfg1"></script>
-        <script type="module" src="/js/theme-init.js"></script>
+        <script src="/js/theme-init.js"></script>
+        <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
     <body>
-        <script>
-            var _pcCfg = window.PLEXICHAT_CONFIG || {};
-            window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl || "";
-            window.PLEXICHAT_VERSION = _pcCfg.version || window.PLEXICHAT_VERSION || "";
-            if (window.PLEXICHAT_LAYOUT_MODE) {
-                if (
-                    window.PlexiTheme &&
-                    typeof window.PlexiTheme.applyLayoutClass === "function"
-                ) {
-                    window.PlexiTheme.applyLayoutClass(
-                        document.body,
-                        window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                } else {
-                    document.body.classList.add(
-                        "theme-" + window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                    document.body.dataset.layoutMode =
-                        window.PLEXICHAT_LAYOUT_MODE;
-                }
-            }
-        </script>
+        <script src="/js/config-bootstrap.js"></script>
 
         <div class="error-container">
             <div class="error-code" id="error-code">Oops</div>
@@ -51,36 +30,7 @@
             </div>
         </div>
 
-        <script>
-            (function () {
-                // Read error details from URL params if present (e.g. ?code=404&message=Not+Found)
-                var params = new URLSearchParams(window.location.search);
-                var code = params.get("code");
-                var message = params.get("message");
-
-                if (code) {
-                    document.getElementById("error-code").textContent = code;
-                    document.title = "Error " + code + " - Plexichat";
-                }
-                if (message) {
-                    document.getElementById("error-title").textContent =
-                        message;
-                }
-
-                // Provide context-specific descriptions for common codes
-                var descEl = document.getElementById("error-description");
-                if (code === "404") {
-                    descEl.textContent =
-                        "The page you're looking for doesn't exist or has been moved. Please check the URL or return to the home page.";
-                } else if (code === "500") {
-                    descEl.textContent =
-                        "Something went wrong on our end. Please try again later.";
-                } else if (code === "403") {
-                    descEl.textContent =
-                        "You don't have permission to access this resource. Please log in or contact an administrator if you believe this is an error.";
-                }
-            })();
-        </script>
+        <script src="/js/error-page.js"></script>
     </body>
 </html>
 

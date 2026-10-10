@@ -1,4 +1,4 @@
-import { showToast } from './utils.js';
+
 
 export async function showEditProfileModal() {
     let modal = document.getElementById('edit-profile-modal');
@@ -42,6 +42,10 @@ export async function showEditProfileModal() {
                         <label for="profile-timezone">Timezone</label>
                         <input type="text" id="profile-timezone" class="form-input" maxlength="64" placeholder="America/Los_Angeles">
                     </div>
+                    <div class="form-group">
+                        <label for="profile-banner">Banner Image URL</label>
+                        <input type="url" id="profile-banner" class="form-input" placeholder="https://example.com/banner.png">
+                    </div>
                     <div class="settings-card">
                         <h3>Social Links</h3>
                         <div class="form-group">
@@ -69,56 +73,129 @@ export async function showEditProfileModal() {
         modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
         modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
 
+        // The submit listener is bound ONCE at modal creation, so it must not
+        // close over per-open locals. Prefill state lives on the modal
+        // element and is refreshed on every open below.
+        modal._prefilled = false;
+        modal._existingSocialLinks = [];
+
         modal.querySelector('#edit-profile-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const errorEl = modal.querySelector('#edit-profile-error');
             errorEl.textContent = '';
 
+            const prefilled = modal._prefilled;
+            const existingSocialLinks = modal._existingSocialLinks;
+
             const socialLinks = [];
+            // Preserve any existing links for platforms the modal does not edit
+            // (e.g. linkedin, youtube) so saving never silently drops them.
+            // The three editable platforms below are authoritative: a cleared
+            // input must clear the stored link, so they are NOT carried over
+            // from the existing set.
+            const editedPlatforms = ['github', 'twitter', 'website'];
+            const byPlatform = {};
+            if (Array.isArray(existingSocialLinks)) {
+                existingSocialLinks.forEach(link => {
+                    if (
+                        link &&
+                        link.platform &&
+                        !editedPlatforms.includes(link.platform)
+                    ) {
+                        byPlatform[link.platform] = link.url;
+                    }
+                });
+            }
             const github = modal.querySelector('#profile-github').value.trim();
             const twitter = modal.querySelector('#profile-twitter').value.trim();
             const website = modal.querySelector('#profile-website').value.trim();
-            if (github) socialLinks.push({ platform: 'github', url: github });
-            if (twitter) socialLinks.push({ platform: 'twitter', url: twitter });
-            if (website) socialLinks.push({ platform: 'website', url: website });
+            if (github) byPlatform.github = github;
+            if (twitter) byPlatform.twitter = twitter;
+            if (website) byPlatform.website = website;
+            Object.entries(byPlatform).forEach(([platform, url]) => {
+                if (url) socialLinks.push({ platform, url });
+            });
 
-            const data = {
-                bio: modal.querySelector('#profile-bio').value.trim() || null,
-                status: modal.querySelector('#profile-status').value.trim() || null,
-                status_emoji: modal.querySelector('#profile-status-emoji').value.trim() || null,
-                pronouns: modal.querySelector('#profile-pronouns').value.trim() || null,
-                location: modal.querySelector('#profile-location').value.trim() || null,
-                timezone: modal.querySelector('#profile-timezone').value.trim() || null,
-                social_links: socialLinks.length > 0 ? socialLinks : null,
+            const bio = modal.querySelector('#profile-bio').value.trim();
+            const pronouns = modal.querySelector('#profile-pronouns').value.trim();
+            const location = modal.querySelector('#profile-location').value.trim();
+            const timezone = modal.querySelector('#profile-timezone').value.trim();
+            const banner = modal.querySelector('#profile-banner').value.trim();
+
+            // Clearing semantics: the server treats an omitted/null field as
+            // "leave unchanged" and an empty string as "clear this field"
+            // ([] for social_links). Inputs are prefilled with the current
+            // values, so a field the user emptied is sent as "" and actually
+            // cleared. If prefill FAILED we never send empty values, because
+            // an empty input would then reflect missing data, not intent.
+            // Arrays (social_links) only count as "present" when non-empty —
+            // [] is truthy but would wipe stored links on a prefill failure.
+            const field = (name, value) => {
+                if (
+                    prefilled ||
+                    (value && (!Array.isArray(value) || value.length))
+                ) {
+                    data[name] = value;
+                }
             };
+            const data = {};
+            field('bio', bio);
+            field('pronouns', pronouns);
+            field('location', location);
+            field('timezone', timezone);
+            field('banner_url', banner);
+            field('social_links', socialLinks);
+
+            const status = modal.querySelector('#profile-status').value.trim();
+            const statusEmoji = modal.querySelector('#profile-status-emoji').value.trim();
+            field('status', status);
+            field('status_emoji', statusEmoji);
 
             const result = await PlexiAPI.updateMyProfile(data);
             if (result.error) {
                 errorEl.textContent = result.error.message;
             } else {
-                showToast('Profile updated!', 'success');
+                window.showToast('Profile updated!', 'success');
                 modal.classList.add('hidden');
             }
         });
     }
 
     try {
-        const profile = await PlexiAPI.getUserProfile(AppState.currentUser?.id);
-        if (!profile.error && profile) {
+        const resp = await PlexiAPI.getUserProfile(AppState.currentUser?.id);
+        // The API wraps the profile under ``profile``; fall back to a flat
+        // object so prefill works regardless of envelope shape.
+        const profile = (resp && resp.profile) ? resp.profile : (resp || {});
+        if (!resp || resp.error) {
+            modal._existingSocialLinks = [];
+            modal._prefilled = false;
+        } else {
+            modal._prefilled = true;
             modal.querySelector('#profile-bio').value = profile.bio || '';
-            modal.querySelector('#profile-status').value = profile.status || '';
-            modal.querySelector('#profile-status-emoji').value = profile.status_emoji || '';
+            modal.querySelector('#profile-status').value =
+                profile.custom_status_text || profile.status || '';
+            modal.querySelector('#profile-status-emoji').value =
+                profile.custom_status_emoji || profile.status_emoji || '';
             modal.querySelector('#profile-pronouns').value = profile.pronouns || '';
             modal.querySelector('#profile-location').value = profile.location || '';
             modal.querySelector('#profile-timezone').value = profile.timezone || '';
-            if (profile.social_links) {
+            modal.querySelector('#profile-banner').value = profile.banner_url || '';
+            // Only treat social_links as loaded when it is actually a
+            // non-empty array; [] must not count as a successful prefill.
+            if (Array.isArray(profile.social_links) && profile.social_links.length) {
+                modal._existingSocialLinks = profile.social_links;
                 profile.social_links.forEach(link => {
                     const field = modal.querySelector(`#profile-${link.platform}`);
                     if (field) field.value = link.url;
                 });
+            } else {
+                modal._existingSocialLinks = [];
             }
         }
-    } catch {}
+    } catch {
+        modal._prefilled = false;
+        modal._existingSocialLinks = [];
+    }
 
     modal.classList.remove('hidden');
 }

@@ -7,6 +7,12 @@
 const MessageParser = {
     _emojiLookupMap: null,
     _emojiLookupServerId: null,
+    /**
+     * Outstanding loadSecureMedia poll timers, keyed by element id, so a
+     * resolved element can cancel just its own chain while a teardown can
+     * still drop them all.
+     */
+    _mediaRetryTimers: new Map(),
 
     _getEmojiLookupMap() {
         const currentServerId = AppState.currentServer?.id;
@@ -42,12 +48,15 @@ const MessageParser = {
                 // emoji lookup map (would allow arbitrary script
                 // execution in chat rendering).
                 if (!this._isSafeUrl(resolvedUrl)) return `:${name}:`;
-                const safeSrc = escapeHtml(resolvedUrl);
+                const safeSrc = window.escapeHtml(resolvedUrl);
                 return `<img class="custom-emoji${animated ? " animated" : ""}" src="${safeSrc}" alt=":${name}:" title=":${name}:">`;
             }
             return `:${name}:`;
         }
-        return emojiStr;
+        // Unicode emoji passes through verbatim for display, but must be
+        // escaped so a loosened server-side validation can never turn this
+        // into an HTML injection sink.
+        return window.escapeHtml(emojiStr);
     },
 
     /**
@@ -69,6 +78,12 @@ const MessageParser = {
         // routes back through this gate.
         const trimmed = String(url).trim();
         const lower = trimmed.toLowerCase();
+        // Reject protocol-relative URLs explicitly. The allow list below
+        // contains "/" and "//host/path".startsWith("/") is true, so
+        // without this guard "//evil.com/x" was accepted — contradicting
+        // the contract documented above and letting an attacker-controlled
+        // emoji URL load an off-site resource.
+        if (lower.startsWith("//")) return false;
         return this._ALLOWED_URL_SCHEMES.some(
             (scheme) => lower.startsWith(scheme) || lower.startsWith(scheme.toLowerCase())
         );
@@ -114,9 +129,30 @@ const MessageParser = {
         return trimmed;
     },
 
+    /**
+     * Render an embed accent color to a safe CSS color value.
+     *
+     * ``color`` historically arrives as a decimal integer
+     * (``0x5865f2``); the server now sanitizes it to a ``#RRGGBB``
+     * string.  Either form is accepted.  Anything that cannot be
+     * expressed as a bare CSS color (quotes, braces, ``url(...)``,
+     * injected ``style`` payloads, ...) falls back to the default so
+     * a malicious embed cannot break out of ``style="border-left-color:..."``.
+     */
+    _embedColorHex(colorValue) {
+        if (colorValue == null) return '#5865f2';
+        if (typeof colorValue === 'number' && Number.isFinite(colorValue)) {
+            const n = Math.max(0, Math.min(0xFFFFFF, Math.floor(colorValue)));
+            return `#${n.toString(16).padStart(6, '0')}`;
+        }
+        const c = String(colorValue).trim();
+        const hex = c.startsWith('#') ? c : `#${c}`;
+        return sanitizeCssColor(hex, '#5865f2');
+    },
+
     renderMessageContent(content) {
         if (!content) return "";
-        let html = typeof renderMarkdown === 'function' ? renderMarkdown(content) : escapeHtml(content);
+        let html = typeof renderMarkdown === 'function' ? renderMarkdown(content) : window.escapeHtml(content);
 
         // Custom emoji replacement
         html = html.replace(/&lt;(a)?:([a-zA-Z0-9_]+):(\d+)&gt;/g, (match, animated, name, id) => {
@@ -126,7 +162,7 @@ const MessageParser = {
                     ? serverEmoji.url
                     : "";
                 if (!safeUrl) return `:${name}:`;
-                const safeEmojiSrc = escapeHtml(safeUrl);
+                const safeEmojiSrc = window.escapeHtml(safeUrl);
                 return `<img class="custom-emoji inline${animated ? " animated" : ""}" src="${safeEmojiSrc}" alt=":${name}:" title=":${name}:">`;
             }
             return `:${name}:`;
@@ -143,8 +179,8 @@ const MessageParser = {
             if (typeof MessageRenderer !== 'undefined' && MessageRenderer.renderAttachment) {
                 return MessageRenderer.renderAttachment(filename, resolvedUrl);
             }
-            const safeAttachmentHref = escapeHtml(resolvedUrl);
-            return `<a href="${safeAttachmentHref}">${escapeHtml(filename)}</a>`;
+            const safeAttachmentHref = window.escapeHtml(resolvedUrl);
+            return `<a href="${safeAttachmentHref}">${window.escapeHtml(filename)}</a>`;
         });
 
         // Inline image URLs
@@ -152,7 +188,7 @@ const MessageParser = {
             const resolvedUrl = this._normalizeMediaUrl(url);
             const uniqueId = "inline-" + Math.random().toString(36).substr(2, 9);
             setTimeout(() => this.loadSecureMedia(uniqueId, resolvedUrl, 'img'), 0);
-            return `<div class="attachment attachment-image inline-image"><a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener"><img id="${escapeHtml(uniqueId)}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
+            return `<div class="attachment attachment-image inline-image"><a href="${window.escapeHtml(resolvedUrl)}" target="_blank" rel="noopener"><img id="${window.escapeHtml(uniqueId)}" src="" alt="Image" loading="lazy" class="attachment-preview loading"></a></div>`;
         });
 
         // General URLs
@@ -162,13 +198,13 @@ const MessageParser = {
                 if (inviteCode && inviteCode.length >= 4) {
                     const placeholderId = `invite-embed-${Math.random().toString(36).substr(2, 9)}`;
                     setTimeout(() => this.autoRenderInviteEmbed(placeholderId, inviteCode), 0);
-                    const safeId = escapeHtml(placeholderId);
-                    const safeUrl = escapeHtml(url);
+                    const safeId = window.escapeHtml(placeholderId);
+                    const safeUrl = window.escapeHtml(url);
                     return `<div id="${safeId}" class="invite-embed-placeholder"><a href="${safeUrl}" target="_blank" rel="noopener" class="message-link">${safeUrl}</a></div>`;
                 }
             }
             const resolvedUrl = this._normalizeMediaUrl(url);
-            const safeResolvedUrl = escapeHtml(resolvedUrl);
+            const safeResolvedUrl = window.escapeHtml(resolvedUrl);
             return `<a href="${safeResolvedUrl}" target="_blank" rel="noopener" class="message-link">${safeResolvedUrl}</a>`;
         });
 
@@ -224,11 +260,31 @@ const MessageParser = {
     async loadSecureMedia(id, url, type, retryCount = 0) {
         const el = document.getElementById(id);
         if (!el) {
+            // The element is not in the DOM yet, so poll for it. These timers
+            // were never tracked or cancelled: switching channels left them all
+            // running to exhaustion (10 x 100ms each, one per pending
+            // attachment) against element ids that no longer existed. Tracking
+            // them by id lets a single poll drop its own chain (below) while
+            // _cancelMediaRetryTimers() still drops the lot on teardown.
             if (retryCount < 10) {
-                setTimeout(() => this.loadSecureMedia(id, url, type, retryCount + 1), 100);
+                // One live timer per element id: a fresh round replaces the
+                // previous chain instead of stacking a second one.
+                this._cancelMediaRetryTimer(id);
+                const timer = setTimeout(() => {
+                    // Only clear our own entry; a newer chain may have replaced
+                    // it while this callback was queued.
+                    if (this._mediaRetryTimers.get(id) === timer) {
+                        this._mediaRetryTimers.delete(id);
+                    }
+                    this.loadSecureMedia(id, url, type, retryCount + 1);
+                }, 100);
+                this._mediaRetryTimers.set(id, timer);
             }
             return;
         }
+        // The element exists, so this poll round is done. Cancel only this
+        // element's chain; every other pending attachment keeps polling.
+        this._cancelMediaRetryTimer(id);
         if (!window.PlexiAPI) return;
 
         try {
@@ -245,11 +301,33 @@ const MessageParser = {
                 let preview = lines.slice(0, 50).join("\n");
                 if (preview.length > 5000) preview = preview.substring(0, 5000) + "\n...";
                 else if (lines.length > 50) preview += "\n... (" + (lines.length - 50) + " more lines)";
-                el.innerHTML = "<code>" + escapeHtml(preview) + "</code>";
+                el.innerHTML = "<code>" + window.escapeHtml(preview) + "</code>";
             }
         } catch (err) {
             console.error(`Error loading secure media for ${id}:`, err);
         }
+    },
+
+    /**
+     * Drop the outstanding loadSecureMedia poll timer for one element id.
+     * @param {string} id - Element id whose poll chain should stop
+     */
+    _cancelMediaRetryTimer(id) {
+        if (!this._mediaRetryTimers) return;
+        const timer = this._mediaRetryTimers.get(id);
+        if (timer) {
+            clearTimeout(timer);
+            this._mediaRetryTimers.delete(id);
+        }
+    },
+
+    /**
+     * Drop every outstanding loadSecureMedia poll timer.
+     */
+    _cancelMediaRetryTimers() {
+        if (!this._mediaRetryTimers) return;
+        for (const timer of this._mediaRetryTimers.values()) clearTimeout(timer);
+        this._mediaRetryTimers.clear();
     },
 
     renderPoll(message) {
@@ -265,27 +343,61 @@ const MessageParser = {
         const totalVotes = (results?.total_votes ?? poll.total_votes ?? 0);
         const canVote = !poll.is_ended && (!userVoted || message._forceVoteMode);
         const typeText = poll.allow_multiple_choice ? "Multiple choice" : "Single choice";
-        const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at)}` : "No end");
+        const statusText = poll.is_ended ? "Closed" : (poll.ends_at ? `Ends ${formatTimestamp(poll.ends_at, false, true)}` : "No end");
         const votesText = `${totalVotes} vote${totalVotes === 1 ? "" : "s"}`;
         const metaText = `${typeText} · ${statusText} · ${votesText}`;
-
         const optionsHtml = poll.options.map(opt => {
             const optId = String(opt.id);
-            const optText = escapeHtml(opt.text || "");
+            const optText = window.escapeHtml(opt.text || "");
             const isSelected = userVotes.has(optId);
             const badgeHtml = isSelected ? '<span class="poll-voted-badge"><i class="ph ph-check"></i> You voted</span>' : '';
+
             if (showResults) {
                 const count = resultsMap.get(optId)?.vote_count ?? 0;
                 const percent = totalVotes > 0 ? Math.round((count / totalVotes) * 100) : 0;
-                return `<div class="poll-option-results${isSelected ? ' poll-option-selected' : ''}"><div class="poll-option-header"><span class="poll-option-text">${optText}${badgeHtml}</span><span class="poll-option-count">${count}</span></div><div class="poll-bar"><div class="poll-bar-fill" style="width:${percent}%"></div></div></div>`;
+                const selectedClass = isSelected ? " poll-option-selected" : "";
+
+                return `
+                    <div class="poll-option-results${selectedClass}">
+                        <div class="poll-option-header">
+                            <span class="poll-option-text">${optText}${badgeHtml}</span>
+                            <span class="poll-option-count">${count}</span>
+                        </div>
+                        <div class="poll-bar"><div class="poll-bar-fill" style="width: ${percent}%"></div></div>
+                    </div>
+                `;
             }
+
             if (poll.allow_multiple_choice) {
-                return `<label class="poll-option-choice${canVote ? '' : ' disabled'}${isSelected ? ' selected' : ''}"><input type="checkbox" class="poll-option-checkbox" data-option-id="${escapeHtml(optId)}" ${isSelected ? 'checked' : ''} ${canVote ? '' : 'disabled'}><span class="poll-option-text">${optText}${badgeHtml}</span></label>`;
+                const checked = isSelected ? "checked" : "";
+                const disabled = canVote ? "" : "disabled";
+                const disabledClass = canVote ? "" : " disabled";
+                const selectedClass = isSelected ? " selected" : "";
+
+                return `
+                    <label class="poll-option-choice${disabledClass}${selectedClass}">
+                        <input type="checkbox" class="poll-option-checkbox" data-option-id="${window.escapeHtml(optId)}" ${checked} ${disabled}>
+                        <span class="poll-option-text">${optText}${badgeHtml}</span>
+                    </label>
+                `;
             }
-            return `<button class="poll-option-button${isSelected ? ' selected' : ''}" data-option-id="${escapeHtml(optId)}" ${canVote ? '' : 'disabled'}>${optText}${badgeHtml}</button>`;
+
+            const disabled = canVote ? "" : "disabled";
+            const selectedClass = isSelected ? " selected" : "";
+            return `<button class="poll-option-button${selectedClass}" data-option-id="${window.escapeHtml(optId)}" ${disabled}>${optText}${badgeHtml}</button>`;
         }).join('');
 
-        return `<div class="message-poll" data-poll-id="${escapeHtml(String(pollId))}"><div class="poll-question">${escapeHtml(poll.question || "")}</div><div class="poll-meta">${metaText}</div><div class="poll-options">${optionsHtml}</div></div>`;
+        const showResultsButton = !showResults && !message._forceVoteMode && (poll.results_visibility === "always" || poll.is_ended || userVoted);
+        const changeVoteButton = !message._forceVoteMode && !poll.is_ended && userVoted;
+        const voteButton = (poll.allow_multiple_choice || message._forceVoteMode) && canVote;
+
+        const footerButtons = [
+            showResultsButton ? `<button class="btn btn-secondary btn-sm poll-results-btn" data-poll-id="${window.escapeHtml(String(pollId))}">View results</button>` : '',
+            changeVoteButton ? `<button class="btn btn-secondary btn-sm poll-change-vote-btn" data-poll-id="${window.escapeHtml(String(pollId))}">Change vote</button>` : '',
+            voteButton ? `<button class="btn btn-primary btn-sm poll-vote-submit" data-poll-id="${window.escapeHtml(String(pollId))}" data-message-id="${window.escapeHtml(String(message.id))}">Vote</button>` : ''
+        ].filter(Boolean).join('');
+        const hiddenNote = !showResults && !showResultsButton ? `<div class="poll-results-hidden">Results hidden</div>` : '';
+        return `<div class="message-poll" data-poll-id="${window.escapeHtml(String(pollId))}"><div class="poll-question">${window.escapeHtml(poll.question || "")}</div><div class="poll-meta">${metaText}</div><div class="poll-options">${optionsHtml}</div><div class="poll-footer">${hiddenNote}${footerButtons}</div></div>`;
     },
 
     renderEmbeds(embeds, isOwn = false) {
@@ -304,25 +416,25 @@ const MessageParser = {
         // ``<img src>``.  We additionally ``escapeHtml`` the value
         // so a misconfigured ``PLEXICHAT_API_URL`` containing quote
         // or angle characters cannot break out of the attribute.
-        const stickerUrl = escapeHtml(this._normalizeMediaUrl(embed.url || ''));
-        const stickerName = escapeHtml(embed.title || 'sticker');
+        const stickerUrl = window.escapeHtml(this._normalizeMediaUrl(embed.url || ''));
+        const stickerName = window.escapeHtml(embed.title || 'sticker');
         return `<div class="message-sticker" style="max-width:160px;max-height:160px;margin-top:8px;"><img src="${stickerUrl}" alt="${stickerName}" loading="lazy" style="max-width:100%;max-height:100%;object-fit:contain;"></div>`;
     },
 
     renderServerInviteEmbed(embed, isOwn = false) {
-        const serverName = escapeHtml(embed.server_name || embed.title || 'Server');
-        const description = escapeHtml(embed.description || '');
-        const memberCount = embed.fields?.find(f => f.name === 'Members')?.value || '?';
+        const serverName = window.escapeHtml(embed.server_name || embed.title || 'Server');
+        const description = window.escapeHtml(embed.description || '');
+        const memberCount = window.escapeHtml(embed.fields?.find(f => f.name === 'Members')?.value || '?');
         const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
         const serverId = embed.server_id || '';
-        const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
+        const color = this._embedColorHex(embed.color);
         const serverInitials = serverName.split(' ').map(w => w[0]).join('').substring(0, 2).toUpperCase();
         const fallbackColor = typeof getAvatarColor === 'function' ? getAvatarColor(serverId) : '#5865f2';
         const isJoined = serverId && window.AppState?.servers?.some(s => String(s.id) === String(serverId));
-        const safeServerId = escapeHtml(String(serverId));
-        const safeInviteCode = escapeHtml(embed.invite_code);
+        const safeServerId = window.escapeHtml(String(serverId));
+        const safeInviteCode = window.escapeHtml(embed.invite_code);
         const thumbnailHtml = thumbnailUrl
-            ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt="Server icon" class="server-invite-icon"></div>`
+            ? `<div class="embed-thumbnail"><img src="${window.escapeHtml(thumbnailUrl)}" alt="Server icon" class="server-invite-icon"></div>`
             : `<div class="embed-thumbnail embed-thumbnail-fallback" style="background:${fallbackColor}"><span>${serverInitials}</span></div>`;
         let actionButton;
         if (isOwn) actionButton = `<button class="btn btn-secondary btn-sm" disabled>You sent this</button>`;
@@ -332,15 +444,35 @@ const MessageParser = {
     },
 
     renderGenericEmbed(embed) {
-        const title = embed.title ? escapeHtml(embed.title) : '';
-        const description = embed.description ? escapeHtml(embed.description) : '';
-        const color = embed.color ? `#${embed.color.toString(16).padStart(6, '0')}` : '#5865f2';
+        const title = embed.title ? window.escapeHtml(embed.title) : '';
+        const description = embed.description ? window.escapeHtml(embed.description) : '';
+        const color = this._embedColorHex(embed.color);
         const thumbnailUrl = this._normalizeMediaUrl(embed.thumbnail?.url || '');
         const imageUrl = this._normalizeMediaUrl(embed.image?.url || '');
-        const footerText = embed.footer?.text ? escapeHtml(embed.footer.text) : '';
+        const footerText = embed.footer?.text ? window.escapeHtml(embed.footer.text) : '';
+
+        // Video/gifv OG previews: render a simple static media card
+        // (poster image + link out). NO autoplay, NO <video> element —
+        // the source is remote third-party content and must only be
+        // attached via sanitized, scheme-checked URLs.
+        const embedType = String(embed.type || '').toLowerCase();
+        if (embedType === 'video' || embedType === 'gifv') {
+            const poster = this._normalizeMediaUrl(embed.thumbnail?.url || embed.image?.url || '');
+            const linkUrl = this._normalizeMediaUrl(embed.url || '');
+            const safeLink = window.escapeHtml(linkUrl);
+            const safePoster = window.escapeHtml(poster);
+            const mediaBody = poster
+                ? `<div class="embed-video-poster">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener">` : ''}<img src="${safePoster}" alt="${title || 'Video preview'}" loading="lazy">${safeLink ? '</a>' : ''}<span class="embed-video-badge"><i class="ph ph-play"></i></span></div>`
+                : '';
+            const titleHtml = title
+                ? `<div class="embed-header"><span class="embed-title">${safeLink ? `<a href="${safeLink}" target="_blank" rel="noopener" class="message-link">${title}</a>` : title}</span></div>`
+                : '';
+            return `<div class="message-embed embed-video-card" style="border-left-color:${color}"><div class="embed-content">${mediaBody}<div class="embed-body">${titleHtml}${description ? `<div class="embed-description">${description}</div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
+        }
+
         let fieldsHtml = '';
         if (embed.fields && Array.isArray(embed.fields)) {
-            fieldsHtml = `<div class="embed-fields">${embed.fields.map(field => `<div class="embed-field ${field.inline ? 'inline' : ''}"><span class="field-name">${escapeHtml(field.name || '')}</span><span class="field-value">${escapeHtml(field.value || '')}</span></div>`).join('')}</div>`;
+            fieldsHtml = `<div class="embed-fields">${embed.fields.map(field => `<div class="embed-field ${field.inline ? 'inline' : ''}"><span class="field-name">${window.escapeHtml(field.name || '')}</span><span class="field-value">${window.escapeHtml(field.value || '')}</span></div>`).join('')}</div>`;
         }
         // Defence-in-depth: ``_normalizeMediaUrl`` already enforces the
         // scheme allow-list and lifts protocol-relative URLs to a
@@ -350,7 +482,7 @@ const MessageParser = {
         // safety granted to ``renderStickerEmbed`` and is only
         // computed inside the truthy branch so empty URLs don't pay
         // the escape cost.
-        return `<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${escapeHtml(thumbnailUrl)}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${escapeHtml(imageUrl)}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
+        return `<div class="message-embed" style="border-left-color:${color}"><div class="embed-content">${thumbnailUrl ? `<div class="embed-thumbnail"><img src="${window.escapeHtml(thumbnailUrl)}" alt=""></div>` : ''}<div class="embed-body">${title ? `<div class="embed-header"><span class="embed-title">${title}</span></div>` : ''}${description ? `<div class="embed-description">${description}</div>` : ''}${fieldsHtml}${imageUrl ? `<div class="embed-image"><img src="${window.escapeHtml(imageUrl)}" alt=""></div>` : ''}${footerText ? `<div class="embed-footer">${footerText}</div>` : ''}</div></div></div>`;
     }
 };
 

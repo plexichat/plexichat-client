@@ -23,7 +23,9 @@ async function getRelationships() {
 async function sendFriendRequest(userId, message = null) {
   const data = { user_id: userId };
   if (message) data.message = message;
-  return request("POST", "/relationships", data);
+  const result = await request("POST", "/relationships", data);
+  if (!result.error) invalidateCache("/relationships");
+  return result;
 }
 
 /**
@@ -45,7 +47,9 @@ async function acceptFriendRequest(userId) {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function removeRelationship(userId) {
-  return request("DELETE", `/relationships/${userId}`);
+  const result = await request("DELETE", `/relationships/${userId}`);
+  if (!result.error) invalidateCache("/relationships");
+  return result;
 }
 
 /**
@@ -54,7 +58,9 @@ async function removeRelationship(userId) {
  * @returns {Promise<ApiResponse<Relationship>>}
  */
 async function blockUser(userId) {
-  return request("POST", "/relationships/block", { user_id: userId });
+  const result = await request("POST", "/relationships/block", { user_id: userId });
+  if (!result.error) invalidateCache("/relationships");
+  return result;
 }
 
 /**
@@ -102,7 +108,9 @@ async function getBlockedUsers() {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function declineFriendRequest(userId) {
-  return request("DELETE", `/relationships/${userId}`);
+  const result = await request("DELETE", `/relationships/${userId}`);
+  if (!result.error) invalidateCache("/relationships");
+  return result;
 }
 
 /**
@@ -111,7 +119,9 @@ async function declineFriendRequest(userId) {
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function cancelFriendRequest(userId) {
-  return request("DELETE", `/relationships/${userId}`);
+  const result = await request("DELETE", `/relationships/${userId}`);
+  if (!result.error) invalidateCache("/relationships");
+  return result;
 }
 
 export {

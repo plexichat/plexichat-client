@@ -6,11 +6,23 @@
 import { request, _getAccessToken, _getCached } from './core.js';
 import { state } from './state.js';
 
-/** @type {Object<string, *>} */
-let _settingQueue = {};
-
-/** @type {number|null} */
-let _settingTimeout = null;
+// Settings surface: the canonical implementations live in ./settings.js,
+// the single source of truth for the generic KV store and the validated
+// messaging-settings API. This module re-exports them with NO local copies
+// (not even thin wrappers with their own endpoint strings) so
+// messaging-owned keys (read_receipts_enabled, typing_indicators_enabled,
+// compact_messages_enabled, allow_dms_from) can never drift between two
+// divergent writers/readers again. Importing from './users.js' and from
+// './settings.js' yields the identical function references.
+import {
+  getSettings,
+  getSetting,
+  setSettingsBulk,
+  setSetting,
+  deleteSetting,
+  getMessagingSettings,
+  updateMessagingSettings,
+} from './settings.js';
 
 /**
  * Get current user profile.
@@ -22,12 +34,21 @@ async function getMe(useCache = true) {
 }
 
 /**
- * Update current user profile.
+ * Update current user profile (PATCH /users/@me).
+ *
+ * Account fields are handled by the auth module; profile fields are forwarded
+ * to the profile manager. Omitted/null fields are left unchanged; an empty
+ * string clears a text field ([] clears social_links).
  * @param {Object} data
  * @param {string} [data.username]
  * @param {string} [data.email]
- * @param {string} [data.avatar_url]
- * @param {string} [data.bio]
+ * @param {string} [data.avatar_url] - must reference the uploaded avatar (/api/v1/avatars/users/{userId})
+ * @param {string} [data.bio] - "" clears
+ * @param {string} [data.pronouns] - "" clears
+ * @param {string} [data.location] - "" clears
+ * @param {string} [data.timezone] - "" clears
+ * @param {string} [data.banner_url] - "" clears
+ * @param {Array<{platform: string, url: string}>} [data.social_links] - [] clears
  * @returns {Promise<ApiResponse<User>>}
  */
 async function updateMe(data) {
@@ -232,109 +253,6 @@ async function getMyFeatures() {
 }
 
 /**
- * Get current user's settings.
- * @returns {Promise<ApiResponse<UserSettings>>}
- */
-async function getSettings() {
-  return request("GET", "/users/@me/settings");
-}
-
-/**
- * Get a specific setting by key.
- * @param {string} key
- * @returns {Promise<ApiResponse<{key: string, value: *}>>}
- */
-async function getSetting(key) {
-  return request(
-    "GET",
-    `/users/@me/settings/${encodeURIComponent(key)}`,
-  );
-}
-
-/**
- * Set multiple settings at once.
- * @param {Object} settings
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-async function setSettingsBulk(settings) {
-  if (!settings || Object.keys(settings).length === 0)
-    return { success: true };
-  return request("PUT", "/users/@me/settings/bulk", settings);
-}
-
-/**
- * Set a single setting with optional coalescing.
- * @param {string} key
- * @param {*} value
- * @param {boolean} [coalesce=true]
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-async function setSetting(key, value, coalesce = true) {
-  if (!coalesce) {
-    return request(
-      "PUT",
-      `/users/@me/settings/${encodeURIComponent(key)}`,
-      { value },
-    );
-  }
-  return new Promise((resolve, reject) => {
-    _settingQueue[key] = value;
-
-    if (_settingTimeout) {
-      clearTimeout(_settingTimeout);
-    }
-
-    _settingTimeout = setTimeout(async () => {
-      const batch = { ..._settingQueue };
-      _settingQueue = {};
-      _settingTimeout = null;
-
-      try {
-        const result = await request(
-          "PUT",
-          "/users/@me/settings/bulk",
-          batch,
-        );
-        resolve(result);
-      } catch (err) {
-        reject(err);
-      }
-    }, 500);
-  });
-}
-
-/**
- * Delete a setting.
- * @param {string} key
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-async function deleteSetting(key) {
-  return request(
-    "DELETE",
-    `/users/@me/settings/${encodeURIComponent(key)}`,
-  );
-}
-
-/**
- * Get messaging settings.
- * @returns {Promise<ApiResponse<{dm_open: boolean, allow_strangers: boolean}>>}
- */
-async function getMessagingSettings() {
-  return request("GET", "/users/@me/messaging-settings");
-}
-
-/**
- * Update messaging settings.
- * @param {Object} data
- * @param {boolean} [data.dm_open]
- * @param {boolean} [data.allow_strangers]
- * @returns {Promise<ApiResponse<{success: boolean}>>}
- */
-async function updateMessagingSettings(data) {
-  return request("PATCH", "/users/@me/messaging-settings", data);
-}
-
-/**
  * Get DM channels for current user.
  * @returns {Promise<ApiResponse<Channel[]>>}
  */
@@ -372,7 +290,7 @@ async function searchMessages(channelId, query, limit = 25) {
  * @returns {Promise<ApiResponse<UserProfile>>}
  */
 async function getUserProfile(userId) {
-  return request("GET", `/users/${userId}/profile`);
+  return request("GET", `/features/users/${userId}/profile`);
 }
 
 /**
@@ -381,7 +299,7 @@ async function getUserProfile(userId) {
  * @returns {Promise<ApiResponse<UserProfile>>}
  */
 async function updateMyProfile(data) {
-  return request("PATCH", "/users/@me/profile", data);
+  return request("PATCH", "/features/users/@me/profile", data);
 }
 
 export {

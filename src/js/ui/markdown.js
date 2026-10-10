@@ -2,7 +2,7 @@
  * Plexichat UI Utilities - Markdown rendering and message scrolling
  */
 
-import { escapeHtml, escapeAttribute, sanitizeUrl } from './sanitize.js';
+import { sanitizeUrl } from './sanitize.js';
 
 /**
  * Scroll to a rendered message by id and flash-highlight it.
@@ -38,37 +38,40 @@ export function scrollToMessage(messageId) {
 export function renderMarkdown(text) {
     if (!text) return "";
 
-    // ALWAY escape raw text first — this keeps any user-supplied HTML
+    const NS = 'MDSENT' + Math.random().toString(36).slice(2) + '_';
+
+    // Extract links before HTML escaping to avoid double-escaping URLs
+    // and to prevent bold/italic/strikethrough from corrupting URLs.
+    const links = [];
+    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+        if (/^Attachment:\s/.test(label)) return m;
+        const safe = typeof sanitizeUrl === "function" ? window.sanitizeUrl(url) : url;
+        if (!safe) return m;
+        const i = links.push({ label, url: safe }) - 1;
+        return `${NS}L${i}${NS}`;
+    });
+
+    // Always escape raw text first — this keeps any user-supplied HTML
     // inert and is the single source of truth for XSS safety.  Everything
     // below operates on the already-escaped string.
-    let src = escapeHtml(text);
+    let src = window.escapeHtml(text);
 
-    // Pull raw code out FIRST so its contents are never interpreted as
-    // markdown.  Sentinels use an unlikely token that escapeHtml can
-    // never emit, so they can't collide with real content.
+    // Pull fenced code blocks out FIRST so their contents are never
+    // interpreted as markdown (including inline code).  Then extract
+    // inline code from the remaining text.
     const inlineCode = [];
     const codeBlocks = [];
-    src = src.replace(/`([^`\n]+)`/g, (m, code) => {
-        const i = inlineCode.push(code) - 1;
-        return `%%MDI${i}%%`;
-    });
     src = src.replace(/```(?:[a-zA-Z0-9_+-]+)?\n?([\s\S]*?)```/g, (m, code) => {
         const i = codeBlocks.push(code.replace(/\n$/, "")) - 1;
-        return `%%MDB${i}%%`;
+        return `${NS}B${i}${NS}`;
+    });
+    src = src.replace(/`([^`\n]+)`/g, (m, code) => {
+        const i = inlineCode.push(code) - 1;
+        return `${NS}I${i}${NS}`;
     });
 
     const applyInline = (s) => {
         if (!s) return "";
-        // Links: [text](url) — URL is validated against the scheme allow-list.
-        s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
-            // Leave the internal "[Attachment: …](url)" convention untouched so
-            // the downstream message-parser can render it with the rich
-            // attachment renderer.
-            if (/^Attachment:\s/.test(label)) return m;
-            const safe = typeof sanitizeUrl === "function" ? sanitizeUrl(url) : url;
-            if (!safe) return m;
-            return `<a href="${escapeAttribute(safe)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-        });
         // Bold: **text** or __text__
         s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
         s = s.replace(/__([^_]+)__/g, "<strong>$1</strong>");
@@ -156,7 +159,16 @@ export function renderMarkdown(text) {
     flushList();
 
     let html = out.join("");
-    html = html.replace(/%%MDI(\d+)%%/g, (m, i) => `<code class="md-inline-code">${inlineCode[+i]}</code>`);
-    html = html.replace(/%%MDB(\d+)%%/g, (m, i) => `<pre class="md-code-block"><code>${codeBlocks[+i]}</code></pre>`);
+    html = html.replace(new RegExp(`${NS}I(\\d+)${NS}`, 'g'), (m, i) => {
+        return inlineCode[+i] != null ? `<code class="md-inline-code">${inlineCode[+i]}</code>` : '';
+    });
+    html = html.replace(new RegExp(`${NS}B(\\d+)${NS}`, 'g'), (m, i) => {
+        return codeBlocks[+i] != null ? `<pre class="md-code-block"><code>${codeBlocks[+i]}</code></pre>` : '';
+    });
+    html = html.replace(new RegExp(`${NS}L(\\d+)${NS}`, 'g'), (m, i) => {
+        const link = links[+i];
+        if (!link) return '';
+        return `<a href="${window.escapeAttribute(link.url)}" target="_blank" rel="noopener noreferrer">${window.escapeHtml(link.label)}</a>`;
+    });
     return html;
 }

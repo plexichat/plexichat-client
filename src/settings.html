@@ -10,33 +10,12 @@
             href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
             rel="stylesheet"
         />
-        <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/config.js?v=a.1.0-117-cfg1"></script>
-        <script type="module" src="/js/theme-init.js"></script>
+        <script src="/js/theme-init.js"></script>
+        <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
     <body class="settings-page">
-        <script>
-            var _pcCfg = window.PLEXICHAT_CONFIG || {};
-            window.PLEXICHAT_DEFAULT_SERVER = _pcCfg.serverUrl || "";
-            window.PLEXICHAT_VERSION = _pcCfg.version || window.PLEXICHAT_VERSION || "";
-            if (window.PLEXICHAT_LAYOUT_MODE) {
-                if (
-                    window.PlexiTheme &&
-                    typeof window.PlexiTheme.applyLayoutClass === "function"
-                ) {
-                    window.PlexiTheme.applyLayoutClass(
-                        document.body,
-                        window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                } else {
-                    document.body.classList.add(
-                        "theme-" + window.PLEXICHAT_LAYOUT_MODE,
-                    );
-                    document.body.dataset.layoutMode =
-                        window.PLEXICHAT_LAYOUT_MODE;
-                }
-            }
-        </script>
+        <script src="/js/config-bootstrap.js"></script>
 
         <div class="settings-container">
             <aside class="settings-sidebar">
@@ -90,6 +69,9 @@
                         </a>
                         <a href="#whiteboard" class="settings-nav-link" data-section="whiteboard">
                             <i class="ph ph-chalkboard"></i> Whiteboard
+                        </a>
+                        <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
+                            <i class="ph ph-table"></i> Plexisum
                         </a>
                     </div>
                     <div class="nav-divider"></div>
@@ -752,137 +734,140 @@
                     <div class="settings-card">
                         <h3>Accent Color</h3>
                         <div class="accent-options">
-                            <label class="accent-option"
-                                ><input
+                            <label class="accent-option">
+                                <input type="radio" name="accent" value="#54a98c" />
+                                <span class="accent-chip" data-accent="default" title="Default"></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#4ade80"
-                                    checked /><span
-                                    class="accent-chip"
+                                    value="#4ade80" />
+                                    <span class="accent-chip"
                                     data-accent="green"
                                     title="Green"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#14b8a6" /><span
-                                    class="accent-chip"
+                                    value="#14b8a6" />
+                                    <span class="accent-chip"
                                     data-accent="teal"
                                     title="Teal"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#64ffda" /><span
-                                    class="accent-chip"
+                                    value="#64ffda" />
+                                    <span class="accent-chip"
                                     data-accent="cyan"
                                     title="Cyan"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#38bdf8" /><span
-                                    class="accent-chip"
+                                    value="#38bdf8" />
+                                    <span class="accent-chip"
                                     data-accent="sky"
                                     title="Sky Blue"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#60a5fa" /><span
-                                    class="accent-chip"
+                                    value="#60a5fa" />
+                                    <span class="accent-chip"
                                     data-accent="blue"
                                     title="Blue"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#6366f1" /><span
-                                    class="accent-chip"
+                                    value="#6366f1" />
+                                    <span class="accent-chip"
                                     data-accent="indigo"
                                     title="Indigo"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#a78bfa" /><span
-                                    class="accent-chip"
+                                    value="#a78bfa" />
+                                    <span class="accent-chip"
                                     data-accent="violet"
                                     title="Violet"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#d946ef" /><span
-                                    class="accent-chip"
+                                    value="#d946ef" />
+                                    <span class="accent-chip"
                                     data-accent="fuchsia"
                                     title="Fuchsia"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#f472b6" /><span
-                                    class="accent-chip"
+                                    value="#f472b6" />
+                                    <span class="accent-chip"
                                     data-accent="pink"
                                     title="Pink"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#e94560" /><span
-                                    class="accent-chip"
+                                    value="#e94560" />
+                                    <span class="accent-chip"
                                     data-accent="red"
                                     title="Red"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#f43f5e" /><span
-                                    class="accent-chip"
+                                    value="#f43f5e" />
+                                    <span class="accent-chip"
                                     data-accent="rose"
                                     title="Rose"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#f97316" /><span
-                                    class="accent-chip"
+                                    value="#f97316" />
+                                    <span class="accent-chip"
                                     data-accent="orange"
                                     title="Orange"
-                                ></span
-                            ></label>
-                            <label class="accent-option"
-                                ><input
+                                ></span>
+                            </label>
+                            <label class="accent-option">
+                                <input
                                     type="radio"
                                     name="accent"
-                                    value="#fbbf24" /><span
-                                    class="accent-chip"
+                                    value="#fbbf24" />
+                                    <span class="accent-chip"
                                     data-accent="amber"
                                     title="Amber"
-                                ></span
-                            ></label>
+                                ></span>
+                            </label>
                         </div>
                     </div>
                     <!-- Display Options -->
@@ -1559,6 +1544,24 @@
                   </div>
                 </section>
 
+                <!-- PlexiSum Section -->
+                <section id="plexisum-section" class="settings-section">
+                    <h2><i class="ph ph-table"></i> Plexisum</h2>
+                    <div class="settings-card">
+                        <h3>Workbook Preferences</h3>
+                        <p>Configure how PlexiSum workbooks render.</p>
+                        <div class="setting-field">
+                            <label for="plexisum-render-quality">Render quality</label>
+                            <select id="plexisum-render-quality">
+                                <option value="auto">Auto (best)</option>
+                                <option value="balanced">Balanced</option>
+                                <option value="low">Low (performance)</option>
+                            </select>
+                        </div>
+                        <p class="settings-hint">Lower quality reduces GPU and CPU load on large workbooks.</p>
+                    </div>
+                </section>
+
                 <!-- Connection Section -->
                 <section id="connection-section" class="settings-section">
                     <h2>Connection</h2>
@@ -1799,41 +1802,7 @@
         <script type="module" src="/js/entry-main.js"></script>
         <script type="module" src="/js/entry-settings.js"></script>
 
-        <script>
-            // Mobile settings sidebar toggle
-            document.addEventListener("DOMContentLoaded", function () {
-                var mobileMenuBtn = document.getElementById(
-                    "settings-mobile-menu-btn",
-                );
-                var sidebar = document.querySelector(".settings-sidebar");
-                var overlay = document.querySelector(".mobile-overlay");
-
-                if (!overlay) {
-                    overlay = document.createElement("div");
-                    overlay.className = "mobile-overlay";
-                    document.body.appendChild(overlay);
-                }
-
-                function toggleSidebar() {
-                    var isOpen = sidebar.classList.contains("open");
-                    if (isOpen) {
-                        sidebar.classList.remove("open");
-                        overlay.classList.remove("active");
-                    } else {
-                        sidebar.classList.add("open");
-                        overlay.classList.add("active");
-                    }
-                }
-
-                if (mobileMenuBtn) {
-                    mobileMenuBtn.addEventListener("click", toggleSidebar);
-                }
-                overlay.addEventListener("click", function () {
-                    sidebar.classList.remove("open");
-                    overlay.classList.remove("active");
-                });
-            });
-        </script>
+        <script src="/js/settings-page.js"></script>
     </body>
 </html>
 

@@ -31,7 +31,7 @@ function applyPlexiscriptSetting(key, value) {
 export async function initPlexiscriptSettings() {
   try {
     if (window.PlexiAPI && window.PlexiAPI.getSettings) {
-      const result = await PlexiAPI.getSettings();
+      const result = await window.PlexiAPI.getSettings();
       const settings = result?.settings || {};
       Object.entries({
         plexiscript_theme: settings.plexiscript_theme,

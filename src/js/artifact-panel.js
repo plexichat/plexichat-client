@@ -25,6 +25,8 @@
  *   window.ArtifactPanel.resolveScope(scope)
  */
 
+import { escapeHtml as canonicalEscapeHtml } from './ui/sanitize.js';
+
 var ArtifactPanel = (function () {
   "use strict";
 
@@ -44,14 +46,102 @@ var ArtifactPanel = (function () {
     return document.getElementById(id);
   }
 
+  function hasUnsafeCssText(value) {
+    for (var i = 0; i < value.length; i++) {
+      var code = value.charCodeAt(i);
+      if (code < 32 && code !== 9 && code !== 10 && code !== 13) return true;
+    }
+    return false;
+  }
+
+  function hasUnsafeUrlText(value) {
+    for (var i = 0; i < value.length; i++) {
+      var code = value.charCodeAt(i);
+      if (code <= 32 || code === 92) return true;
+    }
+    return false;
+  }
+
+  function normalizeSafeUrl(value) {
+    var raw = typeof value === 'string' ? value.trim() : '';
+    if (!raw || hasUnsafeUrlText(raw)) return '';
+    var lower = raw.toLowerCase();
+    if (lower.indexOf('http://') === 0 || lower.indexOf('https://') === 0 || lower.indexOf('mailto:') === 0 || (raw.charAt(0) === '/' && raw.charAt(1) !== '/') || raw.charAt(0) === '#') return raw;
+    if (lower.indexOf('data:image/png;') === 0 || lower.indexOf('data:image/jpeg;') === 0 || lower.indexOf('data:image/gif;') === 0 || lower.indexOf('data:image/webp;') === 0) return raw;
+    return '';
+  }
+
+  var SAFE_STYLE_PROPERTIES = {
+    'background-color': true,
+    'border': true,
+    'border-radius': true,
+    'color': true,
+    'display': true,
+    'font-size': true,
+    'font-style': true,
+    'font-weight': true,
+    'height': true,
+    'margin': true,
+    'max-height': true,
+    'max-width': true,
+    'opacity': true,
+    'padding': true,
+    'text-align': true,
+    'text-decoration': true,
+    'white-space': true,
+    'width': true
+  };
+
+  function isSafeStyleValue(property, value) {
+    if (!/^[a-zA-Z0-9#(),.%\s-]+$/.test(value)) return false;
+    if (property === 'opacity') return /^(?:0|1|0?\.[0-9]+)$/.test(value);
+    if (property === 'display') return /^(?:block|inline|inline-block|flex|grid|none|table|table-row|table-cell)$/.test(value);
+    if (property === 'text-align') return /^(?:left|right|center|justify|start|end)$/.test(value);
+    if (property === 'font-weight') return /^(?:normal|bold|bolder|lighter|[1-9]00)$/.test(value);
+    if (/^(?:color|background-color)$/.test(property)) return /^(?:#[0-9a-f]{3,8}|rgba?\([0-9.,%\s-]+\)|hsla?\([0-9.,%\s-]+\)|[a-z]+|transparent|currentcolor)$/i.test(value);
+    return true;
+  }
+
+  function sanitizeInlineStyle(value) {
+    if (hasUnsafeCssText(value) || value.includes('\\')) return '';
+    var declarations = value.split(';');
+    var safe = [];
+    for (var i = 0; i < declarations.length; i++) {
+      var declaration = declarations[i].trim();
+      if (!declaration) continue;
+      var separator = declaration.indexOf(':');
+      if (separator <= 0) continue;
+      var property = declaration.slice(0, separator).trim().toLowerCase();
+      var propertyValue = declaration.slice(separator + 1).trim();
+      if (!SAFE_STYLE_PROPERTIES[property] || !propertyValue) continue;
+      var lowerValue = propertyValue.toLowerCase();
+      if (lowerValue.indexOf('url(') !== -1 || lowerValue.indexOf('expression(') !== -1 || lowerValue.indexOf('behavior:') !== -1 || lowerValue.indexOf('-moz-binding') !== -1 || lowerValue.indexOf('@import') !== -1 || lowerValue.indexOf('javascript:') !== -1 || lowerValue.indexOf('vbscript:') !== -1) continue;
+      if (/[<>`{}]/.test(propertyValue) || !isSafeStyleValue(property, propertyValue)) continue;
+      safe.push(property + ': ' + propertyValue);
+    }
+    return safe.join('; ');
+  }
+
   function sanitizeHtml(str) {
      if (typeof str !== 'string') return '';
      var doc = new DOMParser().parseFromString(str, 'text/html');
-     var allowedTags = ['p','div','h1','h2','h3','h4','h5','h6','blockquote','pre','code','ul','ol','li','a','img','figure','figcaption','table','thead','tbody','tr','th','td','hr','br','strong','em','b','i','u','s','span','span','mark'];
-     var allowedAttrs = ['href','src','alt','title','class','style','data-action','data-panel','data-tab','data-row','data-col','data-path','data-block-index','data-block-type','contentEditable'];
-     var allElements = doc.querySelectorAll('*');
+     // Editor toolbars render via ArtifactPanel.createPanel, so the allowlist
+     // must include the interactive controls the editors actually emit
+     // (buttons, inputs, selects, canvases). These strings are developer-
+     // authored, not user content; the sanitizer remains defense-in-depth
+     // against a compromised editor bundle, and event-handler attributes are
+     // still stripped below.
+     var allowedTags = ['p','div','h1','h2','h3','h4','h5','h6','blockquote','pre','code','ul','ol','li','a','img','figure','figcaption','table','thead','tbody','tr','th','td','hr','br','strong','em','b','i','u','s','span','span','mark','button','input','label','select','option','textarea','canvas','fieldset','legend'];
+     var allowedAttrs = ['href','src','alt','title','class','style','contenteditable','id','type','value','min','max','step','accept','placeholder','checked','disabled','for','name','role','tabindex','spellcheck','selected','multiple','readonly','width','height','rows','cols','aria-hidden','aria-label','aria-labelledby','aria-expanded','aria-modal','aria-controls','aria-selected','aria-live','aria-valuemin','aria-valuemax','aria-valuenow'];
+     var root = doc && doc.body;
+     if (!root) {
+       root = document.createElement('div');
+       root.innerHTML = str;
+     }
+     var allElements = root.querySelectorAll('*');
      for (var i = 0; i < allElements.length; i++) {
        var el = allElements[i];
+       if (!el.parentNode) continue;
        if (allowedTags.indexOf(el.tagName.toLowerCase()) === -1) {
          el.parentNode.removeChild(el);
          continue;
@@ -59,33 +149,47 @@ var ArtifactPanel = (function () {
        var attrs = Array.from(el.attributes);
        for (var j = attrs.length - 1; j >= 0; j--) {
          var attrName = attrs[j].name.toLowerCase();
-         if (attrName.indexOf('on') === 0 || allowedAttrs.indexOf(attrName) === -1) {
+         var isDataAttr = attrName.indexOf('data-') === 0;
+         var isAriaAttr = attrName.indexOf('aria-') === 0;
+         if (attrName.indexOf('on') === 0 || (!isDataAttr && !isAriaAttr && allowedAttrs.indexOf(attrName) === -1)) {
            el.removeAttribute(attrs[j].name);
+         }
+       }
+       if (el.hasAttribute('style')) {
+         var styleValue = sanitizeInlineStyle(el.getAttribute('style') || '');
+         if (!styleValue) {
+           el.removeAttribute('style');
+         } else {
+           el.setAttribute('style', styleValue);
          }
        }
        if (el.tagName.toLowerCase() === 'img') {
          var src = el.getAttribute('src');
-         if (src && !/^https?:\/\//i.test(src) && !/^\//i.test(src) && !/^data:image\//i.test(src)) {
-           el.parentNode.removeChild(el);
+         var normalizedSrc = normalizeSafeUrl(src);
+         if (src && !normalizedSrc) {
+           el.removeAttribute('src');
+         } else if (src) {
+           el.setAttribute('src', normalizedSrc);
          }
        }
        if (el.tagName.toLowerCase() === 'a') {
          var href = el.getAttribute('href');
-         if (href && /^javascript:/i.test(href.trim())) {
-           el.parentNode.removeChild(el);
+         var normalizedHref = normalizeSafeUrl(href);
+         if (href && !normalizedHref) {
+           el.removeAttribute('href');
+         } else if (href) {
+           el.setAttribute('href', normalizedHref);
          }
        }
      }
-     return doc.body.innerHTML;
+     // Use only the sanitized fragment root. Never fall back to
+     // documentElement, which could include an entire attacker-controlled
+     // document wrapper in the panel.
+     return root.innerHTML;
    }
 
    function escapeHtml(text) {
-    if (typeof window.escapeHtml === "function") return window.escapeHtml(text);
-    return String(text == null ? "" : text)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+    return canonicalEscapeHtml(text);
   }
 
   function currentUserId() {
@@ -101,8 +205,20 @@ var ArtifactPanel = (function () {
   }
 
   function canEdit(artifact) {
+    // M4 parity: this helper previously returned `true` when
+    // AppState.currentUser was missing, so an unknown viewer (or one whose
+    // state had not loaded yet) was handed a full edit surface that the
+    // backend then rejected with 403 — edit-then-denied. It also ignored the
+    // server's per-artifact projection. An unknown viewer must be read-only,
+    // and the server's authoritative `my_permissions.can_edit` (computed by
+    // the same authorization path that enforces edits) wins when present.
+    // Mirrors artifact-editor.js / plexiscribe.js / plexiscript.js /
+    // whiteboard.js and resolveArtifactCanDelete in api/artifacts.js.
+    if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
+      return artifact.my_permissions.can_edit === true;
+    }
     var me = window.AppState && window.AppState.currentUser;
-    if (!me) return true;
+    if (!me) return false; // fail closed: unknown user is never editable
     var myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     var perms = me.permissions || me.server_permissions || {};
@@ -291,6 +407,26 @@ var ArtifactPanel = (function () {
   "font-size:var(--text-xs,11px);" +
   "color:var(--text-muted,#8a8a96);" +
   "flex-shrink:0;" +
+"}" +
+".artifact-panel-embedded{" +
+  "position:relative!important;" +
+  "top:auto!important;" +
+  "left:auto!important;" +
+  "transform:none!important;" +
+  "width:100%!important;" +
+  "height:100%!important;" +
+  "min-width:0!important;" +
+  "min-height:0!important;" +
+  "max-width:none!important;" +
+  "max-height:none!important;" +
+  "border:none;" +
+  "border-radius:0;" +
+  "box-shadow:none;" +
+  "overflow:hidden;" +
+"}" +
+".artifact-panel-embedded .artifact-panel-header," +
+".artifact-panel-embedded .artifact-panel-resize-handle{" +
+  "display:none!important;" +
 "}";
     document.head.appendChild(style);
   }
@@ -332,15 +468,45 @@ var ArtifactPanel = (function () {
     if (!config || !config.modalId) return null;
     injectStyles();
 
+    // Embedded panels mount inline inside a caller-provided container (the
+    // full-page Suite workspace) instead of floating over the chat. They have
+    // no drag/resize/minimize/maximize chrome; the host renders its own
+    // header and back/close affordances.
+    //
+    // Hard guard: the chat transcript must never host a panel, embedded or
+    // floating-window chrome alike. If a caller passes a container inside
+    // #messages-list, silently degrade to the document.body floating mount.
+    function isInsideChatTranscript(node) {
+      return !!(
+        node &&
+        node.closest &&
+        node.closest("#messages-list, .messages-list")
+      );
+    }
+
+    var embedded =
+      !!(config.attachTo && config.attachTo.nodeType === 1) &&
+      !isInsideChatTranscript(config.attachTo);
+
     if ($(config.modalId)) {
-      return getPanel(config.modalId);
+      var existingRecord = getPanel(config.modalId);
+      // If a floating modal for this editor already exists and a workspace now
+      // asks to embed it, re-home it into the workspace container.
+      if (embedded && existingRecord && existingRecord.element && config.attachTo && existingRecord.element.parentNode !== config.attachTo) {
+        existingRecord.embedded = true;
+        existingRecord.element.classList.add("artifact-panel-embedded");
+        existingRecord.element.classList.remove("hidden");
+        existingRecord.element.removeAttribute("aria-hidden");
+        config.attachTo.appendChild(existingRecord.element);
+      }
+      return existingRecord;
     }
 
     var panel = document.createElement("div");
     panel.id = config.modalId;
-    panel.className = "artifact-panel hidden";
+    panel.className = embedded ? "artifact-panel artifact-panel-embedded" : "artifact-panel hidden";
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-hidden", "true");
+    panel.setAttribute("aria-hidden", embedded ? "false" : "true");
 
     var icon = config.icon || "ph-cube";
     var title = config.title || "Artifact";
@@ -362,12 +528,17 @@ var ArtifactPanel = (function () {
       '<div class="artifact-panel-status-bar" id="' + escapeHtml(config.modalId) + '-status-bar"></div>' +
       '<div class="artifact-panel-resize-handle" data-direction="se"></div>';
 
-    document.body.appendChild(panel);
+    if (embedded) {
+      config.attachTo.appendChild(panel);
+    } else {
+      document.body.appendChild(panel);
+    }
 
      var record = {
        element: panel,
        config: config,
        state: PANEL_STATE.NORMAL,
+       embedded: embedded,
        dragData: null,
        resizeData: null,
        prevRect: null,
@@ -404,7 +575,7 @@ var ArtifactPanel = (function () {
     });
 
     var dragHandle = panel.querySelector(".artifact-panel-drag-handle");
-    if (dragHandle) {
+    if (!embedded && dragHandle) {
       dragHandle.addEventListener("mousedown", function (e) {
         if (record.state === PANEL_STATE.MAXIMIZED || record.state === PANEL_STATE.MINIMIZED) return;
         if (e.button !== 0) return;
@@ -451,7 +622,7 @@ var ArtifactPanel = (function () {
     }
 
     var resizeHandle = panel.querySelector(".artifact-panel-resize-handle");
-    if (resizeHandle) {
+    if (!embedded && resizeHandle) {
       resizeHandle.addEventListener("mousedown", function (e) {
         if (record.state !== PANEL_STATE.NORMAL) return;
         if (e.button !== 0) return;
@@ -523,7 +694,7 @@ var ArtifactPanel = (function () {
 
   function minimizePanel(panelId) {
     var record = getPanel(panelId);
-    if (!record || record.state === PANEL_STATE.MINIMIZED) return;
+    if (!record || record.embedded || record.state === PANEL_STATE.MINIMIZED) return;
     var el = record.element;
 
     if (record.state === PANEL_STATE.NORMAL) {
@@ -548,7 +719,7 @@ var ArtifactPanel = (function () {
 
   function maximizePanel(panelId) {
     var record = getPanel(panelId);
-    if (!record || record.state === PANEL_STATE.MAXIMIZED) return;
+    if (!record || record.embedded || record.state === PANEL_STATE.MAXIMIZED) return;
     var el = record.element;
 
     if (record.state === PANEL_STATE.NORMAL) {
@@ -574,7 +745,7 @@ var ArtifactPanel = (function () {
 
   function restorePanel(panelId) {
     var record = getPanel(panelId);
-    if (!record || record.state === PANEL_STATE.NORMAL) return;
+    if (!record || record.embedded || record.state === PANEL_STATE.NORMAL) return;
     var el = record.element;
 
     el.classList.remove("minimized", "maximized");

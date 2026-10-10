@@ -27,6 +27,7 @@ import { setupVoiceSettings } from '../modules/settings/settings-voice.js';
 import { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
 import { initPlexiscriptSettings } from './artifacts/plexiscript.js';
 import { initWhiteboardSettings } from './artifacts/whiteboard.js';
+import { initPlexisumSettings } from './artifacts/plexisum.js';
 
 /**
  * Main initialization function
@@ -44,13 +45,13 @@ export async function init() {
         configUrl ||
         localStorage.getItem("plexichat_server_url") ||
         window.PLEXICHAT_DEFAULT_SERVER ||
-        "";
-    if (savedApiUrl && !window.PLEXICHAT_API_READY) {
-        PlexiAPI.init(savedApiUrl, null);
+        window.location.origin;
+    if (!window.PLEXICHAT_API_READY) {
+        window.PLEXICHAT_API_READY = PlexiAPI.init(savedApiUrl, null);
     }
 
     if (typeof loadServerCapabilities === 'function') {
-        loadServerCapabilities();
+        window.loadServerCapabilities();
     }
 
     try {
@@ -72,6 +73,10 @@ export async function init() {
     }
 
     try {
+        // Use the settings appearance module, not the global
+        // window.loadSavedTheme (ui/theme.js). The global applies the theme
+        // but never syncs the settings page's theme/accent radio inputs, so
+        // saved preferences showed the right theme with unchecked controls.
         loadSavedTheme();
         console.log('Theme loaded');
     } catch (e) {
@@ -188,6 +193,7 @@ export async function init() {
       if (typeof initPlexiscribeSettings === 'function') initPlexiscribeSettings();
       if (typeof initPlexiscriptSettings === 'function') initPlexiscriptSettings();
       if (typeof initWhiteboardSettings === 'function') initWhiteboardSettings();
+      if (typeof initPlexisumSettings === 'function') initPlexisumSettings();
     } catch (e) {
       console.error('Error setting up artifact settings:', e);
     }

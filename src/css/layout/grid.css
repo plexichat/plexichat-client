@@ -18,7 +18,10 @@
     align-items: center;
     justify-content: center;
     min-height: 100vh;
-    background: linear-gradient(135deg, var(--bg-primary) 0%, var(--bg-secondary) 100%);
+    background:
+        radial-gradient(1200px 600px at 70% -10%, rgb(var(--accent-rgb), 0.07), transparent 60%),
+        radial-gradient(900px 500px at 10% 110%, rgb(var(--accent-rgb), 0.05), transparent 55%),
+        var(--bg-primary);
 }
 
 .auth-container {

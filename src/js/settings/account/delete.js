@@ -4,7 +4,6 @@
  */
 
 import { currentUser } from '../state.js';
-import { showToast, renderSpinner } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -42,7 +41,7 @@ export function setupDeleteAccount() {
 
         submitBtn.disabled = true;
         submitBtn.dataset.originalText = 'Confirm Deletion';
-        submitBtn.innerHTML = renderSpinner('sm') + ' Scheduling Deletion...';
+        submitBtn.innerHTML = window.renderSpinner('sm') + ' Scheduling Deletion...';
         error.textContent = '';
 
         try {
@@ -56,7 +55,7 @@ export function setupDeleteAccount() {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Confirm Deletion';
             } else {
-                showToast('Account scheduled for deletion. Logging out...', 'success');
+                window.showToast('Account scheduled for deletion. Logging out...', 'success');
                 modal.classList.add('hidden');
 
                 setTimeout(() => {

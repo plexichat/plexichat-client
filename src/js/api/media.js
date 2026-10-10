@@ -3,7 +3,7 @@
  * @module api/media
  */
 
-import { request, _getAccessToken } from './core.js';
+import { request, requestUpload } from './core.js';
 import { state } from './state.js';
 
 /**
@@ -15,26 +15,10 @@ import { state } from './state.js';
 async function uploadFile(endpoint, file) {
   const formData = new FormData();
   formData.append("file", file);
-
-  const headers = {};
-  if (state.token) {
-    headers["Authorization"] = `Bearer ${state.token}`;
-  }
-  const accessToken = _getAccessToken();
-  if (accessToken) {
-    headers["X-API-Access-Token"] = accessToken;
-  }
-
-  try {
-    const response = await fetch(state.baseUrl + endpoint, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
-    return await response.json();
-  } catch (error) {
-    return { error: { code: 0, message: error.message } };
-  }
+  // The shared pipeline adds the auth headers, refreshes an expired session
+  // instead of force-logging-out, normalises failures into {error}, and
+  // invalidates the affected caches; the raw fetch here did none of that.
+  return requestUpload(endpoint, formData);
 }
 
 /**
@@ -202,28 +186,10 @@ async function uploadChunk(sessionId, chunkIndex, chunkData, checksum = null) {
   const formData = new FormData();
   formData.append("file", new Blob([chunkData]));
 
-  let url = `${state.baseUrl}/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
+  let url = `/media/upload/chunk/${sessionId}?chunk_index=${chunkIndex}`;
   if (checksum) url += `&chunk_checksum=${checksum}`;
 
-  const headers = {};
-  if (state.token) {
-    headers["Authorization"] = `Bearer ${state.token}`;
-  }
-  const accessToken = _getAccessToken();
-  if (accessToken) {
-    headers["X-API-Access-Token"] = accessToken;
-  }
-
-  try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
-    return await response.json();
-  } catch (error) {
-    return { error: { code: 0, message: error.message } };
-  }
+  return requestUpload(url, formData);
 }
 
 /**
@@ -284,9 +250,29 @@ async function smartUpload(file, onProgress = null) {
     const chunk = file.slice(start, end);
     const chunkData = await chunk.arrayBuffer();
 
-    const result = await uploadChunk(session.session_id, i, chunkData);
-    if (!result.success) {
-      return { error: { message: result.error || "Chunk upload failed" } };
+    // Send a SHA-256 checksum so the server can verify chunk integrity.
+    const digest = await crypto.subtle.digest("SHA-256", chunkData);
+    const checksum = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+
+    let result = null;
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      result = await uploadChunk(session.session_id, i, chunkData, checksum);
+      if (result && result.success) break;
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, 500 * attempt);
+        });
+      }
+    }
+    if (!result || !result.success) {
+      const errDetail = result && result.error;
+      const errMsg =
+        (errDetail && (errDetail.message || errDetail.error?.message)) ||
+        String(errDetail ?? "Chunk upload failed");
+      return { error: { message: errMsg } };
     }
 
     uploadedChunks++;

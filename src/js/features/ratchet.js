@@ -9,6 +9,10 @@ import {
     getRatchetFeatureCheckedAt,
     setRatchetFeatureCheckedAt,
 } from './state.js';
+import {
+    setMessageRatchet,
+    decryptMessageContent,
+} from './message-decryption.js';
 
 /**
  * Returns true when the server license feature
@@ -73,4 +77,79 @@ export async function getChannelRatchetSnapshot(channelId) {
         return null;
     }
     return null;
+}
+
+/** @type {object|null} */
+let _plexiRatchet = null;
+
+/**
+ * Lazily build the PlexiRatchet singleton, bound to the API facade and the
+ * in-memory interval cache. Returns null until both PlexiRatchet and
+ * PlexiAPI are available (script load order).
+ * @returns {object|null}
+ */
+function _getRatchet() {
+    if (_plexiRatchet) return _plexiRatchet;
+    if (typeof globalThis.PlexiRatchet !== 'function') return null;
+    if (typeof PlexiAPI === 'undefined' || typeof PlexiAPI.getChannelRatchet !== 'function') return null;
+    const api = {
+        getChannelRatchet: (id) => PlexiAPI.getChannelRatchet(id),
+        getChannelIntervals: (id) =>
+            typeof PlexiAPI.getChannelIntervals === 'function' ? PlexiAPI.getChannelIntervals(id) : null,
+    };
+    const cache = {
+        get: async (key) => (window.getCachedChannelRatchetInterval ? window.getCachedChannelRatchetInterval(key) : null),
+        set: async (key, value) => {
+            if (window.cacheChannelRatchetInterval) window.cacheChannelRatchetInterval(key, value);
+        },
+        delete: async (key) => {
+            if (window.invalidateChannelRatchetInterval) window.invalidateChannelRatchetInterval(key);
+        },
+    };
+    _plexiRatchet = new globalThis.PlexiRatchet({ api, cache });
+    // Expose the singleton so websocket-dispatch can evict its in-memory
+    // interval map when a RATCHET_UPDATE arrives. Without this the handler's
+    // invalidate() call was dead code and a rotated channel kept stale keys.
+    if (typeof window !== 'undefined') {
+        window.__plexiRatchetInstance = _plexiRatchet;
+    }
+    setMessageRatchet(_plexiRatchet);
+    return _plexiRatchet;
+}
+
+/**
+ * Drop every cached copy of a channel's ratchet interval.
+ *
+ * Called when the server announces a rotation; the next lookup then refetches
+ * the new interval instead of decrypting with a stale key. Safe to call before
+ * the ratchet has been created (it only clears the module-level cache).
+ * @param {string|number} channelId
+ * @returns {void}
+ */
+export function invalidateChannelRatchet(channelId) {
+    if (channelId === undefined || channelId === null) return;
+    if (_plexiRatchet && typeof _plexiRatchet.invalidate === 'function') {
+        _plexiRatchet.invalidate(channelId);
+    }
+    if (typeof window !== 'undefined' && window.invalidateChannelRatchetInterval) {
+        window.invalidateChannelRatchetInterval(channelId);
+    }
+}
+
+/**
+ * Render-time helper: decrypt a message's ``ENC:3:`` content when present,
+ * leaving every other message untouched. The rest of the pipeline is
+ * plaintext, so this is normally a no-op.
+ * @param {string|number} channelId
+ * @param {object} message
+ * @returns {Promise<object>}
+ */
+export async function decryptMessageForRender(channelId, message) {
+    _getRatchet();
+    return decryptMessageContent(channelId, message);
+}
+
+if (typeof window !== 'undefined') {
+    window.decryptChannelMessageContent = decryptMessageForRender;
+    window.invalidateChannelRatchet = invalidateChannelRatchet;
 }

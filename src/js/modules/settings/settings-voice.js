@@ -69,7 +69,7 @@ function setupVoiceSettings() {
     acousticDefenseToggle?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-acoustic-defense', e.target.checked);
         if (typeof VoiceManager !== 'undefined') VoiceManager.setAcousticDefenseEnabled?.(e.target.checked);
-        showToast('Acoustic defense ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Acoustic defense ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
     const savedAcousticDefense = localStorage.getItem('plexichat-acoustic-defense') !== 'false';
     if (acousticDefenseToggle) acousticDefenseToggle.checked = savedAcousticDefense;

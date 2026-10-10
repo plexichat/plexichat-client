@@ -121,8 +121,8 @@
 
 /* ==================== Bot Tag ==================== */
 .bot-tag {
-    background: var(--accent);
-    color: white;
+    background: var(--accent-soft);
+    color: var(--color-primary);
     font-size: 10px;
     font-weight: 700;
     padding: 1px 4px;
@@ -130,5 +130,4 @@
     margin-left: 4px;
     vertical-align: middle;
     line-height: 1;
-    text-transform: uppercase;
 }

@@ -12,7 +12,7 @@ import { request } from './core.js';
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function forwardMessage(messageId, targetConversationId) {
-  return request("POST", "/forward", {
+  return request("POST", "/features/forward", {
     message_id: messageId,
     target_conversation_id: targetConversationId,
   });

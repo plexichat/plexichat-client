@@ -18,7 +18,7 @@ export function createSelfItem() {
             ${presenceIndicator}
         </div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(displayName)} <span class="self-indicator">(You)</span></span>
+            <span class="friend-name">${window.escapeHtml(displayName)} <span class="self-indicator">(You)</span></span>
             <span class="friend-status">Personal Notes</span>
         </div>
         <div class="friend-buttons">

@@ -1,13 +1,28 @@
-import { EditorState, Compartment, Transaction } from '@codemirror/state';
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection } from '@codemirror/view';
+import { EditorState, Compartment, Transaction, StateEffect, StateField, EditorSelection } from '@codemirror/state';
+import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection, Decoration, WidgetType } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, undo as cmUndo, redo as cmRedo, undoDepth, redoDepth } from '@codemirror/commands';
-import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput } from '@codemirror/language';
+import { syntaxHighlighting, defaultHighlightStyle, bracketMatching, indentOnInput, StreamLanguage, LanguageSupport } from '@codemirror/language';
 import { python } from '@codemirror/lang-python';
 import { javascript } from '@codemirror/lang-javascript';
 import { json } from '@codemirror/lang-json';
 import { markdown } from '@codemirror/lang-markdown';
 import { html } from '@codemirror/lang-html';
 import { css } from '@codemirror/lang-css';
+import { go } from '@codemirror/legacy-modes/mode/go';
+import { rust } from '@codemirror/legacy-modes/mode/rust';
+import { standardSQL } from '@codemirror/legacy-modes/mode/sql';
+import { c, cpp, java, scala, kotlin, dart } from '@codemirror/legacy-modes/mode/clike';
+import { ruby } from '@codemirror/legacy-modes/mode/ruby';
+import { shell } from '@codemirror/legacy-modes/mode/shell';
+import { lua } from '@codemirror/legacy-modes/mode/lua';
+import { swift } from '@codemirror/legacy-modes/mode/swift';
+import { r } from '@codemirror/legacy-modes/mode/r';
+import { yaml } from '@codemirror/legacy-modes/mode/yaml';
+import { toml } from '@codemirror/legacy-modes/mode/toml';
+import { xml } from '@codemirror/legacy-modes/mode/xml';
+import { dockerFile } from '@codemirror/legacy-modes/mode/dockerfile';
+import { protobuf } from '@codemirror/legacy-modes/mode/protobuf';
+import { properties } from '@codemirror/legacy-modes/mode/properties';
 
 // Plexiscript CodeMirror 6 editor adapter.
 //
@@ -42,6 +57,75 @@ var _lineWrappingCompartment = new Compartment();
 var _lineNumbersCompartment = new Compartment();
 var _languageCompartment = new Compartment();
 
+// ---- Remote presence (cursors) -------------------------------------------
+// A Map of actorId -> { name, pos, color } rendered as a labeled caret in the
+// gutter via a decoration field. Positions are mapped through local edits so a
+// peer's cursor stays glued to the right text while you type.
+
+var _remoteCursors = new Map();
+
+function _cursorColor(id) {
+    var palette = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6', '#eab308'];
+    var h = 0;
+    var s = String(id == null ? '' : id);
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return palette[h % palette.length];
+}
+
+class _RemoteCursorWidget extends WidgetType {
+    constructor(name, color) {
+        super();
+        this.name = name;
+        this.color = color;
+    }
+    eq(other) {
+        return other.name === this.name && other.color === this.color;
+    }
+    toDOM() {
+        var el = document.createElement('span');
+        el.className = 'plexiscript-remote-cursor';
+        el.setAttribute('aria-hidden', 'true');
+        el.style.borderLeft = '2px solid ' + this.color;
+        var tag = document.createElement('span');
+        tag.className = 'plexiscript-remote-cursor-name';
+        tag.style.background = this.color;
+        tag.textContent = this.name;
+        el.appendChild(tag);
+        return el;
+    }
+    ignoreEvent() {
+        return true;
+    }
+}
+
+var _refreshRemoteCursors = StateEffect.define();
+
+var _remoteCursorField = StateField.define({
+    create: function () {
+        return Decoration.none;
+    },
+    update: function (deco, tr) {
+        deco = deco.map(tr.changes);
+        var refresh = false;
+        for (var i = 0; i < tr.effects.length; i++) {
+            if (tr.effects[i].is(_refreshRemoteCursors)) {
+                refresh = true;
+                break;
+            }
+        }
+        if (!refresh) return deco;
+        var decos = [];
+        _remoteCursors.forEach(function (c) {
+            if (c.pos == null || c.pos < 0) return;
+            decos.push(Decoration.widget({ widget: new _RemoteCursorWidget(c.name, c.color), side: 1 }).range(c.pos));
+        });
+        return decos.length ? Decoration.set(decos, true) : Decoration.none;
+    },
+    provide: function (f) {
+        return EditorView.decorations.from(f);
+    },
+});
+
 function _languageExtension(lang) {
   switch (lang) {
     case 'python': return python();
@@ -51,6 +135,28 @@ function _languageExtension(lang) {
     case 'markdown': return markdown();
     case 'html': return html();
     case 'css': return css();
+    // Languages covered by the @codemirror/legacy-modes stream parsers.
+    case 'go': return new LanguageSupport(StreamLanguage.define(go));
+    case 'rust': return new LanguageSupport(StreamLanguage.define(rust));
+    case 'sql': return new LanguageSupport(StreamLanguage.define(standardSQL));
+    case 'cpp': return new LanguageSupport(StreamLanguage.define(cpp));
+    case 'c': return new LanguageSupport(StreamLanguage.define(c));
+    case 'java': return new LanguageSupport(StreamLanguage.define(java));
+    case 'scala': return new LanguageSupport(StreamLanguage.define(scala));
+    case 'kotlin': return new LanguageSupport(StreamLanguage.define(kotlin));
+    case 'dart': return new LanguageSupport(StreamLanguage.define(dart));
+    case 'ruby': return new LanguageSupport(StreamLanguage.define(ruby));
+    case 'bash': return new LanguageSupport(StreamLanguage.define(shell));
+    case 'sh': return new LanguageSupport(StreamLanguage.define(shell));
+    case 'lua': return new LanguageSupport(StreamLanguage.define(lua));
+    case 'swift': return new LanguageSupport(StreamLanguage.define(swift));
+    case 'r': return new LanguageSupport(StreamLanguage.define(r));
+    case 'yaml': return new LanguageSupport(StreamLanguage.define(yaml));
+    case 'toml': return new LanguageSupport(StreamLanguage.define(toml));
+    case 'xml': return new LanguageSupport(StreamLanguage.define(xml));
+    case 'dockerfile': return new LanguageSupport(StreamLanguage.define(dockerFile));
+    case 'proto': return new LanguageSupport(StreamLanguage.define(protobuf));
+    case 'ini': return new LanguageSupport(StreamLanguage.define(properties));
     default: return null;
   }
 }
@@ -98,6 +204,7 @@ function _insertSpaces() {
 function _buildExtensions() {
   var exts = [
     _plexiscriptTheme,
+    _remoteCursorField,
     bracketMatching(),
     indentOnInput(),
     syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
@@ -121,6 +228,10 @@ function _buildExtensions() {
       if (!update.docChanged) return;
       _content = update.state.doc.toString();
       _lastContent = _content;
+      // Keep remote-cursor bookkeeping in sync with the changed document.
+      _remoteCursors.forEach(function (c) {
+        if (c.pos != null) c.pos = update.changes.mapPos(c.pos, 1);
+      });
       _notifyHistoryChange();
       if (_ignoreChange || _applyingRemote) return;
       for (var i = 0; i < _changeCallbacks.length; i++) {
@@ -148,6 +259,7 @@ export function createEditor(container, options) {
   _redoStack = [];
   _changeCallbacks = [];
   _historyCallbacks = [];
+  _remoteCursors = new Map();
 
   if (container) container.innerHTML = '';
   if (_view) {
@@ -291,6 +403,42 @@ export function setCursorPosition(line, ch) {
   _view.focus();
 }
 
+export function getSelectionOffset() {
+  if (!_view) return 0;
+  return _view.state.selection.main.from;
+}
+
+export function setCursorOffset(pos) {
+  if (!_view) return;
+  var p = Math.max(0, Math.min(Number(pos) || 0, _view.state.doc.length));
+  _view.dispatch({ selection: { anchor: p }, scrollIntoView: true });
+  _view.focus();
+}
+
+export function selectRange(from, to) {
+  if (!_view) return;
+  var docLen = _view.state.doc.length;
+  var a = Math.max(0, Math.min(Number(from) || 0, docLen));
+  var b = Math.max(a, Math.min(Number(to) || 0, docLen));
+  _view.dispatch({ selection: { anchor: a, head: b }, scrollIntoView: true });
+  _view.focus();
+}
+
+// Select several ranges at once (used for linked snippet tab-stops so typing
+// edits every occurrence of a repeated `$1` placeholder simultaneously).
+export function selectRanges(ranges) {
+  if (!_view) return;
+  var docLen = _view.state.doc.length;
+  var list = (ranges || []).map(function (r) {
+    var from = Math.max(0, Math.min(Number(r.from) || 0, docLen));
+    var to = Math.max(from, Math.min(Number(r.to) || 0, docLen));
+    return EditorSelection.range(from, to);
+  });
+  if (!list.length) return;
+  _view.dispatch({ selection: EditorSelection.create(list), scrollIntoView: true });
+  _view.focus();
+}
+
 export function hasSelection() {
   if (!_view) return false;
   var sel = _view.state.selection.main;
@@ -324,6 +472,25 @@ export function replaceSelection(text) {
 
 export function focus() {
   if (_view) _view.focus();
+}
+
+export function setRemoteCursor(actorId, name, pos) {
+  _remoteCursors.set(String(actorId), {
+    name: String(name == null ? 'User' : name).slice(0, 40),
+    pos: Math.max(0, Number(pos) || 0),
+    color: _cursorColor(actorId),
+  });
+  if (_view) _view.dispatch({ effects: _refreshRemoteCursors.of(null) });
+}
+
+export function clearRemoteCursor(actorId) {
+  _remoteCursors.delete(String(actorId));
+  if (_view) _view.dispatch({ effects: _refreshRemoteCursors.of(null) });
+}
+
+export function lineChToOffset(line, ch) {
+  if (!_view) return 0;
+  return _offsetFromLineCh(line, ch);
 }
 
 export function undo() {
@@ -425,5 +592,12 @@ export default {
   getView: getView,
   applyRemoteOp: applyRemoteOp,
   applyRemoteContent: applyRemoteContent,
+  setRemoteCursor: setRemoteCursor,
+  clearRemoteCursor: clearRemoteCursor,
+  lineChToOffset: lineChToOffset,
+  getSelectionOffset: getSelectionOffset,
+  setCursorOffset: setCursorOffset,
+  selectRange: selectRange,
+  selectRanges: selectRanges,
   destroy: destroy,
 };

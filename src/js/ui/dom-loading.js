@@ -1,6 +1,4 @@
 import { getLoadingMessage } from './loading.js';
-import { escapeHtml } from './sanitize.js';
-import { renderSpinner } from './loading.js';
 
 /**
  * Show loading state in an element
@@ -14,7 +12,7 @@ export function showElementLoading(container, message = 'Loading...') {
 
     const el = document.createElement('div');
     el.className = 'skeleton-loading-overlay pcx-loading-overlay';
-    el.innerHTML = `${renderSpinner('md', 'orbital')}<span class="pcx-loading-message">${escapeHtml(getLoadingMessage(message))}</span>`;
+    el.innerHTML = `${window.renderSpinner('md', 'orbital')}<span class="pcx-loading-message">${window.escapeHtml(getLoadingMessage(message))}</span>`;
     container.appendChild(el);
 }
 

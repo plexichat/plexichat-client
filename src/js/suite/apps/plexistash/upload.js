@@ -1,0 +1,444 @@
+/**
+ * PlexiStash uploads — Drive-style file intake.
+ *
+ * Three entry points share one upload queue UI:
+ * - {@link openFilePickerUpload}: native multi-file picker (the "Upload"
+ *   button path — bypasses the generic creator dialog entirely).
+ * - {@link uploadStashFiles}: programmatic upload of a File list.
+ * - {@link ensureStashDropzone}: document-level drag-and-drop that activates
+ *   whenever the Stash app home is visible.
+ *
+ * Uploads go through the XHR-based ``uploadStashFileWithProgress`` so each
+ * queue row shows a real percent (progress bar + percent text). If XHR fails
+ * before any bytes were sent (``error.before_upload``), the upload transparently
+ * falls back to the plain fetch path (``uploadStashFile``). When the batch
+ * finishes, the Stash home is refreshed through the launcher (dynamically
+ * imported to avoid a static import cycle) and a
+ * ``plexistash:items-updated`` event is dispatched.
+ */
+
+import { uploadStashFile, uploadStashFileWithProgress } from '../../../api/stash.js';
+
+/** How long a succeeded queue row lingers before auto-dismiss (ms). */
+const QUEUE_SUCCESS_LINGER_MS = 6000;
+
+let queuePanel = null;
+let queueList = null;
+let queueCountEl = null;
+let queueHideTimer = null;
+let dropzoneInstalled = false;
+let dragDepth = 0;
+let dropOverlay = null;
+
+function formatBytes(bytes) {
+    const value = Number(bytes) || 0;
+    if (value < 1024) return `${value} B`;
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+    if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function readFileAsBytes(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(new Uint8Array(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(file);
+    });
+}
+
+function bytesToBase64(bytes) {
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+}
+
+/**
+ * Best-effort content type from the filename when the browser supplies none
+ * (dragged files from some sources arrive with an empty ``type``).
+ */
+function guessContentType(filename) {
+    const ext = String(filename || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+    const map = {
+        txt: 'text/plain', md: 'text/markdown', csv: 'text/csv',
+        json: 'application/json', pdf: 'application/pdf',
+        png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+        gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
+        mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg',
+        mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+        zip: 'application/zip',
+    };
+    return ext ? (map[ext[1]] || '') : '';
+}
+
+/**
+ * Derive the upload destination from the visible Stash home filters so drops
+ * land in the collection the user is currently browsing. Falls back to a new
+ * personal item with no collection.
+ */
+function activeUploadContext() {
+    const home = typeof document !== 'undefined'
+        ? document.querySelector('.plexisuite-stash-home')
+        : null;
+    let collectionId = null;
+    const activeCollection = home?.querySelector('.plexistash-collection.is-active[data-collection-id]');
+    const rawId = activeCollection?.dataset.collectionId;
+    // Snowflake ids exceed Number.MAX_SAFE_INTEGER: keep the raw string so
+    // Number() cannot round it onto a different collection.
+    if (rawId && /^\d+$/.test(String(rawId))) collectionId = String(rawId);
+    return { scope: 'personal', collectionId };
+}
+
+// ---- Upload queue panel ---------------------------------------------------
+
+function scheduleQueueDismiss() {
+    if (queueHideTimer) clearTimeout(queueHideTimer);
+    queueHideTimer = setTimeout(() => {
+        queuePanel?.remove();
+        queuePanel = null;
+        queueList = null;
+        queueCountEl = null;
+    }, QUEUE_SUCCESS_LINGER_MS + 4000);
+}
+
+function updateQueueCount() {
+    if (!queueCountEl || !queueList) return;
+    const rows = queueList.querySelectorAll('.plexistash-upload-row');
+    const done = queueList.querySelectorAll('.plexistash-upload-row.is-done').length;
+    queueCountEl.textContent = rows.length ? `${done} of ${rows.length}` : '';
+}
+
+/**
+ * Ensure the floating upload queue panel exists (bottom-right, above toasts).
+ * @returns {HTMLElement} the rows container
+ */
+function ensureQueuePanel() {
+    if (queueHideTimer) {
+        clearTimeout(queueHideTimer);
+        queueHideTimer = null;
+    }
+    if (queuePanel && document.contains(queuePanel)) return queueList;
+
+    queuePanel = document.createElement('div');
+    queuePanel.className = 'plexistash-upload-queue';
+    queuePanel.setAttribute('role', 'status');
+    queuePanel.setAttribute('aria-live', 'polite');
+    queuePanel.setAttribute('aria-label', 'Upload progress');
+
+    const head = document.createElement('div');
+    head.className = 'plexistash-upload-queue-head';
+    const title = document.createElement('strong');
+    title.textContent = 'Uploads';
+    queueCountEl = document.createElement('span');
+    queueCountEl.className = 'plexistash-upload-queue-count';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'icon-btn plexistash-upload-queue-close';
+    close.setAttribute('aria-label', 'Dismiss upload list');
+    close.textContent = '×';
+    close.addEventListener('click', () => {
+        queuePanel?.remove();
+        queuePanel = null;
+        queueList = null;
+        queueCountEl = null;
+    });
+    head.append(title, queueCountEl, close);
+
+    queueList = document.createElement('ul');
+    queueList.className = 'plexistash-upload-queue-list';
+
+    queuePanel.append(head, queueList);
+    document.body.appendChild(queuePanel);
+    return queueList;
+}
+
+/**
+ * Add a row for one file. Returned handles mutate its state in place.
+ * @param {string} filename
+ * @param {number} [size]
+ */
+function addQueueRow(filename, size) {
+    const list = ensureQueuePanel();
+    const row = document.createElement('li');
+    row.className = 'plexistash-upload-row is-working';
+    row.dataset.filename = String(filename || '');
+
+    const icon = document.createElement('i');
+    icon.className = 'ph ph-spinner';
+    icon.setAttribute('aria-hidden', 'true');
+
+    const copy = document.createElement('span');
+    copy.className = 'plexistash-upload-name';
+    copy.textContent = String(filename || 'file');
+    if (size != null) copy.title = `${filename} · ${formatBytes(size)}`;
+
+    const state = document.createElement('span');
+    state.className = 'plexistash-upload-state';
+    state.textContent = 'Uploading…';
+
+    // Real upload progress: a thin bar pinned to the row's bottom edge plus a
+    // percent readout in the state slot. Inline styles keep this self-contained
+    // (the CSS agent hooks may style .plexistash-upload-bar later; width is
+    // always driven from JS).
+    const barTrack = document.createElement('span');
+    barTrack.className = 'plexistash-upload-bar-track';
+    barTrack.setAttribute('aria-hidden', 'true');
+    Object.assign(barTrack.style, {
+        position: 'absolute',
+        left: '0',
+        right: '0',
+        bottom: '0',
+        height: '3px',
+        borderRadius: '999px',
+        background: 'transparent',
+        pointerEvents: 'none',
+    });
+    const bar = document.createElement('span');
+    bar.className = 'plexistash-upload-bar';
+    Object.assign(bar.style, {
+        display: 'block',
+        width: '0%',
+        height: '100%',
+        borderRadius: 'inherit',
+        background: 'var(--accent-color, #4f8cff)',
+        transition: 'width 120ms linear',
+        opacity: '0',
+    });
+    barTrack.appendChild(bar);
+
+    row.append(icon, copy, state);
+    row.style.position = row.style.position || 'relative';
+    row.appendChild(barTrack);
+    list.appendChild(row);
+    updateQueueCount();
+
+    return {
+        setProgress(percent) {
+            const value = Math.max(0, Math.min(100, Math.round(Number(percent) || 0)));
+            bar.style.opacity = '1';
+            bar.style.width = `${value}%`;
+            if (value > 0 && value < 100) {
+                icon.className = 'ph ph-upload-simple';
+                state.textContent = `${value}%`;
+            }
+        },
+        markDone(message = 'Done') {
+            row.classList.remove('is-working', 'is-error');
+            row.classList.add('is-done');
+            icon.className = 'ph ph-check-circle';
+            state.textContent = message;
+            bar.style.width = '100%';
+            barTrack.style.display = 'none';
+            updateQueueCount();
+            scheduleQueueDismiss();
+        },
+        markFailed(message = 'Failed') {
+            row.classList.remove('is-working', 'is-done');
+            row.classList.add('is-error');
+            icon.className = 'ph ph-warning-circle';
+            state.textContent = message;
+            bar.style.background = 'var(--danger-color, #e5484d)';
+            updateQueueCount();
+            // Keep failures visible until dismissed; cancel any pending auto-hide.
+            if (queueHideTimer) {
+                clearTimeout(queueHideTimer);
+                queueHideTimer = null;
+            }
+        },
+    };
+}
+
+/**
+ * Re-render the Stash home so fresh items appear without a manual reload.
+ * The launcher module is imported dynamically on purpose: importing it
+ * statically from here would create a launcher → stash-home → upload →
+ * launcher cycle.
+ */
+async function refreshStashHome() {
+    try {
+        const launcher = await import('../../launcher.js');
+        if (typeof launcher.openSuiteHome === 'function') {
+            await launcher.openSuiteHome('plexistash', null, false);
+        }
+    } catch {
+        /* best effort only */
+    }
+}
+
+// ---- Core upload flow ------------------------------------------------------
+
+/**
+ * Upload a batch of files to Stash, tracking each one in the shared queue UI.
+ *
+ * @param {File[]|FileList|Array<File>} files
+ * @param {{scope?: string, collectionId?: number|string|null}} [options]
+ * @returns {Promise<{uploaded: number, failed: number, items: Object[]}>}
+ */
+export async function uploadStashFiles(files, options = {}) {
+    const list = Array.from(files || []).filter((file) => file && typeof file.name === 'string');
+    if (!list.length) return { uploaded: 0, failed: 0, items: [] };
+
+    const context = activeUploadContext();
+    const scope = options.scope || context.scope || 'personal';
+    const collectionId = options.collectionId !== undefined
+        ? options.collectionId
+        : context.collectionId;
+
+    let uploaded = 0;
+    let failed = 0;
+    const items = [];
+
+    for (const file of list) {
+        const row = addQueueRow(file.name, file.size);
+        try {
+            // Fire-and-forget the byte read so the spinner paints first.
+            await Promise.resolve();
+            const bytes = await readFileAsBytes(file);
+            const payload = {
+                title: file.name,
+                filename: file.name,
+                content: bytesToBase64(bytes),
+                content_type: file.type || guessContentType(file.name) || 'application/octet-stream',
+                scope,
+                collection_id: collectionId != null && collectionId !== ''
+                    ? String(collectionId)
+                    : null,
+            };
+            // Real progress via XHR; fall back to the plain fetch path only
+            // when XHR failed before any bytes were sent (unsupported or a
+            // network-level error before the request started streaming).
+            let result = await uploadStashFileWithProgress(
+                payload,
+                (progress) => row.setProgress(progress.percent),
+            );
+            if (result?.error?.before_upload) {
+                delete result.error.before_upload;
+                row.setProgress(0);
+                result = await uploadStashFile(payload);
+            }
+            if (result?.error) {
+                failed += 1;
+                row.markFailed(result.error.message || 'Upload failed');
+                window.showToast(`Could not upload ${file.name}: ${result.error.message || 'request failed'}`, 'error');
+                continue;
+            }
+            const item = result?.item || result?.data || result;
+            if (item && typeof item === 'object') items.push(item);
+            uploaded += 1;
+            row.markDone(formatBytes(file.size));
+        } catch (error) {
+            failed += 1;
+            row.markFailed(error.message || 'Upload failed');
+            window.showToast(`Could not upload ${file.name}: ${error.message || 'request failed'}`, 'error');
+        }
+    }
+
+    if (uploaded > 0) {
+        window.showToast(
+            uploaded === 1 ? '1 file uploaded' : `${uploaded} files uploaded`,
+            'success',
+        );
+        await refreshStashHome();
+    }
+    window.dispatchEvent(new CustomEvent('plexistash:items-updated', {
+        detail: { uploaded, failed, items },
+    }));
+    return { uploaded, failed, items };
+}
+
+/**
+ * Open the native multi-file picker and immediately upload whatever the user
+ * selects. This is the function the Stash "Upload" action-row button should
+ * call — it deliberately bypasses the generic creator dialog.
+ *
+ * @param {{scope?: string, collectionId?: number|string|null}} [options]
+ */
+export function openFilePickerUpload(options = {}) {
+    if (typeof document === 'undefined') return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.style.display = 'none';
+    input.setAttribute('aria-hidden', 'true');
+    input.addEventListener('change', () => {
+        const files = Array.from(input.files || []);
+        void uploadStashFiles(files, options).finally(() => input.remove());
+    });
+    document.body.appendChild(input);
+    input.click();
+}
+
+// ---- Drag-and-drop ---------------------------------------------------------
+
+function stashHomeVisible() {
+    return Boolean(document.querySelector('.plexisuite-stash-home'));
+}
+
+function showDropOverlay() {
+    if (!stashHomeVisible()) return;
+    const home = document.querySelector('.plexisuite-stash-home');
+    if (!home) return;
+    if (dropOverlay && dropOverlay.isConnected) return;
+    dropOverlay = document.createElement('div');
+    dropOverlay.className = 'plexistash-dropzone';
+    dropOverlay.setAttribute('aria-hidden', 'true');
+
+    const inner = document.createElement('div');
+    inner.className = 'plexistash-dropzone-inner';
+    const icon = document.createElement('i');
+    icon.className = 'ph ph-upload-simple';
+    const text = document.createElement('strong');
+    text.textContent = 'Drop files to upload to Stash';
+    inner.append(icon, text);
+    dropOverlay.appendChild(inner);
+    home.appendChild(dropOverlay);
+}
+
+function hideDropOverlay() {
+    dropOverlay?.remove();
+    dropOverlay = null;
+    dragDepth = 0;
+}
+
+/**
+ * Install document-level drag-and-drop handlers that activate whenever the
+ * Stash app home is on screen. Idempotent — safe to call repeatedly.
+ */
+export function ensureStashDropzone() {
+    if (dropzoneInstalled || typeof document === 'undefined') return;
+    dropzoneInstalled = true;
+
+    document.addEventListener('dragenter', (event) => {
+        if (!stashHomeVisible()) return;
+        event.preventDefault();
+        dragDepth += 1;
+        showDropOverlay();
+    });
+    document.addEventListener('dragover', (event) => {
+        if (!stashHomeVisible()) return;
+        event.preventDefault();
+        if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    });
+    document.addEventListener('dragleave', () => {
+        if (!stashHomeVisible()) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) hideDropOverlay();
+    });
+    document.addEventListener('drop', (event) => {
+        if (!stashHomeVisible()) return;
+        event.preventDefault();
+        hideDropOverlay();
+        const files = event.dataTransfer?.files;
+        if (files && files.length) {
+            void uploadStashFiles(files);
+        }
+    });
+}
+
+// Activate the dropzone as soon as this module loads in a browser context.
+if (typeof document !== 'undefined') {
+    ensureStashDropzone();
+}

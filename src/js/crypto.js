@@ -3,11 +3,17 @@
  * Encrypts IndexedDB cache data at rest using Web Crypto API (AES-256-GCM)
  * 
  * Security model:
- * - Random 256-bit key generated via crypto.getRandomValues()
- * - Key stored as non-extractable CryptoKey in IndexedDB (separate DB)
- * - Key is per-user (keyed by user ID hash)
- * - All crypto material cleared on logout
- * - No derivation from auth tokens or other predictable inputs
+ * - Session-derived key: a stable AES-256-GCM key is derived from the user's
+ *   session token with PBKDF2 (SHA-256, 100k iterations, per-user salt), so
+ *   the key survives page refreshes for the same session and is never
+ *   persisted anywhere.
+ * - The key is held in memory only as a non-extractable CryptoKey; nothing is
+ *   stored that could decrypt the cache without the session token.
+ * - All crypto state is cleared on logout (clear()/clearAll()).
+ * - Fail-closed: init() without a userId + session token refuses to claim a
+ *   ready state (logged once per degraded phase), and encrypt() throws while
+ *   uninitialized so a plaintext fallback can never silently replace an
+ *   encrypted write.
  */
 
 var PlexiCrypto = window.PlexiCrypto || {
@@ -16,13 +22,14 @@ var PlexiCrypto = window.PlexiCrypto || {
     _userId: null,
     _userIdRaw: null,
     _initialized: false,
-    _keyDb: null,
+    // One-shot diagnostic flags so a degraded (token-less) session explains
+    // itself loudly once instead of spamming the console on every retry.
+    // Both are re-armed when init() runs with credentials (even if the
+    // attempt fails) or when state is cleared.
+    _warnedMissingCredentials: false,
+    _warnedRefusal: false,
 
-    // Separate database for key storage (isolated from main cache)
-    KEY_DB_NAME: 'PlexichatKeyStore',
-    KEY_DB_VERSION: 1,
-    KEY_STORE_NAME: 'keys',
-
+    _tokenHash: null,
     // Encryption prefix for identification
     ENCRYPTED_PREFIX: 'ENC:C2:',  // Client encryption version 2
 
@@ -33,18 +40,43 @@ var PlexiCrypto = window.PlexiCrypto || {
      */
     async init(userId, token) {
         if (!userId || !token) {
-            console.warn('PlexiCrypto: No userId or token provided, encryption disabled');
+            // Fail loud ONCE per degraded phase, never silently "disabled":
+            // callers must pass the session token so cache-at-rest encryption
+            // is always active. A missing token is a programming error or a
+            // token-less (storage-blocked) session; either way the module
+            // refuses to claim a ready state. Later retries stay silent so a
+            // degraded session does not spam the console on every cache
+            // write, while any later credentialed init re-arms the warning.
+            if (!this._warnedMissingCredentials) {
+                this._warnedMissingCredentials = true;
+                console.error(
+                    'PlexiCrypto: init requires a userId and session token; ' +
+                    'cache-at-rest encryption is NOT active.'
+                );
+            }
             this._initialized = false;
             return false;
         }
 
-        // Check if already initialized for this user/token
-        if (this._initialized && String(this._userIdRaw) === String(userId)) {
+        // Check if already initialized for this user/token - must also match token
+        const incomingTokenHash = await this._hashToken(token);
+        if (this._initialized && String(this._userIdRaw) === String(userId) && this._tokenHash === incomingTokenHash) {
             return true;
         }
+        // Token rotated for same user: re-derive required; fall through
+        if (this._initialized && String(this._userIdRaw) === String(userId) && this._tokenHash !== incomingTokenHash) {
+            console.log('PlexiCrypto: token rotated, re-deriving key for', userId);
+        }
+
+        // A fresh credentialed attempt is a new condition: re-arm the
+        // missing-credentials warning so a later no-credentials call reports
+        // again even if this attempt fails (the flag would otherwise stay set
+        // forever after one failed credentialed init).
+        this._warnedMissingCredentials = false;
 
         try {
             this._userIdRaw = userId;
+            this._tokenHash = incomingTokenHash;
             this._userId = await this._hashUserId(userId);
 
             // DERIVE KEY FROM TOKEN
@@ -56,6 +88,9 @@ var PlexiCrypto = window.PlexiCrypto || {
             }
 
             this._initialized = true;
+            // Re-arm the refusal diagnostic: a successful init means a later
+            // degradation is a new, reportable condition.
+            this._warnedRefusal = false;
             console.log('PlexiCrypto: Initialized with session-derived key');
             return true;
         } catch (e) {
@@ -109,125 +144,18 @@ var PlexiCrypto = window.PlexiCrypto || {
     },
 
     /**
-     * Open the key storage database
-     */
-    async _openKeyDb() {
-        return new Promise((resolve, reject) => {
-            const request = indexedDB.open(this.KEY_DB_NAME, this.KEY_DB_VERSION);
-
-            request.onerror = () => reject(request.error);
-
-            request.onsuccess = () => {
-                this._keyDb = request.result;
-                resolve(this._keyDb);
-            };
-
-            request.onupgradeneeded = (event) => {
-                const db = event.target.result;
-                if (!db.objectStoreNames.contains(this.KEY_STORE_NAME)) {
-                    db.createObjectStore(this.KEY_STORE_NAME, { keyPath: 'userId' });
-                }
-            };
-        });
-    },
-
-    /**
-     * Get existing key or create new one for current user
-     * Key is stored as wrapped (encrypted) key material
-     */
-    async _getOrCreateKey() {
-        // Try to get existing key
-        const existingKey = await this._loadKey();
-        if (existingKey) {
-            return existingKey;
-        }
-
-        // Generate new random key
-        const key = await crypto.subtle.generateKey(
-            { name: 'AES-GCM', length: 256 },
-            true,  // extractable for storage (we'll wrap it)
-            ['encrypt', 'decrypt']
-        );
-
-        // Store the key
-        await this._saveKey(key);
-
-        return key;
-    },
-
-    /**
-     * Load key from IndexedDB
-     * Key is stored as raw key material (encrypted by browser's IDB encryption on supported platforms)
-     */
-    async _loadKey() {
-        if (!this._keyDb) return null;
-
-        return new Promise((resolve) => {
-            const tx = this._keyDb.transaction(this.KEY_STORE_NAME, 'readonly');
-            const store = tx.objectStore(this.KEY_STORE_NAME);
-            const request = store.get(this._userId);
-
-            request.onsuccess = async () => {
-                const record = request.result;
-                if (!record || !record.keyMaterial) {
-                    resolve(null);
-                    return;
-                }
-
-                try {
-                    // Import the raw key material back into a CryptoKey
-                    const key = await crypto.subtle.importKey(
-                        'raw',
-                        record.keyMaterial,
-                        { name: 'AES-GCM', length: 256 },
-                        false,  // non-extractable after import
-                        ['encrypt', 'decrypt']
-                    );
-                    resolve(key);
-                } catch (e) {
-                    console.error('PlexiCrypto: Failed to import key', e);
-                    resolve(null);
-                }
-            };
-
-            request.onerror = () => resolve(null);
-        });
-    },
-
-    /**
-     * Save key to IndexedDB
-     */
-    async _saveKey(key) {
-        if (!this._keyDb) return;
-
-        // Export key material for storage
-        const keyMaterial = await crypto.subtle.exportKey('raw', key);
-
-        return new Promise((resolve, reject) => {
-            const tx = this._keyDb.transaction(this.KEY_STORE_NAME, 'readwrite');
-            const store = tx.objectStore(this.KEY_STORE_NAME);
-
-            const record = {
-                userId: this._userId,
-                keyMaterial: keyMaterial,
-                createdAt: Date.now()
-            };
-
-            const request = store.put(record);
-            request.onsuccess = () => resolve();
-            request.onerror = () => reject(request.error);
-        });
-    },
-
-    /**
      * Encrypt data for storage
      * @param {any} data - Data to encrypt (will be JSON stringified)
      * @returns {string} - Encrypted string with prefix
      */
     async encrypt(data) {
         if (!this._initialized || !this._key) {
-            // Return unencrypted JSON if not initialized
-            return JSON.stringify(data);
+            // Never emit plaintext from the encryption API. Callers that
+            // cannot establish a session-derived key must fail closed
+            // (cacheMessages skips the write) instead of storing plaintext.
+            throw new Error(
+                'PlexiCrypto: not initialized; refusing to emit plaintext'
+            );
         }
 
         try {
@@ -252,8 +180,8 @@ var PlexiCrypto = window.PlexiCrypto || {
             return this.ENCRYPTED_PREFIX + this._bytesToBase64(combined);
         } catch (e) {
             console.error('PlexiCrypto: Encryption failed', e);
-            // Fallback to unencrypted
-            return JSON.stringify(data);
+            // Rethrow: a failed encryption must never degrade to plaintext.
+            throw e;
         }
     },
 
@@ -338,25 +266,38 @@ var PlexiCrypto = window.PlexiCrypto || {
     },
 
     /**
+     * Whether init() already logged a missing-credentials failure during the
+     * current degraded phase. state.js uses this to avoid repeating the root
+     * cause when it refuses a cache write (single consolidated signal).
+     */
+    missingCredentialsLogged() {
+        return this._warnedMissingCredentials;
+    },
+
+    /**
+     * One-shot refusal warning. Returns true only for the first call per
+     * degraded phase, so repeat cache batches stay silent; re-armed by a
+     * successful init() or clear()/clearAll().
+     */
+    noteRefusalWarning() {
+        const first = !this._warnedRefusal;
+        this._warnedRefusal = true;
+        return first;
+    },
+
+    /**
      * Clear all encryption state and keys for current user (call on logout)
      */
     async clear() {
-        // Clear in-memory state
-        const userId = this._userId;
+        // Clear in-memory state. The session-derived key lives in memory only,
+        // so there is no on-disk key store to purge.
         this._key = null;
         this._userId = null;
+        this._userIdRaw = null;
+        this._tokenHash = null;
         this._initialized = false;
-
-        // Delete key from storage
-        if (this._keyDb && userId) {
-            try {
-                const tx = this._keyDb.transaction(this.KEY_STORE_NAME, 'readwrite');
-                const store = tx.objectStore(this.KEY_STORE_NAME);
-                store.delete(userId);
-            } catch (e) {
-                console.error('PlexiCrypto: Failed to delete key', e);
-            }
-        }
+        this._warnedMissingCredentials = false;
+        this._warnedRefusal = false;
 
         console.log('PlexiCrypto: Cleared encryption state');
     },
@@ -365,21 +306,25 @@ var PlexiCrypto = window.PlexiCrypto || {
      * Clear ALL keys (for complete reset)
      */
     async clearAll() {
+        // With the session-derived key model there is no separate key
+        // database, so this is the same reset as clear() (kept for API
+        // compatibility with older callers).
         this._key = null;
         this._userId = null;
+        this._userIdRaw = null;
+        this._tokenHash = null;
         this._initialized = false;
+        this._warnedMissingCredentials = false;
+        this._warnedRefusal = false;
+        return true;
+    },
 
-        // Delete entire key database
-        if (this._keyDb) {
-            this._keyDb.close();
-            this._keyDb = null;
-        }
-
-        return new Promise((resolve) => {
-            const request = indexedDB.deleteDatabase(this.KEY_DB_NAME);
-            request.onsuccess = () => resolve(true);
-            request.onerror = () => resolve(false);
-        });
+    async _hashToken(token) {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(String(token));
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
     },
 
     // Utility functions

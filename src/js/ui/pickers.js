@@ -2,7 +2,6 @@
  * Plexichat UI Utilities - Emoji and Sticker pickers
  */
 
-import { escapeHtml, escapeAttribute, sanitizeUrl } from './sanitize.js';
 import { renderMenuLoading } from './loading.js';
 import { getAuthenticatedMediaUrl } from './media.js';
 
@@ -51,7 +50,7 @@ export const EmojiPicker = {
         categories.push(...Object.keys(this.unicodeEmojis));
 
         const html = categories.map(cat =>
-            `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
+            `<div class="emoji-tab${this.currentCategory === cat ? ' active' : ''}" data-category="${window.escapeAttribute(cat)}">${this._getCategoryIcon(cat)}</div>`
         ).join('');
 
         tabsContainer.innerHTML = html;
@@ -87,8 +86,8 @@ export const EmojiPicker = {
                 html += '<div class="emoji-empty">No server emojis available</div>';
             } else {
                 html += this.serverEmojis.map(e =>
-                    `<div class="emoji-item custom-emoji" data-emoji="${escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${escapeAttribute(e.name)}:">
-                        <img src="${sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${escapeAttribute(e.name)}:" loading="lazy">
+                    `<div class="emoji-item custom-emoji" data-emoji="${window.escapeAttribute(`<:${e.name}:${e.id}>`)}" data-custom="true" title=":${window.escapeAttribute(e.name)}:">
+                        <img src="${window.sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${window.escapeAttribute(e.name)}:" loading="lazy">
                     </div>`
                 ).join('');
             }
@@ -97,7 +96,7 @@ export const EmojiPicker = {
             const emojis = this.unicodeEmojis[this.currentCategory] || [];
             html += `<div class="emoji-category"><div class="emoji-category-title">${this.currentCategory}</div><div class="emoji-category-grid">`;
             html += emojis.map(e =>
-                `<div class="emoji-item" data-emoji="${escapeAttribute(e)}">${escapeHtml(e)}</div>`
+                `<div class="emoji-item" data-emoji="${window.escapeAttribute(e)}">${window.escapeHtml(e)}</div>`
             ).join('');
             html += '</div></div>';
         }
@@ -363,7 +362,7 @@ export const StickerPicker = {
         }
 
         const html = this.serverPacks.map(pack =>
-            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${escapeAttribute(pack.id)}" title="${escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`
+            `<div class="emoji-tab${this.currentPackId === pack.id ? ' active' : ''}" data-pack-id="${window.escapeAttribute(pack.id)}" title="${window.escapeAttribute(pack.name)}"><i class="ph ph-package"></i></div>`
         ).join('');
 
         tabsContainer.innerHTML = html;
@@ -385,14 +384,14 @@ export const StickerPicker = {
 
         const currentPack = this.serverPacks.find(p => p.id === this.currentPackId) || this.serverPacks[0];
 
-        let html = `<div class="emoji-category"><div class="emoji-category-title">${escapeHtml(currentPack.name)}</div><div class="emoji-category-grid sticker-grid-layout">`;
+        let html = `<div class="emoji-category"><div class="emoji-category-title">${window.escapeHtml(currentPack.name)}</div><div class="emoji-category-grid sticker-grid-layout">`;
 
         if (currentPack.stickers.length === 0) {
              html += '<div class="emoji-empty">Pack is empty</div>';
         } else {
             html += currentPack.stickers.map(s =>
-                `<div class="sticker-item" data-sticker-id="${escapeAttribute(s.id)}" title="${escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
-                    <img src="${sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+                `<div class="sticker-item" data-sticker-id="${window.escapeAttribute(s.id)}" title="${window.escapeAttribute(s.name)}" style="width: 80px; height: 80px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 5px;">
+                    <img src="${window.sanitizeUrl(getAuthenticatedMediaUrl(s.url))}" alt="${window.escapeAttribute(s.name)}" loading="lazy" style="max-width: 100%; max-height: 100%; object-fit: contain;">
                 </div>`
             ).join('');
         }
@@ -414,8 +413,23 @@ export const StickerPicker = {
 
             const item = e.target.closest('.sticker-item');
             if (item && this.callback) {
-                this.callback(item.dataset.stickerId);
-                this.hide();
+                const stickerId = item.dataset.stickerId;
+                // Contract: consumers receive the full sticker object
+                // (id/name/url), not the raw id string.
+                let sticker = null;
+                for (const pack of this.serverPacks) {
+                    const match = (pack.stickers || []).find(
+                        s => String(s.id) === String(stickerId)
+                    );
+                    if (match) {
+                        sticker = match;
+                        break;
+                    }
+                }
+                if (sticker) {
+                    this.callback(sticker);
+                    this.hide();
+                }
             }
         });
 

@@ -3,8 +3,7 @@
  * @module api/voice
  */
 
-import { request, _getAccessToken } from './core.js';
-import { state } from './state.js';
+import { request, requestUpload } from './core.js';
 
 /**
  * Send a voice message (metadata only).
@@ -15,7 +14,7 @@ import { state } from './state.js';
  * @param {number} size
  * @param {string} url
  * @param {Array<number>} [waveform]
- * @returns {Promise<ApiResponse<{voice_message_id: string}>>}
+ * @returns {Promise<ApiResponse<{success: boolean, voice_message: Object}>>}
  */
 async function sendVoiceMessage(
   conversationId,
@@ -44,7 +43,7 @@ async function sendVoiceMessage(
  * @param {number} durationMs
  * @param {Blob} audioBlob
  * @param {Array<number>} [waveform]
- * @returns {Promise<ApiResponse<{voice_message_id: string, url: string}>>}
+ * @returns {Promise<ApiResponse<{success: boolean, voice_message: Object}>>}
  */
 async function uploadVoiceMessage(
   conversationId,
@@ -53,32 +52,14 @@ async function uploadVoiceMessage(
   waveform = null,
 ) {
   const formData = new FormData();
-  formData.append("conversation_id", conversationId);
+  formData.append("conversation_id", String(conversationId));
   formData.append("duration_ms", durationMs);
   formData.append("audio", audioBlob, `voice_${Date.now()}.webm`);
   if (waveform) formData.append("waveform", waveform);
 
-  const headers = {};
-  if (state.token) headers["Authorization"] = `Bearer ${state.token}`;
-  const accessToken = _getAccessToken();
-  if (accessToken) headers["X-API-Access-Token"] = accessToken;
-
-  try {
-    const response = await fetch(state.baseUrl + "/features/voice-messages/upload", {
-      method: "POST",
-      headers,
-      body: formData,
-      credentials: "include",
-    });
-    const text = await response.text();
-    try {
-      return JSON.parse(text);
-    } catch {
-      return { raw: text };
-    }
-  } catch (err) {
-    return { error: { code: 0, message: err.message || "Network error" } };
-  }
+  // Multipart through the shared pipeline: the hand-rolled fetch duplicated
+  // the auth headers and returned a raw body on failure instead of {error}.
+  return requestUpload("/features/voice-messages/upload", formData);
 }
 
 export {

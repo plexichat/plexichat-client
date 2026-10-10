@@ -20,6 +20,21 @@
  *   window.createWhiteboard(scope?)
  */
 
+import { createBoardIo } from "./whiteboard/io.js";
+import { createDraw } from "./whiteboard/draw.js";
+import { createHistoryUi } from "./whiteboard/history.js";
+import { createSelectUi } from "./whiteboard/select.js";
+import { createConnectorsUi } from "./whiteboard/connectors.js";
+import { createCollab } from "./whiteboard/collab.js";
+import { createTemplatesUi } from "./whiteboard/templates.js";
+import { createToolsUi } from "./whiteboard/tools.js";
+import { createMarqueeUi } from "./whiteboard/marquee.js";
+import { createArrangeUi } from "./whiteboard/arrange-ui.js";
+import { createImagesUi } from "./whiteboard/images.js";
+import { createMinimapNotes } from "./whiteboard/minimap-notes.js";
+import { createLifecycle } from "./whiteboard/lifecycle.js";
+import { createOpenClose } from "./whiteboard/open-close.js";
+
 var WhiteboardManager = (function () {
   "use strict";
 
@@ -56,6 +71,9 @@ var WhiteboardManager = (function () {
     closed: true,
     drawing: false,
     currentStroke: null,
+    // Set on every local mutation and cleared after a successful snapshot
+    // flush, so idle boards never re-serialize/re-upload an identical PNG.
+    dirty: false,
     strokes: [],
     undoStack: [],
     redoStack: [],
@@ -64,7 +82,45 @@ var WhiteboardManager = (function () {
     lastCursorSent: 0,
     peers: new Map(),
     lastPointerPos: { x: 0, y: 0 },
-    remoteStrokes: [],
+    // Roster of participants (announced via presence ops) and the shapes/text
+    // elements inserted from the template library (rendered above strokes).
+    participants: new Map(),
+    shapes: [],
+    textElements: [],
+    templatesOpen: false,
+    // Infinite-canvas viewport transform. All content is stored in world
+    // (CSS-pixel) coordinates; the view pans/zooms around that world space.
+    view: { zoom: 1, panX: 0, panY: 0 },
+    panning: false,
+    panStart: null,
+    spaceHeld: false,
+    // ---- Editing tools (select / move / resize / connector / frame) -----
+    // Active tool: "pen" | "select" | "connector" | "frame". The select tool
+    // hit-tests shapes/text and supports move + resize + inline text editing.
+    tool: "pen",
+    // Current selection: { kind: "shape"|"text"|"connector"|"frame", id }.
+    selection: null,
+    // Active drag gesture: { kind, id, mode: "move"|"resize"|"frame-draw",
+    // handle, startWorld, startProps }.
+    drag: null,
+    // Connector drawing: { fromId, fromAnchor, toX, toY } while in flight.
+    connectorDraft: null,
+    // Inline text editor state: { id } while editing a text element.
+    editingText: null,
+    // Connectors (edge-anchored links between shapes) and frames (labeled
+    // containers that move their children as a unit).
+    connectors: [],
+    frames: [],
+    // Multi-select (shift-click / marquee), groups (move-as-one), embedded
+    // images (bounded data URLs), and board comments (positioned notes).
+    multiSelection: [],
+    marquee: null,
+    groups: [],
+    images: [],
+    notes: [],
+    minimapVisible: true,
+    minimapTimer: null,
+    notePopup: null,
   };
 
   function $(id) {
@@ -93,8 +149,13 @@ var WhiteboardManager = (function () {
   }
 
   function canEdit(artifact) {
+    // Prefer the server's authoritative per-artifact projection when present;
+    // it is computed by the exact authorization path that enforces edits.
+    if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
+      return artifact.my_permissions.can_edit === true;
+    }
     const me = window.AppState && window.AppState.currentUser;
-    if (!me) return true; // unknown; backend enforces
+    if (!me) return false; // fail closed: unknown user is never editable
     const myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     const perms = me.permissions || me.server_permissions || {};
@@ -207,6 +268,142 @@ var WhiteboardManager = (function () {
     if (payload.snapshot) applySnapshotDataUrl(payload.snapshot);
   }
 
+  // A .plexiboard file is untrusted JSON. Coerce every collection to a bounded
+  // array and sanitize text/color/coordinate fields so a crafted file cannot
+  // inject huge payloads, non-numeric coordinates, or a scriptable data URL.
+  const MAX_BOARD_ELEMENTS = 20000;
+
+  function sanitizeEndpoint(end) {
+    if (!end || typeof end !== "object") return null;
+    if (end.fixed && typeof end.fixed === "object") {
+      return { fixed: { x: Number(end.fixed.x) || 0, y: Number(end.fixed.y) || 0 } };
+    }
+    if (typeof end.shapeId === "string") {
+      var anchor = end.anchor === "left" || end.anchor === "right" || end.anchor === "top" || end.anchor === "bottom" ? end.anchor : "auto";
+      return { shapeId: end.shapeId.slice(0, 64), anchor: anchor };
+    }
+    return null;
+  }
+
+  function sanitizeBoard(board) {
+    if (!board || typeof board !== "object") return null;
+    const clean = { strokes: [], shapes: [], text_elements: [], connectors: [], frames: [], images: [], groups: [], notes: [] };
+    if (Array.isArray(board.strokes)) clean.strokes = board.strokes.slice(0, MAX_BOARD_ELEMENTS);
+    if (Array.isArray(board.shapes)) clean.shapes = board.shapes.slice(0, MAX_BOARD_ELEMENTS);
+    if (Array.isArray(board.text_elements)) {
+      clean.text_elements = board.text_elements.slice(0, MAX_BOARD_ELEMENTS).map(function (el) {
+        if (!el || typeof el !== "object") return null;
+        return {
+          id: typeof el.id === "string" ? el.id.slice(0, 64) : undefined,
+          x: Number(el.x) || 0,
+          y: Number(el.y) || 0,
+          size: Number(el.size) || 16,
+          color: String(el.color || "#ffffff").slice(0, 32),
+          text: typeof el.text === "string" ? el.text.slice(0, 5000) : "",
+        };
+      }).filter(Boolean);
+    }
+    if (Array.isArray(board.connectors)) {
+      clean.connectors = board.connectors.slice(0, MAX_BOARD_ELEMENTS).map(function (c) {
+        if (!c || typeof c !== "object") return null;
+        return {
+          id: typeof c.id === "string" ? c.id.slice(0, 64) : undefined,
+          from: sanitizeEndpoint(c.from),
+          to: sanitizeEndpoint(c.to),
+          color: String(c.color || "#36c5ff").slice(0, 32),
+          width: Math.max(1, Math.min(Number(c.width) || 2, 20)),
+        };
+      }).filter(function (c) { return c && c.from && c.to; });
+    }
+    if (Array.isArray(board.frames)) {
+      clean.frames = board.frames.slice(0, MAX_BOARD_ELEMENTS).map(function (f) {
+        if (!f || typeof f !== "object") return null;
+        return {
+          id: typeof f.id === "string" ? f.id.slice(0, 64) : undefined,
+          x: Number(f.x) || 0,
+          y: Number(f.y) || 0,
+          w: Math.max(0, Number(f.w) || 0),
+          h: Math.max(0, Number(f.h) || 0),
+          label: String(f.label || "Section").slice(0, 120),
+          color: String(f.color || "#7b8cff").slice(0, 32),
+          fill: String(f.fill || "rgba(123,140,255,0.06)").slice(0, 64),
+          childIds: Array.isArray(f.childIds) ? f.childIds.slice(0, MAX_BOARD_ELEMENTS).map(String) : [],
+        };
+      }).filter(Boolean);
+    }
+    // Embedded images: bounded count and bounded per-image data URL size so a
+    // crafted file cannot bloat the payload beyond the artifact cap.
+    if (Array.isArray(board.images)) {
+      clean.images = board.images.slice(0, 50).map(function (im) {
+        if (!im || typeof im !== "object") return null;
+        var src = typeof im.src === "string" && im.src.indexOf("data:image/") === 0
+          ? im.src.slice(0, 700000)
+          : null;
+        if (!src) return null;
+        return {
+          id: typeof im.id === "string" ? im.id.slice(0, 64) : undefined,
+          x: Number(im.x) || 0,
+          y: Number(im.y) || 0,
+          w: Math.max(8, Math.min(Number(im.w) || 100, 4000)),
+          h: Math.max(8, Math.min(Number(im.h) || 80, 4000)),
+          src: src,
+        };
+      }).filter(Boolean);
+    }
+    if (Array.isArray(board.groups)) {
+      clean.groups = board.groups.slice(0, 500).map(function (g) {
+        if (!g || typeof g !== "object") return null;
+        return {
+          id: typeof g.id === "string" ? g.id.slice(0, 64) : undefined,
+          childIds: Array.isArray(g.childIds) ? g.childIds.slice(0, MAX_BOARD_ELEMENTS).map(String) : [],
+        };
+      }).filter(function (g) { return g && Array.isArray(g.childIds); });
+    }
+    if (Array.isArray(board.notes)) {
+      clean.notes = board.notes.slice(0, 500).map(function (n) {
+        if (!n || typeof n !== "object") return null;
+        return {
+          id: typeof n.id === "string" ? n.id.slice(0, 64) : undefined,
+          x: Number(n.x) || 0,
+          y: Number(n.y) || 0,
+          text: typeof n.text === "string" ? n.text.slice(0, 5000) : "",
+          author: typeof n.author === "string" ? n.author.slice(0, 80) : "",
+          ts: Number(n.ts) || 0,
+          color: String(n.color || "#ffd166").slice(0, 32),
+          resolved: n.resolved === true,
+        };
+      }).filter(Boolean);
+    }
+    if (
+      typeof board.snapshot_png === "string" &&
+      /^data:image\//i.test(board.snapshot_png)
+    ) {
+      clean.snapshot_png = board.snapshot_png;
+    }
+    if (board.canvas && typeof board.canvas === "object") {
+      clean.canvas = {
+        width: Math.max(1, Math.min(Number(board.canvas.width) || 0, 20000)),
+        height: Math.max(1, Math.min(Number(board.canvas.height) || 0, 20000)),
+      };
+    }
+    return clean;
+  }
+
+  function applyImportedBoard(clean) {
+    if (!clean) return;
+    if (clean.snapshot_png) applySnapshotDataUrl(clean.snapshot_png);
+    state.strokes = clean.strokes;
+    state.undoStack = [];
+    state.redoStack = [];
+    state.shapes = clean.shapes;
+    state.textElements = clean.text_elements;
+    state.connectors = clean.connectors || [];
+    state.frames = clean.frames || [];
+    state.images = clean.images || [];
+    state.groups = clean.groups || [];
+    state.notes = clean.notes || [];
+  }
+
   // ---- .plexiboard format ------------------------------------------------
 
   function serializeBoard(artifact) {
@@ -229,8 +426,13 @@ var WhiteboardManager = (function () {
         grid: { enabled: false, size: 20 },
       },
       strokes: state.strokes || [],
-      text_elements: [],
-      shapes: [],
+      text_elements: state.textElements || [],
+      shapes: state.shapes || [],
+      connectors: state.connectors || [],
+      frames: state.frames || [],
+      images: state.images || [],
+      groups: state.groups || [],
+      notes: state.notes || [],
       layers: [{ id: "layer-1", name: "Layer 1", visible: true, locked: false, z: 0 }],
       snapshot_png: serializeCanvas(state.canvas),
     };
@@ -242,896 +444,22 @@ var WhiteboardManager = (function () {
     const boardData = payload.board || payload.snapshot;
     if (!boardData) return;
     try {
-      const board = typeof boardData === "string" ? JSON.parse(boardData) : boardData;
-      if (board.snapshot_png) applySnapshotDataUrl(board.snapshot_png);
-      if (board.strokes && Array.isArray(board.strokes)) {
-        state.strokes = board.strokes;
+      const board = sanitizeBoard(typeof boardData === "string" ? JSON.parse(boardData) : boardData);
+      if (board && (board.strokes.length || board.shapes.length || board.text_elements.length || board.snapshot_png)) {
+        applyImportedBoard(board);
       } else {
-        // Rebuild strokes from canvas (legacy — no stroke data, canvas only)
-        state.strokes = [];
+        // Fallback to old format
+        if (typeof boardData === "string" && boardData.indexOf("data:image") === 0) {
+          applySnapshotDataUrl(boardData);
+        } else {
+          loadSnapshotFromPayload(artifact);
+        }
       }
     } catch {
-      // Fallback to old format
-      if (typeof boardData === "string" && boardData.indexOf("data:image") === 0) {
-        applySnapshotDataUrl(boardData);
-      } else {
-        loadSnapshotFromPayload(artifact);
-      }
+      loadSnapshotFromPayload(artifact);
     }
   }
 
-  // ---- Export / Import ----------------------------------------------------
-
-  function exportWhiteboardPNG() {
-    if (!state.canvas) return;
-    var dataURL = state.canvas.toDataURL("image/png");
-    var a = document.createElement("a");
-    a.href = dataURL;
-    var title = state.artifact && state.artifact.title ? state.artifact.title.replace(/\s+/g, "-") : "whiteboard";
-    a.download = title + ".png";
-    a.click();
-  }
-
-  function exportWhiteboardJPEG() {
-    if (!state.canvas) return;
-    var dataURL = state.canvas.toDataURL("image/jpeg", 0.92);
-    var a = document.createElement("a");
-    a.href = dataURL;
-    var title = state.artifact && state.artifact.title ? state.artifact.title.replace(/\s+/g, "-") : "whiteboard";
-    a.download = title + ".jpg";
-    a.click();
-  }
-
-  function exportWhiteboardPDF() {
-    if (!state.canvas) return;
-    var dataURL = state.canvas.toDataURL("image/png");
-    var img = new Image();
-    img.onload = function () {
-      var win = window.open("", "_blank");
-      if (!win) return;
-      var title = state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard";
-      win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(title) + "</title>");
-      win.document.write("<style>@page{margin:1cm}body{margin:0;display:flex;justify-content:center;align-items:center;height:100vh;background:#fff}img{max-width:100%;max-height:100vh;object-fit:contain}</style>");
-      win.document.write("</head><body><img src='" + dataURL + "'></body></html>");
-      win.document.close();
-      win.print();
-    };
-    img.src = dataURL;
-  }
-
-  function loadPlexiboardFile(file) {
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) {
-      if (typeof window.showToast === "function") {
-        window.showToast("File too large (max 10MB).", "error");
-      }
-      return;
-    }
-    if (!file.name.endsWith(".plexiboard")) {
-      if (typeof window.showToast === "function") {
-        window.showToast("Invalid file type. Only .plexiboard files are supported.", "error");
-      }
-      return;
-    }
-    var reader = new FileReader();
-    reader.onload = function (e) {
-      try {
-        var board = JSON.parse(e.target.result);
-        if (!board || typeof board !== "object") throw new Error("Invalid board data");
-        if (board.snapshot_png) applySnapshotDataUrl(board.snapshot_png);
-        if (board.strokes && Array.isArray(board.strokes)) {
-          state.strokes = board.strokes;
-        } else {
-          state.strokes = [];
-        }
-        if (board.canvas && board.canvas.width && board.canvas.height) {
-          resizeCanvasToDisplay();
-        }
-        if (board.metadata && board.metadata.tools_used) {
-          console.log("Loaded board with tools:", board.metadata.tools_used);
-        }
-        void persistSnapshot();
-        if (typeof window.showToast === "function") {
-          window.showToast("Whiteboard imported successfully.", "success");
-        }
-      } catch (err) {
-        if (typeof window.showToast === "function") {
-          window.showToast("Failed to import: " + err.message, "error");
-        }
-      }
-    };
-    reader.readAsText(file);
-  }
-
-  // ---- Drawing ----------------------------------------------------------
-
-  function resizeCanvasToDisplay() {
-    if (!state.canvas) return;
-    const rect = state.canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.floor(rect.width));
-    const h = Math.max(1, Math.floor(rect.height));
-    if (state.canvas.width !== w * dpr || state.canvas.height !== h * dpr) {
-      // Preserve current drawing across an internal resolution change.
-      const prev = serializeCanvas(state.canvas);
-      state.canvas.width = w * dpr;
-      state.canvas.height = h * dpr;
-      state.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      state.ctx.lineCap = "round";
-      state.ctx.lineJoin = "round";
-      if (prev) applySnapshotDataUrl(prev);
-    } else {
-      state.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-  }
-
-  function pointerPos(e) {
-    const rect = state.canvas.getBoundingClientRect();
-    return {
-      x: (e.clientX - rect.left),
-      y: (e.clientY - rect.top),
-    };
-  }
-
-  function beginStroke(e) {
-    if (state.readOnly || state.closed) return;
-    if (e.button !== undefined && e.button !== 0) return;
-    state.drawing = true;
-    const p = pointerPos(e);
-    state.lastPointerPos = p;
-    state.currentStroke = {
-      points: [p],
-      color: state.color,
-      width: state.lineWidth,
-      actor_id: currentUserId(),
-    };
-    drawSegment(state.currentStroke, p, p);
-    sendCursor(p);
-  }
-
-  function extendStroke(e) {
-    if (!state.drawing || !state.currentStroke) return;
-    const p = pointerPos(e);
-    state.lastPointerPos = p;
-    const pts = state.currentStroke.points;
-    const prev = pts[pts.length - 1];
-    pts.push(p);
-    drawSegment(state.currentStroke, prev, p);
-    sendCursor(p);
-  }
-
-  function endStroke(e) {
-    if (!state.drawing || !state.currentStroke) return;
-    state.drawing = false;
-    const stroke = state.currentStroke;
-    state.currentStroke = null;
-    if (e) {
-      const p = pointerPos(e);
-      const pts = stroke.points;
-      const prev = pts[pts.length - 1];
-      if (!prev || prev.x !== p.x || prev.y !== p.y) {
-        pts.push(p);
-        drawSegment(stroke, prev, p);
-      }
-    }
-
-    // Save to undo stack
-    if (stroke && stroke.points.length > 1) {
-      state.strokes.push(stroke);
-      state.undoStack.push(stroke);
-      state.redoStack = [];
-      updateUndoButtons();
-    }
-
-    // Broadcast the completed freehand stroke to other subscribers.
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "stroke", {
-        points: stroke.points,
-        color: stroke.color,
-        width: stroke.width,
-        actor_id: stroke.actor_id,
-      });
-    }
-  }
-
-function isValidStrokeColor(color) {
-     return typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color);
-   }
-
-   function drawSegment(stroke, from, to) {
-     if (!state.ctx) return;
-     var color = isValidStrokeColor(stroke.color) ? stroke.color : "#e6e6e6";
-     state.ctx.strokeStyle = color;
-     state.ctx.lineWidth = stroke.width || 3;
-     state.ctx.beginPath();
-     state.ctx.moveTo(from.x, from.y);
-     state.ctx.lineTo(to.x, to.y);
-     state.ctx.stroke();
-   }
-
-   function drawRemoteStroke(stroke) {
-     if (!state.ctx) return;
-     const pts = stroke.points || [];
-     if (pts.length === 0) return;
-     var color = isValidStrokeColor(stroke.color) ? stroke.color : "#b78bff";
-     state.ctx.strokeStyle = color;
-     state.ctx.lineWidth = stroke.width || 3;
-    state.ctx.beginPath();
-    state.ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) {
-      state.ctx.lineTo(pts[i].x, pts[i].y);
-    }
-    state.ctx.stroke();
-  }
-
-  // ---- Undo / Redo ------------------------------------------------------
-
-  function updateUndoButtons() {
-    const undoBtn = $(MODAL_ID + "-undo");
-    const redoBtn = $(MODAL_ID + "-redo");
-    if (undoBtn) undoBtn.disabled = state.undoStack.length === 0 || state.readOnly;
-    if (redoBtn) redoBtn.disabled = state.redoStack.length === 0 || state.readOnly;
-  }
-
-  function undo() {
-    if (state.readOnly || state.undoStack.length === 0) return;
-    const stroke = state.undoStack.pop();
-    state.redoStack.push(stroke);
-    replayStrokes();
-    updateUndoButtons();
-    void persistSnapshot();
-  }
-
-  function redo() {
-    if (state.readOnly || state.redoStack.length === 0) return;
-    const stroke = state.redoStack.pop();
-    state.undoStack.push(stroke);
-    replayStrokes();
-    updateUndoButtons();
-    void persistSnapshot();
-  }
-
-function replayStrokes() {
-      if (!state.ctx || !state.canvas) return;
-      const dpr = window.devicePixelRatio || 1;
-      state.ctx.clearRect(0, 0, state.canvas.width, state.canvas.height);
-      state.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var allStrokes = state.undoStack.concat(state.remoteStrokes);
-      for (let i = 0; i < allStrokes.length; i++) {
-        const s = allStrokes[i];
-        const pts = s.points || [];
-        if (pts.length === 0) continue;
-        var color = isValidStrokeColor(s.color) ? s.color : "#e6e6e6";
-        state.ctx.strokeStyle = color;
-        state.ctx.lineWidth = s.width || 3;
-       state.ctx.beginPath();
-       state.ctx.moveTo(pts[0].x, pts[0].y);
-       for (let j = 1; j < pts.length; j++) {
-         state.ctx.lineTo(pts[j].x, pts[j].y);
-       }
-       state.ctx.stroke();
-     }
-   }
-
-  // ---- Live cursors ------------------------------------------------------
-
-  function sendCursor(pos) {
-    const now = Date.now();
-    if (now - state.lastCursorSent < CURSOR_THROTTLE_MS) return;
-    state.lastCursorSent = now;
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "cursor", {
-        x: pos.x,
-        y: pos.y,
-        color: state.color,
-        name: currentUserName(),
-        actor_id: currentUserId(),
-      });
-    }
-  }
-
-  function applyRemoteCursor(op) {
-    const actorId = op.actor_id == null
-      ? op.user_id
-      : op.actor_id;
-    if (actorId == null) return;
-    state.peers.set(actorId, {
-      x: op.x,
-      y: op.y,
-      color: op.color || colorForPeer(actorId),
-      name: op.name || ("User " + actorId),
-      ts: Date.now(),
-    });
-    renderCursors();
-  }
-
-  function renderCursors() {
-    if (!state.overlayCtx || !state.overlay) return;
-    const octx = state.overlayCtx;
-    octx.clearRect(0, 0, state.overlay.width, state.overlay.height);
-    const dpr = window.devicePixelRatio || 1;
-    octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const now = Date.now();
-    const stale = [];
-    state.peers.forEach((peer, id) => {
-      if (now - peer.ts > MAX_CURSORS_AGE_MS) {
-        stale.push(id);
-        return;
-      }
-      octx.fillStyle = peer.color;
-      octx.beginPath();
-      octx.arc(peer.x, peer.y, 4, 0, Math.PI * 2);
-      octx.fill();
-      octx.fillStyle = peer.color;
-      octx.font = "11px Inter, sans-serif";
-      const label = peer.name;
-      const tw = octx.measureText(label).width;
-      octx.fillRect(peer.x + 6, peer.y - 16, tw + 8, 14);
-      octx.fillStyle = "#0c0c12";
-      octx.fillText(label, peer.x + 10, peer.y - 5);
-    });
-    stale.forEach((id) => state.peers.delete(id));
-  }
-
-  function startCursorReaper() {
-    if (state.cursorTimer) clearInterval(state.cursorTimer);
-    state.cursorTimer = setInterval(renderCursors, 1000);
-  }
-
-  // ---- Snapshot persistence ---------------------------------------------
-
-  async function persistSnapshot() {
-    if (state.readOnly || !state.artifactId || state.closed) return;
-    const boardData = serializeBoard(state.artifact);
-    if (!boardData) return;
-    const payload = Object.assign(
-      {},
-      (state.artifact && state.artifact.payload) || {},
-      { board: boardData },
-    );
-    if (typeof window.PlexiAPI !== "undefined" &&
-        typeof window.PlexiAPI.updateArtifact === "function") {
-      const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
-        payload: payload,
-      });
-      if (res && res.error) {
-        if (typeof window.showToast === "function") {
-          window.showToast(
-            "Whiteboard save failed: " + (res.error.message || "error"),
-            "error",
-          );
-        }
-        return;
-      }
-      if (state.artifact) state.artifact.payload = payload;
-    }
-  }
-
-  function startSnapshotTimer() {
-    if (state.snapshotTimer) clearInterval(state.snapshotTimer);
-    state.snapshotTimer = setInterval(() => void persistSnapshot(), SNAPSHOT_INTERVAL_MS);
-  }
-
-  // ---- Remote op application --------------------------------------------
-
-  function handleRemoteOp(artifactId, actorId, op) {
-    if (state.closed) return;
-    if (String(artifactId) !== String(state.artifactId)) return;
-    if (!op || !op.op_type) return;
-    if (op.op_type === "stroke") {
-      drawRemoteStroke(op);
-      if (op.points && op.points.length > 1) {
-        var remoteStroke = {
-          points: op.points,
-          color: op.color,
-          width: op.width,
-          actor_id: op.actor_id || actorId,
-        };
-        state.strokes.push(remoteStroke);
-        state.remoteStrokes.push(remoteStroke);
-      }
-    } else if (op.op_type === "cursor") {
-      applyRemoteCursor(op);
-    }
-  }
-
-  function handleRemoteSync(artifactId, snapshot) {
-    if (state.closed) return;
-    if (String(artifactId) !== String(state.artifactId)) return;
-    if (!snapshot) return;
-    if (snapshot.payload && snapshot.payload.board) {
-      loadBoardFromPayload({ payload: snapshot.payload });
-      if (state.artifact) state.artifact.payload = snapshot.payload;
-    } else if (snapshot.payload && snapshot.payload.snapshot) {
-      applySnapshotDataUrl(snapshot.payload.snapshot);
-      if (state.artifact) state.artifact.payload = snapshot.payload;
-    } else if (typeof snapshot.snapshot === "string") {
-      applySnapshotDataUrl(snapshot.snapshot);
-    }
-  }
-
-  // ---- Modal lifecycle ---------------------------------------------------
-
-   function ensureModal() {
-     if ($(MODAL_ID)) return;
-     if (typeof window.ArtifactPanel === "undefined") {
-       buildFallbackModal();
-       wireControls();
-       return;
-     }
-     const canvasHtml =
-       '<div class="whiteboard-toolbar">' +
-         '<div class="whiteboard-field">' +
-           '<label for="' + MODAL_ID + '-color"><i class="ph ph-palette"></i></label>' +
-           '<input type="color" id="' + MODAL_ID + '-color" value="#e6e6e6">' +
-         '</div>' +
-         '<div class="whiteboard-field">' +
-           '<label for="' + MODAL_ID + '-width"><i class="ph ph-circle"></i></label>' +
-           '<input type="range" id="' + MODAL_ID + '-width" min="1" max="20" value="3">' +
-         '</div>' +
-         '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-         '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
-         '<button id="' + MODAL_ID + '-clear" class="whiteboard-tool-btn" title="Clear"><i class="ph ph-trash"></i></button>' +
-          '<button id="' + MODAL_ID + '-save" class="whiteboard-tool-btn" title="Save snapshot"><i class="ph ph-floppy-disk"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-png" class="whiteboard-tool-btn" title="Export PNG"><i class="ph ph-image"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-jpeg" class="whiteboard-tool-btn" title="Export JPEG"><i class="ph ph-file-jpg"></i></button>' +
-          '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
-          '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
-          '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
-          '<span class="whiteboard-status" id="' + MODAL_ID + '-status">Connected</span>' +
-         '<span class="whiteboard-readonly-badge hidden" id="' + MODAL_ID + '-readonly"><i class="ph ph-lock"></i> Read-only</span>' +
-       '</div>' +
-       '<div class="whiteboard-stage">' +
-         '<canvas id="' + MODAL_ID + '-canvas" class="whiteboard-canvas"></canvas>' +
-         '<canvas id="' + MODAL_ID + '-overlay" class="whiteboard-overlay"></canvas>' +
-       '</div>';
-     window.ArtifactPanel.createPanel({
-       modalId: MODAL_ID,
-       title: state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard",
-       icon: PHOSPHOR_ICON,
-       contentHtml: canvasHtml,
-       onOpen: function () {
-         // Canvas setup + snapshot load is handled in openWhiteboard
-       },
-       onClose: closeWhiteboard,
-     });
-     wireControls();
-   }
-
-   function buildFallbackModal() {
-     var modal = document.createElement("div");
-     modal.id = MODAL_ID;
-     modal.style.cssText = "position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:9999;display:flex;flex-direction:column;background:#16161f;border:1px solid #2a2a36;border-radius:16px;box-shadow:0 8px 32px rgba(0,0,0,0.5);width:min(92vw,1100px);height:min(88vh,760px);overflow:hidden;";
-     modal.innerHTML =
-       '<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid #2a2a36;cursor:grab;user-select:none;" id="' + MODAL_ID + '-header">' +
-         '<span style="font-weight:600;color:#e6e6f0;">' + escapeHtmlText(state.artifact && state.artifact.title ? state.artifact.title : "Whiteboard") + '</span>' +
-         '<button id="' + MODAL_ID + '-close" style="background:none;border:none;color:#b6b6c2;cursor:pointer;font-size:18px;padding:0 4px;">&times;</button>' +
-       '</div>' +
-       '<div style="flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden;" id="' + MODAL_ID + '-body">' +
-         '<div class="whiteboard-toolbar" style="padding:8px 12px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #2a2a36;flex-shrink:0;">' +
-           '<div class="whiteboard-field"><label for="' + MODAL_ID + '-color"><i class="ph ph-palette"></i></label><input type="color" id="' + MODAL_ID + '-color" value="#e6e6e6"></div>' +
-           '<div class="whiteboard-field"><label for="' + MODAL_ID + '-width"><i class="ph ph-circle"></i></label><input type="range" id="' + MODAL_ID + '-width" min="1" max="20" value="3"></div>' +
-           '<button id="' + MODAL_ID + '-undo" class="whiteboard-tool-btn" title="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-           '<button id="' + MODAL_ID + '-redo" class="whiteboard-tool-btn" title="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
-           '<button id="' + MODAL_ID + '-clear" class="whiteboard-tool-btn" title="Clear"><i class="ph ph-trash"></i></button>' +
-            '<button id="' + MODAL_ID + '-save" class="whiteboard-tool-btn" title="Save snapshot"><i class="ph ph-floppy-disk"></i></button>' +
-            '<button id="' + MODAL_ID + '-export-png" class="whiteboard-tool-btn" title="Export PNG"><i class="ph ph-image"></i></button>' +
-            '<button id="' + MODAL_ID + '-export-jpeg" class="whiteboard-tool-btn" title="Export JPEG"><i class="ph ph-file-jpg"></i></button>' +
-            '<button id="' + MODAL_ID + '-print" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
-            '<input type="file" id="' + MODAL_ID + '-import-file" accept=".plexiboard" style="display:none">' +
-            '<button id="' + MODAL_ID + '-import" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
-            '<span class="whiteboard-status" id="' + MODAL_ID + '-status">Connected</span>' +
-           '<span class="whiteboard-readonly-badge hidden" id="' + MODAL_ID + '-readonly"><i class="ph ph-lock"></i> Read-only</span>' +
-         '</div>' +
-         '<div class="whiteboard-stage" style="flex:1;position:relative;min-height:0;">' +
-           '<canvas id="' + MODAL_ID + '-canvas" class="whiteboard-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;"></canvas>' +
-           '<canvas id="' + MODAL_ID + '-overlay" class="whiteboard-overlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>' +
-         '</div>' +
-       '</div>';
-      document.body.appendChild(modal);
-      var header = $(MODAL_ID + '-header');
-      if (header) {
-       header.addEventListener("mousedown", function (e) {
-         if (e.button !== 0) return;
-         var startX = e.clientX;
-         var startY = e.clientY;
-         var origLeft = modal.offsetLeft;
-         var origTop = modal.offsetTop;
-         function onMove(me) {
-           var dx = me.clientX - startX;
-           var dy = me.clientY - startY;
-           modal.style.left = (origLeft + dx) + "px";
-           modal.style.top = (origTop + dy) + "px";
-           modal.style.transform = "none";
-         }
-         function onUp() {
-           document.removeEventListener("mousemove", onMove);
-           document.removeEventListener("mouseup", onUp);
-         }
-         document.addEventListener("mousemove", onMove);
-         document.addEventListener("mouseup", onUp);
-       });
-     }
-     var closeBtn = $(MODAL_ID + '-close');
-     if (closeBtn) {
-       closeBtn.addEventListener("click", closeWhiteboard);
-     }
-   }
-
-  function wireControls() {
-    const saveBtn = $(MODAL_ID + "-save");
-    if (saveBtn) saveBtn.addEventListener("click", function () { void persistSnapshot(); });
-
-    const clearBtn = $(MODAL_ID + "-clear");
-    if (clearBtn) {
-      clearBtn.addEventListener("click", function () {
-        if (state.readOnly) {
-          if (typeof window.showToast === "function") {
-            window.showToast("This whiteboard is read-only.", "info");
-          }
-          return;
-        }
-         if (state.ctx) {
-           state.ctx.clearRect(0, 0, state.canvas.width, state.canvas.height);
-         }
-         state.strokes = [];
-         state.undoStack = [];
-         state.redoStack = [];
-         state.remoteStrokes = [];
-         updateUndoButtons();
-         void persistSnapshot();
-      });
-    }
-
-    const undoBtn = $(MODAL_ID + "-undo");
-    if (undoBtn) undoBtn.addEventListener("click", undo);
-
-     const redoBtn = $(MODAL_ID + "-redo");
-     if (redoBtn) redoBtn.addEventListener("click", redo);
-
-     const exportPngBtn = $(MODAL_ID + "-export-png");
-     if (exportPngBtn) exportPngBtn.addEventListener("click", exportWhiteboardPNG);
-
-     const exportJpegBtn = $(MODAL_ID + "-export-jpeg");
-     if (exportJpegBtn) exportJpegBtn.addEventListener("click", exportWhiteboardJPEG);
-
-     const printBtn = $(MODAL_ID + "-print");
-     if (printBtn) printBtn.addEventListener("click", exportWhiteboardPDF);
-
-     const importBtn = $(MODAL_ID + "-import");
-     const importFile = $(MODAL_ID + "-import-file");
-     if (importBtn && importFile) {
-       importBtn.addEventListener("click", function () { importFile.click(); });
-       importFile.addEventListener("change", function () {
-         if (importFile.files && importFile.files[0]) {
-           loadPlexiboardFile(importFile.files[0]);
-           importFile.value = "";
-         }
-       });
-     }
-
-     const colorInput = $(MODAL_ID + "-color");
-    if (colorInput) {
-      colorInput.addEventListener("input", function () {
-        state.color = colorInput.value;
-        sendCursor(state.lastPointerPos);
-      });
-    }
-
-    const widthInput = $(MODAL_ID + "-width");
-    if (widthInput) {
-      widthInput.addEventListener("input", function () {
-        state.lineWidth = Number(widthInput.value) || 3;
-      });
-    }
-
-    const canvas = $(MODAL_ID + "-canvas");
-    if (canvas) {
-      canvas.addEventListener("pointerdown", beginStroke);
-      canvas.addEventListener("pointermove", extendStroke);
-      window.addEventListener("pointerup", endStroke);
-      canvas.addEventListener("pointerleave", endStroke);
-    }
-
-    document.addEventListener("keydown", onKeydown);
-  }
-
-  function onKeydown(e) {
-    if (state.closed) return;
-    if (e.key === "Escape" && !state.readOnly) {
-      closeWhiteboard();
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key === "z") {
-      e.preventDefault();
-      undo();
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key === "Z") {
-      e.preventDefault();
-      redo();
-    }
-  }
-
-  function openWhiteboard(artifact) {
-    if (!artifact || artifact.id == null) {
-      if (typeof window.showToast === "function") {
-        window.showToast("Cannot open whiteboard: missing artifact.", "error");
-      }
-      return;
-    }
-    if (artifact.artifact_type && artifact.artifact_type !== "whiteboard") {
-      if (typeof window.showToast === "function") {
-        window.showToast("That artifact is not a whiteboard.", "info");
-      }
-      return;
-    }
-
-    // Standalone mode: render directly in body
-    if (window.__STANDALONE__) {
-      renderStandalone(artifact);
-      return;
-    }
-
-    state.artifact = artifact;
-    state.artifactId = artifact.id;
-    state.readOnly = !canEdit(artifact);
-    state.closed = false;
-    state.color = artifact.payload && artifact.payload.color ? artifact.payload.color : "#e6e6e6";
-    state.lineWidth = 3;
-    state.peers = new Map();
-     state.strokes = [];
-     state.undoStack = [];
-     state.redoStack = [];
-     state.remoteStrokes = [];
- 
-     ensureModal();
-    if (!$(MODAL_ID)) return;
-
-    // Update title
-    const titleEl = document.querySelector("#" + MODAL_ID + " .artifact-panel-title");
-    if (titleEl) titleEl.textContent = artifact.title || ("Whiteboard #" + artifact.id);
-
-    const colorInput = $(MODAL_ID + "-color");
-    if (colorInput) colorInput.value = state.color;
-    const widthInput = $(MODAL_ID + "-width");
-    if (widthInput) widthInput.value = String(state.lineWidth);
-
-    state.canvas = $(MODAL_ID + "-canvas");
-    state.overlay = $(MODAL_ID + "-overlay");
-    state.ctx = state.canvas ? state.canvas.getContext("2d") : null;
-    state.overlayCtx = state.overlay ? state.overlay.getContext("2d") : null;
-
-    const readonlyBadge = $(MODAL_ID + "-readonly");
-    if (readonlyBadge) readonlyBadge.classList.toggle("hidden", !state.readOnly);
-    const saveBtn = $(MODAL_ID + "-save");
-    if (saveBtn) {
-      saveBtn.classList.toggle("hidden", state.readOnly);
-      saveBtn.disabled = state.readOnly;
-    }
-    const clearBtn = $(MODAL_ID + "-clear");
-    if (clearBtn) {
-      clearBtn.classList.toggle("hidden", state.readOnly);
-      clearBtn.disabled = state.readOnly;
-    }
-    const undoBtn = $(MODAL_ID + "-undo");
-    if (undoBtn) undoBtn.disabled = state.readOnly;
-    const redoBtn = $(MODAL_ID + "-redo");
-    if (redoBtn) redoBtn.disabled = state.readOnly;
-    const colorField = document.querySelector("#" + MODAL_ID + " .whiteboard-field");
-    if (colorField) colorField.classList.toggle("disabled", state.readOnly);
-
-    const statusEl = $(MODAL_ID + "-status");
-    if (statusEl) {
-      statusEl.textContent = state.readOnly ? "Read-only" : "Connected";
-      statusEl.className = "whiteboard-status " + (state.readOnly ? "readonly" : "live");
-    }
-
-    // Show via ArtifactPanel or fallback
-    if (typeof window.ArtifactPanel !== "undefined") {
-      window.ArtifactPanel.openPanel(MODAL_ID);
-    }
-
-    // Size the canvases once laid out, then paint the last saved snapshot.
-    requestAnimationFrame(function () {
-      resizeCanvasToDisplay();
-      loadBoardFromPayload(artifact);
-      renderCursors();
-      updateUndoButtons();
-    });
-
-    // Join the live session and ask for any newer authoritative snapshot.
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId);
-      state.subscribed = true;
-    }
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
-    }
-
-    if (!state.readOnly) {
-      startSnapshotTimer();
-      startCursorReaper();
-    }
-  }
-
-  function closeWhiteboard() {
-    if (state.closed) return;
-    if (state.snapshotTimer) {
-      clearInterval(state.snapshotTimer);
-      state.snapshotTimer = null;
-    }
-    if (state.cursorTimer) {
-      clearInterval(state.cursorTimer);
-      state.cursorTimer = null;
-    }
-    // Flush the latest board before leaving so the persisted snapshot is fresh.
-    void persistSnapshot();
-
-    if (state.subscribed && state.artifactId) {
-      if (typeof window.WebSocketManager !== "undefined" &&
-          typeof window.WebSocketManager.unsubscribeArtifact === "function") {
-        window.WebSocketManager.unsubscribeArtifact(state.artifactId);
-      }
-      state.subscribed = false;
-    }
-
-    state.peers = new Map();
-    if (state.overlayCtx && state.overlay) {
-      state.overlayCtx.clearRect(0, 0, state.overlay.width, state.overlay.height);
-    }
-    state.closed = true;
-    state.artifactId = null;
-    state.artifact = null;
-    state.canvas = null;
-    state.ctx = null;
-    state.overlay = null;
-    state.overlayCtx = null;
-     state.strokes = [];
-     state.undoStack = [];
-     state.redoStack = [];
-     state.remoteStrokes = [];
-
-     if (typeof window.ArtifactPanel !== "undefined") {
-      window.ArtifactPanel.closePanel(MODAL_ID);
-    } else {
-      var fallback = $(MODAL_ID);
-      if (fallback && fallback.parentNode) fallback.parentNode.removeChild(fallback);
-    }
-  }
-
-  // ---- Standalone mode --------------------------------------------------
-
-  function renderStandalone(artifact) {
-    state.artifact = artifact;
-    state.artifactId = artifact.id;
-    state.readOnly = !canEdit(artifact);
-    state.closed = false;
-    state.color = "#e6e6e6";
-    state.lineWidth = 3;
-    state.peers = new Map();
-     state.strokes = [];
-     state.undoStack = [];
-     state.redoStack = [];
-     state.remoteStrokes = [];
- 
-     document.body.innerHTML =
-      '<div style="display:flex;flex-direction:column;height:100vh;background:#0e0e15;">' +
-        '<div class="whiteboard-toolbar" style="padding:8px 12px;background:#16161f;border-bottom:1px solid #2a2a36;display:flex;align-items:center;gap:12px;flex-shrink:0;">' +
-          '<div class="whiteboard-field">' +
-            '<label for="' + MODAL_ID + '-color-std"><i class="ph ph-palette"></i></label>' +
-            '<input type="color" id="' + MODAL_ID + '-color-std" value="#e6e6e6">' +
-          '</div>' +
-          '<div class="whiteboard-field">' +
-            '<label for="' + MODAL_ID + '-width-std"><i class="ph ph-circle"></i></label>' +
-            '<input type="range" id="' + MODAL_ID + '-width-std" min="1" max="20" value="3">' +
-          '</div>' +
-          '<button id="' + MODAL_ID + '-undo-std" class="whiteboard-tool-btn" title="Undo"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-          '<button id="' + MODAL_ID + '-redo-std" class="whiteboard-tool-btn" title="Redo"><i class="ph ph-arrow-clockwise"></i></button>' +
-          '<button id="' + MODAL_ID + '-clear-std" class="whiteboard-tool-btn" title="Clear"><i class="ph ph-trash"></i></button>' +
-          '<button id="' + MODAL_ID + '-save-std" class="whiteboard-tool-btn" title="Save snapshot"><i class="ph ph-floppy-disk"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-png-std" class="whiteboard-tool-btn" title="Export PNG"><i class="ph ph-image"></i></button>' +
-          '<button id="' + MODAL_ID + '-export-jpeg-std" class="whiteboard-tool-btn" title="Export JPEG"><i class="ph ph-file-jpg"></i></button>' +
-          '<button id="' + MODAL_ID + '-print-std" class="whiteboard-tool-btn" title="Print"><i class="ph ph-printer"></i></button>' +
-          '<input type="file" id="' + MODAL_ID + '-import-file-std" accept=".plexiboard" style="display:none">' +
-          '<button id="' + MODAL_ID + '-import-std" class="whiteboard-tool-btn" title="Import .plexiboard"><i class="ph ph-folder-open"></i></button>' +
-          '<span style="flex:1;"></span>' +
-          '<span class="whiteboard-status live" id="' + MODAL_ID + '-status-std">Connected</span>' +
-        '</div>' +
-        '<div style="flex:1;position:relative;min-height:0;">' +
-          '<canvas id="' + MODAL_ID + '-canvas" style="position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;"></canvas>' +
-          '<canvas id="' + MODAL_ID + '-overlay" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>' +
-        '</div>' +
-      '</div>';
-
-    document.title = (artifact.title || "Whiteboard") + " - Plexichat";
-    document.body.style.margin = "0";
-    document.body.style.overflow = "hidden";
-
-    state.canvas = $(MODAL_ID + "-canvas");
-    state.overlay = $(MODAL_ID + "-overlay");
-    state.ctx = state.canvas ? state.canvas.getContext("2d") : null;
-    state.overlayCtx = state.overlay ? state.overlay.getContext("2d") : null;
-
-    const colorInput = $(MODAL_ID + "-color-std");
-    if (colorInput) {
-      colorInput.addEventListener("input", function () {
-        state.color = colorInput.value;
-      });
-    }
-    const widthInput = $(MODAL_ID + "-width-std");
-    if (widthInput) {
-      widthInput.addEventListener("input", function () {
-        state.lineWidth = Number(widthInput.value) || 3;
-      });
-    }
-
-    $(MODAL_ID + "-undo-std").addEventListener("click", undo);
-    $(MODAL_ID + "-redo-std").addEventListener("click", redo);
-    $(MODAL_ID + "-clear-std").addEventListener("click", function () {
-      if (state.readOnly) return;
-      if (state.ctx) {
-        state.ctx.clearRect(0, 0, state.canvas.width, state.canvas.height);
-      }
-       state.strokes = [];
-       state.undoStack = [];
-       state.redoStack = [];
-       state.remoteStrokes = [];
-       updateUndoButtons();
-       void persistSnapshot();
-    });
-     $(MODAL_ID + "-save-std").addEventListener("click", function () { void persistSnapshot(); });
-
-     const exportPngStdBtn = $(MODAL_ID + "-export-png-std");
-     if (exportPngStdBtn) exportPngStdBtn.addEventListener("click", exportWhiteboardPNG);
-
-     const exportJpegStdBtn = $(MODAL_ID + "-export-jpeg-std");
-     if (exportJpegStdBtn) exportJpegStdBtn.addEventListener("click", exportWhiteboardJPEG);
-
-     const printStdBtn = $(MODAL_ID + "-print-std");
-     if (printStdBtn) printStdBtn.addEventListener("click", exportWhiteboardPDF);
-
-     const importStdBtn = $(MODAL_ID + "-import-std");
-     const importFileStd = $(MODAL_ID + "-import-file-std");
-     if (importStdBtn && importFileStd) {
-       importStdBtn.addEventListener("click", function () { importFileStd.click(); });
-       importFileStd.addEventListener("change", function () {
-         if (importFileStd.files && importFileStd.files[0]) {
-           loadPlexiboardFile(importFileStd.files[0]);
-           importFileStd.value = "";
-         }
-       });
-     }
-
-     state.canvas.addEventListener("pointerdown", beginStroke);
-    state.canvas.addEventListener("pointermove", extendStroke);
-    window.addEventListener("pointerup", endStroke);
-    state.canvas.addEventListener("pointerleave", endStroke);
-
-    requestAnimationFrame(function () {
-      resizeCanvasToDisplay();
-      loadBoardFromPayload(artifact);
-      renderCursors();
-      updateUndoButtons();
-    });
-
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.subscribeArtifact === "function") {
-      window.WebSocketManager.subscribeArtifact(state.artifactId);
-      state.subscribed = true;
-    }
-    if (typeof window.WebSocketManager !== "undefined" &&
-        typeof window.WebSocketManager.sendArtifactOp === "function") {
-      window.WebSocketManager.sendArtifactOp(state.artifactId, "snapshot_request", {});
-    }
-
-    if (!state.readOnly) {
-      startSnapshotTimer();
-      startCursorReaper();
-    }
-  }
 
   // ---- Create flow -------------------------------------------------------
 
@@ -1232,6 +560,53 @@ function replayStrokes() {
       openWhiteboard(window.__ARTIFACT_DATA__);
     }
   }
+
+  // ---- Extracted-section wiring (W3-RFB refactor) -------------------------
+  // __ctx is fully populated before any extracted factory runs; the
+  // factories only close over it, so cross-section calls stay order-safe.
+  var __ctx = {};
+  Object.assign(__ctx, {
+    MODAL_ID,
+    PHOSPHOR_ICON,
+    SNAPSHOT_INTERVAL_MS,
+    CURSOR_THROTTLE_MS,
+    MAX_CURSORS_AGE_MS,
+    state,
+    $,
+    escapeHtmlText,
+    currentUserId,
+    currentUserName,
+    canEdit,
+    colorForPeer,
+    serializeCanvas,
+    applySnapshotDataUrl,
+    sanitizeBoard,
+    applyImportedBoard,
+    serializeBoard,
+    loadBoardFromPayload,
+  });
+
+  Object.assign(__ctx, createBoardIo(__ctx));
+  Object.assign(__ctx, createDraw(__ctx));
+  Object.assign(__ctx, createHistoryUi(__ctx));
+  Object.assign(__ctx, createSelectUi(__ctx));
+  Object.assign(__ctx, createConnectorsUi(__ctx));
+  Object.assign(__ctx, createCollab(__ctx));
+  Object.assign(__ctx, createTemplatesUi(__ctx));
+  Object.assign(__ctx, createToolsUi(__ctx));
+  Object.assign(__ctx, createMarqueeUi(__ctx));
+  Object.assign(__ctx, createArrangeUi(__ctx));
+  Object.assign(__ctx, createImagesUi(__ctx));
+  Object.assign(__ctx, createMinimapNotes(__ctx));
+  Object.assign(__ctx, createLifecycle(__ctx));
+  Object.assign(__ctx, createOpenClose(__ctx));
+
+  // Hoisted delegates so the rest of this module and its public API can
+  // keep referencing extracted sections by their original names.
+  function closeWhiteboard(...a) { return __ctx.closeWhiteboard(...a); }
+  function handleRemoteOp(...a) { return __ctx.handleRemoteOp(...a); }
+  function handleRemoteSync(...a) { return __ctx.handleRemoteSync(...a); }
+  function openWhiteboard(...a) { return __ctx.openWhiteboard(...a); }
 
   return {
     init,

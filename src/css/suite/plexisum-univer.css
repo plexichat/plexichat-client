@@ -1,0 +1,111 @@
+/* Univer renderer host — theme integration for the PlexiSum workspace.
+ *
+ * Engine version: @univerjs/* pinned exactly at 0.25.1 (the latest stable
+ * release; the 1.0.0-* tags on npm are pre-release). The renderer dynamic-
+ * imports the full graph it touches (core, preset-sheets-core, engine-render,
+ * design, ui, sheets-ui, docs-ui, sheets-formula-ui, sheets-numfmt-ui), and
+ * package.json pins EVERY one of those as an exact dependency so a future
+ * upgrade cannot silently mix a preset at one version with a direct import at
+ * another — bump them all together and re-run scripts/bench-sum.cjs.
+ *
+ * Univer's design system consumes --univer-* tokens. We map the app's own
+ * theme variables onto the most impactful tokens so the Univer UI (toolbar,
+ * formula bar, sheet tabs, selection chrome) matches whichever of the seven
+ * app themes is active. Light themes get the default Univer palette with our
+ * accent; dark themes override the surfaces and borders.
+ */
+
+.plexisum-univer-host {
+    --univer-primary-color: var(--primary, #6c5ce7);
+    --univer-primary-color-hover: var(--primary-hover, #5a4bd1);
+    --univer-primary-color-light: color-mix(in srgb, var(--primary, #6c5ce7) 14%, transparent);
+    --univer-brand-color: var(--primary, #6c5ce7);
+    --univer-scrollbar-thumb-color: var(--border-color, #3a3f4b);
+    --univer-scrollbar-thumb-hover-color: var(--text-muted, #8b93a7);
+    --univer-font-family: inherit;
+
+    position: relative;
+    min-height: 320px;
+}
+
+/* Layout: Univer's root sizes with height:100% chains. Chrome treats a
+   flex-derived height (the grid host's flex:1 + min-height) as INDEFINITE
+   for in-flow percentage children, so the chain collapses and the sheet
+   canvas mounts at 0 height (invisible grid). Absolute-filling the app root
+   against the relative host gives every inner height:100% a definite
+   containing block (verified: absolute percentages resolve to the host's
+   real height where static ones resolve to 0), and the sheet area flexes to
+   fill below the toolbar/formula bar. */
+.plexisum-univer-host > div:first-child {
+    position: absolute;
+    inset: 0;
+}
+
+/* Univer's app root renders a leading EMPTY spacer div (child [0], the
+   legacy layout-panels container) before the toolbar header [1] and the
+   sheet area [2]. All three carry flex sizing; if the spacer keeps its
+   flex-1 it eats half the host height and the sheet canvas collapses.
+   Collapse the spacer and give the sheet area (child [2], a SECTION) the
+   full remaining height. */
+.plexisum-univer-host > div:first-child > :first-child {
+    flex: 0 0 auto;
+    min-height: 0;
+}
+
+.plexisum-univer-host > div:first-child > :nth-child(3) {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.plexisum-univer-host .univer-app,
+.plexisum-univer-host .univer-container,
+.plexisum-univer-host .univer-render-canvas {
+    background: var(--surface, #1e2128);
+    color: var(--text, #e6e9f0);
+}
+
+.plexisum-univer-host .univer-toolbar,
+.plexisum-univer-host .univer-formula-bar,
+.plexisum-univer-host .univer-sheet-bar,
+.plexisum-univer-host .univer-statusbar {
+    background: var(--surface-elevated, #232733) !important;
+    border-color: var(--border-color, #2f3440) !important;
+    color: var(--text, #e6e9f0) !important;
+}
+
+.plexisum-univer-host .univer-button,
+.plexisum-univer-host .univer-menu-item {
+    color: var(--text, #e6e9f0) !important;
+}
+
+.plexisum-univer-host .univer-button:hover,
+.plexisum-univer-host .univer-menu-item:hover {
+    background: var(--hover, rgb(255, 255, 255, 0.06)) !important;
+}
+
+/* Selection chrome follows the app accent. */
+.plexisum-univer-host .univer-selection {
+    border-color: var(--primary, #6c5ce7) !important;
+    background: color-mix(in srgb, var(--primary, #6c5ce7) 18%, transparent) !important;
+}
+
+.plexisum-univer-host .univer-sheet-bar-tab.active {
+    color: var(--primary, #6c5ce7) !important;
+    border-bottom-color: var(--primary, #6c5ce7) !important;
+}
+
+/* Read-only host: subtle overlay hint without blocking view. */
+.plexisum-univer-host.is-readonly::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 14px,
+        rgb(127, 127, 127, 0.05) 14px,
+        rgb(127, 127, 127, 0.05) 28px
+    );
+    z-index: 3;
+}

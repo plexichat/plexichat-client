@@ -74,7 +74,7 @@ export async function showVoiceRecorder() {
         }, 1000);
 
     } catch {
-        if (typeof showToast === 'function') showToast('Microphone access denied', 'error');
+        if (typeof showToast === 'function') window.showToast('Microphone access denied', 'error');
         recorder.classList.add('hidden');
         _voiceStartTime = null;
     }
@@ -113,40 +113,34 @@ export async function _sendVoiceRecording() {
 
     const conversationId = AppState?.currentChannel?.id;
     if (!conversationId) {
-        if (typeof showToast === 'function') showToast('No channel selected', 'error');
+        if (typeof showToast === 'function') window.showToast('No channel selected', 'error');
         return;
     }
 
     const MAX_AUDIO_BYTES = 3.75 * 1024 * 1024;
     if (blob.size > MAX_AUDIO_BYTES) {
-        if (typeof showToast === 'function') showToast('Voice message too long (max ~2 minutes). Please re-record.', 'error');
+        if (typeof showToast === 'function') window.showToast('Voice message too long (max ~2 minutes). Please re-record.', 'error');
         return;
     }
 
     try {
-        const arrayBuffer = await blob.arrayBuffer();
-        const bytes = new Uint8Array(arrayBuffer);
-        let binary = '';
-        const chunkSize = 8192;
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
-        }
-        const base64Audio = btoa(binary);
-        const result = await PlexiAPI.sendVoiceMessage(
+        // Upload the recording as multipart. The server's storage-URL screen
+        // rejects ``data:`` URLs outright (SSRF/XSS hardening), so the old
+        // base64 data-URL payload was always refused with 400 and the voice
+        // message never sent. The multipart endpoint stores the blob and
+        // returns a real URL instead.
+        const result = await PlexiAPI.uploadVoiceMessage(
             conversationId,
             durationMs,
-            `voice_${Date.now()}.webm`,
-            'audio/webm',
-            blob.size,
-            `data:audio/webm;base64,${base64Audio}`
+            blob
         );
         if (result.error) {
-            if (typeof showToast === 'function') showToast('Failed to send voice message: ' + result.error.message, 'error');
+            if (typeof showToast === 'function') window.showToast('Failed to send voice message: ' + result.error.message, 'error');
         } else {
-            if (typeof showToast === 'function') showToast('Voice message sent!', 'success');
+            if (typeof showToast === 'function') window.showToast('Voice message sent!', 'success');
         }
     } catch {
-        if (typeof showToast === 'function') showToast('Failed to send voice message', 'error');
+        if (typeof showToast === 'function') window.showToast('Failed to send voice message', 'error');
     } finally {
         _voiceChunks = [];
     }

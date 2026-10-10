@@ -1,0 +1,108 @@
+(function () {
+    // Token arrives ONLY via the URL fragment (#token=...): a fragment is
+    // NEVER sent to the server, so it stays out of access logs, proxy logs,
+    // and Referer headers. The legacy ?token= query variant is deliberately
+    // NOT read — query strings hit the server on every request and leak into
+    // browser history and "link copied" shares (M4). After reading, scrub the
+    // location so the token does not persist in history state for the tab.
+    var hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    var tokenParam = hashParams.get("token");
+    var tokenField = document.getElementById("token");
+    if (tokenParam && tokenField) {
+        tokenField.value = tokenParam;
+        // Strip token from the visible URL.
+        var cleanedUrl = window.location.origin + window.location.pathname;
+        if (window.history && typeof window.history.replaceState === "function") {
+            window.history.replaceState(null, "", cleanedUrl);
+        }
+    }
+
+    var form = document.getElementById("reset-password-form");
+    var errorMessage = document.getElementById("error-message");
+    var submitBtn = document.getElementById("submit-btn");
+
+    // This file is loaded on reset-password.html, but it must survive being
+    // evaluated anywhere: wiring listeners onto a missing element throws on a
+    // null reference and aborts the whole script. Do nothing instead.
+    if (!form || !errorMessage || !submitBtn || !tokenField) return;
+
+    form.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        errorMessage.textContent = "";
+
+        var token = document.getElementById("token").value;
+        var password = document.getElementById("password").value;
+        var confirmPassword =
+            document.getElementById("confirm-password").value;
+        var serverAddress =
+            (window.PLEXICHAT_CONFIG?.serverUrl || "").trim() ||
+            localStorage.getItem("plexichat_server_url") ||
+            localStorage.getItem("plexichat_server_address") ||
+            window.PLEXICHAT_DEFAULT_SERVER ||
+            window.location.origin;
+
+        if (password !== confirmPassword) {
+            errorMessage.textContent = "Passwords do not match.";
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Resetting...";
+
+        try {
+            var apiUrl =
+                serverAddress.replace(/\/$/, "") +
+                "/api/v1/auth/password-reset/confirm";
+            var response = await fetch(apiUrl, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "X-Plexichat-Request": "1",
+                },
+                credentials: "include",
+                body: JSON.stringify({
+                    token: token,
+                    new_password: password,
+                }),
+            });
+            var result = await response.json();
+
+            if (result.error) {
+                errorMessage.textContent = result.error.message;
+            } else {
+                alert(
+                    "Password has been successfully reset. You can now sign in.",
+                );
+                window.location.href = "/index.html";
+            }
+        } catch {
+            errorMessage.textContent =
+                "An error occurred. Please try again later.";
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "Reset Password";
+        }
+    });
+
+    // Toggle password visibility
+    document
+        .querySelectorAll(".toggle-password")
+        .forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var targetId = btn.dataset.target;
+                var input = document.getElementById(targetId);
+                var eyeIcon = btn.querySelector(".eye-icon");
+                var eyeOffIcon = btn.querySelector(".eye-off-icon");
+
+                if (input.type === "password") {
+                    input.type = "text";
+                    eyeIcon.classList.add("hidden");
+                    eyeOffIcon.classList.remove("hidden");
+                } else {
+                    input.type = "password";
+                    eyeIcon.classList.remove("hidden");
+                    eyeOffIcon.classList.add("hidden");
+                }
+            });
+        });
+})();

@@ -33,7 +33,7 @@ async function listScheduledMessages(
   limit = 50,
 ) {
   let url = `/features/scheduled-messages?limit=${limit}`;
-  if (conversationId) url += `&conversation_id=${conversationId}`;
+  if (conversationId) url += `&conversation_id=${encodeURIComponent(String(conversationId))}`;
   if (status) url += `&status=${status}`;
   return request("GET", url);
 }

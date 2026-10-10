@@ -4,7 +4,6 @@
  */
 
 import { currentUser } from '../state.js';
-import { showToast } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -27,7 +26,7 @@ export async function handleStatusSubmit(e) {
     const result = await PlexiAPI.updatePresence(status, customStatus || null, customEmoji || null);
 
     if (result.error) {
-        showToast('Failed to update status: ' + result.error.message, 'error');
+        window.showToast('Failed to update status: ' + result.error.message, 'error');
         return;
     }
 
@@ -35,7 +34,7 @@ export async function handleStatusSubmit(e) {
         WebSocketManager.updatePresence(status, customStatus || null, customEmoji || null);
     }
 
-    showToast('Status updated!', 'success');
+    window.showToast('Status updated!', 'success');
 }
 
 /**
@@ -57,7 +56,7 @@ export async function handlePresenceSubmit(e) {
     const result = await PlexiAPI.updatePresence(status);
 
     if (result.error) {
-        showToast('Failed to update presence: ' + result.error.message, 'error');
+        window.showToast('Failed to update presence: ' + result.error.message, 'error');
         return;
     }
 
@@ -65,7 +64,7 @@ export async function handlePresenceSubmit(e) {
         WebSocketManager.updatePresence(status);
     }
 
-    showToast('Presence updated! This will be your default status when connected.', 'success');
+    window.showToast('Presence updated! This will be your default status when connected.', 'success');
 }
 
 /**
@@ -76,7 +75,9 @@ export async function handlePresenceSubmit(e) {
  */
 export function copyUserId() {
     if (currentUser?.id) {
-        navigator.clipboard.writeText(currentUser.id);
-        showToast('User ID copied!', 'success');
+        // Was a bare `navigator.clipboard.writeText` call followed by an
+        // unconditional success toast: on a plain-http origin the write
+        // rejects and the user was told it had worked.
+        window.copyToClipboard(String(currentUser.id), 'User ID copied!');
     }
 }

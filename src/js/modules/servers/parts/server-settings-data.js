@@ -1,0 +1,636 @@
+/**
+ * Settings-tab data loaders: emoji, invites, webhooks, bans, audit log, presets.
+ *
+ * Extracted from the original src/js/servers.js monolith; loaded via that
+ * entry point so the historical "import './servers'" path stays stable.
+ */
+
+import {
+  escapeCssSelector,
+} from './server-join-ui.js';
+
+import {
+  serverActivity,
+} from './server-list.js';
+
+async function loadChannelSettings(serverId) {
+    const defaultSelect = document.getElementById('default-channel-select');
+    const systemSelect = document.getElementById('system-channel-select');
+    if (!defaultSelect || !systemSelect) return;
+    
+    // Get channels for this server
+    const channels = AppState.channels[serverId] || [];
+    const textChannels = channels.filter(c => c.channel_type === 'text');
+    
+    // Get current server settings
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    
+    // Populate default channel select
+    defaultSelect.innerHTML = '<option value="">Select a channel...</option>' + 
+        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.default_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
+    
+    // Populate system channel select
+    systemSelect.innerHTML = '<option value="">None (disabled)</option>' + 
+        textChannels.map(c => `<option value="${c.id}" ${String(c.id) === String(server?.system_channel_id) ? 'selected' : ''}>#${window.escapeHtml(c.name)}</option>`).join('');
+}
+
+async function loadServerEmoji(serverId) {
+    const list = document.getElementById('server-emoji-list');
+    const limitHint = document.getElementById('emoji-limit-hint');
+    if (!list) return;
+
+    showElementLoading(list, 'Loading emoji...');
+
+    const result = await PlexiAPI.getServerEmojis(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load emoji</div>';
+        return;
+    }
+
+    const emoji = Array.isArray(result) ? result : [];
+
+    // Update limit hint
+    if (limitHint) {
+        limitHint.textContent = `${emoji.length} / 50 slots used`;
+    }
+
+    if (emoji.length === 0) {
+        list.innerHTML = '<div class="empty">No custom emoji yet. Upload some!</div>';
+        return;
+    }
+    
+    list.innerHTML = emoji.map(e => `
+        <div class="emoji-item" data-emoji-id="${window.escapeAttribute(e.id)}">
+            <img src="${window.sanitizeUrl(getAuthenticatedMediaUrl(e.url))}" alt=":${window.escapeAttribute(e.name)}:" class="emoji-preview" loading="lazy">
+            <div class="emoji-info">
+                <span class="emoji-name">:${window.escapeHtml(e.name)}:</span>
+                <span class="emoji-uploader">by ${window.escapeHtml(e.uploader_username || 'Unknown')}</span>
+            </div>
+            <div class="emoji-actions">
+                <button class="icon-btn copy-emoji-btn" title="Copy emoji code" data-code=":${window.escapeAttribute(e.name)}:">
+                    <i class="ph ph-copy-simple"></i>
+                </button>
+                <button class="icon-btn delete-emoji-btn" title="Delete emoji" data-emoji-id="${window.escapeAttribute(e.id)}" data-emoji-name="${window.escapeAttribute(e.name)}">
+                    <i class="ph ph-trash"></i>
+                </button>
+            </div>
+        </div>
+    `).join('');
+    
+    // Add event listeners
+    list.querySelectorAll('.copy-emoji-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.copyToClipboard(btn.dataset.code, 'Emoji code copied!');
+        });
+    });
+    
+    list.querySelectorAll('.delete-emoji-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const emojiId = btn.dataset.emojiId;
+            const emojiName = btn.dataset.emojiName;
+            if (!confirm(`Delete emoji :${emojiName}:?`)) return;
+            
+            const result = await PlexiAPI.deleteEmoji(serverId, emojiId);
+            if (result.error) {
+                window.showToast('Failed to delete emoji: ' + result.error.message, 'error');
+            } else {
+                window.showToast('Emoji deleted', 'success');
+                loadServerEmoji(serverId);
+            }
+        });
+    });
+}
+
+async function loadServerInvites(serverId) {
+    const list = document.getElementById('server-invites-list');
+    if (!list) return;
+
+    showElementLoading(list, 'Loading invites...');
+
+    const result = await PlexiAPI.getServerInvites(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load invites</div>';
+        return;
+    }
+
+    const invites = Array.isArray(result) ? result : [];
+
+    if (invites.length === 0) {
+        list.innerHTML = '<div class="empty-state">No active invites</div>';
+        return;
+    }
+    
+    list.innerHTML = invites.map(invite => `
+        <div class="invite-item" data-code="${window.escapeAttribute(encodeURIComponent(invite.code))}">
+            <div class="invite-info">
+                <span class="invite-code">${window.escapeHtml(invite.code)}</span>
+                <span class="invite-uses">${invite.uses || 0}${invite.max_uses ? '/' + invite.max_uses : ''} uses</span>
+                <span class="invite-creator">by ${window.escapeHtml(invite.inviter?.username || 'Unknown')}</span>
+            </div>
+            <button class="btn btn-small btn-danger delete-invite-btn" title="Delete this invite">Delete</button>
+        </div>
+    `).join('');
+    
+    list.querySelectorAll('.delete-invite-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const inviteItem = btn.closest('.invite-item');
+            const code = decodeURIComponent(inviteItem.dataset.code || '');
+            
+            // Disable button and show loading state
+            btn.disabled = true;
+            btn.dataset.originalText = 'Delete';
+            btn.innerHTML = window.renderSpinner('xs') + ' Deleting...';
+            
+            const result = await PlexiAPI.deleteInvite(code);
+            if (result.error) {
+                window.showToast('Failed to delete invite', 'error');
+                btn.disabled = false;
+                btn.textContent = 'Delete';
+            } else {
+                window.showToast('Invite deleted', 'success');
+                // Remove the item from DOM immediately
+                inviteItem.remove();
+                // Check if list is now empty
+                if (list.querySelectorAll('.invite-item').length === 0) {
+                    list.innerHTML = '<div class="empty-state">No active invites</div>';
+                }
+            }
+        });
+    });
+}
+
+async function loadServerWebhooks(serverId) {
+    const list = document.getElementById('server-webhooks-list');
+    const channelSelect = document.getElementById('webhook-channel-select');
+    if (!list || !channelSelect) return;
+
+    showElementLoading(list, 'Loading webhooks...');
+
+    const channels = AppState.channels?.[serverId] || [];
+    const textChannels = channels.filter(ch => (ch.channel_type || '').toLowerCase() === 'text');
+    channelSelect.innerHTML = '<option value="">Select a channel...</option>' +
+        textChannels.map(ch => `<option value="${String(ch.id)}">${window.escapeHtml(ch.name || 'unnamed')}</option>`).join('');
+
+    const result = await PlexiAPI.getServerWebhooks(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load webhooks</div>';
+        return;
+    }
+
+    renderServerWebhooksList(serverId, Array.isArray(result) ? result : []);
+}
+
+function openWebhookSecretModal(webhookUrl) {
+    if (!webhookUrl) return;
+
+    let modal = document.getElementById('webhook-secret-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'webhook-secret-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Webhook Secret</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <p class="settings-hint">Store this securely. You may not be able to retrieve it again without regenerating.</p>
+                    <div class="form-group">
+                        <label for="webhook-secret-url">Webhook URL</label>
+                        <input id="webhook-secret-url" class="form-input" type="text" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label for="webhook-secret-token">Webhook Secret Token</label>
+                        <input id="webhook-secret-token" class="form-input" type="text" readonly>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" id="copy-webhook-token-btn">Copy Token</button>
+                    <button class="btn btn-secondary" id="copy-webhook-url-btn">Copy URL</button>
+                    <button class="btn btn-primary" data-close>Done</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        modal.querySelector('.modal-overlay')?.addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+
+        modal.querySelector('#copy-webhook-token-btn')?.addEventListener('click', () => {
+            const tokenInput = document.getElementById('webhook-secret-token');
+            if (!tokenInput?.value) return;
+            window.copyToClipboard(tokenInput.value, 'Webhook token copied');
+        });
+
+        modal.querySelector('#copy-webhook-url-btn')?.addEventListener('click', () => {
+            const urlInput = document.getElementById('webhook-secret-url');
+            if (!urlInput?.value) return;
+            window.copyToClipboard(urlInput.value, 'Webhook URL copied');
+        });
+    }
+
+    const urlInput = modal.querySelector('#webhook-secret-url');
+    const tokenInput = modal.querySelector('#webhook-secret-token');
+    if (urlInput) urlInput.value = webhookUrl;
+    if (tokenInput) tokenInput.value = webhookUrl.split('/').pop() || '';
+
+    modal.classList.remove('hidden');
+}
+
+function renderServerWebhooksList(serverId, webhooks) {
+    const list = document.getElementById('server-webhooks-list');
+    if (!list) return;
+
+    if (!webhooks.length) {
+        list.innerHTML = '<div class="empty-state">No webhooks configured for this server.</div>';
+        return;
+    }
+
+    list.innerHTML = webhooks.map(w => {
+        const channel = (AppState.channels?.[serverId] || []).find(ch => String(ch.id) === String(w.channel_id));
+        const avatarUrl = w.avatar_url ? getAuthenticatedMediaUrl(w.avatar_url) : '';
+        const avatarHtml = avatarUrl
+            ? `<img src="${window.sanitizeUrl(avatarUrl)}" alt="" class="webhook-item-avatar">`
+            : `<div class="webhook-item-avatar-fallback"><i class="ph ph-user"></i></div>`;
+        const signedBadge = w.require_signed_deliveries
+            ? '<span class="webhook-item-badge" title="Unsigned executions are rejected even with a valid token">Signed</span>'
+            : '';
+
+        return `
+            <div class="webhook-item" data-webhook-id="${window.escapeAttribute(String(w.id))}" data-requires-signature="${w.require_signed_deliveries ? '1' : '0'}">
+                ${avatarHtml}
+                <div class="webhook-item-main">
+                    <div class="webhook-item-name">${window.escapeHtml(w.name || 'Webhook')} ${signedBadge}</div>
+                    <div class="webhook-item-meta">
+                        <span>ID: ${window.escapeHtml(String(w.id))}</span>
+                        <span>Channel: #${window.escapeHtml(channel?.name || String(w.channel_id))}</span>
+                    </div>
+                </div>
+                <div class="webhook-item-actions">
+                    <button class="btn btn-secondary btn-small webhook-copy-url-btn">Copy URL</button>
+                    <button class="btn btn-secondary btn-small webhook-regenerate-btn">Regenerate Token</button>
+                    <button class="btn btn-secondary btn-small webhook-edit-btn">Edit</button>
+                    <button class="btn btn-danger btn-small webhook-delete-btn">Delete</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    list.querySelectorAll('.webhook-copy-url-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            // SECURITY (F4): secrets are never cached client-side; they are
+            // shown once (modal) at creation/regeneration. Copying again
+            // requires regenerating the token.
+            window.showToast('Webhook URL is only shown at creation or after regenerating the token.', 'error');
+        });
+    });
+
+    list.querySelectorAll('.webhook-regenerate-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
+            if (!webhookId) return;
+            if (!confirm('Regenerate token? Existing integrations will stop working until updated.')) return;
+
+            const result = await PlexiAPI.regenerateWebhookToken(webhookId);
+            if (result?.error) {
+                window.showToast('Failed to regenerate webhook token: ' + result.error.message, 'error');
+                return;
+            }
+
+            const urlText = result?.url || '';
+            if (urlText) {
+                openWebhookSecretModal(urlText);
+                window.showToast('Token regenerated', 'success');
+            } else {
+                window.showToast('Token regenerated', 'success');
+            }
+        });
+    });
+
+    list.querySelectorAll('.webhook-edit-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const item = e.target.closest('.webhook-item');
+            const webhookId = item?.dataset.webhookId;
+            if (!webhookId) return;
+
+            const currentName = item?.querySelector('.webhook-item-name')?.textContent || '';
+            const newName = prompt('Webhook name', currentName);
+            if (newName === null) return;
+
+            const newAvatar = prompt('Webhook avatar URL (leave blank to clear)', '');
+            if (newAvatar === null) return;
+
+            const requireSigned = confirm(
+                'Require signed deliveries?\n\nOK = reject unsigned executions even with a valid token (Ed25519 signature required)\nCancel = token alone is sufficient'
+            );
+
+            const payload = { name: newName.trim(), require_signed_deliveries: requireSigned };
+            payload.avatar_url = newAvatar.trim();
+
+            const result = await PlexiAPI.updateWebhook(webhookId, payload);
+            if (result?.error) {
+                window.showToast('Failed to update webhook: ' + result.error.message, 'error');
+                return;
+            }
+
+            window.showToast('Webhook updated', 'success');
+            loadServerWebhooks(serverId);
+        });
+    });
+
+    list.querySelectorAll('.webhook-delete-btn').forEach(btn => {
+        btn.addEventListener('click', async (e) => {
+            const webhookId = e.target.closest('.webhook-item')?.dataset.webhookId;
+            if (!webhookId) return;
+            if (!confirm('Delete this webhook?')) return;
+
+            const result = await PlexiAPI.deleteWebhook(webhookId);
+            if (result?.error) {
+                window.showToast('Failed to delete webhook: ' + result.error.message, 'error');
+                return;
+            }
+            window.showToast('Webhook deleted', 'success');
+            loadServerWebhooks(serverId);
+        });
+    });
+}
+
+async function createServerWebhook(serverId) {
+    const channelSelect = document.getElementById('webhook-channel-select');
+    const nameInput = document.getElementById('webhook-name-input');
+    const avatarInput = document.getElementById('webhook-avatar-input');
+    const requireSignedInput = document.getElementById('webhook-require-signed-input');
+    const resultEl = document.getElementById('webhook-create-result');
+
+    if (!channelSelect || !nameInput || !avatarInput || !resultEl) return;
+
+    const channelId = (channelSelect.value || '').trim();
+    const name = (nameInput.value || '').trim();
+    const avatarUrl = (avatarInput.value || '').trim();
+    const requireSigned = Boolean(requireSignedInput?.checked);
+
+    if (!channelId) {
+        window.showToast('Select a channel for the webhook', 'error');
+        return;
+    }
+    if (!name) {
+        window.showToast('Webhook name is required', 'error');
+        return;
+    }
+
+    const result = await PlexiAPI.createWebhook(channelId, name, avatarUrl || null, requireSigned);
+    if (result?.error) {
+        resultEl.textContent = '';
+        window.showToast('Failed to create webhook: ' + result.error.message, 'error');
+        return;
+    }
+
+    const urlText = result?.url || '';
+    if (urlText) {
+        resultEl.textContent = 'Webhook created. Secret shown below.';
+        openWebhookSecretModal(urlText);
+    } else {
+        resultEl.textContent = 'Webhook created.';
+    }
+
+    nameInput.value = '';
+    avatarInput.value = '';
+    window.showToast('Webhook created', 'success');
+    await loadServerWebhooks(serverId);
+}
+
+async function sendWebhookTestMessage() {
+    const idInput = document.getElementById('webhook-test-id');
+    const tokenInput = document.getElementById('webhook-test-token');
+    const contentInput = document.getElementById('webhook-test-content');
+    if (!idInput || !tokenInput || !contentInput) return;
+
+    const webhookId = (idInput.value || '').trim();
+    const token = (tokenInput.value || '').trim();
+    const content = (contentInput.value || '').trim();
+
+    if (!webhookId || !token) {
+        window.showToast('Webhook ID and token are required', 'error');
+        return;
+    }
+
+    const result = await PlexiAPI.executeWebhook(webhookId, token, content || 'Webhook test message', { wait: false });
+    if (result?.error) {
+        window.showToast('Webhook test failed: ' + result.error.message, 'error');
+        return;
+    }
+    window.showToast('Webhook test message sent', 'success');
+}
+
+async function loadServerBans(serverId) {
+    const list = document.getElementById('bans-list');
+    if (!list) return;
+
+    showElementLoading(list, 'Loading bans...');
+
+    const result = await PlexiAPI.getBans(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load bans</div>';
+        return;
+    }
+
+    const bans = Array.isArray(result) ? result : [];
+
+    if (bans.length === 0) {
+        list.innerHTML = '<div class="empty-state">No banned users</div>';
+        return;
+    }
+    
+    list.innerHTML = bans.map(ban => `
+        <div class="ban-item" data-user-id="${ban.user_id}">
+            <div class="ban-info">
+                <span class="ban-username">${window.escapeHtml(ban.user?.username || 'Unknown User')}</span>
+                <span class="ban-reason">${ban.reason ? window.escapeHtml(ban.reason) : 'No reason provided'}</span>
+            </div>
+            <button class="btn btn-small btn-secondary unban-btn" title="Unban this user">Unban</button>
+        </div>
+    `).join('');
+    
+    list.querySelectorAll('.unban-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const userId = btn.closest('.ban-item').dataset.userId;
+            const result = await PlexiAPI.unbanMember(serverId, userId);
+            if (result.error) {
+                window.showToast('Failed to unban user', 'error');
+            } else {
+                window.showToast('User unbanned', 'success');
+                loadServerBans(serverId);
+            }
+        });
+    });
+}
+
+async function loadServerAuditLog(serverId) {
+    const list = document.getElementById('audit-log-list');
+    if (!list) return;
+
+    showElementLoading(list, 'Loading audit log...');
+
+    const result = await PlexiAPI.getAuditLog(serverId, 50);
+    if (result.error) {
+        list.innerHTML = '<div class="error">Failed to load audit log</div>';
+        return;
+    }
+
+    const entries = Array.isArray(result) ? result : (result.entries || []);
+
+    if (entries.length === 0) {
+        list.innerHTML = '<div class="empty-state">No audit log entries</div>';
+        return;
+    }
+    
+    list.innerHTML = entries.map(entry => `
+        <div class="audit-entry">
+            <div class="audit-info">
+                <span class="audit-user">${window.escapeHtml(entry.user?.username || 'Unknown')}</span>
+                <span class="audit-action">${formatAuditAction(entry.action)}</span>
+                <span class="audit-target">${window.escapeHtml(entry.target_name || '')}</span>
+            </div>
+            <span class="audit-time">${formatTimestamp(entry.created_at)}</span>
+        </div>
+    `).join('');
+}
+
+
+async function loadOnboardingPresets(serverId) {
+    const container = document.getElementById('onboarding-presets-container');
+    if (!container) return;
+
+    const presets = [
+        { id: 'community', name: 'Community', icon: '<i class="ph ph-users"></i>', desc: 'Welcome channel, rules, roles setup for new members' },
+        { id: 'gaming', name: 'Gaming', icon: '<i class="ph ph-game-controller"></i>', desc: 'Game roles, LFG channel, voice channels setup' },
+        { id: 'education', name: 'Education', icon: '<i class="ph ph-book-open"></i>', desc: 'Course channels, study groups, resources' },
+        { id: 'business', name: 'Business', icon: '<i class="ph ph-briefcase"></i>', desc: 'Announcements, departments, project channels' },
+        { id: 'open_source', name: 'Open Source', icon: '<i class="ph ph-code"></i>', desc: 'Contributing guide, issues channel, dev roles' },
+    ];
+
+    container.innerHTML = presets.map(p => `
+        <div class="feature-preset-card" data-preset="${p.id}">
+            <div class="feature-preset-icon">${p.icon}</div>
+            <div class="feature-preset-info">
+                <h4>${window.escapeHtml(p.name)}</h4>
+                <p>${window.escapeHtml(p.desc)}</p>
+            </div>
+            <button class="btn btn-secondary btn-sm apply-preset-btn" data-preset-id="${p.id}">Apply</button>
+        </div>
+    `).join('');
+
+    // Attach click handlers
+    container.querySelectorAll('.apply-preset-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const presetId = btn.dataset.presetId;
+            btn.disabled = true;
+            btn.dataset.originalText = 'Apply';
+            btn.innerHTML = window.renderSpinner('xs') + ' Applying...';
+            try {
+                const result = await PlexiAPI.applyOnboardingPreset(serverId, presetId);
+                if (result.error) {
+                    window.showToast('Failed to apply preset: ' + result.error.message, 'error');
+                    btn.textContent = 'Apply';
+                    btn.disabled = false;
+                    return;
+                }
+                window.showToast(`${presets.find(p => p.id === presetId)?.name || 'Preset'} onboarding applied!`, 'success');
+                btn.innerHTML = '<i class="ph ph-check"></i> Applied';
+                btn.classList.remove('btn-secondary');
+                btn.classList.add('btn-primary');
+            } catch {
+                window.showToast('Failed to apply preset', 'error');
+                btn.textContent = 'Apply';
+                btn.disabled = false;
+            }
+        });
+    });
+}
+
+function formatAuditAction(action) {
+    if (!action) return 'performed action';
+    
+    const actionKey = String(action).toUpperCase();
+    const actions = {
+        'CHANNEL_CREATE': 'created channel',
+        'CHANNEL_UPDATE': 'updated channel',
+        'CHANNEL_DELETE': 'deleted channel',
+        'MEMBER_JOIN': 'joined server',
+        'MEMBER_LEAVE': 'left server',
+        'MEMBER_KICK': 'kicked member',
+        'MEMBER_BAN': 'banned member',
+        'MEMBER_UNBAN': 'unbanned member',
+        'ROLE_CREATE': 'created role',
+        'ROLE_UPDATE': 'updated role',
+        'ROLE_DELETE': 'deleted role',
+        'INVITE_CREATE': 'created invite',
+        'INVITE_DELETE': 'deleted invite',
+        'SERVER_CREATE': 'created server',
+        'SERVER_UPDATE': 'updated server',
+        'SERVER_DELETE': 'deleted server',
+        'OVERRIDE_CREATE': 'created permission override',
+        'OVERRIDE_UPDATE': 'updated permission override',
+        'OVERRIDE_DELETE': 'deleted permission override'
+    };
+    return actions[actionKey] || action.toLowerCase().replace(/_/g, ' ');
+}
+
+/**
+ * Mark a server as having unread activity
+ * @param {string} serverId - Server ID
+ * @param {boolean} hasActivity - Whether there is activity
+ */
+function markServerActivity(serverId, hasActivity) {
+    if (!serverId) return;
+    
+    const id = String(serverId);
+    if (hasActivity) {
+        serverActivity.set(id, true);
+    } else {
+        serverActivity.delete(id);
+    }
+    
+    const item = document.querySelector(`.server-item[data-server-id="${escapeCssSelector(id)}"]`);
+    if (item) {
+        if (hasActivity && !item.classList.contains('active')) {
+            item.classList.add('has-activity');
+            if (!item.querySelector('.activity-dot')) {
+                const dot = document.createElement('div');
+                dot.className = 'activity-dot';
+                item.appendChild(dot);
+            }
+        } else {
+            item.classList.remove('has-activity');
+            item.querySelector('.activity-dot')?.remove();
+        }
+    }
+}
+
+// ==================== Unread Counts ====================
+
+// Expose to the classic-script callers (live-update.js resolves these through
+// the bare global after an inbound gateway event).
+window.loadServerInvites = loadServerInvites;
+window.loadServerWebhooks = loadServerWebhooks;
+window.loadServerBans = loadServerBans;
+
+export {
+  loadChannelSettings,
+  loadServerEmoji,
+  loadServerInvites,
+  loadServerWebhooks,
+  openWebhookSecretModal,
+  renderServerWebhooksList,
+  createServerWebhook,
+  sendWebhookTestMessage,
+  loadServerBans,
+  loadServerAuditLog,
+  loadOnboardingPresets,
+  formatAuditAction,
+  markServerActivity,
+};

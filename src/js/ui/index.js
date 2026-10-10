@@ -116,16 +116,19 @@ import { renderMarkdown, scrollToMessage } from './markdown.js';
 import {
     getAvatarColor,
     refreshAvatarCache,
+    getAvatarInitials,
     renderAvatar,
     renderProfileAvatar,
     loadAvatarByUserId,
     loadServerIconByServerId,
 } from './avatar.js';
+import { getAvatarUrl, getServerIconUrl } from './media.js';
 import {
     applyTheme,
     applyLayoutMode,
     applyAccentColor,
     loadSavedTheme,
+    setupSidebarToggle,
     loadCloudSettings,
     syncSettingToCloud,
 } from './theme.js';
@@ -136,6 +139,7 @@ import {
     sanitizeUrl,
     sanitizeCssColor,
 } from './sanitize.js';
+import { copyToClipboard } from './clipboard.js';
 
 // Preserve the original ui.js runtime globals so non-module callers keep working.
 window.EmojiPicker = EmojiPicker;
@@ -156,7 +160,11 @@ Object.assign(window, {
     renderMarkdown,
     renderAvatar,
     getAvatarColor,
+    getAvatarUrl,
+    getAvatarInitials,
+    getServerIconUrl,
     refreshAvatarCache,
+    setupSidebarToggle,
     renderProfileAvatar,
     loadAvatarByUserId,
     applyTheme,
@@ -181,5 +189,6 @@ Object.assign(window, {
     escapeAttribute,
     sanitizeUrl,
     sanitizeCssColor,
+    copyToClipboard,
     scrollToMessage,
 });

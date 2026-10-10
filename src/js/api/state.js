@@ -32,4 +32,27 @@ const state = {
   updateRequired: false,
 };
 
-export { state };
+/**
+ * Session-end cleanup callbacks.
+ *
+ * Lives here — in the dependency-free leaf module — rather than in core.js
+ * because domain modules (settings.js, messages.js, channels.js, ...) call
+ * {@link registerSessionCleanup} at module-evaluation time. Under the
+ * core.js <-> index.js <-> settings.js import cycle, those bodies can run
+ * while core.js has not evaluated yet, so a registry kept there would sit
+ * in its temporal dead zone and throw a ReferenceError during import.
+ *
+ * @type {Set<() => void>}
+ */
+const _sessionCleanupCallbacks = new Set();
+
+/**
+ * Register a callback invoked whenever session state is cleared (logout or
+ * expired-session sign-out). Duplicate registrations are ignored by the Set.
+ * @param {() => void} callback
+ */
+function registerSessionCleanup(callback) {
+  if (typeof callback === "function") _sessionCleanupCallbacks.add(callback);
+}
+
+export { state, _sessionCleanupCallbacks, registerSessionCleanup };

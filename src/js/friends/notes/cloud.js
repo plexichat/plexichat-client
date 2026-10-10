@@ -9,8 +9,8 @@
  * @returns {Promise<void>}
  */
 export async function loadPersonalNotesFromCloud() {
-    if (_personalNotesLoaded) return;
-    _personalNotesLoaded = true;
+    if (isPersonalNotesLoaded()) return;
+    setPersonalNotesLoaded(true);
 
     if (typeof PlexiAPI === 'undefined' || !PlexiAPI.getSetting) return;
     try {
@@ -47,36 +47,44 @@ export async function loadPersonalNotesFromCloud() {
 /**
  * Send a personal note (local or via API)
  * @param {string} content - Note content
- * @returns {Promise<void>}
+ * @returns {Promise<boolean|null>} true when saved, null when refused, so
+ *   the composer can keep the draft instead of clearing it unconditionally.
  */
 export async function sendPersonalNote(content) {
-    if (!content.trim()) return;
+    if (!content.trim()) return null;
 
     // If we have a server-side notes channel, use the regular message API
     if (AppState.currentChannel?.id && AppState.currentChannel.id !== 'personal-notes') {
         const editId = document.getElementById('message-input')?.dataset.editId;
 
         if (editId && AppState.editingMessage) {
-            // Edit existing message via API
-            const result = await PlexiAPI.editMessage(AppState.currentChannel.id, editId, content);
+            // Edit existing message via API; edited_at ?? created_at of the
+            // rendered message acts as the optimistic-concurrency token.
+            const editing = AppState.editingMessage;
+            const result = await PlexiAPI.editMessage(
+                AppState.currentChannel.id,
+                editId,
+                content,
+                editing.edited_at ?? editing.created_at ?? null,
+            );
             if (result.error) {
-                showToast('Failed to update note: ' + result.error.message, 'error');
-                return;
+                window.showToast('Failed to update note: ' + result.error.message, 'error');
+                return null;
             }
             AppState.editingMessage = null;
             delete document.getElementById('message-input').dataset.editId;
-            showToast('Note updated', 'success');
+            window.showToast('Note updated', 'success');
         } else {
             // Send new message via API
             const result = await PlexiAPI.sendMessage(AppState.currentChannel.id, content);
             if (result.error) {
-                showToast('Failed to save note: ' + result.error.message, 'error');
-                return;
+                window.showToast('Failed to save note: ' + result.error.message, 'error');
+                return null;
             }
             // Message will be added via handleNewMessage
-            showToast('Note saved', 'success');
+            window.showToast('Note saved', 'success');
         }
-        return;
+        return true;
     }
 
     // Fallback to local storage
@@ -100,7 +108,7 @@ export async function sendPersonalNote(content) {
                 el.replaceWith(noteDiv);
             }
 
-            showToast('Note updated', 'success');
+            window.showToast('Note updated', 'success');
         }
 
         AppState.editingMessage = null;
@@ -130,10 +138,12 @@ export async function sendPersonalNote(content) {
             list.scrollTop = list.scrollHeight;
         }
 
-        showToast('Note saved', 'success');
+        window.showToast('Note saved', 'success');
     }
+
+    return true;
 }
 
 // Import dependencies (external modules are exposed as window globals)
-import { getPersonalNotes, savePersonalNotes } from './index.js';
+import { getPersonalNotes, savePersonalNotes, isPersonalNotesLoaded, setPersonalNotesLoaded } from './index.js';
 import { createNoteHTML, setupNoteEventHandlers } from './render.js';

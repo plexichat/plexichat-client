@@ -30,7 +30,7 @@ function applyPlexiscribeSetting(key, value) {
 export async function initPlexiscribeSettings() {
   try {
     if (window.PlexiAPI && window.PlexiAPI.getSettings) {
-      const result = await PlexiAPI.getSettings();
+      const result = await window.PlexiAPI.getSettings();
       const settings = result?.settings || {};
       Object.entries({
         plexiscribe_dark_mode: settings.plexiscribe_dark_mode,

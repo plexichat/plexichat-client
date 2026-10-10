@@ -1,0 +1,367 @@
+/**
+ * Regex builder/tester, stickers and bots settings tabs.
+ *
+ * Extracted from the original src/js/servers.js monolith; loaded via that
+ * entry point so the historical "import './servers'" path stays stable.
+ */
+
+import {
+  handleServerCreate,
+  handleServerDelete,
+  handleServerUpdate,
+} from './server-roles.js';
+
+import {
+  showHomeHeaderMenu,
+  showServerHeaderMenu,
+} from './server-channels-menus.js';
+
+// ==================== Regex Builder/Tester ====================
+
+function openRegexBuilder() {
+    let modal = document.getElementById('regex-builder-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'regex-builder-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content" style="max-width: 500px;">
+                <div class="modal-header">
+                    <h2>Regex Tester (re2)</h2>
+                    <button class="close-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>Regex Pattern</label>
+                        <input type="text" id="test-regex-pattern" class="form-input" placeholder="^hello.*">
+                    </div>
+                    <div class="form-group">
+                        <label>Test Content</label>
+                        <textarea id="test-regex-content" class="form-input" rows="3" placeholder="Type something to test..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <label class="checkbox-label"><input type="checkbox" id="test-regex-case"> Case Sensitive</label>
+                        <label class="checkbox-label"><input type="checkbox" id="test-regex-multiline"> Multiline</label>
+                    </div>
+                    <div id="regex-test-result" class="settings-card hidden" style="margin-top: 15px; padding: 10px;">
+                        <strong>Result:</strong> <span id="regex-test-status"></span>
+                        <div id="regex-test-match" style="margin-top: 5px; font-family: monospace; font-size: 0.9em; word-break: break-all;"></div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-close>Close</button>
+                    <button class="btn btn-primary" id="run-regex-test-btn">Test Pattern</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => modal.classList.add('hidden')));
+        
+        modal.querySelector('#run-regex-test-btn').addEventListener('click', testRegex);
+    }
+    
+    // Pre-fill if there is something in the main regex box
+    const mainRx = document.getElementById('automod-regex');
+    if (mainRx && mainRx.value) {
+        document.getElementById('test-regex-pattern').value = mainRx.value.split('\n')[0];
+    }
+    
+    document.getElementById('regex-test-result').classList.add('hidden');
+    modal.classList.remove('hidden');
+}
+
+function testRegex() {
+    const pattern = document.getElementById('test-regex-pattern').value;
+    const content = document.getElementById('test-regex-content').value;
+    const caseSensitive = document.getElementById('test-regex-case').checked;
+    const multiline = document.getElementById('test-regex-multiline').checked;
+    
+    const resultDiv = document.getElementById('regex-test-result');
+    const statusSpan = document.getElementById('regex-test-status');
+    const matchDiv = document.getElementById('regex-test-match');
+    
+    resultDiv.classList.remove('hidden');
+    
+    try {
+        let flags = '';
+        if (!caseSensitive) flags += 'i';
+        if (multiline) flags += 'm';
+        
+        const re = new RegExp(pattern, flags);
+        const match = re.exec(content);
+        
+        if (match) {
+            statusSpan.textContent = 'MATCH FOUND';
+            statusSpan.style.color = 'var(--success-color, #4caf50)';
+            matchDiv.textContent = 'Matched: "' + match[0] + '"';
+        } else {
+            statusSpan.textContent = 'NO MATCH';
+            statusSpan.style.color = 'var(--text-muted, #888)';
+            matchDiv.textContent = '';
+        }
+    } catch (e) {
+        statusSpan.textContent = 'INVALID REGEX';
+        statusSpan.style.color = 'var(--danger-color, #f44336)';
+        matchDiv.textContent = e.message;
+    }
+}
+
+async function loadServerStickersForSettings(serverId) {
+    const list = document.getElementById('server-sticker-list');
+    const limitHint = document.getElementById('sticker-limit-hint');
+    if (!list) return;
+
+    showElementLoading(list, 'Loading stickers...');
+
+    const result = await PlexiAPI.getServerStickers(serverId);
+    if (result.error) {
+        list.innerHTML = '<div class="error-message">Failed to load stickers</div>';
+        return;
+    }
+    
+    const packs = Array.isArray(result) ? result : [];
+    const stickers = [];
+    packs.forEach(pack => {
+        if (pack.pack_type === 'server') {
+             stickers.push(...pack.stickers);
+        }
+    });
+    
+    if (limitHint) {
+        limitHint.textContent = `${stickers.length} / 50 slots used`;
+    }
+    
+    if (stickers.length === 0) {
+        list.innerHTML = '<div class="empty-state">No custom stickers yet</div>';
+        return;
+    }
+    
+    list.innerHTML = '';
+    stickers.forEach(sticker => {
+        const item = document.createElement('div');
+        item.className = 'emoji-item'; 
+        
+        const img = document.createElement('img');
+        img.src = window.sanitizeUrl(getAuthenticatedMediaUrl(sticker.url));
+        img.alt = sticker.name;
+        img.loading = 'lazy';
+        
+        const name = document.createElement('div');
+        name.className = 'emoji-name';
+        name.textContent = sticker.name;
+        
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'delete-emoji-btn';
+        deleteBtn.innerHTML = '<i class="ph ph-trash"></i>';
+        deleteBtn.title = 'Delete Sticker';
+        deleteBtn.onclick = async (e) => {
+            e.stopPropagation();
+            if (confirm(`Delete sticker "${sticker.name}"?`)) {
+                const result = await PlexiAPI.deleteSticker(sticker.id);
+                if (result?.error) {
+                    window.showToast('Failed to delete sticker: ' + (result.error.message || 'request failed'), 'error');
+                    return;
+                }
+                loadServerStickersForSettings(serverId);
+            }
+        };
+        
+        item.appendChild(img);
+        item.appendChild(name);
+        item.appendChild(deleteBtn);
+        list.appendChild(item);
+    });
+}
+
+/**
+ * Plexichat Web Client - Server Bot Management Tab
+ * Functions for managing bots in server settings.
+ */
+
+async function loadServerBots(serverId) {
+    const list = document.getElementById("server-bots-list");
+    const requestsList = document.getElementById("server-bot-requests-list");
+    const appSelect = document.getElementById("bot-request-app-select");
+    if (!list) return;
+
+    showElementLoading(list, 'Loading bots...');
+
+    const result = await PlexiAPI.getApprovedBots(serverId);
+    if (result && !result.error) {
+        renderServerBotsList(serverId, Array.isArray(result) ? result : []);
+    } else {
+        list.innerHTML = '<div class="error">Failed to load bots</div>';
+    }
+
+    if (requestsList) {
+        const requestsResult = await PlexiAPI.getBotRequests(serverId);
+        if (requestsResult && !requestsResult.error) {
+            renderBotRequestsList(serverId, Array.isArray(requestsResult) ? requestsResult : []);
+        }
+    }
+
+    if (appSelect) {
+        const dirResult = await PlexiAPI.getBotDirectory();
+        const botList = dirResult && !dirResult.error
+            ? (dirResult.bot_list || dirResult.bots || [])
+            : [];
+        if (botList.length > 0) {
+            appSelect.innerHTML = '<option value="">Select an application...</option>' +
+                botList.map(function(bot) {
+                    return '<option value="' + String(bot.id) + '">' + window.escapeHtml(bot.name || 'Unknown') + '</option>';
+                }).join('');
+        }
+    }
+}
+
+function renderServerBotsList(serverId, bots) {
+    const list = document.getElementById("server-bots-list");
+    if (!list) return;
+
+    if (!bots.length) {
+        list.innerHTML = '<div class="empty-state">No bots approved for this server.</div>';
+        return;
+    }
+
+    list.innerHTML = bots.map(function(bot) {
+        const disabled = bot.status === 'disabled';
+        const statusClass = disabled ? 'status-disabled' : 'status-active';
+        return '<div class="bot-item" data-app-id="' + String(bot.application_id) + '">' +
+            '<div class="bot-info">' +
+                '<span class="bot-name">' + window.escapeHtml(bot.app_name || bot.bot_name || 'Unknown Bot') + '</span>' +
+                '<span class="bot-status ' + statusClass + '">' + window.escapeHtml(bot.status || 'unknown') + '</span>' +
+            '</div>' +
+            '<div class="bot-actions">' +
+                '<button class="btn btn-small btn-secondary remove-bot-btn">Remove</button>' +
+            '</div>' +
+        '</div>';
+    }).join('');
+
+    list.querySelectorAll('.remove-bot-btn').forEach(function(btn) {
+        btn.addEventListener('click', async function() {
+            const appId = btn.closest('.bot-item').dataset.appId;
+            if (confirm('Remove this bot from the server?')) {
+                const result = await PlexiAPI.removeApprovedBot(serverId, appId);
+                if (result && result.error) {
+                    window.showToast('Failed to remove bot', 'error');
+                } else {
+                    window.showToast('Bot removed', 'success');
+                    loadServerBots(serverId);
+                }
+            }
+        });
+    });
+}
+
+function renderBotRequestsList(serverId, requests) {
+    const list = document.getElementById("server-bot-requests-list");
+    if (!list) return;
+
+    if (!requests.length) {
+        list.innerHTML = '<div class="empty-state">No pending requests.</div>';
+        return;
+    }
+
+    list.innerHTML = requests.map(function(req) {
+        return '<div class="bot-request-item" data-req-id="' + String(req.id) + '">' +
+            '<div class="request-info">' +
+                '<span class="request-app-name">' + window.escapeHtml(String(req.application_id)) + '</span>' +
+                '<span class="request-reason">' + (req.reason ? window.escapeHtml(req.reason) : 'No reason') + '</span>' +
+                '<span class="request-status">' + window.escapeHtml(req.status || 'pending') + '</span>' +
+            '</div>' +
+            '<div class="request-actions">' +
+                '<button class="btn btn-small btn-success approve-request-btn">Approve</button>' +
+                '<button class="btn btn-small btn-danger deny-request-btn">Deny</button>' +
+            '</div>' +
+        '</div>';
+    }).join('');
+
+    list.querySelectorAll('.approve-request-btn').forEach(function(btn) {
+        btn.addEventListener('click', async function() {
+            const reqId = btn.closest('.bot-request-item').dataset.reqId;
+            const result = await PlexiAPI.reviewBotRequest(serverId, reqId, true, '');
+            if (result && result.error) {
+                window.showToast('Failed to approve request', 'error');
+            } else {
+                window.showToast('Request approved', 'success');
+                loadServerBots(serverId);
+            }
+        });
+    });
+
+    list.querySelectorAll('.deny-request-btn').forEach(function(btn) {
+        btn.addEventListener('click', async function() {
+            const reqId = btn.closest('.bot-request-item').dataset.reqId;
+            const result = await PlexiAPI.reviewBotRequest(serverId, reqId, false, 'Denied by admin');
+            if (result && result.error) {
+                window.showToast('Failed to deny request', 'error');
+            } else {
+                window.showToast('Request denied', 'success');
+                loadServerBots(serverId);
+            }
+        });
+    });
+}
+// === Bot Request Button Handler ===
+
+document.addEventListener('click', async function(e) {
+    var btn = e.target.closest('#request-bot-btn');
+    if (!btn) return;
+
+    var appSelect = document.getElementById('bot-request-app-select');
+    var reasonInput = document.getElementById('bot-request-reason');
+    var resultDiv = document.getElementById('bot-request-result');
+
+    if (!appSelect || !appSelect.value) {
+        if (resultDiv) resultDiv.textContent = 'Please select an application.';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.dataset.originalText = 'Request Bot';
+    btn.innerHTML = window.renderSpinner('xs') + ' Requesting...';
+
+    try {
+        var serverId = AppState.currentServer ? AppState.currentServer.id : null;
+        if (!serverId) {
+            if (resultDiv) resultDiv.textContent = 'Could not determine server.';
+            btn.disabled = false;
+            btn.textContent = 'Request Bot';
+            return;
+        }
+
+        var result = await PlexiAPI.createBotRequest(serverId, appSelect.value, reasonInput ? reasonInput.value : '');
+        if (result && result.error) {
+            if (resultDiv) resultDiv.textContent = 'Error: ' + (result.error.message || 'Failed to create request');
+        } else {
+            if (resultDiv) resultDiv.textContent = 'Request submitted successfully!';
+            if (reasonInput) reasonInput.value = '';
+            if (typeof loadServerBots === 'function') {
+                loadServerBots(serverId);
+            }
+        }
+    } catch (err) {
+        if (resultDiv) resultDiv.textContent = 'Error: ' + err.message;
+    } finally {
+        btn.disabled = false;
+        btn.textContent = 'Request Bot';
+    }
+});
+
+window.showServerHeaderMenu = showServerHeaderMenu;
+window.showHomeHeaderMenu = showHomeHeaderMenu;
+window.handleServerCreate = handleServerCreate;
+window.handleServerUpdate = handleServerUpdate;
+window.handleServerDelete = handleServerDelete;
+
+export {
+  openRegexBuilder,
+  testRegex,
+  loadServerStickersForSettings,
+  loadServerBots,
+  renderServerBotsList,
+  renderBotRequestsList,
+};

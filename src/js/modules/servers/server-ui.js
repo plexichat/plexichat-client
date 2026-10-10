@@ -6,17 +6,17 @@
 
 async function loadServers() {
     if (AppState.servers.length === 0) {
-        const cached = await getCachedServers();
+        const cached = await window.getCachedServers();
         if (cached.length > 0) {
             AppState.servers = cached;
-            renderServerList();
+            window.renderServerList();
         }
     }
 
     const result = await PlexiAPI.getServers();
     if (result.error) {
         if (AppState.servers.length === 0) {
-            showToast('Failed to load servers', 'error');
+            window.showToast('Failed to load servers', 'error');
         }
         return;
     }
@@ -24,12 +24,11 @@ async function loadServers() {
     const servers = Array.isArray(result) ? result : [];
     AppState.servers = servers;
     await cacheServers(AppState.servers);
-    renderServerList();
+    window.renderServerList();
 }
 
 // Server activity tracking
 const serverActivity = new Map();
-const webhookSecretCache = new Map();
 
 async function renderServerList() {
     const list = document.getElementById('server-list');
@@ -43,7 +42,7 @@ async function renderServerList() {
         homeItem.dataset.server = 'home';
         homeItem.title = 'Home - Direct Messages & Friends';
         homeItem.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>';
-        homeItem.onclick = () => selectServer('home');
+        homeItem.onclick = () => window.selectServer('home');
         list.prepend(homeItem);
     } else {
         if (AppState.currentServer === null) homeItem.classList.add('active');
@@ -76,7 +75,7 @@ async function renderServerList() {
             item = document.createElement('div');
             item.className = 'server-item';
             item.dataset.serverId = serverId;
-            item.addEventListener('click', () => selectServer(server.id));
+            item.addEventListener('click', () => window.selectServer(server.id));
             item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
             updateServerIcon(item, server);
         } else {
@@ -157,9 +156,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
     const mobileMembersBtn = document.getElementById('mobile-members-btn');
     const contentSubtitle = document.getElementById('content-subtitle');
 
-    if (typeof clearAllTypingState === 'function') {
-        clearAllTypingState();
-    }
+    window.MessageState?.clearAllTypingState?.();
 
     if (serverId === 'home') {
         AppState.currentServer = null;
@@ -224,7 +221,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
 
     const updateServerManagementControls = () => {
         const canManage = String(server.owner_id) === String(AppState.currentUser?.id) ||
-                          (typeof hasPermission === 'function' && (hasPermission(serverId, 'server.manage') || hasPermission(serverId, 'administrator')));
+                          (typeof hasPermission === 'function' && (window.hasPermission(serverId, 'server.manage') || window.hasPermission(serverId, 'administrator')));
         if (serverSettingsBtn) {
             serverSettingsBtn.classList.toggle('hidden', !canManage);
         }
@@ -266,7 +263,7 @@ async function selectServer(serverId, autoSelectDefault = true) {
             defaultChannel = channels.find(c => ['text', 'announcement'].includes(c.channel_type));
         }
         if (defaultChannel && typeof selectChannel === 'function') {
-            await selectChannel(defaultChannel.id);
+            await window.selectChannel(defaultChannel.id);
         }
     }
 }
@@ -287,7 +284,10 @@ window.updateServerIcon = updateServerIcon;
 window.selectServer = selectServer;
 window.markServerActivity = markServerActivity;
 window.serverActivity = serverActivity;
-window.webhookSecretCache = webhookSecretCache;
+// SECURITY (F4): webhook secrets are NEVER cached on `window` (or in any
+// long-lived module-level store). They are shown once, in the modal,
+// immediately after create/regenerate, and must be re-fetched via token
+// regeneration when needed again.
 
 // ES module exports
-export { loadServers, renderServerList, updateServerIcon, selectServer, markServerActivity, serverActivity, webhookSecretCache };
+export { loadServers, renderServerList, updateServerIcon, selectServer, markServerActivity, serverActivity };

@@ -1,9 +1,9 @@
-import { escapeHtml, escapeAttribute, showToast } from './utils.js';
+
 
 export async function showOnboardingPresets(serverId) {
     const result = await PlexiAPI.listOnboardingPresets();
     if (result.error) {
-        showToast('Failed to load presets: ' + result.error.message, 'error');
+        window.showToast('Failed to load presets: ' + result.error.message, 'error');
         return;
     }
 
@@ -38,11 +38,11 @@ export async function showOnboardingPresets(serverId) {
 
     const grid = modal.querySelector('#onboarding-presets-grid');
     grid.innerHTML = presets.map(preset => `
-        <div class="feature-preset-card" data-preset="${escapeAttribute(preset.key || preset)}">
+        <div class="feature-preset-card" data-preset="${window.escapeAttribute(preset.key || preset)}">
             <div class="feature-preset-icon">${presetIcons[preset.key || preset] || '<i class="ph ph-target"></i>'}</div>
-            <div class="feature-preset-name">${escapeHtml(preset.name || preset.key || preset)}</div>
-            <div class="feature-preset-desc">${escapeHtml(preset.description || 'Quick setup for your server')}</div>
-            <button class="btn btn-primary btn-sm feature-apply-preset-btn" data-preset="${escapeAttribute(preset.key || preset)}">Apply</button>
+            <div class="feature-preset-name">${window.escapeHtml(preset.name || preset.key || preset)}</div>
+            <div class="feature-preset-desc">${window.escapeHtml(preset.description || 'Quick setup for your server')}</div>
+            <button class="btn btn-primary btn-sm feature-apply-preset-btn" data-preset="${window.escapeAttribute(preset.key || preset)}">Apply</button>
         </div>
     `).join('');
 
@@ -53,9 +53,9 @@ export async function showOnboardingPresets(serverId) {
 
             const result = await PlexiAPI.applyOnboardingPreset(serverId, presetKey);
             if (result.error) {
-                showToast('Failed: ' + result.error.message, 'error');
+                window.showToast('Failed: ' + result.error.message, 'error');
             } else {
-                showToast('Preset applied!', 'success');
+                window.showToast('Preset applied!', 'success');
                 modal.classList.add('hidden');
             }
         });

@@ -130,11 +130,8 @@ if (typeof window !== 'undefined') {
 // Initialize DOM event listeners (from original features.js)
 document.addEventListener('DOMContentLoaded', () => {
     // Wire user panel feature buttons (CSP-safe: no inline onclick)
-    const bookmarksBtn = document.getElementById('bookmarks-btn');
-    if (bookmarksBtn) bookmarksBtn.addEventListener('click', () => PlexiFeatures.showBookmarksModal());
-
-    const scheduledBtn = document.getElementById('scheduled-btn');
-    if (scheduledBtn) scheduledBtn.addEventListener('click', () => PlexiFeatures.showScheduledMessagesModal());
+    // Bookmarks and scheduled-message entries were removed: the server does
+    // not implement those endpoints, so the buttons only surfaced errors.
 
     const userAuditBtn = document.getElementById('user-audit-btn');
     if (userAuditBtn) userAuditBtn.addEventListener('click', () => PlexiFeatures.showUserAuditLogsModal());
@@ -144,6 +141,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const voiceMsgBtn = document.getElementById('voice-msg-btn');
     if (voiceMsgBtn) voiceMsgBtn.addEventListener('click', () => PlexiFeatures.showVoiceRecorder());
+
+    // Thread pane trigger (header or channel header)
+    const threadsBtn = document.getElementById('threads-btn');
+    if (threadsBtn) threadsBtn.addEventListener('click', () => PlexiFeatures.showThreadsPane());
+    // auto-fetch threads when channel changes
+    const _origSel = window.selectChannel;
+    if (typeof _origSel === 'function' && !_origSel._threadsWrapped) {
+        window.selectChannel = async function(cid) {
+            const r = await _origSel(cid);
+            try { PlexiFeatures.fetchThreadsForChannel(cid); } catch {}
+            return r;
+        };
+        window.selectChannel._threadsWrapped = true;
+    }
 
     // Wire voice controls
     wireVoiceControls();
@@ -170,8 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const standardItems = [
                 { label: 'Reply', action: 'reply', icon: 'arrow-bend-up-left', handler: () => { if (typeof setReplyTo === 'function') setReplyTo(message); }},
                 { label: 'Copy Text', action: 'copy', icon: 'copy', handler: () => {
-                    navigator.clipboard.writeText(message.content || '');
-                    if (typeof showToast === 'function') showToast('Copied to clipboard', 'success');
+                    window.copyToClipboard(message.content || '', 'Copied to clipboard');
                 }},
                 { separator: true },
             ];
@@ -204,16 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Add keyboard shortcuts for features
 document.addEventListener('keydown', (e) => {
-    // Ctrl+Shift+B for bookmarks
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'B') {
-        e.preventDefault();
-        PlexiFeatures.showBookmarksModal();
-    }
-    // Ctrl+Shift+S for scheduled messages
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'S') {
-        e.preventDefault();
-        PlexiFeatures.showScheduledMessagesModal();
-    }
+    // Bookmarks/scheduled shortcuts removed — features not implemented server-side.
     // Ctrl+Shift+P for edit profile
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'P') {
         e.preventDefault();

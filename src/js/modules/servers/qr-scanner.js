@@ -139,10 +139,10 @@ const ServerQRScanner = {
             this.stop();
 
             if (typeof joinServer === 'function') {
-                joinServer(inviteCode).then((result) => {
+                window.joinServer(inviteCode).then((result) => {
                     if (result) {
                         if (typeof closeModal === 'function') {
-                            closeModal('join-server-modal');
+                            window.closeModal('join-server-modal');
                         }
                     }
                 });

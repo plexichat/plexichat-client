@@ -52,14 +52,14 @@ const SERVER_TEMPLATES = {
 async function createServer(name, description, template = 'blank') {
     const result = await PlexiAPI.createServer(name, description);
     if (result.error) {
-        showToast('Failed to create server: ' + result.error.message, 'error');
+        window.showToast('Failed to create server: ' + result.error.message, 'error');
         return null;
     }
 
     // Apply template channels if not blank
     const templateDef = SERVER_TEMPLATES[template];
     if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
-        showToast('Creating channels from template...', 'info');
+        window.showToast('Creating channels from template...', 'info');
         for (const ch of templateDef.channels) {
             await PlexiAPI.createChannel(result.id, {
                 name: ch.name,
@@ -69,15 +69,15 @@ async function createServer(name, description, template = 'blank') {
         }
     }
 
-    showToast('Server created!', 'success');
-    await loadServers();
+    window.showToast('Server created!', 'success');
+    await window.loadServers();
 
     if (typeof renderServerList === 'function') {
-        await renderServerList();
+        await window.renderServerList();
     }
 
     setTimeout(() => {
-        selectServer(result.id);
+        window.selectServer(result.id);
     }, 200);
 
     return result;
@@ -91,48 +91,48 @@ async function deleteServer(serverId) {
     if (!serverName) return;
 
     if (serverName !== server.name) {
-        showToast('Server name does not match. Deletion cancelled.', 'error');
+        window.showToast('Server name does not match. Deletion cancelled.', 'error');
         return;
     }
 
     const result = await PlexiAPI.deleteServer(serverId);
     if (result.error) {
-        showToast('Failed to delete server: ' + result.error.message, 'error');
+        window.showToast('Failed to delete server: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Server deleted', 'success');
+    window.showToast('Server deleted', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
-    await loadServers();
-    selectServer('home');
+    await window.loadServers();
+    window.selectServer('home');
 }
 
 async function leaveServer(serverId) {
     if (!confirm('Are you sure you want to leave this server?')) return;
 
-    const result = await PlexiAPI.kickMember(serverId, AppState.currentUser.id);
+    const result = await PlexiAPI.leaveServer(serverId);
     if (result.error) {
-        showToast('Failed to leave server: ' + result.error.message, 'error');
+        window.showToast('Failed to leave server: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Left server', 'success');
+    window.showToast('Left server', 'success');
     AppState.currentServer = null;
     AppState.currentChannel = null;
-    await loadServers();
-    selectServer('home');
+    await window.loadServers();
+    window.selectServer('home');
 }
 
 async function updateServer(serverId, data) {
     const result = await PlexiAPI.updateServer(serverId, data);
     if (result.error) {
-        showToast('Failed to update server: ' + result.error.message, 'error');
+        window.showToast('Failed to update server: ' + result.error.message, 'error');
         return null;
     }
 
-    showToast('Server updated', 'success');
-    await loadServers();
+    window.showToast('Server updated', 'success');
+    await window.loadServers();
     return result;
 }
 
@@ -141,13 +141,13 @@ async function joinServer(inviteCode) {
 
     const result = await PlexiAPI.joinServer(code);
     if (result.error) {
-        showToast('Failed to join server: ' + result.error.message, 'error');
+        window.showToast('Failed to join server: ' + result.error.message, 'error');
         return null;
     }
 
-    showToast('Joined server!', 'success');
-    await loadServers();
-    if (result.server_id) selectServer(result.server_id);
+    window.showToast('Joined server!', 'success');
+    await window.loadServers();
+    if (result.server_id) window.selectServer(result.server_id);
     return result;
 }
 
@@ -162,26 +162,25 @@ async function handleInviteCode(code) {
         if (invite.error) {
             let msg = 'Invalid or expired invite code';
             if (invite.error.message && invite.error.message.includes('expired')) msg = 'This invite has expired';
-            if (invite.error.message && invite.error.message.includes('maximum uses')) msg = 'This invite has reached maximum uses';
 
-            showToast(msg, 'error');
+            window.showToast(msg, 'error');
             return;
         }
 
         const isJoined = invite.server_id && AppState.servers.some(s => String(s.id) === String(invite.server_id));
         if (isJoined) {
-            showToast(`You are already a member of ${invite.server_name || 'this server'}!`, 'info');
-            if (invite.server_id) selectServer(invite.server_id);
+            window.showToast(`You are already a member of ${invite.server_name || 'this server'}!`, 'info');
+            if (invite.server_id) window.selectServer(invite.server_id);
             return;
         }
 
         const confirmJoin = confirm(`Join "${invite.server_name || 'this server'}"?`);
         if (confirmJoin) {
-            await joinServer(inviteCode);
+            await window.joinServer(inviteCode);
         }
     } catch (err) {
         console.error('Error handling invite:', err);
-        showToast('Failed to process invite', 'error');
+        window.showToast('Failed to process invite', 'error');
     }
 }
 

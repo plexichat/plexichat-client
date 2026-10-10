@@ -4,6 +4,21 @@
  * Extracted from settings.js
  */
 
+/**
+ * Formats a passkey's creation timestamp for display. The API serves
+ * ``created_at`` in Unix milliseconds; a value below the millisecond epoch
+ * boundary is read as seconds so a legacy response still renders correctly
+ * instead of landing in the year ~55,000.
+ * @param {number|string|null} createdAt
+ * @returns {string}
+ */
+function formatPasskeyCreatedAt(createdAt) {
+    const value = Number(createdAt);
+    if (!Number.isFinite(value) || value <= 0) return 'Unknown';
+    const ms = value < 10000000000 ? value * 1000 : value;
+    return new Date(ms).toLocaleDateString();
+}
+
 async function loadSessions() {
     const result = await PlexiAPI.getSessions();
     const container = document.getElementById('sessions-list');
@@ -54,11 +69,11 @@ async function revokeSession(sessionId) {
 
     const result = await PlexiAPI.revokeSession(sessionId);
     if (result.error) {
-        showToast('Failed to revoke session: ' + result.error.message, 'error');
+        window.showToast('Failed to revoke session: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('Session revoked successfully.', 'success');
+    window.showToast('Session revoked successfully.', 'success');
     await loadSessions();
 }
 
@@ -110,7 +125,7 @@ function escapeAttr(value) {
 }
 
 function escapeHtmlStr(text) {
-    if (typeof escapeHtml === 'function') return escapeHtml(text);
+    if (typeof escapeHtml === 'function') return window.escapeHtml(text);
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML;
@@ -159,17 +174,17 @@ async function loadPasskeys() {
         }
 
         passkeyList.innerHTML = currentPasskeys.map(pk => `
-            <div class="passkey-item" data-id="${pk.id}">
+            <div class="passkey-item" data-id="${escapeAttr(pk.id)}">
                 <div class="passkey-info">
                     <div class="passkey-icon"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 1C8.13 1 5 4.13 5 8c0 2.38 1.19 4.47 3 5.74V17c0 .55.45 1 1 1h6c.55 0 1-.45 1-1v-3.26c1.81-1.27 3-3.36 3-5.74 0-3.87-3.13-7-7-7zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg></div>
                     <div class="passkey-details">
                         <span class="passkey-name">${escapeHtmlStr(pk.device_name || 'Unknown Device')}</span>
-                        <span class="passkey-meta">${pk.device_type || 'Passkey'} • Added ${new Date(pk.created_at * 1000).toLocaleDateString()}</span>
+                        <span class="passkey-meta">${escapeHtmlStr(pk.device_type || 'Passkey')} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>
                     </div>
                 </div>
                 <div class="passkey-actions">
-                    <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${pk.id}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
-                    <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${pk.id}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
+                    <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${escapeAttr(pk.id)}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg></button>
+                    <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${escapeAttr(pk.id)}"><svg viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg></button>
                 </div>
             </div>
         `).join('');
@@ -191,14 +206,17 @@ async function revokePasskey(passkeyId) {
         const result = await PlexiAPI.revokePasskey(passkeyId);
         if (result.error) throw new Error(result.error.message);
         await loadPasskeys();
-        showToast('Passkey removed', 'success');
+        window.showToast('Passkey removed', 'success');
     } catch (err) {
-        showToast('Failed to remove passkey: ' + err.message, 'error');
+        window.showToast('Failed to remove passkey: ' + err.message, 'error');
     }
 }
 
 async function renamePasskey(passkeyId) {
-    const passkey = currentPasskeys.find(pk => pk.id == passkeyId);
+    // Normalize with String(): ids arrive as decimal strings from the API
+    // and as dataset strings from the DOM, and loose equality would silently
+    // coerce a 64-bit snowflake through Number and miss the match.
+    const passkey = currentPasskeys.find(pk => String(pk.id) === String(passkeyId));
     if (!passkey) return;
     const newName = prompt('Enter a new name:', passkey.device_name);
     if (!newName || newName.trim() === passkey.device_name) return;
@@ -206,9 +224,9 @@ async function renamePasskey(passkeyId) {
         const result = await PlexiAPI.renamePasskey(passkeyId, newName.trim());
         if (result.error) throw new Error(result.error.message);
         await loadPasskeys();
-        showToast('Passkey renamed', 'success');
+        window.showToast('Passkey renamed', 'success');
     } catch (err) {
-        showToast('Failed to rename passkey: ' + err.message, 'error');
+        window.showToast('Failed to rename passkey: ' + err.message, 'error');
     }
 }
 

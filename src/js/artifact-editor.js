@@ -70,6 +70,10 @@ var ArtifactEditor = (function () {
         subscribed: false,
         applyingRemote: false,
         closed: true,
+        // Unsaved editor text stashed when a 409 conflict discards it, so the
+        // user can recover their version via the "Copy my version" action
+        // instead of losing it silently to last-write-wins.
+        conflictCopy: null,
     };
 
     function $(id) {
@@ -119,9 +123,28 @@ var ArtifactEditor = (function () {
         return "";
     }
 
+    function artifactRev(artifact) {
+        // The server keeps the authoritative monotonic revision in the
+        // dedicated ``artifacts.rev`` column (migration 002) and echoes it at
+        // the TOP level of REST responses and sync frames. Prefer it; the
+        // payload-carried rev is only a fallback for legacy rows/older servers.
+        // Restoring it on open lets the local rev chain continue across
+        // sessions instead of restarting at 0 (which the server-side rev guard
+        // would reject as stale once the artifact already has a revision).
+        if (!artifact) return 0;
+        const payload = artifact.payload || {};
+        const raw = artifact.rev != null ? artifact.rev : payload.rev;
+        const n = Number(raw);
+        return Number.isFinite(n) && n >= 0 ? n : 0;
+    }
+
     function canEdit(artifact) {
         const me = window.AppState && window.AppState.currentUser;
-        if (!me) return true; // unknown; backend enforces
+        // M4: fail CLOSED when the viewer is unknown. Returning true here
+        // would offer an edit UI the backend then rejects with 403; a
+        // read-only surface backed by the server's own checks is the safe
+        // default when AppState has not finished loading.
+        if (!me) return false;
         const myId = String(me.id != null ? me.id : me.user_id);
         // Author can always edit their own artifact.
         if (artifact && String(artifact.author_id) === myId) return true;
@@ -185,7 +208,7 @@ var ArtifactEditor = (function () {
             state.view = null;
         }
         state.view = new EditorView({ state: startState, parent: host });
-        state.rev = state.baseRev = Number(state.artifact && state.artifact.rev) || 0;
+        state.rev = state.baseRev = artifactRev(state.artifact);
     }
 
     function setLanguageSelector() {
@@ -225,11 +248,50 @@ var ArtifactEditor = (function () {
         state.dirty = false;
         state.rev = rev;
         state.baseRev = rev;
+        // A successful save resolves any pending conflict: the editor now
+        // matches the persisted revision, so the recovery bar is stale.
+        hideConflictBar();
         const badge = $(MODAL_ID + "-status");
         if (badge) {
             badge.textContent = "Saved";
             badge.className = "artifact-editor-status saved";
         }
+    }
+
+    // ---- Conflict recovery (409 discards local edits) ---------------------
+
+    function showConflictBar() {
+        const bar = $(MODAL_ID + "-conflict");
+        if (bar) bar.classList.remove("hidden");
+    }
+
+    function hideConflictBar() {
+        const bar = $(MODAL_ID + "-conflict");
+        if (bar) bar.classList.add("hidden");
+    }
+
+    function copyConflictVersion() {
+        const text = state.conflictCopy;
+        if (text == null) return;
+        // Route through the shared helper so the copy is awaited and reported
+        // honestly; it carries the non-secure-context execCommand fallback this
+        // handler used to inline.
+        const copyFailure = "Could not copy - select the text manually before closing.";
+        if (typeof window.copyToClipboard !== "function") {
+            if (typeof window.showToast === "function") {
+                window.showToast(copyFailure, "error");
+            }
+            return;
+        }
+        window
+            .copyToClipboard(
+                text,
+                "Your unsaved version copied to the clipboard.",
+                copyFailure,
+            )
+            .then((copied) => {
+                if (copied) hideConflictBar();
+            });
     }
 
     function markLive(actorId) {
@@ -271,28 +333,104 @@ var ArtifactEditor = (function () {
             language: state.language,
             rev: nextRev,
         };
-        // 1) Broadcast the op to other live subscribers (last-write-wins).
-        if (typeof window.WebSocketManager !== "undefined" &&
-            typeof window.WebSocketManager.sendArtifactOp === "function") {
-            window.WebSocketManager.sendArtifactOp(state.artifactId, "edit", payload);
-        }
-        // 2) Persist via REST so the change is durable.
+        // L45: persist via REST BEFORE broadcasting the WS op. Broadcasting
+        // first let peers apply an op whose rev was not yet durable, so a
+        // concurrent REST write from another tab could clobber it on reload
+        // (lost update). Only ops that are already committed are fanned out.
+        // Declared here, not inside the block below, because the durable-rev
+        // read after the block needs the server's echoed rev. A block-scoped
+        // ``const res`` there left the later read resolving to an undeclared
+        // name, so a successful save threw ``ReferenceError: res is not
+        // defined`` and never marked saved or broadcast the op.
+        let res = null;
         if (typeof window.PlexiAPI !== "undefined" &&
             typeof window.PlexiAPI.updateArtifact === "function") {
-            const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+            res = await window.PlexiAPI.updateArtifact(state.artifactId, {
                 payload: payload,
+                // Top-level expected rev: the server guards the write with an
+                // atomic ``UPDATE ... WHERE rev = ?`` on the dedicated rev
+                // column (migration 002) and advances the column by one in
+                // the same statement. Sending the CURRENT rev (not nextRev)
+                // makes a concurrent write from another tab fail the guard
+                // with 409 instead of silently clobbering it.
+                rev: state.rev,
             });
             if (res && res.error) {
+                if (Number(res.error.code) === 409) {
+                    // Rev guard: a newer revision is already persisted, so our
+                    // write was rejected as stale. Re-fetch and re-base instead
+                    // of retrying a stale rev forever.
+                    try {
+                        const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+                        const freshArtifact = fresh && (fresh.artifact || fresh);
+                        const freshRev = freshArtifact ? artifactRev(freshArtifact) : 0;
+                        if (freshArtifact && freshRev >= nextRev) {
+                            const freshPayload = freshArtifact.payload || {};
+                            const freshContent =
+                                typeof freshPayload.content === "string"
+                                    ? freshPayload.content
+                                    : null;
+                            if (freshContent === currentContent()) {
+                                // The persisted revision already holds exactly
+                                // what we tried to save (e.g. a retry after a
+                                // lost response): our write is durable.
+                                markSaved(freshRev);
+                                markLive(null);
+                                return;
+                            }
+                            // LWW: the newer persisted revision wins. Sync the
+                            // editor to it so local state cannot silently
+                            // diverge from what reload would show. Stash the
+                            // unsaved text first so the user can recover it
+                            // via the conflict bar's "Copy my version" action
+                            // instead of losing it to the overwrite.
+                            state.conflictCopy = currentContent();
+                            showConflictBar();
+                            applyRemoteContent(freshContent, freshRev, freshPayload.language, null);
+                            if (typeof window.showToast === "function") {
+                                window.showToast(
+                                    "Your edit conflicted with a newer revision and was not saved.",
+                                    "warning",
+                                );
+                            }
+                            return;
+                        }
+                    } catch {
+                        // Re-fetch failed; fall through to the generic error.
+                    }
+                }
                 if (typeof window.showToast === "function") {
                     window.showToast(
                         "Autosave failed: " + (res.error.message || "error"),
                         "error",
                     );
                 }
+                // Stay dirty so the edit is retried; do NOT broadcast an op
+                // that was never persisted - peers would apply it and reload
+                // would silently revert to the last committed state.
                 return;
             }
         }
-        markSaved(nextRev);
+        // 2) Fan the (now durable) op out to live subscribers (last-write-wins).
+        // The atomic guard advanced the column to exactly ``nextRev``; prefer
+        // the server-echoed rev when present so the local chain stays in
+        // lockstep with the column even if a future server changes the bump.
+        const durableRev =
+            res && typeof res.rev === "number"
+                ? res.rev
+                : res && res.artifact && typeof res.artifact.rev === "number"
+                    ? res.artifact.rev
+                    : nextRev;
+        const broadcastPayload = Object.assign({}, payload, { rev: durableRev });
+        if (typeof window.WebSocketManager !== "undefined" &&
+            typeof window.WebSocketManager.sendArtifactOp === "function") {
+            window.WebSocketManager.sendArtifactOp(
+                state.artifactId,
+                "edit",
+                broadcastPayload,
+            );
+        }
+        markSaved(durableRev);
         markLive(null);
     }
 
@@ -308,7 +446,10 @@ var ArtifactEditor = (function () {
             state.saveTimer = null;
         }
         await autosave();
-        if (typeof window.showToast === "function") {
+        // autosave clears the dirty flag only when the write landed; a 409
+        // conflict or an error leaves it set and has already surfaced its own
+        // message, so do not also claim the artifact was saved.
+        if (typeof window.showToast === "function" && !state.dirty) {
             window.showToast("Artifact saved.", "success");
         }
     }
@@ -319,6 +460,16 @@ var ArtifactEditor = (function () {
         if (state.closed) return;
         if (String(artifactId) !== String(state.artifactId)) return;
         if (!op || op.op_type !== "edit") return;
+        // Ack protocol defense-in-depth: an op carrying THIS tab's WS
+        // client_id is our own edit echoed back - never re-apply it.
+        const wsClientId = window.WebSocketManager && window.WebSocketManager.clientId;
+        if (
+            op.client_id != null &&
+            wsClientId &&
+            String(op.client_id) === String(wsClientId)
+        ) {
+            return;
+        }
         const incomingRev = Number(op.rev) || 0;
         // Only apply if the remote revision is strictly newer.
         if (incomingRev <= state.rev) return;
@@ -334,6 +485,64 @@ var ArtifactEditor = (function () {
         if (incomingRev <= state.rev) return;
         const content = typeof snapshot.content === "string" ? snapshot.content : null;
         applyRemoteContent(content, incomingRev, snapshot.language, null);
+    }
+
+    async function handleRemoteRejected(artifactId, frame) {
+        // The gateway dropped our edit op as stale (rev older than the
+        // committed revision) and echoed it back via ARTIFACT_OP_REJECTED
+        // (opcode 68). The op was never persisted or relayed, so peers did
+        // not apply it; re-fetch and re-base so this tab converges on the
+        // committed revision instead of believing its op landed.
+        if (state.closed) return;
+        if (String(artifactId) !== String(state.artifactId)) return;
+        if (!frame) return;
+        // Only react to rejections of THIS tab's own op - the frame echoes
+        // the offending op with our client_id. Another tab's rejection is
+        // that tab's to resolve.
+        const op = frame.op;
+        const wsClientId = window.WebSocketManager && window.WebSocketManager.clientId;
+        if (
+            !op || op.client_id == null || !wsClientId ||
+            String(op.client_id) !== String(wsClientId)
+        ) {
+            return;
+        }
+        const rejectedRev = Number(op.rev) || 0;
+        // If a later autosave already committed past the rejected op, our
+        // local state is ahead of it - nothing to re-base.
+        if (rejectedRev < state.rev) return;
+        try {
+            const fresh = await window.PlexiAPI.getArtifact(state.artifactId);
+            const freshArtifact = fresh && (fresh.artifact || fresh);
+            if (!freshArtifact) return;
+            const freshRev = artifactRev(freshArtifact);
+            if (freshRev <= state.rev) return; // nothing newer persisted
+            const freshPayload = freshArtifact.payload || {};
+            const freshContent =
+                typeof freshPayload.content === "string"
+                    ? freshPayload.content
+                    : null;
+            if (freshContent != null && freshContent !== currentContent()) {
+                // LWW: the committed revision wins. Stash our pending text so
+                // the user can recover it via the conflict bar, exactly like
+                // the REST 409 path.
+                state.conflictCopy = currentContent();
+                showConflictBar();
+                applyRemoteContent(freshContent, freshRev, freshPayload.language, null);
+                if (typeof window.showToast === "function") {
+                    window.showToast(
+                        "A newer revision was saved while your edit was pending; your edit was not applied.",
+                        "warning",
+                    );
+                }
+            } else {
+                // Persisted content matches (or is unknown); adopt its rev.
+                applyRemoteContent(freshContent, freshRev, freshPayload.language, null);
+            }
+        } catch {
+            // Best-effort: a failed re-fetch leaves the editor as-is; the
+            // next autosave will surface any real conflict.
+        }
     }
 
     function applyRemoteContent(content, rev, language, actorId) {
@@ -390,6 +599,20 @@ var ArtifactEditor = (function () {
                         <i class="ph ph-floppy-disk"></i> Save
                     </button>
                 </div>
+                <div id="${MODAL_ID}-conflict" class="artifact-editor-conflict hidden">
+                    <i class="ph ph-warning"></i>
+                    <span class="artifact-editor-conflict-msg">
+                        Your unsaved changes conflicted with a newer revision and were
+                        not saved. The newer version is shown below.
+                    </span>
+                    <button
+                        id="${MODAL_ID}-conflict-copy"
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                    >
+                        <i class="ph ph-copy"></i> Copy my version
+                    </button>
+                </div>
                 <div id="${MODAL_ID}-editor" class="artifact-editor-body"></div>
             </div>
         `;
@@ -400,6 +623,11 @@ var ArtifactEditor = (function () {
 
         const saveBtn = modal.querySelector("#" + MODAL_ID + "-save");
         if (saveBtn) saveBtn.addEventListener("click", () => void manualSave());
+
+        const conflictCopyBtn = modal.querySelector("#" + MODAL_ID + "-conflict-copy");
+        if (conflictCopyBtn) {
+            conflictCopyBtn.addEventListener("click", () => void copyConflictVersion());
+        }
 
         const overlay = modal.querySelector(".modal-overlay");
         if (overlay) overlay.addEventListener("click", () => closeEditor());
@@ -434,6 +662,8 @@ var ArtifactEditor = (function () {
         state.closed = false;
         state.dirty = false;
         state.saveTimer = null;
+        state.conflictCopy = null;
+        hideConflictBar();
 
         ensureModal();
         const modal = $(MODAL_ID);
@@ -479,10 +709,15 @@ var ArtifactEditor = (function () {
 
     function closeEditor() {
         if (state.closed) return;
-        // Flush any pending autosave before closing.
+        // Flush any pending autosave before closing (audit H2: clearing
+        // the timer alone DROPPED the pending 1s-debounced edit, so the
+        // user's last keystrokes were lost on every modal close).
         if (state.saveTimer) {
             clearTimeout(state.saveTimer);
             state.saveTimer = null;
+            if (!state.readOnly && state.artifactId) {
+                void autosave();
+            }
         }
         if (state.subscribed && state.artifactId) {
             if (typeof window.WebSocketManager !== "undefined" &&
@@ -498,6 +733,8 @@ var ArtifactEditor = (function () {
         state.closed = true;
         state.artifactId = null;
         state.artifact = null;
+        state.conflictCopy = null;
+        hideConflictBar();
         const modal = $(MODAL_ID);
         if (modal) {
             modal.classList.add("hidden");
@@ -546,6 +783,7 @@ var ArtifactEditor = (function () {
         close: closeEditor,
         handleRemoteOp,
         handleRemoteSync,
+        handleRemoteRejected,
     };
 })();
 

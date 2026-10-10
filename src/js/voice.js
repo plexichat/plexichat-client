@@ -3,6 +3,40 @@
  * Multi-peer (mesh) WebRTC using the gateway for signaling.
  */
 
+/**
+ * Normalize ``id`` / ``*_id`` / ``*_ids`` / ``*Id`` / ``*Ids`` fields to
+ * decimal strings.
+ *
+ * Mirror of ``src/js/snowflakes.js``. Voice frames are written straight to
+ * ``AppState.ws`` (they bypass the websocket ``send`` funnel), so the ids must
+ * be normalized here. This module is loaded as a plain script by the DOM tests,
+ * which eval the source and cannot resolve an ESM import, hence the local
+ * copy rather than an import of the shared helper.
+ */
+function stringifySnowflakeIds(value) {
+    if (Array.isArray(value)) {
+        return value.map(function (item) { return stringifySnowflakeIds(item); });
+    }
+    if (value && typeof value === 'object') {
+        var out = {};
+        Object.keys(value).forEach(function (key) {
+            var item = value[key];
+            if (key === 'id' || key.endsWith('_id') || key.endsWith('_ids') ||
+                key.endsWith('Id') || key.endsWith('Ids')) {
+                if (Array.isArray(item)) {
+                    out[key] = item.map(function (v) { return v == null ? v : String(v); });
+                } else {
+                    out[key] = item == null ? item : String(item);
+                }
+            } else {
+                out[key] = stringifySnowflakeIds(item);
+            }
+        });
+        return out;
+    }
+    return value;
+}
+
 var VoiceManager = window.VoiceManager || {
     // Connection state
     peerConnections: new Map(), // peerUserId(string) -> RTCPeerConnection
@@ -22,6 +56,7 @@ var VoiceManager = window.VoiceManager || {
     _consented: false,
     _pttMode: false,
     _pttKey: 'KeyV',
+    _contextMenuBindTimer: null,
     _speakingDetectionEnabled: true,
     _connectionStatsInterval: null,
     _turnRefreshTimer: null,
@@ -29,6 +64,13 @@ var VoiceManager = window.VoiceManager || {
     _peerAudioElements: new Map(),
     _connectionQuality: new Map(),
     _videoLayoutGrid: true,
+
+    // The client's own session with the server SFU. The server keeps ONE peer
+    // connection per user, so a renegotiation the server starts (pushed as
+    // VOICE_SDP_OFFER flagged `renegotiation`) is addressed to this client
+    // itself -- it belongs on this connection, not on a per-peer mesh one.
+    _sfuSession: null,
+    _sfuRemoteStreams: new Map(),
 
     // ICE servers (STUN/TURN) - fetched from server, with fallback
     iceServers: [
@@ -100,7 +142,7 @@ init() {
         const isSecure = window.location.protocol === 'https:' || isLocalhost;
 
         if (!isSecure) {
-            showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
+            window.showToast('Voice chat requires HTTPS. Please access the site via HTTPS.', 'error');
             return;
         }
 
@@ -111,17 +153,17 @@ init() {
             const apiUrl = window.PLEXICHAT_API_URL || '';
 
             if (window.location.protocol === 'https:') {
-                showToast('Voice chat requires accepting the server certificate first.', 'warning');
+                window.showToast('Voice chat requires accepting the server certificate first.', 'warning');
                 this._showCertificateInstructions(apiUrl ? new URL(apiUrl).origin : window.location.origin);
             } else {
-                showToast('Voice chat is not available. Your browser may not support WebRTC.', 'error');
+                window.showToast('Voice chat is not available. Your browser may not support WebRTC.', 'error');
             }
             return;
         }
 
         // Additional check for secure context
         if (!window.isSecureContext && !isLocalhost) {
-            showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
+            window.showToast('Voice chat requires a secure context (HTTPS or localhost).', 'error');
             return;
         }
 
@@ -176,16 +218,16 @@ init() {
             // Update UI
             this._updateVoiceUI();
             this._updateVoiceParticipants();
-            showToast('Joined voice channel', 'success');
+            window.showToast('Joined voice channel', 'success');
 
         } catch (err) {
             console.error('Failed to join voice channel:', err);
             if (err.name === 'NotAllowedError') {
-                showToast('Microphone access denied. Please allow microphone access to use voice chat.', 'error');
+                window.showToast('Microphone access denied. Please allow microphone access to use voice chat.', 'error');
             } else if (err.name === 'NotFoundError') {
-                showToast('No microphone found. Please connect a microphone to use voice chat.', 'error');
+                window.showToast('No microphone found. Please connect a microphone to use voice chat.', 'error');
             } else {
-                showToast('Failed to join voice channel: ' + err.message, 'error');
+                window.showToast('Failed to join voice channel: ' + err.message, 'error');
             }
             this._cleanup();
         }
@@ -203,7 +245,7 @@ init() {
 
         this._cleanup();
         this._updateVoiceUI();
-        showToast('Left voice channel', 'info');
+        window.showToast('Left voice channel', 'info');
     },
 
     /**
@@ -301,9 +343,9 @@ init() {
         } catch (err) {
             console.error('Failed to toggle video:', err);
             if (err.name === 'NotAllowedError') {
-                showToast('Camera access denied', 'error');
+                window.showToast('Camera access denied', 'error');
             } else {
-                showToast('Failed to access camera: ' + err.message, 'error');
+                window.showToast('Failed to access camera: ' + err.message, 'error');
             }
         }
     },
@@ -362,7 +404,7 @@ init() {
             if (err.name === 'NotAllowedError') {
                 // User cancelled - not an error
             } else {
-                showToast('Failed to share screen: ' + err.message, 'error');
+                window.showToast('Failed to share screen: ' + err.message, 'error');
             }
         }
     },
@@ -378,9 +420,11 @@ init() {
     _isPoliteFor(peerUserId) {
         // Perfect negotiation: arbitrarily pick "polite" side to resolve glare.
         // Higher user_id becomes polite (will rollback on collision), lower becomes impolite.
-        const me = parseInt(this._getLocalUserId() || '0', 10);
-        const peer = parseInt(String(peerUserId) || '0', 10);
-        if (!me || !peer) return true;
+        // Snowflake ids exceed Number.MAX_SAFE_INTEGER, so compare as strings.
+        const me = this._getLocalUserId() || '0';
+        const peer = String(peerUserId || '0');
+        if (!me || !peer || me === '0' || peer === '0') return true;
+        if (me.length !== peer.length) return me.length > peer.length;
         return me > peer;
     },
 
@@ -462,10 +506,136 @@ init() {
     },
 
     /**
-     * Handle incoming SDP answer from server
+     * Whether a signaling frame belongs to this client's own SFU session.
+     *
+     * The server's media plane has a single peer connection per user, so both
+     * the answer to this client's offer and any server-initiated
+     * renegotiation are addressed to the client itself. Those must not be
+     * routed through the per-peer mesh lookup, which would drop them.
+     */
+    _isSfuSessionMessage(data) {
+        if (data && data.renegotiation === true) return true;
+        const fromUserId = String((data && (data.from_user_id || data.user_id)) || '');
+        const me = this._getLocalUserId();
+        return !!fromUserId && !!me && fromUserId === me;
+    },
+
+    /**
+     * Get (or create) this client's peer connection to the server SFU.
+     */
+    _ensureSfuSession() {
+        if (this._sfuSession) return this._sfuSession;
+        if (typeof RTCPeerConnection === 'undefined') return null;
+
+        const pc = new RTCPeerConnection({
+            iceServers: this.iceServers,
+            iceCandidatePoolSize: 10
+        });
+        pc.__makingOffer = false;
+
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                this._sendVoiceMessage(this.OPCODES.VOICE_ICE_CANDIDATE, {
+                    channel_id: this.currentChannelId,
+                    candidate: event.candidate.candidate,
+                    sdp_mid: event.candidate.sdpMid,
+                    sdp_mline_index: event.candidate.sdpMLineIndex
+                });
+            }
+        };
+
+        pc.ontrack = (event) => {
+            const stream = event.streams && event.streams[0]
+                ? event.streams[0]
+                : new MediaStream([event.track]);
+            const key = `sfu-${event.track.kind}`;
+            this._sfuRemoteStreams.set(key, stream);
+            if (event.track.kind === 'audio') {
+                this._addRemoteAudio(key, stream);
+            } else if (event.track.kind === 'video') {
+                this._showRemoteVideo(key, stream);
+            }
+        };
+
+        pc.onconnectionstatechange = () => {
+            console.log('Voice SFU session state:', pc.connectionState);
+        };
+
+        pc.onnegotiationneeded = async () => {
+            try {
+                pc.__makingOffer = true;
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                this._sendVoiceMessage(this.OPCODES.VOICE_SDP_OFFER, {
+                    channel_id: this.currentChannelId,
+                    type: offer.type,
+                    sdp: offer.sdp
+                });
+            } catch (e) {
+                console.warn('SFU negotiation failed:', e);
+            } finally {
+                pc.__makingOffer = false;
+            }
+        };
+
+        // The SFU forwards this client's media to the other members, so its
+        // local tracks (mic, plus optional video/screen) are published here.
+        if (this.localStream) {
+            this.localStream.getAudioTracks().forEach((track) => pc.addTrack(track, this.localStream));
+        }
+        if (this.localVideoStream) {
+            this.localVideoStream.getVideoTracks().forEach((track) => pc.addTrack(track, this.localVideoStream));
+        }
+        if (this.screenStream) {
+            this.screenStream.getTracks().forEach((track) => pc.addTrack(track, this.screenStream));
+        }
+
+        this._sfuSession = pc;
+        return pc;
+    },
+
+    /**
+     * Answer a server-initiated offer on this client's SFU session.
+     */
+    async _answerServerOffer(data) {
+        const pc = this._ensureSfuSession();
+        if (!pc) return;
+        try {
+            if (pc.signalingState !== 'stable') {
+                // Glare: the server initiated while we had our own offer out.
+                // Roll back and take theirs (the server is the authority on
+                // the media plane).
+                await pc.setLocalDescription({ type: 'rollback' });
+            }
+            await pc.setRemoteDescription(new RTCSessionDescription({
+                type: data.type || 'offer',
+                sdp: data.sdp
+            }));
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            this._sendVoiceMessage(this.OPCODES.VOICE_SDP_ANSWER, {
+                channel_id: this.currentChannelId,
+                type: answer.type,
+                sdp: answer.sdp
+            });
+        } catch (err) {
+            console.error('Failed to answer server SDP offer:', err);
+        }
+    },
+
+    /**
+     * Handle incoming SDP offer from server
      */
     async handleSDPOffer(data) {
         try {
+            // A server-initiated renegotiation (a track newly forwarded to an
+            // already-connected client) is addressed to this client's own SFU
+            // session, not to a mesh peer.
+            if (this._isSfuSessionMessage(data)) {
+                await this._answerServerOffer(data);
+                return;
+            }
+
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
             const pc = this._ensurePeerConnection(fromUserId);
@@ -503,6 +673,19 @@ init() {
 
     async handleSDPAnswer(data) {
         try {
+            // The server's answer to this client's own offer is addressed to
+            // the client itself, so it belongs on the SFU session; the per-peer
+            // mesh lookup would never find a connection for it.
+            if (this._isSfuSessionMessage(data)) {
+                const sfu = this._ensureSfuSession();
+                if (!sfu) return;
+                await sfu.setRemoteDescription(new RTCSessionDescription({
+                    type: data.type || 'answer',
+                    sdp: data.sdp
+                }));
+                return;
+            }
+
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
             const pc = this.peerConnections.get(fromUserId);
@@ -521,6 +704,20 @@ init() {
      */
     async handleICECandidate(data) {
         try {
+            // Candidates for this client's own SFU session are self-addressed.
+            if (this._isSfuSessionMessage(data)) {
+                const sfu = this._ensureSfuSession();
+                if (!sfu) return;
+                if (sfu.remoteDescription) {
+                    await sfu.addIceCandidate(new RTCIceCandidate({
+                        candidate: data.candidate,
+                        sdpMid: data.sdp_mid,
+                        sdpMLineIndex: data.sdp_mline_index
+                    }));
+                }
+                return;
+            }
+
             const fromUserId = String(data.from_user_id || data.user_id || '');
             if (!fromUserId) return;
             const pc = this.peerConnections.get(fromUserId) || this._ensurePeerConnection(fromUserId);
@@ -739,7 +936,9 @@ _setupSpeakingDetection() {
     _sendVoiceStateUpdate() {
         if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) return;
 
-        AppState.ws.send(JSON.stringify({
+        // Voice frames bypass the websocket ``send`` funnel (they write to
+        // ``AppState.ws`` directly), so normalize ids here too.
+        AppState.ws.send(JSON.stringify(stringifySnowflakeIds({
             op: this.OPCODES.VOICE_STATE_UPDATE,
             d: {
                 channel_id: this.currentChannelId,
@@ -748,7 +947,7 @@ _setupSpeakingDetection() {
                 self_video: this.isVideoEnabled,
                 self_stream: this.isScreenSharing
             }
-        }));
+        })));
     },
 
     /**
@@ -757,10 +956,12 @@ _setupSpeakingDetection() {
     _sendVoiceMessage(opcode, data) {
         if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) return;
 
-        AppState.ws.send(JSON.stringify({
+        // Signaling payloads carry channel_id / target_user_id / peer_id;
+        // stringify them at this single choke point so every caller is safe.
+        AppState.ws.send(JSON.stringify(stringifySnowflakeIds({
             op: opcode,
             d: data
-        }));
+        })));
     },
 
     /**
@@ -1042,7 +1243,7 @@ _setupSpeakingDetection() {
             localEl.dataset.voiceUser = 'local';
             localEl.innerHTML = `
                 <div class="voice-participant-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id)}"></div>
-                <span class="voice-participant-name">${escapeHtml(AppState.currentUser?.username || 'You')}</span>
+                <span class="voice-participant-name">${window.escapeHtml(AppState.currentUser?.username || 'You')}</span>
                 ${this._pttMode ? '<span class="voice-participant-ptt-hint">Hold V to speak</span>' : ''}
                 ${this.isMuted ? '<span class="voice-participant-muted"><i class="ph ph-speaker-x"></i></span>' : ''}
                 <span class="voice-quality-dot" style="background:green"></span>
@@ -1185,6 +1386,18 @@ _setupSpeakingDetection() {
         });
         this.peerConnections.clear();
         this.peers.clear();
+
+        // Close the SFU session and drop its remote media elements.
+        if (this._sfuSession) {
+            try { this._sfuSession.close(); } catch { }
+            this._sfuSession = null;
+        }
+        this._sfuRemoteStreams.forEach((stream, key) => {
+            const safeKey = this._sanitizePeerId(key);
+            document.getElementById(`voice-audio-${safeKey}`)?.remove();
+            document.getElementById(`voice-video-${safeKey}`)?.remove();
+        });
+        this._sfuRemoteStreams.clear();
 
         // Remove remote audio elements
         this.remoteStreams.forEach((stream, peerId) => {
@@ -1377,14 +1590,16 @@ setAcousticDefenseEnabled(enabled) {
         });
 
         modal.querySelector('#recording-consent-no').addEventListener('click', () => {
+            // H4: refusing recording must not hijack the caller's mute/deafen
+            // state. Consent is tracked on its own flag (and echoed to the
+            // server), so declining a recording keeps the user's existing
+            // audio controls intact — they can mute themselves or Leave Call.
             this._consented = false;
-            this.isDeafened = true;
-            this.remoteStreams.forEach((stream, peerId) => {
-                const safePeerId = this._sanitizePeerId(peerId);
-                const audioEl = document.getElementById(`voice-audio-${safePeerId}`);
-                if (audioEl) audioEl.muted = true;
+            this._sendVoiceMessage(this.OPCODES.VOICE_STATE_UPDATE, {
+                channel_id: this.currentChannelId,
+                consented: false
             });
-            showToast('You did not consent to recording. Audio has been muted.', 'warning');
+            window.showToast('You did not consent to being recorded.', 'warning');
             modal.remove();
         });
 
@@ -1414,17 +1629,38 @@ setAcousticDefenseEnabled(enabled) {
         }
     },
 
+    /**
+     * True when a key event originated in a text-entry context, so push-to-talk
+     * can ignore it. The handler is bound to `document`, so without this check
+     * typing "v" in the composer unmuted the microphone AND still inserted the
+     * character; the same applied to any focused input, textarea or
+     * contenteditable, including the search box and settings forms.
+     * @param {KeyboardEvent} e
+     * @returns {boolean}
+     */
+    _isTypingTarget(e) {
+        const target = e.target;
+        if (!target || !target.tagName) return false;
+        const tag = target.tagName.toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+        return target.isContentEditable === true;
+    },
+
     _setupPttListeners() {
         this._removePttListeners();
         this._pttKeyDownHandler = (e) => {
-            if (e.code === this._pttKey && this._pttMode) {
-                this.setSelfMute(false);
-            }
+            if (e.code !== this._pttKey || !this._pttMode) return;
+            if (this._isTypingTarget(e)) return;
+            // PTT is a held-key interaction, so stop the browser scrolling or
+            // quick-finding on the same key.
+            e.preventDefault();
+            this.setSelfMute(false);
         };
         this._pttKeyUpHandler = (e) => {
-            if (e.code === this._pttKey && this._pttMode) {
-                this.setSelfMute(true);
-            }
+            if (e.code !== this._pttKey || !this._pttMode) return;
+            if (this._isTypingTarget(e)) return;
+            e.preventDefault();
+            this.setSelfMute(true);
         };
         document.addEventListener('keydown', this._pttKeyDownHandler);
         document.addEventListener('keyup', this._pttKeyUpHandler);
@@ -1458,11 +1694,11 @@ setAcousticDefenseEnabled(enabled) {
 
         menu.innerHTML = `
             <div class="voice-context-menu-item" data-action="mute">
-                ${isMuted ? 'Unmute' : 'Mute'} @${username}
+                ${isMuted ? 'Unmute' : 'Mute'} @${window.escapeHtml(username)}
             </div>
             <div class="voice-context-menu-item" data-action="volume">
                 Adjust Volume
-                <input type="range" min="0" max="200" value="100" class="voice-volume-slider" data-peer="${peerId}">
+                <input type="range" min="0" max="200" value="100" class="voice-volume-slider" data-peer="${window.escapeAttribute(peerId)}">
             </div>
             <div class="voice-context-menu-item" data-action="profile">View Profile</div>
         `;
@@ -1496,12 +1732,26 @@ setAcousticDefenseEnabled(enabled) {
                 this._hideParticipantContextMenu();
             }
         };
-        setTimeout(() => {
+        // Deferring the bind by a tick is what stops the same click that opened
+        // the menu from immediately dismissing it. It also opened a leak: hide()
+        // ran (on disconnect, or on the next right-click) before this timer
+        // fired, cleared the handler reference, and then the timer attached a
+        // document listener that nothing would ever remove. Keep the timer id
+        // so hide() can cancel it, and re-check that the menu is still live.
+        this._contextMenuBindTimer = setTimeout(() => {
+            this._contextMenuBindTimer = null;
+            if (!this._contextMenuDismissHandler || !menu.isConnected) return;
             document.addEventListener('click', this._contextMenuDismissHandler);
         }, 0);
     },
 
     _hideParticipantContextMenu() {
+        // Cancel a pending bind first, otherwise it attaches a listener after
+        // this cleanup has already run.
+        if (this._contextMenuBindTimer) {
+            clearTimeout(this._contextMenuBindTimer);
+            this._contextMenuBindTimer = null;
+        }
         const menu = document.getElementById('voice-context-menu');
         if (menu) menu.remove();
         if (this._contextMenuDismissHandler) {

@@ -1,4 +1,16 @@
-import { createEditor as createEditorModule, getContent as getContentModule, setContent as setContentModule, onHistoryChange as onHistoryChangeModule, setLanguage as setLanguageModule, setTheme as setThemeModule, setFontSize as setFontSizeModule, setTabSize as setTabSizeModule, setWordWrap as setWordWrapModule, setLineNumbers as setLineNumbersModule, getCursorPosition as getCursorPositionModule, hasSelection as hasSelectionModule, replaceSelection as replaceSelectionModule, focus as focusModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, getView as getViewModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, destroy as destroyEditorModule } from './plexiscript/editor.js';
+import { createEditor as createEditorModule, getContent as getContentModule, onHistoryChange as onHistoryChangeModule, onChange as onChangeModule, setTheme as setThemeModule, getCursorPosition as getCursorPositionModule, undo as undoModule, redo as redoModule, canUndo as canUndoModule, canRedo as canRedoModule, applyRemoteOp as applyRemoteOpModule, applyRemoteContent as applyRemoteContentModule, setRemoteCursor as setRemoteCursorModule, clearRemoteCursor as clearRemoteCursorModule, lineChToOffset as lineChToOffsetModule, destroy as destroyEditorModule } from './plexiscript/editor.js';
+import { createIcons } from './plexiscript/icons.js';
+import { createMinimap } from './plexiscript/minimap.js';
+import { createToolbar } from './plexiscript/toolbar.js';
+import { createRunPanel } from './plexiscript/runpanel.js';
+import { createProjectFiles } from './plexiscript/project-files.js';
+import { createVcsPanel } from './plexiscript/vcs-panel.js';
+import { createDebugPanel } from './plexiscript/debug-panel.js';
+import { createRepl } from './plexiscript/repl.js';
+import { createFindReplace } from './plexiscript/findreplace.js';
+import { createPersist } from './plexiscript/persist.js';
+import { createLifecycle } from './plexiscript/lifecycle.js';
+import { diffReplaceOp } from './plexiscript/vcs.js';
 
 /**
  * Plexiscript Code Editor Artifact
@@ -19,56 +31,6 @@ var PlexiscriptManager = (function () {
   var MODAL_ID = "plexiscript-modal";
   var SNAPSHOT_INTERVAL_MS = 10000;
 
-  function PHOSPHOR_ICON(name) {
-    var icons = {
-      pencil: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
-      code: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-      folder: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
-      download: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
-      settings: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
-      search: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/></svg>',
-    'x': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>',
-      close: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>',
-      check: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
-      'chevron-left': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>',
-      'chevron-right': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
-      menu: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" x2="21" y1="12" y2="12"/><line x1="3" x2="21" y1="6" y2="6"/><line x1="3" x2="21" y1="18" y2="18"/></svg>',
-      sun: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" x2="12" y1="1" y2="3"/><line x1="12" x2="12" y1="21" y2="23"/><line x1="4.22" x2="5.64" y1="4.22" y2="5.64"/><line x1="18.36" x2="19.78" y1="18.36" y2="19.78"/><line x1="1" x2="3" y1="12" y2="12"/><line x1="21" x2="23" y1="12" y2="12"/><line x1="4.22" x2="5.64" y1="19.78" y2="18.36"/><line x1="18.36" x2="19.78" y1="5.64" y2="4.22"/></svg>',
-      moon: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
-      copy: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
-      trash: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
-      'code-block': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-      'arrow-counter-clockwise': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20a5 5 0 0 0 5-5V5"/><path d="M3 5v5a5 5 0 0 0 5 5"/><path d="M9 12h6a4 4 0 0 1 4 4v2"/></svg>',
-      'arrow-clockwise': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L21 16"/><path d="M21 21v-5h-5"/></svg>',
-      'floppy-disk': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22h6a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13h8"/><path d="M8 17h8"/></svg>',
-      save: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
-      image: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>',
-      table: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M2 12h20M2 2h20v20H2z" opacity="0.3"/><rect width="18" height="18" x="3" y="3" rx="2"/><line x1="3" x2="21" y1="3" y2="21"/></svg>',
-      link: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="m14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
-      terminal: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>',
-      bug: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a2 2 0 0 0-2 2v1a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2V4a2 2 0 0 0-2-2Z"/><path d="M12 12v3"/><path d="M8 16h8"/><path d="M8 12h8"/></svg>',
-      palette: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="15.5" cy="15.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1-.648c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 1.125.652 2.098 1.596 2.712L12 12Z"/></svg>',
-      expand: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21H3v-6"/><path d="M21 3H3v6"/><circle cx="12" cy="12" r="3"/></svg>',
-      compress: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v6h6"/><path d="M21 3h-6v6"/><path d="M21 21h-6v-6"/><path d="M3 21h6v-6"/></svg>',
-      'download-simple': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
-      'number-square-eight': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 12h6"/><path d="M9 8v8"/></svg>',
-      'text-aa': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>',
-      'map-trifold': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h18a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H2V3z"/><path d="M2 18V6"/><path d="M22 18V6"/><path d="M6 18v-6"/></svg>',
-      'magnifying-glass': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/></svg>',
-      'arrows-left-right': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="16" x2="3" y1="12" y2="12"/><polyline points="6 9 3 12 6 15"/><line x1="16" x2="3" y1="12" y2="12"/><polyline points="18 9 21 12 18 15"/></svg>',
-      minus: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" x2="19" y1="12" y2="12"/></svg>',
-      plus: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>',
-      'arrow-up': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="19" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>',
-      'arrow-down': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" x2="12" y1="5" y2="19"/><polyline points="5 12 12 19 19 12"/></svg>',
-      'file-code': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><polyline points="16 13 12 17 8 13"/></svg>',
-      code2: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
-      cursor: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 0 16 6-8-6-8z"/></svg>',
-      'text-align-left': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="17" x2="3" y1="10" y2="10"/><line x1="21" x2="3" y1="6" y2="6"/><line x1="21" x2="3" y1="14" y2="14"/><line x1="17" x2="3" y1="18" y2="18"/></svg>',
-      database: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>',
-      'database-search': '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><circle cx="18" cy="18" r="3"/><line x1="20.5" x2="22" y1="20.5" y2="22"/></svg>',
-    };
-    return icons[name] || icons['code-block'] || icons.close || '';
-  }
 
 
   var state = {
@@ -97,6 +59,34 @@ var PlexiscriptManager = (function () {
     ignoreInput: false,
     findBarVisible: false,
     findBarEl: null,
+    // Bounded persistence: only flush a snapshot when the buffer changed since
+    // the last flush (replaces the old unconditional 10s full-payload save).
+    dirty: false,
+    // Multi-file project state, local version-control commits, and debugger
+    // state (breakpoints + step controls over an instrumented sandbox run).
+    files: [],
+    activeFileId: null,
+    commits: [],
+    breakpoints: [],
+    terminalVisible: false,
+    terminalEl: null,
+    debugWorker: null,
+    debugSAB: null,
+    debugState: null,
+    debugRunning: false,
+    debugSource: null,
+    debugDepths: null,
+    // Live collaboration: the last content shipped over the fabric (so each
+    // local edit emits a minimal single-range op), remote presence, and the
+    // throttled cursor broadcast state.
+    lastEmittedContent: null,
+    remotePeers: new Map(),
+    presenceSentAt: 0,
+    presenceTimer: null,
+    minimapEl: null,
+    minimapTimer: null,
+    // Active snippet (tab-stop navigation after inserting a completion).
+    activeSnippet: null,
   };
 
   var LANGUAGES = {
@@ -178,8 +168,13 @@ var PlexiscriptManager = (function () {
   }
 
   function canEdit(artifact) {
+    // Prefer the server's authoritative per-artifact projection when present;
+    // it is computed by the exact authorization path that enforces edits.
+    if (artifact && artifact.my_permissions && typeof artifact.my_permissions === "object") {
+      return artifact.my_permissions.can_edit === true;
+    }
     var me = window.AppState && window.AppState.currentUser;
-    if (!me) return true;
+    if (!me) return false; // fail closed: unknown user is never editable
     var myId = currentUserId();
     if (artifact && String(artifact.author_id) === myId) return true;
     var perms = me.permissions || me.server_permissions || {};
@@ -242,10 +237,27 @@ var PlexiscriptManager = (function () {
     state.currentLine = pos.line;
     state.currentCol = pos.ch;
     updateStatusBar();
+    broadcastPresence();
   }
 
   function createEditor(container) {
-    var view = createEditorModule(container, {
+    container.classList.add("plexiscript-container");
+    container.innerHTML = "";
+
+    // Editor main area + an optional minimap sidebar (a scaled, scrollable
+    // silhouette of the document with a draggable viewport indicator).
+    var main = document.createElement("div");
+    main.className = "plexiscript-editor-main";
+    container.appendChild(main);
+
+    var minimap = document.createElement("div");
+    minimap.className = "plexiscript-minimap";
+    minimap.id = MODAL_ID + "-minimap";
+    minimap.style.display = "none";
+    container.appendChild(minimap);
+    state.minimapEl = minimap;
+
+    var view = createEditorModule(main, {
       language: state.language,
       theme: state.theme,
       fontSize: state.fontSize,
@@ -258,8 +270,16 @@ var PlexiscriptManager = (function () {
     state.editor = view;
 
     onHistoryChangeModule(function () {
+      state.dirty = true;
       updateUndoButtons();
     });
+
+    // Local edits (typing/paste) are diffed against the last shipped content
+    // and broadcast as minimal single-range ops over the collaboration fabric.
+    onChangeModule(function (newContent) {
+      onLocalContentChange(newContent);
+    });
+    syncContentBaseline();
 
     applyTheme();
 
@@ -268,7 +288,7 @@ var PlexiscriptManager = (function () {
       view.dom.addEventListener("keydown", function (e) {
         if ((e.ctrlKey || e.metaKey) && e.key === "s") {
           e.preventDefault();
-          persistSnapshot();
+          persistSnapshot(true);
           if (typeof window.showToast === "function") {
             window.showToast("File saved", "success");
           }
@@ -289,11 +309,28 @@ var PlexiscriptManager = (function () {
           closeFindReplace();
         }
       });
+      // Capture-phase Tab/Escape handling for active snippet tab-stops (runs
+      // before CodeMirror's keymap so Tab does not insert spaces).
+      view.dom.addEventListener("keydown", function (e) {
+        if (e.key === "Tab" && state.activeSnippet) {
+          e.preventDefault();
+          e.stopPropagation();
+          jumpToNextSnippetStop(e.shiftKey);
+        } else if (e.key === "Escape" && state.activeSnippet) {
+          state.activeSnippet = null;
+        }
+      }, true);
       view.dom.addEventListener("keyup", updateCursorPosition);
       view.dom.addEventListener("click", updateCursorPosition);
       view.dom.addEventListener("mousedown", updateCursorPosition);
       view.dom.addEventListener("scroll", updateCursorPosition);
     }
+
+    if (view && view.scrollDOM) {
+      view.scrollDOM.addEventListener("scroll", updateMinimapViewport);
+    }
+    renderMinimap();
+    wireMinimapInteraction();
 
     return view;
   }
@@ -310,375 +347,6 @@ var PlexiscriptManager = (function () {
     setThemeModule(state.theme);
   }
 
-  function buildToolbarHtml() {
-    var langOptions = [];
-    for (var lang in LANGUAGES) {
-      if (Object.prototype.hasOwnProperty.call(LANGUAGES, lang)) {
-        langOptions.push(
-          '<option value="' + lang + '"' + (lang === state.language ? " selected" : "") + ">" + lang.charAt(0).toUpperCase() + lang.slice(1) + "</option>"
-        );
-      }
-    }
-    var themeOptions = [];
-    for (var t in THEMES) {
-      if (Object.prototype.hasOwnProperty.call(THEMES, t)) {
-        themeOptions.push(
-          '<option value="' + t + '"' + (t === state.theme ? " selected" : "") + ">" + THEMES[t].name + "</option>"
-        );
-      }
-    }
-
-    return (
-      '<div class="plexiscript-toolbar" id="' + MODAL_ID + '-toolbar">' +
-        '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-undo" title="Undo (Ctrl+Z)"><i class="ph ph-arrow-counter-clockwise"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-redo" title="Redo (Ctrl+Shift+Z)"><i class="ph ph-arrow-clockwise"></i></button>' +
-        '</div>' +
-        '<div class="plexiscript-toolbar-group">' +
-          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-language" title="Language">' + langOptions.join("") + '</select>' +
-          '<select class="plexiscript-tb-select" id="' + MODAL_ID + '-theme" title="Theme">' + themeOptions.join("") + '</select>' +
-        '</div>' +
-        '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-save" title="Save (Ctrl+S)"><i class="ph ph-floppy-disk"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-download" title="Download"><i class="ph ph-download-simple"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-print" title="Print (Ctrl+P)"><i class="ph ph-printer"></i></button>' +
-        '</div>' +
-        '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-lines" title="Line Numbers"><i class="ph ph-number-square-eight"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-wrap" title="Word Wrap"><i class="ph ph-text-aa"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-toggle-minimap" title="Minimap"><i class="ph ph-map-trifold"></i></button>' +
-        '</div>' +
-        '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-find" title="Find (Ctrl+F)"><i class="ph ph-magnifying-glass"></i></button>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-replace" title="Replace (Ctrl+H)"><i class="ph ph-arrows-left-right"></i></button>' +
-        '</div>' +
-        '<div class="plexiscript-toolbar-group">' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-minus" title="Decrease font size"><i class="ph ph-minus"></i></button>' +
-          '<span class="plexiscript-tb-label" id="' + MODAL_ID + '-font-label">' + state.fontSize + '</span>' +
-          '<button class="plexiscript-tb-btn" id="' + MODAL_ID + '-font-plus" title="Increase font size"><i class="ph ph-plus"></i></button>' +
-        '</div>' +
-      '</div>'
-    );
-  }
-
-  function wireToolbarActions() {
-    $(MODAL_ID + "-undo").addEventListener("click", undo);
-    $(MODAL_ID + "-redo").addEventListener("click", redo);
-
-    $(MODAL_ID + "-language").addEventListener("change", function () {
-      state.language = this.value;
-      if (state.editor) {
-        setLanguageModule(state.language);
-        updateStatusBar();
-      }
-    });
-
-    $(MODAL_ID + "-theme").addEventListener("change", function () {
-      state.theme = this.value;
-      applyTheme();
-    });
-
-    $(MODAL_ID + "-save").addEventListener("click", function () {
-      persistSnapshot();
-      if (typeof window.showToast === "function") {
-        window.showToast("File saved", "success");
-      }
-    });
-
-    $(MODAL_ID + "-download").addEventListener("click", downloadFile);
-
-    $(MODAL_ID + "-print").addEventListener("click", function () {
-      if (!state.editor) return;
-      var content = getContentModule();
-      var win = window.open("", "_blank");
-      if (!win) return;
-      win.document.write("<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + escapeHtmlText(state.filename || "Code") + "</title>");
-      win.document.write("<style>body{font-family:'Fira Code',Consolas,monospace;font-size:" + state.fontSize + "px;line-height:1.5;padding:20px;white-space:pre-wrap}pre{background:#1e1e2e;color:#d4d4d4;padding:16px;border-radius:6px;overflow-x:auto}@media print{body{color:#000;background:#fff}}</style>");
-      win.document.write("</head><body><pre>" + escapeHtmlText(content) + "</pre></body></html>");
-      win.document.close();
-      win.focus();
-      win.print();
-    });
-
-    $(MODAL_ID + "-toggle-lines").addEventListener("click", function () {
-      state.showLineNumbers = !state.showLineNumbers;
-      this.classList.toggle("active", state.showLineNumbers);
-      if (state.editor) {
-        setLineNumbersModule(state.showLineNumbers);
-      }
-    });
-    var linesBtn = $(MODAL_ID + "-toggle-lines");
-    linesBtn.classList.toggle("active", state.showLineNumbers);
-
-    $(MODAL_ID + "-toggle-wrap").addEventListener("click", function () {
-      state.wordWrap = !state.wordWrap;
-      this.classList.toggle("active", state.wordWrap);
-      if (state.editor) {
-        setWordWrapModule(state.wordWrap);
-      }
-    });
-    var wrapBtn = $(MODAL_ID + "-toggle-wrap");
-    wrapBtn.classList.toggle("active", state.wordWrap);
-
-    $(MODAL_ID + "-toggle-minimap").addEventListener("click", function () {
-      state.showMinimap = !state.showMinimap;
-      this.classList.toggle("active", state.showMinimap);
-    });
-    var minimapBtn = $(MODAL_ID + "-toggle-minimap");
-    minimapBtn.classList.toggle("active", state.showMinimap);
-
-    $(MODAL_ID + "-find").addEventListener("click", function () {
-      openFindReplace(false);
-    });
-
-    $(MODAL_ID + "-replace").addEventListener("click", function () {
-      openFindReplace(true);
-    });
-
-    $(MODAL_ID + "-font-minus").addEventListener("click", function () {
-      state.fontSize = Math.max(8, state.fontSize - 1);
-      if (state.editor) setFontSizeModule(state.fontSize);
-      $(MODAL_ID + "-font-label").textContent = String(state.fontSize);
-    });
-
-    $(MODAL_ID + "-font-plus").addEventListener("click", function () {
-      state.fontSize = Math.min(40, state.fontSize + 1);
-      if (state.editor) setFontSizeModule(state.fontSize);
-      $(MODAL_ID + "-font-label").textContent = String(state.fontSize);
-    });
-  }
-
-  // ---- Find & Replace ----
-
-  function openFindReplace(replaceMode) {
-    if (state.findBarVisible) {
-      closeFindReplace();
-      return;
-    }
-    state.findBarVisible = true;
-    var view = state.editor;
-    var container = view && view.dom ? view.dom.parentNode : null;
-    if (!container) return;
-
-    if (!state.findBarEl) {
-      state.findBarEl = document.createElement("div");
-      state.findBarEl.className = "plexiscript-findbar";
-      state.findBarEl.id = MODAL_ID + "-findbar";
-      var html =
-        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-find-input" placeholder="Find..." />' +
-        '<span class="find-count" id="' + MODAL_ID + '-find-count">0</span>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-prev" title="Previous"><i class="ph ph-arrow-up"></i></button>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-next" title="Next"><i class="ph ph-arrow-down"></i></button>' +
-        '<input type="text" class="plexiscript-find-input" id="' + MODAL_ID + '-replace-input" placeholder="Replace..." />' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace" title="Replace">R</button>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-replace-all" title="Replace All">All</button>' +
-        '<button class="plexiscript-find-btn" id="' + MODAL_ID + '-find-close" title="Close"><i class="ph ph-x"></i></button>';
-      state.findBarEl.innerHTML = html;
-    }
-
-    if (replaceMode) {
-      var repInput = $(MODAL_ID + "-replace-input");
-      if (repInput) repInput.style.display = "";
-      var repBtn = $(MODAL_ID + "-find-replace");
-      if (repBtn) repBtn.style.display = "";
-      var repAllBtn = $(MODAL_ID + "-find-replace-all");
-      if (repAllBtn) repAllBtn.style.display = "";
-    } else {
-      var repInput2 = $(MODAL_ID + "-replace-input");
-      if (repInput2) repInput2.style.display = "none";
-      var repBtn2 = $(MODAL_ID + "-find-replace");
-      if (repBtn2) repBtn2.style.display = "none";
-      var repAllBtn2 = $(MODAL_ID + "-find-replace-all");
-      if (repAllBtn2) repAllBtn2.style.display = "none";
-    }
-
-    if (!state.findBarEl.parentNode) {
-      var wrap = container.parentNode;
-      wrap.insertBefore(state.findBarEl, container);
-    }
-    state.findBarEl.classList.remove("hidden");
-    setTimeout(function () {
-      var input = $(MODAL_ID + "-find-input");
-      if (input) input.focus();
-    }, 50);
-
-    wireFindBar();
-  }
-
-  function closeFindReplace() {
-    if (state.findBarEl && state.findBarEl.parentNode) {
-      state.findBarEl.classList.add("hidden");
-    }
-    state.findBarVisible = false;
-    if (state.editor) focusModule();
-  }
-
-  var findCurrentMatch = 0;
-  var findMatches = [];
-
-  function wireFindBar() {
-    var input = $(MODAL_ID + "-find-input");
-    var prevBtn = $(MODAL_ID + "-find-prev");
-    var nextBtn = $(MODAL_ID + "-find-next");
-    var replaceBtn = $(MODAL_ID + "-find-replace");
-    var replaceAllBtn = $(MODAL_ID + "-find-replace-all");
-    var closeBtn = $(MODAL_ID + "-find-close");
-
-    if (!input) return;
-
-    var newHandler = function () {
-      findInCode(1);
-    };
-
-    input.removeEventListener("input", newHandler);
-    input.addEventListener("input", newHandler);
-
-    if (prevBtn) {
-      prevBtn.onclick = function () { findInCode(-1); };
-    }
-    if (nextBtn) {
-      nextBtn.onclick = function () { findInCode(1); };
-    }
-    if (replaceBtn) {
-      replaceBtn.onclick = function () {
-        replaceInCode();
-      };
-    }
-    if (replaceAllBtn) {
-      replaceAllBtn.onclick = function () {
-        replaceAllInCode();
-      };
-    }
-    if (closeBtn) {
-      closeBtn.onclick = closeFindReplace;
-    }
-  }
-
-  function findInCode(direction) {
-    if (!state.editor) return;
-    var input = $(MODAL_ID + "-find-input");
-    if (!input) return;
-    var query = input.value;
-    var text = getContentModule();
-    if (!query) {
-      var countEl2 = $(MODAL_ID + "-find-count");
-      if (countEl2) countEl2.textContent = "0";
-      clearSelection();
-      return;
-    }
-
-    var lowerText = text.toLowerCase();
-    var lowerQuery = query.toLowerCase();
-
-    findMatches = [];
-    var idx = 0;
-    while ((idx = lowerText.indexOf(lowerQuery, idx)) !== -1) {
-      findMatches.push(idx);
-      idx += query.length;
-    }
-
-    var countEl = $(MODAL_ID + "-find-count");
-    if (countEl) countEl.textContent = String(findMatches.length);
-
-    if (findMatches.length === 0) {
-      clearSelection();
-      return;
-    }
-
-    if (direction > 0) {
-      findCurrentMatch++;
-      if (findCurrentMatch >= findMatches.length) findCurrentMatch = 0;
-    } else {
-      findCurrentMatch--;
-      if (findCurrentMatch < 0) findCurrentMatch = findMatches.length - 1;
-    }
-
-    var pos = findMatches[findCurrentMatch];
-    selectRange(pos, pos + query.length);
-  }
-
-  function selectRange(start, end) {
-    if (!state.editor) return;
-    var view = getViewModule();
-    if (!view) return;
-    focusModule();
-    view.dispatch({
-      selection: { anchor: start, head: end },
-      scrollIntoView: true,
-    });
-  }
-
-  function clearSelection() {
-    var view = getViewModule();
-    if (!view) return;
-    var head = view.state.selection.main.head;
-    view.dispatch({ selection: { anchor: head, head: head } });
-  }
-
-  function replaceInCode() {
-    if (!state.editor) return;
-    var replaceInput = $(MODAL_ID + "-replace-input");
-    if (!replaceInput) return;
-    var replacement = replaceInput.value;
-    if (hasSelectionModule()) {
-      replaceSelectionModule(replacement);
-      findInCode(1);
-    }
-  }
-
-  function replaceAllInCode() {
-    if (!state.editor) return;
-    var input = $(MODAL_ID + "-find-input");
-    var replaceInput = $(MODAL_ID + "-replace-input");
-    if (!input || !replaceInput) return;
-    var query = input.value;
-    var replacement = replaceInput.value;
-    if (!query) return;
-
-    var text = getContentModule();
-    var regex = new RegExp(escapeRegExp(query), "gi");
-    var newText = text.replace(regex, replacement);
-    setContentModule(newText);
-
-    updateCursorPosition();
-    var countEl = $(MODAL_ID + "-find-count");
-    if (countEl) countEl.textContent = "0";
-  }
-
-  function escapeRegExp(str) {
-    return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  }
-
-   // ---- Download ----
-
-   function getExtensionForLanguage(lang) {
-     var map = {
-       python: "py", typescript: "ts", javascript: "js", java: "java",
-       c: "c", cpp: "cpp", csharp: "cs", go: "go", rust: "rs", ruby: "rb",
-       php: "php", swift: "swift", kotlin: "kt", r: "r", scala: "scala",
-       bash: "sh", sql: "sql", json: "json", xml: "xml", html: "html",
-       yaml: "yaml", toml: "toml", markdown: "md", latex: "tex", css: "css",
-       dockerfile: "dockerfile", graphql: "graphql", lua: "lua", perl: "pl",
-       haskell: "hs", elixir: "ex", nim: "nim", plaintext: "txt",
-       ini: "ini", proto: "proto", makefile: "Makefile", dart: "dart",
-       cshtml: "cshtml", razor: "razor",
-     };
-     return map[lang] || "txt";
-   }
-
-   function downloadFile() {
-     if (!state.editor) return;
-     var content = getContentModule();
-     var ext = getExtensionForLanguage(state.language);
-     var filename = (state.filename || "untitled").replace(/\.[^.]+$/, "") + "." + ext;
-     var blob = new Blob([content], { type: "text/plain" });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
   // ---- Undo / Redo ----
 
@@ -720,211 +388,10 @@ var PlexiscriptManager = (function () {
       '<span><i class="ph ph-database"></i> ' + sizeKB + ' KB</span>';
   }
 
-  // ---- Serialization ----
-
-  function serializeToPayload() {
-    var content = getContentModule();
-    var source = JSON.stringify({
-      version: 1,
-      language: state.language,
-      filename: state.filename,
-      content: content,
-      theme: state.theme,
-      tab_size: state.tabSize,
-      font_size: state.fontSize,
-      word_wrap: state.wordWrap,
-    });
-    return {
-      source: source,
-      language: state.language,
-      content: content,
-    };
-  }
-
-  function loadFromPayload(payload) {
-    if (!payload || !payload.source) return;
-    try {
-      var data = typeof payload.source === "string" ? JSON.parse(payload.source) : payload.source;
-      if (data.content !== undefined) {
-        if (state.editor) {
-          setContentModule(data.content);
-        }
-      }
-      if (data.language) state.language = data.language;
-      if (data.filename) state.filename = data.filename;
-      if (data.theme) state.theme = data.theme;
-      if (data.tab_size) state.tabSize = data.tab_size;
-      if (data.font_size) state.fontSize = data.font_size;
-      if (data.word_wrap !== undefined) state.wordWrap = data.word_wrap;
-
-      if (state.editor) {
-        setFontSizeModule(state.fontSize);
-        setTabSizeModule(state.tabSize);
-        setWordWrapModule(state.wordWrap);
-        setLanguageModule(state.language);
-      }
-
-      applyTheme();
-      updateCursorPosition();
-      updateStatusBar();
-      updateUndoButtons();
-
-      var langSelect = $(MODAL_ID + "-language");
-      if (langSelect) langSelect.value = state.language;
-      var themeSelect = $(MODAL_ID + "-theme");
-      if (themeSelect) themeSelect.value = state.theme;
-
-      var labelEl = $(MODAL_ID + "-font-label");
-      if (labelEl) labelEl.textContent = String(state.fontSize);
-    } catch {
-      // ignore parse errors
-    }
-  }
-
-  // ---- Snapshot Persistence ----
-
-  async function persistSnapshot() {
-    if (state.readOnly || !state.artifactId || state.closed) return;
-    var payload = serializeToPayload();
-    var summary = state.filename + " - " + state.language;
-    try {
-      if (typeof window.PlexiAPI !== "undefined" &&
-          typeof window.PlexiAPI.updateArtifact === "function") {
-        var res = await window.PlexiAPI.updateArtifact(state.artifactId, {
-          payload: payload,
-          summary: summary,
-        });
-        if (res && res.error && typeof window.showToast === "function") {
-          window.showToast("Save failed: " + (res.error.message || "error"), "error");
-        }
-      }
-    } catch {
-      // best-effort
-    }
-  }
-
-  function startSnapshotTimer() {
-    if (state.snapshotTimer) clearInterval(state.snapshotTimer);
-    state.snapshotTimer = setInterval(function () { void persistSnapshot(); }, SNAPSHOT_INTERVAL_MS);
-  }
-
-  // ---- Modal Lifecycle ----
-
-   function ensureModal() {
-     if ($(MODAL_ID)) return;
-
-     var toolbarHtml = buildToolbarHtml();
-
-     var editorHtml =
-       '<div class="plexiscript-container" id="' + MODAL_ID + '-container">' +
-       '</div>';
-
-     var statusHtml =
-       '<div class="plexiscript-statusbar" id="' + MODAL_ID + '-status">' +
-         '<span><i class="ph ph-file-code"></i> ' + escapeHtmlText(state.filename) + '</span>' +
-       '</div>';
-
-     var contentHtml = toolbarHtml + editorHtml + statusHtml;
-
-     if (typeof window.ArtifactPanel === "undefined") {
-       _createFallbackModal(contentHtml);
-       return;
-     }
-
-     window.ArtifactPanel.createPanel({
-       modalId: MODAL_ID,
-       title: state.artifact && state.artifact.title ? state.artifact.title : "Plexiscript",
-       icon: PHOSPHOR_ICON("code"),
-       contentHtml: contentHtml,
-       onOpen: function () {
-         var container = $(MODAL_ID + "-container");
-           if (container && !state.editor) {
-             createEditor(container);
-             if (state.artifact && state.artifact.payload) {
-               loadFromPayload(state.artifact.payload);
-             } else {
-               updateStatusBar();
-             }
-             wireToolbarActions();
-             if (state.artifact && state.artifact.payload) {
-               var payload = state.artifact.payload;
-               if (payload.source) loadFromPayload(payload);
-             }
-             if (!state.readOnly) {
-               startSnapshotTimer();
-             }
-           }
-       },
-       onClose: closePlexiscript,
-     });
-   }
-
-   function _createFallbackModal(contentHtml) {
-     var overlay = document.createElement('div');
-     overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);z-index:99999;display:flex;align-items:center;justify-content:center;';
-     overlay.id = MODAL_ID + '-overlay';
-
-      var modal = document.createElement('div');
-      modal.style.cssText = 'position:relative;background:#1e1e2e;border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,0.5);max-width:90vw;max-height:90vh;width:800px;display:flex;flex-direction:column;overflow:hidden;border:1px solid #313244;';
-
-     var header = document.createElement('div');
-     header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:#1e1e2e;color:#fff;cursor:move;user-select:none;';
-     header.innerHTML = '<span style="font-weight:bold;">Plexiscript</span>';
-
-     var closeBtnEl = document.createElement('button');
-     closeBtnEl.style.cssText = 'background:none;border:none;color:#fff;cursor:pointer;font-size:18px;padding:4px 8px;';
-     closeBtnEl.textContent = '\u00d7';
-     closeBtnEl.addEventListener('click', closePlexiscript);
-     header.appendChild(closeBtnEl);
-
-     var body = document.createElement('div');
-     body.style.cssText = 'flex:1;overflow:auto;background:#1e1e2e;';
-     body.innerHTML = contentHtml;
-
-     modal.appendChild(header);
-     modal.appendChild(body);
-     overlay.appendChild(modal);
-
-     var offsetX = 0, offsetY = 0, isDragging = false;
-     header.addEventListener('mousedown', function (e) {
-       isDragging = true;
-       offsetX = e.clientX - modal.offsetLeft;
-       offsetY = e.clientY - modal.offsetTop;
-     });
-     document.addEventListener('mousemove', function (e) {
-       if (!isDragging) return;
-       modal.style.left = (e.clientX - offsetX) + 'px';
-       modal.style.top = (e.clientY - offsetY) + 'px';
-     });
-     document.addEventListener('mouseup', function () {
-       isDragging = false;
-     });
-
-     document.body.appendChild(overlay);
-
-     state._fallbackOverlay = overlay;
-     state._fallbackModal = modal;
-
-     setTimeout(function () {
-       var container = $(MODAL_ID + "-container");
-         if (container && !state.editor) {
-           createEditor(container);
-           if (state.artifact && state.artifact.payload) {
-             loadFromPayload(state.artifact.payload);
-           } else {
-             updateStatusBar();
-           }
-           wireToolbarActions();
-           if (!state.readOnly) {
-             startSnapshotTimer();
-           }
-         }
-       }, 100);
-   }
 
   // ---- Open / Create / Close ----
 
-  function openPlexiscript(artifact) {
+  function openPlexiscript(artifact, opts) {
     if (!artifact || artifact.id == null) {
       if (typeof window.showToast === "function") {
         window.showToast("Cannot open: missing artifact.", "error");
@@ -950,13 +417,24 @@ var PlexiscriptManager = (function () {
     state.peers = new Map();
     state.undoStack = [];
     state.redoStack = [];
+    state.files = [];
+    state.activeFileId = null;
+    state.commits = [];
+    state.breakpoints = [];
 
     // Detect language from title
     var title = artifact.title || "untitled.txt";
     state.filename = title;
     state.language = detectLanguage(title);
 
-    ensureModal();
+    // Seed a single default file for a brand-new project. loadFromPayload
+    // replaces this when the artifact already carries a payload.
+    if (!state.files.length) {
+      state.files = [{ id: "f1", name: state.filename, content: "" }];
+      state.activeFileId = "f1";
+    }
+
+    ensureModal(opts);
     if (!$(MODAL_ID)) return;
 
     var titleEl = document.querySelector("#" + MODAL_ID + " .artifact-panel-title");
@@ -969,6 +447,9 @@ var PlexiscriptManager = (function () {
       window.WebSocketManager.subscribeArtifact(state.artifactId);
       state.subscribed = true;
     }
+
+    if (state.presenceTimer) clearInterval(state.presenceTimer);
+    state.presenceTimer = setInterval(pruneRemotePeers, 15000);
 
     if (!state.readOnly) {
       startSnapshotTimer();
@@ -1034,6 +515,11 @@ var PlexiscriptManager = (function () {
       state.snapshotTimer = null;
     }
 
+    if (state.presenceTimer) {
+      clearInterval(state.presenceTimer);
+      state.presenceTimer = null;
+    }
+
     if (state.artifactId && !state.readOnly) {
       persistSnapshot();
     }
@@ -1046,7 +532,19 @@ var PlexiscriptManager = (function () {
       state.subscribed = false;
     }
 
+    // Stop any in-flight debug run before tearing down the editor.
+    if (state.debugWorker) {
+      try { state.debugWorker.terminate(); } catch {}
+      state.debugWorker = null;
+    }
+    state.debugSAB = null;
+    state.debugState = null;
+    state.debugRunning = false;
+    closeDebugOverlay();
+
     state.peers = new Map();
+    state.remotePeers = new Map();
+    state.lastEmittedContent = null;
     state.closed = true;
     state.artifactId = null;
     state.artifact = null;
@@ -1056,6 +554,11 @@ var PlexiscriptManager = (function () {
     state.textarea = null;
     state.undoStack = [];
     state.redoStack = [];
+    state.files = [];
+    state.activeFileId = null;
+    state.commits = [];
+    state.breakpoints = [];
+    state.activeSnippet = null;
 
     if (typeof window.ArtifactPanel !== "undefined") {
       window.ArtifactPanel.closePanel(MODAL_ID);
@@ -1078,10 +581,19 @@ var PlexiscriptManager = (function () {
     state.peers = new Map();
     state.undoStack = [];
     state.redoStack = [];
+    state.files = [];
+    state.activeFileId = null;
+    state.commits = [];
+    state.breakpoints = [];
 
     var title = artifact.title || "untitled.txt";
     state.filename = title;
     state.language = detectLanguage(title);
+
+    if (!state.files.length) {
+      state.files = [{ id: "f1", name: state.filename, content: "" }];
+      state.activeFileId = "f1";
+    }
 
     document.body.innerHTML =
       '<div style="display:flex;flex-direction:column;height:100vh;background:#0b0f19;">' +
@@ -1116,35 +628,136 @@ var PlexiscriptManager = (function () {
       window.WebSocketManager.subscribeArtifact(state.artifactId);
       state.subscribed = true;
     }
+
+    if (state.presenceTimer) clearInterval(state.presenceTimer);
+    state.presenceTimer = setInterval(pruneRemotePeers, 15000);
   }
 
-  // ---- Remote Operations ----
+  // ---- Remote Operations + live collaboration ----------------------------
+
+  function onLocalContentChange(newContent) {
+    if (state.readOnly || state.closed || !state.artifactId) {
+      state.lastEmittedContent = newContent;
+      return;
+    }
+    var prev = state.lastEmittedContent == null ? "" : state.lastEmittedContent;
+    state.lastEmittedContent = newContent;
+    scheduleMinimapRefresh();
+    var op = diffReplaceOp(prev, newContent);
+    if (!op) return;
+    adjustActiveSnippet(op);
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "edit", {
+        type: "replace",
+        index: op.index,
+        length: op.length,
+        text: op.text,
+      });
+    }
+  }
+
+  function broadcastPresence(force) {
+    if (state.readOnly || state.closed || !state.artifactId) return;
+    if (typeof window.WebSocketManager === "undefined" ||
+        typeof window.WebSocketManager.sendArtifactOp !== "function") return;
+    var now = Date.now();
+    if (!force && now - state.presenceSentAt < 500) return;
+    state.presenceSentAt = now;
+    var pos = getCursorPositionModule();
+    window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
+      cursor: { line: pos.line, ch: pos.ch },
+      name: currentUserName(),
+    });
+  }
+
+  function pruneRemotePeers() {
+    var cutoff = Date.now() - 15000;
+    var changed = false;
+    state.remotePeers.forEach(function (p, id) {
+      if (p.ts < cutoff) {
+        state.remotePeers.delete(id);
+        clearRemoteCursorModule(id);
+        changed = true;
+      }
+    });
+    if (changed) renderPresenceBadge();
+  }
+
+  function renderPresenceBadge() {
+    var statusEl = $(MODAL_ID + "-status");
+    if (!statusEl) return;
+    var badge = statusEl.querySelector(".presence-badge");
+    var count = state.remotePeers.size;
+    if (!count) {
+      if (badge) badge.remove();
+      return;
+    }
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "presence-badge";
+      statusEl.appendChild(badge);
+    }
+    var names = [];
+    state.remotePeers.forEach(function (p) { names.push(p.name); });
+    badge.textContent = count + " editing: " + names.slice(0, 3).join(", ") + (names.length > 3 ? "…" : "");
+  }
+
+  function flashRemoteEditBadge() {
+    var statusEl = $(MODAL_ID + "-status");
+    if (!statusEl) return;
+    var existing = statusEl.querySelector(".remote-active");
+    if (!existing) {
+      var badge = document.createElement("span");
+      badge.className = "remote-active";
+      badge.style.color = "#29d99b";
+      badge.style.fontSize = "11px";
+      badge.textContent = "Remote edit…";
+      statusEl.appendChild(badge);
+      setTimeout(function () {
+        if (badge.parentNode) badge.parentNode.removeChild(badge);
+      }, 2000);
+    }
+  }
 
   function handleRemoteOp(artifactId, actorId, op) {
     if (state.closed) return;
     if (String(artifactId) !== String(state.artifactId)) return;
-    if (String(actorId) === currentUserId()) return;
+    if (!state.editor || !op || typeof op.op_type !== "string") return;
+    // Ack protocol defense-in-depth: an op carrying THIS tab's WS client_id
+    // is our own edit echoed back - never re-apply it. Ops from OTHER tabs of
+    // the same user carry that tab's client_id and must fall through so
+    // multi-tab edits converge (mirrors ArtifactEditor.handleRemoteOp).
+    var wsClientId = window.WebSocketManager && window.WebSocketManager.clientId;
+    if (
+      op.client_id != null &&
+      wsClientId &&
+      String(op.client_id) === String(wsClientId)
+    ) {
+      return;
+    }
 
-    if (!state.editor) return;
-
-    applyRemoteOpModule(op);
-
-    updateCursorPosition();
-    updateUndoButtons();
-
-    var statusEl = $(MODAL_ID + "-status");
-    if (statusEl) {
-      var existing = statusEl.querySelector(".remote-active");
-      if (!existing) {
-        var badge = document.createElement("span");
-        badge.className = "remote-active";
-        badge.style.color = "#29d99b";
-        badge.style.fontSize = "11px";
-        badge.textContent = "Remote edit…";
-        statusEl.appendChild(badge);
-        setTimeout(function () {
-          if (badge.parentNode) badge.parentNode.removeChild(badge);
-        }, 2000);
+    if (op.op_type === "edit") {
+      applyRemoteOpModule({
+        type: op.type,
+        index: op.index,
+        length: op.length,
+        text: op.text,
+        content: op.content,
+      });
+      syncContentBaseline();
+      updateCursorPosition();
+      updateUndoButtons();
+      flashRemoteEditBadge();
+    } else if (op.op_type === "presence") {
+      // Presence is keyed by actor identity, not connection: ignore our own
+      // user's presence echoes (including those relayed from other tabs).
+      if (String(actorId) === currentUserId()) return;
+      if (op.cursor && op.cursor.line != null) {
+        var pos = lineChToOffsetModule(op.cursor.line, op.cursor.ch);
+        state.remotePeers.set(String(actorId), { name: op.name || "User", ts: Date.now() });
+        setRemoteCursorModule(actorId, op.name || "User", pos);
+        renderPresenceBadge();
       }
     }
   }
@@ -1167,12 +780,67 @@ var PlexiscriptManager = (function () {
     if (!state.editor) return;
 
     applyRemoteContentModule(fullContent);
+    syncContentBaseline();
 
     updateCursorPosition();
     updateStatusBar();
     updateUndoButtons();
   }
 
+  // ---- Extracted-section wiring (W3-RFB refactor) -------------------------
+  // __ctx is fully populated before any extracted factory runs; the
+  // factories only close over it, so cross-section calls stay order-safe.
+  var __ctx = {};
+  Object.assign(__ctx, {
+    MODAL_ID,
+    SNAPSHOT_INTERVAL_MS,
+    state,
+    LANGUAGES,
+    THEMES,
+    $,
+    escapeHtmlText,
+    detectLanguage,
+    updateCursorPosition,
+    createEditor,
+    applyTheme,
+    undo,
+    redo,
+    updateUndoButtons,
+    updateStatusBar,
+    closePlexiscript,
+    onLocalContentChange,
+  });
+
+  Object.assign(__ctx, createIcons(__ctx));
+  Object.assign(__ctx, createMinimap(__ctx));
+  Object.assign(__ctx, createToolbar(__ctx));
+  Object.assign(__ctx, createRunPanel(__ctx));
+  Object.assign(__ctx, createProjectFiles(__ctx));
+  Object.assign(__ctx, createVcsPanel(__ctx));
+  Object.assign(__ctx, createDebugPanel(__ctx));
+  Object.assign(__ctx, createRepl(__ctx));
+  Object.assign(__ctx, createFindReplace(__ctx));
+  Object.assign(__ctx, createPersist(__ctx));
+  Object.assign(__ctx, createLifecycle(__ctx));
+
+  // Hoisted delegates so the rest of this module and its public API can
+  // keep referencing extracted sections by their original names.
+  function adjustActiveSnippet(...a) { return __ctx.adjustActiveSnippet(...a); }
+  function buildToolbarHtml(...a) { return __ctx.buildToolbarHtml(...a); }
+  function closeDebugOverlay(...a) { return __ctx.closeDebugOverlay(...a); }
+  function closeFindReplace(...a) { return __ctx.closeFindReplace(...a); }
+  function jumpToNextSnippetStop(...a) { return __ctx.jumpToNextSnippetStop(...a); }
+  function loadFromPayload(...a) { return __ctx.loadFromPayload(...a); }
+  function openFindReplace(...a) { return __ctx.openFindReplace(...a); }
+  function persistSnapshot(...a) { return __ctx.persistSnapshot(...a); }
+  function renderMinimap(...a) { return __ctx.renderMinimap(...a); }
+  function scheduleMinimapRefresh(...a) { return __ctx.scheduleMinimapRefresh(...a); }
+  function startSnapshotTimer(...a) { return __ctx.startSnapshotTimer(...a); }
+  function syncContentBaseline(...a) { return __ctx.syncContentBaseline(...a); }
+  function updateMinimapViewport(...a) { return __ctx.updateMinimapViewport(...a); }
+  function wireMinimapInteraction(...a) { return __ctx.wireMinimapInteraction(...a); }
+  function wireToolbarActions(...a) { return __ctx.wireToolbarActions(...a); }
+  function ensureModal(...a) { return __ctx.ensureModal(...a); }
   // ---- Init ----
 
   function init() {

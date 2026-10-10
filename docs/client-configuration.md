@@ -1,45 +1,74 @@
-# Client Configuration
+# Client configuration
 
-The Plexichat client is a Vite-built static site served by Nginx. Configuration is loaded dynamically at runtime via `/config.js` (populating `window.PLEXICHAT_CONFIG`). This ensures you can change configurations without rebuilding the static assets or Docker containers.
+You build the client with Vite, you serve static files with Nginx, and you configure the client at runtime. You do not rebuild for config changes.
 
-## Runtime Configuration Options (`config.js`)
+## Runtime config file
 
-The `/config.js` file is served from the Nginx document root and contains the configuration object:
+You serve `/config.js` from the document root and you populate `window.PLEXICHAT_CONFIG`. You can read the source in `src/js/api/index.js:147`.
+
+Create `public/config.js` or `/usr/share/nginx/html/config.js`:
 
 ```javascript
 window.PLEXICHAT_CONFIG = {
-  serverUrl: 'https://api.plexichat.com', // Default server URL pre-filled on the login page
-  hideServerField: true,                  // Hide the server input field (useful for single-server setups)
-  defaultTheme: 'ocean'                   // Default visual theme applied on first load
+  serverUrl: 'https://api.plexichat.com',
+  hideServerField: true,
+  defaultTheme: 'ocean'
 };
 ```
 
-These parameters allow absolute flexibility:
-- **serverUrl**: Specifies the target backend server. If provided, the value is cached in `localStorage` and automatically connected on page load.
-- **hideServerField**: Hides the server address input to provide a branded single-server experience.
-- **defaultTheme**: Customizes the landing look and feel before user options sync from the server.
+| Key | Purpose |
+| --- | --- |
+| `serverUrl` | Default API URL for the login page |
+| `hideServerField` | Hide the server input on login |
+| `defaultTheme` | Theme before user sync (`dark`, `light`, `midnight`, `forest`, `ocean`, `sunset`, `nord`) |
 
-### LocalStorage Preferences
+You cache the active URL in `localStorage.plexichat_server_url`. You also accept `plexichat_server_address` for legacy clients. You choose the first valid `https://` URL from the candidates.
 
-At runtime, user-specific choices override defaults and are persisted locally:
-- **plexichat_server_url**: Caches the active connected backend URL.
+## Build-time config with Vite
 
-## API Proxy Configuration
+You set `root: "src"` in `vite.config.js:165`. You build to `dist/` with `vite build`. You set the dev proxy in `vite.config.js:239` and the preview proxy in `vite.config.js:257`.
 
-Configure API proxying in Nginx:
+| Proxy path | Target |
+| --- | --- |
+| `/api` | `http://127.0.0.1:5411` |
+| `/health` | `http://127.0.0.1:5411` |
+| `/gateway` | `http://127.0.0.1:5411` with `ws: true` |
+
+You override the target with the `PLAYWRIGHT_BACKEND_URL` environment variable.
+
+## Backend config keys
+
+You configure the backend separately. You do not copy client keys to the server. Use these correct keys:
+
+| Correct key | Incorrect key | Location |
+| --- | --- | --- |
+| `server.host` | `api.host` | `plexichat/src/config.py:54` |
+| `api_prefix` | `prefix` | `plexichat/src/config.py:131` |
+| `tls` | `api.ssl` | `plexichat/src/config.py:599` |
+| `aiortc` (default) | `mediasoup` | `plexichat/src/config.py:399` |
+
+Guidance:
+
+- You set the host with `server.host`.
+- You set the prefix with `api_prefix`. It defaults to `/api/v1`.
+- You set TLS with `tls`, not `api.ssl`.
+- You use `aiortc` for WebRTC by default. The server does not default to `mediasoup`.
+
+## API proxy in Nginx
+
+You proxy `/api/` to the backend and you proxy `/gateway` to the gateway.
 
 ```nginx
 location /api/ {
     proxy_pass https://api.example.com/api/;
-    # Forward headers for proper CORS and origin detection
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
 
-location /ws/ {
-    proxy_pass https://api.example.com/ws/;
+location /gateway {
+    proxy_pass https://api.example.com/gateway;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
@@ -50,16 +79,53 @@ location /ws/ {
 }
 ```
 
-## Security Notes
+You use `/gateway`, not `/ws`. You can verify the path in `plexichat/src/api/routes/gateway.py:261`.
 
-- **HTTPS**: Use HTTPS in production to secure all communications.
-- **CSP Headers**: Configure Content Security Policy in Nginx to control where resources can be loaded from.
-- **CORS**: If the API is on a different domain, ensure CORS is properly configured on the backend.
-- **Static Asset Caching**: Use cache-control headers for static assets to improve performance.
+## Gateway intents and opcodes
 
-## Differences from Server Configuration
+You send intents on `IDENTIFY`. You include:
 
-The server uses YAML configuration with `${VAR}` interpolation syntax and environment variables. The client uses:
+- `1<<1` — `GUILD_MEMBERS`
+- `1<<8` — `GUILD_PRESENCES`
+- `1<<20` — `ARTIFACTS`
+- `1<<21` — `SUMS`
 
-- Dynamic runtime configuration via the served `/config.js` script.
-- Client-side `localStorage` for user preferences and session caching.
+You handle opcodes `50` and `60`–`67` for the encryption ratchet and real-time fabric. See `src/js/websocket.js:7`. Do not omit these opcodes or the `ARTIFACTS` and `SUMS` intents.
+
+## Health endpoints
+
+You expose these endpoints for monitoring:
+
+| Endpoint | Purpose | Source |
+| --- | --- | --- |
+| `GET /health` | Basic health | `health` |
+| `GET /api/v1/ready` | Readiness | `plexichat/src/api/routes/health.py:18` |
+
+## localStorage preferences
+
+You store preferences in `localStorage`:
+
+| Key | Purpose |
+| --- | --- |
+| `plexichat_server_url` | Active backend URL |
+| `plexichat-theme` | Theme name |
+| `plexichat-accent` | Accent color |
+| `plexichat_api_cache` | Persistent API cache |
+
+## Security notes
+
+Follow these rules in production:
+
+- You use `https://` for `serverUrl` and `wss://` for the gateway.
+- You set CSP headers in `nginx.conf.example:121`.
+- You set `connect-src` to `https://api.plexichat.com` and `wss://api.plexichat.com`.
+- You restrict `script-src` to `self` and `cdn.jsdelivr.net`.
+- You do not configure CORS in Nginx. You let the backend handle CORS.
+
+## Differences between client and server config
+
+| Area | Client | Server |
+| --- | --- | --- |
+| File | `/config.js` with `window.PLEXICHAT_CONFIG` | YAML with `${VAR}` |
+| Scope | Browser `localStorage` for user choices | `plexichat/src/config_defaults.py` |
+| Rebuild | No rebuild needed | Restart required |

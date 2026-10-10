@@ -12,10 +12,10 @@
 export function escapeHtml(str) {
     if (!str) return '';
     return String(str)
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
 }
 
@@ -27,9 +27,11 @@ export function escapeHtml(str) {
 export function escapeAttribute(str) {
     if (!str) return '';
     return String(str)
-        .replace(/&/g, '&')
-        .replace(/"/g, '"')
-        .replace(/'/g, '&#039;');
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
 }
 
 /**
@@ -39,8 +41,15 @@ export function escapeAttribute(str) {
  */
 export function formatTimestamp(ts) {
     if (!ts) return '';
-    const date = new Date(typeof ts === 'string' ? ts : ts * 1000);
-    return date.toLocaleString();
+    // The API serves Unix milliseconds. A numeric value below the millisecond
+    // epoch boundary is read as seconds (legacy callers), and a non-numeric
+    // string is parsed as a date string.
+    let value = ts;
+    if (typeof ts === 'number' || /^\d+$/.test(String(ts))) {
+        const n = Number(ts);
+        value = n < 10000000000 ? n * 1000 : n;
+    }
+    return new Date(value).toLocaleString();
 }
 
 /**
@@ -62,7 +71,7 @@ export function showToast(message, type = 'info') {
  * @returns {string}
  */
 export function renderLoadingBlock(message = 'Loading...') {
-    return `<div class="loading-block"><div class="spinner"></div><p>${escapeHtml(message)}</p></div>`;
+    return `<div class="loading-block"><div class="spinner"></div><p>${window.escapeHtml(message)}</p></div>`;
 }
 
 /**

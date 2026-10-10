@@ -50,7 +50,7 @@
  */
 
 /**
- * @typedef {Object} PlexiChatCapabilities
+ * @typedef {Object} PlexichatCapabilities
  * @property {Object} avatars
  * @property {string[]} avatars.default_colors - Default avatar colors
  */

@@ -3,8 +3,7 @@
  * @module settings/appearance
  */
 
-import { showToast } from '../utils.js';
-import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
+import { syncSettingToCloud, applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
 
 
 /**
@@ -15,38 +14,91 @@ import { applyTheme, applyAccentColor, applyLayoutMode } from '../utils.js';
  */
 export function setupTheme() {
     document.querySelectorAll('input[name="theme"]').forEach(input => {
-        input.addEventListener('change', (e) => {
-            applyTheme(e.target.value, true);
-            showToast('Theme updated', 'success');
+        input.addEventListener('change', async (e) => {
+            const requested = e.target.value;
+            // Capture the applied value before the write so a refused write can
+            // restore both the DOM attribute and the radio selection.
+            const previousTheme = localStorage.getItem('plexichat-theme');
+            // The utils.js applyTheme applies locally only (the window.applyTheme
+            // global is never bound, so it writes nothing to the cloud); the
+            // cloud write goes through the canonical awaited writer.
+            applyTheme(requested, true);
+            const outcome = await syncSettingToCloud('theme', requested);
+            if (outcome && outcome.ok === false) {
+                if (previousTheme) {
+                    applyTheme(previousTheme, true);
+                    const prevInput = document.querySelector(`input[name="theme"][value="${previousTheme}"]`);
+                    if (prevInput) prevInput.checked = true;
+                }
+                window.showToast('Failed to update theme', 'error');
+                return;
+            }
+            window.showToast('Theme updated', 'success');
         });
     });
 
     document.querySelectorAll('input[name="accent"]').forEach(input => {
-        input.addEventListener('change', (e) => {
-            applyAccentColor(e.target.value, true);
-            showToast('Accent color updated', 'success');
+        input.addEventListener('change', async (e) => {
+            const requested = e.target.value;
+            const previousAccent = localStorage.getItem('plexichat-accent');
+            applyAccentColor(requested, true);
+            const outcome = await syncSettingToCloud('accent_color', requested);
+            if (outcome && outcome.ok === false) {
+                if (previousAccent) {
+                    applyAccentColor(previousAccent, true);
+                    const prevInput = document.querySelector(`input[name="accent"][value="${previousAccent}"]`);
+                    if (prevInput) prevInput.checked = true;
+                }
+                window.showToast('Failed to update accent color', 'error');
+                return;
+            }
+            window.showToast('Accent color updated', 'success');
         });
     });
 
     const fontSizeInput = document.getElementById('font-size');
     const fontSizeValue = document.getElementById('font-size-value');
+    // Track the last saved font size so a refused write can restore it, and
+    // keep the pending debounced write so the change handler can report its
+    // real outcome instead of toasting success unconditionally.
+    let lastSavedFontSize = localStorage.getItem('plexichat-font-size') || '14';
+    let pendingFontSizeSync = null;
     fontSizeInput?.addEventListener('input', (e) => {
         const size = e.target.value;
         if (fontSizeValue) fontSizeValue.textContent = size + 'px';
         document.documentElement.style.setProperty('--font-size-base', size + 'px');
         localStorage.setItem('plexichat-font-size', size);
-        syncSettingToCloud('font_size', size);
+        pendingFontSizeSync = syncSettingToCloud('font_size', size);
     });
 
-    fontSizeInput?.addEventListener('change', () => {
-        showToast('Font size updated', 'success');
+    fontSizeInput?.addEventListener('change', async () => {
+        const outcome = pendingFontSizeSync ? await pendingFontSizeSync : { ok: true };
+        pendingFontSizeSync = null;
+        if (outcome && outcome.ok === false) {
+            if (fontSizeInput) fontSizeInput.value = lastSavedFontSize;
+            if (fontSizeValue) fontSizeValue.textContent = lastSavedFontSize + 'px';
+            document.documentElement.style.setProperty('--font-size-base', lastSavedFontSize + 'px');
+            localStorage.setItem('plexichat-font-size', lastSavedFontSize);
+            window.showToast('Failed to update font size', 'error');
+            return;
+        }
+        if (fontSizeInput) lastSavedFontSize = fontSizeInput.value;
+        window.showToast('Font size updated', 'success');
     });
 
-    document.getElementById('compact-mode')?.addEventListener('change', (e) => {
-        document.body.classList.toggle('compact-mode', e.target.checked);
-        localStorage.setItem('plexichat-compact', e.target.checked);
-        syncSettingToCloud('compact_mode', e.target.checked.toString());
-        showToast('Compact mode ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+    document.getElementById('compact-mode')?.addEventListener('change', async (e) => {
+        const requested = e.target.checked;
+        const outcome = await syncSettingToCloud('compact_mode', requested.toString());
+        if (outcome && outcome.ok === false) {
+            e.target.checked = !requested;
+            document.body.classList.toggle('compact-mode', !requested);
+            localStorage.setItem('plexichat-compact', (!requested).toString());
+            window.showToast('Failed to update compact mode', 'error');
+            return;
+        }
+        document.body.classList.toggle('compact-mode', requested);
+        localStorage.setItem('plexichat-compact', requested.toString());
+        window.showToast('Compact mode ' + (requested ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('desktop-notifications')?.addEventListener('change', (e) => {
@@ -54,12 +106,12 @@ export function setupTheme() {
         if (e.target.checked && 'Notification' in window && Notification.permission === 'default') {
             Notification.requestPermission();
         }
-        showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Desktop notifications ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     document.getElementById('notification-sounds')?.addEventListener('change', (e) => {
         localStorage.setItem('plexichat-sound-enabled', e.target.checked);
-        showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
+        window.showToast('Notification sounds ' + (e.target.checked ? 'enabled' : 'disabled'), 'success');
     });
 
     const desktopNotif = document.getElementById('desktop-notifications');
@@ -67,11 +119,19 @@ export function setupTheme() {
     if (desktopNotif) desktopNotif.checked = localStorage.getItem('plexichat-browser-notif') !== 'false';
     if (soundNotif) soundNotif.checked = localStorage.getItem('plexichat-sound-enabled') !== 'false';
 
-    document.getElementById('always-show-timestamps')?.addEventListener('change', (e) => {
-        document.body.classList.toggle('hide-timestamps', !e.target.checked);
-        localStorage.setItem('plexichat-hide-timestamps', (!e.target.checked).toString());
-        syncSettingToCloud('always_show_timestamps', e.target.checked.toString());
-        showToast('Timestamp visibility updated', 'success');
+    document.getElementById('always-show-timestamps')?.addEventListener('change', async (e) => {
+        const requested = e.target.checked;
+        const outcome = await syncSettingToCloud('always_show_timestamps', requested.toString());
+        if (outcome && outcome.ok === false) {
+            e.target.checked = !requested;
+            document.body.classList.toggle('hide-timestamps', requested);
+            localStorage.setItem('plexichat-hide-timestamps', requested.toString());
+            window.showToast('Failed to update timestamp visibility', 'error');
+            return;
+        }
+        document.body.classList.toggle('hide-timestamps', !requested);
+        localStorage.setItem('plexichat-hide-timestamps', (!requested).toString());
+        window.showToast('Timestamp visibility updated', 'success');
     });
 
     const hideTimestamps = localStorage.getItem('plexichat-hide-timestamps') === 'true';
@@ -79,10 +139,20 @@ export function setupTheme() {
     const timestampToggle = document.getElementById('always-show-timestamps');
     if (timestampToggle) timestampToggle.checked = !hideTimestamps;
 
-    document.getElementById('collapsible-sidebar')?.addEventListener('change', (e) => {
-        localStorage.setItem('plexichat-collapsible-sidebar', e.target.checked.toString());
-        syncSettingToCloud('collapsible_sidebar', e.target.checked.toString());
-        showToast('Sidebar toggle ' + (e.target.checked ? 'enabled' : 'disabled') + '. Refresh to apply.', 'success');
+    document.getElementById('collapsible-sidebar')?.addEventListener('change', async (e) => {
+        const requested = e.target.checked;
+        const outcome = await syncSettingToCloud('collapsible_sidebar', requested.toString());
+        if (outcome && outcome.ok === false) {
+            e.target.checked = !requested;
+            localStorage.setItem('plexichat-collapsible-sidebar', (!requested).toString());
+            window.showToast('Failed to update sidebar toggle', 'error');
+            return;
+        }
+        localStorage.setItem('plexichat-collapsible-sidebar', requested.toString());
+        window.showToast(
+            'Sidebar toggle ' + (requested ? 'enabled' : 'disabled') + '. Refresh to apply.',
+            'success',
+        );
     });
 
     const collapsibleSidebar = localStorage.getItem('plexichat-collapsible-sidebar') === 'true';
@@ -90,9 +160,21 @@ export function setupTheme() {
     if (sidebarToggle) sidebarToggle.checked = collapsibleSidebar;
 
     document.querySelectorAll('input[name="layout-mode"]').forEach(input => {
-        input.addEventListener('change', (e) => {
-            applyLayoutMode(e.target.value, true);
-            showToast('Layout mode updated', 'success');
+        input.addEventListener('change', async (e) => {
+            const requested = e.target.value;
+            const previousLayout = localStorage.getItem('plexichat-layout-mode');
+            applyLayoutMode(requested, true);
+            const outcome = await syncSettingToCloud('layout_mode', requested);
+            if (outcome && outcome.ok === false) {
+                if (previousLayout) {
+                    applyLayoutMode(previousLayout, true);
+                    const prevInput = document.querySelector(`input[name="layout-mode"][value="${previousLayout}"]`);
+                    if (prevInput) prevInput.checked = true;
+                }
+                window.showToast('Failed to update layout mode', 'error');
+                return;
+            }
+            window.showToast('Layout mode updated', 'success');
         });
     });
 
@@ -112,7 +194,7 @@ export function loadSavedTheme() {
     const fallbackTheme =
         (window.PlexiTheme && window.PlexiTheme.getDefaultTheme && window.PlexiTheme.getDefaultTheme()) || 'ocean';
     const fallbackAccent =
-        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#4ade80';
+        (window.PlexiTheme && window.PlexiTheme.getDefaultAccent && window.PlexiTheme.getDefaultAccent()) || '#54a98c';
     const theme = localStorage.getItem('plexichat-theme') || fallbackTheme;
     const accent = localStorage.getItem('plexichat-accent') || fallbackAccent;
     const fontSize = localStorage.getItem('plexichat-font-size') || '14';
@@ -142,18 +224,14 @@ export function loadSavedTheme() {
 }
 
 /**
- * Syncs a setting to the cloud
+ * Syncs a setting to the cloud.
+ *
+ * Canonical shared writer from ui/theme.js (debounced + messaging-aware
+ * routing); re-exported so this module's import surface stays stable and no
+ * second raw-KV writer can be reintroduced here.
  * @async
  * @function
  * @export
  * @name syncSettingToCloud
  */
-export async function syncSettingToCloud(key, value) {
-    try {
-        if (window.PlexiAPI && window.PlexiAPI.token) {
-            await window.PlexiAPI.updateSettings({ [key]: value });
-        }
-    } catch (err) {
-        console.warn(`Failed to sync setting ${key} to cloud:`, err);
-    }
-}
+export { syncSettingToCloud };

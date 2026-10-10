@@ -4,7 +4,11 @@
 stages:
   - lint
   - security
+  - test
+  - performance
+  - metrics
   - build
+  - timestamp
   - docker
   - release
   - request-merge
@@ -12,7 +16,7 @@ stages:
 
 variables:
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
-  NODE_IMAGE: node:20-slim
+  NODE_IMAGE: node:22-slim
   PIP_INDEX_URL: "http://192.168.3.133:3141/root/pypi/+simple/"
   PIP_TRUSTED_HOST: "192.168.3.133"
 
@@ -69,7 +73,6 @@ lint:pre-commit:
     expire_in: 1 day
   needs: []
   allow_failure: true
-  resource_group: plexichat-ci
 
 # =============================================================================
 # SECURITY STAGE
@@ -98,7 +101,6 @@ security:secret_detection:
       - stuck_or_timeout_failure
       - api_failure
   allow_failure: true
-  resource_group: plexichat-ci
 
 security:sast:
   stage: security
@@ -118,7 +120,6 @@ security:sast:
     expire_in: 30 days
   needs: []
   allow_failure: true
-  resource_group: plexichat-ci
 
 security:npm_audit:
   extends: .node_base
@@ -128,14 +129,233 @@ security:npm_audit:
     policy: pull
   script:
     - npm audit --audit-level=moderate --json > npm-audit-report.json || true
-    - npm audit --audit-level=moderate || true
+    # Blocking: moderate+ advisories fail the pipeline. Run `npm audit fix`
+    # and commit the lockfile update instead of weakening this gate.
+    - npm audit --audit-level=moderate
   artifacts:
+    when: always
     paths:
       - npm-audit-report.json
     expire_in: 30 days
   needs: []
+  allow_failure: false
+
+security:license_audit:
+  extends: .node_base
+  stage: security
+  timeout: 1h
+  cache:
+    policy: pull
+  script:
+    - npm run audit:licenses
+  needs: []
+  # Hard-fail: a copyleft or unidentifiable dependency must never ship.
+  allow_failure: false
+
+# =============================================================================
+# TEST STAGE (unit + bench + Playwright e2e)
+# =============================================================================
+
+test:unit:
+  extends: .node_base
+  stage: test
+  timeout: 30m
+  cache:
+    policy: pull
+  script:
+    # Run the unit suite. The glob is left unquoted so the shell expands it
+    # (Node 20's test runner does not expand globs itself); the spec reporter
+    # keeps human-readable output on stdout while the junit reporter writes
+    # per-test durations for the performance:no_slow_tests gate.
+    - mkdir -p test-results
+    - |
+      node --test \
+        --test-reporter=spec --test-reporter-destination=stdout \
+        --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
+        tests/unit/*.test.mjs
+  artifacts:
+    when: always
+    paths:
+      - test-results/unit-junit.xml
+    expire_in: 1 week
+  needs: []
+  allow_failure: false
+
+# The PlexiSum engine's cross-engine contract gets its own job.
+#
+# The shared case table (tests/unit/data/formula-parity-cases.json) is the
+# statement of the formula semantics this engine and the PlexiSum server engine
+# must both satisfy, and the parity test also pins the table's digest so an
+# edit to either repository's copy that is not mirrored in the other fails
+# here. Running it as a named job keeps a broken contract a blocking, visible
+# check instead of one red line buried in test:unit.
+test:formula_parity:
+  extends: .node_base
+  stage: test
+  timeout: 15m
+  cache:
+    policy: pull
+  script:
+    - node --test --test-reporter=spec tests/unit/formula-parity.test.mjs
+  needs: []
+  allow_failure: false
+
+test:bench:
+  extends: .node_base
+  stage: test
+  timeout: 1h
+  cache:
+    policy: pull
+  script:
+    - node scripts/bench.cjs
+  needs: []
+  allow_failure: false
+
+# Playwright chromium e2e. The config auto-starts the backend when
+# ../plexichat/main.py + ../plexichat/.venv/bin/python exist, so this job
+# clones the backend repo alongside and provisions its venv first.
+test:e2e:
+  stage: test
+  image: mcr.microsoft.com/playwright:v1.57.0-noble
+  timeout: 1h
+  variables:
+    # Backend requirements install from the internal PyPI mirror (same as
+    # the backend pipeline).
+    PIP_INDEX_URL: "http://192.168.3.133:3141/root/pypi/+simple/"
+    PIP_TRUSTED_HOST: "192.168.3.133"
+    PLAYWRIGHT_NO_BACKEND: "0"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3-venv libatomic1
+    - npm ci
+    - |
+      BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
+      BACKEND_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git"
+      # The runner reuses the build directory across pipelines, so a prior
+      # e2e run can leave a stale ../plexichat and make `git clone` abort with
+      # "destination path already exists". Reuse it when it is a git repo,
+      # otherwise remove and clone fresh.
+      if [ -d ../plexichat/.git ]; then
+        git -C ../plexichat fetch --depth 1 origin || true
+      else
+        rm -rf ../plexichat
+        git clone --depth 1 "${BACKEND_URL}" ../plexichat
+      fi
+      cd ../plexichat
+      # Align the backend to the same branch the client is testing so the e2e
+      # specs exercise the matching server endpoints. Falls back to the
+      # cloned default branch when the branch does not exist (or is not
+      # fetchable) on the backend, so the job never hard-fails at checkout.
+      if git fetch --depth 1 origin "+refs/heads/${CI_COMMIT_REF_NAME}:refs/remotes/origin/${CI_COMMIT_REF_NAME}"; then
+        git checkout -f "origin/${CI_COMMIT_REF_NAME}"
+        echo "Aligned backend to ${CI_COMMIT_REF_NAME}"
+      else
+        echo "Backend branch ${CI_COMMIT_REF_NAME} not available; using default branch for e2e"
+        git checkout -f "${CI_DEFAULT_BRANCH}"
+      fi
+      python3 -m venv .venv
+      . .venv/bin/activate
+      pip install --upgrade pip
+      pip install --require-hashes -r requirements.txt
+      cd "$CI_PROJECT_DIR"
+  script:
+    # junit reporter (CLI override, so local runs keep the config reporters)
+    # writes test-results.xml with per-test durations for the
+    # performance:no_slow_tests gate.
+    - npx playwright test --project=chromium --reporter=list,junit
+  artifacts:
+    when: always
+    paths:
+      - test-results/
+      - test-results.xml
+    expire_in: 7 days
+  needs: []
+  allow_failure: false
+
+# =============================================================================
+# PERFORMANCE STAGE (test-duration gate)
+# =============================================================================
+
+# Hard gate: the whole test stage is green, but any single unit or e2e test
+# slower than 5 seconds still fails the pipeline. Uses only the Node stdlib,
+# so it does not extend .node_base (no npm ci for a trivial parser).
+performance:no_slow_tests:
+  stage: performance
+  image: ${NODE_IMAGE}
+  needs:
+    - test:unit
+    - test:e2e
+  script:
+    # The metrics JSON (one entry per job, paired with the report order) is
+    # uploaded alongside the gate verdict and feeds the metrics:trend job in
+    # the next stage.
+    - node scripts/check-slow-tests.cjs --threshold 5 --job test:unit --job test:e2e --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml
+  artifacts:
+    when: always
+    paths:
+      - test-durations.json
+    expire_in: 1 week
+  allow_failure: false
+
+# =============================================================================
+# METRICS STAGE (per-job duration trend)
+# =============================================================================
+
+# Accumulates the per-job test durations from the performance gate on the
+# ``ci-metrics`` branch (JSONL history + rendered index.html) so regressions
+# show over time. Mirrors the ots:push_proofs pattern: fetch the branch,
+# append, render, push back. allow_failure keeps a transient push race from
+# reddening the pipeline; the next run catches the branch up.
+metrics:trend:
+  stage: metrics
+  image: ${NODE_IMAGE}
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - git config --global user.email "ci@plexichat.com"
+    - git config --global user.name "Plexichat CI"
+  needs:
+    - performance:no_slow_tests
+  script:
+    # The ci-metrics branch only tracks ci-metrics.jsonl + index.html, so
+    # checking it out would delete scripts/ from the worktree.  Copy the
+    # publish script to /tmp first, and fetch the branch (CI only checks
+    # out the pipeline ref by default, so ci-metrics is not local).
+    - cp scripts/trend-publish.cjs /tmp/trend-publish.cjs
+    - git fetch origin ci-metrics || true
+    - |
+      if git rev-parse --verify origin/ci-metrics >/dev/null 2>&1; then
+        git checkout -B ci-metrics origin/ci-metrics
+      else
+        git checkout --orphan ci-metrics
+        git rm -rf . 2>/dev/null || true
+      fi
+    - node /tmp/trend-publish.cjs merge --metrics test-durations.json --history ci-metrics.jsonl --out ci-metrics.jsonl
+    - node /tmp/trend-publish.cjs render --history ci-metrics.jsonl --out index.html --project "$CI_PROJECT_PATH" --gate 5.0
+    - |
+      git add ci-metrics.jsonl index.html
+      if git diff --cached --quiet; then
+        echo "No new metrics to commit"
+      else
+        git commit -m "CI metrics: $CI_COMMIT_SHORT_SHA"
+        PUSHED=0
+        for attempt in 1 2 3; do
+          if git push origin ci-metrics 2>/dev/null; then
+            PUSHED=1
+            break
+          fi
+          echo "push attempt $attempt failed; rebasing onto remote"
+          git pull --rebase origin ci-metrics 2>/dev/null || true
+        done
+        if [ "$PUSHED" != "1" ]; then
+          echo "WARN: ci-metrics push failed after retries (trend catches up next run)"
+        fi
+      fi
+  artifacts:
+    when: always
+    paths:
+      - index.html
+      - ci-metrics.jsonl
+    expire_in: 1 year
   allow_failure: true
-  resource_group: plexichat-ci
 
 # =============================================================================
 # BUILD STAGE (triggered on version tags only)
@@ -166,7 +386,139 @@ build:vite:
     expire_in: 90 days
   needs: []
   allow_failure: false
-  resource_group: plexichat-ci
+
+# =============================================================================
+# TIMESTAMP STAGE (OpenTimestamps)
+# =============================================================================
+
+ots:timestamp_commit:
+  stage: timestamp
+  image: python:3.14.8-slim-trixie
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - pip install opentimestamps
+  script:
+    - |
+      python3 << 'PYEOF'
+      import hashlib, os, sys
+      from opentimestamps.core.timestamp import Timestamp, DetachedTimestampFile
+      from opentimestamps.core.op import OpSHA256
+      from opentimestamps.core.serialize import StreamSerializationContext
+      from opentimestamps.calendar import RemoteCalendar
+
+      commit_sha = os.environ["CI_COMMIT_SHA"]
+      project = os.environ["CI_PROJECT_PATH"].replace("/", "_")
+      sha256 = hashlib.sha256(commit_sha.encode()).digest()
+
+      stamp = Timestamp(sha256)
+      dtf = DetachedTimestampFile(OpSHA256(), stamp)
+
+      calendars = [
+          "https://ots.btc.catallaxy.com",
+          "https://a.calendar.opentimestamps.org",
+          "https://b.calendar.opentimestamps.org",
+      ]
+      for cal_url in calendars:
+          try:
+              cal = RemoteCalendar(cal_url)
+              cal_stamp = cal.submit(sha256, timeout=30)
+              dtf.timestamp.merge(cal_stamp)
+              print(f"Submitted to {cal_url}")
+              break
+          except Exception as e:
+              print(f"Calendar {cal_url} failed: {e}", file=sys.stderr)
+              continue
+
+      out_dir = "ots-proofs"
+      os.makedirs(out_dir, exist_ok=True)
+      out_path = os.path.join(out_dir, f"{project}_{commit_sha[:12]}.ots")
+      with open(out_path, "wb") as f:
+          ctx = StreamSerializationContext(f)
+          dtf.serialize(ctx)
+      print(f"Proof saved: {out_path} ({os.path.getsize(out_path)} bytes)")
+      PYEOF
+  artifacts:
+    paths:
+      - ots-proofs/
+    expire_in: never
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
+  allow_failure: true
+
+ots:push_proofs:
+  stage: test-and-release
+  image: python:3.14.8-slim-trixie
+  needs:
+    - ots:timestamp_commit
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - pip install opentimestamps
+  script:
+    - |
+      python3 << 'PYEOF'
+      import hashlib, os, sys
+      from opentimestamps.core.timestamp import Timestamp, DetachedTimestampFile
+      from opentimestamps.core.op import OpSHA256
+      from opentimestamps.core.serialize import StreamSerializationContext
+      from opentimestamps.calendar import RemoteCalendar
+
+      commit_sha = os.environ["CI_COMMIT_SHA"]
+      project = os.environ["CI_PROJECT_PATH"].replace("/", "_")
+      sha256 = hashlib.sha256(commit_sha.encode()).digest()
+
+      stamp = Timestamp(sha256)
+      dtf = DetachedTimestampFile(OpSHA256(), stamp)
+
+      calendars = [
+          "https://ots.btc.catallaxy.com",
+          "https://a.calendar.opentimestamps.org",
+          "https://b.calendar.opentimestamps.org",
+      ]
+      for cal_url in calendars:
+          try:
+              cal = RemoteCalendar(cal_url)
+              cal_stamp = cal.submit(sha256, timeout=30)
+              dtf.timestamp.merge(cal_stamp)
+              print(f"Submitted to {cal_url}")
+              break
+          except Exception as e:
+              print(f"Calendar {cal_url} failed: {e}", file=sys.stderr)
+              continue
+
+      out_dir = "ots-proofs"
+      os.makedirs(out_dir, exist_ok=True)
+      out_path = os.path.join(out_dir, f"{project}_{commit_sha[:12]}.ots")
+      with open(out_path, "wb") as f:
+          ctx = StreamSerializationContext(f)
+          dtf.serialize(ctx)
+      print(f"Proof saved: {out_path}")
+      PYEOF
+    - git config user.email "ci@plexichat.com"
+    - git config user.name "Plexichat CI"
+    - git fetch origin ots-proofs || true
+    - |
+      if git rev-parse --verify origin/ots-proofs >/dev/null 2>&1; then
+        git checkout -B ots-proofs origin/ots-proofs
+      else
+        git checkout --orphan ots-proofs
+        git rm -rf . 2>/dev/null || true
+        rm -rf .git/ots-proofs 2>/dev/null || true
+      fi
+    - mkdir -p ots-proofs
+    - cp ots-proofs/*.ots ots-proofs/ 2>/dev/null || true
+    - git add ots-proofs/
+    - |
+      if git diff --cached --quiet; then
+        echo "No new proofs to commit"
+      else
+        git commit -m "OTS proof: $CI_COMMIT_SHA"
+        git push origin ots-proofs
+      fi
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
+  allow_failure: true
 
 docker:nginx_bundle:
   stage: docker
@@ -201,7 +553,6 @@ docker:nginx_bundle:
       else
         echo "Skipping Docker Hub push: DOCKER_HUB_TOKEN or DOCKER_HUB_USER not set"
       fi
-  resource_group: plexichat-ci
 
 docker:cleanup_old_images:
   stage: docker
@@ -250,7 +601,6 @@ docker:cleanup_old_images:
       # Keep all releases (no deletion)
       echo "Keeping all release tags: $RELEASE_TAGS"
   allow_failure: true
-  resource_group: plexichat-ci
 
 # =============================================================================
 # RELEASE STAGE (triggered on version tags only)
@@ -296,7 +646,6 @@ release:create_release:
     - build:vite
     - docker:nginx_bundle
   allow_failure: false
-  resource_group: plexichat-ci
 
 create_merge_request:
   stage: request-merge
@@ -342,7 +691,6 @@ create_merge_request:
         "${API}/merge_requests/${MR_IID}/merge" | jq '.'
   rules:
     - if: $CI_COMMIT_BRANCH == "dev"
-  resource_group: plexichat-ci
 
 validate_master_and_tag:
   stage: test-and-release
@@ -358,8 +706,7 @@ validate_master_and_tag:
     - git config --global user.email "automerge@plexichat.com"
     - git config --global user.name "Plexichat automerge dev into master"
     - git tag -a "$BUILD_TAG" -m "$COMMIT_MSG"
-    - REPO_URL="https://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+    - REPO_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
     - git push "$REPO_URL" "$BUILD_TAG" -o ci.skip
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
-  resource_group: plexichat-ci

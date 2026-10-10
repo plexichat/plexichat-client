@@ -3,7 +3,7 @@
  * @module api/messages
  */
 
-import { request } from './core.js';
+import { request, registerSessionCleanup } from './core.js';
 
 /**
  * Get messages in a channel.
@@ -52,13 +52,21 @@ async function sendMessage(
  * @param {string|number} channelId
  * @param {string|number} messageId
  * @param {string} content
+ * @param {string|number|null} [expectedEditedAt=null] - Optimistic-concurrency
+ *   token: the edited_at (or created_at fallback) of the message as the
+ *   caller rendered it. The server rejects with 409 EDIT_CONFLICT when the
+ *   message changed underneath us.
  * @returns {Promise<ApiResponse<Message>>}
  */
-async function editMessage(channelId, messageId, content) {
+async function editMessage(channelId, messageId, content, expectedEditedAt = null) {
+  const payload = { content };
+  if (expectedEditedAt !== null && expectedEditedAt !== undefined) {
+    payload.expected_edited_at = expectedEditedAt;
+  }
   return request(
     "PATCH",
     `/channels/${channelId}/messages/${messageId}`,
-    { content },
+    payload,
   );
 }
 
@@ -76,13 +84,25 @@ async function deleteMessage(channelId, messageId) {
 }
 
 /**
- * Vote on a poll.
+ * Vote on a poll (first vote).
  * @param {string|number} pollId
  * @param {Array<string|number>} optionIds
  * @returns {Promise<ApiResponse<{success: boolean}>>}
  */
 async function voteOnPoll(pollId, optionIds) {
   return request("POST", `/polls/${pollId}/vote`, {
+    option_ids: optionIds,
+  });
+}
+
+/**
+ * Change an existing vote on a poll (replaces previous selection).
+ * @param {string|number} pollId
+ * @param {Array<string|number>} optionIds
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function changeVoteOnPoll(pollId, optionIds) {
+  return request("PUT", `/polls/${pollId}/vote`, {
     option_ids: optionIds,
   });
 }
@@ -156,6 +176,7 @@ async function triggerTyping(channelId) {
  */
 async function acknowledgeMessages(channelId, messageId = null) {
   return new Promise((resolve, reject) => {
+    _ackWaiters.push({ resolve, reject });
     _ackQueue[channelId] = messageId;
 
     if (_ackTimeout) {
@@ -166,6 +187,8 @@ async function acknowledgeMessages(channelId, messageId = null) {
       const batch = { ..._ackQueue };
       _ackQueue = {};
       _ackTimeout = null;
+      const waiters = _ackWaiters;
+      _ackWaiters = [];
 
       try {
         const result = await request(
@@ -173,9 +196,9 @@ async function acknowledgeMessages(channelId, messageId = null) {
           "/channels/ack/bulk",
           batch,
         );
-        resolve(result);
+        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
       } catch (err) {
-        reject(err);
+        waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
       }
     }, 500);
   });
@@ -227,7 +250,19 @@ async function markAllServerRead(serverId) {
 }
 
 let _ackQueue = {};
+let _ackWaiters = [];
 let _ackTimeout = null;
+
+function clearAcknowledgementQueue() {
+  if (_ackTimeout) clearTimeout(_ackTimeout);
+  _ackTimeout = null;
+  _ackQueue = {};
+  const waiters = _ackWaiters;
+  _ackWaiters = [];
+  waiters.forEach(({ resolve }) => resolve({ error: { code: 0, message: "Session ended" } }));
+}
+
+registerSessionCleanup(clearAcknowledgementQueue);
 
 export {
   getMessages,
@@ -235,6 +270,7 @@ export {
   editMessage,
   deleteMessage,
   voteOnPoll,
+  changeVoteOnPoll,
   getPollResults,
   searchMessages,
   getPinnedMessages,

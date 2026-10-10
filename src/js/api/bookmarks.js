@@ -35,7 +35,7 @@ async function removeBookmark(messageId) {
  */
 async function listBookmarks(conversationId = null, limit = 50) {
   let url = `/features/bookmarks?limit=${limit}`;
-  if (conversationId) url += `&conversation_id=${conversationId}`;
+  if (conversationId) url += `&conversation_id=${encodeURIComponent(String(conversationId))}`;
   return request("GET", url);
 }
 

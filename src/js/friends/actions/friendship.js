@@ -5,19 +5,20 @@
 /**
  * Remove a friend
  * @param {string|number} userId - User ID
- * @returns {Promise<void>}
+ * @returns {Promise<boolean|null>} true when removed, null when refused or cancelled
  */
 export async function removeFriend(userId) {
-    if (!confirm('Are you sure you want to remove this friend?')) return;
+    if (!confirm('Are you sure you want to remove this friend?')) return null;
 
     const result = await PlexiAPI.removeRelationship(userId);
     if (result.error) {
-        showToast('Failed to remove friend: ' + result.error.message, 'error');
-        return;
+        window.showToast('Failed to remove friend: ' + result.error.message, 'error');
+        return null;
     }
 
-    showToast('Friend removed', 'success');
+    window.showToast('Friend removed', 'success');
     await loadFriendsList();
+    return true;
 }
 
 // Import dependencies (external modules are exposed as window globals)

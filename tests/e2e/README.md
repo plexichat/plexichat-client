@@ -1,20 +1,85 @@
-# E2E Tests
+# E2E tests
 
-Fast Playwright smoke coverage for the Plexichat client.
+This directory contains Playwright end-to-end (E2E) tests for the Plexichat client and the PlexiSuite launcher.
 
-## Files
+## Test files
 
-- `app-shell.spec.js` - UI integrity, channels sidebar presence, server nav, theme loading checks
-- `auth.spec.js` - login/register page rendering, invalid credentials, and login-gated page redirects
-- `helpers.js` - E2E test mock responses, local storage injectors, and page setup fixtures
-- `navigation.spec.js` - deep link auth verification and protected-route redirect assertions
-- `security.spec.js` - CORS response headers, CSP nonce presence, and same-origin policy checks
-- `session-security.spec.js` - auth token generation, capabilities-based UI toggles, and logout cleanup
-- `settings.spec.js` - visual settings, password modifications, 2FA toggles, and theme persistence sync
+| File | What it tests |
+|---|---|
+| `app-shell.spec.cjs` | App shell integrity, channels, server navigation, artifact launcher handoff, and mobile shell behavior |
+| `auth.spec.cjs` | Login and registration rendering, theme bootstrap, and mocked authenticated redirects |
+| `helpers.cjs` | Deterministic API fixtures, mock authentication, and browser setup helpers |
+| `navigation.spec.cjs` | Protected routes and authenticated channel deep links |
+| `security.spec.cjs` | Backend API security headers and invalid-credential handling |
+| `session-security.spec.cjs` | Mocked client session state and app boot behavior |
+| `settings.spec.cjs` | Appearance preferences and persistence |
+| `suite.spec.cjs` | PlexiStash and PlexiSum homes, search, creation, app switching, and history |
 
-## Running
+## Prerequisites
 
-- Default fast run: `npx playwright test --project=chromium`
-- Start Vite dev server in another terminal: `npm run dev`
-- Opt into the broader browser matrix: set `PLAYWRIGHT_ALL_PROJECTS=1`
-- Point to a different server: `TEST_BASE_URL=http://localhost:3000 npx playwright test`
+Install dependencies and browsers before you run the tests:
+
+```bash
+npm install
+npx playwright install
+```
+
+## Run tests
+
+### Default suite
+
+Runs the Chromium project with an auto-started Vite preview server and temporary backend:
+
+```bash
+npm test
+```
+
+This is equivalent to `npx playwright test --project=chromium`.
+
+### Mobile projects
+
+Runs Pixel 5 and iPhone 12 projects:
+
+```bash
+npm run test:mobile
+```
+
+### Full browser matrix
+
+Runs Chromium, Firefox, WebKit, and tablet projects:
+
+```bash
+PLAYWRIGHT_ALL_PROJECTS=1 npm test
+```
+
+### Point at a running client
+
+To test against a client that is already running, set `TEST_BASE_URL`:
+
+```bash
+TEST_BASE_URL=http://localhost:3000 npm test
+```
+
+### Disable automatic backend startup
+
+To prevent the default backend on port `5411` from starting:
+
+```bash
+PLAYWRIGHT_NO_BACKEND=1 npm test
+```
+
+## How the test environment works
+
+By default, the Playwright configuration in `playwright.config.js`:
+
+1. Starts a Vite preview server (or dev server if `PLAYWRIGHT_DEV=1` is set).
+2. Starts a temporary backend on port `5411`.
+3. Configures the Vite proxy to forward same-origin `/api` requests to that backend for unauthenticated route checks.
+4. Mocks the remote API at `https://example.com` for UI-domain tests so no real database is modified.
+
+If you set `TEST_BASE_URL`, the backend auto-start is disabled automatically.
+
+## See also
+
+- [`playwright.config.js`](../../playwright.config.js) - Full test and server configuration
+- [`package.json`](../../package.json) - Available `test:*` scripts

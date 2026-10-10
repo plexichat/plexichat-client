@@ -15,13 +15,11 @@ var PlexiTelemetry = window.PlexiTelemetry || {
      * Initialize telemetry collection
      */
     init() {
-        // Check if telemetry is enabled in settings (default to true if not set)
+        // Opt-in: telemetry stays off until the user explicitly enables it in
+        // settings. An unset preference must never imply consent, so no default
+        // is written to storage here.
         const storedSetting = localStorage.getItem('plexichat-telemetry-enabled');
-        this.enabled = storedSetting === null ? true : storedSetting === 'true';
-
-        if (storedSetting === null) {
-            localStorage.setItem('plexichat-telemetry-enabled', 'true');
-        }
+        this.enabled = storedSetting === 'true';
 
         if (this.enabled) {
             this.startFlushTimer();

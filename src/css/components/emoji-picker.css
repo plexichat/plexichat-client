@@ -7,26 +7,47 @@
     position: fixed;
     width: 320px;
     max-height: 350px;
-    background: var(--bg-secondary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-elevated);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
+    box-shadow: var(--shadow-menu);
     z-index: var(--z-context-menu);
     overflow: hidden;
+    transform-origin: bottom left;
+    animation: emoji-pop var(--dur) var(--ease-spring);
+}
+
+@keyframes emoji-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.94) translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
 }
 
 .emoji-picker.hidden {
     display: none;
 }
 
-/* ==================== Emoji Picker Tabs ==================== */
+/* ==================== Emoji Picker Tabs ====================
+   Segmented pill control for category switching. */
 .emoji-picker-header {
-    background: var(--bg-tertiary);
     border-bottom: 1px solid var(--border);
-    padding: 0 4px;
+    padding: 8px;
 }
 
 .emoji-picker-tabs {
     display: flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--bg-tertiary);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     overflow-x: auto;
     scrollbar-width: none;
 }
@@ -36,30 +57,37 @@
 }
 
 .emoji-tab {
-    flex: 0 0 34px;
-    height: 38px;
+    flex: 1 1 0;
+    min-width: 30px;
+    height: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    font-size: 18px;
+    font-size: 16px;
     color: var(--text-muted);
-    border-bottom: 2px solid transparent;
-    transition: var(--transition);
-    opacity: 0.7;
+    border-radius: calc(var(--sq-sm) - 3px);
+    corner-shape: var(--corner-smoothing);
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
+}
+
+.emoji-tab i.ph {
+    font-size: 16px;
 }
 
 .emoji-tab:hover {
     background: var(--bg-hover);
     color: var(--text-primary);
-    opacity: 1;
+}
+
+.emoji-tab:active {
+    transform: scale(0.94);
 }
 
 .emoji-tab.active {
-    border-bottom-color: var(--accent);
+    background: var(--bg-elevated);
     color: var(--accent);
-    opacity: 1;
-    background: var(--bg-secondary);
+    box-shadow: var(--shadow-xs);
 }
 
 /* ==================== Emoji Grid ==================== */
@@ -90,12 +118,12 @@
     position: sticky;
     top: calc(-1 * var(--space-sm));
     z-index: 1;
-    font-size: 11px;
+    font-size: 10px;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-secondary);
-    background: var(--bg-secondary);
+    color: var(--text-muted);
+    background: var(--bg-elevated);
     padding: 6px 8px;
     margin: 0 0 6px;
     border-bottom: 1px solid var(--border);
@@ -104,7 +132,7 @@
 .emoji-category-grid {
     display: grid;
     grid-template-columns: repeat(8, 1fr);
-    gap: 4px;
+    gap: 2px;
     padding: 0 2px;
 }
 
@@ -116,20 +144,34 @@
     width: 36px;
     height: 36px;
     font-size: 24px;
-    border-radius: var(--radius);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     cursor: pointer;
-    transition: var(--transition);
+    transition: background var(--dur-fast) var(--ease-out), transform var(--dur) var(--ease-spring);
 }
 
 .emoji-item:hover {
-    background: var(--bg-hover);
-    transform: scale(1.1);
+    background: var(--surface-selected);
+    transform: scale(1.12);
+}
+
+.emoji-item:active {
+    transform: scale(0.92);
 }
 
 .emoji-item.custom-emoji img {
     width: 28px;
     height: 28px;
     object-fit: contain;
+}
+
+/* ==================== Emoji Empty ==================== */
+.emoji-empty {
+    grid-column: 1 / -1;
+    padding: var(--space-lg) var(--space-md);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    text-align: center;
 }
 
 /* ==================== Custom Emoji ==================== */
@@ -163,7 +205,8 @@
 
 .emoji-upload-zone {
     border: 2px dashed var(--border);
-    border-radius: var(--radius-lg);
+    border-radius: var(--sq);
+    corner-shape: var(--corner-smoothing);
     padding: 32px;
     text-align: center;
     cursor: pointer;
@@ -173,7 +216,7 @@
 .emoji-upload-zone:hover,
 .emoji-upload-zone.dragover {
     border-color: var(--accent);
-    background: rgb(233, 69, 96, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .emoji-list {
@@ -189,7 +232,8 @@
     align-items: center;
     padding: 12px;
     background: var(--bg-tertiary);
-    border-radius: var(--radius);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
     cursor: pointer;
     transition: var(--transition);
 }
@@ -222,6 +266,7 @@
 }
 
 .sticker-item:hover {
-    background: var(--bg-hover);
-    border-radius: var(--radius);
+    background: var(--surface-selected);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
 }

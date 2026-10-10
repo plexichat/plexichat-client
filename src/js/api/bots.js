@@ -107,7 +107,7 @@ async function updateBotProfile(applicationId, data) {
  */
 async function getBotDirectory(serverId = null, query = null, tag = null, limit = 50, offset = 0) {
   let url = `/bots/directory?limit=${limit}&offset=${offset}`;
-  if (serverId) url += `&server_id=${serverId}`;
+  if (serverId) url += `&server_id=${encodeURIComponent(String(serverId))}`;
   if (query) url += `&q=${encodeURIComponent(query)}`;
   if (tag) url += `&tag=${encodeURIComponent(tag)}`;
   return request("GET", url);

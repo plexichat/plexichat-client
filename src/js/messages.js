@@ -50,13 +50,16 @@
 
     window.sendMessage = (...args) => state.sendMessage(...args);
     window.editMessage = (...args) => state.editMessage(...args);
-    window.addReaction = (...args) => state.addReaction(...args);
-    window.removeReaction = (...args) => state.removeReaction(...args);
+    // window.addReaction / window.removeReaction are owned by
+    // modules/messages/message-reactions.js. Rebinding them here to the
+    // MessageState stubs shadowed the optimistic implementation (this bridge
+    // loads last), so a picked emoji skipped its optimistic update entirely.
     window.toggleReaction = (...args) => state.toggleReaction(...args);
     window.pinMessage = (...args) => state.pinMessage(...args);
     window.unpinMessage = (...args) => state.unpinMessage(...args);
     window.searchMessages = (...args) => state.searchMessages(...args);
     window.voteOnPoll = (...args) => state.voteOnPoll(...args);
+    window.changePollVote = (...args) => state.changePollVote(...args);
     window.fetchPollResults = (...args) => state.fetchPollResults(...args);
 
     // Event Handlers
@@ -111,6 +114,11 @@
     window.handleTypingStop = (data) => state.handleTypingStop(data);
     window.updateTypingIndicator = () => ui.updateTypingIndicator();
 
+    // Attachment interaction bridges (PDF preview + attachment report button).
+    // These live on MessageUI but are invoked from setupMessageEventHandlers.
+    window.openPdfPreview = (url, filename) => ui.openPdfPreview(url, filename);
+    window.showReportImageModal = (message, attachmentIndex) => ui.showReportImageModal(message, attachmentIndex);
+
     // UI Rendering Bridge
     window.renderMessages = (channelId, options) => ui.renderMessages(channelId, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
     window.renderMessage = (message, messages, index, options) => ui.createMessageElement(message, messages, index, options || { setupMessageEventHandlers: window.setupMessageEventHandlers });
@@ -139,6 +147,15 @@
         });
 
         element.querySelectorAll(".reaction").forEach(el => el.addEventListener("click", () => window.toggleReaction(message.id, el.dataset.emoji)));
+
+        element.querySelectorAll(".automod-audit-link").forEach(link => link.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const violationId = link.dataset.violationId;
+            if (violationId && typeof window.showAutoModAuditModal === 'function') {
+                window.showAutoModAuditModal(violationId);
+            }
+        }));
 
         element.querySelectorAll(".attachment-report-btn").forEach(btn => btn.addEventListener("click", (e) => {
             e.preventDefault(); e.stopPropagation();
@@ -179,8 +196,15 @@
             const pollContainer = btn.closest(".message-poll");
             const pollId = pollContainer.dataset.pollId;
             const optionId = btn.dataset.optionId;
-            message._forceVoteMode = false; // Reset mode after voting
-            window.voteOnPoll(message.id, pollId, [optionId]);
+            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
+            // _forceVoteMode stays set until the vote succeeds so a failed
+            // change-vote retries as a change (PUT) rather than a first vote.
+            const voteRequest = isChange
+                ? window.changePollVote(message.id, pollId, [optionId])
+                : window.voteOnPoll(message.id, pollId, [optionId]);
+            Promise.resolve(voteRequest).then((ok) => {
+                if (ok !== false) message._forceVoteMode = false;
+            }).catch(() => {});
         }));
 
         element.querySelectorAll(".poll-results-btn").forEach(btn => btn.addEventListener("click", (e) => {
@@ -212,11 +236,18 @@
             const selectedOptions = Array.from(pollContainer.querySelectorAll(".poll-option-checkbox:checked"))
                 .map(cb => cb.dataset.optionId);
             if (selectedOptions.length === 0) {
-                if (typeof showToast === 'function') showToast("Please select at least one option", "error");
+                if (typeof showToast === 'function') window.showToast("Please select at least one option", "error");
                 return;
             }
-            message._forceVoteMode = false; // Reset mode after voting
-            window.voteOnPoll(message.id, pollId, selectedOptions);
+            const isChange = !!message._forceVoteMode; // Change-vote mode issues PUT, not POST
+            // _forceVoteMode stays set until the vote succeeds so a failed
+            // change-vote retries as a change (PUT) rather than a first vote.
+            const voteRequest = isChange
+                ? window.changePollVote(message.id, pollId, selectedOptions)
+                : window.voteOnPoll(message.id, pollId, selectedOptions);
+            Promise.resolve(voteRequest).then((ok) => {
+                if (ok !== false) message._forceVoteMode = false;
+            }).catch(() => {});
         }));
 
         element.querySelector(".clickable-author")?.addEventListener("click", openProfile);
@@ -231,7 +262,7 @@
             indicator = document.createElement("div"); indicator.className = "reply-indicator";
             document.getElementById("message-input-container")?.prepend(indicator);
         }
-        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply">&times;</button>`;
+        indicator.innerHTML = `<span>Replying to</span><span class="reply-author">${window.escapeHtml(message.author_username || "Unknown")}</span><span class="reply-content">${window.escapeHtml((message.content || "").substring(0, 50))}</span><button class="cancel-reply">&times;</button>`;
         indicator.querySelector(".cancel-reply").addEventListener("click", window.clearReplyTo);
         document.getElementById("message-input")?.focus();
     };

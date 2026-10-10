@@ -1,9 +1,9 @@
-import { escapeHtml, escapeAttribute, formatTimestamp, showToast } from './utils.js';
+import { formatTimestamp } from './utils.js';
 
 export async function showBookmarksModal(conversationId = null) {
     const result = await PlexiAPI.listBookmarks(conversationId);
     if (result.error) {
-        showToast('Failed to load bookmarks: ' + result.error.message, 'error');
+        window.showToast('Failed to load bookmarks: ' + result.error.message, 'error');
         return;
     }
 
@@ -35,14 +35,14 @@ export async function showBookmarksModal(conversationId = null) {
         list.innerHTML = '<div class="feature-empty">No bookmarks yet. Right-click a message to bookmark it.</div>';
     } else {
         list.innerHTML = bookmarks.map(bm => `
-            <div class="feature-list-item" data-bookmark-id="${escapeAttribute(bm.id)}" data-bookmark-msg-id="${escapeAttribute(bm.message_id)}" data-bookmark-conv-id="${escapeAttribute(bm.conversation_id)}">
+            <div class="feature-list-item" data-bookmark-id="${window.escapeAttribute(bm.id)}" data-bookmark-msg-id="${window.escapeAttribute(bm.message_id)}" data-bookmark-conv-id="${window.escapeAttribute(bm.conversation_id)}">
                 <div class="feature-item-icon"><i class="ph ph-bookmark"></i></div>
                 <div class="feature-item-content">
-                    <div class="feature-item-title">${escapeHtml(bm.label || (bm.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
-                    <div class="feature-item-preview">${escapeHtml((bm.message_content || '').substring(0, 120))}</div>
+                    <div class="feature-item-title">${window.escapeHtml(bm.label || (bm.message_content || '').substring(0, 80) || 'Bookmarked message')}</div>
+                    <div class="feature-item-preview">${window.escapeHtml((bm.message_content || '').substring(0, 120))}</div>
                     <div class="feature-item-meta">${formatTimestamp(bm.created_at)}</div>
                 </div>
-                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${escapeAttribute(bm.message_id)}" title="Remove bookmark">&times;</button>
+                <button class="icon-btn feature-item-remove" data-bookmark-msg-id="${window.escapeAttribute(bm.message_id)}" title="Remove bookmark">&times;</button>
             </div>
         `).join('');
 
@@ -53,9 +53,9 @@ export async function showBookmarksModal(conversationId = null) {
                 const res = await PlexiAPI.removeBookmark(msgId);
                 if (!res.error) {
                     btn.closest('.feature-list-item').remove();
-                    showToast('Bookmark removed', 'success');
+                    window.showToast('Bookmark removed', 'success');
                 } else {
-                    showToast('Failed to remove bookmark', 'error');
+                    window.showToast('Failed to remove bookmark', 'error');
                 }
             });
         });
@@ -73,7 +73,7 @@ export async function showBookmarksModal(conversationId = null) {
                         if (typeof window.selectChannel === 'function') {
                             await window.selectChannel(convId);
                         } else if (typeof selectChannel === 'function') {
-                            await selectChannel(convId);
+                            await window.selectChannel(convId);
                         }
                     } catch (err) {
                         console.warn('Failed to switch channel for bookmark:', err);
@@ -96,8 +96,8 @@ export async function addBookmarkFromMessage(message) {
 
     const result = await PlexiAPI.addBookmark(message.id, channelId, label);
     if (result.error) {
-        showToast('Failed to bookmark: ' + result.error.message, 'error');
+        window.showToast('Failed to bookmark: ' + result.error.message, 'error');
     } else {
-        showToast('Message bookmarked!', 'success');
+        window.showToast('Message bookmarked!', 'success');
     }
 }

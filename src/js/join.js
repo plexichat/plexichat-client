@@ -8,6 +8,20 @@
  * - Join indicator badges
  */
 
+/**
+ * Scheme allow-list for remote-user media URLs (mirrors the
+ * MessageRenderer._normalizeMediaUrl pattern). Returns '' when the URL is
+ * unsafe so callers can fall back to a default asset.
+ */
+function joinSafeMediaUrl(url) {
+    if (!url) return '';
+    const trimmed = String(url).trim();
+    const lower = trimmed.toLowerCase();
+    const allowed = ['http:', 'https:', '/'];
+    if (!allowed.some((scheme) => lower.startsWith(scheme))) return '';
+    return trimmed;
+}
+
 var PlexiJoin = window.PlexiJoin || {
     // Active Joins cache
     activeJoins: new Map(),
@@ -44,6 +58,10 @@ var PlexiJoin = window.PlexiJoin || {
     async loadJoins() {
         try {
             const response = await PlexiAPI.request('/Join/list');
+            if (response && response.error) {
+                console.warn('[Join] Failed to load Joins:', response.error.message || response.error);
+                return;
+            }
             if (response && response.Joins) {
                 response.Joins.forEach(Join => {
                     if (Join.status === 'active') {
@@ -105,7 +123,7 @@ var PlexiJoin = window.PlexiJoin || {
         
         switch (data.message_type) {
             case 'channel_message':
-                this.handleRemoteChannelMessage(data);
+                this.handleRemoteMessage(data);
                 break;
             case 'user_dm':
                 this.handleRemoteDM(data);
@@ -297,30 +315,55 @@ var PlexiJoin = window.PlexiJoin || {
     
     /**
      * Create remote member element
+     *
+     * SECURITY: username / custom_status are user-controlled strings that end
+     * up in the member list, so they are set via textContent (never
+     * interpolated into innerHTML). The avatar URL goes through a scheme
+     * allow-list (mirrors MessageRenderer._normalizeMediaUrl) so a hostile
+     * javascript:/data: URL can never reach an <img src>.
      */
     createRemoteMemberElement(user) {
         const el = document.createElement('div');
         el.className = 'member-item remote-member';
         el.dataset.userId = user.id;
         el.dataset.instanceId = user.instance_id;
-        
-        el.innerHTML = `
-            <div class="member-avatar">
-                <img src="${user.avatar_url || '/static/img/default-avatar.png'}" alt="">
-                <div class="status-indicator ${user.presence || 'offline'}"></div>
-                <div class="Join-indicator" title="Remote user via Join"></div>
-            </div>
-            <div class="member-info">
-                <div class="member-name">
-                    ${user.username}
-                    <span class="Join-badge-small">Join</span>
-                </div>
-                <div class="member-status">${user.custom_status || 'Remote User'}</div>
-            </div>
-        `;
-        
+
+        const avatarWrap = document.createElement('div');
+        avatarWrap.className = 'member-avatar';
+        const img = document.createElement('img');
+        img.src = joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png';
+        img.alt = '';
+        const statusIndicator = document.createElement('div');
+        statusIndicator.className =
+            'status-indicator ' +
+            String(user.presence || 'offline').replace(/[^a-z-]/gi, '');
+        const joinIndicator = document.createElement('div');
+        joinIndicator.className = 'Join-indicator';
+        joinIndicator.title = 'Remote user via Join';
+        avatarWrap.appendChild(img);
+        avatarWrap.appendChild(statusIndicator);
+        avatarWrap.appendChild(joinIndicator);
+
+        const info = document.createElement('div');
+        info.className = 'member-info';
+        const name = document.createElement('div');
+        name.className = 'member-name';
+        name.textContent = user.username;
+        const badge = document.createElement('span');
+        badge.className = 'Join-badge-small';
+        badge.textContent = 'Join';
+        name.appendChild(badge);
+        const statusLine = document.createElement('div');
+        statusLine.className = 'member-status';
+        statusLine.textContent = user.custom_status || 'Remote User';
+        info.appendChild(name);
+        info.appendChild(statusLine);
+
+        el.appendChild(avatarWrap);
+        el.appendChild(info);
+
         el.addEventListener('click', () => this.showRemoteUserProfile(user));
-        
+
         return el;
     },
     
@@ -335,7 +378,12 @@ var PlexiJoin = window.PlexiJoin || {
         if (memberEl) {
             const indicator = memberEl.querySelector('.status-indicator');
             if (indicator) {
-                indicator.className = `status-indicator ${status}`;
+                // Presence status arrives over federated WS payloads; strip
+                // everything outside the [a-z-] charset (same filter used in
+                // createRemoteMemberElement) before it reaches className.
+                indicator.className =
+                    'status-indicator ' +
+                    String(status || 'offline').replace(/[^a-z-]/gi, '');
             }
         }
     },
@@ -353,7 +401,7 @@ var PlexiJoin = window.PlexiJoin || {
                 <div class="modal-header">
                     <div class="user-banner Joined"></div>
                     <div class="user-avatar-large">
-                        <img src="${user.avatar_url || '/static/img/default-avatar.png'}" alt="">
+                        <img src="${joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png'}" alt="">
                         <div class="Join-badge-overlay" title="Joined User">
                             <i class="ph ph-sign-in"></i>
                         </div>
@@ -361,21 +409,36 @@ var PlexiJoin = window.PlexiJoin || {
                     <button class="modal-close">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <h2>${user.username}</h2>
+                    <h2></h2>
                     <div class="remote-badge">
-                        <i class="ph ph-sign-in"></i> Joined User from ${user.instance_id.slice(0, 12)}...
+                        <i class="ph ph-sign-in"></i> Joined User from <span class="remote-instance-id"></span>...
                     </div>
                     <div class="user-actions">
-                        <button class="btn btn-primary" onclick="PlexiJoin.startRemoteDM('${user.id}', '${user.instance_id}')">
+                        <button class="btn btn-primary" type="button">
                             <i class="ph ph-chat-text"></i> Send Message
                         </button>
                     </div>
                 </div>
             </div>
         `;
-        
+
         document.body.appendChild(modal);
-        
+
+        // Username and instance_id are user-controlled (federated WS
+        // payloads): both are set as text, never interpolated into markup.
+        modal.querySelector('.modal-body h2').textContent = user.username;
+        modal.querySelector('.remote-instance-id').textContent =
+            String(user.instance_id || '').slice(0, 12);
+
+        // SECURITY: no inline onclick handler — user.id / user.instance_id
+        // from remote payloads must never pass through an HTML attribute.
+        // The button handler closes over the parsed user object instead.
+        modal
+            .querySelector('.user-actions .btn-primary')
+            .addEventListener('click', () => {
+                this.startRemoteDM(user.id, user.instance_id);
+            });
+
         // Close on backdrop click
         modal.querySelector('.modal-backdrop').addEventListener('click', () => {
             modal.remove();
@@ -428,11 +491,17 @@ var PlexiJoin = window.PlexiJoin || {
                     payload: {
                         channel_id: channelId,
                         content: content,
-                        author_id: window.PlexiState?.currentUser?.id
+                        author_id: window.AppState?.currentUser?.id
                     }
                 })
             });
-            
+
+            if (response && response.error) {
+                const message = response.error.message || 'Join message rejected';
+                console.error('[Join] Failed to send message:', message);
+                throw new Error(message);
+            }
+
             return response;
         } catch (err) {
             console.error('[Join] Failed to send message:', err);
@@ -493,13 +562,19 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async approveRequest(requestId) {
         try {
-            await PlexiAPI.request(`/Join/${requestId}/approve`, {
+            const response = await PlexiAPI.request(`/Join/${requestId}/approve`, {
                 method: 'POST',
                 body: JSON.stringify({
                     selected_servers: [] // Would be populated from UI
                 })
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to approve request:', response.error.message || response.error);
+                alert('Failed to approve Join request' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.showJoinNotification('Join request approved');
             this.loadJoins(); // Reload Joins
         } catch (err) {
@@ -507,19 +582,26 @@ var PlexiJoin = window.PlexiJoin || {
             alert('Failed to approve Join request');
         }
     },
-    
+
     /**
      * Reject Join request
      */
     async rejectRequest(requestId) {
         try {
-            await PlexiAPI.request(`/Join/${requestId}/reject`, {
+            const response = await PlexiAPI.request(`/Join/${requestId}/reject`, {
                 method: 'POST'
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to reject request:', response.error.message || response.error);
+                alert('Failed to reject Join request' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.showJoinNotification('Join request rejected');
         } catch (err) {
             console.error('[Join] Failed to reject request:', err);
+            alert('Failed to reject Join request');
         }
     },
     
@@ -607,29 +689,41 @@ var PlexiJoin = window.PlexiJoin || {
      */
     async createJoin(remoteUrl) {
         try {
-            await PlexiAPI.request('/Join/request', {
+            const response = await PlexiAPI.request('/Join/request', {
                 method: 'POST',
                 body: JSON.stringify({ remote_url: remoteUrl })
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to create Join:', response.error.message || response.error);
+                alert('Failed to create Join' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.showJoinNotification(`Join request sent to ${remoteUrl}`);
         } catch (err) {
             console.error('[Join] Failed to create Join:', err);
             alert('Failed to create Join: ' + err.message);
         }
     },
-    
+
     /**
      * Break Join
      */
     async breakJoin(JoinId) {
         if (!confirm('Are you sure you want to break this Join?')) return;
-        
+
         try {
-            await PlexiAPI.request(`/Join/${JoinId}/break`, {
+            const response = await PlexiAPI.request(`/Join/${JoinId}/break`, {
                 method: 'POST'
             });
-            
+
+            if (response && response.error) {
+                console.error('[Join] Failed to break Join:', response.error.message || response.error);
+                alert('Failed to break Join' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
             this.activeJoins.delete(JoinId);
             this.showJoinNotification('Join broken');
             this.addJoinIndicators(); // Refresh UI

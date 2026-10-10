@@ -1,82 +1,134 @@
-# JavaScript Architecture
+# JavaScript architecture
 
-Documentation for the JavaScript architecture and module system.
+Learn how the client codebase is organized, which entry points to use, and which conventions to follow.
 
 ## Overview
 
-The JavaScript codebase is organized into entry points and feature modules.
+The client is built with Vite and organized into entry points and feature modules. You access cross-chunk functionality through globals registered on `window`.
 
-## Directory Structure
+## Directory structure
 
-```
+```text
 js/
-+-- entry-login.js      # Login page entry
-+-- entry-main.js       # Main app entry
-+-- entry-register.js   # Registration entry
-+-- entry-settings.js   # Settings entry
-+-- crypto.js           # Cryptography utilities
-+-- friends/            # Friends management (ES modules)
-+-- login.js            # Login logic
-+-- mobile.js           # Mobile optimizations
-+-- notifications.js    # Notification system
-+-- register.js         # Registration logic
-+-- servers.js          # Server management
-+-- settings.js         # Settings management
-+-- state.js            # State management
-+-- telemetry.js        # Analytics
-+-- ui.js               # UI utilities
-+-- voice.js            # Voice chat
-+-- websocket.js        # WebSocket client
+├── entry-login.js            # Login page initialization
+├── entry-main.js             # Main app initialization
+├── entry-register.js         # Registration flow
+├── entry-settings.js         # Settings page
+├── entry-oauth-callback.js   # OAuth callback handler
+├── api/                      # PlexiAPI facade for API calls
+├── friends/                  # Friends feature (ES modules)
+├── modules/messages/         # Message lifecycle
+├── modules/servers/          # Servers and channels
+├── modules/settings/         # User settings
+├── crypto.js                 # End-to-end encryption
+├── servers.js                # Server list
+├── state.js                  # Application state
+├── websocket.js              # Gateway connection
+├── voice.js                  # WebRTC voice
+├── notifications.js          # Browser notifications
+└── channels.js               # Channel handling
 ```
 
-## Entry Points
+## Entry points
 
-### entry-login.js
-Handles login page initialization and authentication flow.
+| Entry | Description |
+|-------|-------------|
+| `entry-login.js` | Run the login flow and initiate PKCE |
+| `entry-main.js` | Initialize the app, state, gateway, and friends |
+| `entry-register.js` | Create accounts and validate passwords |
+| `entry-settings.js` | Load settings and save them with the bulk API |
+| `entry-oauth-callback.js` | Complete the OAuth flow with `code_verifier` |
 
-### entry-main.js
-Main application entry point, initializes core features.
+### OAuth PKCE
 
-### entry-register.js
-Registration page initialization and account creation.
+* At login start, you send `code_challenge` with `code_challenge_method: S256`. Do not send `code_verifier` at this step. See `plexichat/src/api/routes/auth/oauth.py:122`.
+* At callback, you send `code_verifier`. The server verifies it against the stored challenge. See `plexichat/src/api/schemas/auth.py:210`.
+* The server supports only `S256`. It rejects other challenge methods.
 
-### entry-settings.js
-Settings page initialization and preference management.
+## Gateway and health
 
-## Feature Modules
+| Check | Method and path | Details |
+|-------|-----------------|---------|
+| Gateway | WebSocket `/gateway` | Gateway connection — see `plexichat/src/api/websocket/gateway.py:261` |
+| Health | `GET /api/v1/ready` | Readiness probe — see `plexichat/src/api/routes/health.py:18` |
 
-### crypto.js
-End-to-end encryption utilities using Web Crypto API.
+Use `/gateway` for the gateway path. Do not use `/ws/`. You define opcode constants in `plexichat-client/src/js/websocket.js` as `WS_OPCODES`.
 
-### friends/
-Friend list management, requests, and relationships (ES modules).
+### Opcodes
 
-### notifications.js
-Browser notification system and permission handling.
+| Code | Name |
+|------|------|
+| 50 | `RATCHET_UPDATE` |
+| 60 | `ARTIFACT_SUBSCRIBE` |
+| 61 | `ARTIFACT_UNSUBSCRIBE` |
+| 62 | `ARTIFACT_OP` |
+| 63 | `ARTIFACT_SYNC` |
+| 64 | `SUM_SUBSCRIBE` |
+| 65 | `SUM_UNSUBSCRIBE` |
+| 66 | `SUM_OP` |
+| 67 | `SUM_SYNC` |
 
-### servers.js
-Server list, channel navigation, and server management.
+Defined in `plexichat/src/api/websocket/opcodes.py:40`.
 
-### state.js
-Centralized state management for application data.
+### Intents
 
-### websocket.js
-WebSocket connection management and event handling.
+| Code | Name |
+|------|------|
+| 20 | `ARTIFACTS` |
+| 21 | `SUMS` |
 
-### voice.js
-Voice chat functionality using WebRTC.
+Defined in `plexichat/src/core/events/types.py:120`. The default intents value `3178495` includes artifacts and sums.
 
-## Build System
+## Channel and message schema
 
-The project uses Vite for building and bundling:
+* Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:85`.
+* `read_by` is an array of `ReaderInfo` objects. Each object contains `id`, `username`, and `avatar_url`. Do not treat `read_by` as plain strings. See `plexichat/src/api/schemas/messages.py:94`.
 
-```bash
-npm run dev    # Development server
-npm run build  # Production build
-npm run preview # Preview production build
-```
+## Rate limits
 
-## Related Documentation
+| Scope | Limit | Window | Burst |
+|-------|-------|--------|-------|
+| Global | 25000 | 60 seconds | 5000 |
+| User | 10000 | 60 seconds | 2500 |
+| Channel | 5000 | 60 seconds | — |
 
-- [WebSocket](../../docs/websocket/connection.md) - WebSocket protocol
-- [API Reference](../../docs/api_reference.md) - API documentation
+Defined in `plexichat/config_defaults.py:273`. Use the config file as the source of truth.
+
+## Infrastructure
+
+| Service | Version |
+|---------|---------|
+| Postgres | `18-alpine` — see `docker-compose.yml:25` |
+| Valkey | `9.1.1` |
+| Python | `3.14` |
+
+## Configuration keys
+
+| Incorrect key | Correct key | Defined in |
+|---------------|-------------|------------|
+| `api.host` | `server.host` | `config_defaults.py:54` |
+| `api.port` | `server.port` | `config_defaults.py:54` |
+| `api.workers` | `server.reload` | `config_defaults.py:54` |
+| `api.prefix` | `api_prefix` | `config_defaults.py:131` |
+| `api.ssl` | `tls` | `config_defaults.py:599` |
+| `mediasoup` | `aiortc` | `config_defaults.py:399` |
+
+`CORS` remains a flat key, not nested. The SFU implementation uses `aiortc`.
+
+## RBAC
+
+* The server rejects wildcard scopes such as `*` and `users.*`. See `plexichat/src/api/routes/admin/roles.py:201`.
+* Use scopes defined in `plexichat/src/core/admin/permissions.py:42`. Scopes such as `users.force_password_change`, `servers.ban`, and `reports.resolve` are not valid.
+
+## Build
+
+| Command | Description |
+|---------|-------------|
+| `npm run dev` | Start the development server |
+| `npm run build` | Build for production |
+| `npm run preview` | Preview the production build |
+
+## Related code
+
+* `plexichat-client/src/js/websocket.js` — Gateway implementation
+* `plexichat-client/src/js/api/index.js` — PlexiAPI facade

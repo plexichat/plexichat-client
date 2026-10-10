@@ -1,6 +1,6 @@
 /**
  * Create a blocked user item element
- * @param {import('../../types.js').Relationship} rel - Relationship object
+ * @param {import('../types.js').Relationship} rel - Relationship object
  * @returns {HTMLElement} Blocked item element
  */
 export function createBlockedItem(rel) {
@@ -13,7 +13,7 @@ export function createBlockedItem(rel) {
     item.innerHTML = `
         <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
-            <span class="friend-name">${escapeHtml(displayName)}</span>
+            <span class="friend-name">${window.escapeHtml(displayName)}</span>
             <span class="friend-status">Blocked</span>
         </div>
         <div class="friend-buttons">

@@ -3,9 +3,7 @@
  * @module api/servers
  */
 
-import { request, _getAccessToken } from './core.js';
-import { state } from './state.js';
-import { logout } from './auth.js';
+import { request, requestUpload } from './core.js';
 import { uploadFile } from './media.js';
 
 /**
@@ -115,6 +113,16 @@ async function kickMember(serverId, userId, reason = null) {
   return request("DELETE", `/servers/${serverId}/members/${userId}`, {
     reason,
   });
+}
+
+/**
+ * Leave a server (self-removal). Uses the dedicated leave endpoint which does
+ * not require the "kick members" permission.
+ * @param {string|number} serverId
+ * @returns {Promise<ApiResponse<{success: boolean}>>}
+ */
+async function leaveServer(serverId) {
+  return request("POST", `/servers/${serverId}/leave`);
 }
 
 /**
@@ -259,28 +267,10 @@ async function createEmoji(serverId, name, imageFile) {
   formData.append("name", name);
   formData.append("image", imageFile);
 
-  const headers = {};
-  if (state.token) {
-    headers["Authorization"] = `Bearer ${state.token}`;
-  }
-  const accessToken = _getAccessToken();
-  if (accessToken) {
-    headers["X-API-Access-Token"] = accessToken;
-  }
-
-  try {
-    const response = await fetch(
-      `${state.baseUrl}/servers/${serverId}/emojis`,
-      {
-        method: "POST",
-        headers,
-        body: formData,
-      },
-    );
-    return await response.json();
-  } catch (error) {
-    return { error: { code: 0, message: error.message } };
-  }
+  // Shared pipeline instead of a hand-rolled fetch: cookie-only sessions are
+  // no longer refused for carrying no bearer token in state, a 401 is silently
+  // refreshed rather than forcing a logout, and failures arrive as {error}.
+  return requestUpload(`/servers/${serverId}/emojis`, formData);
 }
 
 /**
@@ -324,45 +314,12 @@ async function getServerStickers(serverId) {
  * @returns {Promise<ApiResponse<Sticker>>}
  */
 async function createSticker(serverId, name, imageFile, tags = null) {
-  if (!state.accessToken) {
-    console.error("No access token available for sticker creation");
-    return { error: { message: "Not authenticated" } };
-  }
+  const formData = new FormData();
+  formData.append("name", name);
+  formData.append("image", imageFile);
+  if (tags) formData.append("tags", tags);
 
-  try {
-    const formData = new FormData();
-    formData.append("name", name);
-    formData.append("image", imageFile);
-    if (tags) formData.append("tags", tags);
-
-    const response = await fetch(
-      `${state.baseUrl}/servers/${serverId}/stickers`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${state.accessToken}`,
-        },
-        body: formData,
-      },
-    );
-
-    if (response.status === 401) {
-      logout();
-      return { error: { message: "Session expired" } };
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      return (
-        errorData || { error: { message: `HTTP error ${response.status}` } }
-      );
-    }
-
-    return await response.json();
-  } catch (err) {
-    console.error("Create sticker error:", err);
-    return { error: { message: err.message || "Network error" } };
-  }
+  return requestUpload(`/servers/${serverId}/stickers`, formData);
 }
 
 /**
@@ -382,8 +339,8 @@ async function deleteSticker(stickerId) {
  */
 async function trackStickerUsage(stickerId, messageId) {
   const formData = new FormData();
-  formData.append("message_id", messageId);
-  return request("POST", `/stickers/${stickerId}/send`, formData);
+  formData.append("message_id", String(messageId));
+  return requestUpload(`/stickers/${stickerId}/send`, formData);
 }
 
 /**
@@ -466,9 +423,20 @@ async function getServerAutomodViolations(
   before = null,
 ) {
   let url = `/servers/${serverId}/automod/violations?limit=${limit}`;
-  if (userId) url += `&user_id=${userId}`;
+  if (userId) url += `&user_id=${encodeURIComponent(String(userId))}`;
   if (before) url += `&before=${before}`;
   return request("GET", url, null, false);
+}
+
+/**
+ * Get a single server automod violation (used by the audit-log link on
+ * AutoMod-removed message tombstones).
+ * @param {string|number} serverId
+ * @param {string|number} violationId
+ * @returns {Promise<ApiResponse<AutomodViolation>>}
+ */
+async function getServerAutomodViolation(serverId, violationId) {
+  return request("GET", `/servers/${serverId}/automod/violations/${violationId}`, null, false);
 }
 
 /**
@@ -510,6 +478,7 @@ export {
   getMyPermissions,
   updateMember,
   kickMember,
+  leaveServer,
   banMember,
   unbanMember,
   getBans,
@@ -535,6 +504,7 @@ export {
   updateAutomodRule,
   deleteAutomodRule,
   getServerAutomodViolations,
+  getServerAutomodViolation,
   getServerInvites,
   getServerWebhooks,
   uploadServerIcon,

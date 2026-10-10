@@ -20,12 +20,26 @@ var LiveUpdate = window.LiveUpdate || (function () {
         (listeners[event] = listeners[event] || []).push(handler);
     }
 
+    function off(event, handler) {
+        var hs = listeners[event];
+        if (!hs || typeof handler !== 'function') return;
+        for (var i = hs.length - 1; i >= 0; i--) {
+            if (hs[i] === handler) hs.splice(i, 1);
+        }
+        if (!hs.length) delete listeners[event];
+    }
+
     function emit(event, data) {
         var hs = listeners[event];
         if (!hs || !hs.length) return;
-        for (var i = 0; i < hs.length; i++) {
+        // Snapshot the handler list: a handler may call on()/off() while an
+        // emit is in progress, and iterating the live array would then skip
+        // handlers (splice shifts indices) or drag newly added handlers into
+        // the current emit. A copy keeps the in-progress emit stable.
+        var snapshot = hs.slice();
+        for (var i = 0; i < snapshot.length; i++) {
             try {
-                hs[i](data);
+                snapshot[i](data);
             } catch (err) {
                 console.error('[LiveUpdate] handler for "' + event + '" threw:', err);
             }
@@ -81,17 +95,24 @@ var LiveUpdate = window.LiveUpdate || (function () {
         var current = AppState.currentUser;
         var isCurrent = current && String(current.id) === String(user.id);
 
+        // F6: the server USER_UPDATE payload carries the avatar under
+        // ``avatar_url`` (the vocabulary used by every REST schema and the
+        // relationships listing). The old code read ``user.avatar``, so an
+        // avatar change never reached cached relationship entries until a
+        // full refetch. Normalize with a legacy fallback.
+        var avatarUrl = user.avatar_url !== undefined ? user.avatar_url : user.avatar;
+
         if (isCurrent) {
             // Merge fields into current user cache.
             AppState.currentUser = Object.assign({}, current, user);
             if (typeof updateUserPanel === 'function') updateUserPanel();
             var avatarEl = document.getElementById('user-avatar');
-            if (avatarEl && typeof renderAvatar === 'function') renderAvatar(avatarEl, AppState.currentUser);
+            if (avatarEl && typeof renderAvatar === 'function') window.renderAvatar(avatarEl, AppState.currentUser);
         } else {
             // Update any on-screen avatar for this user (members list, profile, etc.).
             if (typeof renderAvatar === 'function') {
                 var av = document.querySelector('.avatar[data-user-id="' + (typeof escapeCssSelector === 'function' ? escapeCssSelector(user.id) : user.id) + '"]');
-                if (av) renderAvatar(av, user);
+                if (av) window.renderAvatar(av, user);
             }
         }
 
@@ -103,13 +124,13 @@ var LiveUpdate = window.LiveUpdate || (function () {
                 if (String(rel.user_id) === String(user.id)) {
                     if (user.username) rel.username = user.username;
                     if (user.display_name) rel.display_name = user.display_name;
-                    if (user.avatar !== undefined) rel.avatar = user.avatar;
+                    if (avatarUrl !== undefined) rel.avatar_url = avatarUrl;
                     if (user.global_name) rel.global_name = user.global_name;
                     updated = true;
                 }
             }
             if (updated && typeof renderFriendsList === 'function' && !AppState.currentServer) {
-                renderFriendsList();
+                window.renderFriendsList();
             }
         }
 
@@ -153,13 +174,28 @@ var LiveUpdate = window.LiveUpdate || (function () {
         emit('MESSAGE_REACTION_REMOVE_ALL', d);
     }
 
+    function handleReactionRemoveEmoji(d) {
+        if (!d || !d.emoji) return;
+        var channelId = d.channel_id;
+
+        if (window.MessageState && typeof window.MessageState.handleReactionRemoveEmoji === 'function') {
+            window.MessageState.handleReactionRemoveEmoji(d, function () {
+                if (typeof window.renderMessages === 'function' && String(AppState.currentChannel && AppState.currentChannel.id) === String(channelId)) {
+                    window.renderMessages(channelId);
+                }
+            });
+        }
+
+        emit('MESSAGE_REACTION_REMOVE_EMOJI', d);
+    }
+
     function handleChannelPinsUpdate(d) {
         if (!d) return;
         // Refresh the pinned messages modal if it's open for this channel.
         if (typeof showPinnedMessages === 'function') {
             var pinnedModal = document.getElementById('pinned-messages-modal');
             if (pinnedModal && !pinnedModal.classList.contains('hidden')) {
-                showPinnedMessages();
+                window.showPinnedMessages();
             }
         }
         emit('CHANNEL_PINS_UPDATE', d);
@@ -313,7 +349,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
             var msg = 'Security alert';
             if (action) msg += ': ' + action;
             if (detail) msg += ' — ' + detail;
-            showToast(msg, 'warning');
+            window.showToast(msg, 'warning');
         }
 
         var isCurrent = AppState.currentUser && String(AppState.currentUser.id) === String(userId);
@@ -321,7 +357,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
             // Soft re-auth prompt: warn and redirect for session revocation.
             if (action === 'session_revoked') {
                 if (typeof showToast === 'function') {
-                    showToast('Your session was revoked. Redirecting to login…', 'error');
+                    window.showToast('Your session was revoked. Redirecting to login…', 'error');
                 }
                 setTimeout(function () {
                     window.location.href = '/login?force_logout=1';
@@ -338,6 +374,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
         USER_UPDATE: handleUserUpdate,
         MESSAGE_DELETE_BULK: handleMessageDeleteBulk,
         MESSAGE_REACTION_REMOVE_ALL: handleReactionRemoveAll,
+        MESSAGE_REACTION_REMOVE_EMOJI: handleReactionRemoveEmoji,
         CHANNEL_PINS_UPDATE: handleChannelPinsUpdate,
         GUILD_ROLE_CREATE: handleGuildRoleCreate,
         GUILD_ROLE_UPDATE: handleGuildRoleUpdate,
@@ -370,6 +407,7 @@ var LiveUpdate = window.LiveUpdate || (function () {
 
     return {
         on: on,
+        off: off,
         emit: emit,
         handleGateway: handleGateway,
         _handlers: GATEWAY_HANDLERS

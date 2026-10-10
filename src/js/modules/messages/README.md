@@ -1,35 +1,101 @@
-# Messages Module
+# Messages module
 
-Client-side message system for the Plexichat web client. Three files split
-responsibilities across scrolling, state, and UI rendering.
+Handle all message work in this module. You split work across focused files.
 
 ## Files
 
-| File | Responsibility |
-|------|----------------|
-| `message-state.js` | `MessageState` -- API calls (`loadMessages`, `sendMessage`, `editMessage`,
-  `deleteMessage`, `searchMessages`), IndexedDB caching, real-time state updates
-  (`handleNewMessage`, `handleMessageUpdate`, `handleMessageDelete`), reaction
-  toggling with optimistic updates, poll voting, typing indicators, read
-  receipt acknowledgment |
-| `message-ui.js` | `MessageUI` -- DOM rendering (`renderMessages`,
-  `renderFullConversation`), message HTML generation with replies, reactions,
-  attachments (image/video/audio/text/PDF), embeds, polls, server invite cards,
-  context menus, search/pinned/report modals, scroll-to-bottom logic, secure
-  media loading |
-| `message-scroller.js` | `MessageScroller` -- virtual scroll awareness,
-  `scrollToBottom` with `ResizeObserver` fallback, infinite scroll for loading
-  older messages, automatic read-receipt acknowledgment on scroll to bottom |
+| File | Purpose |
+|------|---------|
+| `message-state.js` | Call the API, cache in IndexedDB, and handle realtime updates |
+| `message-ui.js` | Render DOM, build HTML, and show modals |
+| `message-scroller.js` | Handle scroll, virtual scroll, and read receipts |
+| `message-actions.js` | Handle message actions such as pin and report |
+| `message-parser.js` | Parse message content and mentions |
+| `message-reactions.js` | Add and remove reactions with optimistic updates |
+| `message-renderer.js` | Own canonical message HTML |
+| `__init__.js` | Wire modules and expose globals |
 
-## Key Patterns
+## Key patterns
 
-- **Global registration**: Each file attaches itself to `window.*` (e.g.
-  `window.MessageState`) so it can be called from inline event handlers and
-  other modules without import chains.
-- **Coordination**: `MessageState` calls `MessageUI` for rendering and
-  `MessageScroller` for scroll management. `MessageUI` calls `MessageState`
-  methods for actions like pin/unpin/report.
-- **Optimistic updates**: Reactions are applied to local state immediately,
-  then confirmed (or rolled back) via API.
-- **Caching**: Messages are cached in IndexedDB (via global `cacheMessages` /
-  `getCachedMessages`) to survive page refreshes.
+* Register each module on `window.*` for global access.
+* In `MessageState`, call `MessageUI` to render and `MessageScroller` to scroll.
+* Use optimistic updates for reactions.
+* Cache messages with `cacheMessages` and `getCachedMessages`.
+
+## Message schema
+
+Use the canonical schema when you read or write messages:
+
+* Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:85`.
+* Read `read_by` as a list of `ReaderInfo` objects. Each entry contains `id`, `username`, and `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`.
+* Treat `read_by` as objects, not plain strings.
+
+## API
+
+| Method | Path | When to call it |
+|--------|------|-----------------|
+| `GET` | `/channels/{id}/messages` | Load messages |
+| `POST` | `/channels/{id}/messages` | Send a message |
+| `PATCH` | `/channels/{id}/messages/{mid}` | Edit with `expected_edited_at` |
+| `DELETE` | `/channels/{id}/messages/{mid}` | Delete one message |
+| `POST` | `/channels/{id}/messages/bulk-delete` | Delete many messages |
+| `GET` | `/channels/{id}/messages/last-read` | Get last read position |
+| `GET` | `/channels/{id}/messages/search` | Search in a channel |
+| `GET` | `/api/v1/media/attachments/{filename}` | Load signed media |
+| `GET` | `/media/proxy` | Proxy remote media — see `plexichat/src/api/routes/media.py:465` |
+| `POST` | `/channels/ack/bulk` | Acknowledge reads in batch |
+
+## State and cache
+
+* Dedupe fetches with `_fetchAndStore` and `_inflight`.
+* Paint instant cache before network revalidation.
+* Store `messagesFetchedAt` and check `MESSAGES_CACHE_TTL_MS`.
+* Use `prefetchMessages` on hover to warm the cache.
+* Keep `AppState.messages[channelId]` as the source of truth.
+* Clear cache with `clearChannelMessages` and `deleteCachedMessage`.
+
+## Realtime
+
+| Handler | What you do |
+|---------|-------------|
+| `handleNewMessage` | Push the message and update unread count |
+| `handleMessageUpdate` | Merge the update and keep `read_by` |
+| `handleMessageDelete` | Remove the message from memory and IndexedDB |
+| `handleMessageAck` | Update `read_by` ReaderInfo and update the UI |
+| `handleReactionAdd` / `Remove` | Update counts and rerender |
+| `handleReactionRemoveEmoji` / `RemoveAll` | Clear reactions |
+| `handleTypingStart` / `Stop` | Show typing dots |
+| `handlePollUpdate` | Fetch poll results again |
+
+You receive `read_by` updates through gateway dispatches. You open the readers list when you click the status icon.
+
+## WebSocket
+
+* Connect to `/gateway`, not `/ws/`. See `plexichat/src/api/websocket/gateway.py:261`.
+* Use opcodes `50` and `60–67`. See `plexichat/src/api/websocket/opcodes.py:40`.
+* Use intents `20` and `21`. See `plexichat/src/core/events/types.py:120`.
+
+## UI
+
+* Render with `MessageUI.renderMessages` and `renderFullConversation`.
+* Throttle renders with `RENDER_THROTTLE_MS`.
+* Enable compact mode when `compact_messages_enabled` is `true`.
+* Use `MessageRenderer.createMessageHTML` as the single source of truth.
+* Hydrate unknown authors with `hydrateMessageAuthor`.
+* Sanitize highlight HTML and allow only `<mark>`.
+* Use `fetchMediaSecure` for PDF and media previews.
+
+## Limitations
+
+This module does not support the following features. They have no backing code:
+
+* Bookmarks
+* Message forwarding
+* Scheduled messages
+
+## Related code
+
+* `plexichat-client/src/js/modules/messages/message-state.js` — State and realtime handlers
+* `plexichat-client/src/js/modules/messages/message-ui.js` — Rendering and modals
+* `plexichat-client/src/js/modules/messages/message-scroller.js` — Scroll and read receipts
+* `plexichat-client/src/js/api/messages.js` — PlexiAPI message calls

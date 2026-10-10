@@ -4,7 +4,6 @@
  */
 
 import { currentUser } from '../state.js';
-import { showToast, renderSpinner } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 import { refreshAvatarCache } from '../../ui.js';
 
@@ -25,12 +24,12 @@ export function setupAvatar() {
         if (!file) return;
 
         if (file.size > 5 * 1024 * 1024) {
-            showToast('Avatar must be less than 5MB', 'error');
+            window.showToast('Avatar must be less than 5MB', 'error');
             return;
         }
 
         if (!file.type.startsWith('image/')) {
-            showToast('Please select an image file', 'error');
+            window.showToast('Please select an image file', 'error');
             return;
         }
 
@@ -198,7 +197,7 @@ export function showAvatarPreviewModal(file) {
     uploadBtn.onclick = async () => {
         uploadBtn.disabled = true;
         uploadBtn.dataset.originalText = 'Upload Avatar';
-        uploadBtn.innerHTML = renderSpinner('sm') + ' Uploading...';
+        uploadBtn.innerHTML = window.renderSpinner('sm') + ' Uploading...';
         error.textContent = '';
 
         try {
@@ -214,7 +213,7 @@ export function showAvatarPreviewModal(file) {
                 refreshAvatarCache();
             }
 
-            showToast('Avatar updated!', 'success');
+            window.showToast('Avatar updated!', 'success');
             modal.classList.add('hidden');
 
             if (result.avatar_url) {
@@ -260,7 +259,7 @@ export function updateAccountDisplay() {
     const avatar = document.getElementById('account-avatar');
     if (avatar) {
         if (typeof renderAvatar === 'function') {
-            renderAvatar(avatar, currentUser);
+            window.renderAvatar(avatar, currentUser);
         } else {
             const color = typeof getAvatarColor === 'function'
                 ? getAvatarColor(currentUser.id)

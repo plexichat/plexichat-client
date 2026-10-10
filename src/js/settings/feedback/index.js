@@ -3,7 +3,6 @@
  * @module settings/feedback
  */
 
-import { showToast, renderSpinner } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -61,7 +60,7 @@ export function setupFeedbackForm() {
 
         submitBtn.disabled = true;
         submitBtn.dataset.originalText = 'Submit Feedback';
-        submitBtn.innerHTML = renderSpinner('sm') + ' Submitting...';
+        submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting...';
         error.textContent = '';
 
         try {
@@ -74,7 +73,7 @@ export function setupFeedbackForm() {
             if (result.error) {
                 error.textContent = result.error.message || 'Failed to submit feedback';
             } else {
-                showToast('Thank you for your feedback!', 'success');
+                window.showToast('Thank you for your feedback!', 'success');
                 form.reset();
                 if (charCount) charCount.textContent = '0';
                 stars.forEach(s => s.classList.remove('active'));

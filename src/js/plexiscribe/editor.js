@@ -3,10 +3,31 @@ const BLOCK_TYPES = [
     "blockquote", "code_block", "list_item", "checklist_item", "image", "table", "horizontal_rule",
 ];
 
+import { normalizeMarks, visibleMarks } from './ot.js';
+import { buildNoteReferenceHtml, sanitizeNoteValue } from './notes.js';
+
 const DEFAULT_BLOCKS = [
-    { type: "heading1", content: "Untitled Document", styles: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, alignment: "left", fontFamily: "Playfair Display" } },
-    { type: "paragraph", content: "Start writing...", styles: { fontSize: 12, fontWeight: 400, lineHeight: 1.6, alignment: "left", fontFamily: "Inter" } },
+    { id: "doc-title", type: "heading1", content: "Untitled Document", styles: { fontSize: 32, fontWeight: 700, lineHeight: 1.2, alignment: "left", fontFamily: "Playfair Display" } },
+    { id: "doc-body", type: "paragraph", content: "Start writing...", styles: { fontSize: 12, fontWeight: 400, lineHeight: 1.6, alignment: "left", fontFamily: "Inter" } },
 ];
+
+let _blockIdCounter = 0;
+
+function nextBlockId() {
+    _blockIdCounter += 1;
+    return (
+        "blk-" +
+        Date.now().toString(36) +
+        "-" +
+        _blockIdCounter +
+        "-" +
+        Math.random().toString(36).slice(2, 8)
+    );
+}
+
+function blockIdFor(block) {
+    return block && block.id ? String(block.id) : nextBlockId();
+}
 
 function blockTag(type) {
     switch (type) {
@@ -21,8 +42,45 @@ function blockTag(type) {
         case "list_item": return "li";
         case "checklist_item": return "li";
         case "horizontal_rule": return "hr";
+        case "image": return "figure";
+        case "table": return "table";
         default: return "p";
     }
+}
+
+function buildImageBlockEl(block) {
+    var fig = document.createElement("figure");
+    fig.className = "plexiscribe-image-block";
+    var img = document.createElement("img");
+    var safe = sanitizeImageUrl(block.src);
+    img.src = safe || "";
+    if (block.alt) img.alt = String(block.alt).slice(0, 500);
+    img.setAttribute("data-image-src", block.src ? String(block.src).slice(0, 2000) : "");
+    fig.appendChild(img);
+    if (block.caption) {
+        var cap = document.createElement("figcaption");
+        cap.contentEditable = "true";
+        cap.textContent = String(block.caption).slice(0, 2000);
+        fig.appendChild(cap);
+    }
+    return fig;
+}
+
+function buildTableBlockEl(block) {
+    var table = document.createElement("table");
+    table.className = "plexiscribe-table-block";
+    var rows = Array.isArray(block.rows) ? block.rows.slice(0, 200) : [];
+    rows.forEach(function (row) {
+        var tr = document.createElement("tr");
+        (Array.isArray(row) ? row.slice(0, 50) : []).forEach(function (cell) {
+            var td = document.createElement("td");
+            td.contentEditable = "true";
+            td.textContent = String(cell == null ? "" : cell).slice(0, 5000);
+            tr.appendChild(td);
+        });
+        table.appendChild(tr);
+    });
+    return table;
 }
 
 function createBlockElement(block, index) {
@@ -30,13 +88,20 @@ function createBlockElement(block, index) {
     var el;
     if (tag === "hr") {
         el = document.createElement("hr");
+    } else if (block.type === "image") {
+        el = buildImageBlockEl(block);
+    } else if (block.type === "table") {
+        el = buildTableBlockEl(block);
     } else {
         el = document.createElement(tag);
     }
     el.setAttribute("data-block-index", String(index));
     el.setAttribute("data-block-type", block.type);
-    el.contentEditable = "true";
+    el.setAttribute("data-block-id", blockIdFor(block));
     el.spellcheck = true;
+    if (block.type !== "image" && block.type !== "table") {
+        el.contentEditable = "true";
+    }
     if (block.styles) {
         if (block.styles.fontFamily) el.style.fontFamily = block.styles.fontFamily;
         if (block.styles.fontSize) el.style.fontSize = block.styles.fontSize + "pt";
@@ -47,15 +112,202 @@ function createBlockElement(block, index) {
         if (block.styles.textAlign) el.style.textAlign = block.styles.textAlign;
     }
     if (block.type === "checklist_item") {
-        el.textContent = (block.content || "");
+        el.innerHTML = renderBlockInnerHtml(block);
         if (block.checked) {
             el.style.textDecoration = "line-through";
             el.style.opacity = "0.6";
         }
-    } else {
-        el.textContent = (block.content || "");
+    } else if (block.type !== "image" && block.type !== "table") {
+        el.innerHTML = renderBlockInnerHtml(block);
     }
     return el;
+}
+
+// === Inline mark rendering (marks -> HTML) ===
+
+const MARK_WRAP_ORDER = ["link", "bold", "italic", "underline", "strike", "superscript", "subscript", "suggestion", "color", "highlight", "font", "size", "note"];
+
+function escapeHtmlText(text) {
+    return String(text == null ? "" : text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
+
+function escapeHtmlAttr(text) {
+    return escapeHtmlText(text).replace(/'/g, "&#39;");
+}
+
+function safeCss(value) {
+    var v = String(value == null ? "" : value).replace(/[<>;&"']/g, "").trim();
+    // Defense-in-depth: a style attribute is built by string concatenation, so
+    // reject anything that could smuggle a scriptable URL, a legacy CSS
+    // expression, or an escape sequence through the remaining characters.
+    if (/url\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding|\\/i.test(v)) {
+        return "";
+    }
+    return v;
+}
+
+function sanitizeLinkHref(value) {
+    var v = String(value == null ? "" : value).trim();
+    if (!v) return "#";
+    // Reject scriptable/data/file schemes and any non-http(s)/mailto scheme so
+    // a crafted document cannot render a clickable ``javascript:`` URL (stored
+    // XSS). Scheme-less paths (relative URLs, ``#`` anchors) are allowed.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(v) && !/^(https?|mailto):/i.test(v)) return "#";
+    return v;
+}
+
+function sanitizeImageUrl(url) {
+    if (typeof url !== "string") return null;
+    var trimmed = url.trim();
+    // Allow http(s), root-relative, and image data URLs only; reject anything
+    // else (javascript:, vbscript:, non-image data:, etc.).
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    if (/^\//i.test(trimmed)) return trimmed;
+    if (/^data:image\//i.test(trimmed)) return trimmed;
+    return null;
+}
+
+function marksActiveAt(marks, pos) {
+    const active = {};
+    for (const m of marks) {
+        if (m.value == null || m.value === false) continue;
+        if (pos >= m.start && pos < m.end) active[m.key] = m.value;
+    }
+    return active;
+}
+
+function sameMarkSet(a, b) {
+    const ka = Object.keys(a);
+    const kb = Object.keys(b);
+    if (ka.length !== kb.length) return false;
+    for (const k of ka) {
+        if (a[k] !== b[k]) return false;
+    }
+    return true;
+}
+
+function wrapInMarks(text, markSet) {
+    let wrapped = text;
+    for (const key of MARK_WRAP_ORDER) {
+        const value = markSet[key];
+        if (value == null || value === false) continue;
+        switch (key) {
+            case "bold": wrapped = "<b>" + wrapped + "</b>"; break;
+            case "italic": wrapped = "<i>" + wrapped + "</i>"; break;
+            case "underline": wrapped = "<u>" + wrapped + "</u>"; break;
+            case "strike": wrapped = "<s>" + wrapped + "</s>"; break;
+            case "suggestion": wrapped = '<span class="plexiscribe-suggestion">' + wrapped + "</span>"; break;
+            case "superscript": wrapped = "<sup>" + wrapped + "</sup>"; break;
+            case "subscript": wrapped = "<sub>" + wrapped + "</sub>"; break;
+            case "link": wrapped = '<a href="' + escapeHtmlAttr(sanitizeLinkHref(value)) + '" target="_blank" rel="noopener noreferrer">' + wrapped + "</a>"; break;
+            case "color": wrapped = '<span style="color:' + safeCss(value) + '">' + wrapped + "</span>"; break;
+            case "highlight": wrapped = '<span style="background-color:' + safeCss(value) + '">' + wrapped + "</span>"; break;
+            case "font": wrapped = '<span style="font-family:' + safeCss(value) + '">' + wrapped + "</span>"; break;
+            case "size": wrapped = '<span style="font-size:' + safeCss(value) + '">' + wrapped + "</span>"; break;
+            case "note": {
+                const noteValue = sanitizeNoteValue(value);
+                if (!noteValue) break;
+                const noteNumber = noteValue.number != null ? noteValue.number : wrapped;
+                wrapped = buildNoteReferenceHtml(noteValue.type, noteValue.id, noteNumber, noteValue.text);
+                break;
+            }
+        }
+    }
+    return wrapped;
+}
+
+function renderBlockInnerHtml(block) {
+    const content = block.content == null ? "" : String(block.content);
+    const marks = visibleMarks(normalizeMarks(block.marks));
+    if (!marks.length) return escapeHtmlText(content);
+    let html = "";
+    let start = 0;
+    const n = content.length;
+    while (start < n) {
+        let end = start + 1;
+        const active = marksActiveAt(marks, start);
+        while (end < n) {
+            if (!sameMarkSet(marksActiveAt(marks, end), active)) break;
+            end++;
+        }
+        html += wrapInMarks(escapeHtmlText(content.slice(start, end)), active);
+        start = end;
+    }
+    return html;
+}
+
+// === Inline mark extraction (DOM -> marks) ===
+
+function extractCssProp(style, prop) {
+    const escaped = prop.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp("(?:^|;)\\s*" + escaped + "\\s*:\\s*([^;]+)", "i");
+    const m = style.match(re);
+    if (!m) return null;
+    return m[1].trim();
+}
+
+function extractMarks(el) {
+    const marks = [];
+    let pos = 0;
+    function walk(node, inherited) {
+        if (node.nodeType === 3) {
+            const text = node.textContent || "";
+            if (text.length) {
+                for (const key of Object.keys(inherited)) {
+                    const value = inherited[key];
+                    if (value == null || value === false) continue;
+                    marks.push({ start: pos, end: pos + text.length, key, value });
+                }
+                pos += text.length;
+            }
+            return;
+        }
+        if (node.nodeType !== 1) return;
+        const tag = node.tagName.toLowerCase();
+        const childInherited = Object.assign({}, inherited);
+        if (tag === "b" || tag === "strong") childInherited.bold = true;
+        else if (tag === "i" || tag === "em") childInherited.italic = true;
+        else if (tag === "u") childInherited.underline = true;
+        else if (tag === "s" || tag === "strike" || tag === "del") childInherited.strike = true;
+        else if (tag === "sup") {
+            if (node.classList && node.classList.contains("plexiscribe-note-ref")) {
+                const noteValue = sanitizeNoteValue({
+                    type: node.getAttribute("data-note-type"),
+                    id: node.getAttribute("data-note-id"),
+                    text: node.getAttribute("data-note-text"),
+                    number: node.getAttribute("data-note-number"),
+                });
+                if (noteValue) childInherited.note = noteValue;
+            } else {
+                childInherited.superscript = true;
+            }
+        }
+        else if (tag === "sub") childInherited.subscript = true;
+        else if (tag === "a") childInherited.link = node.getAttribute("href") || "";
+        else if (tag === "span") {
+            if (node.classList && node.classList.contains("plexiscribe-suggestion")) {
+                childInherited.suggestion = true;
+            }
+            const style = node.getAttribute("style") || "";
+            if (style) {
+                const color = extractCssProp(style, "color");
+                if (color) childInherited.color = color;
+                const bg = extractCssProp(style, "background-color");
+                if (bg) childInherited.highlight = bg;
+                const ff = extractCssProp(style, "font-family");
+                if (ff) childInherited.font = ff;
+                const fs = extractCssProp(style, "font-size");
+                if (fs) childInherited.size = fs;
+            }
+        }
+        for (const child of node.childNodes) walk(child, childInherited);
+    }
+    for (const child of el.childNodes) walk(child, {});
+    return normalizeMarks(marks);
 }
 
 function createEditor(container, options) {
@@ -88,10 +340,16 @@ function createEditor(container, options) {
         });
     }
 
-    return {
+    var editor = {
         element: editorEl,
         state: { doc: { blocks: blocks } },
     };
+    // Bind the module-level getContent/setContent (which rely on ``this``) to
+    // this editor instance so callers can read/write the live document without
+    // re-implementing the DOM walk.
+    editor.getContent = function () { return getContent.call(this); };
+    editor.setContent = function (doc) { return setContent.call(this, doc); };
+    return editor;
 }
 
 function getContent() {
@@ -104,6 +362,7 @@ function getContent() {
         if (node.nodeType === 3) {
             if (node.textContent.trim()) {
                 blocks.push({
+                    id: nextBlockId(),
                     type: "paragraph",
                     content: node.textContent,
                     styles: {},
@@ -111,14 +370,37 @@ function getContent() {
             }
         } else if (node.nodeType === 1) {
             var tag = node.tagName.toLowerCase();
+            // ``<br>`` nodes are visual separators inserted between blocks;
+            // they are not document blocks and must be skipped so the content
+            // model round-trips exactly.
+            if (tag === "br") continue;
             var blockType = mapTagToBlockType(tag);
             var childText = node.textContent || "";
             var styles = extractStyles(node);
-            blocks.push({
+            var block = {
+                id: node.getAttribute("data-block-id") || nextBlockId(),
                 type: blockType,
                 content: childText,
                 styles: styles,
-            });
+            };
+            if (blockType === "image") {
+                var imgEl = node.querySelector("img");
+                block.src = imgEl ? (imgEl.getAttribute("data-image-src") || imgEl.getAttribute("src") || "") : "";
+                var capEl = node.querySelector("figcaption");
+                block.caption = capEl ? capEl.textContent : "";
+            } else if (blockType === "table") {
+                block.rows = [];
+                node.querySelectorAll("tr").forEach(function (tr) {
+                    var row = [];
+                    tr.querySelectorAll("td,th").forEach(function (td) {
+                        row.push(td.textContent || "");
+                    });
+                    block.rows.push(row);
+                });
+            } else {
+                block.marks = extractMarks(node);
+            }
+            blocks.push(block);
         }
     }
     return { blocks: blocks };
@@ -137,6 +419,8 @@ function mapTagToBlockType(tag) {
         case "li": return "list_item";
         case "hr": return "horizontal_rule";
         case "table": return "table";
+        case "figure": return "image";
+        case "img": return "image";
         default: return "paragraph";
     }
 }
@@ -237,6 +521,8 @@ export {
     deleteBlock,
     updateBlockContent,
     getBlockAtPosition,
+    sanitizeLinkHref,
+    sanitizeImageUrl,
     BLOCK_TYPES,
     DEFAULT_BLOCKS,
 };

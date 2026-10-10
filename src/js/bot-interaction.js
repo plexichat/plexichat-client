@@ -7,22 +7,51 @@ var BotInteractionHandler = window.BotInteractionHandler || {
     activeModals: {},
 
     handleInteraction(data) {
-        if (!data || !data.type) return;
-        switch (data.type) {
+        if (!data || data.type == null) return;
+
+        // The gateway sends numeric InteractionType values and the bearer
+        // token under `token`; normalize the wire payload once so all client
+        // handlers use the same names and types.
+        var typeNames = {
+            1: 'PING',
+            2: 'APPLICATION_COMMAND',
+            3: 'MESSAGE_COMPONENT',
+            4: 'AUTOCOMPLETE',
+            5: 'MODAL_SUBMIT'
+        };
+        var normalized = Object.assign({}, data, {
+            type: typeNames[data.type] || data.type,
+            interaction_token: data.interaction_token || data.token,
+            server_id: data.server_id || data.guild_id,
+            user_id: data.user_id || (data.user && data.user.id),
+            message_id: data.message_id || (data.message && data.message.id)
+        });
+        if (normalized.data && typeof normalized.data === 'object') {
+            Object.keys(normalized.data).forEach(function(key) {
+                // `data.type` is a command/component field, not the
+                // interaction envelope type.
+                if (key !== 'type') normalized[key] = normalized.data[key];
+            });
+        }
+
+        switch (normalized.type) {
             case 'MESSAGE_COMPONENT':
-                this.handleComponentInteraction(data);
+                this.handleComponentInteraction(normalized);
                 break;
             case 'MODAL_SUBMIT':
-                this.handleModalSubmit(data);
+                this.handleModalSubmit(normalized);
                 break;
             case 'APPLICATION_COMMAND':
-                this.handleCommand(data);
+                this.handleCommand(normalized);
                 break;
             case 'AUTOCOMPLETE':
-                this.handleAutocomplete(data);
+                this.handleAutocomplete(normalized);
                 break;
             case 'PING':
-                this.respondToInteraction(data.id, data.token, { type: 1 });
+                this.respondToInteraction(normalized.interaction_token, {
+                    application_id: normalized.application_id,
+                    type: 1
+                }).catch(function() {});
                 break;
         }
     },
@@ -39,11 +68,15 @@ var BotInteractionHandler = window.BotInteractionHandler || {
 
         // Show loading on clicked button
         var btn = document.querySelector('[data-custom-id="' + String(customId).replace(/"/g, '&quot;') + '"]');
-        if (btn) { btn.disabled = true; btn.dataset.originalText = btn.textContent; btn.innerHTML = renderSpinner('xs') + ' ' + btn.textContent; }
+        if (btn) { btn.disabled = true; btn.dataset.originalText = btn.textContent; btn.innerHTML = window.renderSpinner('xs') + ' ' + btn.textContent; }
 
         // Respond with deferred update
         if (channelId && data.interaction_token) {
-            PlexiAPI.respondToInteraction(data.interaction_token, { type: 5, data: {} }).catch(function() {});
+            PlexiAPI.respondToInteraction(data.interaction_token || data.token, {
+                application_id: data.application_id,
+                type: 5,
+                data: {}
+            }).catch(function() {});
         }
 
         // Reload messages
@@ -98,27 +131,27 @@ var BotInteractionHandler = window.BotInteractionHandler || {
     },
 
     renderButton(btn) {
-        var label = typeof escapeHtml === 'function' ? escapeHtml(btn.label || '') : (btn.label || '');
-        var cid = typeof escapeAttribute === 'function' ? escapeAttribute(btn.custom_id || '') : (btn.custom_id || '');
+        var label = typeof escapeHtml === 'function' ? window.escapeHtml(btn.label || '') : (btn.label || '');
+        var cid = typeof escapeAttribute === 'function' ? window.escapeAttribute(btn.custom_id || '') : (btn.custom_id || '');
         var disabled = btn.disabled ? ' disabled' : '';
         var s = btn.style || 1;
         var emojiHtml = '';
         if (btn.emoji) {
             if (btn.emoji.id) emojiHtml = '<img class="interaction-emoji" src="/api/v1/emojis/' + btn.emoji.id + '.png" alt="" /> ';
-            else if (btn.emoji.name) emojiHtml = '<span class="interaction-emoji">' + (typeof escapeHtml === 'function' ? escapeHtml(btn.emoji.name) : btn.emoji.name) + '</span> ';
+            else if (btn.emoji.name) emojiHtml = '<span class="interaction-emoji">' + (typeof escapeHtml === 'function' ? window.escapeHtml(btn.emoji.name) : btn.emoji.name) + '</span> ';
         }
         return '<button class="interaction-button style-' + s + '" data-custom-id="' + cid + '" type="button"' + disabled + '>' + emojiHtml + label + '</button>';
     },
 
     renderSelectMenu(sel) {
-        var cid = typeof escapeAttribute === 'function' ? escapeAttribute(sel.custom_id || '') : (sel.custom_id || '');
-        var ph = typeof escapeHtml === 'function' ? escapeHtml(sel.placeholder || 'Select...') : (sel.placeholder || 'Select...');
+        var cid = typeof escapeAttribute === 'function' ? window.escapeAttribute(sel.custom_id || '') : (sel.custom_id || '');
+        var ph = typeof escapeHtml === 'function' ? window.escapeHtml(sel.placeholder || 'Select...') : (sel.placeholder || 'Select...');
         var disabled = sel.disabled ? ' disabled' : '';
         var opts = sel.options || [];
         var html = '<select class="interaction-select" data-custom-id="' + cid + '"' + disabled + '><option value="">' + ph + '</option>';
         for (var i = 0; i < opts.length; i++) {
-            var v = typeof escapeAttribute === 'function' ? escapeAttribute(opts[i].value || '') : (opts[i].value || '');
-            var l = typeof escapeHtml === 'function' ? escapeHtml(opts[i].label || opts[i].value || '') : (opts[i].label || opts[i].value || '');
+            var v = typeof escapeAttribute === 'function' ? window.escapeAttribute(opts[i].value || '') : (opts[i].value || '');
+            var l = typeof escapeHtml === 'function' ? window.escapeHtml(opts[i].label || opts[i].value || '') : (opts[i].label || opts[i].value || '');
             var d = opts[i].default ? ' selected' : '';
             html += '<option value="' + v + '"' + d + '>' + l + '</option>';
         }

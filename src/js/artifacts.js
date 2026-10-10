@@ -8,6 +8,9 @@
  * renderer to show inline artifact cards in chat history.
  */
 
+import { filterByText } from "./suite/shared/search.js";
+import { resolveArtifactCanDelete } from "./api/artifacts.js";
+
 var ArtifactsPane = (function () {
   "use strict";
 
@@ -17,6 +20,8 @@ var ArtifactsPane = (function () {
     "whiteboard",
     "plexiscribe",
     "plexiscript",
+    "sum",
+    "stash",
     "upload",
     "file",
     "future",
@@ -28,6 +33,8 @@ var ArtifactsPane = (function () {
     whiteboard: { label: "Whiteboard", icon: "ph-chalkboard", plural: "Whiteboards" },
     plexiscribe: { label: "Plexiscribe", icon: "ph-file-text", plural: "Plexiscribe Docs" },
     plexiscript: { label: "Plexiscript", icon: "ph-code-block", plural: "Plexiscript Files" },
+    sum: { label: "Plexisum", icon: "ph-table", plural: "Plexisum Workbooks" },
+    stash: { label: "Plexistash", icon: "ph-archive", plural: "Plexistash Items" },
     upload: { label: "Upload", icon: "ph-upload-simple", plural: "Uploads" },
     file: { label: "File", icon: "ph-file", plural: "Files" },
     future: { label: "Other", icon: "ph-cube", plural: "Other" },
@@ -42,12 +49,12 @@ var ArtifactsPane = (function () {
     { value: "duration:desc", label: "Duration", sort_by: "duration", sort_order: "desc" },
   ];
 
-  // Mutable UI state for the pane.
+  // Mutable UI state for the pane. The type grid (All default) + sort dropdown
+  // are the only filter systems; "Recorded only" / "Has transcript" checkboxes
+  // were removed as duplicates of the Voice/Transcript type categories.
   const uiState = {
     type: ALL_TYPE,
     search: "",
-    recordedOnly: false,
-    hasTranscriptOnly: false,
     sort: "created_at:desc",
     artifacts: [],
     capabilities: null,
@@ -290,18 +297,11 @@ var ArtifactsPane = (function () {
     if (uiState.type !== ALL_TYPE && artifact.artifact_type !== uiState.type) {
       return false;
     }
-    if (uiState.recordedOnly && !artifact.recorded) return false;
-    if (uiState.hasTranscriptOnly && !artifact.has_transcript) return false;
     if (uiState.search) {
-      const q = uiState.search.toLowerCase();
-      const hay = (
-        (artifact.title || "") +
-        " " +
-        (artifact.summary || "") +
-        " " +
-        (artifact.payload?.filename || "")
-      ).toLowerCase();
-      if (!hay.includes(q)) return false;
+      const matches = filterByText([artifact], uiState.search, (a) =>
+        ((a.title || "") + " " + (a.summary || "") + " " + (a.payload?.filename || ""))
+      );
+      if (matches.length === 0) return false;
     }
     return true;
   }
@@ -354,11 +354,7 @@ var ArtifactsPane = (function () {
     const sorted = sortArtifacts(filtered);
 
     if (sorted.length === 0) {
-      const isFiltered =
-        uiState.type !== ALL_TYPE ||
-        uiState.search ||
-        uiState.recordedOnly ||
-        uiState.hasTranscriptOnly;
+      const isFiltered = uiState.type !== ALL_TYPE || uiState.search;
       listEl.innerHTML = `<div class="artifacts-empty">${
         isFiltered
           ? "No artifacts match your filters."
@@ -389,7 +385,12 @@ var ArtifactsPane = (function () {
 
   async function loadCapabilities() {
     try {
-      const result = await window.PlexiAPI.getCapabilities();
+      const result = await window.PlexiAPI.request(
+        "GET",
+        "/capabilities/artifacts",
+        null,
+        false,
+      );
       if (result && !result.error) {
         uiState.capabilities = result;
       }
@@ -450,28 +451,12 @@ var ArtifactsPane = (function () {
       focusInlineMessage(artifact.id);
       return;
     }
-    if (type === "whiteboard") {
-      if (typeof window.openWhiteboard === "function") {
-        window.openWhiteboard(artifact);
-      } else {
-        openDetailModal(artifact);
-      }
-      return;
-    }
-    if (type === "plexiscribe") {
-      if (typeof window.openPlexiscribe === "function") {
-        window.openPlexiscribe(artifact);
-      } else {
-        openDetailModal(artifact);
-      }
-      return;
-    }
-    if (type === "plexiscript") {
-      if (typeof window.openPlexiscript === "function") {
-        window.openPlexiscript(artifact);
-      } else {
-        openDetailModal(artifact);
-      }
+    // Editor-backed types are owned by their Suite apps. Opening the floating
+    // editor windows here used to mount full document editors over the chat;
+    // deep-link to the Suite workspace instead so chat stays chrome-free.
+    const suiteApp = suiteAppForType(type);
+    if (suiteApp && artifact.id != null) {
+      openArtifactInSuite(suiteApp.id, artifact.id);
       return;
     }
     openDetailModal(artifact);
@@ -492,6 +477,26 @@ var ArtifactsPane = (function () {
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     el.classList.add("artifact-message-highlight");
     setTimeout(() => el.classList.remove("artifact-message-highlight"), 2000);
+  }
+
+  // L48: the Escape listener for the artifact detail modal used to be
+  // registered on every open and removed only when Escape fired; closing via
+  // the X button, overlay, or delete left a document-level listener behind
+  // per open, accumulating handlers that later fired closeModal on unrelated
+  // pages. Bind exactly one idempotent handler that acts only while this
+  // modal is actually visible.
+  let _artifactDetailEscapeBound = false;
+  function ensureDetailModalEscapeHandler() {
+    if (_artifactDetailEscapeBound) return;
+    _artifactDetailEscapeBound = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const open = $("artifact-detail-modal");
+      if (!open || open.classList.contains("hidden")) return;
+      if (typeof window.closeModal === "function") {
+        window.closeModal("artifact-detail-modal");
+      }
+    });
   }
 
   function openDetailModal(artifact) {
@@ -526,9 +531,16 @@ var ArtifactsPane = (function () {
 
     const deleteBtn = modal.querySelector("#artifact-detail-delete");
     if (deleteBtn) {
-      const canDelete =
-        artifact.author_id === window.AppState?.currentUser?.id ||
-        window.AppState?.currentUser?.id;
+      // M42: the delete affordance must reflect real permission. The gate
+      // lives in api/artifacts.js resolveArtifactCanDelete (server's
+      // authoritative my_permissions.can_delete when present, otherwise a
+      // strict String() author match; can_edit never implies delete). The
+      // previous `|| currentUser.id` right operand made canDelete true for
+      // every logged-in user.
+      const canDelete = resolveArtifactCanDelete(
+        artifact,
+        window.AppState?.currentUser,
+      );
       deleteBtn.classList.toggle("hidden", !canDelete);
       deleteBtn.onclick = async () => {
         const res = await window.PlexiAPI.deleteArtifact(artifact.id);
@@ -546,13 +558,7 @@ var ArtifactsPane = (function () {
       };
     }
     if (typeof window.openModal === "function") window.openModal("artifact-detail-modal");
-    const onEscape = (e) => {
-      if (e.key === "Escape") {
-        document.removeEventListener("keydown", onEscape);
-        if (typeof window.closeModal === "function") window.closeModal("artifact-detail-modal");
-      }
-    };
-    document.addEventListener("keydown", onEscape);
+    ensureDetailModalEscapeHandler();
   }
 
   function togglePane() {
@@ -560,14 +566,28 @@ var ArtifactsPane = (function () {
     if (!pane) return;
     if (pane.classList.contains("hidden")) {
       pane.classList.remove("hidden");
-      const btn = $("artifacts-toggle-btn");
-      if (btn) btn.classList.add("active");
       refresh();
     } else {
       pane.classList.add("hidden");
-      const btn = $("artifacts-toggle-btn");
-      if (btn) btn.classList.remove("active");
     }
+    syncToggleLabel();
+  }
+
+  /**
+   * Keep the chat-header toggle in sync with the pane state. The pane's own
+   * close button (#artifacts-close-btn) stays the single explicit close
+   * control; the header button is a toggle whose label always reflects what
+   * clicking it will do ("Show artifacts" / "Hide artifacts").
+   */
+  function syncToggleLabel() {
+    const btn = $("artifacts-toggle-btn");
+    if (!btn) return;
+    const open = isOpen();
+    const label = open ? "Hide artifacts" : "Show artifacts";
+    btn.title = label;
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+    btn.classList.toggle("active", open);
   }
 
   function whiteboardAvailableFromCaps() {
@@ -645,7 +665,7 @@ var ArtifactsPane = (function () {
       if (typeof window.createPlexiscribe === "function") {
         void window.createPlexiscribe();
       } else {
-        showToast("Plexiscribe is not available.", "error");
+        window.showToast("Plexiscribe is not available.", "error");
       }
     });
     menu.querySelector('[data-action="plexiscript"]')?.addEventListener("click", () => {
@@ -654,7 +674,7 @@ var ArtifactsPane = (function () {
       if (typeof window.createPlexiscript === "function") {
         void window.createPlexiscript();
       } else {
-        showToast("Plexiscript is not available.", "error");
+        window.showToast("Plexiscript is not available.", "error");
       }
     });
     const uploadItem = menu.querySelector('[data-action="upload"]');
@@ -674,39 +694,49 @@ var ArtifactsPane = (function () {
     if (btn) btn.classList.toggle("hidden", !currentCanCreate());
   }
 
-  function wireControls() {
+  function renderTypeFilter() {
+    // Build the type segmented control from TYPE_META so the filter can never
+    // drift out of sync with the type metadata (the static HTML previously
+    // omitted plexiscribe/plexiscript/sum/stash).
     const typeSeg = $("artifacts-type-filter");
-    if (typeSeg) {
-      typeSeg.querySelectorAll("[data-type]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          uiState.type = btn.dataset.type;
-          typeSeg.querySelectorAll("[data-type]").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          renderList();
-        });
+    if (!typeSeg) return;
+    typeSeg.innerHTML = "";
+
+    const all = document.createElement("button");
+    all.className = "artifact-type-btn active";
+    all.type = "button";
+    all.dataset.type = "all";
+    all.innerHTML = '<i class="ph ph-squares-four"></i>All';
+    typeSeg.appendChild(all);
+
+    TYPE_ORDER.forEach((t) => {
+      const meta = TYPE_META[t];
+      if (!meta) return;
+      const btn = document.createElement("button");
+      btn.className = "artifact-type-btn";
+      btn.type = "button";
+      btn.dataset.type = t;
+      btn.innerHTML = `<i class="ph ${meta.icon}"></i>${escapeHtmlText(meta.label)}`;
+      typeSeg.appendChild(btn);
+    });
+
+    typeSeg.querySelectorAll("[data-type]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        uiState.type = btn.dataset.type;
+        typeSeg.querySelectorAll("[data-type]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderList();
       });
-    }
+    });
+  }
+
+  function wireControls() {
+    renderTypeFilter();
 
     const search = $("artifacts-search");
     if (search) {
       search.addEventListener("input", () => {
         uiState.search = search.value.trim();
-        renderList();
-      });
-    }
-
-    const recorded = $("artifacts-recorded-toggle");
-    if (recorded) {
-      recorded.addEventListener("change", () => {
-        uiState.recordedOnly = recorded.checked;
-        renderList();
-      });
-    }
-
-    const hasTranscript = $("artifacts-transcript-toggle");
-    if (hasTranscript) {
-      hasTranscript.addEventListener("change", () => {
-        uiState.hasTranscriptOnly = hasTranscript.checked;
         renderList();
       });
     }
@@ -741,23 +771,112 @@ var ArtifactsPane = (function () {
     }
     wireControls();
     syncCreateButton();
+    syncToggleLabel();
     document.addEventListener("click", (e) => {
       const toggle = e.target.closest("#artifacts-toggle-btn");
       if (toggle) {
         togglePane();
+        return;
+      }
+      // Preview-only chat artifact cards: route to the Suite app. Editors
+      // must never mount inside the chat transcript.
+      const openBtn = e.target.closest(".message-artifact-open");
+      if (openBtn) {
+        const card = openBtn.closest(".message-artifact-card");
+        openArtifactInSuite(
+          openBtn.dataset.suiteApp,
+          openBtn.dataset.artifactId ||
+            (card && card.dataset && card.dataset.artifactId) ||
+            null,
+        );
       }
     });
   }
 
   // ---- Inline message rendering (used by message-renderer) ---------------
 
+  // Chat artifact cards are PREVIEW-ONLY: they never host an editor. Each
+  // editable type routes to its PlexiSuite app via a single primary action.
+  const SUITE_APP_BY_TYPE = {
+    plexiscribe: { id: "plexiscribe", label: "PlexiScribe" },
+    plexiscript: { id: "plexiscript", label: "PlexiScript" },
+    whiteboard: { id: "plexiboard", label: "PlexiBoard" },
+    sum: { id: "plexisum", label: "PlexiSum" },
+    stash: { id: "plexistash", label: "PlexiStash" },
+    upload: { id: "plexistash", label: "PlexiStash" },
+    file: { id: "plexistash", label: "PlexiStash" },
+  };
+
+  function suiteAppForType(type) {
+    return SUITE_APP_BY_TYPE[type] || null;
+  }
+
+  /**
+   * Build a Suite deep-link hash (`#app=<appId>&<objParam>=<id>` plus the
+   * current chat context) so the launcher restores the chat context when the
+   * user comes back. Both the old and new shells understand this scheme.
+   */
+  function suiteRouteHash(appId, objectId) {
+    const params = new URLSearchParams({ app: appId });
+    const objParam =
+      appId === "plexistash"
+        ? "item"
+        : appId === "plexisum"
+          ? "workbook"
+          : "artifact";
+    const safeId = objectId != null && String(objectId) !== ""
+      ? String(objectId)
+      : null;
+    if (safeId) params.set(objParam, safeId);
+
+    const channel = window.AppState?.currentChannel;
+    const server = window.AppState?.currentServer;
+    const serverId = server?.id || channel?.server_id;
+    const channelType = channel?.channel_type;
+    const isConversation =
+      channelType === "dm" ||
+      channelType === "group_dm" ||
+      channelType === "notes" ||
+      !serverId ||
+      String(serverId) === "0";
+    if (!isConversation && serverId != null) params.set("server", String(serverId));
+    if (channel?.id != null) {
+      params.set(isConversation ? "conversation" : "channel", String(channel.id));
+    }
+    return `#${params.toString()}`;
+  }
+
+  /** Route to the Suite workspace for an artifact (never opens an editor in chat). */
+  function openArtifactInSuite(appId, objectId) {
+    if (!appId) return;
+    window.location.hash = suiteRouteHash(appId, objectId);
+  }
+
+  function artifactPreviewText(message, type) {
+    const raw = String(
+      message.artifact_preview ||
+        message.metadata?.preview ||
+        message.content ||
+        "",
+    )
+      .replace(/^📎\s*/, "")
+      .trim();
+    if (!raw) return "";
+    const max =
+      type === "plexiscript" || type === "transcript" ? 160 : 140;
+    return raw.length > max ? raw.slice(0, max).trimEnd() + "…" : raw;
+  }
+
   function renderInlineArtifactCard(message) {
     const artifactId =
-      (message.metadata && message.metadata.artifact_id) || null;
+      (message.metadata && message.metadata.artifact_id) ||
+      message.artifact_id ||
+      null;
     if (!artifactId) return "";
     const type = message.artifact_type || "artifact";
     const meta = typeMeta(type);
     const title = message.artifact_title || message.title || (message.content || "").replace(/^📎\s*/, "") || "Artifact";
+    const preview = artifactPreviewText(message, type);
     const extra = [];
     if (message.recorded) extra.push({ icon: "ph-record", text: "Recorded" });
     if (message.has_transcript) extra.push({ icon: "ph-text-align-left", text: "Transcript" });
@@ -767,14 +886,29 @@ var ArtifactsPane = (function () {
           `<span class="artifact-inline-badge"><i class="ph ${m.icon}"></i>${escapeHtmlText(m.text)}</span>`,
       )
       .join("");
+    // Exactly ONE primary action per card, routed to the owning Suite app.
+    // Voice/transcript artifacts have no suite surface and stay preview-only.
+    const suiteApp = suiteAppForType(type);
+    const actionHtml = suiteApp
+      ? `<button type="button" class="btn btn-primary btn-sm message-artifact-open"` +
+        ` data-suite-app="${escapeHtmlText(suiteApp.id)}"` +
+        ` data-artifact-id="${escapeHtmlText(String(artifactId))}"` +
+        ` title="Open in ${escapeHtmlText(suiteApp.label)}"` +
+        ` aria-label="Open in ${escapeHtmlText(suiteApp.label)}">` +
+        `<i class="ph ph-arrow-up-right"></i> Open in ${escapeHtmlText(suiteApp.label)}</button>`
+      : "";
     return `
-      <div class="message-artifact-card" data-artifact-id="${escapeHtmlText(String(artifactId))}" data-artifact-type="${escapeHtmlText(type)}">
-        <div class="message-artifact-icon"><i class="ph ${meta.icon}"></i></div>
-        <div class="message-artifact-body">
-          <div class="message-artifact-label">${escapeHtmlText(meta.label)}</div>
-          <div class="message-artifact-title">${escapeHtmlText(title)}</div>
-          <div class="message-artifact-badges">${metaHtml}</div>
+      <div class="message-artifact-card message-artifact-preview" data-artifact-id="${escapeHtmlText(String(artifactId))}" data-artifact-type="${escapeHtmlText(type)}">
+        <div class="message-artifact-head">
+          <div class="message-artifact-icon"><i class="ph ${meta.icon}"></i></div>
+          <div class="message-artifact-body">
+            <div class="message-artifact-label">${escapeHtmlText(meta.label)}</div>
+            <div class="message-artifact-title">${escapeHtmlText(title)}</div>
+          </div>
         </div>
+        ${preview ? `<div class="message-artifact-preview-text">${escapeHtmlText(preview)}</div>` : ""}
+        ${extra.length ? `<div class="message-artifact-badges">${metaHtml}</div>` : ""}
+        ${actionHtml ? `<div class="message-artifact-actions">${actionHtml}</div>` : ""}
       </div>
     `;
   }
@@ -825,6 +959,8 @@ var ArtifactsPane = (function () {
     renderInlineArtifactCard,
     serializeArtifactMessages,
     getScope,
+    suiteAppForType,
+    openArtifactInSuite,
   };
 })();
 

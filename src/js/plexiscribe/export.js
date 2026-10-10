@@ -18,7 +18,7 @@ export function exportToHtml(doc) {
 
     doc.blocks.forEach(function (block) {
         var type = block.type || "paragraph";
-        var content = escapeHtml(block.content || "");
+        var content = window.escapeHtml(block.content || "");
         var styles = block.styles || {};
 
         switch (type) {
@@ -29,7 +29,7 @@ export function exportToHtml(doc) {
             case "heading5": html.push('<h5>' + content + '</h5>'); break;
             case "heading6": html.push('<h6>' + content + '</h6>'); break;
             case "blockquote": html.push('<blockquote>' + content + '</blockquote>'); break;
-            case "code_block": html.push('<pre>' + escapeHtml(content) + '</pre>'); break;
+            case "code_block": html.push('<pre>' + window.escapeHtml(content) + '</pre>'); break;
             case "list_item": html.push('<li>' + content + '</li>'); break;
             case "checklist_item": html.push('<li>' + content + '</li>'); break;
             case "image": html.push('<img src="' + escapeAttr(content) + '" alt="' + escapeAttr(styles.alt || "") + '"/>'); break;
@@ -41,14 +41,6 @@ export function exportToHtml(doc) {
 
     html.push('</body></html>');
     return html.join("");
-}
-
-function escapeHtml(str) {
-    return String(str == null ? "" : str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
 }
 
 function escapeAttr(str) {

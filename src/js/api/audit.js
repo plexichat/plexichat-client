@@ -14,7 +14,7 @@ import { request } from './core.js';
  */
 async function getUserAuditLogs(serverId = null, action = null, limit = 25) {
   let url = `/features/users/@me/audit-logs?limit=${limit}`;
-  if (serverId) url += `&server_id=${serverId}`;
+  if (serverId) url += `&server_id=${encodeURIComponent(String(serverId))}`;
   if (action) url += `&action=${encodeURIComponent(action)}`;
   return request("GET", url);
 }

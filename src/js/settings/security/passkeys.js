@@ -4,8 +4,29 @@
  */
 
 import { currentPasskeys, setCurrentPasskeys } from '../state.js';
-import { showToast, renderSpinner, settingsEscapeHtml, base64urlToBuffer, bufferToBase64url } from '../utils.js';
+import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferToBase64url } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
+
+/**
+ * Formats a passkey's creation timestamp for display.
+ *
+ * The API serves ``created_at`` in Unix milliseconds (the passkey manager
+ * stamps it with the millisecond helper). A value below the millisecond
+ * epoch boundary is read as seconds so a legacy response still renders
+ * correctly instead of landing in the year ~55,000.
+ *
+ * @param {number|string|null} createdAt - Passkey creation timestamp
+ * @returns {string} Localized date, or 'Unknown' when absent or invalid
+ * @function
+ * @export
+ * @name formatPasskeyCreatedAt
+ */
+export function formatPasskeyCreatedAt(createdAt) {
+    const value = Number(createdAt);
+    if (!Number.isFinite(value) || value <= 0) return 'Unknown';
+    const ms = value < 10000000000 ? value * 1000 : value;
+    return new Date(ms).toLocaleDateString();
+}
 
 /**
  * Loads passkeys from the server
@@ -33,22 +54,28 @@ export async function loadPasskeys() {
         if (passkeysArray.length === 0) {
             passkeyList.innerHTML = '<p class="text-muted">No passkeys registered yet.</p>';
         } else {
+            // `device_type` and `id` are interpolated raw into innerHTML here,
+            // while the neighbouring `device_name` is escaped. `device_type` is
+            // a free-form Optional[str] on the server (no pattern constraint),
+            // so a stored value carrying markup rendered as HTML; `id` was an
+            // unescaped `data-id="..."` attribute sink. Both now go through the
+            // canonical escapers.
             passkeyList.innerHTML = passkeysArray.map(pk => `
-                <div class="passkey-item" data-id="${pk.id}">
+                <div class="passkey-item" data-id="${settingsEscapeAttribute(pk.id)}">
                     <div class="passkey-info">
                         <div class="passkey-icon">
                             <i class="ph ph-lock"></i>
                         </div>
                         <div class="passkey-details">
                             <span class="passkey-name">${settingsEscapeHtml(pk.device_name || 'Unknown Device')}</span>
-                            <span class="passkey-meta">${pk.device_type || 'Passkey'} • Added ${new Date(pk.created_at * 1000).toLocaleDateString()}</span>
+                            <span class="passkey-meta">${settingsEscapeHtml(pk.device_type || 'Passkey')} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>
                         </div>
                     </div>
                     <div class="passkey-actions">
-                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${pk.id}">
+                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${settingsEscapeAttribute(pk.id)}">
                             <i class="ph ph-pencil-simple"></i>
                         </button>
-                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${pk.id}">
+                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${settingsEscapeAttribute(pk.id)}">
                             <i class="ph ph-trash"></i>
                         </button>
                     </div>
@@ -117,7 +144,7 @@ export async function handleAddPasskey(e) {
 
     submitBtn.disabled = true;
     submitBtn.dataset.originalText = 'Continue';
-    submitBtn.innerHTML = renderSpinner('sm') + ' Registering...';
+    submitBtn.innerHTML = window.renderSpinner('sm') + ' Registering...';
 
     try {
         const optionsResult = await PlexiAPI.getPasskeyRegisterOptions(deviceName);
@@ -161,7 +188,7 @@ export async function handleAddPasskey(e) {
 
         hideAddPasskeyModal();
         await loadPasskeys();
-        showToast('Passkey added successfully!', 'success');
+        window.showToast('Passkey added successfully!', 'success');
 
     } catch (err) {
         console.error('Passkey registration error:', err);
@@ -196,10 +223,10 @@ export async function revokePasskey(passkeyId) {
             throw new Error(result.error.message);
         }
         await loadPasskeys();
-        showToast('Passkey removed successfully', 'success');
+        window.showToast('Passkey removed successfully', 'success');
     } catch (err) {
         console.error('Failed to revoke passkey:', err);
-        showToast('Failed to remove passkey: ' + err.message, 'error');
+        window.showToast('Failed to remove passkey: ' + err.message, 'error');
     }
 }
 
@@ -211,7 +238,10 @@ export async function revokePasskey(passkeyId) {
  * @name renamePasskey
  */
 export async function renamePasskey(passkeyId) {
-    const passkey = currentPasskeys.find(pk => pk.id == passkeyId);
+    // Normalize with String(): ids arrive as decimal strings from the API
+    // and as dataset strings from the DOM, and loose equality would silently
+    // coerce a 64-bit snowflake through Number and miss the match.
+    const passkey = currentPasskeys.find(pk => String(pk.id) === String(passkeyId));
     if (!passkey) return;
 
     const newName = prompt('Enter a new name for this passkey:', passkey.device_name);
@@ -223,10 +253,10 @@ export async function renamePasskey(passkeyId) {
             throw new Error(result.error.message);
         }
         await loadPasskeys();
-        showToast('Passkey renamed successfully', 'success');
+        window.showToast('Passkey renamed successfully', 'success');
     } catch (err) {
         console.error('Failed to rename passkey:', err);
-        showToast('Failed to rename passkey: ' + err.message, 'error');
+        window.showToast('Failed to rename passkey: ' + err.message, 'error');
     }
 }
 

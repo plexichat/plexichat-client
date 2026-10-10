@@ -3,7 +3,7 @@
  * @module settings/sessions
  */
 
-import { showToast, renderSpinner, formatDate, parseUserAgent, settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
+import { formatDate, parseUserAgent, settingsEscapeHtml, settingsEscapeAttribute } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
 
 /**
@@ -67,17 +67,17 @@ export async function loadSessions() {
 export async function revokeSession(sessionId) {
     if (!confirm('Revoke this session? The device will be logged out.')) return;
 
-    const btn = document.querySelector(`[data-session-id="${sessionId}"]`);
-    if (btn) { btn.disabled = true; btn.innerHTML = renderSpinner('sm'); }
+    const btn = document.querySelector(`.revoke-session-btn[data-session-id="${sessionId}"]`);
+    if (btn) { btn.disabled = true; btn.innerHTML = window.renderSpinner('sm'); }
 
     try {
         const result = await PlexiAPI.revokeSession(sessionId);
         if (result.error) {
-            showToast('Failed to revoke session: ' + result.error.message, 'error');
+            window.showToast('Failed to revoke session: ' + result.error.message, 'error');
             return;
         }
 
-        showToast('Session revoked successfully.', 'success');
+        window.showToast('Session revoked successfully.', 'success');
         await loadSessions();
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = btn.dataset.originalText || 'Revoke'; }
@@ -96,11 +96,11 @@ export async function revokeAllSessions() {
 
     const result = await PlexiAPI.request('POST', '/auth/sessions/revoke-all', { except_current: true });
     if (result.error) {
-        showToast('Failed to revoke sessions: ' + result.error.message, 'error');
+        window.showToast('Failed to revoke sessions: ' + result.error.message, 'error');
         return;
     }
 
-    showToast('All other sessions revoked.', 'success');
+    window.showToast('All other sessions revoked.', 'success');
     await loadSessions();
 }
 

@@ -22,10 +22,8 @@ export async function showEnhancedReportModal(message = null, userId = null) {
                             <option value="harassment">Harassment</option>
                             <option value="spam">Spam</option>
                             <option value="hate_speech">Hate Speech</option>
-                            <option value="nsfw">NSFW Content</option>
                             <option value="threats">Threats / Violence</option>
                             <option value="illegal">Illegal Content</option>
-                            <option value="scam">Scam / Fraud</option>
                             <option value="other" selected>Other</option>
                         </select>
                     </div>
@@ -71,18 +69,18 @@ export async function showEnhancedReportModal(message = null, userId = null) {
             const userId = modal.querySelector('#report-user-id').value;
 
             const data = {
+                target_type: msgId ? 'message' : 'user',
+                target_id: msgId || userId,
                 category: modal.querySelector('#report-category').value,
                 priority: modal.querySelector('#report-priority').value,
                 reason,
-                evidence_urls: evidenceUrls || null,
+                evidence_urls: evidenceUrls
+                    ? evidenceUrls.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
+                    : null,
             };
 
             if (msgId) {
-                data.message_id = msgId;
                 data.channel_id = String(AppState.currentChannel?.id || '');
-            }
-            if (userId) {
-                data.user_id = userId;
             }
 
             const result = await PlexiAPI.submitEnhancedReport(data);
@@ -145,6 +143,14 @@ export async function showUserAuditLogsModal(serverId = null) {
         filter.addEventListener('change', async () => {
             const sid = filter.value || null;
             const res = await PlexiAPI.getUserAuditLogs(sid);
+            // PlexiAPI.request resolves with ``{error}`` rather than throwing,
+            // so the failure has to be read from the result: without this the
+            // error object fell through to the renderer, whose ``entries.map``
+            // threw on it, leaving the list stale and the filter unresponsive.
+            if (res.error) {
+                showToast('Failed to load audit logs: ' + res.error.message, 'error');
+                return;
+            }
             const filtered = res.entries || res || [];
             _renderAuditLogEntries(modal.querySelector('#user-audit-logs-list'), filtered);
         });

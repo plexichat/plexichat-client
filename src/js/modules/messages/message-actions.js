@@ -20,11 +20,18 @@ const MessageActions = {
                     if (typeof window.addReaction === 'function') window.addReaction(message.id, emoji);
                 }, serverId);
             }},
-            { label: "Copy Text", action: "copy", icon: "copy", handler: () => { navigator.clipboard.writeText(message.content || ""); if (typeof showToast === 'function') showToast("Copied to clipboard", "success"); } },
-            { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { navigator.clipboard.writeText(message.id); if (typeof showToast === 'function') showToast("Message ID copied", "success"); } },
+            { label: "Copy Text", action: "copy", icon: "copy", handler: () => { window.copyToClipboard(message.content || "", "Copied to clipboard"); } },
+            { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { window.copyToClipboard(String(message.id), "Message ID copied"); } },
             { separator: true },
             { label: isPinned ? "Unpin Message" : "Pin Message", action: "pin", icon: "push-pin", handler: () => isPinned ? (typeof window.unpinMessage === 'function' ? window.unpinMessage(message.id) : null) : (typeof window.pinMessage === 'function' ? window.pinMessage(message.id) : null) },
         ];
+
+        // Append feature extension items (Bookmark / Forward / Report) wired by
+        // PlexiFeatures when it observes an existing context menu function.
+        if (typeof window._plexiFeatureContextMenuItems === 'function') {
+            const featureItems = window._plexiFeatureContextMenuItems(message) || [];
+            if (featureItems.length > 0) items.push(...featureItems);
+        }
 
         if (!isOwn) {
             items.push({ separator: true });
@@ -73,9 +80,9 @@ const MessageActions = {
 
     /** Show pinned messages modal */
     async showPinnedMessages() {
-        if (!AppState.currentChannel) { if (typeof showToast === 'function') showToast("Select a channel first", "error"); return; }
+        if (!AppState.currentChannel) { if (typeof showToast === 'function') window.showToast("Select a channel first", "error"); return; }
         const result = await window.PlexiAPI?.getPinnedMessages(AppState.currentChannel.id);
-        if (result?.error) { if (typeof showToast === 'function') showToast("Failed to load pinned messages: " + result.error.message, "error"); return; }
+        if (result?.error) { if (typeof showToast === 'function') window.showToast("Failed to load pinned messages: " + result.error.message, "error"); return; }
         this.showPinnedMessagesModal(Array.isArray(result) ? result : []);
     },
 
@@ -93,7 +100,7 @@ const MessageActions = {
         const list = modal.querySelector("#pinned-messages-list");
         if (messages.length === 0) list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
         else {
-            list.innerHTML = messages.map(msg => `<div class="pinned-message" data-message-id="${msg.id}"><div class="pinned-message-header"><span class="pinned-author">${escapeHtml(msg.author_username || "Unknown")}</span><span class="pinned-time">${formatTimestamp(msg.created_at)}</span></div><div class="pinned-content">${escapeHtml(msg.content || "")}</div><div class="pinned-actions"><button class="btn btn-small btn-secondary jump-btn">Jump to Message</button><button class="btn btn-small btn-secondary unpin-btn">Unpin</button></div></div>`).join("");
+            list.innerHTML = messages.map(msg => `<div class="pinned-message" data-message-id="${msg.id}"><div class="pinned-message-header"><span class="pinned-author">${window.escapeHtml(msg.author_username || "Unknown")}</span><span class="pinned-time">${formatTimestamp(msg.created_at)}</span></div><div class="pinned-content">${window.escapeHtml(msg.content || "")}</div><div class="pinned-actions"><button class="btn btn-small btn-secondary jump-btn">Jump to Message</button><button class="btn btn-small btn-secondary unpin-btn">Unpin</button></div></div>`).join("");
             list.querySelectorAll(".pinned-message").forEach(el => {
                 const id = el.dataset.messageId;
                 el.querySelector(".jump-btn").addEventListener("click", () => { modal.classList.add("hidden"); if (typeof window.scrollToMessage === 'function') window.scrollToMessage(id); });
@@ -128,13 +135,13 @@ const MessageActions = {
     async submitMessageReport(modal) {
         const mid = modal.dataset.messageId, cid = modal.dataset.channelId, sid = modal.dataset.serverId || null;
         const cat = document.getElementById("report-msg-category").value, reason = document.getElementById("report-msg-reason").value.trim(), det = document.getElementById("report-msg-details").value.trim();
-        if (!reason) { if (typeof showToast === 'function') showToast("Please provide a reason", "error"); return; }
+        if (!reason) { if (typeof showToast === 'function') window.showToast("Please provide a reason", "error"); return; }
         const btn = document.getElementById("submit-msg-report-btn"); btn.disabled = true; btn.textContent = "Submitting...";
         try {
             const r = await window.PlexiAPI?.reportMessage(mid, cid, reason, cat, det || null, sid);
-            if (r?.error) { if (typeof showToast === 'function') showToast("Failed: " + r.error.message, "error"); }
-            else { if (typeof showToast === 'function') showToast("Report submitted.", "success"); modal.classList.add("hidden"); }
-        } catch { if (typeof showToast === 'function') showToast("Failed", "error"); }
+            if (r?.error) { if (typeof showToast === 'function') window.showToast("Failed: " + r.error.message, "error"); }
+            else { if (typeof showToast === 'function') window.showToast("Report submitted.", "success"); modal.classList.add("hidden"); }
+        } catch { if (typeof showToast === 'function') window.showToast("Failed", "error"); }
         finally { btn.disabled = false; btn.textContent = "Submit Report"; }
     },
 
@@ -183,7 +190,7 @@ const MessageActions = {
                 const updated = Object.assign({}, list[idx], {
                     message_type: "artifact",
                     artifact_type: artifact.artifact_type || "upload",
-                    artifact_title: artifact.title || message.artifact_title || (message.content || "").replace(/^📎\s*/, "") || "Artifact",
+                    artifact_title: artifact.title || message.artifact_title || (message.content || "").replace(/^(?:\uD83D[\uDCCC\uDCCE]\s*)*/, "") || "Artifact",
                     artifact_id: artifact.id,
                     metadata: Object.assign({}, list[idx].metadata, { artifact_id: artifact.id }),
                 });
@@ -389,5 +396,15 @@ const MessageActions = {
 window.MessageActions = MessageActions;
 window.showMessageContextMenu = (e, msg) => MessageActions.showMessageContextMenu(e, msg);
 window.showPinnedMessages = () => MessageActions.showPinnedMessages();
+// Search modal bridge (the header search button and Ctrl+K call the bare global).
+window.showSearchModal = () => MessageActions.showSearchModal();
+// Readers-list bridges (these live on MessageUI; expose them globally for the
+// message-state ack path and the read-receipt status icon click).
+window.showReadersList = (message) => MessageActions.showReadersList(message);
+window.updateReadersList = (message) => {
+    if (typeof window.MessageUI !== 'undefined' && typeof window.MessageUI.updateReadersList === 'function') {
+        window.MessageUI.updateReadersList(message);
+    }
+};
 
 export { MessageActions };

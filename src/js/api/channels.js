@@ -3,13 +3,25 @@
  * @module api/channels
  */
 
-import { request } from './core.js';
+import { request, registerSessionCleanup } from './core.js';
 
 /** @type {Object<string, string>} */
 let _ackQueue = {};
+let _ackWaiters = [];
 
 /** @type {number|null} */
 let _ackTimeout = null;
+
+function clearAcknowledgementQueue() {
+  if (_ackTimeout) clearTimeout(_ackTimeout);
+  _ackTimeout = null;
+  _ackQueue = {};
+  const waiters = _ackWaiters;
+  _ackWaiters = [];
+  waiters.forEach(({ resolve }) => resolve({ error: { code: 0, message: "Session ended" } }));
+}
+
+registerSessionCleanup(clearAcknowledgementQueue);
 
 /**
  * Get a channel by ID.
@@ -46,6 +58,20 @@ async function deleteChannel(channelId) {
  */
 async function getChannelRatchet(channelId) {
   return request("GET", `/channels/${channelId}/ratchet`);
+}
+
+/**
+ * List ratchet intervals for a channel, newest first. Used by the
+ * client ratchet to resolve an envelope whose interval is no longer
+ * active. Resolves to an array (empty on error) so callers can iterate
+ * without null checks.
+ * @param {string|number} channelId
+ * @returns {Promise<Array<Object>>}
+ */
+async function getChannelIntervals(channelId) {
+  const result = await request("GET", `/channels/${channelId}/ratchet/intervals`);
+  if (result && Array.isArray(result.intervals)) return result.intervals;
+  return [];
 }
 
 /**
@@ -141,6 +167,7 @@ async function createChannel(serverId, data) {
  */
 async function acknowledgeMessages(channelId, messageId = null) {
   return new Promise((resolve, reject) => {
+    _ackWaiters.push({ resolve, reject });
     _ackQueue[channelId] = messageId;
 
     if (_ackTimeout) {
@@ -151,6 +178,8 @@ async function acknowledgeMessages(channelId, messageId = null) {
       const batch = { ..._ackQueue };
       _ackQueue = {};
       _ackTimeout = null;
+      const waiters = _ackWaiters;
+      _ackWaiters = [];
 
       try {
         const result = await request(
@@ -158,9 +187,9 @@ async function acknowledgeMessages(channelId, messageId = null) {
           "/channels/ack/bulk",
           batch,
         );
-        resolve(result);
+        waiters.forEach(({ resolve: resolveWaiter }) => resolveWaiter(result));
       } catch (err) {
-        reject(err);
+        waiters.forEach(({ reject: rejectWaiter }) => rejectWaiter(err));
       }
     }, 500);
   });
@@ -180,6 +209,7 @@ export {
   updateChannel,
   deleteChannel,
   getChannelRatchet,
+  getChannelIntervals,
   getChannelWebhooks,
   triggerTyping,
   getPinnedMessages,

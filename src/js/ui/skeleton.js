@@ -8,7 +8,7 @@ export function renderSkeletonChannels(count = 5) {
     for (let i = 0; i < count; i++) {
         const variant = i % 3 === 0 ? 'short' : i % 3 === 1 ? 'medium' : 'long';
         const widthClass = `skeleton-channel-${variant}`;
-        html.push(`<div class="skeleton-channel-row ${widthClass}"></div>`);
+        html.push(`<div class="skeleton skeleton-channel-row ${widthClass}"></div>`);
     }
     return html.join('');
 }
@@ -25,7 +25,7 @@ export function renderSkeletonMessages(count = 8) {
         const rowStyle = isMine ? 'flex-row-reverse' : '';
         html.push(`
             <div class="skeleton-message-row ${rowStyle}">
-                <div class="skeleton-avatar"></div>
+                <div class="skeleton skeleton-avatar"></div>
                 <div class="skeleton-message-body">
                     <div class="skeleton skeleton-text skeleton-line" style="width: ${60 + Math.random() * 20}%;"></div>
                     <div class="skeleton skeleton-text skeleton-line" style="width: ${40 + Math.random() * 30}%;"></div>
@@ -47,7 +47,7 @@ export function renderSkeletonMembers(count = 8) {
     for (let i = 0; i < count; i++) {
         html.push(`
             <div class="skeleton-member-row">
-                <div class="skeleton-avatar" style="width: 32px; height: 32px;"></div>
+                <div class="skeleton skeleton-avatar" style="width: 32px; height: 32px;"></div>
                 <div class="skeleton skeleton-text" style="width: 100px; height: 12px;"></div>
             </div>
         `);
@@ -62,7 +62,7 @@ export function renderSkeletonMembers(count = 8) {
 export function renderSkeletonUserPanel() {
     return `
         <div class="skeleton-user-panel">
-            <div class="skeleton-avatar" style="width: 32px; height: 32px;"></div>
+            <div class="skeleton skeleton-avatar" style="width: 32px; height: 32px;"></div>
             <div style="flex: 1; min-width: 0;">
                 <div class="skeleton skeleton-text" style="width: 70%; height: 12px; margin-bottom: 4px;"></div>
                 <div class="skeleton skeleton-text" style="width: 45%; height: 10px;"></div>

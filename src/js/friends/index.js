@@ -53,31 +53,63 @@ export function initFriendModalTabs() {
 export async function loadRelationships() {
     // Load from cache first if not already populated
     if (AppState.relationships.length === 0) {
-        const cached = await getCachedRelationships();
+        const cached = await window.getCachedRelationships();
         if (cached.length > 0) {
             AppState.relationships = cached;
             // If we are currently on the home screen, render them immediately
             if (!AppState.currentServer) {
-                renderFriendsList();
+                window.renderFriendsList();
             }
         }
     }
 
+    // F3: snapshot the pre-fetch list so gateway RELATIONSHIP_ADD/REMOVE
+    // events that land while the HTTP snapshot is in flight are replayed
+    // over it instead of being clobbered by the stale snapshot. The copy is
+    // essential: mergeRelationshipSnapshot() detects WS-touched entries by
+    // OBJECT IDENTITY, and handleRelationshipAdd() mutates the live array in
+    // place during the await below. Aliasing it made beforeList contain the
+    // WS change at merge time, so the event was silently dropped.
+    const beforeList = AppState.relationships.slice();
+
     const result = await PlexiAPI.getRelationships();
     if (result.error) {
         if (AppState.relationships.length === 0) {
-            showToast('Failed to load relationships', 'error');
+            window.showToast('Failed to load relationships', 'error');
         }
         return;
     }
 
-    AppState.relationships = Array.isArray(result) ? result : [];
+    const fetched = Array.isArray(result) ? result : [];
+    AppState.relationships = mergeRelationshipSnapshot(
+        beforeList,
+        fetched,
+        AppState.relationships,
+    );
     await cacheRelationships(AppState.relationships);
 
     // Only re-render if we are on the home screen
     if (!AppState.currentServer) {
-        renderFriendsList();
+        window.renderFriendsList();
     }
+}
+
+/**
+ * M4: canonical blocked-ids source for the sidebar render path. Blocks live
+ * in the relationships store (`status === 'blocked'`); no separate loaded
+ * block-list exists in this module, so derive the set here and filter DM
+ * entries against it before render.
+ * @param {Array<Object>} relationships - Relationship entries.
+ * @returns {Set<string>} Blocked user ids as strings.
+ */
+export function getBlockedUserIds(relationships) {
+    const ids = new Set();
+    for (const r of Array.isArray(relationships) ? relationships : []) {
+        if (r?.status === 'blocked' && r.user_id !== undefined && r.user_id !== null) {
+            ids.add(String(r.user_id));
+        }
+    }
+    return ids;
 }
 
 /**
@@ -99,7 +131,7 @@ export function renderFriendsList() {
         <span>Add Friend</span>
     `;
     addFriendBtn.title = 'Send a friend request';
-    addFriendBtn.addEventListener('click', () => openModal('add-friend-modal'));
+    addFriendBtn.addEventListener('click', () => window.openModal('add-friend-modal'));
     list.appendChild(addFriendBtn);
 
     // Ensure Self Item exists (Personal Notes)
@@ -152,7 +184,17 @@ export function renderFriendsList() {
         createOutgoingRequestItem
     );
     // Merge active DM conversations (may include non-friends) with friends.
+    // Users with a blocked or pending relationship must never surface as
+    // clickable DM entries (M4: blocked ids filtered before render).
+    const blockedIds = getBlockedUserIds(AppState.relationships);
     const friendUserIds = new Set(friends.map(f => String(f.user_id)));
+    const hiddenUserIds = new Set(
+        [...pendingIncoming, ...pendingOutgoing].map(r => String(r.user_id))
+    );
+    for (const id of blockedIds) hiddenUserIds.add(id);
+    // Defense in depth: a stale duplicate 'friend' row for an id that also
+    // has a 'blocked' row must not leak into the DM section via the merge.
+    const visibleFriends = friends.filter(f => !blockedIds.has(String(f.user_id)));
     const dmOnly = [];
     (AppState.dmChannels || []).forEach(ch => {
         const rid = ch.recipient?.id || ch.recipient_id;
@@ -160,6 +202,7 @@ export function renderFriendsList() {
         const uid = String(rid);
         if (uid === String(AppState.currentUser?.id || AppState.currentUser?.user_id)) return;
         if (friendUserIds.has(uid)) return;
+        if (hiddenUserIds.has(uid)) return;
         if (dmOnly.some(d => String(d.user_id) === uid)) return;
         dmOnly.push({
             user_id: rid,
@@ -169,7 +212,7 @@ export function renderFriendsList() {
         });
     });
 
-    appendSection('Direct Messages', [...friends, ...dmOnly], createFriendItem);
+    appendSection('Direct Messages', [...visibleFriends, ...dmOnly], createFriendItem);
     appendSection(
         'Blocked',
         blocked,
@@ -182,8 +225,8 @@ export function renderFriendsList() {
  * @returns {Promise<void>}
  */
 export async function loadFriendsList() {
-    await Promise.all([loadRelationships(), loadDMChannels()]);
-    renderFriendsList();
+    await Promise.all([window.loadRelationships(), loadDMChannels()]);
+    window.renderFriendsList();
 }
 
 /**
@@ -210,16 +253,33 @@ document.addEventListener('DOMContentLoaded', () => {
 if (typeof window !== 'undefined') {
     window.loadRelationships = loadRelationships;
     window.loadFriendsList = loadFriendsList;
-    window.sendFriendRequest = (id, msg) => import('./actions/requests.js').then(m => m.sendFriendRequest(id, msg));
+    // Preserve the legacy Promise-returning global adapters while using the
+    // statically imported implementations that Vite can graph correctly.
+    window.sendFriendRequest = async (...args) => sendFriendRequest(...args);
     window.renderFriendsList = renderFriendsList;
-    window.sendPersonalNote = (content) => import('./notes/cloud.js').then(m => m.sendPersonalNote(content));
-    window.handleRelationshipAdd = (data) => import('./events/index.js').then(m => m.handleRelationshipAdd(data));
-    window.handleRelationshipRemove = (data) => import('./events/index.js').then(m => m.handleRelationshipRemove(data));
-    window.handlePresenceUpdate = (data) => import('./events/index.js').then(m => m.handlePresenceUpdate(data));
-    window.updateFriendPresence = (userId, status) => import('./events/index.js').then(m => m.updateFriendPresence(userId, status));
+    window.openDM = openDM;
+    window.showUserProfile = showUserProfile;
+    window.showReportUserModal = showReportUserModal;
+    window.sendPersonalNote = async (...args) => sendPersonalNote(...args);
+    window.handleRelationshipAdd = async (...args) => handleRelationshipAdd(...args);
+    window.handleRelationshipRemove = async (...args) => handleRelationshipRemove(...args);
+    window.handlePresenceUpdate = async (...args) => handlePresenceUpdate(...args);
+    window.updateFriendPresence = async (...args) => updateFriendPresence(...args);
 }
 
 // Import dependencies (external modules state, api, ui are exposed as window globals)
+import { mergeRelationshipSnapshot } from './merge-snapshot.js';
 import { QRScanner, generateFriendQRCode } from './qr.js';
 import { createSelfItem } from './lists/self.js';
 import { createFriendItem, createFriendRequestItem, createOutgoingRequestItem, createBlockedItem } from './lists/index.js';
+import { openDM } from './actions/dm.js';
+import { showUserProfile } from './profile/index.js';
+import { showReportUserModal } from './context-menu.js';
+import { sendFriendRequest } from './actions/requests.js';
+import { sendPersonalNote } from './notes/cloud.js';
+import {
+    handleRelationshipAdd,
+    handleRelationshipRemove,
+    handlePresenceUpdate,
+    updateFriendPresence,
+} from './events/index.js';

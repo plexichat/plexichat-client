@@ -1,13 +1,19 @@
 /**
  * Settings Account Module - Data Export
+ *
+ * A guided, self-explanatory export experience. A data export (GDPR
+ * right-to-portability) is a multi-step, privacy-sensitive flow, so the UI
+ * now explains the lifecycle up front and shows where each request is in that
+ * lifecycle instead of dumping a status string.
+ *
  * @module settings/account/data-export
  */
 
 const DATA_EXPORT_STATUS_LABELS = {
-    pending: 'Pending',
+    pending: 'Requested',
     approved: 'Approved',
     generating: 'Generating',
-    ready: 'Ready',
+    ready: 'Ready to download',
     downloaded: 'Downloaded',
     failed: 'Failed',
     cancelled: 'Cancelled',
@@ -15,10 +21,26 @@ const DATA_EXPORT_STATUS_LABELS = {
     expired: 'Expired',
 };
 
+/** Plain-language meaning of each status, shown under the badge. */
+const DATA_EXPORT_STATUS_HELP = {
+    pending: 'We received your request and an administrator will review it.',
+    approved: 'An administrator approved your request; we are preparing the file.',
+    generating: 'Your data is being packaged right now. This can take a few minutes.',
+    ready: 'Your export is ready. Download it before it expires.',
+    downloaded: 'You already downloaded this export. You can fetch it again until it expires.',
+    failed: 'Something went wrong while building your export. Please request a new one.',
+    cancelled: 'This request was cancelled.',
+    denied: 'An administrator denied this request.',
+    expired: 'This export link expired. Request a fresh export to download again.',
+};
+
+/** The ordered lifecycle used to render the progress timeline. */
+const DATA_EXPORT_LIFECYCLE = ['pending', 'approved', 'generating', 'ready', 'downloaded'];
+
 /**
  * Formats bytes to human readable string
- * @param {number|null} bytes - Bytes to format
- * @returns {string} Formatted string
+ * @param {number|null} bytes
+ * @returns {string}
  */
 function dataExportFormatBytes(bytes) {
     if (bytes == null || isNaN(bytes)) return '—';
@@ -30,8 +52,8 @@ function dataExportFormatBytes(bytes) {
 
 /**
  * Formats Unix timestamp to locale string
- * @param {number|null} unixSeconds - Unix timestamp in seconds
- * @returns {string} Formatted date string
+ * @param {number|null} unixSeconds
+ * @returns {string}
  */
 function dataExportFormatDate(unixSeconds) {
     if (!unixSeconds) return '—';
@@ -43,9 +65,26 @@ function dataExportFormatDate(unixSeconds) {
 }
 
 /**
+ * Human "time left" string from a Unix-seconds expiry.
+ * @param {number|null} unixSeconds
+ * @returns {string}
+ */
+function dataExportTimeLeft(unixSeconds) {
+    if (!unixSeconds) return '';
+    const remainingMs = unixSeconds * 1000 - Date.now();
+    if (remainingMs <= 0) return 'expired';
+    const totalMinutes = Math.floor(remainingMs / 60000);
+    if (totalMinutes < 60) return `${totalMinutes} min left`;
+    const hours = Math.floor(totalMinutes / 60);
+    if (hours < 24) return `${hours} hr ${totalMinutes % 60} min left`;
+    const days = Math.floor(hours / 24);
+    return `${days} day${days === 1 ? '' : 's'} left`;
+}
+
+/**
  * Saves a blob as a file download
- * @param {Blob} blob - Blob to save
- * @param {string} filename - Filename
+ * @param {Blob} blob
+ * @param {string} filename
  */
 function dataExportSaveBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -61,6 +100,88 @@ function dataExportSaveBlob(blob, filename) {
 }
 
 /**
+ * Build the explanatory intro panel shown above the export list. Kept as a
+ * function so it can be re-rendered if needed and unit-tested in isolation.
+ * @returns {HTMLElement}
+ */
+function renderDataExportIntro() {
+    const wrap = document.createElement('div');
+    wrap.className = 'data-export-intro';
+
+    const title = document.createElement('h3');
+    title.textContent = 'Your data export';
+    wrap.appendChild(title);
+
+    const body = document.createElement('p');
+    body.className = 'data-export-intro-copy';
+    body.textContent =
+        'A data export packages everything PlexiChat holds about your account — ' +
+        'messages, profile, settings, connections and more — into a single file ' +
+        'you can download. It is generated on request, reviewed by an administrator, ' +
+        'and available for a limited time.';
+    wrap.appendChild(body);
+
+    const steps = document.createElement('ol');
+    steps.className = 'data-export-steps';
+    const stepText = [
+        'Request an export (confirm with your password).',
+        'An administrator reviews the request.',
+        'We generate your file (a few minutes).',
+        'Download it from this page before it expires.',
+    ];
+    for (const text of stepText) {
+        const li = document.createElement('li');
+        li.textContent = text;
+        steps.appendChild(li);
+    }
+    wrap.appendChild(steps);
+
+    const note = document.createElement('p');
+    note.className = 'data-export-intro-note';
+    note.textContent =
+        'Exports are private to you. You will be asked for your password to ' +
+        'protect against someone else requesting your data.';
+    wrap.appendChild(note);
+
+    return wrap;
+}
+
+/**
+ * Build the per-request lifecycle timeline. Highlights the current step and
+ * greys out steps not yet reached.
+ * @param {Object} req
+ * @returns {HTMLElement}
+ */
+function renderDataExportTimeline(req) {
+    const statusKey = (req.status || 'pending').toLowerCase();
+    const currentIndex = DATA_EXPORT_LIFECYCLE.indexOf(statusKey);
+    const completed = ['downloaded', 'cancelled', 'denied', 'expired', 'failed'].includes(statusKey);
+
+    const timeline = document.createElement('ol');
+    timeline.className = 'data-export-timeline';
+    timeline.setAttribute('aria-label', 'Export progress');
+
+    DATA_EXPORT_LIFECYCLE.forEach((step, index) => {
+        const li = document.createElement('li');
+        li.className = 'data-export-timeline-step';
+        let state = 'upcoming';
+        if (completed && (statusKey === 'downloaded' || step === 'downloaded')) {
+            state = step === 'downloaded' ? 'current' : 'done';
+        } else if (currentIndex === -1) {
+            state = 'upcoming';
+        } else if (index < currentIndex) {
+            state = 'done';
+        } else if (index === currentIndex) {
+            state = 'current';
+        }
+        li.dataset.state = state;
+        li.textContent = DATA_EXPORT_STATUS_LABELS[step] || step;
+        timeline.appendChild(li);
+    });
+    return timeline;
+}
+
+/**
  * Sets up the data export functionality
  * @returns {Promise<void>}
  * @export
@@ -73,12 +194,18 @@ export async function setupDataExport() {
     const list = document.getElementById('data-export-list');
     const hint = document.getElementById('data-export-rate-limit-info');
     const error = document.getElementById('data-export-error');
+    const introSlot = document.getElementById('data-export-intro');
 
     if (!requestBtn || !modal || !form || !list) return;
 
+    if (introSlot) {
+        introSlot.innerHTML = '';
+        introSlot.appendChild(renderDataExportIntro());
+    }
+
     async function refreshList() {
         if (!list) return;
-        list.innerHTML = `<div class="data-export-hint">${renderMenuLoading('Loading exports...')}</div>`;
+        list.innerHTML = `<div class="data-export-hint">${renderMenuLoading('Loading your exports...')}</div>`;
         try {
             const result = await PlexiAPI.getDataExports();
             if (result?.error) {
@@ -104,16 +231,21 @@ export async function setupDataExport() {
         const oneDayAgo = nowSec - 86400;
         const recent = requests.find(
             (r) => r.requested_at && r.requested_at >= oneDayAgo &&
-                ['pending', 'approved', 'generating', 'ready', 'downloaded'].includes(r.status),
+                ['pending', 'approved', 'generating', 'ready', 'downloaded'].includes((r.status || '').toLowerCase()),
         );
         if (recent) {
             const remaining = recent.requested_at + 86400 - nowSec;
-            const hours = Math.floor(remaining / 3600);
-            const minutes = Math.floor((remaining % 3600) / 60);
-            hint.textContent =
-                `You can request another export in ~${hours}h ${minutes}m (rate limit: 1 per 24 hours).`;
+            if (remaining <= 0) {
+                hint.textContent = 'You can request a new export now.';
+            } else {
+                const hours = Math.floor(remaining / 3600);
+                const minutes = Math.floor((remaining % 3600) / 60);
+                hint.textContent =
+                    `You can request another export in about ${hours}h ${minutes}m ` +
+                    '(one export per 24 hours).';
+            }
         } else {
-            hint.textContent = 'You can request a new export at any time.';
+            hint.textContent = 'You can request a new export whenever you like.';
         }
     }
 
@@ -122,7 +254,7 @@ export async function setupDataExport() {
         if (!requests.length) {
             const empty = document.createElement('div');
             empty.className = 'data-export-hint';
-            empty.textContent = 'You have not requested any data exports yet.';
+            empty.textContent = 'No exports yet. Request one to download all of your PlexiChat data.';
             list.appendChild(empty);
             return;
         }
@@ -136,40 +268,42 @@ export async function setupDataExport() {
         item.className = 'data-export-item';
         item.dataset.requestId = String(req.id);
 
-        const meta = document.createElement('div');
-        meta.className = 'data-export-item-meta';
+        const header = document.createElement('div');
+        header.className = 'data-export-item-header';
 
         const title = document.createElement('strong');
         title.textContent = `Export #${req.id} · ${(req.format || 'json').toUpperCase()}`;
-        meta.appendChild(title);
+        header.appendChild(title);
 
-        const status = document.createElement('span');
         const statusKey = (req.status || 'pending').toLowerCase();
+        const status = document.createElement('span');
         status.className = `data-export-status ${statusKey}`;
         status.textContent = DATA_EXPORT_STATUS_LABELS[statusKey] || statusKey;
-        meta.appendChild(status);
+        header.appendChild(status);
+        item.appendChild(header);
 
-        const requested = document.createElement('small');
-        requested.textContent = `Requested: ${dataExportFormatDate(req.requested_at)}`;
-        meta.appendChild(requested);
+        const help = document.createElement('p');
+        help.className = 'data-export-item-help';
+        help.textContent = DATA_EXPORT_STATUS_HELP[statusKey] || '';
+        item.appendChild(help);
 
+        const meta = document.createElement('div');
+        meta.className = 'data-export-item-meta';
+        meta.appendChild(makeSmall(`Requested: ${dataExportFormatDate(req.requested_at)}`));
         if (req.completed_at) {
-            const completed = document.createElement('small');
-            completed.textContent = `Completed: ${dataExportFormatDate(req.completed_at)}`;
-            meta.appendChild(completed);
+            meta.appendChild(makeSmall(`Completed: ${dataExportFormatDate(req.completed_at)}`));
         }
-        if (req.expires_at && (statusKey === 'ready' || statusKey === 'downloaded')) {
-            const expires = document.createElement('small');
-            expires.textContent = `Expires: ${dataExportFormatDate(req.expires_at)}`;
-            meta.appendChild(expires);
+        if (req.expires_at && ['ready', 'downloaded'].includes(statusKey)) {
+            meta.appendChild(makeSmall(`Expires: ${dataExportFormatDate(req.expires_at)} · ${dataExportTimeLeft(req.expires_at)}`));
         }
         if (req.file_size_bytes) {
-            const size = document.createElement('small');
-            size.textContent = `Size: ${dataExportFormatBytes(req.file_size_bytes)}`;
-            meta.appendChild(size);
+            meta.appendChild(makeSmall(`Size: ${dataExportFormatBytes(req.file_size_bytes)}`));
         }
-
         item.appendChild(meta);
+
+        if (['pending', 'approved', 'generating'].includes(statusKey)) {
+            item.appendChild(renderDataExportTimeline(req));
+        }
 
         const actions = document.createElement('div');
         actions.className = 'data-export-item-actions';
@@ -177,48 +311,81 @@ export async function setupDataExport() {
         if (statusKey === 'ready' || statusKey === 'downloaded') {
             const dl = document.createElement('button');
             dl.className = 'btn btn-primary btn-small';
-            dl.textContent = statusKey === 'ready' ? 'Download' : 'Download Again';
-            dl.addEventListener('click', () => handleDownload(req));
+            dl.disabled = statusKey !== 'ready' && statusKey !== 'downloaded';
+            dl.textContent = statusKey === 'ready' ? 'Download' : 'Download again';
+            dl.addEventListener('click', () => handleDownload(req, dl));
             actions.appendChild(dl);
         }
 
         if (['pending', 'approved', 'generating'].includes(statusKey)) {
             const cancel = document.createElement('button');
             cancel.className = 'btn btn-secondary btn-small';
-            cancel.textContent = 'Cancel';
+            cancel.textContent = 'Cancel request';
             cancel.addEventListener('click', () => handleCancel(req));
             actions.appendChild(cancel);
+        }
+
+        if (statusKey === 'failed' || statusKey === 'expired') {
+            const again = document.createElement('button');
+            again.className = 'btn btn-primary btn-small';
+            again.textContent = 'Request a new export';
+            again.addEventListener('click', () => {
+                if (requestBtn) requestBtn.click();
+            });
+            actions.appendChild(again);
         }
 
         item.appendChild(actions);
         return item;
     }
 
-    async function handleDownload(req) {
-        try {
-            if (typeof showToast === 'function') {
-                showToast('Preparing download…', 'info');
-            }
-            const result = await PlexiAPI.downloadDataExport(req.id);
-            if (result?.error) {
-                if (typeof showToast === 'function') {
-                    showToast(
-                        result.error.message || 'Download failed',
-                        'error',
-                    );
+    function makeSmall(text) {
+        const el = document.createElement('small');
+        el.textContent = text;
+        return el;
+    }
+
+    async function handleDownload(req, button) {
+        if (button) {
+            button.disabled = true;
+            const original = button.textContent;
+            button.textContent = 'Preparing…';
+            try {
+                if (typeof showToast === 'function') window.showToast('Preparing your download…', 'info');
+                const result = await PlexiAPI.downloadDataExport(req.id);
+                if (result?.error) {
+                    if (typeof showToast === 'function') {
+                        window.showToast(result.error.message || 'Download failed', 'error');
+                    }
+                    return;
                 }
-                return;
+                const filename = result.filename || `dsar_export_${req.id}.${req.format || 'json'}`;
+                dataExportSaveBlob(result.blob, filename);
+                if (typeof showToast === 'function') window.showToast('Download started', 'success');
+                await refreshList();
+            } catch (err) {
+                console.error('Download failed:', err);
+                if (typeof showToast === 'function') window.showToast('Download failed', 'error');
+            } finally {
+                if (button.isConnected) {
+                    button.disabled = false;
+                    button.textContent = original;
+                }
             }
-            const filename = result.filename || `dsar_export_${req.id}.${req.format || 'json'}`;
-            dataExportSaveBlob(result.blob, filename);
-            if (typeof showToast === 'function') {
-                showToast('Download started', 'success');
-            }
-            await refreshList();
-        } catch (err) {
-            console.error('Download failed:', err);
-            if (typeof showToast === 'function') {
-                showToast('Download failed', 'error');
+        } else {
+            try {
+                const result = await PlexiAPI.downloadDataExport(req.id);
+                if (result?.error) {
+                    if (typeof showToast === 'function') window.showToast(result.error.message || 'Download failed', 'error');
+                    return;
+                }
+                const filename = result.filename || `dsar_export_${req.id}.${req.format || 'json'}`;
+                dataExportSaveBlob(result.blob, filename);
+                if (typeof showToast === 'function') window.showToast('Download started', 'success');
+                await refreshList();
+            } catch (err) {
+                console.error('Download failed:', err);
+                if (typeof showToast === 'function') window.showToast('Download failed', 'error');
             }
         }
     }
@@ -229,22 +396,15 @@ export async function setupDataExport() {
             const result = await PlexiAPI.cancelDataExport(req.id);
             if (result?.error) {
                 if (typeof showToast === 'function') {
-                    showToast(
-                        result.error.message || 'Failed to cancel export',
-                        'error',
-                    );
+                    window.showToast(result.error.message || 'Failed to cancel export', 'error');
                 }
                 return;
             }
-            if (typeof showToast === 'function') {
-                showToast('Export cancelled', 'success');
-            }
+            if (typeof showToast === 'function') window.showToast('Export cancelled', 'success');
             await refreshList();
         } catch (err) {
             console.error('Cancel failed:', err);
-            if (typeof showToast === 'function') {
-                showToast('Cancel failed', 'error');
-            }
+            if (typeof showToast === 'function') window.showToast('Cancel failed', 'error');
         }
     }
 
@@ -256,12 +416,14 @@ export async function setupDataExport() {
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const password = document.getElementById('data-export-password').value;
-        const format = document.getElementById('data-export-format').value || 'json';
+        const password = document.getElementById('data-export-password')?.value;
+        const format = document.getElementById('data-export-format')?.value || 'json';
         const submitBtn = form.querySelector('button[type="submit"]');
-        submitBtn.disabled = true;
-        submitBtn.dataset.originalText = 'Submit Request';
-        submitBtn.innerHTML = renderSpinner('sm') + ' Submitting…';
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.dataset.originalText = 'Submit Request';
+            submitBtn.innerHTML = window.renderSpinner('sm') + ' Submitting…';
+        }
         if (error) error.textContent = '';
 
         try {
@@ -274,25 +436,28 @@ export async function setupDataExport() {
                     msg = 'Incorrect password. Please try again.';
                 }
                 if (error) error.textContent = msg;
-                submitBtn.disabled = false;
-                submitBtn.textContent = 'Submit Request';
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Submit Request';
+                }
                 return;
             }
             if (typeof showToast === 'function') {
-                showToast(
-                    'Data export requested. We will let you know when it is ready.',
-                    'success',
-                );
+                window.showToast('Export requested. We will notify you when it is ready.', 'success');
             }
             modal.classList.add('hidden');
             await refreshList();
         } catch {
             if (error) error.textContent = 'Failed to submit request';
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Submit Request';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Request';
+            }
         } finally {
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Submit Request';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Request';
+            }
         }
     });
 
@@ -313,4 +478,14 @@ export async function setupDataExport() {
 }
 
 // Re-export helpers for potential external use
-export { DATA_EXPORT_STATUS_LABELS, dataExportFormatBytes, dataExportFormatDate, dataExportSaveBlob };
+export {
+    DATA_EXPORT_STATUS_LABELS,
+    DATA_EXPORT_STATUS_HELP,
+    DATA_EXPORT_LIFECYCLE,
+    dataExportFormatBytes,
+    dataExportFormatDate,
+    dataExportTimeLeft,
+    dataExportSaveBlob,
+    renderDataExportIntro,
+    renderDataExportTimeline,
+};

@@ -1,5 +1,5 @@
 /**
- * @fileoverview Reaction methods.
+ * @fileoverview Reaction methods + custom emoji (low-resource: DB+RustFS, no extra container).
  * @module api/reactions
  */
 
@@ -67,10 +67,39 @@ async function getReactionUsers(
   return request("GET", url);
 }
 
+// --- Custom emoji (server-scoped, low-resource) ---
+async function getServerEmojis(serverId) {
+  return request("GET", `/servers/${serverId}/emojis`);
+}
+async function getServerEmoji(serverId, emojiId) {
+  return request("GET", `/servers/${serverId}/emojis/${emojiId}`);
+}
+async function getEmojiCounts(serverId) {
+  return request("GET", `/servers/${serverId}/emojis/counts`);
+}
+async function createCustomEmoji(serverId, name, file) {
+  const form = new FormData();
+  form.append("name", name);
+  form.append("image", file);
+  return request("POST", `/servers/${serverId}/emojis`, form, true);
+}
+async function updateCustomEmoji(serverId, emojiId, name) {
+  return request("PATCH", `/servers/${serverId}/emojis/${emojiId}`, { name });
+}
+async function deleteCustomEmoji(serverId, emojiId) {
+  return request("DELETE", `/servers/${serverId}/emojis/${emojiId}`);
+}
+
 export {
   addReaction,
   removeReaction,
   getReactions,
   getReactionUsers,
+  getServerEmojis,
+  getServerEmoji,
+  getEmojiCounts,
+  createCustomEmoji,
+  updateCustomEmoji,
+  deleteCustomEmoji,
   request,
 };

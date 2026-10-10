@@ -1,75 +1,70 @@
-# Deployment Guide -- Plexichat Client
+# Deployment guide — Plexichat client
 
-This guide explains how to deploy the Plexichat client using pre-built artifacts from GitLab Releases.
+You deploy the Plexichat client as static files. You serve the files with Nginx and you proxy API and gateway requests to the backend.
 
-## Quick Start
+## Before you begin
 
-1. **Download** the latest release from [GitLab Releases](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases)
-2. **Extract** the `dist.zip` archive to your Nginx document root
-3. **Restart** Nginx
-4. **Done!** Your client is live
+You need:
 
-## Prerequisites
+- Nginx 1.14 or newer
+- A domain name
+- A running API backend
+- Python 3.14 on the backend
+- Postgres 18 on the backend
+- Valkey 9.1.1 on the backend
 
-- Nginx web server (any recent version)
-- A publicly accessible domain name (optional, but recommended)
-- The Plexichat API server accessible from clients (can be same domain via proxy, or different domain with CORS enabled)
+You check the client version in `plexichat-client/package.json:3`. The current version is `a.1.0-117`.
 
-## Step-by-Step Deployment
+## Step 1: Download the release
 
-### 1. Download Release Artifacts
+1. Open GitLab Releases.
+2. Download `dist.zip` for your target version.
+3. Verify the version matches `package.json:3`.
 
-Visit the [GitLab Releases page](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases) and download the `dist.zip` archive for your desired version.
+## Step 2: Prepare the server
 
-Example versions: `a.1.0-111`, `a.1.0-86`, etc.
-
-### 2. Prepare Your Server
-
-Create a directory for the client files:
+You create the web root:
 
 ```bash
-sudo mkdir -p /var/www/plexichat-client
+sudo mkdir -p /var/www/plexichat-client/dist
 sudo chown www-data:www-data /var/www/plexichat-client
 ```
 
-### 3. Extract Artifacts
+## Step 3: Extract the artifact
 
 ```bash
 cd /tmp
-wget <release_download_url>/dist.zip  # or download manually
+wget <release_download_url>/dist.zip
 unzip dist.zip -d /var/www/plexichat-client
 ```
 
-### 4. Configure Nginx
+You confirm `dist/index.html` exists after extraction.
 
-Create a new Nginx configuration file:
+## Step 4: Configure Nginx
 
-```bash
-sudo nano /etc/nginx/sites-available/plexichat-client
-```
+You copy `plexichat-client/nginx.conf.example:24` to `/etc/nginx/sites-available/plexichat-client`. You edit the bracketed placeholders and you set `root /var/www/plexichat-client/dist`. You choose one deployment mode.
 
-**Single-Server Deployment** (API on same domain):
+### Option A: Single-server mode (same origin)
+
+You proxy both API and gateway on the same origin:
 
 ```nginx
 server {
     listen 80;
-    listen [::]:80;
     server_name chat.example.com;
-
-    # Redirect HTTP to HTTPS in production
-    # redirect to https;
-
-    root /var/www/plexichat-client;
+    root /var/www/plexichat-client/dist;
     index index.html;
 
-    # Serve static files with long-term caching
-    location ~\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
+    location /assets/ {
         expires 1y;
-        add_header Cache-Control "public, immutable";
-        add_header ETag "";
+        add_header Cache-Control "public, immutable" always;
     }
 
-    # Proxy API requests to backend
+    location ~* \.html$ {
+        expires -1;
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+    }
+
     location /api/ {
         proxy_pass https://api.example.com/api/;
         proxy_set_header Host $host;
@@ -78,7 +73,6 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # Proxy WebSocket connections to server gateway
     location /gateway {
         proxy_pass https://api.example.com/gateway;
         proxy_http_version 1.1;
@@ -90,171 +84,149 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
-    # SPA fallback: serve index.html for all non-matched routes
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
+    location ~ ^/app(/.*)?$ { try_files /app.html =404; }
+    location ~ ^/suite(/.*)?$ { try_files /suite.html =404; }
+    location ~ ^/settings(/.*)?$ { try_files /settings.html =404; }
+    location / { try_files $uri $uri/ /index.html; }
 
-    # Security headers
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
-    add_header X-XSS-Protection "1; mode=block" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 }
 ```
 
-**Multi-Server Deployment** (API on different domain with CORS):
+You use `/gateway`, not `/ws`. You can verify the path in `plexichat/src/api/routes/gateway.py:261` and in `vite.config.js:246`.
 
-```nginx
-server {
-    listen 80;
-    listen [::]:80;
-    server_name chat.example.com;
+### Option B: Multi-server mode (CORS)
 
-    root /var/www/plexichat-client;
-    index index.html;
+You serve static files only and you let the API server handle CORS. You do not add CORS headers in this Nginx.
 
-    # Serve static files with caching
-    location ~\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
-    }
-
-    # SPA fallback
-    location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    # Security headers
-    add_header X-Frame-Options "SAMEORIGIN" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header X-XSS-Protection "1; mode=block" always;
-}
-```
-
-**Important**: Ensure the Plexichat API server has CORS configured to accept requests from your client domain:
-
-```nginx
-# On the API server, add to /api/ location:
-add_header Access-Control-Allow-Origin "$http_origin" always;
-add_header Access-Control-Allow-Credentials "true" always;
-add_header Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS, PATCH" always;
-add_header Access-Control-Allow-Headers "Content-Type, Authorization, X-Requested-With" always;
-```
-
-### 5. Enable the Site
+## Step 5: Enable the site
 
 ```bash
 sudo ln -s /etc/nginx/sites-available/plexichat-client /etc/nginx/sites-enabled/
 ```
 
-### 6. Test and Reload Nginx
+## Step 6: Test and reload
 
 ```bash
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-### 7. Enable HTTPS (Recommended)
+## Step 7: Enable HTTPS
 
-Using Let's Encrypt with Certbot:
+You use Certbot:
 
 ```bash
-sudo certbot certonly --webroot -w /var/www/plexichat-client -d chat.example.com
+sudo certbot certonly --webroot -w /var/www/plexichat-client/dist -d chat.example.com
 ```
 
-Update your Nginx config:
+You add an SSL block:
 
 ```nginx
 server {
     listen 443 ssl http2;
-    listen [::]:443 ssl http2;
     server_name chat.example.com;
-
     ssl_certificate /etc/letsencrypt/live/chat.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/chat.example.com/privkey.pem;
-    
-    # ... rest of config ...
 }
 
-# Redirect HTTP to HTTPS
 server {
     listen 80;
-    listen [::]:80;
     server_name chat.example.com;
-    return 301 https://$server_name$request_uri;
+    return 301 https://$host$request_uri;
 }
 ```
 
-Reload Nginx:
+You reload Nginx again after you add the SSL block.
 
-```bash
-sudo systemctl reload nginx
-```
+## Health checks
+
+You check backend health after you deploy:
+
+| Check | URL | Source |
+| --- | --- | --- |
+| Basic | `GET /health` | `health` |
+| Ready | `GET /api/v1/ready` | `plexichat/src/api/routes/health.py:18` |
+| Capabilities | `GET /api/v1/capabilities` | `src/js/api/core.js` |
+
+You expect `200` for healthy backends.
 
 ## Configuration
 
-### Runtime Configuration
-
-Plexichat Client reads its configuration dynamically at runtime from `/config.js` (defining `window.PLEXICHAT_CONFIG`). This completely removes the need to rebuild static files or Docker images to change settings.
-
-To configure the client, edit the `/config.js` file served in the root directory:
+You edit `/usr/share/nginx/html/config.js`:
 
 ```javascript
 window.PLEXICHAT_CONFIG = {
-  serverUrl: 'https://api.plexichat.com', // Pre-filled default server URL
-  hideServerField: true,                  // Hide server address input for single-server setups
-  defaultTheme: 'ocean'                   // Default visual theme
+  serverUrl: 'https://api.plexichat.com',
+  hideServerField: true,
+  defaultTheme: 'ocean'
 };
 ```
 
-During Docker deployments, you can dynamically mount your configuration file (e.g. `./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro`).
+You mount it in Docker:
 
-The client also:
-- Caches and restores the active connected server URL in `localStorage.plexichat_server_url`.
-- Detects backend API capability structures dynamically at runtime.
+```
+./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
+```
 
-No additional Nginx headers or environment variables are needed.
+You avoid rebuilding for config changes.
 
-## Updates
+### Backend config keys
 
-To update to a new version:
+You set the server host with `server.host`. You do not use `api.host` (`config:54`).
 
-1. Download the new `dist.zip` from [Releases](https://gitlab.plexichat.com/plexichat/plexichat-client/-/releases)
-2. Backup your current deployment:
+You set the prefix with `api_prefix`. You do not use `prefix` (`config:131`). It defaults to `/api/v1`.
+
+You set TLS with `tls`. You do not use `api.ssl` (`config:599`).
+
+You use `aiortc` for WebRTC. You do not default to `mediasoup` (`config:399`).
+
+## Rate limits
+
+You plan for the real limits defined in `plexichat/src/config_defaults.py:273`:
+
+| Scope | Limit | Window | Burst |
+| --- | --- | --- | --- |
+| Global | 25000 | 60 seconds | 5000 |
+| Per user | 10000 | 60 seconds | — |
+| Per user (burst) | 2500 | — | — |
+| Per user | 300000 | 1 hour | — |
+| Per user | 5000000 | 1 day | — |
+| Per IP | 5000 | 60 seconds | — |
+| Per IP (burst) | 1500 | — | — |
+
+These limits are not `100`, `120`, or `60`. You handle `429` with `Retry-After`.
+
+## Update the deployment
+
+1. Download the new `dist.zip`.
+2. Back up current files:
    ```bash
    sudo cp -r /var/www/plexichat-client /var/www/plexichat-client.backup
    ```
-3. Extract the new version:
-   ```bash
-   unzip dist.zip -d /var/www/plexichat-client
-   ```
-4. Restart Nginx:
-   ```bash
-   sudo systemctl reload nginx
-   ```
+3. Extract the new version.
+4. Reload Nginx.
 
-## Troubleshooting
+## Troubleshoot
 
-### 404 Errors on Refresh
+### 404 on refresh
 
-Make sure your Nginx config includes the SPA fallback:
+You add an SPA fallback:
 
 ```nginx
-location / {
-    try_files $uri $uri/ /index.html;
-}
+location / { try_files $uri $uri/ /index.html; }
 ```
 
-### API Requests Failing
+You also map `/app`, `/suite`, and `/settings` to their HTML files. You can verify the mappings in `nginx.conf.example:171`.
 
-1. Check that the API proxy is configured correctly
-2. Verify the API server has CORS enabled
-3. Check browser console for CORS errors
+### API requests fail
 
-### WebSocket Connection Failing
+You check the `/api/` proxy. You check backend CORS settings. You check the browser console for mixed-content or CSP errors.
 
-Ensure WebSocket proxying is configured. The Plexichat server exposes its WebSocket gateway at `/gateway`:
+### Gateway fails
+
+You proxy `/gateway` with WebSocket headers. You set `proxy_http_version 1.1` and you set `Upgrade` and `Connection` headers:
 
 ```nginx
 location /gateway {
@@ -262,6 +234,18 @@ location /gateway {
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
-    # ... other headers ...
 }
 ```
+
+You test with `wss://chat.example.com/gateway`. You do not use `/ws`.
+
+### Cache issues
+
+You serve `/assets/` with `immutable`. You serve `*.html` with `no-store`. You bust the cache with the `?v=` hash query in `vite.config.js:10`.
+
+## Reference files
+
+- You build with `plexichat-client/package.json:3` — version `a.1.0-117`.
+- You bundle with `plexichat-client/vite.config.js:165` — `root: "src"`.
+- You serve with `plexichat-client/nginx.conf.example` — reference Nginx config.
+- You run the container with `plexichat-client/Dockerfile:9` — `nginx:stable-alpine`.

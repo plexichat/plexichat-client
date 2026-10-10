@@ -58,7 +58,7 @@
     padding: var(--space-md);
     border-radius: var(--radius-md);
     margin-bottom: var(--space-lg);
-    font-size: var(--font-sm);
+    font-size: var(--text-sm);
     line-height: 1.5;
     animation: fadeIn 0.3s ease-out;
 }
@@ -201,3 +201,23 @@
     font-weight: normal;
 }
 
+
+/* ==================== Quiet Empty Panels ====================
+   Shared treatment for list/panel empty messages rendered as plain
+   text: centered, muted, with breathing room. Applies to text-only
+   empties across feature panels so they read as one system instead
+   of a dozen ad-hoc paddings. */
+.artifacts-empty,
+.feature-empty,
+.mention-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: var(--space-lg) var(--space-md);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    text-align: center;
+}

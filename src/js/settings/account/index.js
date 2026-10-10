@@ -4,9 +4,7 @@
  */
 
 import { currentUser, setCurrentUser } from '../state.js';
-import { showToast } from '../utils.js';
 import { PlexiAPI } from '../../api.js';
-import { loadSavedTheme } from '../appearance/index.js';
 import { loadCloudSettingsForSettingsPage } from './cloud-settings.js';
 
 /**
@@ -17,7 +15,7 @@ import { loadCloudSettingsForSettingsPage } from './cloud-settings.js';
  * @name initAccount
  */
 export async function initAccount() {
-    await loadSavedTheme();
+    await window.loadSavedTheme();
     await loadCloudSettingsForSettingsPage();
     await loadUser();
 }
@@ -41,7 +39,7 @@ export async function loadUser() {
                 return;
             }
             console.error('Failed to load user:', result.error);
-            showToast('Failed to load user data: ' + (result.error.message || 'Unknown error'), 'error');
+            window.showToast('Failed to load user data: ' + (result.error.message || 'Unknown error'), 'error');
             return;
         }
 
@@ -51,7 +49,7 @@ export async function loadUser() {
         updateAccountDisplay();
     } catch (err) {
         console.error('Exception loading user:', err);
-        showToast('Network error loading user data', 'error');
+        window.showToast('Network error loading user data', 'error');
     }
 }
 
@@ -80,7 +78,7 @@ export function updateAccountDisplay() {
     const avatar = document.getElementById('account-avatar');
     if (avatar) {
         if (typeof renderAvatar === 'function') {
-            renderAvatar(avatar, currentUser);
+            window.renderAvatar(avatar, currentUser);
         } else {
             const color = typeof getAvatarColor === 'function'
                 ? getAvatarColor(currentUser.id)

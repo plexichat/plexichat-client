@@ -10,12 +10,11 @@
             href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
             rel="stylesheet"
         />
-        <link rel="stylesheet" href="/css/entry-main.css" />
         <script src="/config.js?v=a.1.0-117-cfg1"></script>
-        <script type="module" src="/js/theme-init.js"></script>
+        <script src="/js/theme-init.js"></script>
+        <link rel="stylesheet" href="/css/entry-main.css" />
     </head>
     <body class="auth-page">
-        <!-- Layout / default-server / runtime-version bootstrap lives in /js/theme-init.js -->
 
         <div class="auth-container">
             <div class="auth-card">
@@ -199,43 +198,7 @@
 
         <script type="module" src="/js/entry-register.js"></script>
 
-        <script>
-            // Pre-fill invite code and server address from URL params
-            (function () {
-                var params = new URLSearchParams(window.location.search);
-                var inviteCode = params.get("invite");
-                if (inviteCode) {
-                    var el = document.getElementById("invite-code");
-                    if (el) el.value = inviteCode;
-                    document.querySelector(".auth-header h1").textContent =
-                        "You're Invited!";
-                    document.querySelector(".auth-header p").textContent =
-                        "Create an account to get started";
-                }
-
-                var cfg = window.PLEXICHAT_CONFIG || {};
-                var configuredUrl = (cfg.serverUrl || "").trim();
-                var hideField = cfg.hideServerField === true;
-                var serverInput = document.getElementById("server-address");
-                var serverGroup = document.getElementById("server-address-group");
-
-                if (serverInput) {
-                    serverInput.value =
-                        configuredUrl ||
-                        localStorage.getItem("plexichat_server_url") ||
-                        localStorage.getItem("plexichat_server_address") ||
-                        "";
-                }
-
-                if (configuredUrl) {
-                    localStorage.setItem("plexichat_server_url", configuredUrl);
-                }
-
-                if (serverGroup && hideField) {
-                    serverGroup.style.display = "none";
-                }
-            })();
-        </script>
+        <script src="/js/register-page.js"></script>
     </body>
 </html>
 

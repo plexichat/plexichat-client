@@ -156,3 +156,94 @@
     font-size: 11px;
     padding: 4px 10px;
 }
+
+/* --- Global Search Enhancements (core search bridge) --- */
+.search-modal-content .search-scope {
+    display: flex;
+    gap: 6px;
+    margin-bottom: var(--space-sm);
+}
+
+.search-modal-content .scope-btn {
+    padding: 4px 10px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.search-modal-content .scope-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+}
+
+.search-modal-content .search-input-group {
+    position: relative;
+}
+
+.search-modal-content .search-suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0; right: 0;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-top: 4px;
+    z-index: 5;
+    max-height: 160px;
+    overflow-y: auto;
+    box-shadow: var(--shadow);
+}
+.search-modal-content .search-suggestions.hidden { display: none; }
+
+.search-modal-content .sugg-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 6px 10px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.search-modal-content .sugg-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.search-modal-content .search-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 6px;
+}
+
+.search-modal-content .search-hint code {
+    background: var(--bg-secondary);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 11px;
+}
+
+.search-modal-content .search-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-left: auto;
+}
+
+.search-modal-content .search-score {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.search-backend-badge { font-size: 10px; padding: 2px 6px; border-radius: 10px; background: var(--bg-secondary); color: var(--text-muted); margin-left: 8px; }
+
+.search-backend-badge.low { background: #1a3a2a; color: #6ee7b7; border: 1px solid #065f46; }
+
+.search-backend-badge.high { background: #2a1a3a; color: #c4b5fd; border: 1px solid #5b21b6; }
+
+.search-health-note { font-size: 11px; color: var(--text-muted); background: var(--bg-secondary); padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
+
+.search-health-note.hidden { display: none; }

@@ -1,99 +1,174 @@
-# Plexichat CSS Architecture
+# Plexichat CSS architecture
 
-This directory contains the modular CSS architecture for the Plexichat web client.
+You find styles in `src/css/`. You import them through `entry-main.css` and you build them with Vite.
 
-## Structure
+## Directory structure
 
 ```
 css/
-+-- main.css              # Main entry point - imports all modules
-+-- base/                 # Foundation styles
-|   +-- reset.css         # CSS reset/normalize
++-- entry-main.css        # Main entry — imports all modules
++-- base/                 # Foundation
+|   +-- reset.css         # Reset and normalization
 |   +-- variables.css     # CSS custom properties
-|   +-- typography.css    # Font and text styles
-+-- components/           # Reusable UI components
-|   +-- buttons.css       # Button styles
-|   +-- inputs.css        # Form inputs
-|   +-- modals.css        # Modal dialogs
-|   +-- cards.css         # Card components
-|   +-- avatars.css       # Avatar styles
-|   +-- badges.css        # Badges and indicators
-|   +-- tooltips.css      # Tooltip styles
-|   +-- context-menu.css  # Right-click menus
+|   +-- typography.css    # Fonts and text
++-- components/           # Reusable UI
+|   +-- buttons.css       # Buttons
+|   +-- inputs.css        # Inputs
+|   +-- modals.css        # Modals
+|   +-- cards.css         # Cards
+|   +-- avatars.css       # Avatars
+|   +-- badges.css        # Badges
+|   +-- tooltips.css      # Tooltips
+|   +-- context-menu.css  # Context menus
 |   +-- emoji-picker.css  # Emoji picker
-|   +-- toast.css         # Toast notifications
+|   +-- toast.css         # Toasts
 +-- layout/               # Page structure
-|   +-- grid.css          # Grid utilities
-|   +-- sidebar.css       # Sidebar layouts
-|   +-- header.css        # Header styles
-|   +-- main-content.css  # Main content area
+|   +-- grid.css          # Grid helpers and auth page layout
+|   +-- sidebar.css       # Sidebars and settings navigation
+|   +-- header.css        # Header
+|   +-- main-content.css  # Main area
 |   +-- user-panel.css    # User panel and voice
-+-- features/             # Feature-specific styles
-|   +-- messages.css      # Message display
-|   +-- channels.css      # Channel list
-|   +-- servers.css       # Server list
-|   +-- members.css       # Member list
-|   +-- friends.css       # Friends list
-|   +-- voice.css         # Voice/video
+|   +-- suite-shell.css   # PlexiSuite standalone/overlay shell
++-- features/             # Feature styles
+|   +-- messages.css      # Messages
+|   +-- channels.css      # Channels
+|   +-- servers.css       # Servers
+|   +-- members.css       # Members
+|   +-- friends.css       # Friends
+|   +-- voice.css         # Voice and video
 |   +-- settings.css      # Settings page
-+-- themes/               # Layout mode themes
-|   +-- classic.css       # Gaming-focused layout
-|   +-- next.css          # Professional layout
-+-- utilities/            # Helper styles
-    +-- animations.css    # Keyframes
++-- suite/                # PlexiSuite app surfaces
+|   +-- launcher.css      # Launcher, app/recent cards
+|   +-- plexisum.css      # PlexiSum spreadsheet app
++-- themes/               # Layout modes
+|   +-- next.css          # Next (sole layout mode)
++-- utilities/            # Helpers
+    +-- animations.css    # Keyframes and loaders
     +-- helpers.css       # Utility classes
-    +-- responsive.css    # Media queries
+    +-- responsive.css    # Media queries and mobile layout
 ```
 
-## Theme System
+You confirm this list in the `css/` directory.## Theme system
 
-### Layout Modes
-Plexichat supports two layout modes:
-- **Classic** (`theme-classic`): Compact, gaming-focused
-- **Next** (`theme-next`): Spacious, professional
+You support one layout mode:
 
-Apply via class on `<body>`:
+| Mode | Class | Style |
+| --- | --- | --- |
+| Next | `theme-next` | Spacious, flat surfaces, squircle geometry |
+
+`themes/classic.css` was removed; `theme-next` is the sole layout mode. The
+mode is applied as a class on `<body>`:
+
 ```html
-<body class="theme-classic">
 <body class="theme-next">
 ```
 
-### Color Themes
-Independent of layout mode, color themes are applied via `data-theme` attribute:
-- dark, light, midnight, forest, ocean, sunset, nord
+You support color themes with `data-theme` on `<html>`:
+
+- `dark`, `light`, `midnight`, `abyss`, `forest`, `ocean`, `sunset`, `nord`
+
+Example:
 
 ```html
 <html data-theme="ocean">
 ```
 
-### Combining Themes
-Users can combine any layout mode with any color theme:
-- Classic + Dark
-- Next + Ocean
-- etc.
+You can combine the layout mode with any color theme.
 
-## CSS Variables
+## CSS variables
 
-Key variables defined in `base/variables.css`:
-- `--bg-primary`, `--bg-secondary`, `--bg-tertiary`, `--bg-hover`
-- `--text-primary`, `--text-secondary`, `--text-muted`
-- `--accent`, `--accent-hover`
-- `--success`, `--warning`, `--error`
-- `--space-xs` through `--space-2xl`
-- `--radius`, `--radius-lg`, etc.
+You define variables in `base/variables.css` and you reuse them across modules.
+All colors are OKLCH primitives; components consume the semantic aliases.
+
+| Variable | Purpose |
+| --- | --- |
+| `--bg-primary` | Primary background |
+| `--bg-secondary` | Secondary background |
+| `--bg-tertiary` | Tertiary background |
+| `--bg-hover` | Hover background |
+| `--text-primary` | Primary text |
+| `--text-secondary` | Secondary text |
+| `--text-muted` | Muted text |
+| `--accent` | Accent color |
+| `--accent-hover` | Accent hover color |
+| `--accent-rgb` | Accent as `r, g, b` triplet for `rgb(var(--accent-rgb), a)` |
+| `--success`, `--warning`, `--error` | Status colors |
+| `--space-xs` to `--space-2xl` | Spacing scale |
+| `--radius`, `--radius-lg` | Corner radius |
+
+### Squircle radii
+
+Anything that reads as a rounded rectangle (cards, fields, buttons, pills,
+menus) uses the `--sq*` presets together with `corner-shape`:
+
+```css
+.widget {
+    border-radius: var(--sq);
+    corner-shape: var(--corner-smoothing);
+}
+```
+
+| Variable | Value |
+| --- | --- |
+| `--sq-sm` | 8px |
+| `--sq` | 12px |
+| `--sq-lg` | 16px |
+| `--sq-xl` | 22px |
+| `--sq-2xl` | 28px |
+| `--corner-smoothing` | elliptical fallback; upgrades to `squircle` via `@supports (corner-shape: squircle)` |
+
+### Motion system
+
+Animations are snappy and springy. Entrances use `--ease-out`, playful pops
+(reactions, toggles, hover actions) use `--ease-spring`, exits and moves use
+`--ease-swift`. Durations: `--dur-fast` (120ms), `--dur` (180ms), `--dur-slow`
+(280ms), `--dur-slower` (420ms).
+
+`base/reset.css` collapses every transition and animation under
+`prefers-reduced-motion: reduce`.
+
+### Surfaces and elevation
+
+| Variable | Purpose |
+| --- | --- |
+| `--surface-hover` | Interactive hover tint (white on dark themes, black on light) |
+| `--surface-active` | Pressed/active tint |
+| `--surface-selected` | Selected-item tint (accent-based) |
+| `--shadow-xs`, `--shadow-menu`, `--shadow-pop` | Layered elevation for cards, menus, popovers |
+| `--focus-ring` | Keyboard focus ring |
+
+Interactive rows (messages, channel items, nav links) use the `--surface-*`
+tints instead of opaque `--bg-hover` fills, so hover states stay subtle on any
+theme. Message avatars and server icons are squircles; server icons morph to a
+circle on hover.
+
+You set accent variables at runtime with `public/js/theme-init.js`. You store the
+accent in `localStorage.plexichat-accent`; the runtime value is pinned as an
+inline style on `<html>` and takes precedence over theme blocks.
 
 ## Usage
 
-Include `main.css` in your HTML:
+You include the main CSS in HTML:
+
 ```html
-<link rel="stylesheet" href="/static/css/main.css">
+<link rel="stylesheet" href="/css/entry-main.css">
 ```
+
+You let Vite hash the output in `dist/assets/`. You cache `/assets/` as `immutable` in `nginx.conf.example:131` and you serve HTML as `no-store`.
+
+## Build and deploy
+
+You build with `vite build` (`package.json:7`). You hash filenames with `vite.config.js:10`. You copy `public/favicon.svg` and `public/robots.txt` verbatim. You serve the client from `nginx:stable-alpine` (`Dockerfile:9`). You target backend `postgres 18`, `valkey 9.1.1`, and `python 3.14`.
 
 ## Development
 
-When adding new styles:
-1. Identify the appropriate module
-2. Add styles to that module
-3. Use CSS variables for colors and spacing
-4. Test in both layout modes
-5. Test responsive behavior
+You follow these steps when you add styles:
+
+1. Choose the correct module folder (`base`, `components`, `layout`, `features`, `suite`, `themes`, or `utilities`).
+2. Add styles to that module file.
+3. Use CSS variables for color and spacing; use `--sq*` + `corner-shape` for rounded rectangles and `--ease-*`/`--dur-*` for motion.
+4. Interactive rows use `--surface-hover`/`--surface-selected` tints, not opaque fills.
+5. Test the `theme-next` layout with at least one dark and the light color theme.
+6. Test responsive behavior on mobile.
+
+You run lint with `npm run lint`. You check stylelint for `src/**/*.css` and you verify both themes in the browser.

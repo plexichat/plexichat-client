@@ -1,3 +1,27 @@
+import {
+  DB_NAME_BASE,
+  DB_VERSION,
+  DB_OPEN_TIMEOUT_MS,
+  ENCRYPT_CONCURRENCY,
+  MESSAGE_CACHE_CAP_PER_CHANNEL,
+  RELATIONSHIP_STORE,
+  getNamespacedDBName as _getNamespacedDBName,
+  getRelationshipStorageKey as _getRelationshipStorageKey,
+  normalizeCreatedAt,
+  normalizeMessageRecord,
+} from "./state-helpers.js";
+import {
+  evictMessagesByIds as _evictMessagesByIds,
+  enforceMessageCap as _enforceMessageCap,
+  evictExpiredMessages as _evictExpiredMessages,
+} from "./state/eviction.js";
+import { ratchetIntervalCache } from "./state/ratchet.js";
+import { clearCacheImpl, clearCachedRelationshipsImpl } from "./state/clear.js";
+
+function evictMessagesByIds(ids) { return _evictMessagesByIds(AppState, ids); }
+function enforceMessageCap(channelId) { return _enforceMessageCap(AppState, channelId); }
+function evictExpiredMessages(channelId) { return _evictExpiredMessages(AppState, channelId); }
+
 /**
  * Plexichat State Management & IndexedDB Cache
  */
@@ -30,19 +54,44 @@ var AppState = window.AppState || {
   },
 };
 
-const DB_NAME = "PlexichatCache";
-const DB_VERSION = 2;
-const DB_OPEN_TIMEOUT_MS = 1500;
+function getNamespacedDBName(userId) {
+  if (userId) return `${DB_NAME_BASE}:${String(userId)}`;
+  return _getNamespacedDBName(AppState);
+}
+const DB_NAME = DB_NAME_BASE; // legacy export; use getNamespacedDBName() for opens/deletes
+
+function getRelationshipStorageKey(userId) {
+  if (userId) return `plexichat_relationships:${String(userId)}`;
+  return _getRelationshipStorageKey(AppState);
+}
+
+function _awaitTx(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error("IndexedDB transaction failed"));
+    tx.onabort = () => reject(tx.error || new Error("IndexedDB transaction aborted"));
+  });
+}
+void _awaitTx;
 
 window.initDB = initDB;
 async function initDB() {
+  const namespacedName = getNamespacedDBName();
   return new Promise((resolve) => {
     let request;
     let settled = false;
+    let pendingDb = null;
     const settle = (result = null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timeoutId);
+      // If we timed out but the open later succeeded, close the leaked connection
+      if (pendingDb && result === null) {
+        try {
+          pendingDb.close();
+        } catch {}
+        if (AppState.db === pendingDb) AppState.db = null;
+      }
       resolve(result);
     };
 
@@ -52,7 +101,7 @@ async function initDB() {
     }, DB_OPEN_TIMEOUT_MS);
 
     try {
-      request = indexedDB.open(DB_NAME, DB_VERSION);
+      request = indexedDB.open(namespacedName, DB_VERSION);
     } catch (error) {
       console.warn(
         "IndexedDB open threw synchronously; continuing without cache.",
@@ -79,7 +128,16 @@ async function initDB() {
 
     request.onsuccess = () => {
       const db = request.result;
+      pendingDb = db;
+      if (settled) {
+        // Already timed out — don't adopt leaked connection (L1 fix)
+        try {
+          db.close();
+        } catch {}
+        return;
+      }
       AppState.db = db;
+      AppState._dbName = namespacedName;
       db.onversionchange = () => {
         console.warn(
           "IndexedDB version changed; closing stale cache connection.",
@@ -101,11 +159,22 @@ async function initDB() {
 
     request.onupgradeneeded = (event) => {
       const db = event.target.result;
+      const oldVersion = event.oldVersion;
+      const tx = event.target.transaction;
 
       if (!db.objectStoreNames.contains("messages")) {
         const msgStore = db.createObjectStore("messages", { keyPath: "id" });
         msgStore.createIndex("channel_id", "channel_id", { unique: false });
         msgStore.createIndex("created_at", "created_at", { unique: false });
+      } else if (oldVersion < 3) {
+        // Ensure indexes exist on upgrade
+        const msgStore = tx.objectStore("messages");
+        if (!msgStore.indexNames.contains("channel_id")) {
+          msgStore.createIndex("channel_id", "channel_id", { unique: false });
+        }
+        if (!msgStore.indexNames.contains("created_at")) {
+          msgStore.createIndex("created_at", "created_at", { unique: false });
+        }
       }
 
       if (!db.objectStoreNames.contains("servers")) {
@@ -120,12 +189,150 @@ async function initDB() {
       if (!db.objectStoreNames.contains("users")) {
         db.createObjectStore("users", { keyPath: "id" });
       }
+
+      if (!db.objectStoreNames.contains(RELATIONSHIP_STORE)) {
+        db.createObjectStore(RELATIONSHIP_STORE, { keyPath: "id" });
+      }
+
+      // M2 migration: normalize existing message records and disambiguate id drift
+      if (oldVersion > 0 && oldVersion < 3 && db.objectStoreNames.contains("messages")) {
+        const msgStore = tx.objectStore("messages");
+        const cursorReq = msgStore.openCursor();
+        cursorReq.onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (!cursor) return;
+          const val = cursor.value;
+          const normalized = normalizeMessageRecord(val);
+          let needsPut = false;
+          if (String(val.id) !== normalized.id) needsPut = true;
+          if (val.created_at !== normalized.created_at) needsPut = true;
+          if (val.edited_at === undefined || val.edited === undefined) needsPut = true;
+          // If plaintext and encrypted coexisted, strip plaintext on migration (C1)
+          if (val._encrypted_content && val.content) {
+            // Keep only ciphertext; content will be reconstructed on read
+            delete normalized.content;
+            needsPut = true;
+          }
+          if (needsPut) {
+            // If id changed string-wise, delete old key first then put normalized
+            if (String(val.id) !== normalized.id) {
+              cursor.delete();
+              msgStore.put(normalized);
+            } else {
+              cursor.update(normalized);
+            }
+          }
+          cursor.continue();
+        };
+      }
+
+      // M3 migration: move _is_relationship entries from users to relationships store
+      if (oldVersion > 0 && oldVersion < 3 && db.objectStoreNames.contains("users") && db.objectStoreNames.contains(RELATIONSHIP_STORE)) {
+        const userStore = tx.objectStore("users");
+        const relStore = tx.objectStore(RELATIONSHIP_STORE);
+        const cursorReq = userStore.openCursor();
+        cursorReq.onsuccess = (e) => {
+          const cursor = e.target.result;
+          if (!cursor) return;
+          const val = cursor.value;
+          if (val && val._is_relationship) {
+            relStore.put(val);
+            cursor.delete();
+          }
+          cursor.continue();
+        };
+      }
     };
   });
 }
 
+function _isDbNamespacedForCurrentUser() {
+  if (!AppState.db || !AppState._dbName) return true;
+  return AppState._dbName === getNamespacedDBName();
+}
+void _isDbNamespacedForCurrentUser;
+
+async function ensureDbForCurrentUser() {
+  const expected = getNamespacedDBName();
+  if (!AppState.db) {
+    if (AppState.currentUser?.id) {
+      await window.initDB();
+    }
+    return;
+  }
+  if (AppState._dbName !== expected) {
+    try {
+      AppState.db.close();
+    } catch {}
+    AppState.db = null;
+    AppState._dbName = null;
+    await window.initDB();
+  }
+}
+
 async function cacheMessages(channelId, messages) {
+  await ensureDbForCurrentUser();
   if (!AppState.db || !channelId) return;
+
+  // Cache-at-rest encryption is mandatory: the cache must never hold
+  // plaintext message content. Ensure the module is initialized with the
+  // session token before writing; if it genuinely cannot be (no token
+  // available), skip the write loudly rather than degrade to plaintext.
+  // Only attempt lazy init when the API is actually bootstrapped and can
+  // produce a session token; a truthy PLEXICHAT_API_READY promise alone is
+  // not enough to derive a key.
+  const canGetToken =
+    window.PlexiAPI && typeof window.PlexiAPI.getToken === "function";
+  if (
+    window.PlexiCrypto &&
+    !PlexiCrypto.isReady() &&
+    AppState.currentUser &&
+    canGetToken
+  ) {
+    try {
+      await PlexiCrypto.init(
+        AppState.currentUser.id,
+        window.PlexiAPI.getToken() || null,
+      );
+    } catch (e) {
+      console.error("Failed to init crypto for cache write:", e);
+    }
+  }
+  if (!window.PlexiCrypto) {
+    console.error(
+      "PlexiCrypto: module unavailable; refusing to cache " +
+        `${messages?.length ?? 0} message(s) in plaintext`,
+    );
+    return;
+  }
+  if (window.PlexiCrypto && !PlexiCrypto.isReady()) {
+    // Single consolidated signal: when init() already logged the root cause
+    // (missing session token), the batch refusal is implied — repeating it
+    // here would double-report one condition. For any other unavailability,
+    // surface the refusal once per degraded phase (re-armed by a successful
+    // init/clear in crypto.js), then stay silent for repeat batches.
+    // The diagnostic API is guarded so a stale crypto build can never turn
+    // this failure path into a throw; it falls back to the legacy property.
+    const hasDiagnostics =
+      typeof PlexiCrypto.missingCredentialsLogged === "function" &&
+      typeof PlexiCrypto.noteRefusalWarning === "function";
+    const causeLogged =
+      hasDiagnostics && PlexiCrypto.missingCredentialsLogged();
+    let firstRefusal;
+    if (hasDiagnostics) {
+      firstRefusal = PlexiCrypto.noteRefusalWarning();
+    } else {
+      firstRefusal = !PlexiCrypto._warnedRefusal;
+      PlexiCrypto._warnedRefusal = true;
+    }
+    if (!causeLogged && firstRefusal) {
+      console.error(
+        "PlexiCrypto: cache encryption unavailable; refusing to cache " +
+          `${messages?.length ?? 0} message(s) in plaintext`,
+      );
+    }
+    return;
+  }
 
   // If we are caching a batch of messages (like from loadMessages),
   // we should ideally clear the existing ones first to ensure deletions are reflected.
@@ -134,131 +341,242 @@ async function cacheMessages(channelId, messages) {
   // as seen in MessageState.loadMessages.
 
   const preparedMessages = [];
-  // Encrypt all messages BEFORE starting the transaction
-  for (const msg of messages) {
-    const encryptedMsg = { ...msg, channel_id: channelId };
-    if (window.PlexiCrypto && PlexiCrypto.isReady()) {
-      try {
-        // Store encrypted content separately but KEEP original content
-        // This ensures messages display correctly even if crypto fails later
-        encryptedMsg._encrypted_content = await PlexiCrypto.encrypt(
-          msg.content,
-        );
-      } catch (e) {
-        console.warn("Failed to encrypt message for cache:", e);
+  // Encrypt all messages BEFORE starting the transaction. WebCrypto
+  // operations are serialized by the browser on a background thread, so
+  // awaiting each encrypt() one-by-one adds a full event-loop round trip per
+  // message (hundreds of them on a large channel load). Run them with a
+  // bounded pool of concurrent workers instead: results keep message order
+  // via index writes, and the pool bound keeps the crypto queue from
+  // flooding. Note PBKDF2 key derivation is NOT repeated here — the key is
+  // derived once in init() and reused for every message.
+  let encryptCursor = 0;
+  const encryptWorker = async () => {
+    while (encryptCursor < messages.length) {
+      const i = encryptCursor++;
+      const msg = messages[i];
+      // C1: keep ONLY ciphertext — never store plaintext content at rest
+      let encryptedMsg = { ...msg, channel_id: String(channelId) };
+      encryptedMsg = normalizeMessageRecord(encryptedMsg);
+      if (window.PlexiCrypto && PlexiCrypto.isReady()) {
+        try {
+          const enc = await PlexiCrypto.encrypt(msg.content);
+          // Store ciphertext and REMOVE plaintext
+          encryptedMsg._encrypted_content = enc;
+          delete encryptedMsg.content;
+          // Also strip any other plaintext-carrying fields if they mirror content
+        } catch (e) {
+          // Fail closed per message: a failed encryption must never leave a
+          // plaintext entry behind.
+          console.error(
+            "Failed to encrypt message for cache; skipping write:",
+            e,
+          );
+          encryptedMsg = null;
+        }
       }
+      preparedMessages[i] = encryptedMsg;
     }
-    preparedMessages.push(encryptedMsg);
-  }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(ENCRYPT_CONCURRENCY, messages.length) },
+      encryptWorker,
+    ),
+  );
+  // Drop messages whose encryption failed (fail-closed skips). Index writes
+  // keep the surviving messages in their original relative order.
+  const encodable = preparedMessages.filter(Boolean);
+  if (encodable.length === 0) return;
 
-  // Now store all prepared messages in a single transaction
-  const tx = AppState.db.transaction("messages", "readwrite");
-  const store = tx.objectStore("messages");
-  for (const encryptedMsg of preparedMessages) {
-    store.put(encryptedMsg);
+  // H1: await durability with tx.oncomplete/onerror
+  await new Promise((resolve, reject) => {
+    const tx = AppState.db.transaction("messages", "readwrite");
+    const store = tx.objectStore("messages");
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error("cacheMessages tx failed"));
+    tx.onabort = () => reject(tx.error || new Error("cacheMessages tx aborted"));
+    for (const encryptedMsg of encodable) {
+      const req = store.put(encryptedMsg);
+      req.onerror = () => {
+        console.warn("cacheMessages put failed for", encryptedMsg.id, req.error);
+      };
+    }
+  }).catch((e) => {
+    console.error("cacheMessages transaction failed:", e);
+    throw e;
+  });
+
+  // H4: enforce LRU cap and TTL eviction per channel after write
+  try {
+    await enforceMessageCap(String(channelId));
+    await evictExpiredMessages(String(channelId));
+  } catch (e) {
+    console.warn("Post-write eviction failed:", e);
   }
 }
 
 async function getCachedMessages(channelId, limit = 50) {
+  await ensureDbForCurrentUser();
   if (!AppState.db) return [];
-  return new Promise((resolve) => {
+  const boundedLimit = Math.min(Math.max(limit, 1), MESSAGE_CACHE_CAP_PER_CHANNEL);
+  // H4: bounded read via cursor — avoid materializing entire channel history
+  const rawMessages = await new Promise((resolve) => {
+    const msgs = [];
     const tx = AppState.db.transaction("messages", "readonly");
     const store = tx.objectStore("messages");
     const index = store.index("channel_id");
-    const request = index.getAll(channelId);
-    request.onsuccess = async () => {
-      let messages = request.result || [];
-
-      // Decrypt messages if encrypted
-      // Initialize crypto if needed before decrypting
-      if (
-        window.PlexiCrypto &&
-        !PlexiCrypto.isReady() &&
-        AppState.currentUser &&
-        window.PLEXICHAT_API_READY
-      ) {
-        try {
-          await PlexiCrypto.init(
-            AppState.currentUser.id,
-            window.PLEXICHAT_API_READY.token,
-          );
-        } catch (e) {
-          console.warn("Failed to init crypto for cache decryption:", e);
-        }
+    // Use index iteration; limit via cursor count rather than getAll()
+    const range = IDBKeyRange.only(String(channelId));
+    const cursorReq = index.openCursor(range, "prev");
+    let count = 0;
+    cursorReq.onsuccess = (e) => {
+      const cursor = e.target.result;
+      if (!cursor || count >= boundedLimit) {
+        resolve(msgs);
+        return;
       }
-
-      if (window.PlexiCrypto && PlexiCrypto.isReady() && messages.length > 0) {
-        const decryptionPromises = messages.map(async (msg) => {
-          if (msg._encrypted_content) {
-            try {
-              const decrypted = await PlexiCrypto.decrypt(
-                msg._encrypted_content,
-              );
-              // Only use decrypted content if it's valid
-              if (
-                decrypted &&
-                decrypted !== "[encrypted]" &&
-                decrypted !== "null"
-              ) {
-                return { ...msg, content: decrypted };
-              }
-            } catch (e) {
-              // Decryption failed, but original content is still intact
-              console.warn(
-                "Failed to decrypt message cache, using original:",
-                e,
-              );
-            }
-          }
-          return msg;
-        });
-        messages = await Promise.all(decryptionPromises);
-      }
-
-      messages.sort((a, b) => a.created_at - b.created_at);
-      // Return more messages for search, but limit for display
-      resolve(messages.slice(-limit));
+      msgs.push(cursor.value);
+      count++;
+      cursor.continue();
     };
-    request.onerror = () => resolve([]);
+    cursorReq.onerror = () => resolve([]);
+    tx.onerror = () => resolve(msgs);
   });
+
+  if (rawMessages.length === 0) return [];
+
+  // Decrypt messages if encrypted
+  if (
+    window.PlexiCrypto &&
+    !PlexiCrypto.isReady() &&
+    AppState.currentUser &&
+    (window.PLEXICHAT_API_READY || window.PlexiAPI)
+  ) {
+    try {
+      const canGetToken =
+        window.PlexiAPI && typeof window.PlexiAPI.getToken === "function";
+      if (canGetToken) {
+        await PlexiCrypto.init(
+          AppState.currentUser.id,
+          window.PlexiAPI.getToken() || null,
+        );
+      }
+    } catch (e) {
+      console.error("Failed to init crypto for cache decryption:", e);
+    }
+  }
+
+  const failedIds = [];
+  let messages;
+  if (window.PlexiCrypto && PlexiCrypto.isReady()) {
+    const results = await Promise.all(
+      rawMessages.map(async (msg) => {
+        // C1 fail-closed: only return messages whose ciphertext decrypts
+        if (!msg._encrypted_content) {
+          // Zombie plaintext row from pre-fix cache — treat as undecryptable
+          failedIds.push(msg.id);
+          return null;
+        }
+        try {
+          const decrypted = await PlexiCrypto.decrypt(msg._encrypted_content);
+          if (
+            decrypted != null &&
+            decrypted !== "[encrypted]" &&
+            decrypted !== "null"
+          ) {
+            return { ...msg, content: decrypted };
+          }
+          failedIds.push(msg.id);
+          return null;
+        } catch (e) {
+          console.warn("Failed to decrypt message cache; evicting:", msg.id, e);
+          failedIds.push(msg.id);
+          return null;
+        }
+      }),
+    );
+    messages = results.filter(Boolean);
+  } else {
+    // Crypto not ready: fail closed — do not return plaintext fallback
+    console.warn("PlexiCrypto not ready; refusing to return plaintext cache");
+    return [];
+  }
+
+  // M1: gracefully evict undecryptable zombie rows (re-encrypt failure / rotation)
+  if (failedIds.length > 0) {
+    try {
+      await evictMessagesByIds(failedIds);
+    } catch (e) {
+      console.warn("Failed to evict undecryptable rows:", e);
+    }
+  }
+
+  messages.sort((a, b) => normalizeCreatedAt(a.created_at) - normalizeCreatedAt(b.created_at));
+  return messages.slice(-boundedLimit);
 }
 
 async function clearChannelMessages(channelId) {
-  if (!AppState.db || !channelId) return;
-  return new Promise((resolve) => {
+  if (!AppState.db || !channelId) return false;
+  return new Promise((resolve, reject) => {
     const tx = AppState.db.transaction("messages", "readwrite");
     const store = tx.objectStore("messages");
     const index = store.index("channel_id");
-    const request = index.openKeyCursor(IDBKeyRange.only(channelId));
-
+    const request = index.openKeyCursor(IDBKeyRange.only(String(channelId)));
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error("clearChannelMessages failed"));
+    tx.onabort = () => reject(tx.error || new Error("clearChannelMessages aborted"));
     request.onsuccess = (event) => {
       const cursor = event.target.result;
       if (cursor) {
         store.delete(cursor.primaryKey);
         cursor.continue();
-      } else {
-        resolve(true);
       }
     };
-    request.onerror = () => resolve(false);
+    request.onerror = () => reject(request.error || new Error("clearChannelMessages cursor failed"));
+  }).catch((e) => {
+    console.warn("clearChannelMessages failed:", e);
+    return false;
   });
 }
 
 async function deleteCachedMessage(messageId) {
-  if (!AppState.db || !messageId) return;
-  const tx = AppState.db.transaction("messages", "readwrite");
-  const store = tx.objectStore("messages");
-  // Ensure we handle both string and numeric IDs correctly
-  store.delete(String(messageId));
+  if (!AppState.db || !messageId) return false;
+  return new Promise((resolve, reject) => {
+    const tx = AppState.db.transaction("messages", "readwrite");
+    const store = tx.objectStore("messages");
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error("deleteCachedMessage failed"));
+    tx.onabort = () => reject(tx.error || new Error("deleteCachedMessage aborted"));
+    // Handle id drift: delete both string and raw forms
+    const req1 = store.delete(String(messageId));
+    req1.onerror = () => console.warn("deleteCachedMessage delete failed", req1.error);
+    try {
+      const req2 = store.delete(messageId);
+      req2.onerror = () => {};
+    } catch {}
+  }).catch((e) => {
+    console.warn("deleteCachedMessage failed:", e);
+    return false;
+  });
 }
 
 async function cacheServers(servers) {
-  if (!AppState.db) return;
-  const tx = AppState.db.transaction("servers", "readwrite");
-  const store = tx.objectStore("servers");
-  for (const server of servers) {
-    store.put(server);
-  }
+  await ensureDbForCurrentUser();
+  if (!AppState.db || !servers?.length) return false;
+  return new Promise((resolve, reject) => {
+    const tx = AppState.db.transaction("servers", "readwrite");
+    const store = tx.objectStore("servers");
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error("cacheServers failed"));
+    tx.onabort = () => reject(tx.error || new Error("cacheServers aborted"));
+    for (const server of servers) {
+      const req = store.put(server);
+      req.onerror = () => console.warn("cacheServers put failed", req.error);
+    }
+  }).catch((e) => {
+    console.error("cacheServers transaction failed:", e);
+    return false;
+  });
 }
 
 async function getCachedServers() {
@@ -344,10 +662,20 @@ async function deleteCachedChannel(channelId) {
 }
 
 async function cacheUser(user) {
-  if (!AppState.db || !user) return;
-  const tx = AppState.db.transaction("users", "readwrite");
-  const store = tx.objectStore("users");
-  store.put(user);
+  await ensureDbForCurrentUser();
+  if (!AppState.db || !user) return false;
+  return new Promise((resolve, reject) => {
+    const tx = AppState.db.transaction("users", "readwrite");
+    const store = tx.objectStore("users");
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error || new Error("cacheUser failed"));
+    tx.onabort = () => reject(tx.error || new Error("cacheUser aborted"));
+    const req = store.put(user);
+    req.onerror = () => console.warn("cacheUser put failed", req.error);
+  }).catch((e) => {
+    console.error("cacheUser transaction failed:", e);
+    return false;
+  });
 }
 
 async function getCachedUser(userId) {
@@ -362,25 +690,122 @@ async function getCachedUser(userId) {
 }
 
 async function cacheRelationships(relationships) {
-  if (!AppState.db) return;
-  const tx = AppState.db.transaction("users", "readwrite");
-  const store = tx.objectStore("users");
-  for (const rel of relationships) {
-    // Store relationships as users with a special flag if needed,
-    // but for now just caching the user data part is useful
-    store.put({ ...rel, id: rel.user_id, _is_relationship: true });
+  await ensureDbForCurrentUser();
+  const rels = Array.isArray(relationships) ? relationships : [];
+  // H3: namespace localStorage key per user; encrypt if crypto ready
+  const relKey = getRelationshipStorageKey();
+  // Prefer dedicated relationships store (M3) — avoids colliding with users store
+  if (AppState.db) {
+    await new Promise((resolve, reject) => {
+      const storeName = AppState.db.objectStoreNames.contains(RELATIONSHIP_STORE)
+        ? RELATIONSHIP_STORE
+        : "users";
+      const tx = AppState.db.transaction(storeName, "readwrite");
+      const store = tx.objectStore(storeName);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error || new Error("cacheRelationships tx failed"));
+      tx.onabort = () => reject(tx.error || new Error("cacheRelationships tx aborted"));
+      for (const rel of rels) {
+        const rec = { ...rel, id: String(rel.user_id), _is_relationship: true };
+        const req = store.put(rec);
+        req.onerror = () => console.warn("cacheRelationships put failed", req.error);
+      }
+      // If using legacy users store, the migration will move them later
+    }).catch((e) => console.warn("cacheRelationships IndexedDB failed:", e));
   }
-  // Also store the full list in a special key
-  localStorage.setItem(
-    "plexichat_relationships",
-    JSON.stringify(relationships),
-  );
+  // Also store in namespaced localStorage; encrypt consistent with message cache when possible
+  try {
+    let payload = JSON.stringify(rels);
+    if (window.PlexiCrypto && PlexiCrypto.isReady()) {
+      try {
+        payload = await PlexiCrypto.encrypt(payload);
+      } catch (e) {
+        console.warn("Failed to encrypt relationships for localStorage:", e);
+      }
+    }
+    localStorage.setItem(relKey, payload);
+    // Remove legacy global key to avoid cross-account leak
+    if (relKey !== "plexichat_relationships") {
+      try {
+        localStorage.removeItem("plexichat_relationships");
+      } catch {}
+    }
+  } catch (e) {
+    console.warn("Failed to write relationships to localStorage:", e);
+  }
+  return true;
 }
 
 async function getCachedRelationships() {
+  const relKey = getRelationshipStorageKey();
+  const tryParse = async (raw) => {
+    if (raw == null) return null;
+    // Detect encrypted payload
+    if (typeof raw === "string" && raw.startsWith("ENC:C")) {
+      if (window.PlexiCrypto && PlexiCrypto.isReady()) {
+        try {
+          const dec = await PlexiCrypto.decrypt(raw);
+          if (dec != null) {
+            try {
+              return typeof dec === "string" ? JSON.parse(dec) : dec;
+            } catch {
+              return dec;
+            }
+          }
+        } catch {
+          return [];
+        }
+      }
+      // Encrypted but crypto not ready — fail closed, return empty rather than stale plaintext
+      return [];
+    }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  };
   try {
-    const stored = localStorage.getItem("plexichat_relationships");
-    return stored ? JSON.parse(stored) : [];
+    // Prefer namespaced key, then fallback to IndexedDB store, then legacy global key (migrate)
+    let raw = null;
+    try {
+      raw = localStorage.getItem(relKey);
+    } catch {}
+    if (raw != null) {
+      const parsed = await tryParse(raw);
+      if (parsed != null) return parsed;
+    }
+    // Try IndexedDB relationships store
+    if (AppState.db && AppState.db.objectStoreNames.contains(RELATIONSHIP_STORE)) {
+      const fromDb = await new Promise((resolve) => {
+        const tx = AppState.db.transaction(RELATIONSHIP_STORE, "readonly");
+        const store = tx.objectStore(RELATIONSHIP_STORE);
+        const req = store.getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+      if (fromDb.length > 0) {
+        // Return as relationship list shape
+        return fromDb.map((r) => ({ ...r, user_id: r.user_id || r.id }));
+      }
+    }
+    // Legacy fallback: check old global key and migrate to namespaced
+    let legacy = null;
+    try {
+      legacy = localStorage.getItem("plexichat_relationships");
+    } catch {}
+    if (legacy != null && relKey !== "plexichat_relationships") {
+      const parsed = await tryParse(legacy);
+      if (parsed && parsed.length) {
+        // Migrate to namespaced key
+        try {
+          localStorage.setItem(relKey, legacy);
+          localStorage.removeItem("plexichat_relationships");
+        } catch {}
+        return parsed;
+      }
+    }
+    return [];
   } catch {
     return [];
   }
@@ -398,70 +823,10 @@ async function clearCachedUser(userId) {
 }
 
 async function clearCache() {
-  console.log("[clearCache] Starting comprehensive cache clear...");
-
-  // Close the database connection if open
-  if (AppState.db) {
-    try {
-      AppState.db.close();
-    } catch (e) {
-      console.warn("Error closing database:", e);
-    }
-    AppState.db = null;
-  }
-
-  // Delete the entire IndexedDB database
-  try {
-    await new Promise((resolve) => {
-      const req = indexedDB.deleteDatabase(DB_NAME);
-      req.onsuccess = () => {
-        console.log("IndexedDB deleted successfully");
-        resolve();
-      };
-      req.onerror = () => {
-        console.warn("Failed to delete IndexedDB:", req.error);
-        resolve(); // Continue anyway
-      };
-      req.onblocked = () => {
-        console.warn("IndexedDB delete blocked");
-        resolve();
-      };
-    });
-  } catch (e) {
-    console.warn("Failed to delete IndexedDB:", e);
-  }
-
-  // Clear URL preview cache from localStorage
-  try {
-    localStorage.removeItem(URL_PREVIEW_CACHE_KEY);
-  } catch (e) {
-    console.warn("Failed to clear URL preview cache:", e);
-  }
-
-  // Clear any other plexichat localStorage items
-  try {
-    const keysToRemove = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (
-        key &&
-        key.startsWith("plexichat") &&
-        key !== "plexichat_server_address"
-      ) {
-        keysToRemove.push(key);
-      }
-    }
-    keysToRemove.forEach((key) => localStorage.removeItem(key));
-  } catch (e) {
-    console.warn("Failed to clear localStorage:", e);
-  }
-
-  console.log("[clearCache] All caches cleared");
+  return clearCacheImpl(AppState, DB_NAME);
 }
 
 // ==================== URL Preview Cache ====================
-
-const URL_PREVIEW_CACHE_KEY = "plexichat_url_previews";
 
 /**
  * Handle authentication failure - clears all auth data and redirects to login
@@ -523,6 +888,7 @@ window.getCachedUser = getCachedUser;
 window.clearCachedUser = clearCachedUser;
 window.clearCache = clearCache;
 window.handleAuthFailure = handleAuthFailure;
+window.ensureDbForCurrentUser = ensureDbForCurrentUser;
 
 /**
  * Clear all cached servers from the IndexedDB store.
@@ -539,58 +905,12 @@ async function clearCachedServers() {
   });
 }
 
-/**
- * Clear all cached relationships. Relationships are stored under
- * the "users" object store with a `_is_relationship` flag, so the
- * simplest approach is to clear the whole users store. Callers that
- * want a narrower delete can iterate via getCachedUser.
- */
 async function clearCachedRelationships() {
-  if (!AppState.db) return;
-  return new Promise((resolve) => {
-    const tx = AppState.db.transaction("users", "readwrite");
-    const store = tx.objectStore("users");
-    const req = store.openCursor();
-    req.onsuccess = (event) => {
-      const cursor = event.target.result;
-      if (cursor) {
-        if (cursor.value && cursor.value._is_relationship) {
-          cursor.delete();
-        }
-        cursor.continue();
-      }
-    };
-    tx.oncomplete = () => resolve(true);
-    tx.onerror = () => resolve(false);
-  });
+  return clearCachedRelationshipsImpl(AppState, getRelationshipStorageKey);
 }
 
-// Channel ratchet interval cache. The ratchet is a server-managed
-// at-rest encryption layer; the client only needs the interval
-// metadata to confirm a feature flag is on, and to forget cached
-// state when a RATCHET_UPDATE websocket event arrives.
-const ratchetIntervalCache = {
-  _store: new Map(),
+// Channel ratchet interval cache (extracted to state/ratchet.js)
 
-  set(channelId, interval) {
-    if (!channelId || !interval) return;
-    this._store.set(String(channelId), interval);
-  },
-
-  get(channelId) {
-    if (!channelId) return null;
-    return this._store.get(String(channelId)) || null;
-  },
-
-  delete(channelId) {
-    if (!channelId) return;
-    this._store.delete(String(channelId));
-  },
-
-  clear() {
-    this._store.clear();
-  },
-};
 
 window.RatchetIntervalCache = ratchetIntervalCache;
 window.cacheChannelRatchetInterval = (channelId, interval) =>

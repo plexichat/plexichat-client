@@ -1,5 +1,11 @@
 import './api';
 
+// Provider allow-list (M5): `provider` arrives from URL params and used to
+// be spliced straight into the callback fetch URL, so ?provider=../../admin
+// made the browser fetch an arbitrary same-origin path. Restrict to the
+// providers the server actually implements.
+const OAUTH_PROVIDERS = new Set(['google', 'github', 'gitlab', 'microsoft']);
+
 document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
@@ -8,11 +14,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const redirectUri = params.get('redirect_uri') || localStorage.getItem('plexichat_oauth_redirect_uri');
     const statusEl = document.getElementById('oauth-status');
 
-    if (!code || !state || !provider) {
-        if (statusEl) statusEl.textContent = 'OAuth error: missing parameters.';
+    if (!code || !state || !provider || !OAUTH_PROVIDERS.has(String(provider).toLowerCase())) {
+        if (statusEl) statusEl.textContent = 'OAuth error: unknown or missing provider.';
         setTimeout(() => { window.location.href = '/index.html'; }, 3000);
         return;
     }
+    const safeProvider = String(provider).toLowerCase();
 
     const apiUrl = (window.PLEXICHAT_CONFIG?.serverUrl || '').trim() || window.PLEXICHAT_DEFAULT_SERVER || localStorage.getItem('plexichat_server_url') || localStorage.getItem('plexichat_server_address') || '';
     if (window.PlexiAPI) {
@@ -21,7 +28,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
         const serverAddress = apiUrl.replace(/\/$/, '');
-        const response = await fetch(`${serverAddress}/api/v1/auth/oauth/${provider}/callback`, {
+        const response = await fetch(`${serverAddress}/api/v1/auth/oauth/${safeProvider}/callback`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -32,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 code,
                 state,
                 redirect_uri: redirectUri || window.location.origin + '/oauth-callback.html',
-                code_verifier: localStorage.getItem('plexichat_oauth_code_verifier') || undefined,
+                code_verifier: sessionStorage.getItem('plexichat_oauth_code_verifier') || undefined,
             }),
         });
 
@@ -41,7 +48,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Clean up OAuth state
         localStorage.removeItem('plexichat_oauth_provider');
         localStorage.removeItem('plexichat_oauth_redirect_uri');
-        localStorage.removeItem('plexichat_oauth_code_verifier');
+        sessionStorage.removeItem('plexichat_oauth_code_verifier');
 
         if (result.error) {
             if (statusEl) statusEl.textContent = 'Sign-in failed: ' + (result.error.message || 'Unknown error');
@@ -49,7 +56,30 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        // Cookie set by server — redirect to app
+        // M1: a 2FA-protected account returns two_factor_required instead of
+        // a token. Parking the challenge token and sending the user to the
+        // login page's 2FA step completes the sign-in; redirecting straight
+        // to /app.html would land unauthenticated.
+        if (result.status === 'two_factor_required') {
+            if (result.challenge_token) {
+                try {
+                    sessionStorage.setItem('plexichat_oauth_challenge_token', result.challenge_token);
+                } catch {
+                    /* storage quota/availability: fall through to generic error */
+                }
+            }
+            if (statusEl) statusEl.textContent = 'Enter your 2FA code to finish signing in.';
+            setTimeout(() => { window.location.href = '/index.html'; }, 600);
+            return;
+        }
+
+        // Persist the returned bearer token, then redirect to app
+        if (result.token && window.PlexiAPI) {
+            window.PlexiAPI.token = result.token;
+            if (typeof window.PlexiAPI._setAccessToken === 'function') {
+                window.PlexiAPI._setAccessToken(result.token);
+            }
+        }
         window.location.href = '/app.html';
     } catch (err) {
         if (statusEl) statusEl.textContent = 'Sign-in failed: ' + err.message;

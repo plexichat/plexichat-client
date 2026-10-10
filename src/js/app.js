@@ -3,6 +3,8 @@
  * Orchestrates all modules and handles initialization
  */
 
+import { parseSuiteHash } from './suite/shared/navigation.js';
+
 // Console easter egg / branding banner
 console.log(
   "%c██████╗ ██╗     ███████╗██╗  ██╗██╗ ██████╗██╗  ██╗ █████╗ ████████╗\n" +
@@ -29,9 +31,105 @@ console.log(
   "color: #4ade80; font-size: 6px;"
 );
 
+// Read the early Suite deep-link snapshot only while it is still valid. The
+// launcher marks it consumed after its first route decision so delayed chat
+// bootstrap cannot resurrect a route the user has already changed or closed.
+function getInitialSuiteHash() {
+  if (window.PLEXISUITE_INITIAL_HASH_CONSUMED) return '';
+  return window.PLEXISUITE_INITIAL_HASH || window.location.hash;
+}
+
+/**
+ * Show a prominent, dismissible banner when the server is running on a
+ * provisional/test license (used by the CI self-test pipeline). The banner is
+ * purely informational and is never displayed for a real license.
+ */
+async function showProvisionalLicenseBanner() {
+  try {
+    const res = await fetch("/api/v1/public/license/info", { credentials: "include" });
+    if (!res.ok) return;
+    const info = await res.json();
+    if (!info || !info.provisional) return;
+
+    const existing = document.getElementById("provisional-license-banner");
+    if (existing) return;
+
+    const banner = document.createElement("div");
+    banner.id = "provisional-license-banner";
+    banner.className = "provisional-license-banner";
+    banner.setAttribute("role", "alert");
+
+    const text = document.createElement("span");
+    text.className = "provisional-license-banner__text";
+    text.textContent = "RUNNING ON PROVISIONAL TEST LICENSE — NOT FOR PRODUCTION USE";
+
+    const close = document.createElement("button");
+    close.className = "provisional-license-banner__close";
+    close.setAttribute("aria-label", "Dismiss banner");
+    close.textContent = "×";
+    close.addEventListener("click", () => banner.remove());
+
+    banner.appendChild(text);
+    banner.appendChild(close);
+    document.body.insertBefore(banner, document.body.firstChild);
+    document.body.classList.add("has-provisional-banner");
+  } catch {
+    // Non-fatal: a missing/blocked endpoint simply means no banner.
+  }
+}
+
 if (!window.PLEXICHAT_APP_READY) {
   window.PLEXICHAT_APP_READY = true;
-  document.addEventListener("DOMContentLoaded", init);
+  window.PLEXICHAT_APP_BOOTSTRAPPED = false;
+  // M4: init() performed bare awaits (API bootstrap, auth check, cached
+  // reads) whose rejections surfaced as unhandledrejection, leaving a
+  // partially-initialized UI. Route every failure through the same
+  // bootstrap-error surface the essentials path uses.
+  document.addEventListener("DOMContentLoaded", () => {
+    Promise.resolve(init()).catch((err) => {
+      console.error("Application bootstrap failed:", err);
+      window.PLEXICHAT_APP_BOOTSTRAP_ERROR =
+        err?.message || "Application failed to initialize";
+      if (typeof showBootstrapError === "function") {
+        try {
+          showBootstrapError(window.PLEXICHAT_APP_BOOTSTRAP_ERROR);
+        } catch {
+          // Error surface itself failed; the console entry above is the
+          // last resort.
+        }
+      }
+    });
+  });
+}
+
+// Global error surface. There was no window 'error' or 'unhandledrejection'
+// listener anywhere in the client, which is why several failures presented as
+// silence rather than as an error: the message-list pagination latch stayed
+// engaged forever after one rejected fetch, and a batch of clipboard writes
+// reported success while their promises rejected. Both are now caught here.
+if (!window.PLEXICHAT_GLOBAL_ERRORS_BOUND) {
+  window.PLEXICHAT_GLOBAL_ERRORS_BOUND = true;
+
+  window.addEventListener("error", (event) => {
+    console.error("Uncaught error:", event.error || event.message);
+  });
+
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    // Re-thrown control-flow sentinels are not failures worth reporting.
+    if (reason && typeof reason === "object" && reason.__silent === true) return;
+    console.error("Unhandled promise rejection:", reason);
+    const message =
+      (reason && (reason.message || reason.error_description)) ||
+      (typeof reason === "string" ? reason : null);
+    if (message && typeof window.showToast === "function") {
+      try {
+        window.showToast(`Something went wrong: ${message}`, "error");
+      } catch {
+        // The toast surface may itself be the thing that is broken.
+      }
+    }
+  });
 }
 
 // Global typing shims to prevent ReferenceError from breaking UI wiring.
@@ -95,27 +193,38 @@ function openPollComposerGlobal() {
 }
 
 async function init() {
-  loadSavedTheme();
+  window.loadSavedTheme();
 
-  // --- Static-host cookie-auth initialisation ---
-  // In the static architecture the login page stores the server URL in
-  // localStorage and the FastAPI backend sets an HttpOnly cookie on login.
-  // We no longer have Flask injecting a token; the cookie travels
-  // automatically with every credentialed fetch.
+  // --- Static-host authentication bootstrap ---
+  // The login page stores the server URL in localStorage and, on success,
+  // stores the returned bearer token via PlexiAPI._setAccessToken (kept in
+  // sessionStorage with an in-memory copy). The API layer attaches it as the
+  // Authorization header on every credentialed fetch. The backend also sets
+  // an HttpOnly ``plexichat_token`` cookie (readable only by the server) as
+  // a resilient fallback; ``credentials: "include"`` keeps that path alive.
   // Priority: config.js serverUrl > localStorage > default
   const cfg = window.PLEXICHAT_CONFIG || {};
   const configUrl = (cfg.serverUrl || "").trim();
+  let savedServerUrl = "";
+  try {
+    savedServerUrl = localStorage.getItem("plexichat_server_url") || "";
+  } catch {
+    // The API facade's same-origin fallback remains usable.
+  }
   const savedApiUrl = configUrl ||
-    localStorage.getItem("plexichat_server_url") ||
+    savedServerUrl ||
     window.PLEXICHAT_DEFAULT_SERVER ||
-    "";
-  if (savedApiUrl && !window.PLEXICHAT_API_READY) {
+    window.location.origin;
+  if (!window.PLEXICHAT_API_READY) {
     // Only call init() here if the IIFE in api.js didn't already do so
     // (it will have run if a #plexichat-config element was present).
-    PlexiAPI.init(savedApiUrl, null);
+    // The current origin is the correct static-client fallback: local Vite
+    // and production reverse proxies both expose the API at /api/v1.
+    window.PLEXICHAT_API_READY = PlexiAPI.init(savedApiUrl, null);
   }
+  await window.PLEXICHAT_API_READY;
 
-  // Verify the session cookie is still valid before rendering anything.
+  // Verify the session token is still valid before rendering anything.
   // If not authenticated, bounce to login immediately.
   const authed = await PlexiAPI.isAuthenticated();
   if (!authed) {
@@ -125,26 +234,30 @@ async function init() {
     }
     return;
   }
-  // --- End cookie-auth init ---
+  // --- End session init ---
 
   // Load system capabilities (colors, limits) early
-  loadServerCapabilities();
+  window.loadServerCapabilities();
+
+  // Surface a prominent banner when running on a provisional/test license
+  // (CI self-test pipeline). Never shown for real licenses.
+  showProvisionalLicenseBanner();
 
   // Check for HTTP connection and show warning
   checkHttpConnection();
 
   // Initialize DB and API concurrently
-  const dbPromise = initDB().catch((err) =>
+  const dbPromise = window.initDB().catch((err) =>
     console.warn("IndexedDB not available:", err),
   );
   const apiInitPromise = window.PLEXICHAT_API_READY || Promise.resolve();
 
   // Setup UI components immediately
-  setupModalCloseHandlers();
+  window.setupModalCloseHandlers();
   ContextMenu.init();
   EmojiPicker.init();
   if (window.StickerPicker) StickerPicker.init();
-  if (window.NotificationManager) NotificationManager.init();
+  if (window.NotificationManager) NotificationManager.init().catch(err => console.error('NotificationManager init failed:', err));
   setupEventListeners();
 
   // Artifacts pane: wire controls and scope tracking.
@@ -157,7 +270,16 @@ async function init() {
     window.ArtifactEditor.init();
   }
 
-  // Collaborative whiteboard: expose window.openWhiteboard / window.createWhiteboard.
+  // Standalone-capable artifact adapters: expose the legacy globals used by
+  // both the artifacts pane and the PlexiSuite launcher. Their modal behavior
+  // remains unchanged; the suite launcher only selects an artifact before
+  // handing it to the existing manager.
+  if (typeof window.PlexiscribeManager !== "undefined" && typeof window.PlexiscribeManager.init === "function") {
+    window.PlexiscribeManager.init();
+  }
+  if (typeof window.PlexiscriptManager !== "undefined" && typeof window.PlexiscriptManager.init === "function") {
+    window.PlexiscriptManager.init();
+  }
   if (typeof window.WhiteboardManager !== "undefined" && typeof window.WhiteboardManager.init === "function") {
     window.WhiteboardManager.init();
   }
@@ -167,9 +289,9 @@ async function init() {
   const membersList = document.getElementById('members-list');
   const messagesList = document.getElementById('messages-list');
 
-  if (channelList) channelList.innerHTML = renderSkeletonChannels(5);
-  if (membersList) membersList.innerHTML = renderSkeletonMembers(8);
-  if (messagesList) messagesList.innerHTML = `<div class="welcome-screen" id="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
+  if (channelList) channelList.innerHTML = window.renderSkeletonChannels(5);
+  if (membersList) membersList.innerHTML = window.renderSkeletonMembers(8);
+  if (messagesList) messagesList.innerHTML = `<div class="welcome-screen"><div class="welcome-icon"><i class="ph ph-sparkle"></i></div><h2>Welcome to Plexichat</h2><p>Pick up a DM, create a server, or invite friends to start chatting.</p></div>`;
   // Don't replace user-panel with skeleton — it destroys the child elements
   // that updateUserPanel() needs (user-avatar, username-display, etc.).
   // Just leave the original HTML in place (it already says "Loading...").
@@ -177,31 +299,37 @@ async function init() {
   // Wait for core infrastructure
   await Promise.all([dbPromise, apiInitPromise]);
 
-  // Load cached data for instant UI
+  // Load cached data for instant UI. These are warmers — an IndexedDB
+  // hiccup must not kill boot (M4), so each read degrades to its empty
+  // default and the network loads below remain authoritative.
   const [cachedServers, cachedUser, cachedRelationships] = await Promise.all([
-    getCachedServers(),
-    getCachedUser("current"),
-    getCachedRelationships(),
+    window.getCachedServers().catch(() => []),
+    window.getCachedUser("current").catch(() => null),
+    window.getCachedRelationships().catch(() => []),
   ]);
 
   if (cachedServers.length > 0) {
     AppState.servers = cachedServers;
-    renderServerList();
+    window.renderServerList();
   }
 
   if (cachedUser && cachedUser.username && cachedUser._actualId) {
     AppState.currentUser = { ...cachedUser, id: cachedUser._actualId };
     reconcileUserScopedCache(cachedUser._actualId);
     updateUserPanel();
-    // Init crypto if user was cached.
-    // In cookie-auth sessions there is no bearer token, so we seed
-    // crypto with just the user ID (PlexiCrypto handles absent token).
+    // Init cache-at-rest crypto with the session token so cached messages
+    // are always encrypted. Bearer sessions provide a token; token-less
+    // (storage-blocked) sessions have none and fail loudly rather than run
+    // a plaintext cache.
     if (window.PlexiCrypto) {
-      PlexiCrypto.init(AppState.currentUser.id);
+      PlexiCrypto.init(
+        AppState.currentUser.id,
+        window.PlexiAPI?.getToken?.() || null,
+      );
     }
 
     if (AppState.currentUser.force_username_change) {
-      showForceUsernameChangeModal();
+      window.showForceUsernameChangeModal();
     }
   }
 
@@ -216,7 +344,7 @@ async function init() {
       pollOptionsList.querySelectorAll(".poll-option-row").length;
     if (currentCount >= 10) {
       if (typeof showToast === "function")
-        showToast("Maximum of 10 options", "info");
+        window.showToast("Maximum of 10 options", "info");
       return;
     }
     const row = document.createElement("div");
@@ -250,18 +378,12 @@ async function init() {
   createPollForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!AppState.currentChannel) {
-      showToast("Select a channel first", "error");
+      window.showToast("Select a channel first", "error");
       return;
     }
     if (AppState.currentChannel?.channel_type === "notes") {
-      showToast("Polls are not supported in notes", "error");
+      window.showToast("Polls are not supported in notes", "error");
       return;
-    }
-
-    // Transform slash commands
-    if (content.startsWith('/')) {
-      var transformed = SlashCommands.executeCommand(content);
-      if (transformed !== false) { content = transformed; }
     }
 
     if (pollError) pollError.textContent = "";
@@ -308,13 +430,13 @@ async function init() {
     };
     if (durationHours) poll.duration_hours = durationHours;
 
-    await sendMessage(message, AppState.replyingTo?.id || null, null, poll);
-    closeModal("create-poll-modal");
+    await window.sendMessage(message, AppState.replyingTo?.id || null, null, poll);
+    window.closeModal("create-poll-modal");
   });
 
   if (cachedRelationships && cachedRelationships.length > 0) {
     AppState.relationships = cachedRelationships;
-    if (typeof renderFriendsList === "function") renderFriendsList();
+    if (typeof renderFriendsList === "function") window.renderFriendsList();
   }
 
   // Connect WebSocket early in background - it handles its own auth
@@ -324,10 +446,10 @@ async function init() {
   // Now start the essential network tasks in parallel
   // We only truly NEED current user and servers to start the app
   const userPromise = loadCurrentUser();
-  const serversPromise = loadServers();
+  const serversPromise = window.loadServers();
 
   // These can happen in background
-  const relationshipsPromise = loadRelationships();
+  const relationshipsPromise = window.loadRelationships();
   const settingsPromise =
     typeof loadCloudSettings === "function"
       ? loadCloudSettings()
@@ -335,17 +457,49 @@ async function init() {
 
   // Wait for ONLY the absolute essentials before routing
   // This allows the user to see their last chat MUCH faster
-  await Promise.allSettled([userPromise, serversPromise]);
+  const essentialResults = await Promise.allSettled([userPromise, serversPromise]);
+  const essentialFailure = essentialResults.find((result) => result.status === "rejected");
+  if (essentialFailure) {
+    const reason = essentialFailure.reason?.message || "Required application data failed to load";
+    window.PLEXICHAT_APP_BOOTSTRAP_ERROR = reason;
+    console.error("Essential application startup failed:", essentialFailure.reason);
+    showBootstrapError(reason);
+    return;
+  }
 
-  // Handle initial route immediately once we have user and server list
-  const routingPromise = handleInitialRoute();
+  // Handle the chat route only when the URL is not opening a PlexiSuite app.
+  // Chat startup otherwise pushes /app and overwrites the Suite history entry
+  // before the launcher can manage its own app context.
+  const currentSuiteRoute = parseSuiteHash();
+  const initialSuiteRoute = parseSuiteHash(getInitialSuiteHash());
+  // Only use the captured route if bootstrap cleared the hash. An explicit
+  // non-Suite hash (including an unknown app id) must not be overridden by a
+  // stale initial deep link.
+  const shouldPreserveSuiteRoute = currentSuiteRoute
+    || (!window.location.hash && initialSuiteRoute);
+  const routingPromise = shouldPreserveSuiteRoute
+    ? Promise.resolve()
+    : handleInitialRoute();
 
   // Wait for other background tasks to settle without blocking UI
   Promise.allSettled([
     relationshipsPromise,
     settingsPromise,
     routingPromise,
-  ]).then(() => {
+  ]).then((results) => {
+    const routingResult = results[2];
+    if (routingResult.status === "rejected") {
+      const reason = routingResult.reason?.message || "Initial route failed";
+      window.PLEXICHAT_APP_BOOTSTRAP_ERROR = reason;
+      console.error("Initial route failed:", routingResult.reason);
+      showBootstrapError();
+      return;
+    }
+    // Mark the shell ready only after the initial route has completed. E2E
+    // fixtures and integrations use this stable signal instead of guessing
+    // from the URL while a previous bootstrap can still mutate history.
+    window.PLEXICHAT_APP_BOOTSTRAPPED = true;
+
     // Start status polling after essentials are loaded
     startStatusPolling();
 
@@ -353,11 +507,48 @@ async function init() {
     const backgroundTasks = [
       PlexiAPI.negotiateVersion(),
       typeof refreshUnreadCounts === "function"
-        ? refreshUnreadCounts()
+        ? window.refreshUnreadCounts()
         : Promise.resolve(),
     ];
     Promise.allSettled(backgroundTasks);
   });
+}
+
+/**
+ * Replace the chat surface with a recoverable startup error instead of
+ * leaving the shell permanently stuck in a loading state.
+ */
+function showBootstrapError() {
+  const mainContent = document.querySelector(".main-content");
+  if (!mainContent || document.getElementById("app-bootstrap-error")) return;
+
+  // Tears down any mounted Suite shell before replacing the chat surface so a
+  // half-open Suite UI does not linger under the error state.
+  if (typeof closeSuiteShell === "function") {
+    try {
+      window.closeSuiteShell(false);
+    } catch (err) {
+      console.error("Failed to close Suite shell on bootstrap error:", err);
+    }
+  }
+
+  const state = document.createElement("section");
+  state.id = "app-bootstrap-error";
+  state.className = "empty-state app-bootstrap-error";
+  state.setAttribute("role", "alert");
+
+  const heading = document.createElement("h2");
+  heading.textContent = "Plexichat could not finish loading";
+  const message = document.createElement("p");
+  message.textContent = "Check your connection and try again. Your session has not been changed.";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "btn btn-primary";
+  retry.textContent = "Retry";
+  retry.addEventListener("click", () => window.location.reload());
+
+  state.append(heading, message, retry);
+  mainContent.replaceChildren(state);
 }
 
 /**
@@ -422,8 +613,17 @@ let wsConnected = false; // Track WebSocket connection state
  * Handle initial route from URL for deep linking support
  */
 async function handleInitialRoute() {
-  const route = window.PLEXICHAT_INITIAL_ROUTE || {};
-  const path = route.path || window.location.pathname;
+  const initialRoute = window.PLEXICHAT_INITIAL_ROUTE || {};
+  const path = initialRoute.path || window.location.pathname;
+  const route = { ...initialRoute };
+  const serverChannelMatch = path.match(/^\/app\/servers\/([^/]+)\/channels\/([^/]+)/);
+  const dmMatch = path.match(/^\/app\/dms\/([^/]+)/);
+  if (serverChannelMatch) {
+    route.server_id ||= decodeURIComponent(serverChannelMatch[1]);
+    route.channel_id ||= decodeURIComponent(serverChannelMatch[2]);
+  } else if (dmMatch) {
+    route.channel_id ||= decodeURIComponent(dmMatch[1]);
+  }
 
   // Check for URL parameters (e.g., add_friend from QR code)
   const urlParams = new URLSearchParams(window.location.search);
@@ -432,26 +632,35 @@ async function handleInitialRoute() {
 
   if (addFriendId) {
     // Handle add friend from QR code
-    selectServer("home");
+    window.selectServer("home");
     // Wait for UI to be ready, then send friend request
-    setTimeout(async () => {
-      if (String(addFriendId) === String(AppState.currentUser?.id)) {
-        showToast("You can't add yourself as a friend!", "error");
-      } else {
-        await sendFriendRequest(addFriendId);
-      }
-      // Clean up URL
-      window.history.replaceState({}, "", "/app");
+    setTimeout(() => {
+      void (async () => {
+        if (String(addFriendId) === String(AppState.currentUser?.id)) {
+          window.showToast("You can't add yourself as a friend!", "error");
+        } else {
+          await window.sendFriendRequest(addFriendId);
+        }
+        window.history.replaceState({}, "", "/app");
+      })().catch((error) => {
+        console.error("Deep-link friend request failed:", error);
+        window.showToast("Unable to send friend request", "error");
+      });
     }, 500);
     return;
   }
 
   if (inviteCode) {
     // Handle server invite
-    selectServer("home");
-    setTimeout(async () => {
-      await handleInviteCode(inviteCode);
-      window.history.replaceState({}, "", "/app");
+    window.selectServer("home");
+    setTimeout(() => {
+      void (async () => {
+        await window.handleInviteCode(inviteCode);
+        window.history.replaceState({}, "", "/app");
+      })().catch((error) => {
+        console.error("Deep-link invite handling failed:", error);
+        window.showToast("Unable to open invite", "error");
+      });
     }, 500);
     return;
   }
@@ -467,35 +676,37 @@ async function handleInitialRoute() {
       (s) => String(s.id) === String(serverId),
     );
     if (server) {
-      await selectServer(server.id);
+      // Do not let the server's default-channel auto-selection race the
+      // requested deep-linked channel. Loading with autoSelectDefault=false
+      // leaves routing in control and keeps the URL/title stable.
+      await window.selectServer(server.id, false);
       if (channelId) {
-        // Wait a bit for channels to load, then select the channel
-        setTimeout(async () => {
-          const channels = AppState.channels[server.id] || [];
-          const channel = channels.find(
-            (c) => String(c.id) === String(channelId),
-          );
-          if (channel) {
-            await selectChannel(channel.id);
-          }
-        }, 100);
+        const channels = AppState.channels[server.id] || [];
+        const channel = channels.find(
+          (c) => String(c.id) === String(channelId),
+        );
+        if (channel) {
+          await window.selectChannel(channel.id);
+        } else {
+          window.showToast("Channel not found or you do not have access", "error");
+        }
       }
     } else {
       // Server not found, go home
-      await selectServer("home");
-      showToast("Server not found or you are not a member", "error");
+      await window.selectServer("home");
+      window.showToast("Server not found or you are not a member", "error");
     }
   } else if (path.startsWith("/app/dms")) {
     // Navigate to DMs
-    await selectServer("home");
+    await window.selectServer("home");
     if (route.channel_id) {
       // Select specific DM channel
-      await selectChannel(route.channel_id);
+      await window.selectChannel(route.channel_id);
     } else {
       await autoOpenLastChat();
     }
   } else if (path === "/app/friends") {
-    await selectServer("home", false);
+    await window.selectServer("home", false);
     await autoOpenLastChat();
   } else {
     // Default: go home and restore last chat
@@ -544,9 +755,9 @@ async function autoOpenLastChat(onlyDMs = false) {
   // Parallelize core data loading for faster startup
   const loadingPromises = [];
   if (!AppState.currentUser) loadingPromises.push(loadCurrentUser());
-  if (AppState.servers.length === 0) loadingPromises.push(loadServers());
+  if (AppState.servers.length === 0) loadingPromises.push(window.loadServers());
   if (AppState.relationships.length === 0)
-    loadingPromises.push(loadRelationships());
+    loadingPromises.push(window.loadRelationships());
 
   if (loadingPromises.length > 0) {
     await Promise.all(loadingPromises);
@@ -590,10 +801,10 @@ async function autoOpenLastChat(onlyDMs = false) {
           console.log(
             `[autoOpenLastChat] Routing to context: server=${sid}, channel=${lastChannelId}`,
           );
-          await selectServer(sid, false);
+          await window.selectServer(sid, false);
 
           // Explicitly perform channel selection - removed artificial 200ms delay
-          await selectChannel(lastChannelId);
+          await window.selectChannel(lastChannelId);
           return;
         }
       } else {
@@ -620,9 +831,9 @@ async function autoOpenLastChat(onlyDMs = false) {
   // 2. Fallback to fixed DM if configured
   if (dmBehavior === "fixed" && fixedDmId) {
     console.log("[autoOpenLastChat] Restoration fallback to fixed DM");
-    await selectServer("home", false);
+    await window.selectServer("home", false);
     await new Promise(resolve => { setTimeout(resolve, 200); });
-    await selectChannel(fixedDmId);
+    await window.selectChannel(fixedDmId);
     return;
   }
 
@@ -630,7 +841,7 @@ async function autoOpenLastChat(onlyDMs = false) {
   console.log("[autoOpenLastChat] No restoration target found, going home");
 
   // BREAK INFINITE LOOP: If we are already in onlyDMs mode, we are likely already on 'home'
-  // or called from selectServer('home'). Don't call selectServer('home', true) again.
+  // or called from window.selectServer('home'). Don't call window.selectServer('home', true) again.
   if (onlyDMs) {
     // Just show welcome screen if no restoration possible
     document.getElementById("content-title").textContent = "Welcome";
@@ -638,7 +849,7 @@ async function autoOpenLastChat(onlyDMs = false) {
     document.getElementById("messages-list")?.classList.add("hidden");
     document.getElementById("message-input-container")?.classList.add("hidden");
   } else {
-    await selectServer("home", false); // DO NOT allow auto-select here to break recursion
+    await window.selectServer("home", false); // DO NOT allow auto-select here to break recursion
 
     // Manual welcome screen display
     document.getElementById("content-title").textContent = "Welcome";
@@ -793,7 +1004,7 @@ async function loadCurrentUser() {
   // Skip redundant cache read if already populated by main init
   if (!AppState.currentUser) {
     try {
-      const cachedUser = await getCachedUser("current");
+      const cachedUser = await window.getCachedUser("current");
       if (cachedUser && (cachedUser.username || cachedUser.id)) {
         AppState.currentUser = {
           ...cachedUser,
@@ -824,7 +1035,12 @@ async function loadCurrentUser() {
       console.warn(
         `[loadCurrentUser] Non-auth error verifying session (code=${code}); continuing with cached user`,
       );
-      return AppState.currentUser || null;
+      if (AppState.currentUser) {
+        return AppState.currentUser;
+      }
+      throw new Error(
+        result.error.message || "Failed to load user data",
+      );
     }
 
     AppState.currentUser = result;
@@ -834,11 +1050,11 @@ async function loadCurrentUser() {
     // Show enforcement modals if needed
     if (result.account_locked) {
       if (typeof showAccountSuspendedModal === "function") {
-        showAccountSuspendedModal(result.suspension_reason);
+        window.showAccountSuspendedModal(result.suspension_reason);
       }
     } else if (result.force_username_change) {
       if (typeof showForceUsernameChangeModal === "function") {
-        showForceUsernameChangeModal();
+        window.showForceUsernameChangeModal();
       }
     }
 
@@ -856,7 +1072,7 @@ async function loadCurrentUser() {
 
     // Update cache - store actual ID in _actualId field, use 'current' as cache key
     try {
-      await cacheUser({ ...result, _actualId: result.id, id: "current" });
+      await window.cacheUser({ ...result, _actualId: result.id, id: "current" });
     } catch {}
 
     return result;
@@ -884,7 +1100,7 @@ async function updateUserPanel() {
     userPanel.style.display = "flex";
   }
 
-  if (avatar) renderAvatar(avatar, AppState.currentUser);
+  if (avatar) window.renderAvatar(avatar, AppState.currentUser);
   if (username) username.textContent = AppState.currentUser.username;
 
   // Get preferred connected status from localStorage (set by user in settings)
@@ -954,21 +1170,35 @@ function showStatusMenu(e) {
 async function setUserStatus(status) {
   const result = await PlexiAPI.updatePresence(status);
   if (result.error) {
-    showToast("Failed to update status: " + result.error.message, "error");
+    window.showToast("Failed to update status: " + result.error.message, "error");
     return;
   }
 
-  // Update UI
+  // Persist the chosen status and keep state in sync
+  localStorage.setItem("plexichat-connected-status", status);
+  AppState.currentUserStatus = status;
+
+  if (typeof WebSocketManager !== "undefined" && WebSocketManager.isConnected?.()) {
+    WebSocketManager.updatePresence(status);
+  }
+
+  // Update UI (scrub "invisible" for display, keep the real value in state)
   const statusDisplay = document.getElementById("status-display");
   const presenceDot = document.getElementById("user-presence-dot");
+  const displayStatus = status === "invisible" ? "offline" : status;
 
-  if (statusDisplay) statusDisplay.textContent = formatUserStatus(status);
-  if (presenceDot) presenceDot.className = `presence-dot ${status}`;
+  if (statusDisplay) statusDisplay.textContent = formatUserStatus(displayStatus);
+  if (presenceDot) presenceDot.className = `presence-dot ${displayStatus}`;
 
-  showToast("Status updated", "success");
+  window.showToast("Status updated", "success");
 }
 
 function setupEventListeners() {
+  // M2: this runs document-level addEventListener (global keyboard
+  // shortcuts); re-running it after a reconnect/resume doubled every
+  // handler, so shortcuts fired N times. Bind once per page load.
+  if (window.__plexiAppListenersBound) return;
+  window.__plexiAppListenersBound = true;
   console.log("Setting up event listeners...");
 
   // Robust handling for the message input "+" button
@@ -1031,35 +1261,35 @@ function setupEventListeners() {
   }
 
   document.getElementById("add-server-btn")?.addEventListener("click", () => {
-    openModal("add-server-modal");
+    window.openModal("add-server-modal");
   });
 
   document
     .getElementById("back-to-add-server")
     ?.addEventListener("click", () => {
-      closeModal("create-server-modal");
-      openModal("add-server-modal");
+      window.closeModal("create-server-modal");
+      window.openModal("add-server-modal");
     });
 
   document
     .getElementById("back-to-add-server-join")
     ?.addEventListener("click", () => {
-      closeModal("join-server-modal");
-      openModal("add-server-modal");
+      window.closeModal("join-server-modal");
+      window.openModal("add-server-modal");
     });
 
   document
     .getElementById("create-server-option")
     ?.addEventListener("click", () => {
-      closeModal("add-server-modal");
-      openModal("create-server-modal");
+      window.closeModal("add-server-modal");
+      window.openModal("create-server-modal");
     });
 
   document
     .getElementById("join-server-option")
     ?.addEventListener("click", () => {
-      closeModal("add-server-modal");
-      openModal("join-server-modal");
+      window.closeModal("add-server-modal");
+      window.openModal("join-server-modal");
     });
 
   document
@@ -1086,13 +1316,13 @@ function setupEventListeners() {
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.dataset.originalText = 'Create';
-        submitBtn.innerHTML = renderSpinner('sm') + ' Creating...';
+        submitBtn.innerHTML = window.renderSpinner('sm') + ' Creating...';
       }
 
       try {
-        const result = await createServer(name, description || null, template);
+        const result = await window.createServer(name, description || null, template);
         if (result) {
-          closeModal("create-server-modal");
+          window.closeModal("create-server-modal");
           // Reset form including template selection
           e.target.reset();
         }
@@ -1117,9 +1347,9 @@ function setupEventListeners() {
         return;
       }
 
-      const result = await joinServer(code);
+      const result = await window.joinServer(code);
       if (result) {
-        closeModal("join-server-modal");
+        window.closeModal("join-server-modal");
       }
     });
 
@@ -1151,14 +1381,14 @@ function setupEventListeners() {
 
       let result;
       if (editId) {
-        result = await updateChannel(editId, {
+        result = await window.updateChannel(editId, {
           name,
           topic: topic || null,
           slowmode_seconds: slowmode,
           read_receipts_enabled: receiptsEnabled,
         });
       } else {
-        result = await createChannel(
+        result = await window.createChannel(
           AppState.currentServer.id,
           name,
           type,
@@ -1169,7 +1399,7 @@ function setupEventListeners() {
       }
 
       if (result) {
-        closeModal("create-channel-modal");
+        window.closeModal("create-channel-modal");
       }
     });
 
@@ -1263,7 +1493,7 @@ function setupEventListeners() {
 
   window.openCreateChannelModal = () => {
     window.resetCreateChannelModal?.();
-    openModal("create-channel-modal");
+    window.openModal("create-channel-modal");
   };
 
   document.getElementById("channel-type")?.addEventListener("change", () => {
@@ -1286,24 +1516,50 @@ function setupEventListeners() {
         return;
       }
 
-      await sendFriendRequest(identifier, message || null);
-      closeModal("add-friend-modal");
+      await window.sendFriendRequest(identifier, message || null);
+      window.closeModal("add-friend-modal");
     });
 
   const messageForm = document.getElementById("message-form");
   const messageInput = document.getElementById("message-input");
 
+  // In-flight guard for the composer. Enter is mapped to
+  // messageForm.requestSubmit(), and the textarea used to be cleared only
+  // after the awaited round trip, so a fast double-Enter (or key auto-repeat,
+  // or an IME commit) could post the same text twice. One flag plus a
+  // disabled/aria-busy submit button closes that window.
+  let composerSendInFlight = false;
+  const composerSubmitButton = messageForm?.querySelector(
+    'button[type="submit"], .send-btn',
+  );
+
+  function setComposerBusy(isBusy) {
+    if (composerSubmitButton) {
+      composerSubmitButton.disabled = isBusy;
+      composerSubmitButton.setAttribute("aria-busy", isBusy ? "true" : "false");
+    }
+    messageInput?.setAttribute("aria-busy", isBusy ? "true" : "false");
+  }
+
   messageForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (composerSendInFlight) return;
+
     var content = messageInput.value.trim();
     const hasAttachments =
       AppState.pendingAttachments && AppState.pendingAttachments.length > 0;
 
     if (!content && !hasAttachments) return;
 
+    composerSendInFlight = true;
+    setComposerBusy(true);
+    try {
+
     // Handle personal notes separately
     if (AppState.currentChannel?.channel_type === "notes") {
-      await sendPersonalNote(content);
+      const saved = await window.sendPersonalNote(content);
+      // Keep the note draft when the save is refused, matching the message path.
+      if (saved === null) return;
       messageInput.value = "";
       return;
     }
@@ -1311,9 +1567,13 @@ function setupEventListeners() {
     const editId = messageInput.dataset.editId;
 
     if (editId) {
-      await editMessage(editId, content);
-      messageInput.value = "";
-      delete messageInput.dataset.editId;
+      const edited = await window.editMessage(editId, content);
+      // Only drop the edit buffer when the server accepted the edit. On
+      // failure the text stays in the box so it can be retried.
+      if (edited !== null) {
+        messageInput.value = "";
+        delete messageInput.dataset.editId;
+      }
     } else {
       // Upload attachments in parallel if any
       if (hasAttachments) {
@@ -1324,7 +1584,7 @@ function setupEventListeners() {
               file,
             );
             if (result.error) {
-              showToast(
+              window.showToast(
                 `Failed to upload ${file.name}: ${result.error.message}`,
                 "error",
               );
@@ -1332,7 +1592,7 @@ function setupEventListeners() {
             }
             return { file, result };
           } catch {
-            showToast(`Upload error for ${file.name}`, "error");
+            window.showToast(`Upload error for ${file.name}`, "error");
             return null;
           }
         });
@@ -1345,42 +1605,65 @@ function setupEventListeners() {
           document.getElementById('attachment-preview-container')?.appendChild(el);
           return el;
         })();
-        if (uploadStatus) uploadStatus.innerHTML = renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
+        if (uploadStatus) uploadStatus.innerHTML = window.renderInlineLoading(`Uploading ${AppState.pendingAttachments.length} file(s)...`);
         const results = (await Promise.all(uploadPromises)).filter(
           (r) => r !== null,
         );
 
-        if (results.length > 0) {
-          // Group all successful attachments into the message
-          const attachments = results.map((res) => ({
-            filename: res.file.name,
-            content_type: res.result.content_type,
-            size: res.result.size,
-            url: res.result.url,
-            hash: res.result.hash,
-            metadata: {
-              file_id: res.result.id,
-              thumbnails: res.result.thumbnails || null,
-            },
-          }));
-
-          await sendMessage(
-            content || "",
-            AppState.replyingTo?.id || null,
-            attachments,
-          );
-          messageInput.value = "";
+        if (results.length === 0) {
+          // Every upload was refused. Keep the draft and the file queue so the
+          // user can retry without re-picking the files.
+          uploadStatus?.remove();
+          return;
         }
 
+        // Group all successful attachments into the message
+        const attachments = results.map((res) => {
+          const uploaded = res.result || res;
+          return {
+            filename: res.file.name,
+            content_type: uploaded.content_type,
+            size: uploaded.size,
+            url: uploaded.url,
+            hash: uploaded.hash,
+            metadata: {
+              file_id: uploaded.id,
+              thumbnails: uploaded.thumbnails || null,
+            },
+          };
+        });
+
+        const sent = await window.sendMessage(
+          content || "",
+          AppState.replyingTo?.id || null,
+          attachments,
+        );
+        // If the message itself failed after the uploads succeeded, leave
+        // the draft and the attachment queue intact so a retry does not
+        // re-upload the files.
+        if (sent === null) {
+          uploadStatus?.remove();
+          return;
+        }
+        messageInput.value = "";
         AppState.pendingAttachments = [];
         clearAttachmentPreviews();
       } else if (content) {
-        await sendMessage(content, AppState.replyingTo?.id || null);
+        const sent = await window.sendMessage(
+          content,
+          AppState.replyingTo?.id || null,
+        );
+        // Leave the draft in the box on failure so it can be retried.
+        if (sent === null) return;
         messageInput.value = "";
       }
     }
-
-    messageInput.value = "";
+    } finally {
+      // Runs on every exit path, including the early returns above, so the
+      // composer can never be left permanently locked.
+      composerSendInFlight = false;
+      setComposerBusy(false);
+    }
   });
 
   messageInput?.addEventListener("input", (e) => {
@@ -1398,7 +1681,7 @@ function setupEventListeners() {
       sendTypingIndicator();
     }
     // Check for @ mentions
-    handleMentionInput(e.target);
+    window.handleMentionInput(e.target);
   });
 
 
@@ -1445,8 +1728,8 @@ function setupEventListeners() {
 
       menu.innerHTML = this.results.map((cmd, i) =>
         '<div class="autocomplete-item' + (i === 0 ? ' selected' : '') + '" data-index="' + i + '">' +
-          '<span class="slash-command-name">' + escapeHtml(cmd.name) + '</span>' +
-          '<span class="slash-command-desc">' + escapeHtml(cmd.description) + '</span>' +
+          '<span class="slash-command-name">' + window.escapeHtml(cmd.name) + '</span>' +
+          '<span class="slash-command-desc">' + window.escapeHtml(cmd.description) + '</span>' +
         '</div>'
       ).join('');
 
@@ -1509,17 +1792,17 @@ function setupEventListeners() {
       if (cmd.name === '/help') {
         var helpMsg = 'Available commands:\n' +
           SlashCommands.commands.map(function(c) { return '  ' + c.name + ' - ' + c.description; }).join('\n');
-        showToast(helpMsg, 'info');
+        window.showToast(helpMsg, 'info');
         inputEl.value = '';
         return;
       }
       if (cmd.name === '/request-bot') {
         if (AppState.currentServer) {
-          openServerSettings(AppState.currentServer);
+          window.openServerSettings(AppState.currentServer);
           var botTab = document.querySelector('[data-tab="bots"]');
           if (botTab) botTab.click();
         } else {
-          showToast('You must be in a server to use this command', 'warning');
+          window.showToast('You must be in a server to use this command', 'warning');
         }
         inputEl.value = '';
         return;
@@ -1597,7 +1880,7 @@ function setupEventListeners() {
         messageInput.value = "";
       }
       if (AppState.replyingTo) {
-        clearReplyTo();
+        window.clearReplyTo();
       }
     }
   });
@@ -1614,7 +1897,7 @@ function setupEventListeners() {
           filesFound = true;
 
           if (!AppState.currentChannel) {
-            showToast("Select a channel first", "error");
+            window.showToast("Select a channel first", "error");
             continue;
           }
 
@@ -1635,7 +1918,7 @@ function setupEventListeners() {
           const maxSize = (AppState.maxFileSizeMB || 10) * 1024 * 1024;
 
           if (file.size > maxSize) {
-            showToast(
+            window.showToast(
               `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`,
               "error",
             );
@@ -1742,16 +2025,32 @@ function setupEventListeners() {
   document.getElementById("copy-invite-btn")?.addEventListener("click", () => {
     const input = document.getElementById("invite-link");
     if (input) {
-      navigator.clipboard.writeText(input.value);
-      showToast("Invite link copied!", "success");
+      window.copyToClipboard(input.value, "Invite link copied!");
     }
   });
+
+  // Regenerate the invite when expiry/max-uses change so the settings shown
+  // in this modal actually apply. Previously they were only read at creation
+  // time, so a first-time user always got defaults and their selection took
+  // effect on the NEXT invite.
+  const regenerateInviteWithSettings = () => {
+    if (AppState.currentInviteServerId) {
+      window.createServerInvite(AppState.currentInviteServerId);
+    } else if (AppState.currentChannel) {
+      window.createChannelInvite(AppState.currentChannel.id);
+    }
+  };
+  document
+    .getElementById("invite-max-age")
+    ?.addEventListener("change", regenerateInviteWithSettings);
+  document
+    .getElementById("invite-max-uses")
+    ?.addEventListener("change", regenerateInviteWithSettings);
 
   document.getElementById("copy-code-btn")?.addEventListener("click", () => {
     const codeEl = document.getElementById("invite-code-value");
     if (codeEl) {
-      navigator.clipboard.writeText(codeEl.textContent);
-      showToast("Invite code copied!", "success");
+      window.copyToClipboard(codeEl.textContent, "Invite code copied!");
     }
   });
 
@@ -1759,9 +2058,9 @@ function setupEventListeners() {
     .getElementById("generate-new-invite-btn")
     ?.addEventListener("click", () => {
       if (AppState.currentInviteServerId) {
-        createServerInvite(AppState.currentInviteServerId);
+        window.createServerInvite(AppState.currentInviteServerId);
       } else if (AppState.currentServer) {
-        createServerInvite(AppState.currentServer.id);
+        window.createServerInvite(AppState.currentServer.id);
       }
     });
 
@@ -1777,11 +2076,11 @@ function setupEventListeners() {
 
   // Search and pinned messages
   document.getElementById("search-btn")?.addEventListener("click", () => {
-    if (typeof showSearchModal === "function") showSearchModal();
+    if (typeof showSearchModal === "function") window.showSearchModal();
   });
 
   document.getElementById("pinned-btn")?.addEventListener("click", () => {
-    if (typeof showPinnedMessages === "function") showPinnedMessages();
+    if (typeof showPinnedMessages === "function") window.showPinnedMessages();
   });
 
   // Server settings button in header
@@ -1789,7 +2088,7 @@ function setupEventListeners() {
     .getElementById("server-settings-btn")
     ?.addEventListener("click", () => {
       if (AppState.currentServer && typeof openServerSettings === "function") {
-        openServerSettings(AppState.currentServer);
+        window.openServerSettings(AppState.currentServer);
       }
     });
 
@@ -1813,14 +2112,14 @@ function setupEventListeners() {
         localStorage.setItem("plexichat-default-dm-behavior", "last");
         e.currentTarget.classList.remove("active");
         e.currentTarget.title = "Set as startup conversation";
-        showToast('Startup behavior reset to "last conversation"', "info");
+        window.showToast('Startup behavior reset to "last conversation"', "info");
       } else {
         // Set as startup
         localStorage.setItem("plexichat-default-dm-behavior", "fixed");
         localStorage.setItem("plexichat-fixed-dm-id", String(channelId));
         e.currentTarget.classList.add("active");
         e.currentTarget.title = "Current startup conversation";
-        showToast("Current conversation set as startup default", "success");
+        window.showToast("Current conversation set as startup default", "success");
       }
     });
 
@@ -1829,24 +2128,24 @@ function setupEventListeners() {
     // Ctrl/Cmd + K for search
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {
       e.preventDefault();
-      if (typeof showSearchModal === "function") showSearchModal();
+      if (typeof showSearchModal === "function") window.showSearchModal();
     }
     // Ctrl/Cmd + P for pinned messages
     if ((e.ctrlKey || e.metaKey) && e.key === "p") {
       e.preventDefault();
-      if (typeof showPinnedMessages === "function") showPinnedMessages();
+      if (typeof showPinnedMessages === "function") window.showPinnedMessages();
     }
   });
 
   document.querySelector(".server-item.home")?.addEventListener("click", () => {
-    selectServer("home");
+    window.selectServer("home");
   });
 
   document.getElementById("add-dm-btn")?.addEventListener("click", (e) => {
     if (typeof showHomeHeaderMenu === "function") {
-      showHomeHeaderMenu(e);
+      window.showHomeHeaderMenu(e);
     } else {
-      openModal("add-friend-modal");
+      window.openModal("add-friend-modal");
     }
   });
 
@@ -1865,19 +2164,19 @@ function setupEventListeners() {
           String(serverObj.owner_id) === String(AppState.currentUser?.id);
         const canManage =
           isOwner ||
-          hasPermission(serverObj.id, "server.manage") ||
-          hasPermission(serverObj.id, "administrator");
+          window.hasPermission(serverObj.id, "server.manage") ||
+          window.hasPermission(serverObj.id, "administrator");
 
         // Primary intent for this button is server settings access.
         // Open settings directly for users who can manage the server.
         if (canManage && typeof openServerSettings === "function") {
-          openServerSettings(serverObj);
+          window.openServerSettings(serverObj);
           return;
         }
 
         // Non-admin members still get the server context menu.
         if (typeof showServerHeaderMenu === "function") {
-          showServerHeaderMenu(e, serverObj);
+          window.showServerHeaderMenu(e, serverObj);
         }
       } else {
         // Fallback for stale state: if we have one server selected in UI, try opening its settings directly.
@@ -1889,7 +2188,7 @@ function setupEventListeners() {
           (s) => String(s.id) === String(activeServerId),
         );
         if (activeServer && typeof openServerSettings === "function") {
-          openServerSettings(activeServer);
+          window.openServerSettings(activeServer);
         }
       }
     });
@@ -1898,13 +2197,13 @@ function setupEventListeners() {
   document
     .getElementById("welcome-add-friend")
     ?.addEventListener("click", () => {
-      openModal("add-friend-modal");
+      window.openModal("add-friend-modal");
     });
 
   document
     .getElementById("welcome-join-server")
     ?.addEventListener("click", () => {
-      openModal("create-server-modal");
+      window.openModal("create-server-modal");
     });
 
   // Emoji trigger in composer
@@ -1937,8 +2236,11 @@ function setupEventListeners() {
         async (sticker) => {
           if (!AppState.currentChannel) return;
 
-          // Send message with sticker embed
-          const result = await sendMessage("", null, null, [
+          // Send message with sticker embed.
+          // Signature: window.sendMessage(content, replyToId, attachments, embeds, poll)
+          // — the embed array belongs in the embeds slot so the request
+          // posts to the current channel as an embed, not an attachment.
+          const result = await window.sendMessage("", null, null, null, [
             {
               type: "sticker",
               url: sticker.url,
@@ -1990,7 +2292,7 @@ function setupEventListeners() {
         if (!files.length) return;
 
         if (!AppState.currentChannel) {
-          showToast("Select a channel first", "error");
+          window.showToast("Select a channel first", "error");
           fileInput.value = "";
           return;
         }
@@ -2005,7 +2307,7 @@ function setupEventListeners() {
 
         files.forEach((file) => {
           if (file.size > maxSize) {
-            showToast(
+            window.showToast(
               `${file.name} is too large (max ${AppState.maxFileSizeMB || 10}MB)`,
               "error",
             );
@@ -2037,9 +2339,9 @@ function setupEventListeners() {
   // Handle browser back/forward navigation
   window.addEventListener("popstate", (e) => {
     if (e.state?.server) {
-      selectServer(e.state.server);
+      window.selectServer(e.state.server);
       if (e.state.channel) {
-        selectChannel(e.state.channel);
+        window.selectChannel(e.state.channel);
       }
     }
   });
@@ -2067,10 +2369,16 @@ function setupEventListeners() {
 // This ensures no conflicts with MobileManager
 
 window.updateUserPanel = updateUserPanel;
+window.showServerStatusNotice = showServerStatusNotice;
+window.hideServerStatusNotice = hideServerStatusNotice;
 
 // Attachment preview functions
 function renderAttachmentPreviews() {
   let container = document.getElementById("attachment-preview-container");
+  // Revoke URLs from the previous render before replacing its HTML. This
+  // prevents repeated renders/removals from retaining File blobs.
+  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+  AppState._attachmentPreviewUrls?.clear();
   const inputContainer = document.getElementById("message-input-container");
 
   if (!inputContainer) return;
@@ -2091,6 +2399,8 @@ function renderAttachmentPreviews() {
     !AppState.pendingAttachments ||
     AppState.pendingAttachments.length === 0
   ) {
+    for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+    AppState._attachmentPreviewUrls?.clear();
     container.remove();
     return;
   }
@@ -2102,13 +2412,15 @@ function renderAttachmentPreviews() {
 
       if (isImage) {
         const url = URL.createObjectURL(file);
+        if (!AppState._attachmentPreviewUrls) AppState._attachmentPreviewUrls = new Set();
+        AppState._attachmentPreviewUrls.add(url);
         return `
                 <div class="attachment-preview-item" data-index="${index}">
                     <div class="preview-image-wrapper">
-                        <img src="${sanitizeUrl(url)}" alt="${escapeAttribute(file.name)}">
+                        <img src="${window.sanitizeUrl(url)}" alt="${window.escapeAttribute(file.name)}">
                     </div>
                     <div class="file-info">
-                        <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${window.escapeAttribute(file.name)}">${window.escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
                     <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
@@ -2121,7 +2433,7 @@ function renderAttachmentPreviews() {
                         <svg viewBox="0 0 24 24" fill="currentColor" width="32" height="32"><path d="M14 2H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6zm2 16H8v-2h8v2zm0-4H8v-2h8v2zm-3-5V3.5L18.5 9H13z"/></svg>
                     </div>
                     <div class="file-info">
-                        <span class="file-name" title="${escapeAttribute(file.name)}">${escapeHtml(file.name)}</span>
+                        <span class="file-name" title="${window.escapeAttribute(file.name)}">${window.escapeHtml(file.name)}</span>
                         <span class="file-size">${fileSize}</span>
                     </div>
                     <button class="remove-attachment" type="button" data-remove-index="${index}" title="Remove attachment">&times;</button>
@@ -2142,6 +2454,8 @@ function removeAttachment(index) {
 
 function clearAttachmentPreviews() {
   AppState.pendingAttachments = [];
+  for (const url of AppState._attachmentPreviewUrls || []) URL.revokeObjectURL(url);
+  AppState._attachmentPreviewUrls?.clear();
   const container = document.getElementById("attachment-preview-container");
   if (container) container.remove();
 }

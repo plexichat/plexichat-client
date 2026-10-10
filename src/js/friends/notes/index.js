@@ -25,7 +25,7 @@ export async function openPersonalNotes() {
             const result = await PlexiAPI.request('GET', '/users/@me/notes');
             if (result && result.id && !result.error) {
                 // Use selectChannel for consistent UI and state
-                await selectChannel(result.id);
+                await window.selectChannel(result.id);
                 return;
             }
         } catch (e) {
@@ -85,11 +85,27 @@ export async function loadPersonalNotes() {
 
 // Personal notes cache
 let _personalNotesCache = null;
-const _personalNotesLoaded = false;
+let _personalNotesLoaded = false;
+
+/**
+ * Whether personal notes have been loaded from cloud already
+ * @returns {boolean}
+ */
+export function isPersonalNotesLoaded() {
+    return _personalNotesLoaded;
+}
+
+/**
+ * Mark personal notes as loaded from cloud
+ * @param {boolean} v - Loaded state
+ */
+export function setPersonalNotesLoaded(v) {
+    _personalNotesLoaded = v;
+}
 
 /**
  * Get personal notes - loads from cloud first, falls back to local
- * @returns {import('../../types.js').PersonalNote[]}
+ * @returns {import('../types.js').PersonalNote[]}
  */
 export function getPersonalNotes() {
     if (_personalNotesCache !== null) {
@@ -108,7 +124,7 @@ export function getPersonalNotes() {
 /**
  * Save personal notes - saves to localStorage only
  * NOTE: Cloud sync disabled until proper notes channel is implemented on server
- * @param {import('../../types.js').PersonalNote[]} notes - Notes to save
+ * @param {import('../types.js').PersonalNote[]} notes - Notes to save
  */
 export function savePersonalNotes(notes) {
     _personalNotesCache = notes;

@@ -260,14 +260,20 @@ async function handleRegisterSubmit() {
     return;
   }
 
-  setSubmitLoading(true, "register-form", "Creating account…");
-
   const body = { username, email, password };
-  if (accessToken) body.access_token = accessToken;
   if (ageVerified === true) body.age_verified = true;
   if (dob) body.dob = dob;
 
+  setSubmitLoading(true, "register-form", "Creating account…");
+
   try {
+    // CONTRACT: the server middleware requires the access token as an
+    // X-API-Access-Token header — a body field is ignored, so register it
+    // with the API client (which attaches the header). Capture any
+    // previously persisted token first so a failed attempt can restore it.
+    const priorAccessToken = window.PlexiAPI._getAccessToken();
+    if (accessToken) window.PlexiAPI._setAccessToken(accessToken);
+
     const result = await window.PlexiAPI.request(
       "POST",
       "/auth/register",
@@ -276,17 +282,18 @@ async function handleRegisterSubmit() {
     );
 
     if (result.error) {
+      // Restore the prior value rather than wiping the slot unconditionally.
+      if (accessToken) window.PlexiAPI._setAccessToken(priorAccessToken);
       showStatus(result.error.message || "Registration failed");
       return;
     }
 
-    // Store the session token from the response and redirect to app.
+    // Store the bearer SESSION token and redirect to app. The session token
+    // must NOT go into the X-API-Access-Token slot (the server validates that
+    // header against API access tokens only); the user-entered access token
+    // stays registered there for subsequent authenticated calls.
     if (result.token) {
-      // The server may return a bearer token for API/bot clients, and/or
-      // set an HttpOnly session cookie for browser use. Persist both so the
-      // WebSocket gateway can identify us without a cookie round-trip.
       window.PlexiAPI.token = result.token;
-      window.PlexiAPI._setAccessToken(result.token);
     }
     window.location.href = "/app.html";
   } catch (err) {
