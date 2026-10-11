@@ -195,6 +195,13 @@ export default defineConfig({
   build: {
     outDir: "../dist",
     emptyOutDir: true,
+    // Rollup keeps every transformed module plus every generated .map in
+    // memory until ``rendering chunks`` finishes, and the lazy ``univer``
+    // chunk alone emits a ~28 MB map. That peaks above V8's ~2.2 GB default
+    // old-space ceiling, so the build aborts with "Ineffective mark-compacts
+    // near heap limit" on an otherwise healthy machine. ``npm run build``
+    // therefore launches Vite with a raised heap limit; keep them in sync if
+    // either side changes.
     sourcemap: true,
     manifest: true,
     // Covers the lazy `univer` spreadsheet chunk (~10 MB, fetched only on
