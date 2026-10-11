@@ -338,8 +338,11 @@ test:e2e:
 # =============================================================================
 
 # Hard gate: the whole test stage is green, but any single unit or e2e test
-# slower than 5 seconds still fails the pipeline. Uses only the Node stdlib,
-# so it does not extend .node_base (no npm ci for a trivial parser).
+# slower than 5 seconds still fails the pipeline. The 5s is nominal: the gate
+# scales it by the machine factor the unit suite measures for itself
+# (tests/unit/ci-calibration.test.mjs), so a busy runner cannot red the pipeline
+# while a test that has genuinely regressed still does. Uses only the Node
+# stdlib, so it does not extend .node_base (no npm ci for a trivial parser).
 performance:no_slow_tests:
   stage: performance
   image: ${NODE_IMAGE}

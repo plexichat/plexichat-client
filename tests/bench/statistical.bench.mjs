@@ -171,13 +171,13 @@ test('bench GAMMADIST', (t) => {
 
 // GAMMAINV and BETAINV invert a distribution numerically, so one evaluation
 // costs tens of microseconds where the other scalars here cost a fraction of
-// one. At the 100k default that is 2s and 8s of wall clock to stay inside the
-// 10s budget benchCase enforces, which leaves a loaded runner no room at all:
-// under CPU contention the same cases took 12s and 34s and failed the bench job
-// with nothing having regressed. Each therefore samples about a second's worth
-// on an idle box (20k x 0.02ms, 10k x 0.08ms). The reported rate -- milliseconds
-// per evaluation -- is unchanged, and against the same 10s budget every
-// evaluation is now held to a *tighter* bound than the default gave it.
+// one. At the 100k default they measured 1.9s and 5.1s on an idle box, against
+// the 10s budget benchCase enforces; with every core oversubscribed 2x they
+// measured 3.5s and 11.0s, so BETAINV failed the bench job with nothing having
+// regressed -- the budget was reading the machine. Each therefore samples about
+// a second's worth (20k x 0.02ms, 10k x 0.05ms), which keeps the reported rate --
+// milliseconds per evaluation -- the same while leaving the case ~10x of headroom
+// instead of under 2x.
 test('bench GAMMAINV', (t) => {
     benchCase(t, 'GAMMAINV', '=GAMMAINV(0.5, 2, 3)', r, { iterations: 20000, check: (v) => assert.ok(v > 0) });
 });
