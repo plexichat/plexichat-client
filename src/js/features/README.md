@@ -59,6 +59,8 @@ All methods are available on `window.PlexiFeatures` and as named exports from `i
 | `_renderAuditLogEntries(entries)` | Render audit log rows (internal). |
 | `showOnboardingPresets(serverId)` | Open the onboarding presets modal. |
 | `showThreadSlowmodeDialog(channelOrThreadId)` | Open the slowmode dialog. |
+| `showThreadsPane()` | Open the threads drawer for the current channel. |
+| `fetchThreadsForChannel(channelId)` | Prime the thread cache before the drawer opens. |
 | `registerPushNotifications()` | Register for push notifications. |
 | `showPushSettingsModal()` | Open the push settings modal. |
 | `saveCurrentLastChat()` | Save the last chat position. |
@@ -102,6 +104,8 @@ Access the ratchet cache through getters in `index.js:44`:
 | Click `#scheduled-btn` | Call `showScheduledMessagesModal()`. |
 | Click `#user-audit-btn` | Call `showUserAuditLogsModal()`. |
 | Click `#push-settings-btn` | Call `showPushSettingsModal()`. |
+| Click `#bookmarks-btn` | Call `showBookmarksModal()`. |
+| Click `#scheduled-btn` | Call `showScheduledMessagesModal()`. |
 | Click `#voice-msg-btn` | Call `showVoiceRecorder()`. |
 | Click `#threads-btn` | Call `showThreadsPane()`. |
 | Double-click `#user-avatar` | Call `showEditProfileModal()`. |

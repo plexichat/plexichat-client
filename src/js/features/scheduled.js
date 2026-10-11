@@ -108,8 +108,13 @@ export function showCreateScheduledMessageForm() {
         if (!content) { window.showToast('Please enter a message', 'error'); return; }
         if (!dateVal || !timeVal) { window.showToast('Please select date and time', 'error'); return; }
 
-        const scheduledAt = Math.floor(new Date(`${dateVal}T${timeVal}`).getTime() / 1000);
-        if (scheduledAt <= Date.now() / 1000) { window.showToast('Must be in the future', 'error'); return; }
+        // The route stores ``scheduled_at`` in epoch **milliseconds**
+        // (src/core/messaging/services/scheduled.py validates it against
+        // now + MIN_SCHEDULE_AHEAD_MS, where now is ms). Dividing by 1000 here
+        // sent seconds, so every schedule compared as 1970 and was rejected
+        // with "Scheduled time must be at least 1 minute in the future".
+        const scheduledAt = new Date(`${dateVal}T${timeVal}`).getTime();
+        if (scheduledAt <= Date.now()) { window.showToast('Must be in the future', 'error'); return; }
 
         const channelId = AppState.currentChannel?.id;
         if (!channelId) { window.showToast('No channel selected', 'error'); return; }

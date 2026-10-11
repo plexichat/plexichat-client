@@ -9,7 +9,7 @@ import { request } from './core.js';
  * Create a scheduled message.
  * @param {string|number} conversationId
  * @param {string} content
- * @param {string} scheduledAt - ISO 8601 datetime
+ * @param {number} scheduledAt - epoch milliseconds when to send
  * @returns {Promise<ApiResponse<ScheduledMessage>>}
  */
 async function createScheduledMessage(conversationId, content, scheduledAt) {

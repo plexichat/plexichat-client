@@ -79,6 +79,8 @@ const PlexiFeatures = {
 
     // Thread
     showThreadSlowmodeDialog: thread.showThreadSlowmodeDialog,
+    showThreadsPane: thread.showThreadsPane,
+    fetchThreadsForChannel: thread.fetchThreadsForChannel,
 
     // Push
     registerPushNotifications: push.registerPushNotifications,
@@ -130,8 +132,15 @@ if (typeof window !== 'undefined') {
 // Initialize DOM event listeners (from original features.js)
 document.addEventListener('DOMContentLoaded', () => {
     // Wire user panel feature buttons (CSP-safe: no inline onclick)
-    // Bookmarks and scheduled-message entries were removed: the server does
-    // not implement those endpoints, so the buttons only surfaced errors.
+    // Bookmarks and scheduled messages: the server implements
+    // POST/GET/DELETE /api/v1/features/bookmarks and
+    // /api/v1/features/scheduled-messages, so the entry points below open
+    // working modals. Ctrl+Shift+B / Ctrl+Shift+S reach the same handlers.
+    const bookmarksBtn = document.getElementById('bookmarks-btn');
+    if (bookmarksBtn) bookmarksBtn.addEventListener('click', () => PlexiFeatures.showBookmarksModal());
+
+    const scheduledBtn = document.getElementById('scheduled-btn');
+    if (scheduledBtn) scheduledBtn.addEventListener('click', () => PlexiFeatures.showScheduledMessagesModal());
 
     const userAuditBtn = document.getElementById('user-audit-btn');
     if (userAuditBtn) userAuditBtn.addEventListener('click', () => PlexiFeatures.showUserAuditLogsModal());
@@ -214,10 +223,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Add keyboard shortcuts for features
 document.addEventListener('keydown', (e) => {
-    // Bookmarks/scheduled shortcuts removed — features not implemented server-side.
-    // Ctrl+Shift+P for edit profile
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'P') {
-        e.preventDefault();
-        PlexiFeatures.showEditProfileModal();
+    if (!(e.ctrlKey || e.metaKey) || !e.shiftKey) return;
+    switch (e.key) {
+        case 'B':
+            e.preventDefault();
+            PlexiFeatures.showBookmarksModal();
+            break;
+        case 'S':
+            e.preventDefault();
+            PlexiFeatures.showScheduledMessagesModal();
+            break;
+        case 'P':
+            e.preventDefault();
+            PlexiFeatures.showEditProfileModal();
+            break;
     }
 });

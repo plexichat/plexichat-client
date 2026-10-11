@@ -43,7 +43,7 @@ You can do the following in the current client:
 - Add emoji reactions.
 - Use Markdown (bold, italic, code).
 
-The following features do not exist. Do not expect them in the client: bookmarks, message forwarding, scheduled messages, trusted devices, and per-session durations. The code has no implementation for these features.
+Bookmarks, scheduled messages, and message forwarding are implemented in `src/js/features/` (`bookmarks.js`, `scheduled.js`, `forward.js`) with API clients in `src/js/api/`, and the server serves `POST`/`GET`/`DELETE /api/v1/features/bookmarks`, `/api/v1/features/scheduled-messages`, and `POST /api/v1/features/forward`. They are reachable from the message context menu and from `Ctrl+Shift+B` (bookmarks) and `Ctrl+Shift+S` (scheduled messages). The features that truly do not exist are trusted devices and per-session durations.
 
 ## Requirements
 
