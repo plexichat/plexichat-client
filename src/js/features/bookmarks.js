@@ -70,10 +70,17 @@ export async function showBookmarksModal(conversationId = null) {
                 const currentChannelId = AppState.currentChannel?.id;
                 if (convId && String(convId) !== String(currentChannelId)) {
                     try {
+                        // window.selectChannel is the wrapper PlexiFeatures
+                        // installs; the bare global is the module's own export.
+                        // The fallback branch used to *guard* the bare global
+                        // and then *call* window.selectChannel anyway, so
+                        // whenever window had no selectChannel the click threw
+                        // a TypeError, the catch logged it, and the bookmark's
+                        // channel was never switched to before scrolling.
                         if (typeof window.selectChannel === 'function') {
                             await window.selectChannel(convId);
                         } else if (typeof selectChannel === 'function') {
-                            await window.selectChannel(convId);
+                            await selectChannel(convId);
                         }
                     } catch (err) {
                         console.warn('Failed to switch channel for bookmark:', err);
