@@ -16,12 +16,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { createFormulaEngine } from '../../src/js/suite/apps/plexisum/formula-engine/index.js';
+import { SERVER } from './formula_server.mjs';
 
 const TABLE_URL = new URL('./data/formula-parity-cases.json', import.meta.url);
 const TABLE_BYTES = readFileSync(TABLE_URL);
@@ -51,31 +51,13 @@ test('case table matches the shared digest', () => {
 // closes the remaining gap, where a copy is edited and the other is mirrored
 // wrongly enough to keep both digests self-consistent.
 const SERVER_TABLE = 'src/tests/suite/formula_parity_cases.json';
-const HERE = dirname(fileURLToPath(import.meta.url));
-
-/**
- * The server engine's copy of this table: the path PLEXICHAT_SERVER_PATH names,
- * or the sibling plexichat checkout.
- * @returns {string|null} A path, or null when there is no other checkout.
- */
-function serverTablePath() {
-    const roots = [];
-    if (process.env.PLEXICHAT_SERVER_PATH) roots.push(process.env.PLEXICHAT_SERVER_PATH);
-    roots.push(join(HERE, '..', '..', '..', 'plexichat'));
-    for (const root of roots) {
-        const candidate = join(root, SERVER_TABLE);
-        if (existsSync(candidate)) return candidate;
-    }
-    return null;
-}
 
 test('the server copy of the case table is byte-identical', (t) => {
-    const serverCopy = serverTablePath();
-    if (serverCopy === null) {
-        t.skip('the other copy lives in the plexichat checkout; set '
-            + 'PLEXICHAT_SERVER_PATH when the two are not siblings');
+    if (SERVER.checkoutSkip) {
+        t.skip(SERVER.checkoutSkip);
         return;
     }
+    const serverCopy = join(SERVER.requireRoot(), SERVER_TABLE);
     const serverDigest = createHash('sha256')
         .update(readFileSync(serverCopy))
         .digest('hex');

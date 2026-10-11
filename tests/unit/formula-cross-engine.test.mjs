@@ -34,17 +34,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { createFormulaEngine } from '../../src/js/suite/apps/plexisum/formula-engine/index.js';
+import { SERVER } from './formula_server.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TABLE_URL = new URL('./data/formula-parity-cases.json', import.meta.url);
 const TABLE = JSON.parse(readFileSync(TABLE_URL));
 const PROBE = join(HERE, 'cross_engine_probe.py');
-const SERVER_ENTRY = join('src', 'core', 'suite', 'sum', 'formulas.py');
 
 // The fuzz is seeded, so a failure names the formula and both answers and does
 // not depend on the run order.
@@ -322,38 +322,11 @@ function describe(result) {
     return `${result.kind}:${result.value}`;
 }
 
-/** The server checkout: PLEXICHAT_SERVER_PATH, or a sibling directory. */
-function serverRoot() {
-    const roots = [];
-    if (process.env.PLEXICHAT_SERVER_PATH) roots.push(resolve(process.env.PLEXICHAT_SERVER_PATH));
-    roots.push(resolve(HERE, '..', '..', '..', 'plexichat'));
-    for (const root of roots) {
-        if (existsSync(join(root, SERVER_ENTRY))) return root;
-    }
-    return null;
-}
-
-/** The interpreter to run the probe with. */
-function pythonFor(root) {
-    if (process.env.PLEXICHAT_PYTHON) return process.env.PLEXICHAT_PYTHON;
-    const venv = join(root, '.venv', 'bin', 'python');
-    if (existsSync(venv)) return venv;
-    const windows = join(root, '.venv', 'Scripts', 'python.exe');
-    if (existsSync(windows)) return windows;
-    return 'python3';
-}
-
-const ROOT = serverRoot();
-const UNAVAILABLE = ROOT
-    ? false
-    : 'the cross-engine fuzz needs python and the plexichat server checkout; '
-        + 'set PLEXICHAT_SERVER_PATH when the two are not siblings';
-
 /** Run the batch through the server engine under python. */
 function serverResults(list) {
     const completed = spawnSync(
-        pythonFor(ROOT),
-        [PROBE, fileURLToPath(TABLE_URL), ROOT],
+        SERVER.requirePython(),
+        [PROBE, fileURLToPath(TABLE_URL), SERVER.requireRoot()],
         {
             input: JSON.stringify({ formulas: list }),
             encoding: 'utf8',
@@ -361,17 +334,13 @@ function serverResults(list) {
             maxBuffer: 64 * 1024 * 1024,
         },
     );
-    assert.equal(
-        completed.status,
-        0,
-        'the server probe failed:\n' + (completed.stderr || completed.stdout),
-    );
+    assert.equal(completed.status, 0, SERVER.probeFailure(completed));
     const results = JSON.parse(completed.stdout).results;
     assert.equal(results.length, list.length, 'the server probe lost a result');
     return results;
 }
 
-test('the two engines agree on random formulas', { skip: UNAVAILABLE }, () => {
+test('the two engines agree on random formulas', { skip: SERVER.probeSkip }, () => {
     const list = formulas().concat(powerFormulas(), contractFormulas());
     const engine = createFormulaEngine();
     const ours = list.map((formula) => {

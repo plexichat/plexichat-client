@@ -23,9 +23,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { FUNCTION_ARITY } from '../../src/js/suite/apps/plexisum/formula-engine/arity.js';
 import { LogicalFunctions } from '../../src/js/suite/apps/plexisum/formula-engine/functions/logical.js';
@@ -40,6 +39,7 @@ import { InformationFunctions } from '../../src/js/suite/apps/plexisum/formula-e
 import { FinancialFunctions } from '../../src/js/suite/apps/plexisum/formula-engine/functions/financial.js';
 import { StatisticalFunctions } from '../../src/js/suite/apps/plexisum/formula-engine/functions/statistical/index.js';
 import { EngineeringFunctions } from '../../src/js/suite/apps/plexisum/formula-engine/functions/engineering.js';
+import { SERVER } from './formula_server.mjs';
 
 const MODULES = [
     LogicalFunctions, LookupFunctions, AggregateFunctions, TextFunctions,
@@ -95,20 +95,7 @@ const CLIENT_ONLY = new Set([
     'WRAPCOLS', 'WRAPROWS',
 ]);
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER_CORE = join('src', 'core', 'suite', 'sum', '_formula_core.py');
-
-/** The sibling server checkout, or the path PLEXICHAT_SERVER_PATH names. */
-function serverCorePath() {
-    const roots = [];
-    if (process.env.PLEXICHAT_SERVER_PATH) roots.push(process.env.PLEXICHAT_SERVER_PATH);
-    roots.push(join(HERE, '..', '..', '..', 'plexichat'));
-    for (const root of roots) {
-        const candidate = join(root, SERVER_CORE);
-        if (existsSync(candidate)) return candidate;
-    }
-    return null;
-}
 
 /** Parse the server's ``_ARITY`` literal into a name -> [min, max, step] map. */
 function parseServerArity(source) {
@@ -133,13 +120,13 @@ function parseServerArity(source) {
 }
 
 test('the server arity table mirrors the client table', (t) => {
-    const path = serverCorePath();
-    if (path === null) {
-        t.skip('the server table lives in the plexichat checkout; set '
-            + 'PLEXICHAT_SERVER_PATH when the two are not siblings');
+    if (SERVER.checkoutSkip) {
+        t.skip(SERVER.checkoutSkip);
         return;
     }
-    const server = parseServerArity(readFileSync(path, 'utf8'));
+    const server = parseServerArity(
+        readFileSync(join(SERVER.requireRoot(), SERVER_CORE), 'utf8'),
+    );
 
     const serverOnly = [...server.keys()].filter((name) => !FUNCTION_ARITY[name]);
     assert.deepEqual(

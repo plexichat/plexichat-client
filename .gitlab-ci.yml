@@ -51,7 +51,11 @@ lint:pre-commit:
     - npm ci
     - python3 -m venv .venv
     - source .venv/bin/activate
-    - pip install --require-hashes pre-commit
+    # --require-hashes cannot be met by a bare requirement: pip needs a pin
+    # *and* the hash of the artifact it may install. pre-commit and its whole
+    # resolved tree are pinned with their published hashes in
+    # requirements-precommit.txt, so the flag means something here.
+    - pip install --require-hashes -r requirements-precommit.txt
   cache:
     - key:
         files:
@@ -198,14 +202,59 @@ test:unit:
 # edit to either repository's copy that is not mirrored in the other fails
 # here. Running it as a named job keeps a broken contract a blocking, visible
 # check instead of one red line buried in test:unit.
+#
+# The server engine lives in the other repository, so this job clones it and
+# names it with PLEXICHAT_SERVER_PATH -- the sibling checkout that the tests
+# fall back to locally is another job's build directory on a shared runner, and
+# any revision can be sitting there. PLEXICHAT_REQUIRE_SERVER then makes a
+# checkout or an interpreter that did not arrive fail the job instead of
+# skipping it, so the contract can never pass by silently not being compared;
+# test:unit keeps these same files, where they skip without a checkout.
+#
+# The probe imports only the standard library, so this job needs python3 and
+# the checkout and nothing else -- no server dependencies, and no pip.
 test:formula_parity:
-  extends: .node_base
   stage: test
+  image: ${NODE_IMAGE}
   timeout: 15m
-  cache:
-    policy: pull
+  variables:
+    PLEXICHAT_REQUIRE_SERVER: "1"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3
+    - |
+      BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
+      BACKEND_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git"
+      # The runner reuses the build directory across pipelines, so a prior run
+      # can leave a stale ../plexichat and make `git clone` abort with
+      # "destination path already exists". Reuse it when it is a git repo,
+      # otherwise remove and clone fresh.
+      if [ -d ../plexichat/.git ]; then
+        git -C ../plexichat fetch --depth 1 origin || true
+      else
+        rm -rf ../plexichat
+        git clone --depth 1 "${BACKEND_URL}" ../plexichat
+      fi
+      cd ../plexichat
+      # Align the server to the branch the client is testing, so the two
+      # engines compared here are the ones that will ship together. Falls back
+      # to the default branch when this branch does not exist on the server.
+      if git fetch --depth 1 origin "+refs/heads/${CI_COMMIT_REF_NAME}:refs/remotes/origin/${CI_COMMIT_REF_NAME}"; then
+        git checkout -f "origin/${CI_COMMIT_REF_NAME}"
+        echo "Aligned backend to ${CI_COMMIT_REF_NAME}"
+      else
+        echo "Backend branch ${CI_COMMIT_REF_NAME} not available; using default branch"
+        git checkout -f "${CI_DEFAULT_BRANCH}"
+      fi
+      cd "$CI_PROJECT_DIR"
   script:
-    - node --test --test-reporter=spec tests/unit/formula-parity.test.mjs
+    - export PLEXICHAT_SERVER_PATH="$CI_PROJECT_DIR/../plexichat"
+    - >-
+      node --test --test-reporter=spec
+      tests/unit/formula-arity.test.mjs
+      tests/unit/formula-parity.test.mjs
+      tests/unit/formula-cross-engine.test.mjs
+      tests/unit/formula-grammar-fuzz.test.mjs
+      tests/unit/formula-sweep.test.mjs
   needs: []
   allow_failure: false
 
@@ -265,7 +314,10 @@ test:e2e:
       . .venv/bin/activate
       pip install --upgrade pip
       pip install --require-hashes -r requirements.txt
-      pip install --require-hashes pre-commit
+      # pre-commit is deliberately not installed here. This job never runs it,
+      # and its pins would be resolved into the *server's* venv, where they can
+      # move a dependency the server is tested with. lint:pre-commit installs
+      # it from requirements-precommit.txt, which is the only place it runs.
       cd "$CI_PROJECT_DIR"
   script:
     # junit reporter (CLI override, so local runs keep the config reporters)
