@@ -17,14 +17,11 @@ stages:
 variables:
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
   NODE_IMAGE: node:22-slim
-  # The former internal PyPI mirror (192.168.3.133) is no longer reachable from
-  # the runner, so pip install pre-commit / pip install --require-hashes both
-  # failed with "No route to host" and "Could not find a version that satisfies
-  # the requirement ...". Switch the backend e2e bootstrap and the timestamp
-  # jobs back to the public PyPI index, which is what the runner already has
-  # route to for the container images it pulls.
-  PIP_INDEX_URL: "https://pypi.org/simple/"
-  PIP_TRUSTED_HOST: "pypi.org"
+  # Backend pip installs use the internal PyPI mirror (same as the backend
+  # pipeline). The failed run used 192.168.3.133; the mirror is at
+  # 192.168.4.106.
+  PIP_INDEX_URL: "http://192.168.4.106:3141/root/pypi/+simple/"
+  PIP_TRUSTED_HOST: "192.168.4.106"
 
 cache:
   key:
@@ -54,7 +51,7 @@ lint:pre-commit:
     - npm ci
     - python3 -m venv .venv
     - source .venv/bin/activate
-    - pip install pre-commit
+    - pip install --require-hashes pre-commit
   cache:
     - key:
         files:
@@ -233,8 +230,8 @@ test:e2e:
   variables:
     # Backend requirements install from the internal PyPI mirror (same as
     # the backend pipeline).
-    PIP_INDEX_URL: "http://192.168.3.133:3141/root/pypi/+simple/"
-    PIP_TRUSTED_HOST: "192.168.3.133"
+    PIP_INDEX_URL: "http://192.168.4.106:3141/root/pypi/+simple/"
+    PIP_TRUSTED_HOST: "192.168.4.106"
     PLAYWRIGHT_NO_BACKEND: "0"
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3-venv libatomic1
@@ -268,6 +265,7 @@ test:e2e:
       . .venv/bin/activate
       pip install --upgrade pip
       pip install --require-hashes -r requirements.txt
+      pip install --require-hashes pre-commit
       cd "$CI_PROJECT_DIR"
   script:
     # junit reporter (CLI override, so local runs keep the config reporters)
