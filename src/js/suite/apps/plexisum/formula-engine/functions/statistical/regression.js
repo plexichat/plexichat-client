@@ -12,6 +12,35 @@ import { toNumber, resolveArgument, ErrorCodes } from '../../evaluator.js';
 import { flattenValues, numericValues, mean } from './helpers.js';
 
 /**
+ * Whether an optional argument was omitted. An empty slot in the formula
+ * and a reference to a blank cell both evaluate to `null`, so both have to
+ * fall back to the documented default instead of being coerced --
+ * `!!null` is `false`, which is how `LINEST(y, x, , TRUE)` quietly dropped
+ * the intercept out of the fit.
+ */
+function isOmitted(value) {
+    return value === null || value === undefined;
+}
+
+/**
+ * Excel's optional flags (`const`, `stats`) default when the position is
+ * omitted, so an empty slot means the default rather than FALSE.
+ */
+function optionalFlag(value, fallback) {
+    return isOmitted(value) ? fallback : !!value;
+}
+
+/**
+ * The predictor matrix for `known_xs`. Omitted (empty slot or blank cell)
+ * means Excel's implicit 1,2,3,... index column, exactly as the arity
+ * checks above expect.
+ */
+function predictorMatrix(arg, yCount) {
+    if (isOmitted(arg)) return Array.from({ length: yCount }, (_, i) => [i + 1]);
+    return asMatrix(arg);
+}
+
+/**
  * Coerce an evaluated argument into a matrix of numbers.
  * Ranges arrive as row-major 2D arrays; scalars and flat arrays are
  * wrapped into single-column matrices.
@@ -24,27 +53,37 @@ function asMatrix(value) {
 }
 
 /**
+ * Cross-product matrix X^T X. Shared by the normal-equation solver and by
+ * the standard-error row, which needs the inverse of exactly this matrix
+ * (and not of the design matrix itself).
+ */
+function crossProduct(X, k) {
+    const M = [];
+    for (let i = 0; i < k; i++) {
+        const row = new Array(k).fill(0);
+        for (let j = 0; j < k; j++) {
+            let s = 0;
+            for (let r = 0; r < X.length; r++) s += X[r][i] * X[r][j];
+            row[j] = s;
+        }
+        M.push(row);
+    }
+    return M;
+}
+
+/**
  * Solve the normal equations (X^T X) b = X^T y for the coefficient
  * vector b via Gaussian elimination with partial pivoting. Returns
  * null when the system is singular (perfectly collinear predictors).
  */
 function solveNormal(X, y) {
-    const n = X.length;
     const k = X[0].length;
     // Build augmented matrix [X^T X | X^T y]
-    const A = [];
-    for (let i = 0; i < k; i++) {
-        const row = new Array(k + 1).fill(0);
-        for (let j = 0; j < k; j++) {
-            let s = 0;
-            for (let r = 0; r < n; r++) s += X[r][i] * X[r][j];
-            row[j] = s;
-        }
+    const A = crossProduct(X, k).map((row, i) => {
         let sy = 0;
-        for (let r = 0; r < n; r++) sy += X[r][i] * y[r];
-        row[k] = sy;
-        A.push(row);
-    }
+        for (let r = 0; r < X.length; r++) sy += X[r][i] * y[r];
+        return [...row, sy];
+    });
     // Forward elimination with partial pivoting
     for (let col = 0; col < k; col++) {
         let pivot = col;
@@ -108,7 +147,10 @@ function linestFit(yValues, xMatrix, useConst, wantStats) {
         return [b];
     }
     // Statistics block: coefficients / standard errors / R2+F / SS.
-    const invXtX = invertMatrix(X);
+    // The standard-error row is sqrt(diag((X^T X)^-1) * mse); inverting the
+    // design matrix X instead gave an n x n matrix here, so the row came
+    // back with n (not k) entries padded with nulls and meaningless values.
+    const invXtX = invertMatrix(crossProduct(X, k));
     const se = invXtX
         ? invXtX.map((row, i) => Math.sqrt(Math.max(0, row[i] * mse)))
         : new Array(k).fill(NaN);
@@ -250,9 +292,9 @@ export const RegressionFunctions = {
     LINEST: (args, ctx) => {
         if (args.length < 1 || args.length > 4) throw new Error(ErrorCodes.VALUE);
         const y = yValuesOf(args[0], ctx);
-        const x = args.length >= 2 && args[1] !== undefined ? asMatrix(args[1]) : y.map((_, i) => [i + 1]);
-        const useConst = args.length >= 3 ? !!args[2] : true;
-        const wantStats = args.length === 4 && !!args[3];
+        const x = predictorMatrix(args[1], y.length);
+        const useConst = optionalFlag(args[2], true);
+        const wantStats = optionalFlag(args[3], false);
         return linestFit(y, x, useConst, wantStats);
     },
 
@@ -267,9 +309,9 @@ export const RegressionFunctions = {
         const y = yValuesOf(args[0], ctx);
         if (y.some(v => v <= 0)) throw new Error(ErrorCodes.NUM);
         const lnY = y.map(v => Math.log(v));
-        const x = args.length >= 2 && args[1] !== undefined ? asMatrix(args[1]) : y.map((_, i) => [i + 1]);
-        const useConst = args.length >= 3 ? !!args[2] : true;
-        const wantStats = args.length === 4 && !!args[3];
+        const x = predictorMatrix(args[1], y.length);
+        const useConst = optionalFlag(args[2], true);
+        const wantStats = optionalFlag(args[3], false);
         const fit = linestFit(lnY, x, useConst, wantStats);
         if (fit.length === 1) {
             // Coefficients live in log space: exponentiate to bases.
@@ -288,8 +330,8 @@ export const RegressionFunctions = {
     TREND: (args, ctx) => {
         if (args.length < 1 || args.length > 4) throw new Error(ErrorCodes.VALUE);
         const y = yValuesOf(args[0], ctx);
-        const knownX = args.length >= 2 && args[1] !== undefined ? asMatrix(args[1]) : y.map((_, i) => [i + 1]);
-        const useConst = args.length >= 4 ? !!args[3] : true;
+        const knownX = predictorMatrix(args[1], y.length);
+        const useConst = optionalFlag(args[3], true);
         const fit = linestFit(y, knownX, useConst, false);
         const b = fit[0];
         const p = b.length - (useConst ? 1 : 0);
@@ -307,8 +349,8 @@ export const RegressionFunctions = {
         const y = yValuesOf(args[0], ctx);
         if (y.some(v => v <= 0)) throw new Error(ErrorCodes.NUM);
         const lnY = y.map(v => Math.log(v));
-        const knownX = args.length >= 2 && args[1] !== undefined ? asMatrix(args[1]) : y.map((_, i) => [i + 1]);
-        const useConst = args.length >= 4 ? !!args[3] : true;
+        const knownX = predictorMatrix(args[1], y.length);
+        const useConst = optionalFlag(args[3], true);
         const fit = linestFit(lnY, knownX, useConst, false);
         const b = fit[0];
         const p = b.length - (useConst ? 1 : 0);

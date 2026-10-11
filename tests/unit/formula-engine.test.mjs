@@ -1378,6 +1378,108 @@ test('LINEST / LOGEST fit regression coefficients', () => {
     expectNumber(forced[0][0], 2, 1e-9);
 });
 
+test('LINEST statistics block reports the correct standard errors', () => {
+    // Noisy data -- a perfect fit would drive every standard error to 0 and
+    // hide the bug the row used to have.
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 2 }, '0:1': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 5 }, '1:1': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 4 }, '2:1': { value_type: 'number', value: 3 },
+        '3:0': { value_type: 'number', value: 8 }, '3:1': { value_type: 'number', value: 4 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    const [coef, se, diag, fBlock, ss] = engine.evaluate('=LINEST(A1:A4, B1:B4, TRUE, TRUE)', r);
+
+    // Row 1: slope, intercept (intercept last, as Excel does).
+    expectNumber(coef[0], 1.7, 1e-9);
+    expectNumber(coef[1], 0.5, 1e-9);
+    // Row 2: the standard errors, sqrt(diag((X'X)^-1) * mse) in coefficient
+    // order. This row used to invert the design matrix instead of X'X, so it
+    // came back with one entry per observation (padded with nulls) and values
+    // that had nothing to do with the fit.
+    assert.equal(se.length, coef.length, `expected ${coef.length} standard errors`);
+    expectNumber(se[0], 0.6557438524301997, 1e-9);
+    expectNumber(se[1], 1.7958284996067961, 1e-9);
+    // Row 3-5 unchanged by the fix.
+    expectNumber(diag[0], 0.7706666666666668, 1e-9);
+    expectNumber(diag[1], 1.4662878298615176, 1e-9);
+    expectNumber(fBlock[0], 6.720930232558134, 1e-9);
+    assert.equal(fBlock[1], 2);
+    expectNumber(ss[0], 14.449999999999982, 1e-9);
+    expectNumber(ss[1], 4.299999999999998, 1e-9);
+
+    // Multi-predictor fit: the standard-error row must stay k-wide, k = 2
+    // predictors + intercept.
+    const multi = makeCells({
+        '0:0': { value_type: 'number', value: 1 }, '0:1': { value_type: 'number', value: 1 }, '0:2': { value_type: 'number', value: 4 },
+        '1:0': { value_type: 'number', value: 2 }, '1:1': { value_type: 'number', value: 1.2 }, '1:2': { value_type: 'number', value: 7 },
+        '2:0': { value_type: 'number', value: 3 }, '2:1': { value_type: 'number', value: 0.9 }, '2:2': { value_type: 'number', value: 9 },
+        '3:0': { value_type: 'number', value: 4 }, '3:1': { value_type: 'number', value: 1.1 }, '3:2': { value_type: 'number', value: 11 },
+        '4:0': { value_type: 'number', value: 5 }, '4:1': { value_type: 'number', value: 0.8 }, '4:2': { value_type: 'number', value: 15 },
+    });
+    const rm = resolverFrom(multi);
+    const [mcoef, mse2] = engine.evaluate('=LINEST(C1:C5, A1:B5, TRUE, TRUE)', rm);
+    expectNumber(mcoef[0], 2.533333333333334, 1e-9);
+    assert.equal(mse2.length, 3, 'three coefficients, three standard errors');
+    expectNumber(mse2[0], 0.2666666666666671, 1e-9);
+    expectNumber(mse2[1], 2.6666666666666794, 1e-9);
+    expectNumber(mse2[2], 3.1608718909679343, 1e-9);
+
+    // A through-the-origin fit has one coefficient, hence one standard error.
+    const noConst = engine.evaluate('=LINEST(A1:A4, B1:B4, FALSE, TRUE)', r);
+    assert.equal(noConst[0].length, 1);
+    assert.equal(noConst[1].length, 1);
+});
+
+test('LINEST / LOGEST default their omitted optional arguments', () => {
+    const cells = makeCells({
+        '0:0': { value_type: 'number', value: 2 }, '0:1': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 5 }, '1:1': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 4 }, '2:1': { value_type: 'number', value: 3 },
+        '3:0': { value_type: 'number', value: 8 }, '3:1': { value_type: 'number', value: 4 },
+    });
+    const engine = createFormulaEngine();
+    const r = resolverFrom(cells);
+    const baseline = engine.evaluate('=LINEST(A1:A4, B1:B4, TRUE, FALSE)', r);
+    const blankConst = engine.evaluate('=LINEST(A1:A4, B1:B4, , TRUE)', r);
+    assert.deepEqual(blankConst[0], baseline[0],
+        'an omitted const must default to TRUE, not to FALSE');
+    assert.equal(blankConst[1].length, baseline[0].length);
+
+    // A blank const cell is the same thing as an empty argument slot.
+    const blankRef = makeCells({
+        '0:0': { value_type: 'number', value: 2 }, '0:1': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 5 }, '1:1': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 4 }, '2:1': { value_type: 'number', value: 3 },
+        '3:0': { value_type: 'number', value: 8 }, '3:1': { value_type: 'number', value: 4 },
+        '0:2': { value_type: 'number', value: null },
+    });
+    const rb = resolverFrom(blankRef);
+    assert.deepEqual(engine.evaluate('=LINEST(A1:A4, B1:B4, C1, TRUE)', rb)[0], baseline[0]);
+
+    // Omitted known_xs and an omitted trailing const both fall back to the
+    // default instead of being read as FALSE.
+    const byIndex = engine.evaluate('=LINEST(A1:A4, , TRUE, FALSE)', r);
+    assert.deepEqual(byIndex[0], baseline[0]);
+    const trailingBlank = engine.evaluate('=LINEST(A1:A4, B1:B4, )', r);
+    assert.deepEqual(trailingBlank, baseline);
+    assert.deepEqual(engine.evaluate('=LINEST(A1:A4, )', r), baseline);
+
+    // TREND / GROWTH share the same const slot.
+    assert.deepEqual(engine.evaluate('=TREND(A1:A4, B1:B4, 5)', r), engine.evaluate('=TREND(A1:A4, B1:B4, 5, TRUE)', r));
+    assert.deepEqual(engine.evaluate('=TREND(A1:A4, B1:B4, 5, )', r), engine.evaluate('=TREND(A1:A4, B1:B4, 5, TRUE)', r));
+    const expCells = makeCells({
+        '0:0': { value_type: 'number', value: 3 }, '0:1': { value_type: 'number', value: 1 },
+        '1:0': { value_type: 'number', value: 6 }, '1:1': { value_type: 'number', value: 2 },
+        '2:0': { value_type: 'number', value: 12 }, '2:1': { value_type: 'number', value: 3 },
+        '3:0': { value_type: 'number', value: 24 }, '3:1': { value_type: 'number', value: 4 },
+    });
+    const re = resolverFrom(expCells);
+    assert.deepEqual(engine.evaluate('=LOGEST(A1:A4, B1:B4, , FALSE)', re), engine.evaluate('=LOGEST(A1:A4, B1:B4, TRUE, FALSE)', re));
+    assert.deepEqual(engine.evaluate('=GROWTH(A1:A4, B1:B4, 5)', re), engine.evaluate('=GROWTH(A1:A4, B1:B4, 5, TRUE)', re));
+});
+
 test('TREND / GROWTH predict at new x values', () => {
     const cells = makeCells({
         '0:0': { value_type: 'number', value: 1 }, '0:1': { value_type: 'number', value: 3 },
