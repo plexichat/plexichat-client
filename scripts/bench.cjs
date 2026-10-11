@@ -50,12 +50,15 @@ function runFile(file) {
         child.on('close', code => {
             clearTimeout(timer);
             const ms = Date.now() - started;
-            // Parse node:test summary lines.
-            const pass = /# (?:tests|pass)\s+(\d+)/.exec(out);
-            const fail = /# fail\s+(\d+)/.exec(out);
+            // Parse node:test summary lines. The spec reporter writes them
+            // with a leading ℹ and the TAP reporter with a leading #, and which
+            // one runs depends on whether stdout is a TTY -- match both, or a
+            // failed file reports its status with no reason beside it.
+            const pass = /(?:#|ℹ)\s+(?:tests|pass)\s+(\d+)/.exec(out);
+            const fail = /(?:#|ℹ)\s+fail\s+(\d+)/.exec(out);
             // Parse each diagnostic once; derive both the display string and
             // the ranking entries from the same match.
-            const ranked = [...out.matchAll(/ℹ\s+([^:]+):\s*([\d,]+) cells\/sec/g)]
+            const ranked = [...out.matchAll(/(?:#|ℹ)\s+([^:]+):\s*([\d,]+) cells\/sec/g)]
                 .map(m => ({ name: m[1].trim(), cps: Number(m[2].replace(/,/g, '')) }));
             const diags = ranked.map(e => `${e.name}: ${e.cps.toLocaleString()}`).join(', ');
             resolve({
@@ -82,8 +85,11 @@ function runFile(file) {
         const status = r.timedOut ? 'HANG' : r.code === 0 ? 'PASS' : 'FAIL';
         console.log(`${status.padEnd(4)} ${file} (${(r.ms / 1000).toFixed(1)}s)` +
             (r.timedOut ? ` -- exceeded ${PER_FILE_TIMEOUT_MS / 1000}s timeout!` : ''));
-        if (r.failCount > 0 || r.timedOut) {
-            console.log(r.tail);
+        // Show why it failed, not just that it did: a file can exit non-zero
+        // without the summary line the counters come from (a crash), and a
+        // bare "FAIL" is not something anyone can act on.
+        if (status !== 'PASS') {
+            console.log(r.tail || `(no output; exit code ${r.code})`);
         }
     }
 

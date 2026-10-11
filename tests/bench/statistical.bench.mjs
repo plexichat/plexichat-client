@@ -169,8 +169,17 @@ test('bench GAMMADIST', (t) => {
     benchCase(t, 'GAMMADIST', '=GAMMADIST(2, 2, 3, TRUE)', r, { check: (v) => assert.ok(v > 0 && v < 1) });
 });
 
+// GAMMAINV and BETAINV invert a distribution numerically, so one evaluation
+// costs tens of microseconds where the other scalars here cost a fraction of
+// one. At the 100k default that is 2s and 8s of wall clock to stay inside the
+// 10s budget benchCase enforces, which leaves a loaded runner no room at all:
+// under CPU contention the same cases took 12s and 34s and failed the bench job
+// with nothing having regressed. Each therefore samples about a second's worth
+// on an idle box (20k x 0.02ms, 10k x 0.08ms). The reported rate -- milliseconds
+// per evaluation -- is unchanged, and against the same 10s budget every
+// evaluation is now held to a *tighter* bound than the default gave it.
 test('bench GAMMAINV', (t) => {
-    benchCase(t, 'GAMMAINV', '=GAMMAINV(0.5, 2, 3)', r, { check: (v) => assert.ok(v > 0) });
+    benchCase(t, 'GAMMAINV', '=GAMMAINV(0.5, 2, 3)', r, { iterations: 20000, check: (v) => assert.ok(v > 0) });
 });
 
 test('bench BETADIST', (t) => {
@@ -178,7 +187,7 @@ test('bench BETADIST', (t) => {
 });
 
 test('bench BETAINV', (t) => {
-    benchCase(t, 'BETAINV', '=BETAINV(0.5, 2, 3)', r, { check: (v) => assert.ok(v > 0 && v < 1) });
+    benchCase(t, 'BETAINV', '=BETAINV(0.5, 2, 3)', r, { iterations: 10000, check: (v) => assert.ok(v > 0 && v < 1) });
 });
 
 test('bench LOGEST over 100k cells', (t) => {

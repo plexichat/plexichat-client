@@ -458,7 +458,7 @@ ots:timestamp_commit:
   image: python:3.14.8-slim-trixie
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
-    - pip install opentimestamps
+    - pip install --require-hashes -r requirements-ots.txt
   script:
     - |
       python3 << 'PYEOF'
@@ -515,7 +515,7 @@ ots:push_proofs:
     - ots:timestamp_commit
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
-    - pip install opentimestamps
+    - pip install --require-hashes -r requirements-ots.txt
   script:
     - |
       python3 << 'PYEOF'
