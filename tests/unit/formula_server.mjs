@@ -107,8 +107,11 @@ function locatePython(root) {
             : { python: null, problem: `PLEXICHAT_PYTHON names ${configured}, which cannot be run` };
     }
     // The checkout's own venv first -- that is the interpreter the server is
-    // developed against -- then the names on PATH. The probe imports only the
-    // standard library, so a bare python3 is enough when there is no venv.
+    // developed against -- then the names on PATH. A venv that runs is enough
+    // even when it has none of the server's runtime dependencies: the probe
+    // loads the engine directory directly and imports only the standard
+    // library (see its docstring and formula-probe-isolation.test.mjs), so a
+    // bare python3 is just as usable when there is no venv at all.
     const candidates = [
         join(root, '.venv', 'bin', 'python'),
         join(root, '.venv', 'Scripts', 'python.exe'),

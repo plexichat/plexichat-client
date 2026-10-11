@@ -10,9 +10,22 @@ encodes its own answers so one comparison serves both directions.
 The table is this repository's own copy of the shared case file, so the fixture
 grid both engines read is the one this engine ships.
 
+The engine is loaded straight out of the checkout's ``src/core/suite/sum``
+directory instead of being imported as ``src.core.suite.sum.formulas``.
+Importing it the way the server does runs ``src/core/__init__.py`` first, and
+that pulls in the database, auth and settings modules -- and through them
+PyYAML and the rest of the server's runtime dependencies. The engine itself is,
+by its own description, "deliberately dependency-free and deterministic so it
+can be unit-tested in isolation" (see ``formulas.py``), so importing it under a
+private package name keeps its relative imports working, skips the
+application's package initialisers, and leaves the probe needing nothing but a
+Python interpreter -- which is all the CI job that runs it is provisioned with.
+
 Usage: python cross_engine_probe.py <table path> <server repo path>
 """
 
+import importlib.machinery
+import importlib.util
 import json
 import math
 import sys
@@ -82,20 +95,45 @@ def _cells(table: Dict[str, Any]) -> Grid:
     return cells
 
 
+# The name the engine's modules are imported under here. It is deliberately not
+# ``src.core.suite.sum``: see the module docstring for why the application's
+# package initialisers are skipped.
+_ENGINE_PACKAGE = "plexisum_formula_engine"
+
+
+def _load_evaluator(server: Path) -> Any:
+    """Import ``FormulaEvaluator`` from ``server`` without the app's inits.
+
+    @param server - The server checkout root.
+    @returns The evaluator class the engine module exports.
+    """
+    directory = server / "src" / "core" / "suite" / "sum"
+    entry = directory / "formulas.py"
+    if not entry.is_file():
+        raise SystemExit(f"{server} has no PlexiSum engine at {entry}")
+
+    # A synthetic package whose search path *is* the engine's directory, so the
+    # engine's ``from ._formula_core import ...`` imports resolve inside it
+    # without any of the real parent packages being executed.
+    package_spec = importlib.machinery.ModuleSpec(
+        _ENGINE_PACKAGE, None, is_package=True
+    )
+    package_spec.submodule_search_locations = [str(directory)]
+    sys.modules[_ENGINE_PACKAGE] = importlib.util.module_from_spec(package_spec)
+
+    spec = importlib.util.spec_from_file_location(f"{_ENGINE_PACKAGE}.formulas", entry)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"cannot load the PlexiSum engine at {entry}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module.FormulaEvaluator
+
+
 def main(argv: List[str]) -> int:
     table_path = Path(argv[1])
     server = Path(argv[2]).resolve()
-    # The server's own pytest.ini puts these on the path; an import of
-    # ``src.core...`` needs the same roots here.
-    for entry in (
-        server,
-        server / "src",
-        server / "src" / "utils",
-        server / "src" / "utils" / "common_utils",
-    ):
-        sys.path.insert(0, str(entry))
-
-    from src.core.suite.sum.formulas import FormulaEvaluator  # noqa: E402
+    evaluator = _load_evaluator(server)
 
     table = json.loads(table_path.read_text())
     cells = _cells(table)
@@ -107,7 +145,7 @@ def main(argv: List[str]) -> int:
     results: List[Dict[str, Any]] = []
     for formula in request["formulas"]:
         try:
-            value = FormulaEvaluator(resolver).evaluate_cell(
+            value = evaluator(resolver).evaluate_cell(
                 table["sheet"], 60, 60, formula
             )
             results.append(_typed(value))

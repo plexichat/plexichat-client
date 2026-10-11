@@ -211,8 +211,14 @@ test:unit:
 # skipping it, so the contract can never pass by silently not being compared;
 # test:unit keeps these same files, where they skip without a checkout.
 #
-# The probe imports only the standard library, so this job needs python3 and
-# the checkout and nothing else -- no server dependencies, and no pip.
+# The probe loads the engine straight out of the checkout's
+# src/core/suite/sum directory instead of importing it through the server's
+# src.core package, whose initialisers pull in the database and therefore
+# PyYAML and the rest of the server's runtime dependencies. So this job needs
+# python3 and the checkout and nothing else -- no server dependencies, and no
+# pip -- and a stale .venv left in the shared build directory is harmless: the
+# probe only needs an interpreter that runs. formula-probe-isolation pins that
+# with a `python -S` run, which has the standard library and nothing more.
 test:formula_parity:
   stage: test
   image: ${NODE_IMAGE}
@@ -255,6 +261,7 @@ test:formula_parity:
       tests/unit/formula-cross-engine.test.mjs
       tests/unit/formula-grammar-fuzz.test.mjs
       tests/unit/formula-sweep.test.mjs
+      tests/unit/formula-probe-isolation.test.mjs
   needs: []
   allow_failure: false
 
