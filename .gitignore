@@ -68,6 +68,9 @@ test-results/
 test-results.xml
 # The slow-test gate's metrics output (performance:no_slow_tests).
 test-durations.json
+# GitLab security analyzers (security:secret_detection / security:sast) write
+# these into the project dir, here as in the backend repository.
+gl-*.json
 coverage/
 junit.xml
 

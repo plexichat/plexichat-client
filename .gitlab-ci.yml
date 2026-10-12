@@ -79,7 +79,16 @@ lint:pre-commit:
       - .cache/pre-commit
     expire_in: 1 day
   needs: []
-  allow_failure: true
+  # Blocking. This job was advisory, so the repository's only lint gate -- and,
+  # because the hooks include detect-secrets, one of its two secret scanners --
+  # could not fail the pipeline: a formatting, CSS or committed-credential
+  # regression was a yellow job nobody has to act on. The backend runs the same
+  # pre-commit gate as a blocking job, so the client was the outlier. Verified
+  # green on --all-files before removing the escape: eslint, htmlhint,
+  # stylelint, the production vite build and detect-secrets all pass and rewrite
+  # nothing. The hooks' tool cache is restored below, so this does not depend on
+  # GitHub being reachable to clone detect-secrets.
+  allow_failure: false
 
 # =============================================================================
 # SECURITY STAGE
@@ -107,7 +116,12 @@ security:secret_detection:
       - runner_system_failure
       - stuck_or_timeout_failure
       - api_failure
-  allow_failure: true
+  # Blocking, like the backend's secret_detection job. With this advisory too,
+  # neither of the repository's secret scanners could fail a pipeline. The
+  # retry above already absorbs the runner/api flakes that a blocking job cares
+  # about, and the analyzer reports no findings on this tree (verified by
+  # running this job's own image: gitleaks over the checkout, 0 leaks).
+  allow_failure: false
 
 security:sast:
   stage: security
