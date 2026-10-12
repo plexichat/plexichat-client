@@ -254,14 +254,26 @@ test:formula_parity:
       cd "$CI_PROJECT_DIR"
   script:
     - export PLEXICHAT_SERVER_PATH="$CI_PROJECT_DIR/../plexichat"
-    - >-
-      node --test --test-reporter=spec
-      tests/unit/formula-arity.test.mjs
-      tests/unit/formula-parity.test.mjs
-      tests/unit/formula-cross-engine.test.mjs
-      tests/unit/formula-grammar-fuzz.test.mjs
-      tests/unit/formula-sweep.test.mjs
-      tests/unit/formula-probe-isolation.test.mjs
+    # The junit report carries the per-test durations the performance gate
+    # judges. This is the only job that runs the cross-engine sweeps (test:unit
+    # skips them without a checkout), so without it the heaviest tests in the
+    # repository would be the only ones nobody measures.
+    - mkdir -p test-results
+    - |
+      node --test \
+        --test-reporter=spec --test-reporter-destination=stdout \
+        --test-reporter=junit --test-reporter-destination=test-results/formula-parity-junit.xml \
+        tests/unit/formula-arity.test.mjs \
+        tests/unit/formula-parity.test.mjs \
+        tests/unit/formula-cross-engine.test.mjs \
+        tests/unit/formula-grammar-fuzz.test.mjs \
+        tests/unit/formula-sweep.test.mjs \
+        tests/unit/formula-probe-isolation.test.mjs
+  artifacts:
+    when: always
+    paths:
+      - test-results/formula-parity-junit.xml
+    expire_in: 1 week
   needs: []
   allow_failure: false
 
@@ -272,7 +284,15 @@ test:bench:
   cache:
     policy: pull
   script:
-    - node scripts/bench.cjs
+    # --junit merges each file's per-function cases into one report, the way the
+    # unit and e2e jobs each emit one, so the performance gate can judge a
+    # function's own duration instead of only the suite's wall clock.
+    - node scripts/bench.cjs --junit test-results/bench-junit.xml
+  artifacts:
+    when: always
+    paths:
+      - test-results/bench-junit.xml
+    expire_in: 1 week
   needs: []
   allow_failure: false
 
@@ -363,19 +383,36 @@ test:e2e:
 # measured case is 13.67s, which a unit-sized ceiling would fail on every run.
 # 20s is ~1.5x that heaviest case and still under Playwright's own 30s per-test
 # timeout, so it catches a test that has gone pathological without calling a
-# slow runner a regression. Uses only the Node stdlib, so it does not extend
-# .node_base (no npm ci for a trivial parser).
+# slow runner a regression. test:formula_parity gets the same 20s: its heaviest
+# case is the four-operand cross-engine sweep, 6.13s alone and 8.81s with the
+# unit suite loaded. test:bench keeps the 5s default: across the 266 cases its
+# 12 files merge, the slowest function measured 1.45s (bench IFERROR), so 5s is
+# ~3.4x the worst case and still catches a function that has gone pathological
+# or hung.
+#
+# The gate uses only the Node stdlib, so it does not extend .node_base (no npm
+# ci for a trivial parser). Export CI=1 to reproduce a runner's numbers: the
+# unit suite skips the cross-engine sweeps only in CI (test:unit has no server
+# checkout on a runner), and without it a local gate run reports test:unit over
+# its ceiling for sweeps that belong to test:formula_parity.
 performance:no_slow_tests:
   stage: performance
   image: ${NODE_IMAGE}
   needs:
     - test:unit
     - test:e2e
+    - test:formula_parity
+    - test:bench
   script:
-    # The metrics JSON (one entry per job, paired with the report order) is
-    # uploaded alongside the gate verdict and feeds the metrics:trend job in
+    # Every job that produces a JUnit report is judged, each by its own ceiling.
+    # The two this job used to miss are the ones that run the heaviest tests:
+    # test:formula_parity owns the cross-engine sweeps (8.8s at their worst
+    # measured under load) and test:bench owns the per-function benchmarks
+    # (1.45s at their worst), which are the first thing a formula regression
+    # moves. The metrics JSON (one entry per job, paired with the report order)
+    # is uploaded alongside the gate verdict and feeds the metrics:trend job in
     # the next stage.
-    - node scripts/check-slow-tests.cjs --job test:unit=5 --job test:e2e=20 --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml
+    - node scripts/check-slow-tests.cjs --job test:unit=5 --job test:e2e=20 --job test:formula_parity=20 --job test:bench=5 --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml test-results/formula-parity-junit.xml test-results/bench-junit.xml
   artifacts:
     when: always
     paths:

@@ -66,6 +66,8 @@ pytest-cache-files-*/
 htmlcov/
 test-results/
 test-results.xml
+# The slow-test gate's metrics output (performance:no_slow_tests).
+test-durations.json
 coverage/
 junit.xml
 
