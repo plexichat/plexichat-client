@@ -327,10 +327,14 @@ test:e2e:
       # it from requirements-precommit.txt, which is the only place it runs.
       cd "$CI_PROJECT_DIR"
   script:
-    # junit reporter (CLI override, so local runs keep the config reporters)
-    # writes test-results.xml with per-test durations for the
-    # performance:no_slow_tests gate.
-    - npx playwright test --project=chromium --reporter=list,junit
+    # The junit reporter (a CLI override, so local runs keep the config's
+    # reporters) is what feeds the per-test durations to performance:no_slow_tests,
+    # and it has to be told where to write: with no output path it prints the XML
+    # to stdout instead of a file, so the report the gate reads never existed and
+    # the gate refused to judge (exit 2). PLAYWRIGHT_JUNIT_OUTPUT_NAME resolves
+    # against the config directory, which is this project's root -- the path
+    # declared as an artifact below and read by the gate.
+    - PLAYWRIGHT_JUNIT_OUTPUT_NAME=test-results.xml npx playwright test --project=chromium --reporter=list,junit
   artifacts:
     when: always
     paths:
@@ -345,11 +349,22 @@ test:e2e:
 # =============================================================================
 
 # Hard gate: the whole test stage is green, but any single unit or e2e test
-# slower than 5 seconds still fails the pipeline. The 5s is nominal: the gate
-# scales it by the machine factor the unit suite measures for itself
-# (tests/unit/ci-calibration.test.mjs), so a busy runner cannot red the pipeline
-# while a test that has genuinely regressed still does. Uses only the Node
-# stdlib, so it does not extend .node_base (no npm ci for a trivial parser).
+# slower than its job's ceiling still fails the pipeline. Each ceiling is
+# nominal: the gate scales it by the machine factor the unit suite measures for
+# itself (tests/unit/ci-calibration.test.mjs), so a busy runner cannot red the
+# pipeline while a test that has genuinely regressed still does.
+#
+# The jobs are held to different ceilings because their tests are not the same
+# kind of work. The unit suite's 5s sits well above its heaviest case (the
+# local-viewer range paste, 1.9-2.1s on an idle box) and is the ceiling a
+# regression there has to cross. An e2e test starts a browser, loads the app and
+# talks to the backend before it asserts anything, so per-test costs there run
+# 5-7s (median 5.5s, p90 7.0s over the 170 chromium tests) and the heaviest
+# measured case is 13.67s, which a unit-sized ceiling would fail on every run.
+# 20s is ~1.5x that heaviest case and still under Playwright's own 30s per-test
+# timeout, so it catches a test that has gone pathological without calling a
+# slow runner a regression. Uses only the Node stdlib, so it does not extend
+# .node_base (no npm ci for a trivial parser).
 performance:no_slow_tests:
   stage: performance
   image: ${NODE_IMAGE}
@@ -360,7 +375,7 @@ performance:no_slow_tests:
     # The metrics JSON (one entry per job, paired with the report order) is
     # uploaded alongside the gate verdict and feeds the metrics:trend job in
     # the next stage.
-    - node scripts/check-slow-tests.cjs --threshold 5 --job test:unit --job test:e2e --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml
+    - node scripts/check-slow-tests.cjs --job test:unit=5 --job test:e2e=20 --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml
   artifacts:
     when: always
     paths:

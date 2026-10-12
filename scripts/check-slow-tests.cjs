@@ -14,6 +14,13 @@
  * calibration test is missing is refused (exit 2) instead of judged against a
  * ceiling the gate cannot vouch for.
  *
+ * One threshold does not fit every job: an e2e test starts a browser, a page and
+ * a server per case, so the ceiling tight enough to catch a unit test
+ * regression would fail the e2e job for being e2e. A ``--job`` may therefore
+ * carry its own nominal ceiling, ``--job test:e2e=20``; a job named without one
+ * is held to ``--threshold``. When the jobs are held to different ceilings, the
+ * verdict names the job each ceiling belongs to.
+ *
  * When ``--metrics-out`` is given, a per-job metrics JSON array is written
  * next to the gate verdict. ``scripts/trend-publish.cjs`` merges those
  * snapshots into a ``ci-metrics`` branch history and renders an HTML trend
@@ -21,7 +28,7 @@
  * regressions show over time.
  *
  * Usage:
- *   node scripts/check-slow-tests.cjs [--threshold 5] [--job NAME ...] \
+ *   node scripts/check-slow-tests.cjs [--threshold 5] [--job NAME[=SECONDS] ...] \
  *       [--metrics-out file.json] report.xml [...]
  *
  * The core logic operates on raw XML text so it can be tested in memory
@@ -162,6 +169,10 @@ function reportMetricsFromTests(tests, job, ceiling, factor = null) {
         worst_test_seconds: Number(worst.duration.toFixed(3)),
         worst_test: worst.testId.slice(0, 300),
         slow_count: slowCount,
+        // The ceiling this job was actually judged by, so a run reads back as
+        // the rule it was held to: the e2e job's 20s is not the unit job's 5s,
+        // and neither is the scaled ceiling the log printed.
+        ceiling_seconds: ceiling,
         // Recorded so a pipeline whose ceiling was scaled can be read back later:
         // the trend merges metric objects whole, so an extra key is harmless.
         // The run's factor, not this report's: the e2e report carries no
@@ -171,11 +182,46 @@ function reportMetricsFromTests(tests, job, ceiling, factor = null) {
     };
 }
 
+/**
+ * A ``--job`` argument: a job name, or ``NAME=SECONDS`` to hold that job to a
+ * ceiling of its own instead of the run's ``--threshold``. A malformed one is a
+ * usage error rather than a silently ignored flag: a mistyped ceiling would
+ * otherwise leave the job judged by a threshold nobody meant to apply.
+ * @param {string} spec - The argument after ``--job``.
+ * @returns {{name: string, threshold: number|null}} The job and its own
+ *     nominal ceiling, or null when it is held to ``--threshold``.
+ */
+function parseJob(spec) {
+    if (typeof spec !== 'string' || spec === '') {
+        throw new Error('--job needs a job name');
+    }
+    const separator = spec.indexOf('=');
+    if (separator === -1) return { name: spec, threshold: null };
+    const name = spec.slice(0, separator);
+    const seconds = Number.parseFloat(spec.slice(separator + 1));
+    if (!name || !Number.isFinite(seconds) || seconds < 0) {
+        throw new Error(`--job ${spec}: expected NAME or NAME=SECONDS`);
+    }
+    return { name, threshold: seconds };
+}
+
 function jobLabel(index, jobs, filePath) {
-    if (index < jobs.length && jobs[index]) return jobs[index];
+    if (index < jobs.length && jobs[index]) return jobs[index].name;
     if (process.env.CI_JOB_NAME) return process.env.CI_JOB_NAME;
     const base = filePath.split(/[\\/]/).pop() || filePath;
     return base.replace(/\.xml$/i, '');
+}
+
+/**
+ * The nominal ceiling a report is held to before the machine factor is applied.
+ * @param {number} index - The report's position, which pairs it with its --job.
+ * @param {{name: string, threshold: number|null}[]} jobs
+ * @param {number} threshold - The run's --threshold, for a job without its own.
+ * @returns {number} Seconds.
+ */
+function jobThreshold(index, jobs, threshold) {
+    const entry = jobs[index];
+    return entry && entry.threshold !== null ? entry.threshold : threshold;
 }
 
 function parseArgs(argv) {
@@ -191,7 +237,7 @@ function parseArgs(argv) {
             }
             i += 1;
         } else if (argv[i] === '--job') {
-            jobs.push(argv[i + 1]);
+            jobs.push(parseJob(argv[i + 1]));
             i += 1;
         } else if (argv[i] === '--metrics-out') {
             metricsOut = argv[i + 1];
@@ -216,8 +262,8 @@ function main() {
     } catch (error) {
         console.error(`check-slow-tests: ${error.message}`);
         console.error(
-            'Usage: node scripts/check-slow-tests.cjs [--threshold 5] [--job NAME ...] ' +
-                '[--metrics-out file.json] report.xml [...]',
+            'Usage: node scripts/check-slow-tests.cjs [--threshold 5] ' +
+                '[--job NAME[=SECONDS] ...] [--metrics-out file.json] report.xml [...]',
         );
         process.exit(2);
     }
@@ -251,35 +297,57 @@ function main() {
         );
         process.exit(2);
     }
-    const ceiling = Number((threshold * (factor ?? 1)).toFixed(2));
+    // Each report is held to its own ceiling: the job's own nominal one when
+    // its --job named one, otherwise --threshold, scaled by the factor the unit
+    // suite measured for this run.
+    for (const [index, report] of reports.entries()) {
+        const nominal = jobThreshold(index, jobs, threshold);
+        report.ceiling = Number((nominal * (factor ?? 1)).toFixed(2));
+    }
 
-    const slow = allTests
-        .filter((test) => test.duration > ceiling)
+    // Whether the reports are judged alike. When they are, a verdict can name
+    // the ceiling alone; when they are not, every ceiling has to say which job
+    // it binds, because the reader cannot tell from the number.
+    const mixed = new Set(reports.map((report) => report.ceiling)).size > 1;
+
+    const slow = reports
+        .flatMap((report) => report.tests
+            .filter((test) => test.duration > report.ceiling)
+            .map((test) => ({ ...test, report })))
         .sort((a, b) => b.duration - a.duration);
 
     const factorLabel = factor === null || factor === 1 ? '' : ` x${factor} machine factor`;
-    for (const { duration, testId } of slow) {
-        console.log(`SLOW TEST (${duration.toFixed(2)}s > ${ceiling}s${factorLabel}): ${testId}`);
+    const describe = (report) => `${report.ceiling}s${factorLabel}${mixed ? ` for ${report.job}` : ''}`;
+    // The per-job pairings a mixed verdict lists, so "over its ceiling" is
+    // readable back: test:unit 5s, test:e2e 20s x2.5 machine factor.
+    const ceilingList = reports.map((report) => `${report.job} ${report.ceiling}s`).join(', ')
+        + factorLabel;
+
+    for (const test of slow) {
+        console.log(`SLOW TEST (${test.duration.toFixed(2)}s > ${describe(test.report)}): ${test.testId}`);
     }
 
     // Metrics are written even when the gate trips: a red run's durations are
     // still worth recording (the artifact is uploaded with ``when: always``).
     if (metricsOut) {
         const metrics = reports.map(
-            (report) => reportMetricsFromTests(report.tests, report.job, ceiling, factor),
+            (report) => reportMetricsFromTests(report.tests, report.job, report.ceiling, factor),
         );
         fs.writeFileSync(metricsOut, `${JSON.stringify(metrics, null, 2)}\n`);
         console.log(`Wrote metrics for ${metrics.length} job(s) to ${metricsOut}`);
     }
 
     if (slow.length) {
-        console.error(
-            `FAIL: ${slow.length} test(s) over the ${ceiling}s ceiling${factorLabel} — worst: ${slow[0].duration.toFixed(2)}s`,
-        );
+        const worst = slow[0].duration.toFixed(2);
+        console.error(mixed
+            ? `FAIL: ${slow.length} test(s) over their job's ceiling — worst: ${worst}s (${ceilingList})`
+            : `FAIL: ${slow.length} test(s) over the ${reports[0].ceiling}s ceiling${factorLabel} — worst: ${worst}s`);
         process.exit(1);
     }
 
-    console.log(`OK: no test exceeded the ${ceiling}s ceiling${factorLabel}`);
+    console.log(mixed
+        ? `OK: no test exceeded its ceiling — ${ceilingList}`
+        : `OK: no test exceeded the ${reports[0].ceiling}s ceiling${factorLabel}`);
 }
 
 module.exports = {
@@ -289,6 +357,8 @@ module.exports = {
     scanTests,
     relativeTestId,
     loadFactor,
+    parseJob,
+    parseArgs,
     slowTests,
     slowTestsFromXml,
     findSlowTests,

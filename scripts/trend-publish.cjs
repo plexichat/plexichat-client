@@ -186,6 +186,11 @@ function pipelineLink(entry, project, baseUrl) {
 
 function renderTable(jobEntries, gate, project, baseUrl) {
     const rows = [...jobEntries.slice(-DISPLAY_RUNS_PER_JOB)].reverse();
+    // Each run records the ceiling it was judged by, and the jobs are not held
+    // to the same one: colouring an e2e run's 11s worst test against the unit
+    // job's 5s would call a passing run slow. ``gate`` is the fallback for
+    // history recorded before the ceiling was written down.
+    const ceilingOf = (entry) => toFloat(entry && entry.ceiling_seconds, gate);
     if (rows.length === 0) {
         return '<table><thead><tr><th>No data</th></tr></thead><tbody><tr><td>\u2014</td></tr></tbody></table>';
     }
@@ -194,7 +199,7 @@ function renderTable(jobEntries, gate, project, baseUrl) {
     const parts = [
         '<table><thead><tr>',
         '<th>Run</th><th>Pipeline</th><th>Total time</th><th>vs prev</th>',
-        '<th>Worst test</th><th>Tests</th><th>Slow (&gt; gate)</th>',
+        '<th>Worst test</th><th>Tests</th><th>Slow (&gt; ceiling)</th>',
         '</tr></thead><tbody>',
     ];
     rows.forEach((entry, index) => {
@@ -202,7 +207,8 @@ function renderTable(jobEntries, gate, project, baseUrl) {
         const worstSeconds = toFloat((entry && entry.worst_test_seconds));
         const worstTest = String((entry && entry.worst_test) || '');
         const width = Math.min(100, (total / maxTotal) * 100);
-        const worstCls = worstSeconds >= gate ? 'bad' : worstSeconds >= gate * 0.8 ? 'warn' : '';
+        const ceiling = ceilingOf(entry);
+        const worstCls = worstSeconds >= ceiling ? 'bad' : worstSeconds >= ceiling * 0.8 ? 'warn' : '';
         let worstCell = '\u2014';
         if (worstTest) {
             const label = worstTest.length <= 70 ? worstTest : `${worstTest.slice(0, 67)}\u2026`;
@@ -257,9 +263,19 @@ function render(historyPath, outPath, gate, project, baseUrl) {
     });
 
     const now = new Date().toISOString();
+    // The runs carry the ceiling they were judged by (one per job, so a single
+    // --gate is not the rule anymore); name them, and fall back to --gate for
+    // history recorded before the ceiling was written down.
+    const ceilings = [...new Set(entries
+        .map((entry) => toFloat(entry && entry.ceiling_seconds, NaN))
+        .filter((value) => Number.isFinite(value)))]
+        .sort((a, b) => a - b);
+    const gateNote = ceilings.length
+        ? `ceilings recorded per run: ${ceilings.map((value) => `${value}s`).join(', ')}`
+        : `gate threshold ${gate}s`;
     const generated =
         `Generated ${htmlEscape(now)} \u00b7 ${entries.length} job-run(s) recorded \u00b7 ` +
-        `gate threshold ${gate}s`;
+        htmlEscape(gateNote);
 
     const page =
         '<!doctype html><html lang="en"><head><meta charset="utf-8">' +

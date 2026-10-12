@@ -8,10 +8,12 @@
  * a test's identity the same on a runner and on a developer's machine, and the
  * command-line verdict (exit status and message) on reports on disk.
  *
- * Every test is judged by the same ceiling, scaled by the machine factor the
- * unit suite measures for itself: those functions take a threshold and nothing
- * else, so an exemption for one test cannot be introduced without changing this
- * file, and the scaling constant is pinned below.
+ * Each job may carry a ceiling of its own (``--job NAME=SECONDS``), because an
+ * e2e test pays for a browser and a page that a unit test does not; where the
+ * jobs are judged differently the verdict names the job each ceiling binds.
+ * Every ceiling is still scaled by the machine factor the unit suite measures
+ * for itself, and an exemption for one *test* still cannot be introduced
+ * without changing this file.
  *
  * Run with: node --test tests/unit/check-slow-tests.test.mjs
  */
@@ -36,6 +38,7 @@ const {
     slowTestsFromXml,
     reportMetricsFromTests,
     findSlowTests,
+    parseArgs,
 } = require('../../scripts/check-slow-tests.cjs');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -252,6 +255,146 @@ test('the gate fails closed (exit 2) on a report it cannot read', () => {
     const run = runGate([join(tmpdir(), 'no-such-report-9f2c1a.xml')]);
     assert.equal(run.status, 2, `expected the gate to refuse to judge:\n${run.stdout}\n${run.stderr}`);
     assert.match(run.stderr, /cannot read report/);
+});
+
+test('a --job may name the ceiling that job is held to', () => {
+    const parsed = parseArgs(['--job', 'test:unit=5', '--job', 'test:e2e=30', 'a.xml', 'b.xml']);
+    assert.deepEqual(parsed.jobs, [
+        { name: 'test:unit', threshold: 5 },
+        { name: 'test:e2e', threshold: 30 },
+    ]);
+    assert.equal(parsed.threshold, 5, 'the run-wide default is untouched');
+});
+
+test('a --job with no ceiling of its own falls back to the run threshold', () => {
+    const parsed = parseArgs(['--threshold', '7', '--job', 'test:e2e', 'e2e.xml']);
+    assert.deepEqual(parsed.jobs, [{ name: 'test:e2e', threshold: null }]);
+});
+
+test('a malformed --job is a usage error, not a quietly ignored flag', () => {
+    for (const spec of ['test:e2e=', '=30', 'test:e2e=abc', 'test:e2e=-1', '']) {
+        assert.throws(
+            () => parseArgs(['--job', spec, 'a.xml']),
+            /--job/,
+            `--job ${spec} should be refused rather than silently applied`,
+        );
+    }
+    assert.throws(() => parseArgs(['a.xml', '--job']), /--job needs a job name/);
+});
+
+test('each job is held to its own ceiling, and a verdict names the job it binds', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const unitPath = join(dir, 'unit-junit.xml');
+    const e2ePath = join(dir, 'e2e.xml');
+    writeFileSync(
+        unitPath,
+        unitReport(
+            { duration: CALIBRATION_REFERENCE_SECONDS },
+            [{ file: '/builds/x/tests/unit/example.test.mjs', name: 'slow one', time: 6 }],
+        ),
+    );
+    // The same 6s in the e2e report: an e2e test pays for a browser and a page,
+    // so 6s there is inside its own 30s ceiling and must not be reported.
+    writeFileSync(
+        e2ePath,
+        report({ file: '/builds/x/tests/e2e/chat.spec.cjs', name: 'loads the chat', time: '6' }),
+    );
+
+    const run = runGate([
+        '--job', 'test:unit=5', '--job', 'test:e2e=30',
+        unitPath, e2ePath,
+    ]);
+    assert.equal(run.status, 1, `expected the unit test to fail the gate:\n${run.stdout}\n${run.stderr}`);
+    assert.match(
+        run.stdout,
+        /SLOW TEST \(6\.00s > 5s for test:unit\): tests\/unit\/example\.test\.mjs::slow one/,
+    );
+    assert.doesNotMatch(run.stdout, /chat\.spec/, 'the e2e report is judged by its own ceiling');
+    assert.match(
+        run.stderr,
+        /FAIL: 1 test\(s\) over their job's ceiling — worst: 6\.00s \(test:unit 5s, test:e2e 30s\)/,
+    );
+});
+
+test('the machine factor scales each job by its own nominal ceiling', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const unitPath = join(dir, 'unit-junit.xml');
+    const e2ePath = join(dir, 'e2e.xml');
+    // Twice the reference: ceiling 10s for the unit job and 60s for e2e, so a
+    // 9s unit test and a 45s e2e test are both legitimate on this box.
+    writeFileSync(
+        unitPath,
+        unitReport(
+            { duration: CALIBRATION_REFERENCE_SECONDS * 2 },
+            [{ file: '/builds/x/tests/unit/example.test.mjs', name: 'heavy one', time: 9 }],
+        ),
+    );
+    writeFileSync(
+        e2ePath,
+        report({ file: '/builds/x/tests/e2e/chat.spec.cjs', name: 'loads the chat', time: '45' }),
+    );
+
+    const run = runGate(['--job', 'test:unit=5', '--job', 'test:e2e=30', unitPath, e2ePath]);
+    assert.equal(run.status, 0, `expected both jobs to pass:\n${run.stdout}\n${run.stderr}`);
+    assert.match(
+        run.stdout,
+        /OK: no test exceeded its ceiling — test:unit 10s, test:e2e 60s x2 machine factor/,
+    );
+});
+
+test('jobs held to the same ceiling read as one ceiling', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const unitPath = join(dir, 'unit-junit.xml');
+    const e2ePath = join(dir, 'e2e.xml');
+    writeFileSync(
+        unitPath,
+        unitReport(
+            { duration: CALIBRATION_REFERENCE_SECONDS },
+            [{ file: '/builds/x/tests/unit/example.test.mjs', name: 'quick one', time: 1.5 }],
+        ),
+    );
+    writeFileSync(
+        e2ePath,
+        report({ file: '/builds/x/tests/e2e/chat.spec.cjs', name: 'loads the chat', time: '1.5' }),
+    );
+
+    const run = runGate(['--job', 'test:unit=5', '--job', 'test:e2e=5', unitPath, e2ePath]);
+    assert.equal(run.status, 0, `expected a green gate:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /OK: no test exceeded the 5s ceiling$/m);
+});
+
+test('metrics record each job against the ceiling it was judged by', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const unitPath = join(dir, 'unit-junit.xml');
+    const e2ePath = join(dir, 'e2e.xml');
+    const metricsPath = join(dir, 'test-durations.json');
+    writeFileSync(
+        unitPath,
+        unitReport(
+            { duration: CALIBRATION_REFERENCE_SECONDS },
+            [{ file: '/builds/x/tests/unit/example.test.mjs', name: 'quick one', time: 1.5 }],
+        ),
+    );
+    writeFileSync(
+        e2ePath,
+        report({ file: '/builds/x/tests/e2e/chat.spec.cjs', name: 'loads the chat', time: '25' }),
+    );
+
+    const run = runGate([
+        '--job', 'test:unit=5', '--job', 'test:e2e=30', '--metrics-out', metricsPath,
+        unitPath, e2ePath,
+    ]);
+    assert.equal(run.status, 0, `expected a green gate:\n${run.stdout}\n${run.stderr}`);
+    const metrics = JSON.parse(readFileSync(metricsPath, 'utf8'));
+    assert.deepEqual(metrics.map((entry) => entry.job), ['test:unit', 'test:e2e']);
+    // The 25s e2e test is counted against the 30s e2e ceiling, not the unit
+    // job's 5s, and each entry says which ceiling it was judged by.
+    assert.deepEqual(metrics.map((entry) => entry.slow_count), [0, 0]);
+    assert.deepEqual(metrics.map((entry) => entry.ceiling_seconds), [5, 30]);
 });
 
 test('findSlowTests reads a report from disk', (t) => {
