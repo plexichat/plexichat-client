@@ -135,7 +135,7 @@ test.describe('Feature surfaces', () => {
         expect(scrolledTo).toBe('msg-feat-1');
     });
 
-    test('tools menu surfaces only live actions, not removed bookmarks/scheduled UI', async ({ page, isMobile }) => {
+    test('tools menu surfaces only live actions, bookmarks and scheduled messages included', async ({ page, isMobile }) => {
         // The tools menu hangs off the desktop user panel, which is off-canvas on touch layouts.
         test.skip(isMobile, 'user-panel tools menu is a desktop layout surface');
         await openChannel(page);
@@ -145,10 +145,34 @@ test.describe('Feature surfaces', () => {
         await expect(menu).toBeVisible();
         await expect(menu.locator('#push-settings-btn')).toBeVisible();
         await expect(menu.locator('#user-audit-btn')).toBeVisible();
-        // These entry points were removed: the modals had no server endpoints
-        // behind them, so opening them only produced error toasts.
-        await expect(menu.locator('#bookmarks-btn')).toHaveCount(0);
-        await expect(menu.locator('#scheduled-btn')).toHaveCount(0);
+        // Bookmarks and scheduled messages are entry points again: the server
+        // implements /api/v1/features/bookmarks and
+        // /api/v1/features/scheduled-messages, so src/js/features/index.js
+        // wires both buttons and each opens a modal rather than an error toast.
+        await expect(menu.locator('#bookmarks-btn')).toBeVisible();
+        await expect(menu.locator('#scheduled-btn')).toBeVisible();
+
+        // Each entry point opens its modal populated from its own endpoint.
+        // The menu closes on an item click, so reopen it for the second one.
+        await menu.locator('#bookmarks-btn').click();
+        const bookmarksModal = page.locator('#bookmarks-modal');
+        await expect(bookmarksModal).toBeVisible();
+        // The fixture's own row, not a count: the mocked fixture arrays are
+        // shared by every test in this file, so a sibling that creates one
+        // would otherwise change how many rows this modal renders.
+        await expect(bookmarksModal.locator('.feature-list-item[data-bookmark-id="bookmark-1"]'))
+            .toBeVisible();
+        await bookmarksModal.locator('[data-close]').click();
+        await expect(bookmarksModal).toBeHidden();
+
+        await page.locator('#tools-btn').click();
+        await expect(menu).toBeVisible();
+        await menu.locator('#scheduled-btn').click();
+        const scheduledModal = page.locator('#scheduled-messages-modal');
+        await expect(scheduledModal).toBeVisible();
+        // The row's own cancel button repeats the id, so match the row itself.
+        await expect(scheduledModal.locator('.feature-list-item[data-scheduled-id="sched-1"]'))
+            .toBeVisible();
     });
 
     test('a refused push unregister keeps the token and re-enables the button', async ({ page, isMobile }) => {

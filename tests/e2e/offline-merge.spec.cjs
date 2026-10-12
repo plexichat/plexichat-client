@@ -64,7 +64,13 @@ CREATE TABLE sum_conditional_formats (
 `;
 
 /** Build a PXSM container (v1, no compression, no WAL) around a seeded SQLite db. */
-function buildContainerBytes() {
+async function buildContainerBytes() {
+    // The SQLite payload comes from the shared unit-test helper rather than
+    // ``DatabaseSync.serialize()``: that method is missing from the Node build
+    // the CI Playwright image ships, exactly as tests/unit/test-db.mjs records,
+    // so it VACUUMs the seeded database into a standalone file and reads it
+    // back. Imported dynamically because this spec is CommonJS.
+    const { serializeDb } = await import('../unit/test-db.mjs');
     const db = new DatabaseSync(':memory:');
     db.exec(SCHEMA);
     db.exec(`INSERT INTO sum_meta (key, value) VALUES ('workbook_id', '${WORKBOOK_ID}')`);
@@ -72,7 +78,7 @@ function buildContainerBytes() {
     db.exec("INSERT INTO sum_sheets (id, name, position, deleted, created_at, updated_at) VALUES ('sheet-1', 'Sheet 1', 0, 0, 1, 1)");
     db.exec(`INSERT INTO sum_operations (operation_id, actor_id, base_revision, result_revision, operation_type, payload_json, created_at) VALUES ('op1', 1, 0, ${REVISION}, 'set_cell', '{}', 1)`);
     db.exec(`INSERT INTO sum_cells (sheet_id, row_index, column_index, value_type, value_json, formula, style_json, revision, updated_at) VALUES ('sheet-1', 0, 0, 'number', '10', NULL, NULL, ${REVISION}, 1)`);
-    const bytes = db.serialize();
+    const bytes = serializeDb(db);
     db.close();
 
     const header = Buffer.alloc(16);
@@ -86,7 +92,7 @@ function buildContainerBytes() {
 
 test.describe('PlexiSum offline merge', () => {
     test('cold-opens from cache, edits offline, and merges back after reconnect', async ({ page }) => {
-        const containerBytes = buildContainerBytes();
+        const containerBytes = await buildContainerBytes();
         const containerBase64 = containerBytes.toString('base64');
 
         const { session } = await authenticateWithMocks(page, {
