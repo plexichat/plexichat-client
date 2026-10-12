@@ -785,21 +785,50 @@ create_merge_request:
   rules:
     - if: $CI_COMMIT_BRANCH == "dev"
 
+# Validate the master bundle, then mark the commit as a build.
+#
+# This job used to open with ``exit 0``: the validation never ran and the tag
+# was never created, so a master pipeline reported a green "production
+# validation suite" for a job that did nothing. The validation is now the build
+# the release is made from -- the same ``npm run build`` that ``build:vite``
+# runs on a release tag -- and the tag push is verified: a job whose product is
+# the tag has to fail when the tag cannot be created.
+#
+# The tag is a build marker (``a.1.0-build<pipeline id>``), not a release: it
+# does not match the ``a.X.Y-N`` release pattern, and ``-o ci.skip`` keeps it
+# from starting a pipeline of its own.
 validate_master_and_tag:
+  extends: .node_base
   stage: test-and-release
-  image: alpine:latest
+  timeout: 1h
+  cache:
+    policy: pull
   before_script:
-    - apk add --no-cache git
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - npm ci
   script:
-    - echo "Running production validation suite on master..."
-    - exit 0
-    - BUILD_TAG="a.1.0-build${CI_PIPELINE_IID}"
-    - COMMIT_MSG=$(git log -1 --pretty=%B)
-    - echo "All tests passed. Tagging commit as $BUILD_TAG"
-    - git config --global user.email "automerge@plexichat.com"
-    - git config --global user.name "Plexichat automerge dev into master"
-    - git tag -a "$BUILD_TAG" -m "$COMMIT_MSG"
-    - REPO_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
-    - git push "$REPO_URL" "$BUILD_TAG" -o ci.skip
+    - echo "Validating the master bundle..."
+    - npm run build
+    - |
+      BUILD_TAG="a.1.0-build${CI_PIPELINE_IID}"
+      REPO_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+      # A retried job repeats its pipeline id, so the tag can already exist;
+      # that is the desired end state, not a failure.
+      if git ls-remote --tags "$REPO_URL" "refs/tags/${BUILD_TAG}" | grep -q .; then
+        echo "Tag ${BUILD_TAG} already exists; nothing to do"
+        exit 0
+      fi
+      git config user.email "automerge@plexichat.com"
+      git config user.name "Plexichat automerge dev into master"
+      git tag -a "$BUILD_TAG" -m "$(git log -1 --pretty=%B)"
+      if git push "$REPO_URL" "$BUILD_TAG" -o ci.skip; then
+        echo "Tagged ${CI_COMMIT_SHA} as ${BUILD_TAG}"
+      else
+        echo "FAIL: could not push ${BUILD_TAG}." >&2
+        echo "Pushing over HTTP with the job token needs 'Allow Git push requests" >&2
+        echo "to the repository' enabled for this project; otherwise put a project" >&2
+        echo "access token with the 'api' scope in a masked variable and use it here." >&2
+        exit 1
+      fi
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
