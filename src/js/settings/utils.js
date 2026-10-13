@@ -186,16 +186,27 @@ export function sanitizeUrl(url) {
 export { syncSettingToCloud } from '../ui/theme.js';
 
 /**
- * Applies a theme
+ * Applies a theme locally.
+ *
+ * The window bridge is the canonical ui/theme.js `applyTheme(theme,
+ * syncToCloud)`: its second parameter is a CLOUD-sync flag, not this module's
+ * `save` flag. Forwarding `save` there made every local apply (loading the
+ * saved theme, applying the server copy) write back to the cloud and made the
+ * appearance change handlers write the same key twice. Cloud writes go through
+ * the canonical `syncSettingToCloud` writer instead, so this wrapper only ever
+ * applies locally.
+ *
  * @param {string} theme - Theme name
- * @param {boolean} [save=true] - Whether to save to localStorage
+ * @param {boolean} [save=true] - Whether to mirror the value to localStorage
+ *   when the window bridge is unavailable (the canonical bridge always
+ *   persists it).
  * @function
  * @export
  * @name applyTheme
  */
 export function applyTheme(theme, save = true) {
     if (typeof window.applyTheme === 'function') {
-        window.applyTheme(theme, save);
+        window.applyTheme(theme);
     } else {
         document.documentElement.setAttribute('data-theme', theme);
         if (save) localStorage.setItem('plexichat-theme', theme);
@@ -203,16 +214,21 @@ export function applyTheme(theme, save = true) {
 }
 
 /**
- * Applies an accent color
+ * Applies an accent color locally.
+ *
+ * See `applyTheme` for why the `save` flag must not be forwarded to the window
+ * bridge (whose second parameter is `syncToCloud`).
+ *
  * @param {string} color - Accent color hex
- * @param {boolean} [save=true] - Whether to save to localStorage
+ * @param {boolean} [save=true] - Whether to mirror the value to localStorage
+ *   when the window bridge is unavailable.
  * @function
  * @export
  * @name applyAccentColor
  */
 export function applyAccentColor(color, save = true) {
     if (typeof window.applyAccentColor === 'function') {
-        window.applyAccentColor(color, save);
+        window.applyAccentColor(color);
     } else {
         document.documentElement.style.setProperty('--accent-color', color);
         if (save) localStorage.setItem('plexichat-accent', color);
@@ -220,16 +236,21 @@ export function applyAccentColor(color, save = true) {
 }
 
 /**
- * Applies a layout mode
+ * Applies a layout mode locally.
+ *
+ * See `applyTheme` for why the `save` flag must not be forwarded to the window
+ * bridge (whose second parameter is `syncToCloud`).
+ *
  * @param {string} mode - Layout mode
- * @param {boolean} [save=true] - Whether to save to localStorage
+ * @param {boolean} [save=true] - Whether to mirror the value to localStorage
+ *   when the window bridge is unavailable.
  * @function
  * @export
  * @name applyLayoutMode
  */
 export function applyLayoutMode(mode, save = true) {
     if (typeof window.applyLayoutMode === 'function') {
-        window.applyLayoutMode(mode, save);
+        window.applyLayoutMode(mode);
     } else {
         document.body.classList.remove('layout-next', 'layout-classic', 'layout-compact');
         document.body.classList.add(`layout-${mode}`);

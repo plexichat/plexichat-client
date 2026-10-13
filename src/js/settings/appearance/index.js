@@ -19,8 +19,8 @@ export function setupTheme() {
             // Capture the applied value before the write so a refused write can
             // restore both the DOM attribute and the radio selection.
             const previousTheme = localStorage.getItem('plexichat-theme');
-            // The utils.js applyTheme applies locally only (the window.applyTheme
-            // global is never bound, so it writes nothing to the cloud); the
+            // The utils.js applyTheme applies locally only (it never forwards
+            // its save flag to the window bridge's syncToCloud parameter); the
             // cloud write goes through the canonical awaited writer.
             applyTheme(requested, true);
             const outcome = await syncSettingToCloud('theme', requested);
