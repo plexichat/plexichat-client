@@ -120,6 +120,39 @@ test('a gateway single-read update persists to local storage', async () => {
     assert.equal(stored[0].read, true, 'the read state survives the next load');
 });
 
+// The list is a newest-first, 100-entry window: `_saveLocal` persists
+// `slice(0, 100)` and the dropdown renders from the head. addNotification used
+// to push the new row and truncate BEFORE sorting, so once the cap was reached
+// the row it dropped was the one that had just arrived — it sat at the tail of
+// the already-sorted array — and the unsorted, newest-less snapshot was then
+// persisted. A live gateway notification after 100 stored rows disappeared
+// entirely, badge and all.
+test('a live notification past the cap evicts the oldest row, not the new one', () => {
+    reset();
+    const now = Date.now();
+    manager.notifications = Array.from({ length: 100 }, (_, i) => ({
+        id: `srv-old-${i}`,
+        read: true,
+        server: true,
+        created_at: now - (i + 1) * 1000,
+    }));
+
+    manager.addNotification({ id: 'srv-new', read: false, server: true, created_at: now });
+
+    assert.equal(manager.notifications.length, 100, 'the list stays capped at 100');
+    assert.equal(manager.notifications[0].id, 'srv-new', 'newest-first order is preserved');
+    assert.ok(manager.notifications.some((n) => n.id === 'srv-new'), 'the newest row survives');
+    assert.ok(!manager.notifications.some((n) => n.id === 'srv-old-99'), 'the oldest row is evicted');
+
+    const stored = JSON.parse(localStorage.getItem(manager._storageKey()));
+    assert.equal(stored.length, 100);
+    assert.equal(
+        stored[0].id,
+        'srv-new',
+        'the persisted snapshot is newest-first and keeps the new row'
+    );
+});
+
 test('a refused mark-all-read does not clear the badge', async () => {
     reset();
     globalThis.PlexiAPI = { request: async () => ({ error: { code: 500 } }) };

@@ -156,8 +156,7 @@ var NotificationManager = window.NotificationManager || {
                 }
             }
 
-            this.notifications.sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
-            if (this.notifications.length > 100) this.notifications.length = 100;
+            this._pruneToNewest();
 
             // Badge parity with the server: only the newest page is fetched,
             // so recounting entries here undercounts whenever older unread
@@ -199,6 +198,23 @@ var NotificationManager = window.NotificationManager || {
         try {
             localStorage.setItem(this._storageKey(), JSON.stringify(this.notifications.slice(0, 100)));
         } catch { /* ignore quota errors */ }
+    },
+
+    /**
+     * Keep the list newest-first and capped at the newest 100 entries.
+     *
+     * Every other reader assumes that order: `_saveLocal` persists
+     * `slice(0, 100)`, `renderNotifications` renders from the head, and the
+     * fresh-load path below already sorted before capping. `addNotification`
+     * truncated *before* sorting, so once the cap was reached the row that had
+     * just been appended — the newest one, sitting at the tail of the
+     * already-sorted array — was the row thrown away, and the next line then
+     * persisted that unsorted, newest-less snapshot. Sort first, then cap, in
+     * one place so both paths agree.
+     */
+    _pruneToNewest() {
+        this.notifications.sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
+        if (this.notifications.length > 100) this.notifications.length = 100;
     },
 
     _channelFromLink(link) {
@@ -245,9 +261,8 @@ var NotificationManager = window.NotificationManager || {
         } else {
             this.notifications.push(notif);
         }
-        if (this.notifications.length > 100) this.notifications.length = 100;
+        this._pruneToNewest();
         this._saveLocal();
-        this.notifications.sort((a, b) => (Number(b.created_at) || 0) - (Number(a.created_at) || 0));
         this.unreadCount = this.notifications.filter(n => !n.read).length;
         this.renderNotifications();
         this.updateBadge();
