@@ -79,7 +79,10 @@ export function sanitizePath(filename) {
 
 export function isPathTraversal(filename) {
    if (!filename || typeof filename !== 'string') return true;
-   var parts = filename.split('/');
+   // Both separators count, exactly as they do for sanitizePath below and for
+   // project.js's validateFileName, so a traversal segment behind a backslash
+   // is caught instead of being silently rewritten to its basename.
+   var parts = filename.split(/[\\/]/);
    for (var i = 0; i < parts.length; i++) {
      if (parts[i] === '..') return true;
    }

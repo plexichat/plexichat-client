@@ -35,6 +35,17 @@ test("isPathTraversal detects traversal and leading separators", () => {
     assert.equal(isPathTraversal(""), true);
 });
 
+test("isPathTraversal reads a backslash as a path separator too", () => {
+    // `sanitizePath` in this module takes the segment after the last `\`, and
+    // project.js's `validateFileName` rejects `[\\/]`, so a Windows-style name
+    // is checked the same way a POSIX one is: `..\..\x` is traversal, and a
+    // backslash path without `..` is not.
+    assert.equal(isPathTraversal("..\\..\\windows\\system32"), true);
+    assert.equal(isPathTraversal("a\\..\\b"), true);
+    assert.equal(isPathTraversal("a\\b.js"), isPathTraversal("a/b.js"));
+    assert.equal(isPathTraversal("a\\b.js"), false);
+});
+
 test("detectBinary flags NUL bytes and dense control characters", () => {
     assert.equal(detectBinary("plain text"), false);
     assert.equal(detectBinary("a\u0000b"), true);
