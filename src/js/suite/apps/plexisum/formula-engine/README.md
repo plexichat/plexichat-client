@@ -597,6 +597,19 @@ A1:A5, 0)`` is #VALUE!. The approximate branches rank the key instead, so
 ``MATCH(A1:A5, "x")`` is #N/A. LOOKUP and XLOOKUP keep their own key rule,
 which the server shares.
 
+**Every producer in every slot, swept exhaustively.** The reference fuzz in
+`tests/unit/formula-grammar-fuzz.test.mjs` draws a reference-producing call
+(`OFFSET`/`INDEX`/`INDIRECT`) into a slot only when its generator happens to put
+one there, so a shape that exists at a single position of a single function can
+be absent from a whole stream. That file therefore also walks the cross product:
+every slot function it draws from (the aggregates, the lookups, `CHOOSE`, `IF`,
+`AND`/`OR`, `N`, and the date pair `WORKDAY`/`NETWORKDAYS`), at every arity the
+streams draw (one to three), with every producer in every slot on its own and
+then filling all of them at once -- 2,790 cases, each one named for the shape it
+exercises (`MATCH slot 2 of 3 reads INDEX(A1:C3,0,2)`), so a disagreement says
+which argument was read wrongly rather than leaving a formula to take apart. The
+sweep reads 0 divergences.
+
 The fixed-arity text functions and the criteria/sum ranges are the server-side
 counterparts: those bodies read their slots in their own order and align
 criteria and sum ranges by flat index, and the shared table pins each corner.

@@ -177,23 +177,31 @@ function serverResults(list) {
     return results;
 }
 
-/** The formulas in a stream the two engines answer differently. */
-function disagreements(list) {
+/**
+ * The cases in a list the two engines answer differently. A case carries the
+ * name it is reported under: a stream names each case by its formula, while the
+ * exhaustive sweep below names the exact slot shape it exercises, so a
+ * disagreement is legible without working out which argument was probed.
+ * @param {{name: string, formula: string}[]} cases - The cases to compare.
+ * @returns {string[]} One line per disagreement.
+ */
+function disagreements(cases) {
     const engine = createFormulaEngine();
-    const ours = list.map((formula) => {
+    const ours = cases.map(({ formula }) => {
         try {
             return typed(engine.evaluate(formula, resolver));
         } catch (error) {
             return { kind: 'throw', value: String(error && error.message) };
         }
     });
-    const theirs = serverResults(list);
+    const theirs = serverResults(cases.map(({ formula }) => formula));
 
     const found = [];
-    list.forEach((formula, index) => {
+    cases.forEach(({ name, formula }, index) => {
         if (!same(ours[index], theirs[index])) {
+            const subject = name === formula ? formula : `${name}\n      ${formula}`;
             found.push(
-                `${formula}   client ${describe(ours[index])}   server ${describe(theirs[index])}`,
+                `${subject}   client ${describe(ours[index])}   server ${describe(theirs[index])}`,
             );
         }
     });
@@ -202,7 +210,7 @@ function disagreements(list) {
 
 /** Fail the test when a stream disagrees, naming up to twenty-five cases. */
 function assertAgrees(list, label) {
-    const found = disagreements(list);
+    const found = disagreements(list.map((formula) => ({ name: formula, formula })));
     assert.equal(
         found.length,
         0,
@@ -360,4 +368,62 @@ function refFormulas() {
 
 test('the two engines agree on reference-producing nested calls', { skip: SERVER.probeSkip }, () => {
     assertAgrees(refFormulas(), 'reference-producing nested calls');
+});
+
+// ── the exhaustive reference-slot sweep ───────────────────────────────────
+//
+// The three streams above *sample* the shapes they draw from: a producer lands
+// in a particular slot only when the generator happens to put it there, so a
+// divergence that only shows at one position of one function can be absent from
+// a whole stream, and drawn again different the next time the alphabet changes.
+// This sweep walks the cross product instead -- every slot function, at every
+// arity the streams draw (one to three), with every producer in every slot and
+// then in all of them at once -- and names each case by the shape it exercises:
+// ``MATCH slot 2 of 3 reads INDEX(A1:C3,0,2)``, not a formula a reader has to
+// take apart. A disagreement therefore says which argument was read wrongly.
+//
+// The filler in the untouched slots is ``1``: a scalar, so a function that
+// reads a range from its producer slot has a well-formed value everywhere else
+// and cannot fail before it reaches the producer.
+const SWEEP_ARITIES = [1, 2, 3];
+const SWEEP_FILLER = '1';
+
+/** The exhaustive cross product of slot functions, arities, slots and producers. */
+function sweepCases() {
+    const cases = [];
+    for (const fn of REF_SLOT_FNS) {
+        for (const arity of SWEEP_ARITIES) {
+            for (const producer of REF_PRODUCERS) {
+                for (let slot = 0; slot < arity; slot += 1) {
+                    const args = Array.from(
+                        { length: arity },
+                        (_, index) => (index === slot ? producer : SWEEP_FILLER),
+                    );
+                    cases.push({
+                        name: `${fn} slot ${slot + 1} of ${arity} reads ${producer}`,
+                        formula: `${fn}(${args.join(',')})`,
+                    });
+                }
+                const all = Array.from({ length: arity }, () => producer);
+                cases.push({
+                    name: `${fn} all ${arity} slot(s) read ${producer}`,
+                    formula: `${fn}(${all.join(',')})`,
+                });
+            }
+        }
+    }
+    return cases;
+}
+
+test('the two engines agree on every producer in every argument slot', { skip: SERVER.probeSkip }, () => {
+    const cases = sweepCases();
+    const found = disagreements(cases);
+    assert.equal(
+        found.length,
+        0,
+        `${found.length} of ${cases.length} producer-in-slot shapes answered differently `
+        + '(client vs server):\n  '
+        + found.slice(0, 25).join('\n  ')
+        + '\nFix the engine that is wrong, or add the agreed answer to the shared case table.',
+    );
 });
