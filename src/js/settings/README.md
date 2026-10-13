@@ -90,6 +90,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 *   `read_by` — An array of `ReaderInfo` objects (see `messages.py:94`).
 *   `dataExport` — Statuses include `pending`, `ready`, and `expired`.
 
+## Result handling
+
+`PlexiAPI` *resolves* with `{error}` instead of throwing, so a loader has to
+inspect the result before it renders or publishes anything. An error object is
+truthy, which is how `const passkeys = await PlexiAPI.listPasskeys();
+currentPasskeys = passkeys || []` kept the refusal, published it as the shared
+passkey list and then threw from `.map` on the way to the panel. `loadPasskeys()`
+in `security/passkeys.js` and in `modules/settings/settings-sessions.js` now check
+`Array.isArray` first, report the refusal in the panel and leave the published
+list untouched -- the panel says what happened, and the rename/revoke lookups
+that search that list keep working.
+
 ## Gateway and health
 
 *   WebSocket gateway: `/gateway` (see `gateway.py:261`).
