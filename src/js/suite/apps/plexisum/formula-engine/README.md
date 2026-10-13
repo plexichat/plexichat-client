@@ -604,11 +604,31 @@ one there, so a shape that exists at a single position of a single function can
 be absent from a whole stream. That file therefore also walks the cross product:
 every slot function it draws from (the aggregates, the lookups, `CHOOSE`, `IF`,
 `AND`/`OR`, `N`, and the date pair `WORKDAY`/`NETWORKDAYS`), at every arity the
-streams draw (one to three), with every producer in every slot on its own and
-then filling all of them at once -- 2,790 cases, each one named for the shape it
-exercises (`MATCH slot 2 of 3 reads INDEX(A1:C3,0,2)`), so a disagreement says
-which argument was read wrongly rather than leaving a formula to take apart. The
-sweep reads 0 divergences.
+streams draw (one to three), with every producer in every slot on its own, then
+filling all of them at once, and then a *pair* of distinct producers in two
+slots -- 13,950 cases, each one named for the shape it exercises (`MATCH slot 2
+of 3 reads INDEX(A1:C3,0,2)`), so a disagreement says which argument was read
+wrongly rather than leaving a formula to take apart. The two-producer shapes are
+the ones the seeded streams almost never build, and they are where a function
+that reads its slots in a fixed order parts company with one that reads them in
+argument order. The sweep found the three `VLOOKUP` divergences below and now
+reads 0 divergences.
+
+**A function-returned row is one row of columns.** `INDEX(A1:C3,2,0)` and
+`OFFSET(A1,1,0,1,3)` are single rows of a range, and the engine hands a single
+row on as a flat array (a matrix *is* an array of rows here), while a single
+column arrives nested. `VLOOKUP` wrapped each element of a flat table into its
+own row, so a 1x3 row became three one-column rows: the lookup then scanned the
+whole row as keys and measured its width as one, answering `two` where the
+lookup should have found nothing -- `VLOOKUP("two", INDEX(A1:C3,2,0), 1)` --
+and reporting the misleading #REF! for
+`VLOOKUP(2, INDEX(A1:C3,2,0), 2)` -- both where the identical range (`A2:C2`)
+and the server engine answer #N/A and `two`. A flat table is now read as a
+single row, the rule `HLOOKUP` in the same file already used, so a vertical
+lookup keys on the row's first cell and the index is measured against its real
+width. The shared table pins each of those answers, plus the `OFFSET` form of the
+same row and the #REF! past the row's real width, and the pair sweep above keeps
+the shape covered.
 
 The fixed-arity text functions and the criteria/sum ranges are the server-side
 counterparts: those bodies read their slots in their own order and align

@@ -201,8 +201,16 @@ export const LookupFunctions = {
         const table = Array.isArray(args[1]) ? args[1] : [args[1]];
         const rangeLookup = args.length === 4 ? truthy(args[3]) : true;
         
-        // Ranges are already row-major 2D; a scalar becomes a 1x1 matrix.
-        const matrix = Array.isArray(table[0]) ? table : table.map(v => [v]);
+        // Ranges are already row-major 2D; a scalar becomes a 1x1 matrix and a
+        // flat array is one *row*, the way the same table arriving as a range
+        // reads (VLOOKUP(x, A2:C2, 1) keys on A2 alone) and the way HLOOKUP
+        // reads its table below. Wrapping each cell into its own row instead
+        // made a function-returned row (INDEX(A1:C3,2,0), OFFSET(...,1,3))
+        // look like three one-column rows: a vertical lookup then scanned the
+        // whole row as keys -- VLOOKUP("two", INDEX(A1:C3,2,0), 1) answered
+        // "two" where the identical range and the server answer #N/A -- and
+        // reported #REF! for a column index inside the row's real width.
+        const matrix = Array.isArray(table[0]) ? table : [table];
         
         // The column index is validated against the table's width *before* the
         // search, as the server engine (and Excel) report it: an index past the

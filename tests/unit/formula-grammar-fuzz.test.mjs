@@ -388,7 +388,28 @@ test('the two engines agree on reference-producing nested calls', { skip: SERVER
 const SWEEP_ARITIES = [1, 2, 3];
 const SWEEP_FILLER = '1';
 
-/** The exhaustive cross product of slot functions, arities, slots and producers. */
+/** Ordered pairs of distinct producers, for the two-producer shapes. */
+function producerPairs() {
+    const pairs = [];
+    for (const first of REF_PRODUCERS) {
+        for (const second of REF_PRODUCERS) {
+            if (first !== second) pairs.push([first, second]);
+        }
+    }
+    return pairs;
+}
+
+const PRODUCER_PAIRS = producerPairs();
+
+/**
+ * The exhaustive cross product of slot functions, arities, slots and producers:
+ * one producer in one slot, one producer in every slot, and a *pair* of distinct
+ * producers in two slots. The two-producer shapes are what the seeded streams
+ * almost never build, and they are where a function that reads its slots in a
+ * fixed order and returns the first error it meets can disagree with one that
+ * reads them in argument order.
+ * @returns {{name: string, formula: string}[]} The named sweep cases.
+ */
 function sweepCases() {
     const cases = [];
     for (const fn of REF_SLOT_FNS) {
@@ -409,6 +430,22 @@ function sweepCases() {
                     name: `${fn} all ${arity} slot(s) read ${producer}`,
                     formula: `${fn}(${all.join(',')})`,
                 });
+            }
+            if (arity < 2) continue;
+            for (const [first, second] of PRODUCER_PAIRS) {
+                for (let left = 0; left < arity; left += 1) {
+                    for (let right = left + 1; right < arity; right += 1) {
+                        const args = Array.from({ length: arity }, (_, index) => {
+                            if (index === left) return first;
+                            if (index === right) return second;
+                            return SWEEP_FILLER;
+                        });
+                        cases.push({
+                            name: `${fn} slot ${left + 1} reads ${first} while slot ${right + 1} reads ${second}`,
+                            formula: `${fn}(${args.join(',')})`,
+                        });
+                    }
+                }
             }
         }
     }
