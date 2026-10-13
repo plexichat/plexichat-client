@@ -45,7 +45,11 @@ export function renderMarkdown(text) {
     const links = [];
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
         if (/^Attachment:\s/.test(label)) return m;
-        const safe = typeof sanitizeUrl === "function" ? window.sanitizeUrl(url) : url;
+        // Use the statically imported implementation.  The previous guard
+        // tested this import (`typeof sanitizeUrl === "function"`) but then
+        // called the unrelated `window.sanitizeUrl` bridge, so rendering a
+        // link threw wherever that bridge was absent instead of sanitizing.
+        const safe = sanitizeUrl(url);
         if (!safe) return m;
         const i = links.push({ label, url: safe }) - 1;
         return `${NS}L${i}${NS}`;
