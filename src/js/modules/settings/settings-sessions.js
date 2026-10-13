@@ -166,7 +166,16 @@ async function loadPasskeys() {
 
     try {
         const passkeys = await PlexiAPI.listPasskeys();
-        currentPasskeys = passkeys || [];
+        // PlexiAPI resolves with {error} rather than throwing, and that object
+        // is truthy: `passkeys || []` kept it, so a refused load published the
+        // error object as currentPasskeys -- the list the rename and revoke
+        // flows search -- and then rendered "No passkeys registered yet." once
+        // `.map` threw. Report the refusal and leave the state alone instead.
+        if (!Array.isArray(passkeys)) {
+            passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+            return;
+        }
+        currentPasskeys = passkeys;
 
         if (currentPasskeys.length === 0) {
             passkeyList.innerHTML = '<p class="text-muted">No passkeys registered yet.</p>';

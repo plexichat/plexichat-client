@@ -48,10 +48,20 @@ export async function loadPasskeys() {
 
     try {
         const passkeys = await PlexiAPI.listPasskeys();
-        const passkeysArray = passkeys || [];
-        setCurrentPasskeys(passkeysArray);
+        // PlexiAPI resolves with {error} rather than throwing, and that object
+        // is truthy: `passkeys || []` kept it, published it through
+        // setCurrentPasskeys (the rename/revoke flows search that list) and
+        // then threw from `.map`, so a refused load left the shared state a
+        // non-array. Report the refusal and leave the state alone instead.
+        if (!Array.isArray(passkeys)) {
+            passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+            if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
+            return;
+        }
 
-        if (passkeysArray.length === 0) {
+        setCurrentPasskeys(passkeys);
+
+        if (passkeys.length === 0) {
             passkeyList.innerHTML = '<p class="text-muted">No passkeys registered yet.</p>';
         } else {
             // `device_type` and `id` are interpolated raw into innerHTML here,
@@ -60,7 +70,7 @@ export async function loadPasskeys() {
             // so a stored value carrying markup rendered as HTML; `id` was an
             // unescaped `data-id="..."` attribute sink. Both now go through the
             // canonical escapers.
-            passkeyList.innerHTML = passkeysArray.map(pk => `
+            passkeyList.innerHTML = passkeys.map(pk => `
                 <div class="passkey-item" data-id="${settingsEscapeAttribute(pk.id)}">
                     <div class="passkey-info">
                         <div class="passkey-icon">
