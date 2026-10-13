@@ -126,7 +126,7 @@ export function renderMarkdown(text) {
 
         // Lists: - / * / + or 1.
         const ul = line.match(/^\s*[-*+]\s+(.*)$/);
-        const ol = line.match(/^\s*\d+.\s+(.*)$/);
+        const ol = line.match(/^\s*\d+\.\s+(.*)$/);
         if (ul || ol) {
             const type = ul ? "ul" : "ol";
             if (listType && listType !== type) flushList();
@@ -147,7 +147,7 @@ export function renderMarkdown(text) {
             !/^(#{1,6})\s/.test(lines[i]) &&
             !/^\s*&gt;\s?/.test(lines[i]) &&
             !/^\s*[-*+]\s+/.test(lines[i]) &&
-            !/^\s*\d+.\s+/.test(lines[i]) &&
+            !/^\s*\d+\.\s+/.test(lines[i]) &&
             !/^(\s*[-*_]){3,}\s*$/.test(lines[i])
         ) {
             para.push(lines[i]);
