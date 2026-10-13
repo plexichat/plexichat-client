@@ -248,18 +248,30 @@ async function createServer(name, description, template) {
     }
 
     const templateDef = SERVER_TEMPLATES[template || 'blank'];
+    const failedChannels = [];
     if (templateDef && templateDef.channels && templateDef.channels.length > 0) {
         window.showToast('Creating channels from template...', 'info');
         for (const ch of templateDef.channels) {
-            await PlexiAPI.createChannel(result.id, {
+            const channelResult = await PlexiAPI.createChannel(result.id, {
                 name: ch.name,
                 channel_type: ch.channel_type,
                 topic: ch.topic || null
             });
+            // PlexiAPI resolves with {error} rather than throwing, so a refused
+            // channel used to disappear without a word and the flow reported
+            // the server created with its whole template applied.
+            if (channelResult && channelResult.error) failedChannels.push(ch.name);
         }
     }
 
-    window.showToast('Server created!', 'success');
+    if (failedChannels.length > 0) {
+        window.showToast(
+            `Server created, but ${failedChannels.length} template channel(s) failed: ${failedChannels.join(', ')}`,
+            'error'
+        );
+    } else {
+        window.showToast('Server created!', 'success');
+    }
     await window.loadServers();
     // The GET /servers response can lag behind the just-created membership
     // (backend cache/eventual consistency), so re-insert the new server if
