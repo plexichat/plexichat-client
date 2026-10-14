@@ -21,7 +21,9 @@ export function showElementLoading(container, message = 'Loading...') {
  * @param {HTMLElement} container - Container element
  */
 export function hideElementLoading(container) {
-    if (container) container.removeAttribute('data-loading');
+    if (!container) return;
+    container.querySelectorAll('.pcx-loading-overlay').forEach((overlay) => overlay.remove());
+    container.removeAttribute('data-loading');
 }
 
 window.showElementLoading = showElementLoading;
