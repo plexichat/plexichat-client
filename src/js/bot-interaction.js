@@ -3,6 +3,8 @@
  * Handles bot interactions: buttons, selects, modals
  */
 
+import { escapeAttribute, escapeHtml } from './ui/sanitize.js';
+
 var BotInteractionHandler = window.BotInteractionHandler || {
     activeModals: {},
 
@@ -131,27 +133,32 @@ var BotInteractionHandler = window.BotInteractionHandler || {
     },
 
     renderButton(btn) {
-        var label = typeof escapeHtml === 'function' ? window.escapeHtml(btn.label || '') : (btn.label || '');
-        var cid = typeof escapeAttribute === 'function' ? window.escapeAttribute(btn.custom_id || '') : (btn.custom_id || '');
+        // Use the statically imported escapers. The previous guards tested
+        // bare globals (`typeof escapeHtml === "function"`) but then called
+        // the `window` bridges, so wherever those bridges were absent the
+        // raw bot-controlled label/custom_id fell through unescaped into
+        // the markup (stored XSS via a malicious/compromised bot or server).
+        var label = escapeHtml(btn.label || '');
+        var cid = escapeAttribute(btn.custom_id || '');
         var disabled = btn.disabled ? ' disabled' : '';
         var s = btn.style || 1;
         var emojiHtml = '';
         if (btn.emoji) {
             if (btn.emoji.id) emojiHtml = '<img class="interaction-emoji" src="/api/v1/emojis/' + btn.emoji.id + '.png" alt="" /> ';
-            else if (btn.emoji.name) emojiHtml = '<span class="interaction-emoji">' + (typeof escapeHtml === 'function' ? window.escapeHtml(btn.emoji.name) : btn.emoji.name) + '</span> ';
+            else if (btn.emoji.name) emojiHtml = '<span class="interaction-emoji">' + escapeHtml(btn.emoji.name) + '</span> ';
         }
         return '<button class="interaction-button style-' + s + '" data-custom-id="' + cid + '" type="button"' + disabled + '>' + emojiHtml + label + '</button>';
     },
 
     renderSelectMenu(sel) {
-        var cid = typeof escapeAttribute === 'function' ? window.escapeAttribute(sel.custom_id || '') : (sel.custom_id || '');
-        var ph = typeof escapeHtml === 'function' ? window.escapeHtml(sel.placeholder || 'Select...') : (sel.placeholder || 'Select...');
+        var cid = escapeAttribute(sel.custom_id || '');
+        var ph = escapeHtml(sel.placeholder || 'Select...');
         var disabled = sel.disabled ? ' disabled' : '';
         var opts = sel.options || [];
         var html = '<select class="interaction-select" data-custom-id="' + cid + '"' + disabled + '><option value="">' + ph + '</option>';
         for (var i = 0; i < opts.length; i++) {
-            var v = typeof escapeAttribute === 'function' ? window.escapeAttribute(opts[i].value || '') : (opts[i].value || '');
-            var l = typeof escapeHtml === 'function' ? window.escapeHtml(opts[i].label || opts[i].value || '') : (opts[i].label || opts[i].value || '');
+            var v = escapeAttribute(opts[i].value || '');
+            var l = escapeHtml(opts[i].label || opts[i].value || '');
             var d = opts[i].default ? ' selected' : '';
             html += '<option value="' + v + '"' + d + '>' + l + '</option>';
         }
