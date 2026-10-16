@@ -195,23 +195,49 @@ test:unit:
     # keeps human-readable output on stdout while the junit reporter writes
     # per-test durations for the performance:no_slow_tests gate.
     #
-    # --test-concurrency is pinned rather than left to node's default
-    # (availableParallelism() - 1). The suite's heavy files each mount a DOM and
-    # a sqlite database in webassembly, so co-running one per core on a runner
-    # that is also serving this GitLab oversubscribes the machine and the
-    # per-test wall clock pays for it: forcing 12 concurrent files onto 4 cores
-    # measured the module import sweep at 7.73s (against 0.89s at 3) and the
-    # whole suite at 96s of test time (against 36s), while the gate's own
-    # single-threaded calibration test moved only 0.31s -> 0.46s. Those 6-8x
-    # inflations are what the performance gate was flagging as slow tests --
-    # test:unit's two red tests in pipeline #2018/2020 were exactly these -- and
-    # no ceiling scaled by a CPU probe can absorb them. Bounding the overlap
-    # removes the cause instead, and cost nothing measurable in wall clock
-    # (26-27s for the whole suite either way on that box).
+    # Test-file concurrency is bounded by the container's actual CPU budget
+    # rather than left to node's default (availableParallelism() - 1). The
+    # suite's heavy files each mount a DOM and a sqlite database, so co-running
+    # one per core oversubscribes the machine and the per-test wall clock pays
+    # for it: 12 concurrent files on 4 cores measured the module import sweep at
+    # 7.73s (against 0.89s at 3) and the whole suite at 96s of test time
+    # (against 36s), while the gate's own single-threaded calibration test moved
+    # only 0.31s -> 0.46s. Pipeline #2020's red tests (6.57s and 8.76s against a
+    # 1.48 machine factor) were exactly that, and no ceiling scaled by a CPU
+    # probe can absorb it.
+    #
+    # availableParallelism() reports the host's cores, not the container's
+    # budget, so a quota-limited job must not start one file per visible core:
+    # with a 2-CPU budget the range-paste test measured 3.60s at four
+    # concurrent files and 1.66s at two, same image, same box. Read the cgroup
+    # budget and take the stricter of it and nproc, capped at 4 because beyond
+    # that the suite gains no wall clock and pays in per-test inflation.
     - mkdir -p test-results
     - |
+      # nproc, not getconf: nproc respects the CPU affinity mask a container is
+      # given, while getconf reports every core the kernel has.
+      CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+      BUDGET="$CORES"
+      if [ -r /sys/fs/cgroup/cpu.max ]; then
+        read -r QUOTA PERIOD < /sys/fs/cgroup/cpu.max
+        if [ "$QUOTA" != "max" ]; then
+          BUDGET=$(( (QUOTA + PERIOD - 1) / PERIOD ))
+        fi
+      elif [ -r /sys/fs/cgroup/cpu/cpu.cfs_quota_us ]; then
+        QUOTA=$(cat /sys/fs/cgroup/cpu/cpu.cfs_quota_us)
+        PERIOD=$(cat /sys/fs/cgroup/cpu/cpu.cfs_period_us)
+        if [ "$QUOTA" -gt 0 ]; then
+          BUDGET=$(( (QUOTA + PERIOD - 1) / PERIOD ))
+        fi
+      fi
+      # Plain ``if``s, not ``[ ... ] && X=``: a false test as the last command
+      # of a script line returns non-zero and fails the job.
+      if [ "$BUDGET" -gt "$CORES" ]; then BUDGET="$CORES"; fi
+      if [ "$BUDGET" -gt 4 ]; then BUDGET=4; fi
+      if [ "$BUDGET" -lt 1 ]; then BUDGET=1; fi
+      echo "unit suite: $CORES visible core(s), running --test-concurrency=$BUDGET"
       node --test \
-        --test-concurrency=4 \
+        --test-concurrency="$BUDGET" \
         --test-reporter=spec --test-reporter-destination=stdout \
         --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
         tests/unit/*.test.mjs

@@ -75,28 +75,33 @@ test('the gate jobs are not allowed to fail', () => {
     }
 });
 
-test('the unit job bounds test-file concurrency so it cannot oversubscribe the runner', () => {
-    // The heavy unit files mount a DOM and a sqlite database in webassembly.
-    // Node's default (one file per core) runs far more of them at once than the
-    // runner -- which is also serving this GitLab -- can feed, and the measured
-    // cost is 6-8x on the inflated tests while the gate's CPU calibration moves
-    // only ~1.5x. A ceiling scaled by that probe cannot absorb the difference,
-    // so the bound is what keeps the gate judging the code. Without it the
-    // suite reds test:unit on a busy runner, which is what pipelines #2018 and
-    // #2020 did.
+test('the unit job bounds test-file concurrency by the container CPU budget', () => {
+    // One test file per visible core oversubscribes a quota-limited container:
+    // node's availableParallelism() reports the host's cores, not the budget
+    // the job may use, and the heavy files each mount a DOM and a sqlite
+    // database, so the per-test wall clock pays for the overlap. Measured on
+    // one image and one box: with a 2-CPU budget the range-paste test runs
+    // 3.60s at four concurrent files and 1.66s at two. The gate's CPU
+    // calibration test cannot see that inflation, so it reds test:unit on such
+    // a runner -- which is what pipelines #2018/#2020 did.
     const unit = jobLines('test:unit').join('\n');
-    const bound = /--test-concurrency=(\d+)/.exec(unit);
-    assert.ok(
-        bound,
-        'test:unit must pin --test-concurrency: node\'s default spawns one test file per '
-            + 'core, which oversubscribes a shared runner and inflates the heavy tests',
+    assert.match(
+        unit,
+        /\/sys\/fs\/cgroup\/cpu\.max/,
+        'test:unit must read the cgroup CPU budget: node\'s default starts one test file '
+            + 'per visible core, which oversubscribes a quota-limited container',
     );
-    const concurrency = Number(bound[1]);
-    assert.ok(
-        concurrency >= 2 && concurrency <= 8,
-        `--test-concurrency=${concurrency} is outside the range the suite was measured in: `
-            + 'at 2-4 concurrent files the heavy tests stay near their idle times, and at 12 '
-            + 'they no longer do',
+    assert.match(unit, /cfs_quota_us/, 'and the cgroup v1 budget, for a host that uses it');
+    assert.match(
+        unit,
+        /--test-concurrency="\$BUDGET"/,
+        'the suite must be run with the budget that was computed, not a literal',
+    );
+    assert.match(
+        unit,
+        /BUDGET" -gt 4 \]; then BUDGET=4/,
+        'the budget is capped at four concurrent files: beyond that the suite gains no wall '
+            + 'clock and pays in per-test inflation instead',
     );
 });
 
