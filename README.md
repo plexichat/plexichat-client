@@ -65,7 +65,7 @@ Bookmarks, scheduled messages, and message forwarding are implemented in `src/js
    npm install
    ```
 
-The app version is `a.1.0-118`. See `plexichat-client/package.json:3`.
+The app version is `a.1.0-119`. See `plexichat-client/package.json:3`.
 
 ## Develop
 

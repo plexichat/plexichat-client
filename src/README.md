@@ -185,7 +185,7 @@ You open the editor with `window.openArtifactEditor(artifact)`. You autosave deb
 
 ## Package
 
-You set `name` to `plexichat-client` and `version` to `a.1.0-118`. You can read them in `package.json:2`. You use `vite ^6.0.0` for builds. You use `aiortc` on the backend (`config:399`), not `mediasoup`.
+You set `name` to `plexichat-client` and `version` to `a.1.0-119`. You can read them in `package.json:2`. You use `vite ^6.0.0` for builds. You use `aiortc` on the backend (`config:399`), not `mediasoup`.
 
 ## Endpoints that do not exist
 
