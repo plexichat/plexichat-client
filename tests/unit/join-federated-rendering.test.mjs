@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Window } from 'happy-dom';
+
+// Federation input is remote-instance controlled: a hostile instance answers
+// Join/list and emits Join_request websocket events, so every Join field
+// rendered into the DOM must be treated as untrusted text. These tests pin
+// that contract for the Join request notification, the Join panel, and the
+// remote-presence selector.
+//
+// Assertion hygiene: hostile payloads become LIVE nodes pre-fix, and
+// formatting a live happy-dom node into an assertion message stalls the
+// worker instead of reporting (see member-badge-icon-xss, which asserts on
+// strings for the same reason). Every assertion below therefore compares
+// only strings, numbers, booleans, or null — never a live element.
+
+const window = new Window({ url: 'https://plexichat.example' });
+globalThis.window = window;
+globalThis.document = window.document;
+
+// Install the real escapers behind the same bridges production uses.
+const sanitize = await import('../../src/js/ui/sanitize.js');
+window.escapeHtml = sanitize.escapeHtml;
+window.escapeAttribute = sanitize.escapeAttribute;
+
+globalThis.AppState = {
+    currentUser: { id: '1000000000000000001', username: 'me' },
+};
+
+const requests = [];
+globalThis.PlexiAPI = {
+    async request(url, options) {
+        requests.push({ url, options });
+        return {};
+    },
+};
+globalThis.alert = () => {};
+globalThis.confirm = () => true;
+window.confirm = () => true;
+
+await import('../../src/js/join.js');
+const PlexiJoin = window.PlexiJoin;
+
+// data: URLs decode without touching the network, so a live-node payload
+// can never stall the runner on a fetch (and happy-dom leaves inline
+// handlers inert, so nothing executes either way).
+const IMG_PAYLOAD = '<img src="data:,x" onerror="window.__pwned=1">';
+const ATTR_BREAKOUT = `r1" onclick="window.__pwned=1" data-x="`;
+
+function clearBody() {
+    document.body.innerHTML = '';
+    requests.length = 0;
+    delete window.__pwned;
+}
+
+// The request notification arms a 30s auto-remove timer per render; run
+// those renders on the mocked clock (the established t.mock.timers pattern)
+// so the suite never waits out a real timer.
+function withMockTimers(t) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.after(() => t.mock.timers.reset());
+}
+
+test('Join request notification renders the remote instance id as inert text', (t) => {
+    withMockTimers(t);
+    clearBody();
+
+    PlexiJoin.showJoinRequestNotification({
+        remote_instance_id: IMG_PAYLOAD,
+        request_id: 'req-1',
+    });
+
+    const notification = document.querySelector('.Join-request-notification');
+    assert.equal(notification !== null, true, 'notification is rendered');
+    assert.equal(
+        notification.querySelectorAll('img').length,
+        0,
+        'a hostile instance id must not become a live element',
+    );
+    assert.equal(
+        notification.querySelector('.notification-text').textContent.includes(IMG_PAYLOAD),
+        true,
+        'the instance id is shown as literal text',
+    );
+});
+
+test('Join request buttons carry no inline handlers and act on the raw id', async (t) => {
+    withMockTimers(t);
+    clearBody();
+
+    PlexiJoin.showJoinRequestNotification({
+        remote_instance_id: 'remote.example',
+        request_id: ATTR_BREAKOUT,
+    });
+
+    const notification = document.querySelector('.Join-request-notification');
+    assert.equal(notification !== null, true, 'notification is rendered');
+    assert.equal(
+        notification.querySelectorAll('[onclick]').length,
+        0,
+        'request ids must never pass through an HTML attribute',
+    );
+
+    assert.equal(notification.querySelector('.btn-success') !== null, true, 'approve button exists');
+    notification.querySelector('.btn-success').click();
+    await new Promise((resolve) => { setImmediate(resolve); });
+
+    assert.equal(
+        requests.some((r) => r.url === `/Join/${ATTR_BREAKOUT}/approve`),
+        true,
+        `approve fetches the raw id (got ${JSON.stringify(requests.map((r) => r.url))})`,
+    );
+});
+
+test('Join request notification auto-removes without stranding timers', (t) => {
+    withMockTimers(t);
+    clearBody();
+
+    PlexiJoin.showJoinRequestNotification({
+        remote_instance_id: 'remote.example',
+        request_id: 'req-1',
+    });
+    assert.equal(document.querySelectorAll('.Join-request-notification').length, 1);
+
+    t.mock.timers.tick(30000);
+    assert.equal(document.querySelectorAll('.Join-request-notification').length, 0);
+});
+
+test('Join panel renders federated fields as inert text without inline handlers', () => {
+    clearBody();
+    PlexiJoin.activeJoins.set('j1', {
+        Join_id: `j1' onclick='window.__pwned=1`,
+        remote_instance_id: IMG_PAYLOAD,
+        remote_url: 'javascript:window.__pwned=1',
+        status: 'active"><img src="data:,x" onerror="window.__pwned=1">',
+    });
+
+    PlexiJoin.showJoinPanel();
+
+    const panel = document.querySelector('.Join-panel');
+    assert.equal(panel !== null, true, 'panel is rendered');
+    assert.equal(panel.querySelectorAll('img').length, 0, 'federated fields must not become live elements');
+    assert.equal(panel.querySelectorAll('[onclick]').length, 0, 'Join ids must never pass through an HTML attribute');
+    const info = panel.querySelector('.Join-info').textContent;
+    assert.equal(info.includes(IMG_PAYLOAD), true, 'instance id is shown as literal text');
+    assert.equal(info.includes('javascript:window.__pwned=1'), true, 'remote url is shown as literal text');
+    assert.equal(window.__pwned, undefined, 'no payload executed while rendering');
+});
+
+test('Join panel break button acts on the raw id through a listener', async () => {
+    clearBody();
+    const hostileId = `j1'"><img src="data:,x" onerror="window.__pwned=1">`;
+    PlexiJoin.activeJoins.set('j1', {
+        Join_id: hostileId,
+        remote_instance_id: 'remote.example',
+        remote_url: 'https://remote.example',
+        status: 'active',
+    });
+
+    PlexiJoin.showJoinPanel();
+
+    const panel = document.querySelector('.Join-panel');
+    assert.equal(panel !== null, true, 'panel is rendered');
+    assert.equal(panel.querySelectorAll('[onclick]').length, 0);
+    assert.equal(panel.querySelector('.Join-actions .btn-danger') !== null, true, 'break button exists');
+    panel.querySelector('.Join-actions .btn-danger').click();
+    await new Promise((resolve) => { setImmediate(resolve); });
+
+    assert.equal(
+        requests.some((r) => r.url === `/Join/${hostileId}/break`),
+        true,
+        `break fetches the raw id (got ${JSON.stringify(requests.map((r) => r.url))})`,
+    );
+    assert.equal(window.__pwned, undefined, 'no payload executed while acting');
+});
+
+test('remote presence updates tolerate hostile selector characters', () => {
+    clearBody();
+    document.body.innerHTML = '<div class="member-list"></div>';
+
+    let threw = null;
+    try {
+        PlexiJoin.updateRemoteUserPresence('u1"][data-x="', 'i1"][data-y="', 'online"><img src="data:,x">');
+        // An embedded double quote closes the attribute selector early,
+        // which throws when interpolated raw.
+        PlexiJoin.updateRemoteUserPresence('oddb"u1', 'inst"i1', 'online');
+    } catch (err) {
+        threw = String(err && err.message);
+    }
+    assert.equal(threw, null, `presence update must not throw (threw: ${threw})`);
+    assert.equal(document.querySelectorAll('img').length, 0);
+});

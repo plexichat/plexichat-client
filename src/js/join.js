@@ -22,6 +22,17 @@ function joinSafeMediaUrl(url) {
     return trimmed;
 }
 
+// Status values style the Join panel dot via .Join-status.<state> (see
+// join.css). Only the states the stylesheet knows are admitted as classes;
+// anything else renders as text only, so a hostile status can neither break
+// out of the class attribute nor smuggle markup into it.
+const JOIN_KNOWN_STATUSES = ['active', 'pending', 'broken'];
+
+function joinStatusClass(status) {
+    const state = String(status ?? '').toLowerCase();
+    return JOIN_KNOWN_STATUSES.includes(state) ? `Join-status ${state}` : 'Join-status';
+}
+
 var PlexiJoin = window.PlexiJoin || {
     // Active Joins cache
     activeJoins: new Map(),
@@ -368,11 +379,19 @@ var PlexiJoin = window.PlexiJoin || {
     },
     
     /**
-     * Update remote user presence in UI
+     * Update remote user presence in UI.
+     *
+     * The ids arrive over federated WS payloads and can contain any
+     * characters, so they are matched against dataset properties in JS
+     * instead of being interpolated into an attribute selector: a quote,
+     * bracket, or backslash in an id must match nothing, never break the
+     * lookup (throw) or widen it.
      */
     updateRemoteUserPresence(userId, instanceId, status) {
-        const memberEl = document.querySelector(
-            `.member-item[data-user-id="${userId}"][data-instance-id="${instanceId}"]`
+        const wantedUser = String(userId ?? '');
+        const wantedInstance = String(instanceId ?? '');
+        const memberEl = [...document.querySelectorAll('.member-item')].find(
+            (el) => el.dataset.userId === wantedUser && el.dataset.instanceId === wantedInstance
         );
         
         if (memberEl) {
@@ -526,33 +545,58 @@ var PlexiJoin = window.PlexiJoin || {
     },
     
     /**
-     * Show Join request notification
+     * Show Join request notification.
+     *
+     * SECURITY: remote_instance_id and request_id are federated input from
+     * the requesting instance. The instance id is set as text, and the
+     * buttons close over the raw request id via listeners — no inline
+     * onclick attributes, so a quote-breaking id reaches fetch(), never
+     * markup (same pattern as showRemoteUserProfile).
      */
     showJoinRequestNotification(data) {
         const notification = document.createElement('div');
         notification.className = 'Join-request-notification';
-        notification.innerHTML = `
-            <div class="notification-content">
-                <div class="notification-icon">
-                    <i class="ph ph-sign-in"></i>
-                </div>
-                <div class="notification-text">
-                    <h4>Join Request</h4>
-                    <p>${data.remote_instance_id} wants to establish a Join</p>
-                </div>
-                <div class="notification-actions">
-                    <button class="btn btn-success" onclick="PlexiJoin.approveRequest('${data.request_id}')">
-                        Approve
-                    </button>
-                    <button class="btn btn-danger" onclick="PlexiJoin.rejectRequest('${data.request_id}')">
-                        Reject
-                    </button>
-                </div>
-            </div>
-        `;
-        
+
+        const content = document.createElement('div');
+        content.className = 'notification-content';
+
+        const icon = document.createElement('div');
+        icon.className = 'notification-icon';
+        icon.innerHTML = '<i class="ph ph-sign-in"></i>';
+
+        const text = document.createElement('div');
+        text.className = 'notification-text';
+        const heading = document.createElement('h4');
+        heading.textContent = 'Join Request';
+        const paragraph = document.createElement('p');
+        paragraph.textContent = `${data.remote_instance_id} wants to establish a Join`;
+        text.appendChild(heading);
+        text.appendChild(paragraph);
+
+        const actions = document.createElement('div');
+        actions.className = 'notification-actions';
+        const approveButton = document.createElement('button');
+        approveButton.className = 'btn btn-success';
+        approveButton.textContent = 'Approve';
+        approveButton.addEventListener('click', () => {
+            this.approveRequest(data.request_id);
+        });
+        const rejectButton = document.createElement('button');
+        rejectButton.className = 'btn btn-danger';
+        rejectButton.textContent = 'Reject';
+        rejectButton.addEventListener('click', () => {
+            this.rejectRequest(data.request_id);
+        });
+        actions.appendChild(approveButton);
+        actions.appendChild(rejectButton);
+
+        content.appendChild(icon);
+        content.appendChild(text);
+        content.appendChild(actions);
+        notification.appendChild(content);
+
         document.body.appendChild(notification);
-        
+
         // Auto-remove after 30 seconds
         setTimeout(() => notification.remove(), 30000);
     },
@@ -624,52 +668,83 @@ var PlexiJoin = window.PlexiJoin || {
     },
     
     /**
-     * Show Join panel
+     * Show Join panel.
+     *
+     * SECURITY: Join rows come from /Join/list (server-provided, and the
+     * remote side of each Join is federated data). Every field is set as
+     * text, and the action buttons close over the raw Join objects via
+     * listeners — Join ids reach fetch(), never markup or attributes.
      */
     showJoinPanel() {
         const panel = document.createElement('div');
         panel.className = 'modal Join-panel';
-        
-        let JoinsHtml = '';
-        this.activeJoins.forEach(Join => {
-            JoinsHtml += `
-                <div class="Join-item">
-                    <div class="Join-info">
-                        <div class="Join-instance">${Join.remote_instance_id}</div>
-                        <div class="Join-url">${Join.remote_url}</div>
-                        <div class="Join-status ${Join.status}">${Join.status}</div>
-                    </div>
-                    <div class="Join-actions">
-                        <button class="btn btn-sm btn-danger" onclick="PlexiJoin.breakJoin('${Join.Join_id}')">
-                            Break Join
-                        </button>
-                    </div>
-                </div>
-            `;
-        });
-        
+
         panel.innerHTML = `
             <div class="modal-backdrop"></div>
             <div class="modal-content">
                 <div class="modal-header">
                     <h2><i class="ph ph-sign-in"></i> Join Connections</h2>
-                    <button class="modal-close">&times;</button>
+                    <button class="modal-close" type="button">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <div class="Join-list">
-                        ${JoinsHtml || '<p class="empty">No active Joins</p>'}
-                    </div>
-                    <div class="Join-actions-footer">
-                        <button class="btn btn-primary" onclick="PlexiJoin.showCreateJoinDialog()">
-                            <i class="ph ph-plus-circle"></i> Add Join
-                        </button>
-                    </div>
+                    <div class="Join-list"></div>
+                    <div class="Join-actions-footer"></div>
                 </div>
             </div>
         `;
-        
+
+        const list = panel.querySelector('.Join-list');
+        if (this.activeJoins.size === 0) {
+            list.innerHTML = '<p class="empty">No active Joins</p>';
+        } else {
+            this.activeJoins.forEach(Join => {
+                const item = document.createElement('div');
+                item.className = 'Join-item';
+
+                const info = document.createElement('div');
+                info.className = 'Join-info';
+                const instance = document.createElement('div');
+                instance.className = 'Join-instance';
+                instance.textContent = Join.remote_instance_id;
+                const url = document.createElement('div');
+                url.className = 'Join-url';
+                url.textContent = Join.remote_url;
+                const status = document.createElement('div');
+                status.className = joinStatusClass(Join.status);
+                status.textContent = Join.status;
+                info.appendChild(instance);
+                info.appendChild(url);
+                info.appendChild(status);
+
+                const actions = document.createElement('div');
+                actions.className = 'Join-actions';
+                const breakButton = document.createElement('button');
+                breakButton.className = 'btn btn-sm btn-danger';
+                breakButton.type = 'button';
+                breakButton.textContent = 'Break Join';
+                breakButton.addEventListener('click', () => {
+                    this.breakJoin(Join.Join_id);
+                });
+                actions.appendChild(breakButton);
+
+                item.appendChild(info);
+                item.appendChild(actions);
+                list.appendChild(item);
+            });
+        }
+
+        const footer = panel.querySelector('.Join-actions-footer');
+        const addButton = document.createElement('button');
+        addButton.className = 'btn btn-primary';
+        addButton.type = 'button';
+        addButton.innerHTML = '<i class="ph ph-plus-circle"></i> Add Join';
+        addButton.addEventListener('click', () => {
+            this.showCreateJoinDialog();
+        });
+        footer.appendChild(addButton);
+
         document.body.appendChild(panel);
-        
+
         panel.querySelector('.modal-backdrop').addEventListener('click', () => panel.remove());
         panel.querySelector('.modal-close').addEventListener('click', () => panel.remove());
     },
