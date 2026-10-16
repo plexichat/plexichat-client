@@ -804,6 +804,14 @@ release:create_release:
 create_merge_request:
   stage: request-merge
   image: alpine:latest
+  variables:
+    # The runner reaches this GitLab over the LAN on http -- that is what its
+    # clone_url is set to, and why every job can clone -- while https:// is
+    # terminated at the public edge and nothing in a job container can dial it.
+    # The bare CI_API_V4_URL is https, so this job failed on curl exit 7
+    # (connect) with every other job in the pipeline green; the release job
+    # below carries the same override for the same reason.
+    CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
   before_script:
     # Twin of the backend's job, and the same dropped index fetch took the
     # backend pipeline down there (see plexichat/.gitlab-ci.yml). Retry the
