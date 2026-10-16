@@ -15,6 +15,12 @@
  * for itself, and an exemption for one *test* still cannot be introduced
  * without changing this file.
  *
+ * Both report shapes are pinned. A developer's Node writes ``file=`` on every
+ * testcase and the gate can name a test by its path; the CI image's Node writes
+ * no file at all, and there the gate has to find its calibration by test name.
+ * Modelling only the local shape is how the scaling came to be off for every
+ * pipeline run without a single test here going red.
+ *
  * Run with: node --test tests/unit/check-slow-tests.test.mjs
  */
 
@@ -30,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const {
     CALIBRATION_TEST,
+    CALIBRATION_TEST_NAME,
     CALIBRATION_REFERENCE_SECONDS,
     MAX_LOAD_FACTOR,
     scanTests,
@@ -73,6 +80,26 @@ function unitReport(calibration, tests = []) {
     return `<testsuites><testsuite name="test" tests="${cases.length}">${cases}</testsuite></testsuites>`;
 }
 
+/**
+ * A report in the shape test:unit's junit artifact has on CI: flat, with no
+ * ``<testsuite>`` wrapper and no ``file`` attribute, exactly as node:22-slim --
+ * the image ``NODE_IMAGE`` pins -- writes it (sampled from the unit-junit.xml of
+ * pipeline #2018). Newer Node adds ``file``; the gate must work with both.
+ * @param {{name: string, time: string|number}[]} cases
+ */
+function ciReport(cases) {
+    return '<testsuites>'
+        + cases.map(
+            ({ name, time }) => `<testcase name="${name}" time="${time}" classname="test"/>`,
+        ).join('')
+        + '</testsuites>';
+}
+
+/** The calibration testcase as CI reports it: named, timed, and file-less. */
+function ciCalibration(duration) {
+    return { name: CALIBRATION_TEST_NAME, time: duration };
+}
+
 test('a test over the threshold is flagged, with its measured duration', () => {
     const xml = report({ file: '/builds/x/tests/unit/example.test.mjs', name: 'slow one', time: '6.25' });
     const slow = slowTestsFromXml(xml, 5);
@@ -104,6 +131,58 @@ test('a testcase with no time attribute counts as instantaneous, not as a failur
     const [scanned] = scanTests(xml);
     assert.equal(scanned.duration, 0);
     assert.equal(scanned.testId, 'c::skipped');
+});
+
+test('a file-less testcase is identified by its name, not by the reporter\'s placeholder', () => {
+    // On the CI image every testcase reads ``classname="test"``, which names
+    // nothing; prefixing the id with it made every entry in the report read
+    // ``test::<name>`` and left the calibration unmatchable.
+    const [scanned] = scanTests(ciReport([{ name: 'range paste', time: '1.5' }]));
+    assert.equal(scanned.testId, 'range paste');
+    assert.equal(scanned.name, 'range paste');
+    assert.equal(scanned.duration, 1.5);
+});
+
+test('the calibration is found in a report that carries no file attribute', () => {
+    const xml = ciReport([
+        ciCalibration(CALIBRATION_REFERENCE_SECONDS * 3),
+        { name: 'range paste', time: '0.5' },
+    ]);
+    assert.equal(
+        loadFactor(scanTests(xml)),
+        3,
+        'the CI image writes no file, and the gate still has to measure the machine',
+    );
+    // The file-qualified id still matches, so a local report scales too.
+    assert.equal(loadFactor([{ testId: CALIBRATION_TEST, duration: CALIBRATION_REFERENCE_SECONDS * 2 }]), 2);
+});
+
+test('the gate scales a file-less unit report, as the pipeline hands it one', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    // The calibration of the real failed run: 0.5919s against the 0.4s
+    // reference. Before this was matchable, the gate rounded that to a factor
+    // of 1 and held the heaviest DOM test to the raw 5s.
+    writeFileSync(reportPath, ciReport([
+        ciCalibration(0.5919),
+        { name: 'copy of a multi-cell range pastes types and formulas at the target', time: '6.9' },
+    ]));
+
+    const run = runGate(['--job', 'test:unit=5', reportPath]);
+    assert.equal(run.status, 0, `expected the loaded box to pass:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /OK: no test exceeded the 7\.4s ceiling x1\.48 machine factor/);
+});
+
+test('a file-less unit report with no calibration is refused, not judged flat', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    writeFileSync(reportPath, ciReport([{ name: 'quick one', time: '1.5' }]));
+
+    const run = runGate(['--job', 'test:unit=5', reportPath]);
+    assert.equal(run.status, 2, `expected the gate to refuse:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stderr, /calibration test is missing from the unit report/);
 });
 
 test('metrics report the worst test and the count over the ceiling', () => {
@@ -163,6 +242,7 @@ test('the gate exits 1 and names the offender on a report with a slow test', (t)
 
 test('the test the gate matches for calibration exists under exactly that name', () => {
     const [file, name] = CALIBRATION_TEST.split('::');
+    assert.equal(name, CALIBRATION_TEST_NAME, 'the id and the name have to agree');
     const source = readFileSync(resolve(ROOT, file), 'utf8');
     const declared = new RegExp(`test\\(\\s*['"\`]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`);
     assert.match(

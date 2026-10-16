@@ -9,10 +9,18 @@
  * so the pipeline log is actionable.
  *
  * The threshold is nominal: it is scaled by the machine factor the unit suite
- * measures for itself (see ``CALIBRATION_TEST`` below), so the verdict turns on
- * the code rather than on how busy the runner was. A unit report whose
+ * measures for itself (see ``CALIBRATION_TEST_NAME`` below), so the verdict turns
+ * on the code rather than on how busy the runner was. A unit report whose
  * calibration test is missing is refused (exit 2) instead of judged against a
  * ceiling the gate cannot vouch for.
+ *
+ * The calibration is located by the test's *name*, not by a file-qualified id:
+ * node:22-slim -- the image the test jobs run on -- writes each testcase as
+ * ``<testcase name time classname="test"/>`` with no ``file`` attribute at all,
+ * while newer Node (24, what a developer runs) adds the file path. An id built
+ * from the file therefore matched on a laptop and matched nothing on the runner,
+ * which is how this gate once spent its whole life judging CI against the raw
+ * nominal ceiling with the scaling silently switched off.
  *
  * One threshold does not fit every job: an e2e test starts a browser, a page and
  * a server per case, so the ceiling tight enough to catch a unit test
@@ -54,8 +62,14 @@ const DEFAULT_THRESHOLD_SECONDS = 5.0;
 // ceiling is scaled by it. A regression still crosses a nominal ceiling (a test
 // that got twice as slow does not change the calibration constant); a busy
 // machine no longer does.
-const CALIBRATION_TEST =
-    'tests/unit/ci-calibration.test.mjs::measures this machine so the slow-test gate can tell a slow box from a slow test';
+const CALIBRATION_TEST_FILE = 'tests/unit/ci-calibration.test.mjs';
+const CALIBRATION_TEST_NAME =
+    'measures this machine so the slow-test gate can tell a slow box from a slow test';
+
+// The file-qualified id, as a report that carries ``file`` attributes spells it.
+// Reports that do not are matched on ``CALIBRATION_TEST_NAME`` instead, so the
+// gate finds its calibration on the CI image and on a laptop alike.
+const CALIBRATION_TEST = `${CALIBRATION_TEST_FILE}::${CALIBRATION_TEST_NAME}`;
 
 // The calibration test's own duration while the unit suite runs on this box, at
 // the pinned 80,000,000 units: 0.316s, 0.363s and 0.362s over three runs, so
@@ -101,19 +115,36 @@ function scanTests(xml) {
         const name = (ATTR('name').exec(tag) || [])[1] || '<unnamed>';
         const file = (ATTR('file').exec(tag) || [])[1] || '';
         const classname = (ATTR('classname').exec(tag) || [])[1] || '';
-        const testId = file ? `${relativeTestId(file)}::${name}` : `${classname}::${name}`;
-        tests.push({ duration: Number.isFinite(duration) ? duration : 0, testId });
+        // Where the report gives no file, node's reporter still writes
+        // ``classname="test"`` -- a placeholder, not a class -- so prefixing
+        // the name with it would only make every id in the CI report read
+        // ``test::<name>`` and bury the only part that identifies the test.
+        let testId;
+        if (file) {
+            testId = `${relativeTestId(file)}::${name}`;
+        } else if (classname && classname !== 'test') {
+            testId = `${classname}::${name}`;
+        } else {
+            testId = name;
+        }
+        tests.push({
+            duration: Number.isFinite(duration) ? duration : 0, testId, name,
+        });
     }
     return tests;
 }
 
 /**
  * How much slower this box was than the reference, from the calibration test's
- * own duration in the same report.
- * @param {{duration: number, testId: string}[]} tests - Every testcase scanned.
+ * own duration in the same report. Matched on the test's name as well as its
+ * file-qualified id, because a report from the CI image carries no file to
+ * qualify it with.
+ * @param {{duration: number, testId: string, name?: string}[]} tests - Every
+ *     testcase scanned.
  * @param {string} [calibrationId]
  * @param {number} [reference]
  * @param {number} [maxFactor]
+ * @param {string} [calibrationName]
  * @returns {number|null} The factor, or null when the calibration test is absent.
  */
 function loadFactor(
@@ -121,8 +152,11 @@ function loadFactor(
     calibrationId = CALIBRATION_TEST,
     reference = CALIBRATION_REFERENCE_SECONDS,
     maxFactor = MAX_LOAD_FACTOR,
+    calibrationName = CALIBRATION_TEST_NAME,
 ) {
-    const measured = tests.filter((test) => test.testId === calibrationId);
+    const measured = tests.filter(
+        (test) => test.testId === calibrationId || test.name === calibrationName,
+    );
     if (measured.length === 0) return null;
     // The slowest of them: a suite that reports the calibration twice (it does
     // not today) would otherwise be scaled by the luckier run.
@@ -285,10 +319,18 @@ function main() {
     const allTests = reports.flatMap((report) => report.tests);
 
     const factor = loadFactor(allTests);
-    if (factor === null && allTests.some((test) => test.testId.startsWith('tests/unit/'))) {
-        // The unit suite is being judged but carried no calibration: the gate
-        // would have to guess the machine, so it refuses to judge instead of
-        // applying a ceiling it cannot vouch for.
+    // The unit suite is being judged but carried no calibration: the gate would
+    // have to guess the machine, so it refuses to judge instead of applying a
+    // ceiling it cannot vouch for. The report is recognised by the job it is
+    // paired with -- on CI the pipeline names it (``--job test:unit``), and off
+    // CI the report's own name stands in -- as well as by an id under
+    // ``tests/unit/``, which only a report carrying ``file`` attributes can
+    // offer.
+    const unitReport = reports.find(
+        (report) => /(^|[^a-z])unit([^a-z]|$)/i.test(report.job)
+            || report.tests.some((test) => test.testId.startsWith('tests/unit/')),
+    );
+    if (factor === null && unitReport) {
         console.error(
             `FAIL: the calibration test is missing from the unit report (${CALIBRATION_TEST}). `
                 + 'Restore tests/unit/ci-calibration.test.mjs, or run the gate over the whole '
@@ -352,6 +394,8 @@ function main() {
 
 module.exports = {
     CALIBRATION_TEST,
+    CALIBRATION_TEST_FILE,
+    CALIBRATION_TEST_NAME,
     CALIBRATION_REFERENCE_SECONDS,
     MAX_LOAD_FACTOR,
     scanTests,
