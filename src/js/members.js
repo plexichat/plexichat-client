@@ -558,17 +558,28 @@ async function showMemberProfile(member) {
                 // Normalize badge to object with display info
                 const isString = typeof badge === 'string';
                 const name = isString ? badge : (badge.name || badge);
-                const info = BADGE_MAP[name] || {
+                const known = BADGE_MAP[name];
+                const info = known || {
                     display_name: isString ? name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()) : (badge.display_name || name),
-                    icon: isString ? '<i class="ph ph-tag"></i>' : (badge.icon || '<i class="ph ph-tag"></i>'),
                     color: isString ? '#6b7280' : (badge.color || '#6b7280')
                 };
+                // Only hardcoded entries carry trusted icon markup. A
+                // server-provided `icon` is untrusted text (emoji or URL):
+                // escape it so markup in the value renders inert instead of
+                // becoming live HTML (stored XSS via getUser/getMyFeatures).
+                // Unknown string badges and object badges without an icon
+                // keep the default tag glyph.
+                const iconHtml = known
+                    ? known.icon
+                    : (isString || !badge.icon
+                        ? '<i class="ph ph-tag"></i>'
+                        : window.escapeHtml(badge.icon));
 
                 return `
                     <span class="profile-badge" 
                           data-badge-name="${window.escapeAttribute(name)}"
                           style="--badge-color: ${sanitizeCssColor(info.color)}">
-                        <span class="badge-icon">${info.icon}</span>
+                        <span class="badge-icon">${iconHtml}</span>
                         <span class="badge-name">${window.escapeHtml(info.display_name)}</span>
                     </span>
                 `;
