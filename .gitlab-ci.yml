@@ -194,9 +194,24 @@ test:unit:
     # (Node 20's test runner does not expand globs itself); the spec reporter
     # keeps human-readable output on stdout while the junit reporter writes
     # per-test durations for the performance:no_slow_tests gate.
+    #
+    # --test-concurrency is pinned rather than left to node's default
+    # (availableParallelism() - 1). The suite's heavy files each mount a DOM and
+    # a sqlite database in webassembly, so co-running one per core on a runner
+    # that is also serving this GitLab oversubscribes the machine and the
+    # per-test wall clock pays for it: forcing 12 concurrent files onto 4 cores
+    # measured the module import sweep at 7.73s (against 0.89s at 3) and the
+    # whole suite at 96s of test time (against 36s), while the gate's own
+    # single-threaded calibration test moved only 0.31s -> 0.46s. Those 6-8x
+    # inflations are what the performance gate was flagging as slow tests --
+    # test:unit's two red tests in pipeline #2018/2020 were exactly these -- and
+    # no ceiling scaled by a CPU probe can absorb them. Bounding the overlap
+    # removes the cause instead, and cost nothing measurable in wall clock
+    # (26-27s for the whole suite either way on that box).
     - mkdir -p test-results
     - |
       node --test \
+        --test-concurrency=4 \
         --test-reporter=spec --test-reporter-destination=stdout \
         --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
         tests/unit/*.test.mjs
@@ -758,7 +773,22 @@ create_merge_request:
   stage: request-merge
   image: alpine:latest
   before_script:
-    - apk add --no-cache curl jq
+    # Twin of the backend's job, and the same dropped index fetch took the
+    # backend pipeline down there (see plexichat/.gitlab-ci.yml). Retry the
+    # fetch a few times and report an unreachable index as one, rather than
+    # letting apk call a dropped packet a missing package.
+    - |
+      for attempt in 1 2 3 4 5; do
+        if apk add --no-cache curl jq; then
+          break
+        fi
+        echo "apk add attempt ${attempt} failed; retrying in 5s" >&2
+        sleep 5
+      done
+      if ! command -v curl >/dev/null || ! command -v jq >/dev/null; then
+        echo "curl/jq still unavailable: the package index could not be fetched" >&2
+        exit 1
+      fi
   script:
     - |
       API="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"

@@ -12,7 +12,10 @@
  *     neither the lint gate nor either secret scanner could fail a pipeline;
  *   - ``performance:no_slow_tests`` was handed reports and ceilings for two of
  *     the four jobs that run tests, and the two it was missing are the ones
- *     running the heaviest tests.
+ *     running the heaviest tests;
+ *   - ``test:unit`` let node start one test file per core, which oversubscribed
+ *     the runner and inflated the heavy webassembly/DOM tests 6-8x, so the
+ *     performance gate reds the pipeline for the machine rather than the code.
  *
  * Run with: node --test tests/unit/ci-gates.test.mjs
  */
@@ -70,6 +73,31 @@ test('the gate jobs are not allowed to fail', () => {
         const advisory = jobLines(job).filter((line) => /allow_failure\s*:\s*true/.test(line));
         assert.deepEqual(advisory, [], `${job} may not be an advisory check`);
     }
+});
+
+test('the unit job bounds test-file concurrency so it cannot oversubscribe the runner', () => {
+    // The heavy unit files mount a DOM and a sqlite database in webassembly.
+    // Node's default (one file per core) runs far more of them at once than the
+    // runner -- which is also serving this GitLab -- can feed, and the measured
+    // cost is 6-8x on the inflated tests while the gate's CPU calibration moves
+    // only ~1.5x. A ceiling scaled by that probe cannot absorb the difference,
+    // so the bound is what keeps the gate judging the code. Without it the
+    // suite reds test:unit on a busy runner, which is what pipelines #2018 and
+    // #2020 did.
+    const unit = jobLines('test:unit').join('\n');
+    const bound = /--test-concurrency=(\d+)/.exec(unit);
+    assert.ok(
+        bound,
+        'test:unit must pin --test-concurrency: node\'s default spawns one test file per '
+            + 'core, which oversubscribes a shared runner and inflates the heavy tests',
+    );
+    const concurrency = Number(bound[1]);
+    assert.ok(
+        concurrency >= 2 && concurrency <= 8,
+        `--test-concurrency=${concurrency} is outside the range the suite was measured in: `
+            + 'at 2-4 concurrent files the heavy tests stay near their idle times, and at 12 '
+            + 'they no longer do',
+    );
 });
 
 test('the slow-test gate judges every report a job publishes', () => {
