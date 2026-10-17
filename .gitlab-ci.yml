@@ -183,10 +183,22 @@ security:license_audit:
 # TEST STAGE (unit + bench + Playwright e2e)
 # =============================================================================
 
+# The four test jobs below share a resource group, so they never co-run.
+#
+# performance:no_slow_tests judges per-test wall clock against scaled ceilings,
+# and pipeline #2042 redded on
+# tests/unit/local-viewer-range.test.mjs::fill-drag replicates the selection
+# down and right at 8.06s against its 5.5s ceiling while test:formula_parity
+# was running beside it (10:51:03-10:51:57 against the unit job's
+# 10:50:53-10:51:38). The same test is 2.6s with the box idle, so that gate was
+# measuring a neighbour rather than the drag. Bounding file concurrency (see
+# the note in test:unit) fixed the suite oversubscribing itself; this fixes the
+# pipeline doing it across jobs.
 test:unit:
   extends: .node_base
   stage: test
   timeout: 30m
+  resource_group: node-test-suite
   cache:
     policy: pull
   script:
@@ -278,6 +290,8 @@ test:formula_parity:
   stage: test
   image: ${NODE_IMAGE}
   timeout: 15m
+  # Same resource group as test:unit: see the note above it.
+  resource_group: node-test-suite
   variables:
     PLEXICHAT_REQUIRE_SERVER: "1"
   before_script:
@@ -336,6 +350,8 @@ test:bench:
   extends: .node_base
   stage: test
   timeout: 1h
+  # Its junit report is judged by the same gate; see the note at test:unit.
+  resource_group: node-test-suite
   cache:
     policy: pull
   script:
@@ -358,6 +374,9 @@ test:e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.57.0-noble
   timeout: 1h
+  # Same resource group as test:unit: playwright drives a real browser on this
+  # box, which is exactly the load a duration gate must not be measuring.
+  resource_group: node-test-suite
   variables:
     # Backend requirements install from the internal PyPI mirror (same as
     # the backend pipeline).
