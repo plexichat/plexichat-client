@@ -149,6 +149,16 @@ security:npm_audit:
   cache:
     policy: pull
   script:
+    # npm 10.9.x, the version node:22-slim ships, posts to
+    # registry.npmjs.org/-/npm/v1/security/audits/quick -- the endpoint npm has
+    # retired and the registry has begun refusing with 400 "Invalid package
+    # tree, run npm install to rebuild your package-lock.json" (pipeline
+    # #2044, with every dependency unchanged, and an `npm audit --json` on the
+    # same tree succeeding 11 seconds earlier). The complaint is about the
+    # request shape, not this lockfile: a current npm posts to the bulk
+    # advisory endpoint instead, and audits this same lockfile clean
+    # (0 production advisories) against the live registry.
+    - npm install -g npm@11
     # Full report (dev tooling included) is kept as an artifact for
     # visibility.
     - npm audit --json > npm-audit-report.json || true
