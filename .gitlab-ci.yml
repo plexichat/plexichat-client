@@ -232,8 +232,19 @@ test:unit:
     # budget, so a quota-limited job must not start one file per visible core:
     # with a 2-CPU budget the range-paste test measured 3.60s at four
     # concurrent files and 1.66s at two, same image, same box. Read the cgroup
-    # budget and take the stricter of it and nproc, capped at 4 because beyond
-    # that the suite gains no wall clock and pays in per-test inflation.
+    # budget and take the stricter of it and nproc, capped at 2.
+    #
+    # The cap was four, and four files is still enough co-resident DOM and
+    # sqlite state to inflate a single test several times over: pipelines
+    # #2048/#2049 measured the range-paste test at 5.93s and 7.60s on the
+    # runner while the gate's CPU calibration had moved only to a 1.34 factor,
+    # and #2049 redded on the second. That test is 4.40s in-suite at
+    # concurrency 4 on an idle box here, 1.93s at two, and 0.83s in a file run
+    # on its own -- the excess is neighbours' memory and GC, not slower code,
+    # which is why a CPU probe cannot scale the ceiling to cover it. Two holds
+    # the worst case under a third of what four did (suite test time 54.7s at
+    # four against 37.1s at two, wall clock 31s against 44s), so the cap trades
+    # 13s of a job that takes minutes for a gate that tracks the code.
     - mkdir -p test-results
     - |
       # nproc, not getconf: nproc respects the CPU affinity mask a container is
@@ -255,7 +266,7 @@ test:unit:
       # Plain ``if``s, not ``[ ... ] && X=``: a false test as the last command
       # of a script line returns non-zero and fails the job.
       if [ "$BUDGET" -gt "$CORES" ]; then BUDGET="$CORES"; fi
-      if [ "$BUDGET" -gt 4 ]; then BUDGET=4; fi
+      if [ "$BUDGET" -gt 2 ]; then BUDGET=2; fi
       if [ "$BUDGET" -lt 1 ]; then BUDGET=1; fi
       echo "unit suite: $CORES visible core(s), running --test-concurrency=$BUDGET"
       node --test \
