@@ -1,0 +1,326 @@
+/**
+ * Register page logic for the Plexichat static web client.
+ *
+ * Responsibilities:
+ *   - Pre-fill the server URL from PLEXICHAT_CONFIG / localStorage
+ *   - Hide the server field when hideServerField is locked in config
+ *   - Live-validate the password against the strength requirements
+ *   - Probe server capabilities (access_token_required, age_gate, passkey)
+ *     and show/hide the matching fields
+ *   - Handle the registration form submit -> PlexiAPI.register()
+ *   - On success, redirect to /app.html (server sets the session cookie)
+ *
+ * Mirrors the structure of login.js so both pages behave consistently.
+ */
+import "./api";
+import "./state";
+
+document.addEventListener("DOMContentLoaded", initRegisterPage);
+
+// ─── state ────────────────────────────────────────────────────────────────────
+let _capabilityDebounce = null;
+let _passwordValue = "";
+
+// ─── init ─────────────────────────────────────────────────────────────────────
+async function initRegisterPage() {
+  const serverInput = document.getElementById("server-address");
+  const serverGroup = document.getElementById("server-address-group");
+  const passwordInput = document.getElementById("password");
+  const confirmInput = document.getElementById("confirm-password");
+  const form = document.getElementById("register-form");
+
+  const cfg = window.PLEXICHAT_CONFIG || {};
+  const configuredUrl = (cfg.serverUrl || "").trim();
+  const hideField = cfg.hideServerField === true;
+
+  // Priority: config.js serverUrl > localStorage saved value
+  const saved =
+    localStorage.getItem("plexichat_server_url") ||
+    localStorage.getItem("plexichat_server_address") ||
+    "";
+  const initial = configuredUrl || saved;
+
+  if (serverInput) {
+    serverInput.value = initial;
+    serverInput.placeholder = serverInput.placeholder || "https://api.plexichat.com";
+  }
+
+  if (configuredUrl) {
+    localStorage.setItem("plexichat_server_url", configuredUrl);
+  }
+  if (serverGroup && hideField) {
+    serverGroup.style.display = "none";
+  }
+
+  applyVersionBadge();
+
+  // Wire form handlers
+  if (form) {
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      handleRegisterSubmit();
+    });
+  }
+
+  // Password requirements - live update as the user types
+  if (passwordInput) {
+    passwordInput.addEventListener("input", () => {
+      _passwordValue = passwordInput.value;
+      updatePasswordRequirements(_passwordValue);
+      if (confirmInput && confirmInput.value) {
+        validatePasswordMatch();
+      }
+    });
+    updatePasswordRequirements("");
+  }
+  if (confirmInput) {
+    confirmInput.addEventListener("input", validatePasswordMatch);
+  }
+
+  // Toggle show/hide for password fields
+  document.querySelectorAll(".toggle-password").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-target");
+      const target = document.getElementById(targetId);
+      if (!target) return;
+      const isPassword = target.type === "password";
+      target.type = isPassword ? "text" : "password";
+      btn.querySelector(".eye-icon")?.classList.toggle("hidden", isPassword);
+      btn.querySelector(".eye-off-icon")?.classList.toggle("hidden", !isPassword);
+      btn.setAttribute("aria-label", isPassword ? "Hide password" : "Show password");
+    });
+  });
+
+  // Auto-probe on server URL change (debounced)
+  if (serverInput) {
+    serverInput.addEventListener("input", () => {
+      clearTimeout(_capabilityDebounce);
+      _capabilityDebounce = setTimeout(
+        () => probeServer(serverInput.value.trim()),
+        600,
+      );
+    });
+  }
+
+  // Probe immediately if we have a URL
+  const initialUrl = (serverInput?.value || "").trim();
+  if (initialUrl) {
+    await probeServer(initialUrl);
+  }
+}
+
+// ─── version badge ────────────────────────────────────────────────────────────
+function applyVersionBadge() {
+  const version = (window.PLEXICHAT_VERSION || "").trim();
+  if (!version) return;
+  const badge = document.querySelector(".version-badge");
+  if (badge) badge.textContent = version;
+  document
+    .querySelectorAll("[data-version]")
+    .forEach((el) => el.setAttribute("data-version", version));
+}
+
+// ─── password strength ───────────────────────────────────────────────────────
+function checkPasswordRequirements(value) {
+  return {
+    length: value.length >= 8,
+    uppercase: /[A-Z]/.test(value),
+    lowercase: /[a-z]/.test(value),
+    digit: /[0-9]/.test(value),
+    special: /[^A-Za-z0-9]/.test(value),
+  };
+}
+
+function isPasswordStrong(value) {
+  return Object.values(checkPasswordRequirements(value)).every(Boolean);
+}
+
+function updatePasswordRequirements(value) {
+  const checks = checkPasswordRequirements(value);
+  document.querySelectorAll("#password-requirements .requirement").forEach((el) => {
+    const key = el.getAttribute("data-req");
+    const met = !!checks[key];
+    el.classList.toggle("satisfied", met);
+    const icon = el.querySelector(".req-icon");
+    if (icon) icon.innerHTML = met ? '<i class="ph ph-check"></i>' : '<i class="ph ph-x"></i>';
+  });
+}
+
+function validatePasswordMatch() {
+  const pw = document.getElementById("password")?.value || "";
+  const cpw = document.getElementById("confirm-password")?.value || "";
+  const hint = document.querySelector("#confirm-password-group .hint");
+  const group = document.getElementById("confirm-password-group");
+  if (!group) return;
+  if (cpw.length === 0) {
+    group.classList.remove("mismatch", "match");
+    if (hint) hint.textContent = "Re-enter the password to confirm";
+    return;
+  }
+  const match = pw === cpw;
+  group.classList.toggle("match", match);
+  group.classList.toggle("mismatch", !match);
+  if (hint) hint.textContent = match ? "Passwords match" : "Passwords do not match";
+}
+
+// ─── server capability probe ─────────────────────────────────────────────────
+async function probeServer(url) {
+  if (!url) {
+    setServerDot("");
+    return;
+  }
+  let base = url.replace(/\/$/, "");
+  if (!base.startsWith("http")) base = "https://" + base;
+
+  window.PlexiAPI.init(base, null);
+
+  try {
+    const caps = await window.PlexiAPI.request(
+      "GET",
+      "/capabilities",
+      null,
+      false,
+    );
+    if (caps && !caps.error) {
+      setServerDot("ok", "");
+
+      // Access token field
+      const needsToken = caps.access_token_required === true;
+      const tokenGroup = document.getElementById("access-token-group");
+      if (tokenGroup) tokenGroup.classList.toggle("hidden", !needsToken);
+
+      // Age gate mode (boolean checkbox vs DOB)
+      const ageMode = caps.age_gate_mode || "none"; // "none" | "checkbox" | "dob"
+      const checkboxContainer = document.getElementById("age-gate-container");
+      const dobContainer = document.getElementById("dob-gate-container");
+      if (checkboxContainer) {
+        checkboxContainer.classList.toggle("hidden", ageMode !== "checkbox");
+      }
+      if (dobContainer) {
+        dobContainer.classList.toggle("hidden", ageMode !== "dob");
+      }
+
+      // Optional: surface server version if returned
+      if (caps.server_version) {
+        setServerDot("ok", caps.server_version);
+      }
+    } else {
+      setServerDot("err", "unreachable");
+    }
+  } catch {
+    setServerDot("err", "unreachable");
+  }
+}
+
+function setServerDot(state, tooltip = "") {
+  const dot = document.getElementById("server-status-dot");
+  if (!dot) return;
+  dot.className = "server-status-dot" + (state ? " " + state : "");
+  dot.title = tooltip;
+}
+
+// ─── register form ────────────────────────────────────────────────────────────
+async function handleRegisterSubmit() {
+  const serverInput = document.getElementById("server-address");
+  const url = (serverInput?.value || "").trim();
+  if (!url) {
+    showStatus("Please enter a server address");
+    return;
+  }
+  let base = url.replace(/\/$/, "");
+  if (!base.startsWith("http")) base = "https://" + base;
+
+  window.PlexiAPI.init(base, null);
+  localStorage.setItem("plexichat_server_url", base);
+
+  const username = document.getElementById("username")?.value?.trim() || "";
+  const email = document.getElementById("email")?.value?.trim() || "";
+  const password = document.getElementById("password")?.value || "";
+  const confirm = document.getElementById("confirm-password")?.value || "";
+  const accessToken =
+    document.getElementById("access-token")?.value?.trim() || "";
+  const ageVerified = document.getElementById("age-verified")?.checked;
+  const dob = document.getElementById("dob")?.value || "";
+
+  // Client-side validation
+  if (username.length < 3 || username.length > 32) {
+    showStatus("Username must be 3-32 characters");
+    return;
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showStatus("Please enter a valid email address");
+    return;
+  }
+  if (!isPasswordStrong(password)) {
+    showStatus("Password does not meet all requirements");
+    return;
+  }
+  if (password !== confirm) {
+    showStatus("Passwords do not match");
+    return;
+  }
+
+  const body = { username, email, password };
+  if (ageVerified === true) body.age_verified = true;
+  if (dob) body.dob = dob;
+
+  setSubmitLoading(true, "register-form", "Creating account…");
+
+  try {
+    // CONTRACT: the server middleware requires the access token as an
+    // X-API-Access-Token header — a body field is ignored, so register it
+    // with the API client (which attaches the header). Capture any
+    // previously persisted token first so a failed attempt can restore it.
+    const priorAccessToken = window.PlexiAPI._getAccessToken();
+    if (accessToken) window.PlexiAPI._setAccessToken(accessToken);
+
+    const result = await window.PlexiAPI.request(
+      "POST",
+      "/auth/register",
+      body,
+      false,
+    );
+
+    if (result.error) {
+      // Restore the prior value rather than wiping the slot unconditionally.
+      if (accessToken) window.PlexiAPI._setAccessToken(priorAccessToken);
+      showStatus(result.error.message || "Registration failed");
+      return;
+    }
+
+    // Store the bearer SESSION token and redirect to app. The session token
+    // must NOT go into the X-API-Access-Token slot (the server validates that
+    // header against API access tokens only); the user-entered access token
+    // stays registered there for subsequent authenticated calls.
+    if (result.token) {
+      window.PlexiAPI.token = result.token;
+    }
+    window.location.href = "/app.html";
+  } catch (err) {
+    showStatus("Network error: " + (err.message || err));
+  } finally {
+    setSubmitLoading(false, "register-form", "Create Account");
+  }
+}
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+function showStatus(message) {
+  const el = document.getElementById("error-message");
+  if (!el) return;
+  el.textContent = message;
+  el.classList.remove("hidden");
+}
+
+function setSubmitLoading(loading, formId, label) {
+  const btn = document.querySelector(`#${formId} [type="submit"]`);
+  if (!btn) return;
+  btn.disabled = loading;
+  if (loading) {
+    btn.dataset.originalText = btn.textContent;
+    btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 28 28"><g style="transform-origin:14px 14px;animation:pcx-orbit 1.8s cubic-bezier(0.4,0,0.6,1) infinite"><path d="M7 9 C10.5 4.5 17.5 4.5 21 9" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M21 19 C17.5 23.5 10.5 23.5 7 19" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="7" cy="14" r="2" fill="currentColor" opacity=".7"/><circle cx="21" cy="14" r="2" fill="currentColor" opacity=".7"/></g><circle cx="14" cy="14" r="3" fill="currentColor" opacity=".5"/></svg></span> ' + (label || '');
+  } else {
+    btn.innerHTML = btn.dataset.originalText || label || 'Submit';
+  }
+}
+
+window.PlexiRegister = { initRegisterPage, handleRegisterSubmit };

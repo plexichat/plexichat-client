@@ -1,0 +1,222 @@
+
+import { retryWhenTransient } from '../api/retry.js';
+
+export async function registerPushNotifications() {
+    if (!('Notification' in window)) {
+        window.showToast('Browser does not support push notifications', 'error');
+        return;
+    }
+
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+        window.showToast('Notification permission denied', 'error');
+        return;
+    }
+
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        window.showToast('Push notifications not supported in this browser', 'error');
+        return;
+    }
+
+    try {
+        const registration = await navigator.serviceWorker.ready;
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+            subscription = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+            });
+        }
+
+        const sub = subscription.toJSON();
+        const deviceId =
+            localStorage.getItem('plexi_device_id') ||
+            ('web-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now()));
+        localStorage.setItem('plexi_device_id', deviceId);
+
+        const res = await PlexiAPI.registerPushToken(
+            sub.endpoint,
+            'web',
+            deviceId,
+            null,
+            sub.keys ? sub.keys.p256dh : null,
+            sub.keys ? sub.keys.auth : null
+        );
+        if (res && res.success) {
+            // Persist the endpoint so the Disable flow can find it later.
+            localStorage.setItem('plexi_push_token', sub.endpoint);
+            window.showToast('Push token registered!', 'success');
+        } else {
+            window.showToast('Failed to register push notifications', 'error');
+        }
+    } catch (err) {
+        console.warn('Push registration failed:', err);
+        window.showToast('Failed to register push notifications', 'error');
+    }
+}
+
+export async function showPushSettingsModal() {
+    let modal = document.getElementById('push-settings-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'push-settings-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2><i class="ph ph-bell"></i> Push Notifications</h2>
+                    <button class="icon-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div id="push-settings-loading">${renderLoadingBlock('Loading settings...')}</div>
+                    <div id="push-settings-content" class="hidden"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+    }
+
+    modal.classList.remove('hidden');
+    const loadingEl = modal.querySelector('#push-settings-loading');
+    const contentEl = modal.querySelector('#push-settings-content');
+    loadingEl.classList.remove('hidden');
+    contentEl.classList.add('hidden');
+
+    const supported = 'Notification' in window;
+    let permission = 'default';
+    if (supported) permission = Notification.permission;
+
+    loadingEl.classList.add('hidden');
+    contentEl.classList.remove('hidden');
+
+    contentEl.innerHTML = `
+        <div class="form-group">
+            <label>Browser Notifications</label>
+            <p class="settings-description">
+                ${supported
+                    ? `Current status: <strong>${permission}</strong>. ${permission === 'default' ? 'Click below to request permission.' : permission === 'granted' ? 'Notifications are enabled.' : 'Notifications are blocked. Please enable in browser settings.'}`
+                    : 'Your browser does not support push notifications.'}
+            </p>
+            ${supported && permission === 'default' ? '<button class="btn btn-primary" id="request-push-perm-btn">Enable Notifications</button>' : ''}
+            ${supported && permission === 'granted' ? '<button class="btn btn-secondary" id="disable-push-btn">Disable Push Notifications</button>' : ''}
+        </div>
+        <div class="form-group">
+            <label>Registered Devices</label>
+            <div id="push-devices-list">${renderLoadingBlock('Loading devices...')}</div>
+        </div>
+    `;
+
+    const requestBtn = contentEl.querySelector('#request-push-perm-btn');
+    if (requestBtn) {
+        requestBtn.addEventListener('click', async () => {
+            requestBtn.disabled = true;
+            requestBtn.dataset.originalText = 'Enable Notifications';
+            requestBtn.innerHTML = window.renderSpinner('xs') + ' Requesting...';
+            try {
+                const perm = await Notification.requestPermission();
+                if (perm === 'granted') {
+                    if (typeof showToast === 'function') window.showToast('Notifications enabled!', 'success');
+                    showPushSettingsModal();
+                } else {
+                    requestBtn.disabled = false;
+                    requestBtn.innerHTML = 'Enable Notifications';
+                    if (typeof showToast === 'function') window.showToast('Permission denied', 'error');
+                }
+            } catch {
+                if (typeof showToast === 'function') window.showToast('Failed to request permission', 'error');
+            }
+        });
+    }
+
+    const disableBtn = contentEl.querySelector('#disable-push-btn');
+    if (disableBtn) {
+        disableBtn.addEventListener('click', async () => {
+            disableBtn.disabled = true;
+            disableBtn.textContent = 'Disabling...';
+            try {
+                const token = localStorage.getItem('plexi_push_token');
+                if (token) {
+                    // Unregistering is idempotent, so a transient failure is
+                    // retried once before the flow reports it.
+                    const res = await retryWhenTransient(() =>
+                        PlexiAPI.unregisterPushToken(token)
+                    );
+                    // PlexiAPI resolves with {error} rather than throwing, so
+                    // the catch below never saw a refused unregister: the local
+                    // token was dropped and "disabled" reported while the
+                    // server still held the endpoint. Answer the error and keep
+                    // the token so a retry can still find it.
+                    if (res && res.error) {
+                        if (typeof showToast === 'function') window.showToast('Failed to disable: ' + res.error.message, 'error');
+                        disableBtn.disabled = false;
+                        disableBtn.textContent = 'Disable Push Notifications';
+                        return;
+                    }
+                    localStorage.removeItem('plexi_push_token');
+                }
+                if (typeof showToast === 'function') window.showToast('Push notifications disabled', 'success');
+                showPushSettingsModal();
+            } catch {
+                if (typeof showToast === 'function') window.showToast('Failed to disable', 'error');
+                disableBtn.disabled = false;
+                disableBtn.textContent = 'Disable Push Notifications';
+            }
+        });
+    }
+
+    const devicesEl = contentEl.querySelector('#push-devices-list');
+    try {
+        try {
+            const result = await PlexiAPI.listPushTokens();
+            const tokens = (result && result.tokens) || [];
+            if (tokens.length === 0) {
+                devicesEl.innerHTML = '<p class="settings-description">No devices registered.</p>';
+            } else {
+                devicesEl.innerHTML = tokens.map((t, i) => {
+                    // List responses are sanitized: no raw token — only the
+                    // row id and a short token_hint for labeling.
+                    const hint = t.token_hint || (t.device_id ? String(t.device_id) : null);
+                    const label = t.platform
+                        ? `${t.platform} · ${hint || 'device ' + (i + 1)}`
+                        : (hint || `Device ${i + 1}`);
+                    return `
+                    <div class="feature-list-item">
+                        <span>${window.escapeHtml(label)}</span>
+                        <button class="btn btn-secondary btn-sm unregister-device-btn" data-token-id="${window.escapeAttribute(String(t.id ?? ''))}">Remove</button>
+                    </div>
+                    `;
+                }).join('');
+                devicesEl.querySelectorAll('.unregister-device-btn').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        btn.disabled = true;
+                        try {
+                            const res = await retryWhenTransient(() =>
+                                PlexiAPI.unregisterPushTokenById(btn.dataset.tokenId)
+                            );
+                            // Same as the disable flow: a refused removal comes
+                            // back as {error} rather than throwing, so without
+                            // this the row vanished and "removed" was claimed
+                            // while the device stayed registered.
+                            if (res && res.error) {
+                                if (typeof showToast === 'function') window.showToast('Failed to remove device: ' + res.error.message, 'error');
+                                btn.disabled = false;
+                                return;
+                            }
+                            if (typeof showToast === 'function') window.showToast('Device removed', 'success');
+                            showPushSettingsModal();
+                        } catch {
+                            if (typeof showToast === 'function') window.showToast('Failed to remove device', 'error');
+                            btn.disabled = false;
+                        }
+                    });
+                });
+            }
+        } catch {
+            devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
+        }
+    } catch {
+        devicesEl.innerHTML = '<p class="settings-description">Error loading devices.</p>';
+    }
+}

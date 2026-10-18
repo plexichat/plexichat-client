@@ -1,0 +1,390 @@
+/**
+ * Login page logic for the static Plexichat client.
+ *
+ * Responsibilities:
+ *  - Restore saved server URL from localStorage and auto-probe capabilities
+ *  - Show/hide access-token field, OAuth buttons based on server capabilities
+ *  - Handle login form (username + password → cookie)
+ *  - Handle 2FA challenge flow
+ *  - Redirect to /app.html if already authenticated
+ */
+import "./api";
+import "./state";
+
+document.addEventListener("DOMContentLoaded", initLoginPage);
+
+// ─── state ────────────────────────────────────────────────────────────────────
+let _challengeToken = null;
+let _capabilityDebounce = null;
+
+// ─── init ─────────────────────────────────────────────────────────────────────
+async function initLoginPage() {
+  const serverInput = document.getElementById("server-address");
+  const serverGroup = document.getElementById("server-address-group");
+
+  // Read runtime config (public/config.js, served by Nginx, no rebuild needed)
+  const cfg = window.PLEXICHAT_CONFIG || {};
+  const configuredUrl = (cfg.serverUrl || "").trim();
+  const hideField = cfg.hideServerField === true;
+
+  // Priority: config.js serverUrl > localStorage saved value
+  // (plexichat_server_url is the current key; plexichat_server_address is
+  // the legacy fallback so an old saved address still restores).
+  const saved =
+    localStorage.getItem("plexichat_server_url") ||
+    localStorage.getItem("plexichat_server_address") ||
+    "";
+  const initial = configuredUrl || saved;
+
+  if (serverInput) serverInput.value = initial;
+
+  // When a server URL is locked in config, save it and hide the field
+  if (configuredUrl) {
+    localStorage.setItem("plexichat_server_url", configuredUrl);
+  }
+  if (serverGroup && hideField) {
+    serverGroup.style.display = "none";
+  }
+
+  // Wire form handlers
+  document.getElementById("login-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleLoginSubmit();
+  });
+  document.getElementById("twofa-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    handleTwoFaSubmit();
+  });
+  document.getElementById("twofa-back-btn")?.addEventListener("click", () => {
+    showSection("login-section");
+  });
+
+  // M1: an OAuth sign-in that requires 2FA parked its challenge token here
+  // (see entry-oauth-callback.js). Resume that flow by opening the 2FA step
+  // with the challenge ready instead of forcing a re-login.
+  let oauthChallenge = null;
+  try {
+    oauthChallenge = sessionStorage.getItem("plexichat_oauth_challenge_token");
+  } catch {
+    /* storage unavailable */
+  }
+  if (oauthChallenge) {
+    try {
+      sessionStorage.removeItem("plexichat_oauth_challenge_token");
+    } catch {
+      /* ignore */
+    }
+    _challengeToken = oauthChallenge;
+    showSection("twofa-section");
+    showStatus("Enter your 2FA code to finish signing in.", "info");
+  }
+
+  // Auto-probe on server URL change (debounced)
+  if (serverInput) {
+    serverInput.addEventListener("input", () => {
+      clearTimeout(_capabilityDebounce);
+      setServerDot("checking");
+      _capabilityDebounce = setTimeout(
+        () => probeServer(serverInput.value.trim()),
+        600,
+      );
+    });
+  }
+
+  // Probe immediately if we have a saved URL
+  const initialUrl = serverInput?.value.trim() || "";
+  if (initialUrl) {
+    setServerDot("checking");
+    await probeServer(initialUrl);
+  }
+
+  // Check if already logged in (after we've pointed PlexiAPI at the right server)
+  if (initialUrl) {
+    try {
+      const authed = await window.PlexiAPI.isAuthenticated();
+      if (authed) {
+        window.location.href = "/app.html";
+        return;
+      }
+    } catch {
+      /* not logged in */
+    }
+  }
+}
+
+// ─── server capability probe ──────────────────────────────────────────────────
+async function probeServer(url) {
+  if (!url) {
+    setServerDot(""); // neutral
+    return;
+  }
+
+  // Normalise URL
+  let base = url.replace(/\/$/, "");
+  if (!base.startsWith("http")) base = "https://" + base;
+
+  window.PlexiAPI.init(base, null);
+
+  try {
+    // Hit the lightweight capabilities endpoint — no auth required
+    const caps = await window.PlexiAPI.request(
+      "GET",
+      "/capabilities",
+      null,
+      false,
+    );
+
+    if (caps && !caps.error) {
+      setServerDot("ok", caps.server_version || "");
+
+      // Access-token field (capability key is access_token_required)
+      const needsToken = caps.access_token_required === true;
+      const tokenGroup = document.getElementById("access-token-group");
+      if (tokenGroup) tokenGroup.classList.toggle("hidden", !needsToken);
+
+      // Passkey button — only show when the server reports it as enabled
+      const passkeyEnabled = caps.passkey_enabled === true;
+      const passkeyBtn = document.getElementById("passkey-login-btn");
+      const passkeySep = document.getElementById("passkey-separator");
+      if (passkeyBtn) passkeyBtn.style.display = passkeyEnabled ? "" : "none";
+      if (passkeySep) passkeySep.style.display = passkeyEnabled ? "" : "none";
+
+      // OAuth buttons — only the providers explicitly enabled are shown
+      const oauthProviders = caps.oauth_providers || {};
+      showOAuthButtons(oauthProviders, base);
+    } else {
+      setServerDot("err", "unreachable");
+    }
+  } catch {
+    setServerDot("err", "unreachable");
+  }
+}
+
+function setServerDot(state, tooltip = "") {
+  const dot = document.getElementById("server-status-dot");
+  if (!dot) return;
+  dot.className = "server-status-dot" + (state ? " " + state : "");
+  dot.title = tooltip;
+}
+
+function showOAuthButtons(providers, base) {
+  const oauthContainer = document.getElementById("oauth-container");
+  const oauthSep = document.getElementById("oauth-separator");
+  let anyVisible = false;
+
+  ["google", "github", "microsoft"].forEach((provider) => {
+    const btn = document.getElementById("oauth-" + provider);
+    if (!btn) return;
+    const enabled = providers[provider] === true;
+    btn.style.display = enabled ? "" : "none";
+    if (enabled) {
+      anyVisible = true;
+      btn.onclick = (e) => {
+        e.preventDefault();
+        startOAuth(provider, base);
+      };
+    }
+  });
+
+  if (oauthContainer) oauthContainer.style.display = anyVisible ? "" : "none";
+  if (oauthSep) oauthSep.style.display = anyVisible ? "" : "none";
+}
+
+function base64urlEncode(bytes) {
+  let binary = "";
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * Generate a PKCE code pair client-side (RFC 7636): the verifier is a
+ * secret only this browser ever holds; the server receives just the
+ * S256 challenge.
+ */
+async function generatePkcePair() {
+  const random = new Uint8Array(32); // -> 43-char base64url verifier
+  crypto.getRandomValues(random);
+  const verifier = base64urlEncode(random);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(verifier),
+  );
+  return { verifier, challenge: base64urlEncode(new Uint8Array(digest)) };
+}
+
+async function startOAuth(provider) {
+  const redirectUri = window.location.origin + "/oauth-callback.html";
+  localStorage.setItem("plexichat_oauth_provider", provider);
+  localStorage.setItem("plexichat_oauth_redirect_uri", redirectUri);
+
+  // SECURITY: generate the PKCE verifier here so the server never sees the
+  // secret half of the pair (code interception defense per RFC 7636).
+  const pkce = await generatePkcePair();
+
+  const result = await window.PlexiAPI.request(
+    "GET",
+    `/auth/oauth/${provider}/login?redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&code_challenge=${encodeURIComponent(pkce.challenge)}` +
+      `&code_challenge_method=S256`,
+    null,
+    false,
+  );
+
+  if (result.error) {
+    showStatus(result.error.message || "OAuth init failed");
+    return;
+  }
+  // Keep the verifier in sessionStorage (cleared when the tab closes) — it
+  // must be presented at the OAuth callback. The server never sees it; it
+  // receives only the S256 challenge sent with the request above.
+  sessionStorage.setItem("plexichat_oauth_code_verifier", pkce.verifier);
+  const authorizationUrl = result.url || result.auth_url;
+  if (authorizationUrl) window.location.href = authorizationUrl;
+}
+
+// ─── login form ───────────────────────────────────────────────────────────────
+async function handleLoginSubmit() {
+  const serverInput = document.getElementById("server-address");
+  const url = (serverInput?.value || "").trim();
+
+  if (!url) {
+    showStatus("Please enter a server address");
+    return;
+  }
+
+  let base = url.replace(/\/$/, "");
+  if (!base.startsWith("http")) base = "https://" + base;
+
+  window.PlexiAPI.init(base, null);
+  localStorage.setItem("plexichat_server_url", base);
+
+  const username = document.getElementById("username")?.value?.trim();
+  const password = document.getElementById("password")?.value;
+  const accessToken = document.getElementById("access-token")?.value?.trim();
+
+  if (!username || !password) {
+    showStatus("Username and password are required");
+    return;
+  }
+
+  setSubmitLoading(true, "login-form", "Signing in…");
+
+  try {
+    // SECURITY/CONTRACT: the server middleware requires the access token as
+    // an X-API-Access-Token header — sending it in the JSON body is ignored,
+    // so register it with the API client (which attaches the header).
+    // Capture any previously persisted token first so a failed attempt can
+    // restore it instead of wiping an unrelated still-valid value.
+    const priorAccessToken = window.PlexiAPI._getAccessToken();
+    if (accessToken) window.PlexiAPI._setAccessToken(accessToken);
+
+    const result = await window.PlexiAPI.request(
+      "POST",
+      "/auth/login",
+      { username, password },
+      false,
+    );
+
+    if (result.error) {
+      // Only touch the slot when this form actually overwrote it, and then
+      // restore the prior value rather than clearing it unconditionally.
+      if (accessToken) window.PlexiAPI._setAccessToken(priorAccessToken);
+      showStatus(result.error.message || "Login failed");
+      return;
+    }
+
+    if (result.status === "two_factor_required") {
+      _challengeToken = result.challenge_token;
+      showSection("twofa-section");
+      document.getElementById("twofa-code")?.focus();
+      return;
+    }
+
+    // The server returns a bearer SESSION token; store it ONLY in the bearer
+    // slot. The X-API-Access-Token header is validated against API access
+    // tokens, so putting the session token there would 401 every call when
+    // access_token_required=true (and clobber the user-entered access token).
+    if (result.token) {
+      window.PlexiAPI.token = result.token;
+    }
+
+    window.location.href = "/app.html";
+  } catch (err) {
+    showStatus("Network error: " + (err.message || err));
+  } finally {
+    setSubmitLoading(false, "login-form", "Sign In");
+  }
+}
+
+// ─── 2FA form ─────────────────────────────────────────────────────────────────
+async function handleTwoFaSubmit() {
+  const code = document.getElementById("twofa-code")?.value?.trim();
+  if (!code) {
+    showStatus("Enter your 2FA code");
+    return;
+  }
+
+  setSubmitLoading(true, "twofa-form", "Verifying…");
+
+  try {
+    const result = await window.PlexiAPI.request(
+      "POST",
+      "/auth/2fa",
+      {
+        code,
+        challenge_token: _challengeToken,
+      },
+      false,
+    );
+
+    if (result.error) {
+      showStatus(result.error.message || "2FA failed");
+      return;
+    }
+
+    // SECURITY: the completed 2FA response carries the bearer session token —
+    // store it ONLY in the bearer slot (see handleLoginSubmit); the
+    // X-API-Access-Token slot keeps the API access token registered earlier.
+    if (result.token) {
+      window.PlexiAPI.token = result.token;
+    }
+
+    window.location.href = "/app.html";
+  } catch (err) {
+    showStatus("Network error: " + (err.message || err));
+  } finally {
+    setSubmitLoading(false, "twofa-form", "Verify");
+  }
+}
+
+// ─── helpers ──────────────────────────────────────────────────────────────────
+function showStatus(message, type = "error") {
+  const el = document.getElementById("status-message");
+  if (!el) return;
+  el.textContent = message;
+  el.className = "status-message " + type;
+  el.classList.remove("hidden");
+}
+
+function showSection(id) {
+  ["login-section", "twofa-section"].forEach((s) => {
+    const el = document.getElementById(s);
+    if (el) el.classList.toggle("hidden", s !== id);
+  });
+}
+
+function setSubmitLoading(loading, formId, label) {
+  const btn = document.querySelector(`#${formId} [type="submit"]`);
+  if (!btn) return;
+  btn.disabled = loading;
+  if (loading) {
+    btn.dataset.originalText = btn.textContent;
+    btn.innerHTML = '<span class="btn-spinner" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 28 28"><g style="transform-origin:14px 14px;animation:pcx-orbit 1.8s cubic-bezier(0.4,0,0.6,1) infinite"><path d="M7 9 C10.5 4.5 17.5 4.5 21 9" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M21 19 C17.5 23.5 10.5 23.5 7 19" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="7" cy="14" r="2" fill="currentColor" opacity=".7"/><circle cx="21" cy="14" r="2" fill="currentColor" opacity=".7"/></g><circle cx="14" cy="14" r="3" fill="currentColor" opacity=".5"/></svg></span> ' + (label || '');
+  } else {
+    btn.innerHTML = btn.dataset.originalText || label || 'Submit';
+  }
+}
+
+window.PlexiLogin = { initLoginPage, handleLoginSubmit, handleTwoFaSubmit };

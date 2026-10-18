@@ -1,0 +1,1218 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Plexichat Alpha</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/favicon.svg" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <script src="/config.js?v=a.1.0-119-cfg1"></script>
+        <script src="/js/theme-init.js"></script>
+        <link rel="stylesheet" href="/css/entry-main.css" />
+        <script src="/js/suite-hash-capture.js"></script>
+    </head>
+    <body class="app-page">
+        <!-- Ambient background effects for Next theme -->
+        <div class="ambient-bg" aria-hidden="true"></div>
+        <div class="ambient-grid" aria-hidden="true"></div>
+        <div class="ambient-arc ambient-arc-1" aria-hidden="true"></div>
+        <div class="ambient-arc ambient-arc-2" aria-hidden="true"></div>
+
+
+        <div class="app-container">
+            <!-- Server Sidebar -->
+            <aside class="server-sidebar">
+                <div class="server-list" id="server-list">
+                    <div
+                        class="server-item home active"
+                        data-server="home"
+                        title="Home - Direct Messages & Friends"
+                    >
+                        <i class="ph ph-house"></i>
+                    </div>
+                    <button
+                        class="server-item suite-launcher-trigger"
+                        id="plexisuite-home-btn"
+                        type="button"
+                        title="Open PlexiSuite"
+                        aria-label="Open PlexiSuite launcher"
+                        aria-controls="plexisuite-shell"
+                        aria-expanded="false"
+                    >
+                        <i class="ph ph-squares-four"></i>
+                    </button>
+                    <div class="server-divider"></div>
+                </div>
+                <div
+                    class="server-item add-server"
+                    id="add-server-btn"
+                    title="Create or Join a Server"
+                >
+                    <i class="ph ph-plus"></i>
+                </div>
+            </aside>
+
+            <!-- Channel Sidebar -->
+            <aside class="channel-sidebar">
+                <div class="channel-header" id="channel-header">
+                    <h2>Direct Messages</h2>
+                    <button
+                        class="icon-btn hidden"
+                        id="sidebar-toggle-btn"
+                        title="Collapse sidebar"
+                        aria-label="Collapse sidebar"
+                    >
+                        <i class="ph ph-caret-left"></i>
+                    </button>
+                    <button
+                        class="icon-btn"
+                        id="add-dm-btn"
+                        title="Start a new conversation or add a friend"
+                    >
+                        <i class="ph ph-plus"></i>
+                    </button>
+                    <button
+                        class="icon-btn hidden"
+                        id="channel-header-menu-btn"
+                        title="Server options"
+                    >
+                        <i class="ph ph-caret-down"></i>
+                    </button>
+                </div>
+                <div class="channel-list" id="channel-list"></div>
+                <div class="user-panel" id="user-panel">
+                    <div class="user-avatar-wrapper">
+                        <div
+                            class="user-avatar"
+                            id="user-avatar"
+                            title="Click to change your status"
+                        ></div>
+                        <div
+                            class="presence-dot online"
+                            id="user-presence-dot"
+                        ></div>
+                    </div>
+                    <div class="user-info">
+                        <span
+                            class="username"
+                            id="username-display"
+                            title="Your username"
+                            >Loading...</span
+                        >
+                        <span
+                            class="status"
+                            id="status-display"
+                            title="Your current status"
+                            >Online</span
+                        >
+                    </div>
+                    <div class="user-actions">
+                        <button
+                            class="icon-btn"
+                            id="mic-btn"
+                            title="Mute microphone"
+                            aria-label="Mute microphone"
+                        >
+                            <i class="ph ph-microphone"></i>
+                        </button>
+                        <button
+                            class="icon-btn"
+                            id="deafen-btn"
+                            title="Deafen"
+                            aria-label="Deafen"
+                        >
+                            <i class="ph ph-headphones"></i>
+                        </button>
+                        <button
+                            class="icon-btn"
+                            id="settings-btn"
+                            title="User Settings"
+                        >
+                            <i class="ph ph-gear-six"></i>
+                        </button>
+                        <button
+                            class="icon-btn"
+                            id="tools-btn"
+                            title="Tools"
+                            aria-label="Tools"
+                            aria-haspopup="true"
+                            aria-expanded="false"
+                        >
+                            <i class="ph ph-dots-three"></i>
+                        </button>
+                    </div>
+                    <div class="user-tools-menu hidden" id="user-tools-menu" role="menu">
+                        <button class="user-tools-item" id="push-settings-btn" role="menuitem">
+                            <i class="ph ph-bell"></i> Notifications
+                        </button>
+                        <button class="user-tools-item" id="user-audit-btn" role="menuitem">
+                            <i class="ph ph-file-text"></i> Audit Logs
+                        </button>
+                        <button class="user-tools-item" id="bookmarks-btn" role="menuitem">
+                            <i class="ph ph-bookmark"></i> Bookmarks
+                        </button>
+                        <button class="user-tools-item" id="scheduled-btn" role="menuitem">
+                            <i class="ph ph-clock"></i> Scheduled Messages
+                        </button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Content -->
+            <main class="main-content" aria-hidden="false">
+                <div class="content-header" id="content-header">
+                    <button
+                        class="mobile-menu-btn"
+                        id="mobile-menu-btn"
+                        type="button"
+                        title="Open navigation"
+                        aria-label="Open navigation"
+                    >
+                        <i class="ph ph-list"></i>
+                    </button>
+                    <div class="content-header-title">
+                        <h3 id="content-title">Welcome</h3>
+                        <p id="content-subtitle" class="content-subtitle">
+                            Jump back into your conversations or create
+                            something new.
+                        </p>
+                    </div>
+                    <div class="content-header-actions">
+                        <button
+                            class="header-action-btn hidden"
+                            id="server-settings-btn"
+                            title="Server settings"
+                            aria-label="Open server settings"
+                        >
+                            <i class="ph ph-gear-six"></i>
+                        </button>
+                        <button
+                            class="header-action-btn"
+                            id="search-btn"
+                            title="Search messages"
+                        >
+                            <i class="ph ph-magnifying-glass"></i>
+                        </button>
+                        <button
+                            class="header-action-btn"
+                            id="pinned-btn"
+                            title="Pinned messages"
+                            aria-label="Pinned messages"
+                        >
+                            <i class="ph ph-push-pin"></i>
+                        </button>
+                        <button
+                            class="header-action-btn"
+                            id="artifacts-toggle-btn"
+                            type="button"
+                            title="Artifacts"
+                            aria-label="Toggle artifacts pane"
+                        >
+                            <i class="ph ph-cube"></i>
+                        </button>
+                        <button
+                            class="header-action-btn mobile-members-btn hidden"
+                            id="mobile-members-btn"
+                            type="button"
+                            title="Show members"
+                            aria-label="Show members list"
+                        >
+                            <i class="ph ph-users"></i>
+                        </button>
+                        <div class="notification-bell">
+                            <button
+                                class="header-action-btn"
+                                id="notifications-btn"
+                                title="Notifications"
+                            >
+                                <i class="ph ph-bell"></i>
+                                <span
+                                    id="notification-badge"
+                                    class="notification-badge hidden"
+                                    >0</span
+                                >
+                            </button>
+                            <div
+                                id="notification-dropdown"
+                                class="notification-dropdown hidden"
+                            >
+                                <div class="notification-header">
+                                    <h4>Notifications</h4>
+                                    <button
+                                        id="mark-all-read-btn"
+                                        class="text-btn"
+                                    >
+                                        Mark All Read
+                                    </button>
+                                </div>
+                                <div
+                                    id="notification-list"
+                                    class="notification-list"
+                                ></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="messages-container" id="messages-container">
+                    <section class="welcome-screen" id="welcome-screen">
+                        <div class="welcome-logo">
+                            <img src="/favicon.svg" alt="Plexichat" />
+                        </div>
+                        <h2>Welcome to Plexichat</h2>
+                        <p>
+                            Pick up a DM, create a server, or invite friends to
+                            start chatting.
+                        </p>
+                        <div class="welcome-actions">
+                            <button
+                                type="button"
+                                class="btn btn-primary"
+                                id="welcome-join-server"
+                            >
+                                Create a server
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-secondary"
+                                id="welcome-add-friend"
+                            >
+                                Add a friend
+                            </button>
+                        </div>
+                    </section>
+                    <div class="messages-list" id="messages-list"></div>
+                </div>
+                <div
+                    class="message-input-container"
+                    id="message-input-container"
+                >
+                    <form id="message-form">
+                        <div class="composer-rail">
+                            <button
+                                type="button"
+                                class="icon-btn special-create-btn"
+                                id="special-create-btn"
+                                title="Create"
+                            >
+                                <i class="ph ph-plus"></i>
+                            </button>
+                            <button
+                                type="button"
+                                class="icon-btn voice-msg-btn"
+                                id="voice-msg-btn"
+                                title="Voice Message"
+                                aria-label="Record voice message"
+                            >
+                                <i class="ph ph-microphone"></i>
+                            </button>
+                        </div>
+                        <div class="composer">
+                            <textarea
+                                id="message-input"
+                                class="composer-input"
+                                placeholder="Type a message..."
+                                rows="1"
+                                autocomplete="off"
+                            ></textarea>
+                            <div class="composer-toolbar">
+                                <div class="composer-tools-left">
+                                    <button
+                                        type="button"
+                                        class="icon-btn attach-btn hidden"
+                                        id="attach-btn"
+                                        title="Attach file"
+                                    >
+                                        <i class="ph ph-paperclip"></i>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="icon-btn emoji-trigger-btn"
+                                        id="emoji-trigger-btn"
+                                        title="Emojis"
+                                    >
+                                        <i class="ph ph-smiley"></i>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        class="icon-btn sticker-trigger-btn"
+                                        id="sticker-trigger-btn"
+                                        title="Stickers"
+                                    >
+                                        <i class="ph ph-sticker"></i>
+                                    </button>
+                                    <span class="composer-divider"></span>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="bold" title="Bold"><i class="ph ph-text-bolder"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="italic" title="Italic"><i class="ph ph-text-italic"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="strike" title="Strikethrough"><i class="ph ph-text-strikethrough"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="link" title="Link"><i class="ph ph-link"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="code" title="Code block"><i class="ph ph-code"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ol" title="Numbered list"><i class="ph ph-list-numbers"></i></button>
+                                    <button type="button" class="icon-btn fmt-btn" data-fmt="ul" title="Bulleted list"><i class="ph ph-list"></i></button>
+                                </div>
+                                <div class="composer-tools-right">
+                                    <button type="submit" class="icon-btn send-btn" title="Send">
+                                        <i class="ph ph-paper-plane-right"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </main>
+
+            <!-- PlexiSuite universal home and standalone app surfaces. The chat
+                 DOM remains mounted so realtime state and legacy editor adapters
+                 continue working while a suite app is active. -->
+            <section class="plexisuite-shell hidden" id="plexisuite-shell" aria-label="PlexiSuite" aria-hidden="true">
+                <header class="plexisuite-header">
+                    <div class="plexisuite-brand">
+                        <div class="plexisuite-brand-mark" aria-hidden="true"><i class="ph ph-squares-four"></i></div>
+                        <div>
+                            <p class="plexisuite-eyebrow">Plexichat core</p>
+                            <h1 id="plexisuite-title">PlexiSuite</h1>
+                            <p id="plexisuite-subtitle" class="plexisuite-subtitle">Your apps, artifacts, and shared work in one place.</p>
+                        </div>
+                    </div>
+                    <nav class="plexisuite-breadcrumb" id="plexisuite-breadcrumb" aria-label="Suite navigation" style="display:none">
+                        <ol class="plexisuite-breadcrumb-list">
+                            <li class="plexisuite-breadcrumb-item">
+                                <a href="#home" class="plexisuite-breadcrumb-link" data-action="home">Suite</a>
+                            </li>
+                        </ol>
+                    </nav>
+                    <div class="plexisuite-header-actions">
+                        <button class="icon-btn" id="plexisuite-switcher-btn" type="button" title="Switch PlexiSuite app" aria-label="Switch PlexiSuite app" aria-controls="plexisuite-switcher" aria-expanded="false">
+                            <i class="ph ph-list"></i>
+                        </button>
+                    </div>
+                </header>
+                <div class="plexisuite-switcher hidden" id="plexisuite-switcher" role="menu" aria-label="PlexiSuite apps"></div>
+                <div class="plexisuite-content" id="plexisuite-content">
+                    <div class="plexisuite-hero" id="plexisuite-hero"></div>
+                    <div class="plexisuite-toolbar">
+                        <label class="plexisuite-search">
+                            <i class="ph ph-magnifying-glass"></i>
+                            <input id="plexisuite-search" type="search" placeholder="Search your PlexiSuite" aria-label="Search your PlexiSuite" />
+                        </label>
+                        <button class="btn btn-primary" id="plexisuite-create-btn" type="button">
+                            <i class="ph ph-plus"></i><span>New</span>
+                        </button>
+                    </div>
+                    <div class="plexisuite-section" id="plexisuite-apps-section">
+                        <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Workspace</p><h2>Apps</h2></div><span class="plexisuite-section-note" id="plexisuite-app-status" role="status" aria-live="polite">Loading...</span></div>
+                        <div class="plexisuite-app-grid" id="plexisuite-app-grid"></div>
+                    </div>
+                    <div class="plexisuite-section" id="plexisuite-recent-section">
+                        <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Continue</p><h2 id="plexisuite-recent-title">Recent work</h2></div><span class="plexisuite-section-note" id="plexisuite-recent-status" role="status" aria-live="polite">Loading...</span></div>
+                        <div class="plexisuite-recent-grid" id="plexisuite-recent-grid"></div>
+                    </div>
+                    <div class="plexisuite-home-feeds" id="plexisuite-home-feeds" aria-label="PlexiSuite shared workspace feeds">
+                        <section class="plexisuite-feed-section" id="plexisuite-pinned-section" aria-labelledby="plexisuite-pinned-title">
+                            <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Saved</p><h2 id="plexisuite-pinned-title">Pinned</h2></div><span class="plexisuite-section-note" id="plexisuite-pinned-status" role="status" aria-live="polite">Loading...</span></div>
+                            <div class="plexisuite-feed-grid" id="plexisuite-pinned-grid" aria-busy="true"></div>
+                        </section>
+                        <section class="plexisuite-feed-section" id="plexisuite-shared-section" aria-labelledby="plexisuite-shared-title">
+                            <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Collaborate</p><h2 id="plexisuite-shared-title">Shared with you</h2></div><span class="plexisuite-section-note" id="plexisuite-shared-status" role="status" aria-live="polite">Loading...</span></div>
+                            <div class="plexisuite-feed-grid" id="plexisuite-shared-grid" aria-busy="true"></div>
+                        </section>
+                        <section class="plexisuite-feed-section" id="plexisuite-activity-section" aria-labelledby="plexisuite-activity-title">
+                            <div class="plexisuite-section-heading"><div><p class="plexisuite-kicker">Timeline</p><h2 id="plexisuite-activity-title">Activity</h2></div><span class="plexisuite-section-note" id="plexisuite-activity-status" role="status" aria-live="polite">Loading...</span></div>
+                            <div class="plexisuite-feed-grid" id="plexisuite-activity-grid" aria-busy="true"></div>
+                        </section>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Artifacts Pane (right-side drawer) -->
+            <aside class="artifacts-pane hidden" id="artifacts-pane" aria-label="Artifacts">
+                <div class="artifacts-pane-header">
+                    <h3>Artifacts</h3>
+                    <div class="artifacts-pane-actions">
+                        <button
+                            class="icon-btn hidden"
+                            id="artifacts-new-btn"
+                            type="button"
+                            title="New artifact"
+                        >
+                            <i class="ph ph-plus"></i>
+                        </button>
+                        <button
+                            class="icon-btn"
+                            id="artifacts-close-btn"
+                            type="button"
+                            title="Close artifacts pane"
+                            aria-label="Close artifacts pane"
+                        >
+                            <i class="ph ph-x"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div
+                    class="artifacts-capability-notice hidden"
+                    id="artifacts-capability-notice"
+                ></div>
+
+                <div class="artifacts-controls">
+                    <div class="artifacts-type-filter" id="artifacts-type-filter" role="tablist">
+                        <!-- Type segmented control populated dynamically from TYPE_META -->
+                    </div>
+
+                    <div class="artifacts-search-row">
+                        <i class="ph ph-magnifying-glass"></i>
+                        <input
+                            type="text"
+                            id="artifacts-search"
+                            class="form-input"
+                            placeholder="Search title or summary"
+                            aria-label="Search artifacts"
+                        />
+                    </div>
+
+                    <div class="artifacts-filter-row">
+                        <select id="artifacts-sort" class="form-input artifacts-sort" aria-label="Sort artifacts">
+                            <option value="created_at:desc">Newest</option>
+                            <option value="created_at:asc">Oldest</option>
+                            <option value="duration:desc">Duration</option>
+                            <option value="type:asc">Type</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="artifacts-list" id="artifacts-list"></div>
+            </aside>
+
+            <aside class="members-sidebar hidden" id="members-sidebar">
+                <div class="members-header">
+                    <h3>Members</h3>
+                    <span class="members-subtitle" id="members-sidebar-subtitle"
+                        >Online now</span
+                    >
+                </div>
+                <div class="members-list" id="members-list"></div>
+            </aside>
+        </div>
+
+        <nav class="mobile-nav" aria-label="Mobile navigation">
+            <div class="mobile-nav-items">
+                <button
+                    type="button"
+                    class="mobile-nav-item active"
+                    id="nav-home"
+                >
+                    <span class="mobile-nav-icon"><i class="ph ph-house"></i></span>
+                    <span class="mobile-nav-label">Home</span>
+                </button>
+                <button type="button" class="mobile-nav-item" id="nav-servers">
+                    <span class="mobile-nav-icon"><i class="ph ph-compass"></i></span>
+                    <span class="mobile-nav-label">Servers</span>
+                </button>
+                <button type="button" class="mobile-nav-item" id="nav-friends">
+                    <span class="mobile-nav-icon"><i class="ph ph-chat-dots"></i></span>
+                    <span class="mobile-nav-label">Friends</span>
+                </button>
+                <button type="button" class="mobile-nav-item" id="nav-suite">
+                    <span class="mobile-nav-icon"><i class="ph ph-squares-four"></i></span>
+                    <span class="mobile-nav-label">Suite</span>
+                </button>
+                <button type="button" class="mobile-nav-item" id="nav-settings">
+                    <span class="mobile-nav-icon"><i class="ph ph-gear-six"></i></span>
+                    <span class="mobile-nav-label">Settings</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Context Menu. role/aria-modal are set imperatively by
+             ui/context-menu.js on show() and hide(); tabindex="-1" is what
+             lets the menu receive focus so its arrow-key navigation works. -->
+        <div id="context-menu" class="context-menu hidden" role="menu" tabindex="-1">
+            <div class="context-menu-items"></div>
+        </div>
+
+        <!-- User Profile Modal -->
+        <div id="user-profile-modal" class="modal modal-profile hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="profile-content">
+                    <div class="profile-banner"></div>
+                    <div class="profile-avatar-section">
+                        <div id="profile-avatar" class="profile-avatar"></div>
+                        <div
+                            id="profile-presence-dot"
+                            class="profile-presence-dot"
+                        ></div>
+                    </div>
+                    <div class="profile-info">
+                        <h3 id="profile-username" class="profile-username">
+                            Loading...
+                        </h3>
+                        <span
+                            id="profile-user-id"
+                            class="profile-user-id"
+                        ></span>
+                        <div id="profile-status" class="profile-status"></div>
+                    </div>
+                    <div
+                        id="profile-badges"
+                        class="profile-badges hidden"
+                    ></div>
+                    <div class="profile-details">
+                        <div class="profile-detail-item">
+                            <span class="detail-label">Joined</span>
+                            <span
+                                id="profile-created-at"
+                                class="detail-value"
+                            ></span>
+                        </div>
+                    </div>
+                    <div id="profile-actions" class="profile-actions"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add/Join Server Modal -->
+        <div id="add-server-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Add a Server</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body text-center">
+                    <p class="modal-description">
+                        Create a new server for you and your friends, or join an
+                        existing one with an invite code.
+                    </p>
+                    <div class="add-server-options mt-lg">
+                        <div class="template-card" id="create-server-option">
+                            <div class="template-icon"><i class="ph ph-plus-circle"></i></div>
+                            <div class="template-name">Create My Own</div>
+                        </div>
+                        <div class="template-card" id="join-server-option">
+                            <div class="template-icon"><i class="ph ph-link"></i></div>
+                            <div class="template-name">Join a Server</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Create Server Modal -->
+        <div id="create-server-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Create Your Server</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <form id="create-server-form">
+                    <div class="form-group">
+                        <label for="server-name">Server Name</label>
+                        <input
+                            type="text"
+                            id="server-name"
+                            class="form-input"
+                            placeholder="Enter server name"
+                            required
+                            maxlength="100"
+                        />
+                    </div>
+                    <div class="form-group">
+                        <label for="server-description"
+                            >Description (optional)</label
+                        >
+                        <textarea
+                            id="server-description"
+                            class="form-input"
+                            placeholder="What is your server about?"
+                            maxlength="255"
+                        ></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Choose a Template</label>
+                        <div class="server-templates">
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="blank"
+                                    checked
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-file"></i></span>
+                                    <span class="template-name">Blank Slate</span>
+                                </div>
+                            </label>
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="business"
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-buildings"></i></span>
+                                    <span class="template-name">Standard Business</span>
+                                </div>
+                            </label>
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="engineering"
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-code"></i></span>
+                                    <span class="template-name">Engineering</span>
+                                </div>
+                            </label>
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="product"
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-rocket-launch"></i></span>
+                                    <span class="template-name">Product Launch</span>
+                                </div>
+                            </label>
+                            <label class="template-option">
+                                <input
+                                    type="radio"
+                                    name="server-template"
+                                    value="sales"
+                                />
+                                <div class="template-card">
+                                    <span class="template-icon"><i class="ph ph-megaphone"></i></span>
+                                    <span class="template-name">Sales & Marketing</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                    <div id="create-server-error" class="error-message"></div>
+                    <div class="modal-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            id="back-to-add-server"
+                        >
+                            Back
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            Create Server
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Join Server Modal -->
+        <div id="join-server-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Join a Server</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <form id="join-server-form">
+                    <div class="form-group">
+                        <label for="invite-code">Invite Code or Link</label>
+                        <input
+                            type="text"
+                            id="invite-code"
+                            class="form-input"
+                            placeholder="e.g. hT4kLp9"
+                            required
+                        />
+                        <p class="form-help">
+                            Invites look like <code>hT4kLp9</code> or
+                            <code>https://plexichat.app/invite/hT4kLp9</code>
+                        </p>
+                    </div>
+                    <div id="join-server-error" class="error-message"></div>
+                    <div class="modal-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            id="back-to-add-server-join"
+                        >
+                            Back
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            Join Server
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Create Channel Modal -->
+        <div id="create-channel-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="channel-modal-title">Create Channel</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <form id="create-channel-form">
+                    <div class="form-group">
+                        <label for="channel-name">Channel Name</label>
+                        <div class="input-with-prefix">
+                            <span class="input-prefix">#</span>
+                            <input
+                                type="text"
+                                id="channel-name"
+                                class="form-input"
+                                placeholder="new-channel"
+                                required
+                                maxlength="100"
+                            />
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="channel-type">Channel Type</label>
+                        <select id="channel-type" class="form-input">
+                            <option value="text">Text Channel</option>
+                            <option value="announcement">
+                                Announcement Channel
+                            </option>
+                            <option value="voice">Voice Channel</option>
+                            <option value="stage">Stage Channel</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="channel-topic">Topic (optional)</label>
+                        <input
+                            type="text"
+                            id="channel-topic"
+                            class="form-input"
+                            placeholder="What is this channel for?"
+                            maxlength="255"
+                        />
+                    </div>
+                    <div class="form-group">
+                        <label for="channel-slowmode"
+                            >Slowmode (seconds, optional)</label
+                        >
+                        <input
+                            type="number"
+                            id="channel-slowmode"
+                            class="form-input"
+                            placeholder="0"
+                            min="0"
+                            max="21600"
+                        />
+                    </div>
+                    <div class="form-group" id="channel-receipts-group">
+                        <label class="checkbox-row" for="channel-receipts">
+                            <input
+                                type="checkbox"
+                                id="channel-receipts"
+                                checked
+                            />
+                            <span>Enable read receipts</span>
+                        </label>
+                    </div>
+                    <div id="create-channel-error" class="error-message"></div>
+                    <div class="modal-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-close
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            class="btn btn-primary"
+                            id="submit-channel-btn"
+                        >
+                            Create Channel
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Add Friend Modal -->
+        <div id="add-friend-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Add Friend</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <form id="add-friend-form">
+                    <div class="form-group">
+                        <label for="friend-identifier"
+                            >User ID or Username</label
+                        >
+                        <input
+                            type="text"
+                            id="friend-identifier"
+                            class="form-input"
+                            placeholder="Enter User ID or Username"
+                            required
+                        />
+                        <p class="form-help">
+                            Enter a 64-bit Snowflake ID or a unique username.
+                        </p>
+                    </div>
+                    <div class="form-group">
+                        <label for="friend-message">Message (optional)</label>
+                        <textarea
+                            id="friend-message"
+                            class="form-input"
+                            placeholder="Hey, let's chat!"
+                            maxlength="255"
+                        ></textarea>
+                    </div>
+                    <div id="add-friend-error" class="error-message"></div>
+                    <div class="modal-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-close
+                        >
+                            Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            Send Friend Request
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Create Invite Modal -->
+        <div id="create-invite-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Invite Friends</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>Invite Link</label>
+                        <div class="copy-input-group">
+                            <input
+                                type="text"
+                                id="invite-link"
+                                class="form-input"
+                                readonly
+                            />
+                            <button
+                                class="btn btn-primary"
+                                id="copy-invite-btn"
+                            >
+                                Copy
+                            </button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col">
+                            <label for="invite-max-age">Expires After</label>
+                            <select id="invite-max-age" class="form-input">
+                                <option value="1800">30 minutes</option>
+                                <option value="3600">1 hour</option>
+                                <option value="21600">6 hours</option>
+                                <option value="43200">12 hours</option>
+                                <option value="86400" selected>1 day</option>
+                                <option value="604800">7 days</option>
+                                <option value="0">Never</option>
+                            </select>
+                        </div>
+                        <div class="form-group col">
+                            <label for="invite-max-uses">Max Uses</label>
+                            <select id="invite-max-uses" class="form-input">
+                                <option value="0" selected>No limit</option>
+                                <option value="1">1 use</option>
+                                <option value="5">5 uses</option>
+                                <option value="10">10 uses</option>
+                                <option value="25">25 uses</option>
+                                <option value="50">50 uses</option>
+                                <option value="100">100 uses</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Readers Modal (Message Read By) -->
+        <div id="readers-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Message Read By</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div id="readers-list-content" class="readers-list">
+                        <!-- Readers populated dynamically -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Create Poll Modal -->
+        <div id="create-poll-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Create Poll</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <form id="create-poll-form">
+                    <div class="form-group">
+                        <label for="poll-message">Message (optional)</label>
+                        <input
+                            type="text"
+                            id="poll-message"
+                            class="form-input"
+                            placeholder="Add a message to your poll..."
+                        />
+                    </div>
+                    <div class="form-group">
+                        <label for="poll-question">Question</label>
+                        <input
+                            type="text"
+                            id="poll-question"
+                            class="form-input"
+                            placeholder="What is your question?"
+                            required
+                            maxlength="255"
+                        />
+                    </div>
+                    <div class="form-group">
+                        <label>Options (2-10)</label>
+                        <div id="poll-options" class="poll-options-list">
+                            <!-- Options added dynamically -->
+                        </div>
+                        <button
+                            type="button"
+                            class="btn btn-secondary btn-sm mt-sm"
+                            id="poll-add-option-btn"
+                        >
+                            + Add Option
+                        </button>
+                    </div>
+                    <div class="form-group">
+                        <label for="poll-duration"
+                            >Duration (hours, optional)</label
+                        >
+                        <input
+                            type="number"
+                            id="poll-duration"
+                            class="form-input"
+                            placeholder="e.g. 24"
+                            min="1"
+                            max="168"
+                        />
+                    </div>
+                    <div class="form-group">
+                        <label for="poll-results-visibility"
+                            >Results Visibility</label
+                        >
+                        <select id="poll-results-visibility" class="form-input">
+                            <option value="always">Always Visible</option>
+                            <option value="after_vote">
+                                Visible after voting
+                            </option>
+                            <option value="after_end">
+                                Visible after poll ends
+                            </option>
+                        </select>
+                    </div>
+                    <div class="form-group checkbox-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="poll-multiple" />
+                            <span>Allow multiple choice</span>
+                        </label>
+                    </div>
+                    <div id="create-poll-error" class="error-message"></div>
+                    <div class="modal-actions">
+                        <button
+                            type="button"
+                            class="btn btn-secondary"
+                            data-close
+                        >
+                            Cancel
+                        </button>
+                        <button type="submit" class="btn btn-primary">
+                            Create Poll
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Convert to Edit Modal -->
+        <div id="convert-to-edit-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Convert to artifact</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <p class="convert-to-edit-message">This file isn't an artifact yet. Convert it to an artifact to edit?</p>
+                    <div class="convert-to-edit-filename" id="convert-to-edit-filename"></div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-close>Cancel</button>
+                    <button class="btn btn-primary" id="convert-and-edit-btn">Convert &amp; Edit</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Server Status Modal -->
+        <div
+            id="server-shutdown-modal"
+            class="modal hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-live="polite"
+            aria-labelledby="shutdown-message"
+        >
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Server Notice</h2>
+                </div>
+                <div class="modal-body">
+                    <p id="shutdown-message">
+                        The server is undergoing maintenance.
+                    </p>
+                    <p id="shutdown-details" class="text-secondary"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Emoji Picker -->
+        <div id="emoji-picker" class="emoji-picker hidden">
+            <div id="emoji-grid" class="emoji-grid"></div>
+        </div>
+
+        <!-- Config Data (static build: populated from localStorage and window globals) -->
+        <div
+            id="plexichat-config"
+            data-api-url=""
+            data-ws-url=""
+            data-default-server=""
+            data-version=""
+            data-token=""
+            data-initial-route="{}"
+            hidden
+        ></div>
+
+        <!-- Artifact Code/Text Editor Modal (created dynamically by artifact-editor.js) -->
+
+        <!-- Third Party -->
+        <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+
+        <!-- Main App — Vite bundled -->
+        <script type="module" src="/js/entry-main.js"></script>
+        <script type="module" src="/js/app.js"></script>
+
+        <!-- Export Transcript Modal -->
+        <div id="export-transcript-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Export Transcript</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="export-format">Format</label>
+                        <select id="export-format" class="form-input">
+                            <option value="json">JSON</option>
+                            <option value="csv">CSV</option>
+                            <option value="txt">Plain Text</option>
+                            <option value="html" selected>HTML</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col">
+                            <label for="export-from-date">From Date (optional)</label>
+                            <input type="date" id="export-from-date" class="form-input" />
+                        </div>
+                        <div class="form-group col">
+                            <label for="export-to-date">To Date (optional)</label>
+                            <input type="date" id="export-to-date" class="form-input" />
+                        </div>
+                    </div>
+                    <div id="export-progress" class="hidden" style="text-align:center;padding:20px;">
+                        <div class="spinner" style="margin:0 auto 12px;"></div>
+                        <p style="color:var(--text-muted);font-size:13px;">Generating export, please wait...</p>
+                    </div>
+                    <div id="export-error" class="error-message hidden"></div>
+                    <div id="export-success" class="hidden" style="text-align:center;padding:20px;">
+                        <i class="ph ph-check-circle" style="font-size:48px;color:var(--accent);"></i>
+                        <p style="margin:12px 0;font-size:14px;">Export ready!</p>
+                        <a id="export-download-link" class="btn btn-primary" download>Download</a>
+                        <p id="export-artifact-manifest" class="text-secondary hidden" style="margin-top:10px;font-size:12px;"></p>
+                    </div>
+                </div>
+                <div class="modal-actions" id="export-modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="button" class="btn btn-primary" id="export-submit-btn">Export</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- OAuth Consent Modal -->
+        <div id="oauth-consent-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Authorize Application</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <div class="oauth-app-icon" id="oauth-app-icon"><i class="ph ph-robot"></i></div>
+                    <div class="oauth-app-name" id="oauth-app-name">Application</div>
+                    <div class="oauth-app-desc" id="oauth-app-desc">This application is requesting access to your account.</div>
+                    <div id="oauth-app-details" style="display:none;">
+                        <p style="font-size:13px;color:var(--text-muted);margin:12px 0 4px;">By authorizing, you allow this app to:</p>
+                        <div class="oauth-scopes" id="oauth-scopes-list"></div>
+                    </div>
+                    <p id="oauth-not-you" style="font-size:12px;color:var(--text-muted);text-align:center;margin-top:12px;">
+                        Not you? <a href="/settings" style="color:var(--accent);">Switch account</a>
+                    </p>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" id="oauth-deny-btn" type="button">Deny</button>
+                    <button class="btn btn-primary" id="oauth-authorize-btn" type="button">Authorize</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Artifact Detail Modal -->
+        <div id="artifact-detail-modal" class="modal hidden">
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Artifact</h2>
+                    <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="modal-body" id="artifact-detail-body"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Close</button>
+                    <button type="button" class="btn btn-danger hidden" id="artifact-detail-delete">Delete</button>
+                </div>
+            </div>
+        </div>
+
+    </body>
+</html>
+

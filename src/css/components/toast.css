@@ -1,0 +1,66 @@
+/**
+ * Plexichat Toast Notification Components
+ */
+
+/* ==================== Toast Container ==================== */
+.toast-container {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: var(--z-toast);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+/* ==================== Toast ==================== */
+.toast {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    padding: 12px 20px;
+    border-radius: var(--sq);
+    corner-shape: var(--corner-smoothing);
+    box-shadow: var(--shadow-menu);
+    animation: toast-in var(--dur-slow) var(--ease-spring);
+    max-width: 350px;
+}
+
+@keyframes toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.97);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.toast.success {
+    border-left: 4px solid var(--success);
+}
+
+.toast.error {
+    border-left: 4px solid var(--error);
+}
+
+.toast.warning {
+    border-left: 4px solid var(--warning);
+}
+
+.toast.info {
+    border-left: 4px solid var(--accent);
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}

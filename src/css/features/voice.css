@@ -1,0 +1,249 @@
+/**
+ * Plexichat Voice Feature Styles
+ */
+
+/* Voice panel styles are in layout/user-panel.css */
+
+/* This file contains additional voice-specific styles */
+
+/* ==================== Video Layout Controls ==================== */
+.voice-video-container.grid-layout {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+}
+
+.voice-video-container.list-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.voice-video-container .voice-video-controls {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: flex;
+    gap: 4px;
+    z-index: 10;
+}
+
+.voice-video-container .voice-video-controls button {
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 4px;
+    background: rgb(0,0,0,0.5);
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.voice-video-container .voice-video-controls button:hover {
+    background: rgb(0,0,0,0.8);
+}
+
+/* ==================== Search Modal ==================== */
+.search-container {
+    min-height: 200px;
+}
+
+.search-results {
+    max-height: 400px;
+    overflow-y: auto;
+    margin-top: var(--space-md);
+}
+
+.search-result {
+    padding: 12px;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+    border-bottom: 1px solid var(--border);
+}
+
+.search-result:last-child {
+    border-bottom: none;
+}
+
+.search-result:hover {
+    background: var(--bg-hover);
+}
+
+.search-result-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: 4px;
+}
+
+.search-author {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 13px;
+}
+
+.search-time {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.search-content {
+    font-size: 13px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.search-highlight {
+    background: var(--warning);
+    color: var(--bg-primary);
+    padding: 0 2px;
+    border-radius: 2px;
+}
+
+/* ==================== Pinned Messages ==================== */
+.pinned-messages-list {
+    max-height: 400px;
+    overflow-y: auto;
+}
+
+.pinned-message {
+    padding: 12px;
+    background: var(--bg-primary);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-sm);
+}
+
+.pinned-message:last-child {
+    margin-bottom: 0;
+}
+
+.pinned-message-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    margin-bottom: 6px;
+}
+
+.pinned-author {
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 13px;
+}
+
+.pinned-time {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.pinned-content {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+    overflow-wrap: break-word;
+}
+
+.pinned-actions {
+    display: flex;
+    gap: var(--space-sm);
+}
+
+.pinned-actions .btn {
+    font-size: 11px;
+    padding: 4px 10px;
+}
+
+/* --- Global Search Enhancements (core search bridge) --- */
+.search-modal-content .search-scope {
+    display: flex;
+    gap: 6px;
+    margin-bottom: var(--space-sm);
+}
+
+.search-modal-content .scope-btn {
+    padding: 4px 10px;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.search-modal-content .scope-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+}
+
+.search-modal-content .search-input-group {
+    position: relative;
+}
+
+.search-modal-content .search-suggestions {
+    position: absolute;
+    top: 100%;
+    left: 0; right: 0;
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-top: 4px;
+    z-index: 5;
+    max-height: 160px;
+    overflow-y: auto;
+    box-shadow: var(--shadow);
+}
+.search-modal-content .search-suggestions.hidden { display: none; }
+
+.search-modal-content .sugg-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 6px 10px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.search-modal-content .sugg-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.search-modal-content .search-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 6px;
+}
+
+.search-modal-content .search-hint code {
+    background: var(--bg-secondary);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 11px;
+}
+
+.search-modal-content .search-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-left: auto;
+}
+
+.search-modal-content .search-score {
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+.search-backend-badge { font-size: 10px; padding: 2px 6px; border-radius: 10px; background: var(--bg-secondary); color: var(--text-muted); margin-left: 8px; }
+
+.search-backend-badge.low { background: #1a3a2a; color: #6ee7b7; border: 1px solid #065f46; }
+
+.search-backend-badge.high { background: #2a1a3a; color: #c4b5fd; border: 1px solid #5b21b6; }
+
+.search-health-note { font-size: 11px; color: var(--text-muted); background: var(--bg-secondary); padding: 6px 8px; border-radius: 6px; margin-top: 6px; }
+
+.search-health-note.hidden { display: none; }

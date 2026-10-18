@@ -1,0 +1,246 @@
+/**
+ * Join-screen UI: QR invite scanner, invite QR code, join tabs.
+ *
+ * Extracted from the original src/js/servers.js monolith; loaded via that
+ * entry point so the historical "import './servers'" path stays stable.
+ */
+
+/**
+ * Plexichat Server Management
+ */
+
+function escapeCssSelector(value) {
+    const stringValue = String(value ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(stringValue);
+    }
+    return stringValue
+        .replace(/\\/g, '\\\\')
+        .replace(/"/g, '\\"');
+}
+
+/**
+ * Generate QR code for invite link using external API
+ * @param {string} inviteCode - The invite code to encode
+ */
+function generateInviteQRCode(inviteCode) {
+    const qrContainer = document.getElementById('invite-qr-code');
+    if (!qrContainer) return;
+    
+    // Build the full invite URL
+    const baseUrl = window.location.origin;
+    const inviteUrl = `${baseUrl}/invite/${inviteCode}`;
+    
+    // Use QR Server API to generate QR code
+    const qrApiUrl = `${PlexiAPI.baseUrl}/qr?size=150x150&data=${encodeURIComponent(inviteUrl)}`;
+    
+    qrContainer.innerHTML = `
+        <img src="${window.sanitizeUrl(qrApiUrl)}" alt="Invite QR Code" class="qr-code-image" loading="lazy">
+        <p class="qr-code-hint">Scan with your phone to join</p>
+    `;
+}
+
+/**
+ * QR Code Scanner for joining servers
+ */
+const ServerQRScanner = {
+    stream: null,
+    scanning: false,
+    animationFrame: null,
+    
+    async start() {
+        const video = document.getElementById('server-qr-scanner-video');
+        const statusEl = document.getElementById('server-qr-scanner-status');
+        const errorEl = document.getElementById('server-qr-scanner-error');
+        const startBtn = document.getElementById('start-server-qr-scanner');
+        const stopBtn = document.getElementById('stop-server-qr-scanner');
+        
+        if (!video || this.scanning) return;
+        
+        errorEl.textContent = '';
+        statusEl.innerHTML = '<span class="status-text">Starting camera...</span>';
+        
+        try {
+            this.stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: 'environment' }
+            });
+            
+            video.srcObject = this.stream;
+            await video.play();
+            
+            this.scanning = true;
+            startBtn?.classList.add('hidden');
+            stopBtn?.classList.remove('hidden');
+            statusEl.innerHTML = '<span class="status-text">Point camera at a server invite QR code</span>';
+            
+            this.scan();
+        } catch (err) {
+            console.error('Camera access error:', err);
+            errorEl.textContent = 'Could not access camera. Please allow camera permissions.';
+            statusEl.innerHTML = '<span class="status-text">Camera access denied</span>';
+            statusEl.classList.add('error');
+        }
+    },
+    
+    stop() {
+        const video = document.getElementById('server-qr-scanner-video');
+        const statusEl = document.getElementById('server-qr-scanner-status');
+        const startBtn = document.getElementById('start-server-qr-scanner');
+        const stopBtn = document.getElementById('stop-server-qr-scanner');
+        
+        this.scanning = false;
+        
+        if (this.animationFrame) {
+            cancelAnimationFrame(this.animationFrame);
+            this.animationFrame = null;
+        }
+        
+        if (this.stream) {
+            this.stream.getTracks().forEach(track => track.stop());
+            this.stream = null;
+        }
+        
+        if (video) {
+            video.srcObject = null;
+        }
+        
+        startBtn?.classList.remove('hidden');
+        stopBtn?.classList.add('hidden');
+        statusEl?.classList.remove('success', 'error');
+        if (statusEl) {
+            statusEl.innerHTML = '<span class="status-text">Click to start camera</span>';
+        }
+    },
+    
+    scan() {
+        if (!this.scanning) return;
+        
+        const video = document.getElementById('server-qr-scanner-video');
+        if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) {
+            this.animationFrame = requestAnimationFrame(() => this.scan());
+            return;
+        }
+        
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0);
+        
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        
+        if (typeof jsQR !== 'undefined') {
+            const code = jsQR(imageData.data, imageData.width, imageData.height);
+            if (code) {
+                this.handleQRCode(code.data);
+                return;
+            }
+        } else if ('BarcodeDetector' in window) {
+            this.scanWithBarcodeDetector(video);
+            return;
+        }
+        
+        this.animationFrame = requestAnimationFrame(() => this.scan());
+    },
+    
+    async scanWithBarcodeDetector(video) {
+        try {
+            const detector = new BarcodeDetector({ formats: ['qr_code'] });
+            const codes = await detector.detect(video);
+            
+            if (codes.length > 0) {
+                this.handleQRCode(codes[0].rawValue);
+                return;
+            }
+        } catch (err) {
+            console.warn('BarcodeDetector error:', err);
+        }
+        
+        if (this.scanning) {
+            this.animationFrame = requestAnimationFrame(() => this.scan());
+        }
+    },
+    
+    handleQRCode(data) {
+        const statusEl = document.getElementById('server-qr-scanner-status');
+        const errorEl = document.getElementById('server-qr-scanner-error');
+        
+        console.log('Server QR Code detected:', data);
+        
+        // Check if it's a valid invite URL
+        const inviteMatch = data.match(/\/invite\/([a-zA-Z0-9]+)/);
+        if (inviteMatch) {
+            const inviteCode = inviteMatch[1];
+            
+            statusEl.innerHTML = '<span class="status-text"><i class="ph ph-check"></i> QR Code detected! Joining server...</span>';
+            statusEl.classList.add('success');
+            
+            this.stop();
+            
+            window.joinServer(inviteCode).then((result) => {
+                if (result) {
+                    window.closeModal('join-server-modal');
+                }
+            });
+        } else {
+            errorEl.textContent = 'Invalid QR code. Please scan a Plexichat server invite QR code.';
+            statusEl.classList.add('error');
+            
+            setTimeout(() => {
+                errorEl.textContent = '';
+                statusEl.classList.remove('error');
+                if (this.scanning) {
+                    this.animationFrame = requestAnimationFrame(() => this.scan());
+                }
+            }, 2000);
+        }
+    }
+};
+
+/**
+ * Initialize server join modal tabs
+ */
+function initServerJoinTabs() {
+    const tabs = document.querySelectorAll('.server-join-tab');
+    const tabContents = document.querySelectorAll('.server-join-tab-content');
+    
+    tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+            tabs.forEach(t => t.classList.remove('active'));
+            tabContents.forEach(c => c.classList.remove('active'));
+            
+            tab.classList.add('active');
+            const tabId = tab.dataset.tab;
+            
+            if (tabId === 'code') {
+                document.getElementById('server-code-tab')?.classList.add('active');
+                ServerQRScanner.stop();
+            } else if (tabId === 'scan') {
+                document.getElementById('server-scan-tab')?.classList.add('active');
+            }
+        });
+    });
+    
+    // Initialize QR scanner buttons
+    document.getElementById('start-server-qr-scanner')?.addEventListener('click', () => ServerQRScanner.start());
+    document.getElementById('stop-server-qr-scanner')?.addEventListener('click', () => ServerQRScanner.stop());
+}
+
+// Stop scanner when modal is closed
+document.addEventListener('click', (e) => {
+    if (e.target.matches('[data-close]') || e.target.matches('.modal-overlay')) {
+        ServerQRScanner.stop();
+    }
+});
+
+// Initialize tabs when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+    initServerJoinTabs();
+});
+
+export {
+  escapeCssSelector,
+  generateInviteQRCode,
+  ServerQRScanner,
+  initServerJoinTabs,
+};

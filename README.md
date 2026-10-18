@@ -1,181 +1,306 @@
-# Plexichat Web Client
+# Plexichat web client
 
-A modern web client for the Plexichat server. The client makes direct API calls to the Plexichat server - Flask only serves the frontend and manages sessions.
+Plexichat web client is a static Vite app that talks to the Plexichat server. You build it with Vite and you serve it with Nginx. Your browser calls the REST API and opens a WebSocket for live updates.
 
 ## Architecture
 
-```
-Browser <---> Flask (Frontend/Sessions) <---> Plexichat API Server
-         HTML/JS                          Direct API calls from JS
+- Nginx serves static HTML, JS, and CSS.
+- Your browser calls the REST API at `/api/v1`.
+- Your browser opens a WebSocket at `/gateway` for live events.
+- The app caches data in IndexedDB for fast reloads.
+
+```text
+Browser -> Nginx (static files) -> Plexichat API at /api/v1
+Browser -> WebSocket at /gateway -> Plexichat gateway
 ```
 
-- Flask serves HTML templates and manages login sessions
-- JavaScript makes direct API calls to the Plexichat server
-- WebSocket connects directly to the Plexichat gateway
-- IndexedDB caching for instant UI rendering on page load
+- The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
+- The gateway path is `/gateway`. See `plexichat-client/vite.config.js:246` and `plexichat/src/api/websocket/gateway.py:261`.
+- The readiness probe is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`.
 
 ## Features
 
-- User registration, login, and 2FA with QR code support
-- Thread support for organized conversations within channels
-- Mention parsing with highlighting and notifications for @user, @role, @everyone, and @here
-- Real-time gateway with WebSocket-based instant updates for messages, presence, and events
-- Friend requests and relationships with proper user display
-- File attachments and media uploads (avatars, attachments)
-- Cloud-synced settings (theme, accent color, font size, compact mode)
-- Customizable themes (`ocean`, `dark`, `midnight`, `forest`, `light`, `sunset`, `nord`)
-- Mobile-responsive layout with hamburger menu
-- Voice channels with WebRTC (mute, deafen, speaking detection)
-- Video calls with camera toggle
-- Screen sharing support
-- Message search with real-time results
-- Pinned messages management
-- Browser and in-app notifications with sounds
-- Personal notes (always visible in friends list)
-- Dedicated server settings page with roles, invites, bans, audit log
-- Feedback submission system
-- Privacy settings (DMs, friend requests, activity status)
-- Tooltips on all interactive elements
-- Compact message display mode
-- Message reactions with emoji support
-- Full Markdown support (bold, italics, code blocks, etc.)
-- Secure OAuth login with PKCE support
-- Clickable usernames in messages to view profiles
-- Dynamic file upload limits based on user tier
-- Visual message editing mode indicator
+You can do the following in the current client:
 
-## Installation
+- Register, log in, and set up 2FA with a QR code.
+- Log in with OAuth using PKCE: you send `code_challenge` with `S256` to start the login, and you send `code_verifier` on the callback. See `plexichat/src/api/routes/auth/oauth.py:122` and `plexichat/src/api/schemas/auth.py:210`. The `redirect_uri` must exactly match the allow-list.
+- Send messages and use threads in channels. Messages include `deleted`, `mentions`, and `poll`/`poll_results` when present.
+- Mention users, roles, `@everyone`, and `@here`. You see highlights and alerts.
+- Receive live updates for messages and presence through the gateway.
+- Manage friends and view user profiles.
+- Upload files and avatars. The server serves files at `/api/v1/media/attachments/{filename}` with a signed URL. See `plexichat/src/api/routes/media_serving.py:30`.
+- Change themes: dark, light, midnight, abyss, forest, ocean, sunset, nord.
+- Sync settings to the cloud (theme, accent, font size, compact mode).
+- Use the app on mobile with a responsive menu.
+- Join voice channels (mute, deafen, speaking indicator) and use video and screen share.
+- Search messages and manage pinned messages.
+- Receive browser and in-app notifications with sounds.
+- Edit personal notes for friends.
+- Manage servers with roles, invites, bans, and an audit log.
+- Send feedback.
+- Set privacy for DMs and activity status.
+- View tooltips and use compact message mode.
+- Add emoji reactions.
+- Use Markdown (bold, italic, code).
 
-```bash
-# Clone the repository
-git clone https://gitlab.plexichat.com/plexichat/plexichat-client.git
+Bookmarks, scheduled messages, and message forwarding are implemented in `src/js/features/` (`bookmarks.js`, `scheduled.js`, `forward.js`) with API clients in `src/js/api/`, and the server serves `POST`/`GET`/`DELETE /api/v1/features/bookmarks`, `/api/v1/features/scheduled-messages`, and `POST /api/v1/features/forward`. They are reachable from the message context menu and from `Ctrl+Shift+B` (bookmarks) and `Ctrl+Shift+S` (scheduled messages). The features that truly do not exist are trusted devices and per-session durations.
 
-# Install Python dependencies for the Flask client
-pip install -r requirements.txt
+## Requirements
 
-# Install Node dependencies if you want to run Playwright tests
-npm install
+- Node.js (see `plexichat-client/package.json` engines if set)
+- Python `3.14` on the server
+- Postgres `18-alpine` and Valkey `9.1.1` on the server. See `docker-compose.yml:25`.
+
+## Install
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://gitlab.plexichat.com/plexichat/plexichat-client.git
+   ```
+
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+The app version is `a.1.0-119`. See `plexichat-client/package.json:3`.
+
+## Develop
+
+1. Start the dev server:
+
+   ```bash
+   npm run dev
+   ```
+
+2. Open `http://localhost:5173` in your browser.
+
+The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js:237`.
+
+## Build
+
+1. Build for production:
+
+   ```bash
+   npm run build
+   ```
+
+   Vite writes optimized files to `dist/`. You get:
+
+   - Minified JS and CSS
+   - Hashed file names for cache busting
+   - Source maps for debugging
+
+2. Preview the production build locally:
+
+   ```bash
+   npm run preview
+   ```
+
+3. Open `http://localhost:4173` in your browser.
+
+Build configuration lives in `plexichat-client/vite.config.js:171`:
+
+- Entry files: `index`, `app`, `suite`, `register`, `settings`, `forgot-password`, `reset-password`, `error`, `oauth-callback`
+- Output dir: `dist/`
+- Code splitting keeps the editor and Univer chunks separate from the main chat shell
+
+### Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `npm run dev` | Start the dev server with hot reload |
+| `npm run build` | Build the production bundle to `dist/` |
+| `npm run preview` | Serve the production preview |
+| `npm run test` | Run Playwright tests on Chromium |
+| `npm run test:mobile` | Run mobile tests |
+| `npm run test:ui` | Open the Playwright UI |
+| `npm run test:headed` | Run tests with a browser window |
+| `npm run test:debug` | Debug tests |
+
+## Configure the client
+
+The client is static. You set runtime config in `/config.js` at the Nginx root:
+
+```javascript
+window.PLEXICHAT_CONFIG = {
+  serverUrl: 'https://api.plexichat.com',
+  hideServerField: true,
+  defaultTheme: 'ocean'
+};
 ```
 
-## Configuration
+To mount the config in Docker, use:
 
-Create a `.env` file (optional):
-
-```env
-SECRET_KEY=your-secret-key-here
-CLIENT_HOST=127.0.0.1
-CLIENT_PORT=5000
-DEBUG=false
-DEFAULT_SERVER_ADDRESS=https://api.plexichat.com
-CLIENT_PUBLIC_ORIGIN=https://chat.plexichat.example
+```text
+./docker/runtime/client-config.js:/usr/share/nginx/html/config.js:ro
 ```
 
-| Variable                 | Default                 | Description                                               |
-| ------------------------ | ----------------------- | --------------------------------------------------------- |
-| `SECRET_KEY`             | `dev-secret-key...`     | Flask session encryption key. **Set this in production!** |
-| `CLIENT_HOST`            | `127.0.0.1`             | Client bind address                                       |
-| `CLIENT_PORT`            | `5000`                  | Client port                                               |
-| `DEBUG`                  | `false`                 | Flask debug mode                                          |
-| `DEFAULT_SERVER_ADDRESS` | `https://api.plexichat.com` | Pre-filled server address on login page                   |
-| `CLIENT_PUBLIC_ORIGIN`   | empty                   | Public browser origin used for OAuth callback URLs and CSRF origin checks behind a reverse proxy |
-| `ALLOW_PRIVATE_SERVER_ADDRESS` | `false` in production, `true` in debug | Allow local/private API server addresses in the login form |
-| `HIDE_SERVER_ADDRESS_FIELD` | `true`               | Hide the server address field for single-server deployments |
+## Configure Nginx
 
-By default the server address field is hidden for single-server deployments. If `HIDE_SERVER_ADDRESS_FIELD=false`, users can change the server address on the auth pages and the choice is stored in the browser.
-Set `CLIENT_PUBLIC_ORIGIN` in production so OAuth callbacks and same-origin checks use your public URL instead of forwarded request headers.
+### Proxy the API and gateway (single-domain setup)
 
-## Running
-
-```bash
-python run.py
+```nginx
+location /api/ {
+    proxy_pass https://api.plexichat.com;
+}
+location /gateway {
+    proxy_pass https://api.plexichat.com;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+}
 ```
 
-The client will be available at `http://127.0.0.1:5000`
+### Serve static files (production)
 
-## Browser Testing
-
-Install Playwright browsers once after `npm install`:
-
-```bash
-npx playwright install
+```nginx
+server {
+    listen 80;
+    server_name chat.example.com;
+    root /path/to/plexichat-client/dist;
+    location / { try_files $uri /index.html; }
+    location ~\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2)$ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+    }
+}
 ```
 
-Common test commands:
+## API details you need to know
 
-```bash
-# Desktop smoke tests
-npm test
+| Topic | Correct value |
+|-------|---------------|
+| Channel create field | `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:85`. |
+| Message `read_by` | List of `ReaderInfo` objects with `id`, `username`, `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`. |
+| Presence `GET /users/{id}/presence` | Returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:379`. |
+| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/config_defaults.py:273`. |
+| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate`, `PUT /settings/bulk`, media `GET /api/v1/media/attachments/{filename}` |
 
-# Mobile-responsive coverage (Pixel 5 + iPhone 12 projects)
-npm run test:mobile
-```
+## Gateway opcodes and intents
 
-To let Playwright start the Flask client automatically, set `START_SERVER=1` and optionally override the port or base URL:
+- Opcodes include `50 RATCHET_UPDATE`, `60 ARTIFACT_SUBSCRIBE`, `61 ARTIFACT_UNSUBSCRIBE`, `62 ARTIFACT_OP`, `63 ARTIFACT_SYNC`, `64 SUM_SUBSCRIBE`, `65 SUM_UNSUBSCRIBE`, `66 SUM_OP`, `67 SUM_SYNC`. See `plexichat/src/api/websocket/opcodes.py:40`.
+- Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/core/events/types.py:120`.
 
-```powershell
-$env:START_SERVER = '1'
-$env:PLAYWRIGHT_TEST_PORT = '5410'
-npx playwright test --project=mobile-chrome
-```
+## Server config keys
 
-Notes:
+If you edit the server config, use these keys. The old keys no longer exist:
 
-- `test:mobile` now runs against the default `mobile-chrome` and `mobile-safari` projects declared in `playwright.config.js`.
-- The E2E helpers create browser sessions by calling the client's `/session/login` route directly after loading `/login`, which keeps mocked app-shell tests stable across desktop and mobile viewports.
-- `TEST_BASE_URL` can point Playwright at an already-running client instead of starting one through `webServer`.
-- HTTPS upgrade and HSTS headers are only enabled when `CLIENT_PUBLIC_ORIGIN` is an `https://` origin, so local HTTP dev/Playwright runs stay compatible with WebKit-based mobile tests.
+| Use this | Not this |
+|----------|----------|
+| `server.host`, `server.port`, `server.reload` | `api.host`, `api.port`, `api.workers` |
+| `api_prefix` | `api.prefix` |
+| Flat `cors` keys | Nested `cors.*` |
+| `tls` | `api.ssl` |
+| SFU `aiortc` (default) | `mediasoup` |
 
-## Project Structure
+Proof: `plexichat/config_defaults.py:54`, `plexichat/config_defaults.py:131`, `plexichat/config_defaults.py:399`, `plexichat/config_defaults.py:599`.
 
-```
+## Project layout
+
+```text
 plexichat-client/
-├── app.py              # Flask app (frontend only)
-├── config.py           # Configuration
-├── run.py              # Entry point
-├── requirements.txt    # Dependencies
-├── templates/          # HTML templates
-│   ├── base.html
-│   ├── login.html
-│   ├── register.html
-│   ├── forgot_password.html
-│   ├── reset_password.html
-│   ├── app.html
-│   └── settings.html
-└── static/
-    ├── css/main.css    # Modular styles entry point
-    └── js/
-        ├── api.js      # Direct API client
-        ├── websocket.js # WebSocket handler
-        ├── state.js    # App state & IndexedDB cache
-        ├── app.js      # Main app logic
-        ├── servers.js  # Server/channel management
-        ├── messages.js # Message handling
-        ├── friends.js  # Friend/relationship management
-        ├── members.js  # Server member management
-        ├── channels.js # Channel operations
-        ├── ui.js       # UI utilities (toast, modals, themes)
-        ├── settings.js # Settings page
-        ├── notifications.js # Browser & in-app notifications
-        ├── mobile.js   # Mobile-specific interactions
-        └── voice.js    # Voice/video/screen share (WebRTC)
+  vite.config.js
+  package.json
+  playwright.config.js
+  dist/
+  src/
+    index.html
+    app.html
+    register.html
+    settings.html
+    forgot-password.html
+    reset-password.html
+    error.html
+    oauth-callback.html
+    css/
+    js/
+      api/            # REST clients, see src/js/api/**
+      websocket.js
+      state.js
+      app.js
+      servers.js
+      messages.js
+      friends/
+      members.js
+      channels.js
+      ui.js
+      settings.js
+      notifications.js
+      mobile.js
+      voice.js
+  public/
+  tests/
+  nginx.conf.example
 ```
 
-## Themes
+## Releases
 
-The client supports multiple themes that can be changed in Settings > Appearance:
+When you tag `a.1.0-62` or later, CI builds Vite and publishes `dist.zip` to GitLab Releases.
 
-- **Ocean** (default)
-- **Dark**
-- **Midnight**
-- **Forest**
-- **Light**
-- **Sunset**
-- **Nord**
+1. Download `dist.zip`.
+2. Unzip it to your Nginx root:
 
-Accent colors and font sizes are also customizable and sync to the cloud.
+   ```bash
+   unzip dist.zip -d /path/to/nginx/root
+   sudo systemctl restart nginx
+   ```
 
-## Version
+## UI design system
 
-Application version: `a.1.0-51` (Alpha)
+The client ships one visual language. Tokens live in `src/css/base/variables.css`;
+see `src/css/README.md` for the full guide.
 
-`package.json` is present for Node-based tooling such as Playwright and uses its own package version.
+- **Squircle geometry.** Cards, fields, buttons, pills, and menus use the
+  `--sq*` radius presets with `corner-shape: var(--corner-smoothing)`, which
+  upgrades to true squircles where the browser supports
+  `corner-shape: squircle`. Server icons and message avatars are squircles;
+  server icons morph to a circle on hover.
+- **Flat messages.** Chat messages are borderless rows on the surface. A burst
+  of messages from one author collapses into a tight group (author header once
+  per group, hover timestamps in the left gutter); hover raises a subtle
+  `--surface-hover` tint, never a box.
+- **Motion.** `--ease-out` for entrances, `--ease-spring` (overshooting) for
+  playful pops such as hover actions and toggles, `--ease-swift` for exits.
+  `prefers-reduced-motion` collapses all of it.
+- **Surfaces.** Interactive rows use `--surface-hover` / `--surface-selected`
+  tints; floating surfaces use layered `--shadow-menu` / `--shadow-pop`
+  elevation. Color themes are OKLCH blocks (`data-theme` on `<html>`); the
+  runtime accent (localStorage `plexichat-accent`) is pinned as an inline style
+  and wins over theme blocks.
+
+## Test
+
+1. Install browsers:
+
+   ```bash
+   npx playwright install
+   ```
+
+2. Run tests:
+
+   ```bash
+   npm test
+   npm run test:mobile
+   ```
+
+3. Run unit tests (Node's built-in runner, includes the renderer behavioral
+   suite):
+
+   ```bash
+   node --test tests/unit/*.test.mjs
+   ```
+
+The e2e UI-system spec (`tests/e2e/ui-system.spec.cjs`) asserts the design
+system behaviorally in Chromium: computed styles for flat message rows and the
+squircle composer, hover/focus affordances, theme token flips, and
+reduced-motion handling.
+
+To use a custom server, set:
+
+```bash
+export TEST_BASE_URL=http://localhost:3000
+npm test
+```

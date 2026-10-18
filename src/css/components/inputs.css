@@ -1,0 +1,545 @@
+/**
+ * Plexichat Form Input Components
+ */
+
+/* ==================== Form Group ==================== */
+.form-group {
+    margin-bottom: var(--space-md);
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: var(--text-sm);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+/* ==================== Base Inputs ==================== */
+.form-group input,
+.form-group textarea,
+.form-group select {
+    width: 100%;
+    padding: 12px;
+    background: var(--bg-primary);
+    border: 1px solid color-mix(in srgb, var(--border) 65%, var(--text-muted) 35%);
+    border-radius: var(--radius);
+    color: var(--text-primary);
+    font-size: var(--text-sm);
+    transition: var(--transition);
+}
+
+.form-group textarea {
+    resize: none;
+    min-height: 84px;
+}
+
+.form-group input:focus,
+.form-group textarea:focus,
+.form-group select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
+}
+
+.form-group input::placeholder,
+.form-group textarea::placeholder {
+    color: var(--text-muted);
+}
+
+/* ==================== Hint Text ==================== */
+.form-group .hint {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+/* ==================== Error Message ==================== */
+.error-message {
+    color: var(--error);
+    font-size: var(--text-sm);
+    margin: 12px 0;
+    min-height: 20px;
+}
+
+/* ==================== Password Input Wrapper ==================== */
+.password-input-wrapper {
+    display: flex;
+    position: relative;
+}
+
+.password-input-wrapper input {
+    flex: 1;
+    padding-right: 44px;
+}
+
+/* ==================== Server Input Wrapper ==================== */
+.server-input-wrapper {
+    display: flex;
+    gap: var(--space-sm);
+    align-items: stretch;
+}
+
+/* Inline server reachability indicator next to the label */
+.server-status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-muted, #555);
+    margin-left: 6px;
+    vertical-align: middle;
+    transition: background 0.3s ease;
+}
+
+.server-status-dot.checking {
+    background: var(--text-muted, #888);
+    animation: pulse-dot 1s infinite;
+}
+
+.server-status-dot.ok {
+    background: var(--success, #22c55e);
+}
+
+.server-status-dot.err {
+    background: var(--error, #ef4444);
+}
+
+@keyframes pulse-dot {
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.3;
+    }
+}
+
+.server-input-wrapper input {
+    flex: 1;
+}
+
+/* ==================== Toggle Switch ==================== */
+.toggle {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+}
+
+.toggle input {
+    display: none;
+}
+
+.toggle-slider {
+    width: 44px;
+    height: 24px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-full);
+    position: relative;
+    transition: background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
+    flex-shrink: 0;
+}
+
+.toggle-slider::after {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    background: white;
+    border-radius: 50%;
+    top: 2px;
+    left: 3px;
+    transition: left var(--dur) var(--ease-spring), transform var(--dur) var(--ease-spring);
+}
+
+.toggle input:checked + .toggle-slider {
+    background: var(--accent);
+    border-color: transparent;
+}
+
+.toggle input:checked + .toggle-slider::after {
+    left: 21px;
+}
+
+.toggle input:focus-visible + .toggle-slider {
+    box-shadow: var(--focus-ring);
+}
+
+/* ==================== Checkbox Group ==================== */
+.checkbox-group label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    cursor: pointer;
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+    text-transform: none;
+    font-weight: normal;
+}
+
+.checkbox-group input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+}
+
+/* ==================== Color Input ==================== */
+input[type="color"] {
+    width: 60px;
+    height: 36px;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg-primary);
+    cursor: pointer;
+}
+
+input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 2px;
+}
+
+input[type="color"]::-webkit-color-swatch {
+    border: none;
+    border-radius: 4px;
+}
+
+/* ==================== Range Input ==================== */
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    background: var(--bg-tertiary);
+    border-radius: 3px;
+    outline: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    background: var(--accent);
+    border-radius: 50%;
+    cursor: pointer;
+    border: none;
+}
+
+/* ==================== Message Input ==================== */
+.input-wrapper {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 6px 12px;
+    transition: var(--transition);
+    min-height: 48px;
+}
+
+.input-wrapper:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.1);
+}
+
+.emoji-trigger-btn,
+.sticker-trigger-btn {
+    opacity: 0.7;
+    font-size: 20px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    cursor: pointer;
+    transition: var(--transition);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius);
+    flex-shrink: 0;
+}
+
+.emoji-trigger-btn:hover,
+.sticker-trigger-btn:hover {
+    opacity: 1;
+    background: var(--bg-hover);
+}
+
+.input-wrapper input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-size: 16px;
+    padding: 8px 10px;
+    min-width: 0;
+}
+
+.input-wrapper input:focus {
+    outline: none;
+}
+
+.input-wrapper input::placeholder {
+    color: var(--text-muted);
+}
+
+/* Send button in input wrapper */
+.input-wrapper .send-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--color-primary, var(--accent));
+    color: var(--color-primary-contrast, white);
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: var(--transition);
+    flex-shrink: 0;
+    border: none;
+    margin-left: 2px;
+}
+
+.input-wrapper .send-btn:hover {
+    background: var(--color-primary-hover, var(--accent-hover));
+    transform: scale(1.05);
+}
+
+.input-wrapper .send-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* ==================== Setting Description ==================== */
+.setting-description {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    margin-top: var(--space-sm);
+}
+
+/* ==================== Character Count ==================== */
+.char-count {
+    display: block;
+    text-align: right;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+}
+
+/* ==================== Notification Options ==================== */
+.notification-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.notification-options label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    cursor: pointer;
+}
+
+.notification-options input[type="checkbox"],
+.notification-options input[type="radio"] {
+    width: auto;
+    margin: 0;
+}
+
+/* ==================== Form Help ==================== */
+.form-help {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 6px;
+}
+
+.forgot-password-link {
+    font-size: 13px;
+    color: var(--accent);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.forgot-password-link:hover {
+    color: var(--accent-hover);
+    text-decoration: underline;
+}
+
+/* ==================== Slack-style Composer ==================== */
+.message-input-container {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    width: 100%;
+}
+
+.message-input-container #message-form {
+    display: flex;
+    flex: 1;
+    align-items: flex-end;
+    gap: 8px;
+    min-width: 0;
+    width: 100%;
+}
+
+.composer-rail {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-shrink: 0;
+    padding-bottom: 6px;
+}
+
+.composer-rail .icon-btn {
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
+}
+
+.composer-rail .icon-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.composer-rail .icon-btn:active {
+    transform: scale(0.92);
+}
+
+/* ==================== Composer — one squircle field ==================== */
+.composer {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--sq-xl);
+    corner-shape: var(--corner-smoothing);
+    overflow: hidden;
+    transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+
+.composer:hover {
+    border-color: var(--border-strong, var(--border));
+}
+
+.composer:focus-within {
+    border-color: rgb(var(--accent-rgb), 0.55);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb), 0.12);
+}
+
+.composer-input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 15px;
+    line-height: 1.5;
+    padding: 13px 16px 6px;
+    resize: none;
+    min-height: 44px;
+    max-height: 220px;
+    font-family: inherit;
+}
+
+.composer-input:focus {
+    outline: none;
+}
+
+.composer-input::placeholder {
+    color: var(--text-muted);
+}
+
+.composer-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 2px 8px 7px;
+    background: transparent;
+    border-top: none;
+}
+
+.composer-tools-left,
+.composer-tools-right {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+}
+
+.composer-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    margin: 0 5px;
+}
+
+.composer .icon-btn {
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring);
+}
+
+.composer .icon-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.composer .icon-btn:active {
+    transform: scale(0.9);
+}
+
+.composer .icon-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.composer .send-btn {
+    background: var(--accent);
+    color: var(--color-primary-contrast, oklch(12% 0.01 165deg));
+    width: 34px;
+    height: 34px;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    transition: background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur) var(--ease-out);
+}
+
+.composer .send-btn:hover {
+    background: var(--accent-hover);
+    transform: translateY(-1px) scale(1.05);
+    box-shadow: 0 4px 12px rgb(var(--accent-rgb), 0.35);
+}
+
+.composer .send-btn:active {
+    transform: scale(0.94);
+}

@@ -1,0 +1,362 @@
+// Extracted verbatim from whiteboard.js (lines 1784-2085)
+// by W3-RFB refactor. Behavior-preserving: cross-section references
+// resolve late through `ctx` so initialization order never matters.
+
+export function createCollab(ctx) {
+  // Late-bound delegates to the owning manager's shared closures.
+  function replayStrokes(...a) { return ctx.replayStrokes(...a); }
+  function drawRemoteStroke(...a) { return ctx.drawRemoteStroke(...a); }
+  const MODAL_ID = ctx.MODAL_ID;
+  const SNAPSHOT_INTERVAL_MS = ctx.SNAPSHOT_INTERVAL_MS;
+  const CURSOR_THROTTLE_MS = ctx.CURSOR_THROTTLE_MS;
+  const MAX_CURSORS_AGE_MS = ctx.MAX_CURSORS_AGE_MS;
+  const state = ctx.state;
+  function $(...a) { return ctx.$(...a); }
+  function currentUserId(...a) { return ctx.currentUserId(...a); }
+  function currentUserName(...a) { return ctx.currentUserName(...a); }
+  function colorForPeer(...a) { return ctx.colorForPeer(...a); }
+  function applySnapshotDataUrl(...a) { return ctx.applySnapshotDataUrl(...a); }
+  function serializeBoard(...a) { return ctx.serializeBoard(...a); }
+  function loadBoardFromPayload(...a) { return ctx.loadBoardFromPayload(...a); }
+  function applyView(...a) { return ctx.applyView(...a); }
+  function shapeById(...a) { return ctx.shapeById(...a); }
+  function applyRemoteTemplate(...a) { return ctx.applyRemoteTemplate(...a); }
+  function applyRemoteImage(...a) { return ctx.applyRemoteImage(...a); }
+  function applyRemoteNote(...a) { return ctx.applyRemoteNote(...a); }
+
+  // ---- Live cursors ------------------------------------------------------
+
+  function sendCursor(pos) {
+    const now = Date.now();
+    if (now - state.lastCursorSent < CURSOR_THROTTLE_MS) return;
+    state.lastCursorSent = now;
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "cursor", {
+        x: pos.x,
+        y: pos.y,
+        color: state.color,
+        name: currentUserName(),
+        actor_id: currentUserId(),
+      });
+    }
+  }
+
+  function applyRemoteCursor(op) {
+    const actorId = op.actor_id == null
+      ? op.user_id
+      : op.actor_id;
+    if (actorId == null) return;
+    state.peers.set(actorId, {
+      x: op.x,
+      y: op.y,
+      color: op.color || colorForPeer(actorId),
+      name: op.name || ("User " + actorId),
+      ts: Date.now(),
+    });
+    renderCursors();
+  }
+
+  function renderCursors() {
+    if (!state.overlayCtx || !state.overlay) return;
+    const octx = state.overlayCtx;
+    octx.clearRect(0, 0, state.overlay.width, state.overlay.height);
+    applyView(octx);
+    const now = Date.now();
+    const stale = [];
+    state.peers.forEach((peer, id) => {
+      if (now - peer.ts > MAX_CURSORS_AGE_MS) {
+        stale.push(id);
+        return;
+      }
+      octx.fillStyle = peer.color;
+      octx.beginPath();
+      octx.arc(peer.x, peer.y, 4, 0, Math.PI * 2);
+      octx.fill();
+      octx.fillStyle = peer.color;
+      octx.font = "11px Inter, sans-serif";
+      const label = peer.name;
+      const tw = octx.measureText(label).width;
+      octx.fillRect(peer.x + 6, peer.y - 16, tw + 8, 14);
+      octx.fillStyle = "#0c0c12";
+      octx.fillText(label, peer.x + 10, peer.y - 5);
+    });
+    stale.forEach((id) => state.peers.delete(id));
+  }
+
+  function startCursorReaper() {
+    if (state.cursorTimer) clearInterval(state.cursorTimer);
+    state.cursorTimer = setInterval(renderCursors, 1000);
+  }
+
+  // ---- Snapshot persistence ---------------------------------------------
+
+  async function persistSnapshot() {
+    if (state.readOnly || !state.artifactId || state.closed) return;
+    // Skip when nothing changed since the last flush: serializing the canvas
+    // to a full PNG data URL and uploading it is expensive, so idle boards
+    // must not re-upload an identical snapshot every interval.
+    if (!state.dirty) return;
+    const boardData = serializeBoard(state.artifact);
+    if (!boardData) return;
+    const payload = Object.assign(
+      {},
+      (state.artifact && state.artifact.payload) || {},
+      { board: boardData },
+    );
+    if (typeof window.PlexiAPI !== "undefined" &&
+        typeof window.PlexiAPI.updateArtifact === "function") {
+      const res = await window.PlexiAPI.updateArtifact(state.artifactId, {
+        payload: payload,
+      });
+      if (res && res.error) {
+        if (typeof window.showToast === "function") {
+          window.showToast(
+            "Whiteboard save failed: " + (res.error.message || "error"),
+            "error",
+          );
+        }
+        return;
+      }
+      if (state.artifact) state.artifact.payload = payload;
+    }
+    state.dirty = false;
+  }
+
+  function startSnapshotTimer() {
+    if (state.snapshotTimer) clearInterval(state.snapshotTimer);
+    state.snapshotTimer = setInterval(() => void persistSnapshot(), SNAPSHOT_INTERVAL_MS);
+  }
+
+  // ---- Remote op application --------------------------------------------
+
+  // Send a whiteboard op to other subscribers (single, shared helper).
+  function broadcastOp(opType, payload) {
+    if (state.readOnly) return;
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      window.WebSocketManager.sendArtifactOp(state.artifactId, opType, payload);
+    }
+  }
+
+  // After a local move/resize/edit, push the object's final state to peers.
+  function broadcastMutation(kind, id) {
+    if (!id || state.readOnly) return;
+    if (kind === "shape") {
+      var s = shapeById(id);
+      if (s) broadcastOp("shape_update", { shape: s, actor_id: currentUserId() });
+    } else if (kind === "text") {
+      var t = state.textElements.find(function (x) { return x.id === id; });
+      if (t) broadcastOp("text_update", { text: t, actor_id: currentUserId() });
+    } else if (kind === "frame") {
+      var f = state.frames.find(function (x) { return x.id === id; });
+      if (f) broadcastOp("frame_update", { frame: f, actor_id: currentUserId() });
+    } else if (kind === "connector") {
+      var c = state.connectors.find(function (x) { return x.id === id; });
+      if (c) broadcastOp("connector_update", { connector: c, actor_id: currentUserId() });
+    }
+  }
+
+  function applyRemoteShapeUpdate(op) {
+    if (!op.shape || !op.shape.id) return;
+    var existing = shapeById(op.shape.id);
+    if (existing) Object.assign(existing, op.shape);
+    else state.shapes.push(op.shape);
+    replayStrokes();
+  }
+
+  function applyRemoteTextUpdate(op) {
+    if (!op.text || !op.text.id) return;
+    var existing = state.textElements.find(function (x) { return x.id === op.text.id; });
+    if (existing) Object.assign(existing, op.text);
+    else state.textElements.push(op.text);
+    replayStrokes();
+  }
+
+  function applyRemoteConnector(op) {
+    if (!op.connector || !op.connector.id) return;
+    var existing = state.connectors.find(function (x) { return x.id === op.connector.id; });
+    if (existing) Object.assign(existing, op.connector);
+    else state.connectors.push(op.connector);
+    replayStrokes();
+  }
+
+  function applyRemoteFrame(op) {
+    if (!op.frame || !op.frame.id) return;
+    var existing = state.frames.find(function (x) { return x.id === op.frame.id; });
+    if (existing) Object.assign(existing, op.frame);
+    else state.frames.push(op.frame);
+    replayStrokes();
+  }
+
+  function applyRemoteDelete(op) {
+    if (!op.id) return;
+    state.shapes = state.shapes.filter(function (s) { return s.id !== op.id; });
+    state.textElements = state.textElements.filter(function (t) { return t.id !== op.id; });
+    state.connectors = state.connectors.filter(function (c) { return c.id !== op.id; });
+    state.frames = state.frames.filter(function (f) { return f.id !== op.id; });
+    state.images = state.images.filter(function (im) { return im.id !== op.id; });
+    state.notes = state.notes.filter(function (n) { return n.id !== op.id; });
+    state.groups = state.groups.filter(function (g) { return g.childIds.indexOf(op.id) === -1; });
+    replayStrokes();
+  }
+
+  function handleRemoteOp(artifactId, actorId, op) {
+    if (state.closed) return;
+    if (String(artifactId) !== String(state.artifactId)) return;
+    if (!op || !op.op_type) return;
+    // Ack protocol defense-in-depth: an op carrying THIS tab's WS client_id
+    // is our own edit echoed back - never re-apply it (mirrors
+    // ArtifactEditor.handleRemoteOp).
+    var wsClientId = window.WebSocketManager && window.WebSocketManager.clientId;
+    if (
+      op.client_id != null &&
+      wsClientId &&
+      String(op.client_id) === String(wsClientId)
+    ) {
+      return;
+    }
+    if (op.op_type === "stroke") {
+      drawRemoteStroke(op);
+      if (op.points && op.points.length > 1) {
+        var remoteStroke = {
+          points: op.points,
+          color: op.color,
+          width: op.width,
+          actor_id: op.actor_id || actorId,
+        };
+        state.strokes.push(remoteStroke);
+      }
+    } else if (op.op_type === "cursor") {
+      applyRemoteCursor(op);
+    } else if (op.op_type === "presence") {
+      applyRemotePresence(actorId, op);
+    } else if (op.op_type === "presence_leave") {
+      var leaveId = op.actor_id != null ? op.actor_id : actorId;
+      state.participants.delete(String(leaveId));
+      renderParticipants();
+    } else if (op.op_type === "template") {
+      applyRemoteTemplate(op);
+    } else if (op.op_type === "shape_update") {
+      applyRemoteShapeUpdate(op);
+    } else if (op.op_type === "text_update") {
+      applyRemoteTextUpdate(op);
+    } else if (op.op_type === "connector") {
+      applyRemoteConnector(op);
+    } else if (op.op_type === "connector_update") {
+      applyRemoteConnector(op);
+    } else if (op.op_type === "frame") {
+      applyRemoteFrame(op);
+    } else if (op.op_type === "frame_update") {
+      applyRemoteFrame(op);
+    } else if (op.op_type === "image") {
+      applyRemoteImage(op);
+    } else if (op.op_type === "note") {
+      applyRemoteNote(op);
+    } else if (op.op_type === "groups") {
+      if (Array.isArray(op.groups)) {
+        state.groups = op.groups.slice(0, 500);
+        replayStrokes();
+      }
+    } else if (op.op_type === "delete") {
+      applyRemoteDelete(op);
+    }
+  }
+
+  function handleRemoteSync(artifactId, snapshot) {
+    if (state.closed) return;
+    if (String(artifactId) !== String(state.artifactId)) return;
+    if (!snapshot) return;
+    if (snapshot.payload && snapshot.payload.board) {
+      loadBoardFromPayload({ payload: snapshot.payload });
+      if (state.artifact) state.artifact.payload = snapshot.payload;
+    } else if (snapshot.payload && snapshot.payload.snapshot) {
+      applySnapshotDataUrl(snapshot.payload.snapshot);
+      if (state.artifact) state.artifact.payload = snapshot.payload;
+    } else if (typeof snapshot.snapshot === "string") {
+      applySnapshotDataUrl(snapshot.snapshot);
+    }
+  }
+
+  // ---- Presence roster ---------------------------------------------------
+
+  function applyRemotePresence(actorId, op) {
+    var id = String(op.actor_id != null ? op.actor_id : actorId);
+    state.participants.set(id, {
+      name: op.name || ("User " + id),
+      color: op.color || colorForPeer(id),
+      ts: Date.now(),
+    });
+    renderParticipants();
+  }
+
+  function renderParticipants() {
+    var host = $(MODAL_ID + "-participants");
+    if (!host) return;
+    // Drop participants that haven't announced or moved a cursor recently.
+    var now = Date.now();
+    var stale = [];
+    state.participants.forEach(function (p, id) {
+      if (now - p.ts > MAX_CURSORS_AGE_MS) stale.push(id);
+    });
+    stale.forEach(function (id) { state.participants.delete(id); });
+    host.innerHTML = "";
+    state.participants.forEach(function (p) {
+      var chip = document.createElement("span");
+      chip.className = "whiteboard-participant";
+      chip.title = p.name;
+      var dot = document.createElement("span");
+      dot.className = "whiteboard-participant-dot";
+      dot.style.background = p.color;
+      chip.appendChild(dot);
+      chip.appendChild(document.createTextNode(" " + p.name));
+      host.appendChild(chip);
+    });
+  }
+
+  function announcePresence() {
+    if (state.readOnly || !state.artifactId) return;
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      var id = currentUserId();
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence", {
+        name: currentUserName(),
+        color: colorForPeer(id),
+        actor_id: id,
+      });
+    }
+  }
+
+  function leavePresence() {
+    if (!state.artifactId) return;
+    if (typeof window.WebSocketManager !== "undefined" &&
+        typeof window.WebSocketManager.sendArtifactOp === "function") {
+      window.WebSocketManager.sendArtifactOp(state.artifactId, "presence_leave", {
+        actor_id: currentUserId(),
+      });
+    }
+  }
+
+
+  return {
+    sendCursor,
+    applyRemoteCursor,
+    renderCursors,
+    startCursorReaper,
+    persistSnapshot,
+    startSnapshotTimer,
+    broadcastOp,
+    broadcastMutation,
+    applyRemoteShapeUpdate,
+    applyRemoteTextUpdate,
+    applyRemoteConnector,
+    applyRemoteFrame,
+    applyRemoteDelete,
+    handleRemoteOp,
+    handleRemoteSync,
+    applyRemotePresence,
+    renderParticipants,
+    announcePresence,
+    leavePresence,
+  };
+}

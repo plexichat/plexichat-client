@@ -1,0 +1,445 @@
+/**
+ * Channel loading/selection, prefetch queue, context menus.
+ *
+ * Extracted from the original src/js/servers.js monolith; loaded via that
+ * entry point so the historical "import './servers'" path stays stable.
+ */
+
+import {
+  deleteServer,
+  leaveServer,
+  openServerProfile,
+} from './server-membership.js';
+
+import {
+  escapeCssSelector,
+} from './server-join-ui.js';
+
+import {
+  updateUnreadUI,
+} from './server-unread-create.js';
+
+const PREFETCH_QUEUE = [];
+let _prefetchRunning = false;
+
+async function _runPrefetchQueue() {
+    if (_prefetchRunning) return;
+    _prefetchRunning = true;
+    while (PREFETCH_QUEUE.length > 0) {
+        const cid = PREFETCH_QUEUE.shift();
+        if (window._lastSelectedChannel && String(cid) === String(window._lastSelectedChannel)) continue;
+        if (AppState.messages[cid]?.length > 0) continue;
+        // Delegate to MessageState so the IndexedDB cache + freshness are warmed,
+        // enabling instant render-from-cache on click.
+        if (typeof MessageState !== 'undefined' && typeof MessageState.prefetchMessages === 'function') {
+            try { await MessageState.prefetchMessages(cid); } catch { /* non-fatal */ }
+        } else {
+            try {
+                const result = await PlexiAPI.getMessages(cid, 50);
+                if (Array.isArray(result) && result.length > 0) {
+                    result.sort((a, b) => a.created_at - b.created_at);
+                    AppState.messages[cid] = result;
+                }
+            } catch { /* non-fatal */ }
+        }
+        await new Promise(r => { setTimeout(r, 300); });
+    }
+    _prefetchRunning = false;
+}
+
+function _queuePrefetch(channelIds) {
+    for (const cid of channelIds) {
+        if (!PREFETCH_QUEUE.includes(cid)) PREFETCH_QUEUE.push(cid);
+    }
+    _runPrefetchQueue();
+}
+
+async function selectChannel(channelId) {
+    window._lastSelectedChannel = channelId;
+    console.log('[selectChannel] Selecting channel:', channelId);
+    document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active'));
+    document.querySelector(`[data-channel-id="${escapeCssSelector(channelId)}"]`)?.classList.add('active');
+    
+    const serverId = AppState.currentServer?.id;
+    const channel = serverId ? AppState.channels[serverId]?.find(c => String(c.id) === String(channelId)) : null;
+    
+    // Clear typing state for previous channel and stop our own typing
+    const prevChannelId = AppState.currentChannel?.id;
+    if (prevChannelId && String(prevChannelId) !== String(channelId)) {
+        window.MessageState?.clearTypingStateForChannel?.(prevChannelId);
+        if (typeof stopTypingIndicator === 'function') {
+            stopTypingIndicator();
+        }
+    }
+    
+    const oldChannelId = AppState.currentChannel?.id;
+    
+    if (!channel) {
+        const result = await PlexiAPI.getChannel(channelId);
+        if (result.error) {
+            window.showToast('Failed to load channel', 'error');
+            return;
+        }
+        AppState.currentChannel = result;
+    } else {
+        AppState.currentChannel = channel;
+    }
+
+    // Update message input status (check for timeout)
+    updateMessageInputStatus();
+
+    // Update focus on server for notification suppression (debounced)
+    // ONLY if channel actually changed
+    if (typeof PlexiAPI !== 'undefined' && AppState.currentChannel && String(oldChannelId) !== String(AppState.currentChannel.id)) {
+        const focusData = {
+            channel_id: String(AppState.currentChannel.id),
+            server_id: String(AppState.currentServer?.id || 0)
+        };
+        // Use debounced sync helper
+        if (typeof syncSettingToCloud === 'function') {
+            syncSettingToCloud('_focused_channel', JSON.stringify(focusData), 500);
+        } else {
+            PlexiAPI.setSetting('_focused_channel', JSON.stringify(focusData)).catch(() => {});
+        }
+    }
+    
+    // Track last DM for auto-open feature
+    const channelType = AppState.currentChannel.channel_type;
+    const serverIdForChannel = AppState.currentChannel.server_id;
+    // CRITICAL: isDM must be true for any non-server channel to enable restoration
+    const isDM = channelType === 'dm' || channelType === 'group_dm' || channelType === 'notes' || !serverIdForChannel || serverIdForChannel === '0';
+    
+    // Manage 'Set as startup' button
+    const startupBtn = document.getElementById('set-startup-dm-btn');
+    if (startupBtn) {
+        if (isDM) {
+            startupBtn.classList.remove('hidden');
+            // Highlight if already set as startup
+            const currentStartupId = localStorage.getItem('plexichat-fixed-dm-id');
+            const currentBehavior = localStorage.getItem('plexichat-default-dm-behavior');
+            if (currentBehavior === 'fixed' && String(currentStartupId) === String(channelId)) {
+                startupBtn.classList.add('active');
+                startupBtn.title = 'Current startup conversation';
+            } else {
+                startupBtn.classList.remove('active');
+                startupBtn.title = 'Set as startup conversation';
+            }
+        } else {
+            startupBtn.classList.add('hidden');
+        }
+    }
+
+    if (isDM) {
+        console.log('[selectChannel] Updating last_dm_id:', channelId);
+        localStorage.setItem('plexichat-last-dm', String(channelId));
+        if (typeof syncSettingToCloud === 'function') {
+            syncSettingToCloud('last_dm_id', String(channelId));
+        }
+    }
+
+    // Always store absolute last active channel regardless of type
+    // This is used for universal restoration - UPDATE ON EVERY VIEW
+    console.log('[selectChannel] Updating last_channel_id:', channelId);
+    localStorage.setItem('plexichat-last-channel-id', String(channelId));
+    if (typeof syncSettingToCloud === 'function') {
+        syncSettingToCloud('last_channel_id', String(channelId));
+    }
+    
+    // Set title based on channel type
+    const contentTitle = document.getElementById('content-title');
+    const contentSubtitle = document.getElementById('content-subtitle');
+    const mobileMembersBtn = document.getElementById('mobile-members-btn');
+    if (contentTitle) {
+        if (channelType === 'notes') {
+            contentTitle.textContent = 'Personal Notes';
+            if (contentSubtitle) contentSubtitle.textContent = 'Your private notes and reminders.';
+            mobileMembersBtn?.classList.add('hidden');
+                } else if (isDM) {
+                    // For DMs, use the recipient's name from the channel object
+                    // Use the newly populated recipient field from backend if available
+                    const recipient = AppState.currentChannel.recipient || 
+                                    (AppState.currentChannel.participants?.find(p => String(p.id || p.user_id) !== String(AppState.currentUser?.id)));
+                    
+                    // Fallback to name (which we just fixed on backend to be the username)
+                    let displayName = recipient?.username || AppState.currentChannel.name || 'Direct Message';
+                    
+                    // Sanity check: if displayName is still just a long ID string or a path, fallback
+                    const isID = /^\d+$/.test(displayName) && displayName.length > 15;
+                    const isPath = typeof displayName === 'string' && (displayName.includes('/') || displayName.includes('\\') || displayName.includes('.py'));
+                    
+                    if (isID || isPath) {
+                        if (recipient?.username) {
+                            displayName = recipient.username;
+                        } else {
+                            displayName = 'Direct Message';
+                        }
+                    }
+                    
+                    // Set the final title
+                    if (displayName === 'Direct Message') {
+                        contentTitle.textContent = displayName;
+                    } else {
+                        contentTitle.textContent = '@' + displayName;
+                    }
+                    if (contentSubtitle) contentSubtitle.textContent = 'Private conversation';
+                    mobileMembersBtn?.classList.add('hidden');
+                }
+         else {
+            contentTitle.textContent = '#' + AppState.currentChannel.name;
+            if (contentSubtitle) contentSubtitle.textContent = AppState.currentServer?.name || 'Server channel';
+            mobileMembersBtn?.classList.remove('hidden');
+        }
+    }
+    
+    document.getElementById('welcome-screen')?.classList.add('hidden');
+    document.getElementById('messages-list')?.classList.remove('hidden');
+    document.getElementById('message-input-container')?.classList.remove('hidden');
+    
+    // Update URL
+    if (serverId) {
+        history.pushState({ server: serverId, channel: channelId }, '', `/app/servers/${serverId}/channels/${channelId}`);
+    } else if (isDM) {
+        history.pushState({ server: 'home', channel: channelId }, '', `/app/dms/${channelId}`);
+    }
+    
+    // Track recent DMs for eager prefetching
+    if (isDM) {
+        let recent = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
+        // Store the exact decimal string; a numeric id would round in JSON.
+        recent = [String(channelId), ...recent.filter(id => String(id) !== String(channelId))].slice(0, 20);
+        localStorage.setItem('plexichat-recent-dms', JSON.stringify(recent));
+    }
+
+    // Load immediately so cached/prefetched channels paint instantly (no debounce).
+    // loadMessages paints from the in-memory/IndexedDB cache first, then revalidates.
+    loadMessages(channelId);
+    // Eagerly prefetch the 5 most recent DMs in the background, debounced across
+    // rapid switches so we don't queue prefetches for channels we skip past.
+    if (window._selectChannelTimer) clearTimeout(window._selectChannelTimer);
+    window._selectChannelTimer = setTimeout(() => {
+        window._selectChannelTimer = null;
+        const recentDMs = JSON.parse(localStorage.getItem('plexichat-recent-dms') || '[]');
+        const toPrefetch = recentDMs
+            .filter(id => String(id) !== String(channelId))
+            .slice(0, 5);
+        _queuePrefetch(toPrefetch);
+    }, 300);
+    window.MobileManager?.updateActiveNav?.();
+
+    // Keep the artifacts pane in sync with the active scope. Only refresh when
+    // the pane is open to avoid unnecessary API traffic.
+    if (typeof ArtifactsPane !== 'undefined' && ArtifactsPane.isOpen && ArtifactsPane.isOpen()) {
+        ArtifactsPane.refresh();
+    }
+
+    // Mark messages as read when channel is selected (only for text channels, not voice)
+    const channelTypeForAck = AppState.currentChannel?.channel_type;
+    if (channelTypeForAck !== 'voice' && channelTypeForAck !== 'stage' && document.hasFocus()) {
+        PlexiAPI.acknowledgeMessages(channelId).catch(err => {
+            console.warn('Failed to acknowledge messages:', err);
+        });
+    }
+}
+
+function showServerContextMenu(e, server) {
+    e.preventDefault();
+    showServerMenu(e.clientX, e.clientY, server);
+}
+
+/**
+ * Show server header dropdown menu (from channel header button)
+ */
+function showServerHeaderMenu(e, server) {
+    e.stopPropagation();
+    const anchor = e.currentTarget || e.target;
+    const rect = anchor.getBoundingClientRect();
+    showServerMenu(rect.left, rect.bottom + 4, server);
+}
+
+/**
+ * Show Home (DMs) header menu
+ */
+function showHomeHeaderMenu(e) {
+    e.stopPropagation();
+    const anchor = e.currentTarget || e.target;
+    const rect = anchor.getBoundingClientRect();
+    showHomeMenu(rect.left, rect.bottom + 4);
+}
+
+/**
+ * Show home menu at specified position
+ */
+function showHomeMenu(x, y) {
+    const items = [
+        { label: 'Add Friend', action: 'add-friend', handler: () => window.openModal('add-friend-modal') },
+        { label: 'Create DM', action: 'create-dm', handler: () => window.openModal('add-friend-modal') },
+        { separator: true },
+        { label: 'Friends List', action: 'friends', handler: () => {
+            window.selectServer('home');
+            autoOpenLastChat(true);
+        }},
+        { label: 'User Settings', action: 'settings', handler: () => window.location.href = '/settings' }
+    ];
+    
+    ContextMenu.show(x, y, items);
+}
+
+/**
+ * Update message input area based on user timeout status
+ */
+function updateMessageInputStatus() {
+    const input = document.getElementById('message-input');
+    const container = document.getElementById('message-input-container');
+    if (!input || !container) return;
+
+    // Reset status
+    input.disabled = false;
+    if (AppState.currentChannel) {
+        const isDM = AppState.currentChannel.channel_type === 'dm';
+        input.placeholder = isDM
+            ? `Message ${AppState.currentChannel.name}`
+            : `Message #${AppState.currentChannel.name}`;
+    } else {
+        input.placeholder = 'Select a channel';
+    }
+    container.classList.remove('timed-out');
+    const existingNotice = container.querySelector('.timeout-notice');
+    if (existingNotice) existingNotice.remove();
+
+    if (!AppState.currentServer) return;
+
+    const serverId = AppState.currentServer.id;
+    const members = AppState.members[serverId] || [];
+    const myId = String(AppState.currentUser?.id);
+    const myMember = members.find(m => String(m.user_id) === myId);
+
+    if (myMember && myMember.timeout_until) {
+        const now = Date.now();
+        if (myMember.timeout_until > now) {
+            // User is timed out
+            input.disabled = true;
+            const remaining = Math.ceil((myMember.timeout_until - now) / 1000);
+            const minutes = Math.floor(remaining / 60);
+            const seconds = remaining % 60;
+            const timeStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+            
+            input.placeholder = `You are timed out for another ${timeStr}`;
+            container.classList.add('timed-out');
+
+            const notice = document.createElement('div');
+            notice.className = 'timeout-notice';
+            const reasonStr = myMember.timeout_reason ? ` Reason: ${myMember.timeout_reason}` : '';
+            notice.textContent = `You have been temporarily restricted from sending messages.${reasonStr}`;
+            container.insertBefore(notice, input);
+
+            // Re-check after 1 second or when timeout expires
+            setTimeout(updateMessageInputStatus, 1000);
+        }
+    }
+}
+
+/**
+ * Show server menu at specified position
+ */
+function showServerMenu(x, y, server) {
+    if (!server) {
+        console.warn('[showServerMenu] Missing server context');
+        return;
+    }
+
+    const serverObj = typeof server === 'object'
+        ? server
+        : AppState.servers.find(s => String(s.id) === String(server));
+    if (!serverObj) {
+        console.warn('[showServerMenu] Could not resolve server object:', server);
+        return;
+    }
+
+    const isOwner = String(serverObj.owner_id) === String(AppState.currentUser?.id);
+    const isAdmin =
+        isOwner ||
+        window.hasPermission(serverObj.id, 'server.manage') ||
+        window.hasPermission(serverObj.id, 'administrator');
+    // Channel creation server-side requires `channels.manage`, NOT
+    // server.manage — gate the menu item on the same permission the
+    // backend enforces or managers get a 403.
+    const canManageChannels =
+        isOwner ||
+        window.hasPermission(serverObj.id, 'channels.manage') ||
+        window.hasPermission(serverObj.id, 'administrator');
+
+    const items = [
+        { label: 'Invite People', action: 'invite', handler: () => window.createServerInvite(serverObj.id) },
+    ];
+
+    // Admin-only options
+    if (isAdmin) {
+        items.push({ separator: true });
+        items.push({ label: 'Server Settings', action: 'settings', handler: () => window.openServerSettings(serverObj) });
+    }
+    if (canManageChannels) {
+        if (!isAdmin) items.push({ separator: true });
+        items.push({ label: 'Create Channel', action: 'create-channel', handler: () => window.openModal('create-channel-modal') });
+    }
+    
+    // Non-admin: Show server profile option
+    if (!isAdmin) {
+        items.push({ separator: true });
+        items.push({ label: 'Server Profile', action: 'profile', handler: () => openServerProfile(serverObj) });
+    }
+    
+    items.push({ separator: true });
+    items.push({ label: 'Mark All as Read', action: 'mark-all-read', handler: () => {
+        PlexiAPI.markAllServerRead(serverObj.id).then(result => {
+            if (result?.error) {
+                if (typeof showToast === 'function') window.showToast('Failed to mark all as read: ' + (result.error.message || 'request failed'), 'error');
+                return;
+            }
+            if (result.channels_marked > 0) {
+                // Refresh unread counts
+                PlexiAPI.getAllUnreadCounts().then(res => {
+                    if (!res.error && res.unread_counts) {
+                        AppState.unreadCounts = res.unread_counts;
+                        updateUnreadUI();
+                    }
+                });
+                if (typeof showToast === 'function') window.showToast(`Marked ${result.channels_marked} channels as read`, 'success');
+            }
+        }).catch(err => {
+            console.warn('Failed to mark all read:', err);
+            if (typeof showToast === 'function') window.showToast('Failed to mark all as read', 'error');
+        });
+    }});
+
+    items.push({ separator: true });
+    
+    if (isOwner) {
+        items.push({ label: 'Delete Server', action: 'delete', danger: true, handler: () => deleteServer(serverObj.id) });
+    } else {
+        items.push({ label: 'Leave Server', action: 'leave', danger: true, handler: () => leaveServer(serverObj.id) });
+    }
+    
+    ContextMenu.show(x, y, items);
+}
+
+/**
+ * Open server profile modal (for non-admins to see their profile in this server)
+ */
+
+// Expose to the classic-script callers (members.js and channels.js resolve
+// this through the bare global when the timeouts change).
+window.updateMessageInputStatus = updateMessageInputStatus;
+
+export {
+  PREFETCH_QUEUE,
+  _prefetchRunning,
+  _runPrefetchQueue,
+  _queuePrefetch,
+  selectChannel,
+  showServerContextMenu,
+  showServerHeaderMenu,
+  showHomeHeaderMenu,
+  showHomeMenu,
+  updateMessageInputStatus,
+  showServerMenu,
+};

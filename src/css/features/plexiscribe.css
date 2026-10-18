@@ -1,0 +1,1246 @@
+/**
+ * Plexiscribe WYSIWYG Document Editor
+ *
+ * Full ribbon toolbar, page-like editor area with ruler, and status bar for
+ * the collaborative word processor artifact. Dark theme matching Plexichat's
+ * #0b0f19 background.
+ */
+
+/* ==================== Modal Shell ==================== */
+.plexiscribe-modal {
+  z-index: var(--z-modal, 500);
+}
+
+.plexiscribe-modal .modal-content.plexiscribe-content {
+  display: flex;
+  flex-direction: column;
+  width: min(96vw, 1400px);
+  height: min(92vh, 900px);
+  max-width: 1400px;
+  max-height: 92vh;
+  padding: 0;
+  overflow: hidden;
+  background: #0b0f19;
+  border: 1px solid #1f2937;
+  border-radius: var(--radius-xl, 16px);
+}
+
+.plexiscribe-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 1px solid #374151;
+  flex-shrink: 0;
+  background: #111827;
+}
+
+.plexiscribe-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.plexiscribe-title-wrap i {
+  font-size: 20px;
+  color: #6366f1;
+}
+
+.plexiscribe-title-wrap h2 {
+  margin: 0;
+  font-size: var(--text-base, 16px);
+  font-weight: 600;
+  color: #f9fafb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plexiscribe-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ==================== Ribbon Toolbar ==================== */
+.plexiscribe-ribbon {
+  flex-shrink: 0;
+  background: #111827;
+  border-bottom: 1px solid #374151;
+  user-select: none;
+}
+
+.plexiscribe-ribbon-tabs {
+  display: flex;
+  gap: 0;
+  padding: 0 12px;
+  border-bottom: 1px solid #374151;
+  background: #0f1520;
+}
+
+.plexiscribe-ribbon-tab {
+  padding: 6px 16px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #9ca3af;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+  font-family: inherit;
+}
+
+.plexiscribe-ribbon-tab:hover {
+  color: #e6e6e6;
+  background: rgb(255, 255, 255, 0.04);
+}
+
+.plexiscribe-ribbon-tab.active {
+  color: #6366f1;
+  border-bottom-color: #6366f1;
+}
+
+.plexiscribe-ribbon-panels {
+  padding: 4px 8px;
+  min-height: 72px;
+}
+
+.plexiscribe-ribbon-panel {
+  display: none;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+
+.plexiscribe-ribbon-panel.active {
+  display: flex;
+}
+
+/* ==================== Ribbon Groups ==================== */
+.ribbon-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 6px;
+  border-right: 1px solid #374151;
+  gap: 2px;
+}
+
+.ribbon-group:last-child {
+  border-right: none;
+}
+
+.ribbon-group-label {
+  font-size: 10px;
+  font-weight: 500;
+  color: #9ca3af;
+  text-align: center;
+  width: 100%;
+  padding-bottom: 2px;
+}
+
+.ribbon-group-content {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+
+/* ==================== Ribbon Buttons ==================== */
+.ribbon-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 6px;
+  font-size: 10px;
+  color: #d1d5db;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.1s, border-color 0.1s;
+  min-width: 32px;
+  min-height: 28px;
+  font-family: inherit;
+  line-height: 1.2;
+}
+
+.ribbon-btn:hover {
+  background: rgb(255, 255, 255, 0.06);
+  border-color: rgb(255, 255, 255, 0.1);
+}
+
+.ribbon-btn:active {
+  background: rgb(99, 102, 241, 0.15);
+}
+
+.ribbon-btn.active {
+  background: rgb(99, 102, 241, 0.15);
+  border-color: rgb(99, 102, 241, 0.3);
+  color: #6366f1;
+}
+
+.ribbon-btn i {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.ribbon-btn span {
+  font-size: 9px;
+  color: #9ca3af;
+  white-space: nowrap;
+}
+
+.ribbon-btn-icon {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+}
+
+.ribbon-btn-icon i {
+  font-size: 15px;
+}
+
+.ribbon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* ==================== Ribbon Selects ==================== */
+.ribbon-select {
+  padding: 3px 6px;
+  font-size: 11px;
+  color: #d1d5db;
+  background: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 4px;
+  cursor: pointer;
+  max-width: 120px;
+  font-family: inherit;
+  outline: none;
+}
+
+.ribbon-select:focus {
+  border-color: #6366f1;
+}
+
+.ribbon-select option {
+  background: #111827;
+  color: #d1d5db;
+}
+
+.ribbon-font-select {
+  max-width: 150px;
+  min-width: 100px;
+}
+
+.ribbon-size-select {
+  max-width: 60px;
+  min-width: 50px;
+}
+
+/* ==================== Ribbon Color ==================== */
+.ribbon-color {
+  width: 22px;
+  height: 22px;
+  padding: 1px;
+  border: 1px solid #374151;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ribbon-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.ribbon-color::-webkit-color-swatch {
+  border: none;
+  border-radius: 2px;
+}
+
+/* ==================== Editor Area ==================== */
+.plexiscribe-page-container {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0b0f19;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ==================== Ruler ==================== */
+.plexiscribe-ruler {
+  height: 24px;
+  flex-shrink: 0;
+  background: #111827;
+  border-bottom: 1px solid #374151;
+  position: relative;
+  overflow: hidden;
+}
+
+.plexiscribe-ruler.hidden {
+  display: none;
+}
+
+.plexiscribe-ruler-scale {
+  position: absolute;
+  inset: 0;
+  padding-left: 80px;
+}
+
+/* Tick marks every 10px representing 1cm at 72dpi */
+.plexiscribe-ruler-scale::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 80px;
+  background-image:
+    linear-gradient(90deg, #374151 1px, transparent 1px),
+    linear-gradient(90deg, #1f2937 1px, transparent 1px);
+  background-size: 10px 100%, 50px 100%;
+  background-repeat: repeat-x;
+}
+
+/* ==================== Editor Wrap ==================== */
+.plexiscribe-editor-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 20px;
+  background: #0b0f19;
+}
+
+.plexiscribe-editor-wrap::-webkit-scrollbar {
+  width: 8px;
+}
+
+.plexiscribe-editor-wrap::-webkit-scrollbar-track {
+  background: #0b0f19;
+}
+
+.plexiscribe-editor-wrap::-webkit-scrollbar-thumb {
+  background: #1f2937;
+  border-radius: 4px;
+}
+
+.plexiscribe-editor-wrap::-webkit-scrollbar-thumb:hover {
+  background: #374151;
+}
+
+/* ==================== Editor Content ====================
+   Word-processor convention: the document "page" stays paper-white even
+   when the surrounding app chrome is dark. All text inside the page must
+   therefore be dark. */
+.plexiscribe-editor {
+  width: 100%;
+  max-width: 210mm;
+  min-height: 297mm;
+  padding: 25.4mm 30mm;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  box-shadow: 0 2px 16px rgb(0, 0, 0, 0.35), 0 1px 4px rgb(0, 0, 0, 0.25);
+  color: #1f2937;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+  font-size: 12pt;
+  line-height: 1.6;
+  outline: none;
+  overflow-wrap: break-word;
+  cursor: text;
+}
+
+.plexiscribe-editor:focus {
+  border-color: var(--ring, #10b981);
+}
+
+.plexiscribe-editor h1 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 32px;
+  font-weight: 700;
+  color: #111827;
+  line-height: 1.2;
+  margin: 24px 0 12px;
+  break-after: avoid;
+}
+
+.plexiscribe-editor h2 {
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  color: #111827;
+  line-height: 1.3;
+  margin: 18px 0 8px;
+  break-after: avoid;
+}
+
+.plexiscribe-editor h3 {
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  color: #1f2937;
+  line-height: 1.35;
+  margin: 12px 0 6px;
+}
+
+.plexiscribe-editor h4 {
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  color: #1f2937;
+  line-height: 1.4;
+  margin: 8px 0 4px;
+}
+
+.plexiscribe-editor p {
+  margin: 0 0 6px;
+  font-size: 12pt;
+  line-height: 1.6;
+}
+
+.plexiscribe-editor blockquote {
+  margin: 8px 0;
+  padding: 0 0 0 12px;
+  border-left: 3px solid #6366f1;
+  color: #374151;
+  font-family: Lora, Georgia, serif;
+  font-size: 14px;
+  font-style: italic;
+  line-height: 1.6;
+}
+
+.plexiscribe-editor pre {
+  margin: 8px 0;
+  padding: 8px;
+  background: #f3f4f6;
+  border: 1px solid #e5e7eb;
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 10px;
+  color: #1f2937;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.plexiscribe-editor code {
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 0.9em;
+  padding: 0 4px;
+  background: #e5e7eb;
+  color: #1f2937;
+  border-radius: 3px;
+}
+
+.plexiscribe-editor pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+}
+
+.plexiscribe-editor ul,
+.plexiscribe-editor ol {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.plexiscribe-editor li {
+  margin: 2px 0;
+  line-height: 1.6;
+}
+
+.plexiscribe-editor a {
+  color: #4f46e5;
+  text-decoration: underline;
+}
+
+.plexiscribe-editor a:hover {
+  color: #6366f1;
+}
+
+.plexiscribe-editor .plexiscribe-suggestion {
+  background: rgb(99, 102, 241, 0.18);
+  border-bottom: 2px dotted #818cf8;
+  padding: 0 1px;
+}
+
+.plexiscribe-editor img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  margin: 8px 0;
+}
+
+.plexiscribe-editor table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0;
+}
+
+.plexiscribe-editor figure.plexiscribe-image-block {
+  margin: 8px 0;
+  text-align: center;
+}
+
+.plexiscribe-editor figure.plexiscribe-image-block figcaption {
+  font-size: 11px;
+  color: #6b7280;
+  margin-top: 4px;
+  font-style: italic;
+  outline: none;
+}
+
+.plexiscribe-editor th,
+.plexiscribe-editor td {
+  padding: 6px 10px;
+  border: 1px solid #d1d5db;
+  text-align: left;
+}
+
+.plexiscribe-editor th {
+  background: #f3f4f6;
+  font-weight: 600;
+  color: #111827;
+}
+
+.plexiscribe-editor hr {
+  border: none;
+  border-top: 1px solid #d1d5db;
+  margin: 12px 0;
+}
+
+.plexiscribe-editor sub {
+  font-size: 0.75em;
+  vertical-align: sub;
+}
+
+.plexiscribe-editor sup {
+  font-size: 0.75em;
+  vertical-align: super;
+}
+
+.plexiscribe-editor mark {
+  background: #fef08a;
+  color: #1f2937;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+.plexiscribe-editor[contenteditable="false"] {
+  opacity: 0.85;
+  cursor: default;
+}
+
+/* ==================== Status Bar ==================== */
+.plexiscribe-statusbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 16px;
+  border-top: 1px solid #374151;
+  background: #111827;
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #6b7280;
+}
+
+.plexiscribe-statusbar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.plexiscribe-statusbar i {
+  font-size: 13px;
+}
+
+/* ==================== Read-only Badge ==================== */
+.plexiscribe-readonly-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  color: #ff9b9b;
+  background: rgb(255, 85, 85, 0.12);
+  border: 1px solid rgb(255, 85, 85, 0.25);
+  border-radius: 999px;
+  z-index: 2;
+}
+
+.plexiscribe-readonly-badge.hidden {
+  display: none;
+}
+
+/* ==================== Inline Find Bar ==================== */
+.plexiscribe-findbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #1f2937;
+  border-bottom: 1px solid #374151;
+  font-size: 12px;
+}
+
+.plexiscribe-findbar.hidden {
+  display: none;
+}
+
+.plexiscribe-findbar input {
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #e6e6e6;
+  background: #111827;
+  border: 1px solid #374151;
+  border-radius: 4px;
+  outline: none;
+  font-family: inherit;
+  min-width: 160px;
+}
+
+.plexiscribe-findbar input:focus {
+  border-color: #6366f1;
+}
+
+.plexiscribe-findbar .find-count {
+  color: #9ca3af;
+  font-size: 11px;
+  min-width: 40px;
+}
+
+.plexiscribe-findbar button {
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #d1d5db;
+  background: #374151;
+  border: 1px solid #4b5563;
+  border-radius: 4px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.plexiscribe-findbar button:hover {
+  background: #4b5563;
+}
+
+/* ==================== Table context menu ==================== */
+.plexiscribe-table-menu {
+  position: fixed;
+  z-index: 100001;
+  min-width: 180px;
+  padding: 4px;
+  background: #111827;
+  border: 1px solid #374151;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plexiscribe-table-menu button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: #e6e6e6;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.plexiscribe-table-menu button:hover {
+  background: rgb(99 102 241 / 0.2);
+}
+
+/* Page-number field marker in the header/footer dialogs. */
+.plexiscribe-page-field {
+  color: #6366f1;
+  font-weight: 600;
+}
+
+/* ==================== Responsive ==================== */
+@media (width <= 768px) {
+  .plexiscribe-modal .modal-content.plexiscribe-content {
+    width: 100vw;
+    height: 100vh;
+    max-width: 100vw;
+    max-height: 100vh;
+    border-radius: 0;
+  }
+
+  .plexiscribe-editor {
+    padding: 12mm 16mm;
+    max-width: 100%;
+    min-height: auto;
+  }
+
+  .plexiscribe-editor-wrap {
+    padding: 16px 8px;
+  }
+
+  .ribbon-group-label {
+    font-size: 8px;
+  }
+
+  .ribbon-btn span {
+    display: none;
+  }
+
+  .ribbon-group-content {
+    gap: 1px;
+  }
+}
+
+/* ==================== Revision history ==================== */
+.plexiscribe-history-panel {
+  position: fixed;
+  right: 24px;
+  top: 72px;
+  z-index: 100000;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-secondary, #16161f);
+  border: 1px solid var(--border-color, #2a2a36);
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+  overflow: hidden;
+}
+
+.plexiscribe-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-color, #2a2a36);
+}
+
+.plexiscribe-history-head h4 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-primary, #e6e6f0);
+}
+
+.plexiscribe-history-list {
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.plexiscribe-history-empty {
+  margin: 0;
+  padding: 20px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.plexiscribe-history-row:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.plexiscribe-history-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plexiscribe-history-label {
+  font-size: 13px;
+  color: var(--text-primary, #e6e6f0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plexiscribe-history-actor {
+  font-size: 11px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+/* ==================== Comments panel ==================== */
+.plexiscribe-comments-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  width: min(360px, 92vw);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-primary, #16161f);
+  border: 1px solid #2a2a36;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  z-index: 999;
+  overflow: hidden;
+}
+
+.plexiscribe-comments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid #2a2a36;
+}
+
+.plexiscribe-comments-head h4 {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-primary, #e6e6f0);
+}
+
+.plexiscribe-comments-list {
+  overflow-y: auto;
+  padding: 8px;
+}
+
+.plexiscribe-comments-empty {
+  margin: 0;
+  padding: 20px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-comment-row {
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.plexiscribe-comment-row:hover {
+  background: rgb(255 255 255 / 0.04);
+}
+
+.plexiscribe-comment-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.plexiscribe-comment-author {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary, #e6e6f0);
+}
+
+.plexiscribe-comment-time {
+  font-size: 11px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-comment-body {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary, #b6b6c2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Track-changes (suggestion) toggle active state */
+.plexiscribe-ribbon [data-action="track-changes"].active {
+  background: rgb(99 102 241 / 0.25);
+  color: #c7d2fe;
+  border-radius: 6px;
+}
+
+/* ---- Popovers (symbol palette, equation, spellcheck, thesaurus) ---- */
+
+.plexiscribe-popover {
+  position: fixed;
+  z-index: 10000;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px;
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.08));
+  border-radius: 10px;
+  background: var(--surface-1, #1c1c24);
+  color: var(--text-primary, #e6e6f0);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+.plexiscribe-popover-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.plexiscribe-popover-empty {
+  font-size: 12px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-symbol-cat {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted, #9a9aa8);
+  margin: 10px 0 4px;
+}
+
+.plexiscribe-symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(26px, 1fr));
+  gap: 4px;
+}
+
+.plexiscribe-symbol-btn {
+  padding: 4px 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.04);
+  color: var(--text-primary, #e6e6f0);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.plexiscribe-symbol-btn:hover {
+  background: rgb(99 102 241 / 0.25);
+  border-color: rgb(99 102 241 / 0.5);
+}
+
+.plexiscribe-equation-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--text-primary, #e6e6f0);
+}
+
+.plexiscribe-equation-popover .ribbon-btn {
+  margin-bottom: 8px;
+}
+
+/* ---- Inline spellcheck ---- */
+
+.plexiscribe-misspelled {
+  text-decoration: underline wavy #ef4444;
+  text-underline-offset: 3px;
+}
+
+.plexiscribe-spell-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border-subtle, rgb(255 255 255 / 0.06));
+}
+
+.plexiscribe-spell-word {
+  font-weight: 600;
+  color: #fca5a5;
+}
+
+.plexiscribe-spell-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.plexiscribe-spell-fix {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 5px;
+  background: rgb(99 102 241 / 0.2);
+  color: #c7d2fe;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.plexiscribe-spell-fix:hover {
+  background: rgb(99 102 241 / 0.4);
+}
+
+.plexiscribe-spell-ignore {
+  padding: 3px 8px;
+  border: none;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 0.06);
+  color: var(--text-muted, #9a9aa8);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.plexiscribe-spell-no-suggest {
+  font-size: 11px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-spell-done {
+  margin-top: 8px;
+}
+
+/* ---- Thesaurus ---- */
+
+.plexiscribe-thesaurus-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.plexiscribe-thesaurus-item {
+  padding: 6px 10px;
+  border: none;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.05);
+  color: var(--text-primary, #e6e6f0);
+  text-align: left;
+  cursor: pointer;
+}
+
+.plexiscribe-thesaurus-item:hover {
+  background: rgb(99 102 241 / 0.3);
+}
+
+/* ---- Web layout (full-width) vs print (paper) ---- */
+
+.plexiscribe-web-layout .plexiscribe-editor {
+  max-width: none;
+  min-height: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 24px 32px;
+}
+
+/* ---- Table of contents ---- */
+
+.plexiscribe-toc {
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  background: rgb(255 255 255 / 0.02);
+}
+
+.plexiscribe-toc-title {
+  margin: 0 0 8px;
+}
+
+.plexiscribe-toc-row {
+  padding: 2px 0;
+}
+
+.plexiscribe-toc-row a {
+  color: var(--text-secondary, #b6b6c2);
+  text-decoration: none;
+}
+
+.plexiscribe-toc-row a:hover {
+  color: #c7d2fe;
+  text-decoration: underline;
+}
+
+/* ---- Mail merge ---- */
+
+.plexiscribe-mailmerge-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px;
+  border: 1px solid var(--border-subtle, rgb(255 255 255 / 0.1));
+  border-radius: 6px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--text-primary, #e6e6f0);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
+}
+
+.plexiscribe-mailmerge-actions {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.plexiscribe-mailmerge-result {
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: 12px;
+  color: var(--text-secondary, #b6b6c2);
+}
+
+.plexiscribe-mailmerge-meta {
+  margin-bottom: 6px;
+  color: var(--text-muted, #9a9aa8);
+}
+
+.plexiscribe-mailmerge-preview {
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-left: 2px solid rgb(99 102 241 / 0.6);
+  background: rgb(255 255 255 / 0.03);
+  white-space: pre-wrap;
+}
+
+.plexiscribe-mailmerge-preview-label {
+  font-weight: 600;
+  color: #c7d2fe;
+  margin-bottom: 2px;
+}
+
+/* ---- Page header / footer strips (visual indicator; printed via fixed pos) ---- */
+
+.plexiscribe-page-header,
+.plexiscribe-page-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted, #9a9aa8);
+  pointer-events: none;
+  z-index: 2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plexiscribe-page-header {
+  top: 28px;
+}
+
+.plexiscribe-page-footer {
+  bottom: 6px;
+}
+
+.plexiscribe-page-header.hidden,
+.plexiscribe-page-footer.hidden {
+  display: none;
+}
+
+/* ---- Footnotes / Endnotes ------------------------------------------------ */
+
+.plexiscribe-editor .plexiscribe-note-ref {
+  font-size: 0.7em;
+  line-height: 1;
+  vertical-align: super;
+  color: #818cf8;
+  cursor: pointer;
+  user-select: none;
+  margin: 0 1px;
+}
+
+.plexiscribe-editor .plexiscribe-note-ref:hover {
+  text-decoration: underline;
+}
+
+.plexiscribe-notes-section {
+  width: 100%;
+  max-width: 210mm;
+  margin-top: 18px;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-top: 3px solid #9ca3af;
+  border-radius: 4px;
+  padding: 16px 24px;
+  box-sizing: border-box;
+  color: #1f2937;
+  font-family: Inter, system-ui, -apple-system, sans-serif;
+}
+
+.plexiscribe-notes-section.hidden {
+  display: none;
+}
+
+.plexiscribe-notes-group + .plexiscribe-notes-group {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.plexiscribe-notes-heading {
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  margin-bottom: 10px;
+}
+
+.plexiscribe-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plexiscribe-note-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11pt;
+  line-height: 1.55;
+}
+
+.plexiscribe-note-item-number {
+  flex-shrink: 0;
+  font-size: 0.75em;
+  vertical-align: super;
+  color: #818cf8;
+  min-width: 1.5em;
+  text-align: right;
+}
+
+.plexiscribe-note-item-body {
+  flex: 1;
+  min-height: 1.5em;
+  outline: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.15s ease;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.plexiscribe-note-item-body:focus {
+  border-bottom-color: #4f46e5;
+}
+
+.plexiscribe-note-jump,
+.plexiscribe-note-delete {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 3px;
+}
+
+.plexiscribe-note-jump:hover {
+  color: #818cf8;
+  background: rgb(99 102 241 / 0.12);
+}
+
+.plexiscribe-note-delete:hover {
+  color: #f87171;
+  background: rgb(239 68 68 / 0.12);
+}

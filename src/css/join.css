@@ -1,0 +1,449 @@
+/**
+ * Join System Styles
+ * 
+ * Styling for Join UI components including:
+ * - Join badges and indicators
+ * - Remote user styling
+ * - Join panel and modals
+ * - Join notifications
+ */
+
+/* Join Badge */
+.Join-badge {
+    position: absolute;
+    bottom: -2px;
+    right: -2px;
+    width: 16px;
+    height: 16px;
+    background: linear-gradient(135deg, #00b894 0%, #00a085 100%);
+    border-radius: 50%;
+    border: 2px solid var(--background-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    color: white;
+    box-shadow: 0 2px 4px rgb(0, 0, 0, 0.2);
+}
+
+.Join-badge::before {
+    content: '∞';
+    font-weight: bold;
+}
+
+.Join-badge-small {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    background: rgb(0, 184, 148, 0.15);
+    color: #00b894;
+    font-size: 10px;
+    font-weight: 600;
+    border-radius: 4px;
+    margin-left: 8px;
+    border: 1px solid rgb(0, 184, 148, 0.3);
+}
+
+/* Join Header Icon */
+.Join-header-icon {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    background: rgb(0, 184, 148, 0.1);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border: 1px solid rgb(0, 184, 148, 0.2);
+}
+
+.Join-header-icon:hover {
+    background: rgb(0, 184, 148, 0.2);
+    border-color: rgb(0, 184, 148, 0.4);
+    animation: pulse 1s ease infinite;
+}
+
+.Join-header-icon i {
+    color: #00b894;
+    font-size: 16px;
+}
+
+.Join-count {
+    background: #00b894;
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 10px;
+    min-width: 18px;
+    text-align: center;
+}
+
+/* Joined Members Section */
+.Joined-members-section {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--background-modifier-accent);
+}
+
+.Joined-members-section .member-category {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    color: #00b894;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.Joined-members-section .member-category i {
+    font-size: 14px;
+}
+
+.Joined-members-section .count {
+    margin-left: auto;
+    background: rgb(0, 184, 148, 0.2);
+    color: #00b894;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+}
+
+/* Remote Member Item */
+.member-item.remote-member {
+    position: relative;
+}
+
+.member-item.remote-member .member-avatar {
+    position: relative;
+}
+
+.Join-indicator {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 12px;
+    height: 12px;
+    background: #00b894;
+    border-radius: 50%;
+    border: 2px solid var(--background-primary);
+}
+
+.Join-indicator::before {
+    content: '∞';
+    font-size: 8px;
+    color: white;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.member-item.remote-member .member-name {
+    display: flex;
+    align-items: center;
+}
+
+/* Remote User Profile Modal */
+.remote-user-profile .modal-content {
+    max-width: 400px;
+}
+
+.remote-user-profile .user-banner {
+    height: 100px;
+    background: linear-gradient(135deg, #00b894 0%, #00a085 50%, #008f76 100%);
+    position: relative;
+}
+
+.remote-user-profile .user-banner.Joined::after {
+    content: '';
+    position: absolute;
+    bottom: -30px;
+    right: 20px;
+    width: 60px;
+    height: 60px;
+    background: rgb(255, 255, 255, 0.1);
+    border-radius: 50%;
+    backdrop-filter: blur(10px);
+}
+
+.remote-user-profile .user-avatar-large {
+    position: relative;
+    margin-top: -50px;
+    margin-left: 20px;
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    border: 6px solid var(--background-primary);
+    overflow: hidden;
+}
+
+.remote-user-profile .user-avatar-large img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.Join-badge-overlay {
+    position: absolute;
+    bottom: 4px;
+    right: 4px;
+    width: 24px;
+    height: 24px;
+    background: #00b894;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--background-primary);
+}
+
+.Join-badge-overlay i {
+    color: white;
+    font-size: 12px;
+}
+
+.remote-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: rgb(0, 184, 148, 0.1);
+    border: 1px solid rgb(0, 184, 148, 0.3);
+    border-radius: 8px;
+    color: #00b894;
+    font-size: 13px;
+    margin: 12px 0;
+}
+
+.remote-badge i {
+    font-size: 14px;
+}
+
+/* Join Panel */
+.Join-panel .modal-content {
+    max-width: 500px;
+    max-height: 80vh;
+    overflow-y: auto;
+}
+
+.Join-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px;
+}
+
+.Join-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px;
+    background: var(--background-tertiary);
+    border-radius: 12px;
+    border: 1px solid var(--background-modifier-accent);
+}
+
+.Join-info {
+    flex: 1;
+}
+
+.Join-instance {
+    font-weight: 600;
+    color: var(--text-normal);
+    margin-bottom: 4px;
+}
+
+.Join-url {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+
+.Join-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.Join-status.active {
+    background: rgb(0, 184, 148, 0.15);
+    color: #00b894;
+}
+
+.Join-status.active::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    background: #00b894;
+    border-radius: 50%;
+}
+
+.Join-status.pending {
+    background: rgb(250, 166, 26, 0.15);
+    color: #faa61a;
+}
+
+.Join-status.broken {
+    background: rgb(240, 71, 71, 0.15);
+    color: #f04747;
+}
+
+.Join-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.Join-actions-footer {
+    padding: 16px;
+    border-top: 1px solid var(--background-modifier-accent);
+    display: flex;
+    justify-content: center;
+}
+
+/* Join Request Notification */
+.Join-request-notification {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 10000;
+    animation: slideIn 0.3s ease;
+}
+
+.Join-request-notification .notification-content {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px;
+    background: var(--background-floating);
+    border-radius: 16px;
+    box-shadow: 0 8px 32px rgb(0, 0, 0, 0.3);
+    border: 1px solid rgb(0, 184, 148, 0.3);
+}
+
+.Join-request-notification .notification-icon {
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, #00b894 0%, #00a085 100%);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.Join-request-notification .notification-icon i {
+    color: white;
+    font-size: 24px;
+}
+
+.Join-request-notification .notification-text h4 {
+    margin: 0 0 4px;
+    color: var(--text-normal);
+    font-size: 16px;
+}
+
+.Join-request-notification .notification-text p {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.Join-request-notification .notification-actions {
+    display: flex;
+    gap: 8px;
+}
+
+/* Remote Message Styling */
+.message.remote-message {
+    position: relative;
+}
+
+.message.remote-message .message-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.message.remote-message .remote-indicator {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 6px;
+    background: rgb(0, 184, 148, 0.1);
+    border: 1px solid rgb(0, 184, 148, 0.3);
+    border-radius: 4px;
+    font-size: 10px;
+    color: #00b894;
+    font-weight: 600;
+}
+
+.message.remote-message .remote-indicator::before {
+    content: '∞';
+    margin-right: 4px;
+}
+
+/* Animations */
+@keyframes slideIn {
+    from {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+@keyframes pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgb(0, 184, 148, 0.4);
+    }
+
+    50% {
+        box-shadow: 0 0 0 10px rgb(0, 184, 148, 0);
+    }
+}
+
+/* Dark Theme Adjustments */
+[data-theme="dark"] .Join-badge {
+    border-color: var(--background-primary);
+}
+
+[data-theme="dark"] .Join-indicator {
+    border-color: var(--background-primary);
+}
+
+[data-theme="dark"] .Join-badge-overlay {
+    border-color: var(--background-primary);
+}
+
+/* Responsive */
+@media (width <= 768px) {
+    .Join-header-icon {
+        padding: 4px 8px;
+    }
+    
+    .Join-header-icon .Join-count {
+        display: none;
+    }
+    
+    .Join-request-notification {
+        inset: auto 16px 20px;
+    }
+    
+    .Join-request-notification .notification-content {
+        flex-direction: column;
+        text-align: center;
+    }
+    
+    .Join-panel .modal-content {
+        max-width: 100%;
+        max-height: 100vh;
+        border-radius: 0;
+    }
+}
+

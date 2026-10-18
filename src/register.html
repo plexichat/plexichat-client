@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Register - Plexichat</title>
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/favicon.svg" />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <script src="/config.js?v=a.1.0-119-cfg1"></script>
+        <script src="/js/theme-init.js"></script>
+        <link rel="stylesheet" href="/css/entry-main.css" />
+    </head>
+    <body class="auth-page">
+
+        <div class="auth-container">
+            <div class="auth-card">
+                <div class="auth-header">
+                    <h1>Plexichat</h1>
+                    <p>Create your account to get started.</p>
+                </div>
+
+                <!-- Hidden invite code from URL param — populated by JS -->
+                <input type="hidden" id="invite-code" value="" />
+
+                <form id="register-form" class="auth-form">
+                    <!-- Server address field — always shown in static build -->
+                    <div class="form-group" id="server-address-group">
+                        <label for="server-address">Server Address</label>
+                        <input
+                            type="text"
+                            id="server-address"
+                            name="server_address"
+                            value=""
+                            placeholder="https://api.plexichat.com"
+                        />
+                        <small class="hint">API server URL</small>
+                    </div>
+
+                    <div class="form-group hidden" id="access-token-group">
+                        <label for="access-token">Access Token</label>
+                        <input
+                            type="text"
+                            id="access-token"
+                            name="access_token"
+                            autocomplete="off"
+                        />
+                        <small class="hint">Required by this server</small>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="username">Username</label>
+                        <input
+                            type="text"
+                            id="username"
+                            name="username"
+                            required
+                            minlength="3"
+                            maxlength="32"
+                            autocomplete="username"
+                        />
+                        <span class="hint">3-32 characters</span>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="email">Email</label>
+                        <input
+                            type="email"
+                            id="email"
+                            name="email"
+                            required
+                            autocomplete="email"
+                        />
+                    </div>
+
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <div class="password-input-wrapper">
+                            <input
+                                type="password"
+                                id="password"
+                                name="password"
+                                required
+                                minlength="8"
+                                autocomplete="new-password"
+                            />
+                            <button
+                                type="button"
+                                class="toggle-password"
+                                data-target="password"
+                                aria-label="Show password"
+                            >
+                                <i class="ph ph-eye eye-icon"></i>
+                                <i class="ph ph-eye-slash eye-off-icon hidden"></i>
+                            </button>
+                        </div>
+                        <div
+                            id="password-requirements"
+                            class="password-requirements"
+                        >
+                            <div class="requirement" data-req="length">
+                                <span class="req-icon"></span>
+                                <span class="req-text"
+                                    >At least 8 characters</span
+                                >
+                            </div>
+                            <div class="requirement" data-req="uppercase">
+                                <span class="req-icon"></span>
+                                <span class="req-text"
+                                    >One uppercase letter</span
+                                >
+                            </div>
+                            <div class="requirement" data-req="lowercase">
+                                <span class="req-icon"></span>
+                                <span class="req-text"
+                                    >One lowercase letter</span
+                                >
+                            </div>
+                            <div class="requirement" data-req="digit">
+                                <span class="req-icon"></span>
+                                <span class="req-text">One number</span>
+                            </div>
+                            <div class="requirement" data-req="special">
+                                <span class="req-icon"></span>
+                                <span class="req-text"
+                                    >One special character</span
+                                >
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="confirm-password-group">
+                        <label for="confirm-password">Confirm Password</label>
+                        <div class="password-input-wrapper">
+                            <input
+                                type="password"
+                                id="confirm-password"
+                                name="confirm_password"
+                                required
+                                autocomplete="new-password"
+                            />
+                            <button
+                                type="button"
+                                class="toggle-password"
+                                data-target="confirm-password"
+                                aria-label="Show password"
+                            >
+                                <i class="ph ph-eye eye-icon"></i>
+                                <i class="ph ph-eye-slash eye-off-icon hidden"></i>
+                            </button>
+                        </div>
+                        <span class="hint">Re-enter the password to confirm</span>
+                    </div>
+
+                    <!-- Age gate — shown/hidden by JS based on server requirements -->
+                    <div class="form-group hidden" id="age-gate-container">
+                        <div class="checkbox-group">
+                            <input
+                                type="checkbox"
+                                id="age-verified"
+                                name="age_verified"
+                            />
+                            <label for="age-verified" id="age-label"
+                                >I am at least 13 years old</label
+                            >
+                        </div>
+                    </div>
+
+                    <div class="form-group hidden" id="dob-gate-container">
+                        <label for="dob">Date of Birth</label>
+                        <input type="date" id="dob" name="dob" />
+                        <span class="hint" id="dob-hint"
+                            >You must be at least 13 years old.</span
+                        >
+                    </div>
+
+                    <div class="error-message" id="error-message"></div>
+
+                    <button type="submit" class="btn btn-primary btn-full">
+                        Create Account
+                    </button>
+                </form>
+
+                <div class="auth-footer">
+                    <p>
+                        Already have an account?
+                        <a href="/index.html">Sign in</a>
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Version Badge -->
+        <div class="version-badge" data-version=""></div>
+
+        <script type="module" src="/js/entry-register.js"></script>
+
+        <script src="/js/register-page.js"></script>
+    </body>
+</html>
+

@@ -1,0 +1,410 @@
+/**
+ * Message Actions Module
+ * Context menus, text copies, reporting messages, and pinned messages.
+ * Extracted from message-ui.js
+ */
+
+const MessageActions = {
+    /**
+     * Show message context menu with reply, react, copy, pin, edit, delete, report.
+     */
+    showMessageContextMenu(e, message) {
+        e.preventDefault();
+        const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
+        const isPinned = message.pinned;
+        const items = [
+            { label: "Reply", action: "reply", icon: "arrow-bend-up-left", handler: () => { if (typeof window.setReplyTo === 'function') window.setReplyTo(message); } },
+            { label: "Add Reaction", action: "react", icon: "smiley", handler: () => {
+                const serverId = AppState.currentServer?.id;
+                window.EmojiPicker?.show(e.clientX, e.clientY, (emoji) => {
+                    if (typeof window.addReaction === 'function') window.addReaction(message.id, emoji);
+                }, serverId);
+            }},
+            { label: "Copy Text", action: "copy", icon: "copy", handler: () => { window.copyToClipboard(message.content || "", "Copied to clipboard"); } },
+            { label: "Copy Message ID", action: "copy-id", icon: "hash", handler: () => { window.copyToClipboard(String(message.id), "Message ID copied"); } },
+            { separator: true },
+            { label: isPinned ? "Unpin Message" : "Pin Message", action: "pin", icon: "push-pin", handler: () => isPinned ? (typeof window.unpinMessage === 'function' ? window.unpinMessage(message.id) : null) : (typeof window.pinMessage === 'function' ? window.pinMessage(message.id) : null) },
+        ];
+
+        // Append feature extension items (Bookmark / Forward / Report) wired by
+        // PlexiFeatures when it observes an existing context menu function.
+        if (typeof window._plexiFeatureContextMenuItems === 'function') {
+            const featureItems = window._plexiFeatureContextMenuItems(message) || [];
+            if (featureItems.length > 0) items.push(...featureItems);
+        }
+
+        if (!isOwn) {
+            items.push({ separator: true });
+            items.push({ label: "Report Message", action: "report-message", danger: true, icon: "flag", handler: () => this.showReportMessageModal(message) });
+            if (message.attachments && message.attachments.length > 0) {
+                items.push({ label: "Report Attachment", action: "report-attachment", danger: true, icon: "flag", handler: () => this.showReportContentModal(message) });
+            }
+        }
+
+        const textLikeExts = ["txt", "md", "json", "py", "js", "ts", "go", "rs", "sql", "yaml", "yml", "html", "css", "csv"];
+        const EDIT_SIZE_LIMIT = 256 * 1024;
+
+        const resolveAttachmentId = (att) => {
+            const url = att.url || att.attachment_url || "";
+            const match = String(url).match(/\/media\/attachments\/([^/?#]+)/);
+            if (match) return match[1];
+            if (att.id) return att.id;
+            return "";
+        };
+
+        const allAttachments = message.attachments || [];
+        if (allAttachments.length > 0) {
+            const firstAtt = allAttachments[0];
+            const firstId = resolveAttachmentId(firstAtt);
+            const firstExt = String(firstAtt.filename || "").split(".").pop().toLowerCase();
+            const looksTextLike = textLikeExts.includes(firstExt) && (firstAtt.size === undefined || firstAtt.size === null || firstAtt.size <= EDIT_SIZE_LIMIT);
+            const alreadyArtifact = message.message_type === "artifact" || (message.metadata && message.metadata.artifact_id);
+
+            items.push({ separator: true });
+            items.push({ label: "Convert to artifact", action: "convert-artifact", icon: "cube", handler: () => this.convertAttachmentToArtifact(message, firstAtt, firstId) });
+            if (looksTextLike && !alreadyArtifact) {
+                items.push({ label: "Edit as text artifact", action: "edit-text-artifact", icon: "pencil-simple", handler: () => this.startEditAsTextArtifact(message, firstAtt, firstId) });
+            }
+        }
+
+        if (isOwn) {
+            items.push({ separator: true });
+            items.push({ label: "Edit", action: "edit", icon: "pencil-simple", handler: () => { if (typeof window.startEditMessage === 'function') window.startEditMessage(message); } });
+            items.push({ label: "Delete", action: "delete", danger: true, icon: "trash", handler: () => { if (typeof window.deleteMessage === 'function') window.deleteMessage(message.id); } });
+        }
+
+        if (typeof window.ContextMenu !== 'undefined') {
+            window.ContextMenu.show(e.clientX, e.clientY, items);
+        }
+    },
+
+    /** Show pinned messages modal */
+    async showPinnedMessages() {
+        if (!AppState.currentChannel) { if (typeof showToast === 'function') window.showToast("Select a channel first", "error"); return; }
+        const result = await window.PlexiAPI?.getPinnedMessages(AppState.currentChannel.id);
+        if (result?.error) { if (typeof showToast === 'function') window.showToast("Failed to load pinned messages: " + result.error.message, "error"); return; }
+        this.showPinnedMessagesModal(Array.isArray(result) ? result : []);
+    },
+
+    showPinnedMessagesModal(messages) {
+        let modal = document.getElementById("pinned-messages-modal");
+        if (!modal) {
+            modal = document.createElement("div");
+            modal.id = "pinned-messages-modal";
+            modal.className = "modal hidden";
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Pinned Messages</h2><button class="close-btn" data-close>&times;</button></div><div class="pinned-messages-list" id="pinned-messages-list"></div></div>`;
+            document.body.appendChild(modal);
+            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+        }
+        const list = modal.querySelector("#pinned-messages-list");
+        if (messages.length === 0) list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>';
+        else {
+            list.innerHTML = messages.map(msg => `<div class="pinned-message" data-message-id="${msg.id}"><div class="pinned-message-header"><span class="pinned-author">${window.escapeHtml(msg.author_username || "Unknown")}</span><span class="pinned-time">${formatTimestamp(msg.created_at)}</span></div><div class="pinned-content">${window.escapeHtml(msg.content || "")}</div><div class="pinned-actions"><button class="btn btn-small btn-secondary jump-btn">Jump to Message</button><button class="btn btn-small btn-secondary unpin-btn">Unpin</button></div></div>`).join("");
+            list.querySelectorAll(".pinned-message").forEach(el => {
+                const id = el.dataset.messageId;
+                el.querySelector(".jump-btn").addEventListener("click", () => { modal.classList.add("hidden"); if (typeof window.scrollToMessage === 'function') window.scrollToMessage(id); });
+                el.querySelector(".unpin-btn").addEventListener("click", async () => { if (typeof window.unpinMessage === 'function') await window.unpinMessage(id); el.remove(); if (list.querySelectorAll(".pinned-message").length === 0) list.innerHTML = '<div class="empty-state"><p>No pinned messages in this channel.</p></div>'; });
+            });
+        }
+        modal.classList.remove("hidden");
+    },
+
+    /** Show report message modal */
+    showReportMessageModal(message) {
+        let modal = document.getElementById("report-message-modal");
+        if (!modal) {
+            modal = document.createElement("div");
+            modal.id = "report-message-modal";
+            modal.className = "modal";
+            modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Message</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><p style="color:var(--text-muted);margin-bottom:16px;">Report this message for violating community guidelines.</p><div class="report-message-preview"><div class="report-preview-author"></div><div class="report-preview-content"></div></div><div class="form-group"><label for="report-msg-category">Category</label><select id="report-msg-category" class="form-input"><option value="harassment">Harassment</option><option value="hate_speech">Hate Speech</option><option value="threats">Threats</option><option value="spam">Spam</option><option value="inappropriate">Inappropriate</option><option value="illegal">Illegal</option><option value="impersonation">Impersonation</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-msg-reason">Reason</label><input type="text" id="report-msg-reason" class="form-input" maxlength="500"></div><div class="form-group"><label for="report-msg-details">Additional Details</label><textarea id="report-msg-details" class="form-input" rows="3"></textarea></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-msg-report-btn">Submit Report</button></div></div>`;
+            document.body.appendChild(modal);
+            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+            modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+        }
+        modal.querySelector(".report-preview-author").textContent = message.author_username || `User ${String(message.author_id).slice(-4)}`;
+        modal.querySelector(".report-preview-content").textContent = message.content ? (message.content.length > 200 ? message.content.slice(0, 200) + "..." : message.content) : "(No text content)";
+        modal.dataset.messageId = message.id;
+        modal.dataset.channelId = AppState.currentChannel?.id || "";
+        modal.dataset.serverId = AppState.currentServer?.id || "";
+        modal.dataset.authorId = message.author_id;
+        document.getElementById("submit-msg-report-btn").onclick = () => this.submitMessageReport(modal);
+        modal.classList.remove("hidden");
+    },
+
+    async submitMessageReport(modal) {
+        const mid = modal.dataset.messageId, cid = modal.dataset.channelId, sid = modal.dataset.serverId || null;
+        const cat = document.getElementById("report-msg-category").value, reason = document.getElementById("report-msg-reason").value.trim(), det = document.getElementById("report-msg-details").value.trim();
+        if (!reason) { if (typeof showToast === 'function') window.showToast("Please provide a reason", "error"); return; }
+        const btn = document.getElementById("submit-msg-report-btn"); btn.disabled = true; btn.textContent = "Submitting...";
+        try {
+            const r = await window.PlexiAPI?.reportMessage(mid, cid, reason, cat, det || null, sid);
+            if (r?.error) { if (typeof showToast === 'function') window.showToast("Failed: " + r.error.message, "error"); }
+            else { if (typeof showToast === 'function') window.showToast("Report submitted.", "success"); modal.classList.add("hidden"); }
+        } catch { if (typeof showToast === 'function') window.showToast("Failed", "error"); }
+        finally { btn.disabled = false; btn.textContent = "Submit Report"; }
+    },
+
+    /** Resolve a numeric attachment id from an attachment object. */
+    resolveAttachmentId(att) {
+        const url = att.url || att.attachment_url || "";
+        const match = String(url).match(/\/media\/attachments\/([^/?#]+)/);
+        if (match) return match[1];
+        if (att.id) return att.id;
+        return "";
+    },
+
+    /** Build the scope payload from current AppState. */
+    resolveArtifactScope() {
+        const scope = {};
+        const channel = window.AppState?.currentChannel;
+        const server = window.AppState?.currentServer;
+        const serverId = server?.id || channel?.server_id;
+        const channelType = channel?.channel_type;
+        const isDM =
+            channelType === "dm" ||
+            channelType === "group_dm" ||
+            channelType === "notes" ||
+            !serverId ||
+            String(serverId) === "0";
+        if (isDM && channel) {
+            scope.conversation_id = channel.id;
+        } else {
+            if (serverId) scope.server_id = serverId;
+            if (channel) scope.channel_id = channel.id;
+        }
+        return scope;
+    },
+
+    /**
+     * Update the message object in AppState and re-render just that message
+     * element in place as an artifact card.
+     */
+    applyConvertedMessage(message, artifact) {
+        const channelId = message.channel_id || window.AppState?.currentChannel?.id;
+        const list = window.AppState?.messages && channelId ? window.AppState.messages[channelId] : null;
+        let stored = message;
+        if (Array.isArray(list)) {
+            const idx = list.findIndex((m) => String(m.id) === String(message.id));
+            if (idx >= 0) {
+                const updated = Object.assign({}, list[idx], {
+                    message_type: "artifact",
+                    artifact_type: artifact.artifact_type || "upload",
+                    artifact_title: artifact.title || message.artifact_title || (message.content || "").replace(/^(?:\uD83D[\uDCCC\uDCCE]\s*)*/, "") || "Artifact",
+                    artifact_id: artifact.id,
+                    metadata: Object.assign({}, list[idx].metadata, { artifact_id: artifact.id }),
+                });
+                list[idx] = updated;
+                stored = updated;
+            }
+        }
+        this.rerenderMessageElement(stored, channelId);
+        return stored;
+    },
+
+    /** Re-render a single message element in place using the renderer. */
+    rerenderMessageElement(message, channelId) {
+        const el = document.querySelector(`.message[data-message-id="${window.CSS && window.CSS.escape ? window.CSS.escape(String(message.id)) : String(message.id)}"]`);
+        if (!el || !window.MessageRenderer) return;
+        const messages = (channelId && window.AppState?.messages?.[channelId]) || [message];
+        const index = messages.findIndex((m) => String(m.id) === String(message.id));
+        const newEl = window.MessageRenderer.createMessageElement(message, messages, index >= 0 ? index : messages.length - 1, { setupMessageEventHandlers: window.setupMessageEventHandlers });
+        el.replaceWith(newEl);
+    },
+
+    /** Refresh the artifacts pane if it is currently open. */
+    refreshArtifactsPane() {
+        if (typeof window.ArtifactsPane !== "undefined" && typeof window.ArtifactsPane.refresh === "function") {
+            if (window.ArtifactsPane.isOpen && window.ArtifactsPane.isOpen()) {
+                window.ArtifactsPane.refresh();
+            }
+        }
+    },
+
+    /**
+     * Convert an attachment into an artifact and re-render the message.
+     */
+    async convertAttachmentToArtifact(message, attachment, attachmentId) {
+        if (!attachmentId) {
+            if (typeof window.showToast === "function") window.showToast("Could not resolve attachment id", "error");
+            return;
+        }
+        const scope = this.resolveArtifactScope();
+        const body = Object.assign({}, scope, {
+            attachment_id: attachmentId,
+            title: attachment.filename || (message.content || "").replace(/^📎\s*/, "") || "Artifact",
+        });
+        const btn = window.document.activeElement;
+        if (btn && btn.classList) btn.classList.add("disabled");
+        try {
+            const result = await window.PlexiAPI?.convertUpload(body);
+            if (result && result.error) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: " + (result.error.message || "error"), "error");
+                this.refreshArtifactsPane();
+                return;
+            }
+            if (!result || !result.id) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: unexpected response", "error");
+                this.refreshArtifactsPane();
+                return;
+            }
+            const artifact = Object.assign({}, result, {
+                artifact_type: result.artifact_type || "upload",
+            });
+            this.applyConvertedMessage(message, artifact);
+            this.refreshArtifactsPane();
+            if (typeof window.showToast === "function") window.showToast("Converted to artifact", "success");
+        } catch (err) {
+            if (typeof window.showToast === "function") window.showToast("Convert failed" + (err && err.message ? ": " + err.message : ""), "error");
+        } finally {
+            if (btn && btn.classList) btn.classList.remove("disabled");
+        }
+    },
+
+    /**
+     * Edit a text-like attachment as a text artifact. If the message is not yet
+     * an artifact, ask for permission via a modal before converting.
+     */
+    startEditAsTextArtifact(message, attachment, attachmentId) {
+        const alreadyArtifact = message.message_type === "artifact" || (message.metadata && message.metadata.artifact_id);
+        if (alreadyArtifact) {
+            const artifactId = message.metadata?.artifact_id || message.artifact_id;
+            this.openEditorForArtifactOrAttachment(artifactId, message, attachmentId);
+            return;
+        }
+        this.showConvertToEditModal(message, attachment, attachmentId);
+    },
+
+    /** Show the "convert to edit" permission modal. */
+    showConvertToEditModal(message, attachment, attachmentId) {
+        let modal = document.getElementById("convert-to-edit-modal");
+        if (!modal) {
+            modal = document.createElement("div");
+            modal.id = "convert-to-edit-modal";
+            modal.className = "modal hidden";
+            modal.innerHTML = `
+                <div class="modal-overlay"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>Convert to artifact</h2>
+                        <button class="icon-btn" data-close><i class="ph ph-x"></i></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="convert-to-edit-message">This file isn't an artifact yet. Convert it to an artifact to edit?</p>
+                        <div class="convert-to-edit-filename" id="convert-to-edit-filename"></div>
+                    </div>
+                    <div class="modal-actions">
+                        <button class="btn btn-secondary" data-close>Cancel</button>
+                        <button class="btn btn-primary" id="convert-and-edit-btn">Convert &amp; Edit</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+            modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+            modal.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => modal.classList.add("hidden")));
+        }
+        const nameEl = modal.querySelector("#convert-to-edit-filename");
+        if (nameEl) nameEl.textContent = attachment.filename || "";
+        modal.dataset.messageId = message.id;
+        modal.dataset.attachmentId = attachmentId || "";
+        modal.dataset.attachmentFilename = attachment.filename || "";
+        const btn = modal.querySelector("#convert-and-edit-btn");
+        btn.onclick = () => {
+            modal.classList.add("hidden");
+            this.convertAndEdit(message, attachment, attachmentId);
+        };
+        modal.classList.remove("hidden");
+    },
+
+    /** Convert the attachment, then open the editor (or fall back to detail). */
+    async convertAndEdit(message, attachment, attachmentId) {
+        if (!attachmentId) {
+            if (typeof window.showToast === "function") window.showToast("Could not resolve attachment id", "error");
+            return;
+        }
+        const scope = this.resolveArtifactScope();
+        const body = Object.assign({}, scope, {
+            attachment_id: attachmentId,
+            title: attachment.filename || (message.content || "").replace(/^📎\s*/, "") || "Artifact",
+        });
+        try {
+            const result = await window.PlexiAPI?.convertUpload(body);
+            if (result && result.error) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: " + (result.error.message || "error"), "error");
+                return;
+            }
+            if (!result || !result.id) {
+                if (typeof window.showToast === "function") window.showToast("Convert failed: unexpected response", "error");
+                return;
+            }
+            const artifact = Object.assign({}, result, { artifact_type: result.artifact_type || "upload" });
+            const updated = this.applyConvertedMessage(message, artifact);
+            this.refreshArtifactsPane();
+            if (typeof window.showToast === "function") window.showToast("Converted to artifact", "success");
+            this.openEditorForArtifactOrAttachment(result.id, updated, attachmentId);
+        } catch {
+            if (typeof window.showToast === "function") window.showToast("Convert failed", "error");
+        }
+    },
+
+    /**
+     * Open the artifact editor if G13 is wired up, otherwise fall back to the
+     * artifact detail modal. The convert flow itself has already succeeded.
+     */
+    openEditorForArtifactOrAttachment(artifactId, message, attachmentId) {
+        if (typeof window.openArtifactEditorForAttachment === "function") {
+            window.openArtifactEditorForAttachment(artifactId, message, attachmentId);
+            return;
+        }
+        if (typeof window.openArtifactEditor === "function") {
+            window.openArtifactEditor(artifactId);
+            return;
+        }
+        if (typeof window.PlexiAPI !== "undefined" && typeof window.PlexiAPI.getArtifact === "function") {
+            window.PlexiAPI.getArtifact(artifactId).then((artifact) => {
+                if (artifact && !artifact.error && typeof window.ArtifactsPane !== "undefined") {
+                    window.ArtifactsPane.openDetail?.(artifact) || window.ArtifactsPane.refresh?.();
+                }
+            });
+        }
+    },
+
+    /** Show report content modal (for attachments) */
+    showReportContentModal(message, preselectedAttachmentIndex = null) {
+        // Simplified - delegates to existing UI in message-ui.js
+        if (typeof window.MessageUI !== 'undefined' && typeof window.MessageUI.showReportContentModal === 'function') {
+            window.MessageUI.showReportContentModal(message, preselectedAttachmentIndex);
+        }
+    },
+
+    /** Show readers list modal */
+    showReadersList(message) {
+        if (!message || !message.read_by || message.read_by.length === 0) return;
+        if (typeof window.MessageUI !== 'undefined' && typeof window.MessageUI.showReadersList === 'function') {
+            window.MessageUI.showReadersList(message);
+        }
+    },
+
+    /** Show search modal */
+    showSearchModal() {
+        if (typeof window.MessageUI !== 'undefined' && typeof window.MessageUI.showSearchModal === 'function') {
+            window.MessageUI.showSearchModal();
+        }
+    }
+};
+
+// Attach to window
+window.MessageActions = MessageActions;
+window.showMessageContextMenu = (e, msg) => MessageActions.showMessageContextMenu(e, msg);
+window.showPinnedMessages = () => MessageActions.showPinnedMessages();
+// Search modal bridge (the header search button and Ctrl+K call the bare global).
+window.showSearchModal = () => MessageActions.showSearchModal();
+// Readers-list bridges (these live on MessageUI; expose them globally for the
+// message-state ack path and the read-receipt status icon click).
+window.showReadersList = (message) => MessageActions.showReadersList(message);
+window.updateReadersList = (message) => {
+    if (typeof window.MessageUI !== 'undefined' && typeof window.MessageUI.updateReadersList === 'function') {
+        window.MessageUI.updateReadersList(message);
+    }
+};
+
+export { MessageActions };

@@ -1,0 +1,440 @@
+var FIND_MATCHES = [];
+var FIND_CURRENT_INDEX = -1;
+var DIALOG_OVERLAY = null;
+
+import { replaceSelectionText, replaceSelectionHtml, wrapSelectionInLink } from './format.js';
+
+function createOverlay() {
+    var existing = document.getElementById("plexiscribe-dialog-overlay");
+    if (existing) return existing;
+
+    var overlay = document.createElement("div");
+    overlay.id = "plexiscribe-dialog-overlay";
+    overlay.className = "plexiscribe-dialog-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.innerHTML = '<div class="plexiscribe-dialog-modal" id="plexiscribe-dialog-content"></div>';
+    document.body.appendChild(overlay);
+
+    overlay.addEventListener("click", function (e) {
+        if (e.target === overlay) {
+            closeDialog();
+        }
+    });
+
+    DIALOG_OVERLAY = overlay;
+    return overlay;
+}
+
+function closeDialog() {
+    if (DIALOG_OVERLAY) {
+        DIALOG_OVERLAY.classList.add("hidden");
+    }
+}
+
+export function showFindReplace(editor, _onFind, _onReplace) {
+    var overlay = createOverlay();
+    var modal = document.getElementById("plexiscribe-dialog-content");
+    if (!modal) return;
+
+    FIND_MATCHES = [];
+    FIND_CURRENT_INDEX = -1;
+
+    modal.innerHTML =
+        '<div class="plexiscribe-find-replace-dialog">' +
+        '<h3>Find &amp; Replace</h3>' +
+        '<div class="find-replace-row">' +
+        '<label>Find:</label>' +
+        '<input type="text" id="plexiscribe-find-input" class="plexiscribe-dialog-input" />' +
+        '</div>' +
+        '<div class="find-replace-row">' +
+        '<label>Replace:</label>' +
+        '<input type="text" id="plexiscribe-replace-input" class="plexiscribe-dialog-input" />' +
+        '</div>' +
+        '<div class="find-replace-actions">' +
+        '<button id="plexiscribe-find-prev" class="ribbon-btn">Previous</button>' +
+        '<button id="plexiscribe-find-next" class="ribbon-btn">Next</button>' +
+        '<button id="plexiscribe-find-count" class="ribbon-btn" disabled>0 matches</button>' +
+        '</div>' +
+        '<div class="find-replace-actions">' +
+        '<button id="plexiscribe-replace" class="ribbon-btn">Replace</button>' +
+        '<button id="plexiscribe-replace-all" class="ribbon-btn">Replace All</button>' +
+        '<button id="plexiscribe-dialog-close" class="ribbon-btn">Close</button>' +
+        '</div>' +
+        '</div>';
+
+    overlay.classList.remove("hidden");
+
+    var findInput = document.getElementById("plexiscribe-find-input");
+    var replaceInput = document.getElementById("plexiscribe-replace-input");
+    var findPrevBtn = document.getElementById("plexiscribe-find-prev");
+    var findNextBtn = document.getElementById("plexiscribe-find-next");
+    var findCountEl = document.getElementById("plexiscribe-find-count");
+    var replaceBtn = document.getElementById("plexiscribe-replace");
+    var replaceAllBtn = document.getElementById("plexiscribe-replace-all");
+    var closeBtn = document.getElementById("plexiscribe-dialog-close");
+
+    if (!findInput) return;
+
+    setTimeout(function () { findInput.focus(); }, 50);
+
+    findInput.addEventListener("input", function () {
+        updateFindMatches(findInput.value);
+        if (findCountEl) findCountEl.textContent = String(FIND_MATCHES.length) + " matches";
+    });
+
+    if (findPrevBtn) {
+        findPrevBtn.addEventListener("click", function () {
+            navigateFindMatch(-1);
+        });
+    }
+    if (findNextBtn) {
+        findNextBtn.addEventListener("click", function () {
+            navigateFindMatch(1);
+        });
+    }
+    if (replaceBtn && replaceInput) {
+        replaceBtn.addEventListener("click", function () {
+            var query = findInput.value;
+            var replace = replaceInput.value;
+            if (query && FIND_CURRENT_INDEX >= 0 && FIND_CURRENT_INDEX < FIND_MATCHES.length) {
+                applyReplace(query, replace, editor);
+                updateFindMatches(query);
+                if (findCountEl) findCountEl.textContent = String(FIND_MATCHES.length) + " matches";
+            } else {
+                navigateFindMatch(1);
+            }
+        });
+    }
+    if (replaceAllBtn && replaceInput) {
+        replaceAllBtn.addEventListener("click", function () {
+            var query = findInput.value;
+            var replace = replaceInput.value;
+            if (query) {
+                replaceAllMatches(query, replace, editor);
+                clearFindMatches();
+                if (findCountEl) findCountEl.textContent = "0 matches";
+            }
+        });
+    }
+    if (closeBtn) {
+        closeBtn.addEventListener("click", closeDialog);
+    }
+}
+
+function updateFindMatches(query) {
+    FIND_MATCHES = [];
+    FIND_CURRENT_INDEX = -1;
+    var editorEl = findEditorElement();
+    if (!query || !editorEl) return;
+
+    var walker = document.createTreeWalker(editorEl, NodeFilter.SHOW_TEXT, null, false);
+    var node;
+    while ((node = walker.nextNode()) !== null) {
+        var text = node.textContent;
+        var idx = 0;
+        var lowerText = text.toLowerCase();
+        var lowerQuery = query.toLowerCase();
+        while ((idx = lowerText.indexOf(lowerQuery, idx)) !== -1) {
+            FIND_MATCHES.push({ node: node, start: idx, end: idx + query.length });
+            idx += query.length;
+        }
+    }
+
+    if (FIND_MATCHES.length > 0) {
+        FIND_CURRENT_INDEX = 0;
+        highlightFindMatch(0);
+    }
+}
+
+function navigateFindMatch(dir) {
+    if (FIND_MATCHES.length === 0) return;
+    FIND_CURRENT_INDEX = FIND_CURRENT_INDEX + dir;
+    if (FIND_CURRENT_INDEX < 0) FIND_CURRENT_INDEX = FIND_MATCHES.length - 1;
+    if (FIND_CURRENT_INDEX >= FIND_MATCHES.length) FIND_CURRENT_INDEX = 0;
+    highlightFindMatch(FIND_CURRENT_INDEX);
+}
+
+function highlightFindMatch(index) {
+    clearFindHighlights();
+    if (index < 0 || index >= FIND_MATCHES.length) return;
+    var match = FIND_MATCHES[index];
+    if (!match || !match.node) return;
+    // Simple approach: select the range
+    try {
+        var sel = window.getSelection();
+        var range = document.createRange();
+        range.setStart(match.node, match.start);
+        range.setEnd(match.node, match.end);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    } catch {}
+}
+
+function clearFindHighlights() {
+    // TreeWalker-based highlighting would require marking nodes; simplified approach
+}
+
+function applyReplace(query, replace, _editor) {
+    var sel = window.getSelection();
+    if (sel.rangeCount && sel.toString().toLowerCase() === query.toLowerCase()) {
+        replaceSelectionText(replace);
+    }
+}
+
+function replaceAllMatches(query, replace, editor) {
+    if (!editor || !editor.element) return;
+    var el = editor.element;
+    var html = el.innerHTML;
+    var regex = new RegExp(escapeRegExp(query), "gi");
+    el.innerHTML = html.replace(regex, replace);
+}
+
+function escapeRegExp(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function showInsertTable(editor, rows, cols) {
+    rows = rows || 3;
+    cols = cols || 3;
+    var overlay = createOverlay();
+    var modal = document.getElementById("plexiscribe-dialog-content");
+    if (!modal) return;
+
+    var maxRows = 20;
+    var maxCols = 12;
+
+    var gridHtml = "";
+    for (var r = 0; r < maxRows; r++) {
+        gridHtml += '<div class="table-grid-row">';
+        for (var c = 0; c < maxCols; c++) {
+            var selected = r < rows && c < cols;
+            gridHtml += '<div class="table-grid-cell' + (selected ? " selected" : "") + '" data-row="' + r + '" data-col="' + c + '"></div>';
+        }
+        gridHtml += '</div>';
+    }
+
+    modal.innerHTML =
+        '<div class="plexiscribe-insert-table-dialog">' +
+        '<h3>Insert Table</h3>' +
+        '<div class="table-grid">' + gridHtml + '</div>' +
+        '<div class="find-replace-actions">' +
+        '<button id="plexiscribe-table-insert" class="ribbon-btn">Insert ' + rows + '&times;' + cols + '</button>' +
+        '<button id="plexiscribe-dialog-close" class="ribbon-btn">Cancel</button>' +
+        '</div>' +
+        '</div>';
+
+    overlay.classList.remove("hidden");
+
+    modal.querySelectorAll(".table-grid-cell").forEach(function (cell) {
+        cell.addEventListener("click", function () {
+            var r = parseInt(cell.dataset.row);
+            var c = parseInt(cell.dataset.col);
+            if (r < rows && c < cols) {
+                rows = r + 1;
+                cols = c + 1;
+                modal.querySelectorAll(".table-grid-cell").forEach(function (cc) {
+                    cc.classList.toggle("selected", parseInt(cc.dataset.row) < rows && parseInt(cc.dataset.col) < cols);
+                });
+                modal.querySelector("#plexiscribe-table-insert").textContent = "Insert " + rows + "\u00d7" + cols;
+            }
+        });
+    });
+
+    var insertBtn = document.getElementById("plexiscribe-table-insert");
+    if (insertBtn) {
+        insertBtn.addEventListener("click", function () {
+            var tableHtml = "<table>";
+            for (var rr = 0; rr < rows; rr++) {
+                tableHtml += "<tr>";
+                for (var cc = 0; cc < cols; cc++) {
+                    tableHtml += rr === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                }
+                tableHtml += "</tr>";
+            }
+            tableHtml += "</table>";
+            replaceSelectionHtml(tableHtml);
+            closeDialog();
+        });
+    }
+
+    var closeBtn = document.getElementById("plexiscribe-dialog-close");
+    if (closeBtn) {
+        closeBtn.addEventListener("click", closeDialog);
+    }
+}
+
+export function showInsertImage(editor, url, caption) {
+    url = url || "";
+    caption = caption || "";
+    var overlay = createOverlay();
+    var modal = document.getElementById("plexiscribe-dialog-content");
+    if (!modal) return;
+
+    modal.innerHTML =
+        '<div class="plexiscribe-insert-image-dialog">' +
+        '<h3>Insert Image</h3>' +
+        '<div class="find-replace-row"><label>URL:</label>' +
+        '<input type="text" id="plexiscribe-image-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
+        '<div class="find-replace-row"><label>Caption:</label>' +
+        '<input type="text" id="plexiscribe-image-caption" class="plexiscribe-dialog-input" value="' + escapeAttr(caption) + '" /></div>' +
+        '<div class="find-replace-actions">' +
+        '<button id="plexiscribe-image-insert" class="ribbon-btn">Insert</button>' +
+        '<button id="plexiscribe-dialog-close" class="ribbon-btn">Cancel</button>' +
+        '</div>' +
+        '</div>';
+
+    overlay.classList.remove("hidden");
+
+    var urlInput = document.getElementById("plexiscribe-image-url");
+    var captionInput = document.getElementById("plexiscribe-image-caption");
+    var insertBtn = document.getElementById("plexiscribe-image-insert");
+    var closeBtn = document.getElementById("plexiscribe-dialog-close");
+
+    if (urlInput) setTimeout(function () { urlInput.focus(); }, 50);
+
+    if (insertBtn) {
+        insertBtn.addEventListener("click", function () {
+            var src = urlInput ? urlInput.value : "";
+            if (src) {
+                var captionText = captionInput ? captionInput.value : "";
+                var html = '<figure><img src="' + escapeAttr(src) + '" alt="' + escapeAttr(captionText) + '"/>';
+                if (captionText) html += '<figcaption>' + window.escapeHtml(captionText) + '</figcaption>';
+                html += '</figure>';
+                replaceSelectionHtml(html);
+            }
+            closeDialog();
+        });
+    }
+    if (closeBtn) {
+        closeBtn.addEventListener("click", closeDialog);
+    }
+}
+
+export function showInsertLink(editor, url, text) {
+    url = url || "";
+    text = text || "";
+    var overlay = createOverlay();
+    var modal = document.getElementById("plexiscribe-dialog-content");
+    if (!modal) return;
+
+    modal.innerHTML =
+        '<div class="plexiscribe-insert-link-dialog">' +
+        '<h3>Insert Link</h3>' +
+        '<div class="find-replace-row"><label>URL:</label>' +
+        '<input type="text" id="plexiscribe-link-url" class="plexiscribe-dialog-input" value="' + escapeAttr(url) + '" /></div>' +
+        '<div class="find-replace-row"><label>Text:</label>' +
+        '<input type="text" id="plexiscribe-link-text" class="plexiscribe-dialog-input" value="' + escapeAttr(text) + '" /></div>' +
+        '<div class="find-replace-actions">' +
+        '<button id="plexiscribe-link-insert" class="ribbon-btn">Insert</button>' +
+        '<button id="plexiscribe-dialog-close" class="ribbon-btn">Cancel</button>' +
+        '</div>' +
+        '</div>';
+
+    overlay.classList.remove("hidden");
+
+    var urlInput = document.getElementById("plexiscribe-link-url");
+    var textInput = document.getElementById("plexiscribe-link-text");
+    var insertBtn = document.getElementById("plexiscribe-link-insert");
+    var closeBtn = document.getElementById("plexiscribe-dialog-close");
+
+    if (urlInput) setTimeout(function () { urlInput.focus(); }, 50);
+
+    if (insertBtn) {
+        insertBtn.addEventListener("click", function () {
+            var href = urlInput ? urlInput.value : "";
+            var linkText = textInput ? textInput.value : href;
+            if (href) {
+                var trimmedHref = href.trim();
+                if (!/^https?:\/\//i.test(trimmedHref) && !/^\//i.test(trimmedHref) && !/^mailto:/i.test(trimmedHref)) {
+                    if (typeof window.showToast === "function") {
+                        window.showToast("Invalid URL protocol. Only http, https, mailto, and relative paths are allowed.", "error");
+                    }
+                    closeDialog();
+                    return;
+                }
+                wrapSelectionInLink(trimmedHref);
+            }
+            var sel = window.getSelection();
+            if (sel.rangeCount) {
+                var span = document.createElement("span");
+                span.textContent = linkText;
+                sel.getRangeAt(0).deleteContents();
+                sel.getRangeAt(0).insertNode(span);
+            }
+            closeDialog();
+        });
+    }
+    if (closeBtn) {
+        closeBtn.addEventListener("click", closeDialog);
+    }
+}
+
+export function showTableProperties(editor, tableId) {
+    var overlay = createOverlay();
+    var modal = document.getElementById("plexiscribe-dialog-content");
+    if (!modal) return;
+
+    tableId = tableId || "";
+
+    modal.innerHTML =
+        '<div class="plexiscribe-table-properties-dialog">' +
+        '<h3>Table Properties</h3>' +
+        '<div class="find-replace-row"><label>Table ID:</label>' +
+        '<input type="text" id="plexiscribe-table-id" class="plexiscribe-dialog-input" value="' + escapeAttr(tableId) + '" /></div>' +
+        '<div class="find-replace-row"><label>Rows:</label>' +
+        '<input type="number" id="plexiscribe-table-rows" class="plexiscribe-dialog-input" value="1" min="1" /></div>' +
+        '<div class="find-replace-row"><label>Cols:</label>' +
+        '<input type="number" id="plexiscribe-table-cols" class="plexiscribe-dialog-input" value="1" min="1" /></div>' +
+        '<div class="find-replace-row"><label>Border Width:</label>' +
+        '<input type="number" id="plexiscribe-table-border" class="plexiscribe-dialog-input" value="1" min="0" max="10" /></div>' +
+        '<div class="find-replace-row"><label>Cell Padding:</label>' +
+        '<input type="number" id="plexiscribe-table-padding" class="plexiscribe-dialog-input" value="8" min="0" /></div>' +
+        '<div class="find-replace-actions">' +
+        '<button id="plexiscribe-table-apply" class="ribbon-btn">Apply</button>' +
+        '<button id="plexiscribe-dialog-close" class="ribbon-btn">Cancel</button>' +
+        '</div>' +
+        '</div>';
+
+    overlay.classList.remove("hidden");
+
+    var applyBtn = document.getElementById("plexiscribe-table-apply");
+    var closeBtn = document.getElementById("plexiscribe-dialog-close");
+
+    if (applyBtn) {
+        applyBtn.addEventListener("click", function () {
+            var id = document.getElementById("plexiscribe-table-id");
+            var rows = document.getElementById("plexiscribe-table-rows");
+            var cols = document.getElementById("plexiscribe-table-cols");
+            var border = document.getElementById("plexiscribe-table-border");
+            var padding = document.getElementById("plexiscribe-table-padding");
+
+            var html = '<table' + (id && id.value ? ' id="' + escapeAttr(id.value) + '"' : '') + ' style="border-collapse:collapse;border:' + (border ? parseInt(border.value) || 1 : 1) + 'px solid #ccc;padding:' + (padding ? parseInt(padding.value) || 8 : 8) + 'px;">';
+            var r = parseInt(rows ? rows.value : 1) || 1;
+            var c = parseInt(cols ? cols.value : 1) || 1;
+            for (var rr = 0; rr < r; rr++) {
+                html += "<tr>";
+                for (var cc = 0; cc < c; cc++) {
+                    html += rr === 0 ? "<th>Header</th>" : "<td>Cell</td>";
+                }
+                html += "</tr>";
+            }
+            html += "</table>";
+            replaceSelectionHtml(html);
+            closeDialog();
+        });
+    }
+    if (closeBtn) {
+        closeBtn.addEventListener("click", closeDialog);
+    }
+}
+
+function escapeAttr(str) {
+    return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
+// (end of file)

@@ -1,47 +1,132 @@
-# Plexichat Client Documentation
+# Plexichat client docs
 
-Documentation for the Plexichat web client.
+Use this guide to build, run, and integrate the Plexichat web client.
 
-## Contents
+## What is in this folder
 
-| File | Description |
-|------|-------------|
-| `api_reference.md` | Client-side API reference |
-| `README.md` | This file |
+| File | What it covers |
+|------|----------------|
+| `api_reference.md` | How the browser calls the REST API |
+| `client-configuration.md` | Build and runtime config |
+| `deployment.md` | How you deploy with Nginx and Releases |
+| `README.md` | This guide |
 
-## Architecture
+## Big picture
 
-The Plexichat client is a Flask-based web application that serves a JavaScript frontend.
+The client is a static Vite app. Nginx serves HTML, JS, and CSS. Your browser calls the server directly.
 
-```
-┌─────────────────────────────────────────────────────────┐
-│                      Browser                             │
-├─────────────────────────────────────────────────────────┤
-│  JavaScript Frontend                                     │
-│    ├── api.js (REST Client) ──────► Plexichat Server    │
-│    ├── websocket.js (WS Client) ──► WebSocket Gateway   │
-│    └── Feature Modules                                  │
-├─────────────────────────────────────────────────────────┤
-│  Flask Backend (serves static files and templates)      │
-└─────────────────────────────────────────────────────────┘
+```text
+Browser -> Nginx (static HTML/JS/CSS)
+Browser -> REST at /api/v1 -> Plexichat server
+Browser -> WebSocket at /gateway -> Plexichat gateway
 ```
 
-## Key Features
+- The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
+- The WebSocket gateway is at `/gateway`. See `plexichat-client/vite.config.js:246` and `plexichat/src/api/websocket/gateway.py:261`.
+- The readiness probe is at `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`.
 
-- Real-time messaging via WebSocket
-- Server/guild management
-- Direct messages
-- Friend system
-- Voice/video chat (WebRTC)
-- Custom themes
-- Cloud-synced settings
-- Mobile responsive
+## Features
 
-## Related Documentation
+You can do the following with the current client:
 
-- [Server API Documentation](../../plexichat/docs/index.md)
-- [Server Features](../../plexichat/docs/features.md)
-- [Static Assets](../static/README.md)
-- [JavaScript Modules](../static/js/README.md)
-- [CSS Architecture](../static/css/README.md)
-- [Templates](../templates/README.md)
+- Send real-time messages and use threads in channels.
+- Manage servers and channels.
+- Add friends and send DMs.
+- Use voice, video, and screen share through WebRTC.
+- Choose themes and sync settings to the cloud.
+- Cache data with IndexedDB for fast loads.
+
+Bookmarks, message forwarding, and scheduled messages exist as `/features/*` endpoints (see `api_reference.md`). The following features do not exist. Do not document or rely on them: trusted devices and per-session durations.
+
+## Build steps
+
+You build with Vite. See `plexichat-client/vite.config.js:171`:
+
+1. Run the build:
+
+   ```bash
+   npm run build
+   ```
+
+2. Vite compiles JS and CSS and splits code into chunks.
+3. Vite writes hashed files to `dist/`.
+
+### Entry files
+
+All entry files are in `src/`:
+
+- `index.html`, `app.html`, `suite.html`, `register.html`, `settings.html`, `forgot-password.html`, `reset-password.html`, `error.html`, `oauth-callback.html`
+
+### Code splitting
+
+- Editor dependencies (`@codemirror/*`, `@lezer/*`) go to `editor-*` chunks.
+- Univer (`@univerjs/*` `0.25.1`) goes to the `univer` chunk. The browser loads this chunk only for PlexiSum sheets.
+- `servers.js`, `voice.js`, and `messages.js` get their own chunks.
+
+## Run in development
+
+1. Start hot reload:
+
+   ```bash
+   npm run dev
+   ```
+
+2. Open `http://localhost:5173` in your browser.
+
+The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js:237`.
+
+## Run in production
+
+1. Build the app:
+
+   ```bash
+   npm run build
+   ```
+
+2. Serve `dist/` with Nginx. See `plexichat-client/README.md` for the Nginx config.
+
+3. Preview locally without Nginx:
+
+   ```bash
+   npm run preview
+   ```
+
+4. Open `http://localhost:4173` in your browser.
+
+## Key API facts you need
+
+| Topic | Correct behavior |
+|-------|------------------|
+| OAuth login | You send `code_challenge` with `S256` to `GET /auth/oauth/{provider}/login`. You send `code_verifier` to `POST /auth/oauth/{provider}/callback`. The `redirect_uri` must exactly match the allow-list. See `plexichat/src/api/routes/auth/oauth.py:122` and `plexichat/src/api/schemas/auth.py:210`. |
+| Presence | `GET /users/{id}/presence` returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:379`. |
+| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`, IP `5000/60s`. See `plexichat/config_defaults.py:273`. |
+| Channel schema | Field is `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:85`. |
+| Message schema | `read_by` is a list of `ReaderInfo` objects with `id`, `username`, `avatar_url`. The response also includes `deleted`, `mentions`, `poll`, and `poll_results`. See `plexichat/src/api/schemas/messages.py:94`. |
+| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate`, `PUT /settings/bulk`, media `GET /api/v1/media/attachments/{filename}`. |
+| Admin RBAC | `*` and `users.*` are invalid when you create a role. See `plexichat/src/api/routes/admin/roles.py:201`. Valid scopes are in `plexichat/src/core/admin/permissions.py:42` (for example, use `reports.action`, not `reports.resolve`). |
+| Gateway | Path is `/gateway`. Opcodes include `50 RATCHET_UPDATE` and `60-67` for `ARTIFACT`/`SUM`. Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/api/websocket/opcodes.py:40` and `plexichat/src/core/events/types.py:120`. |
+| Health | Readiness is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`. |
+| Infra | Postgres `18-alpine`, Valkey `9.1.1`, Python `3.14`. See `docker-compose.yml:25`. |
+| Server config | Use `server.host`/`server.port`/`server.reload`, `api_prefix`, flat `cors`, `tls`, and SFU `aiortc`. Do not use `api.host`/`api.port`/`api.workers`, `api.prefix`, `api.ssl`, or `mediasoup`. |
+
+## File map
+
+```text
+plexichat-client/
+  vite.config.js       # Build and proxy config
+  package.json:3       # Version a.1.0-119
+  src/js/api/**        # REST clients (core.js, facade.js, messages.js, and more)
+  src/js/websocket.js  # Gateway client
+  src/js/state.js      # App state and cache
+  public/              # Static assets
+  nginx.conf.example   # Sample Nginx config
+```
+
+## Where to go next
+
+- For API base and auth flow, read `src/js/api/core.js` and `src/js/api/auth.js`.
+- For gateway opcodes, read `plexichat/src/api/websocket/opcodes.py:40`.
+- For server config keys, read `plexichat/config_defaults.py`.
+- For system docs, read `../../plexichat/docs/index.md` and `../../plexichat/docs/features.md`.
+- For styles, read `../src/css/`.
+- For HTML pages, read `../src/`.

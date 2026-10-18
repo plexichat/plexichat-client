@@ -1,0 +1,539 @@
+/**
+ * Server rail: loadServers/renderServerList/selectServer, icons, permissions.
+ *
+ * Extracted from the original src/js/servers.js monolith; loaded via that
+ * entry point so the historical "import './servers'" path stays stable.
+ */
+
+import {
+  _queuePrefetch,
+  showServerContextMenu,
+} from './server-channels-menus.js';
+
+import {
+  escapeCssSelector,
+} from './server-join-ui.js';
+
+async function loadServers() {
+    // Load from cache first for instant UI if not already populated
+    if (AppState.servers.length === 0) {
+        const cached = await window.getCachedServers();
+        if (cached.length > 0) {
+            AppState.servers = cached;
+            window.renderServerList();
+        }
+    }
+    
+    // Fetch from API
+    const result = await PlexiAPI.getServers();
+    console.log('[loadServers] API result:', result);
+    
+    if (result.error) {
+        console.error('[loadServers] Error:', result.error);
+        // With no cached servers to fall back on, surface the failure to the
+        // bootstrap gate instead of letting the shell hang on "Loading".
+        if (AppState.servers.length === 0) {
+            window.showToast('Failed to load servers', 'error');
+            throw new Error(
+                result.error.message || 'Failed to load servers'
+            );
+        }
+        return;
+    }
+    
+    // Always update and render when we get valid data from API
+    const servers = Array.isArray(result) ? result : [];
+    console.log('[loadServers] Servers count:', servers.length);
+    AppState.servers = servers;
+    await cacheServers(AppState.servers);
+    window.renderServerList();
+}
+
+// Server activity tracking
+const serverActivity = new Map();
+
+/**
+ * Check if the current user has a permission in a server
+ * @param {string} serverId - Server ID
+ * @param {string} permission - Permission name (e.g. 'server.manage')
+ * @returns {boolean}
+ */
+function hasPermission(serverId, permission) {
+    if (!serverId) return false;
+    
+    // Server owner always has all permissions
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    if (server && String(server.owner_id) === String(AppState.currentUser?.id)) {
+        return true;
+    }
+    
+    const perms = AppState.permissions?.[serverId];
+    if (!perms) return false;
+    
+    // Administrator bypass
+    if (perms['administrator']) return true;
+    
+    // Direct match
+    if (perms[permission]) return true;
+    
+    // Wildcard match
+    const parts = permission.split('.');
+    if (parts.length > 1) {
+        if (perms[`${parts[0]}.*`]) return true;
+    }
+    
+    return !!perms['*'];
+}
+
+async function renderServerList() {
+    const list = document.getElementById('server-list');
+    if (!list) {
+        console.error('[renderServerList] server-list element not found!');
+        return;
+    }
+    
+    // Ensure Home button exists
+    let homeItem = list.querySelector('.server-item.home');
+    if (!homeItem) {
+        homeItem = document.createElement('div');
+        homeItem.className = 'server-item home' + (AppState.currentServer === null ? ' active' : '');
+        homeItem.dataset.server = 'home';
+        homeItem.title = 'Home - Direct Messages & Friends';
+        homeItem.innerHTML = '<i class="ph ph-house"></i>';
+        homeItem.onclick = () => window.selectServer('home');
+        list.prepend(homeItem);
+    } else {
+        // Update active state
+        if (AppState.currentServer === null) homeItem.classList.add('active');
+        else homeItem.classList.remove('active');
+    }
+
+    // Ensure Divider exists
+    let divider = list.querySelector('.server-divider');
+    if (!divider) {
+        divider = document.createElement('div');
+        divider.className = 'server-divider';
+        if (homeItem.nextSibling) {
+            list.insertBefore(divider, homeItem.nextSibling);
+        } else {
+            list.appendChild(divider);
+        }
+    }
+
+    // Reconcile Servers
+    const existingItems = Array.from(list.querySelectorAll('.server-item[data-server-id]'));
+    const existingMap = new Map(existingItems.map(el => [el.dataset.serverId, el]));
+    
+    // Keep track of current order to handle reordering if needed (though servers usually don't move much)
+    let lastNode = divider;
+
+    AppState.servers.forEach(server => {
+        const serverId = String(server.id);
+        let item = existingMap.get(serverId);
+        
+        if (!item) {
+            item = document.createElement('div');
+            item.className = 'server-item';
+            item.dataset.serverId = serverId;
+            item.addEventListener('click', () => window.selectServer(server.id));
+            item.addEventListener('contextmenu', (e) => showServerContextMenu(e, server));
+            
+            // Initial icon setup
+            updateServerIcon(item, server);
+        } else {
+            existingMap.delete(serverId); // Mark as visited
+        }
+        
+        // Update properties
+        item.title = server.name;
+        
+        if (AppState.currentServer && String(AppState.currentServer.id) === serverId) {
+            item.classList.add('active');
+            serverActivity.delete(serverId);
+            item.classList.remove('has-activity');
+            item.querySelector('.activity-dot')?.remove();
+        } else {
+            item.classList.remove('active');
+            if (serverActivity.has(serverId)) {
+                if (!item.classList.contains('has-activity')) {
+                    item.classList.add('has-activity');
+                    const dot = document.createElement('div');
+                    dot.className = 'activity-dot';
+                    item.appendChild(dot);
+                }
+            } else {
+                item.classList.remove('has-activity');
+                item.querySelector('.activity-dot')?.remove();
+            }
+        }
+
+        // Ensure correct order in DOM
+        if (item.previousSibling !== lastNode) {
+            // If it's not where it should be, move it
+            if (lastNode.nextSibling) {
+                list.insertBefore(item, lastNode.nextSibling);
+            } else {
+                list.appendChild(item);
+            }
+        }
+        lastNode = item;
+    });
+
+    // Remove any remaining items (servers that were deleted/left)
+    existingMap.forEach(el => el.remove());
+}
+
+function updateServerIcon(item, server) {
+    if (server.icon_url) {
+        const serverIconUrl = typeof getServerIconUrl === 'function' ? getServerIconUrl(server.id) : null;
+        if (serverIconUrl) {
+            // Check if already set to avoid flickering
+            const currentBg = item.style.backgroundImage;
+            if (!currentBg || !currentBg.includes(serverIconUrl)) {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = () => {
+                    item.style.backgroundImage = `url(${serverIconUrl})`;
+                    item.style.backgroundSize = 'cover';
+                    item.style.backgroundPosition = 'center';
+                    item.textContent = '';
+                    item.classList.add('has-icon');
+                };
+                img.onerror = () => {
+                    item.textContent = server.name.charAt(0).toUpperCase();
+                    item.classList.remove('has-icon');
+                    item.style.backgroundImage = '';
+                };
+                img.src = serverIconUrl;
+            }
+        }
+    } else {
+        item.textContent = server.name.charAt(0).toUpperCase();
+        item.classList.remove('has-icon');
+        item.style.backgroundImage = '';
+    }
+}
+
+async function selectServer(serverId, autoSelectDefault = true) {
+    console.log('[selectServer] Selecting server:', serverId);
+    document.querySelectorAll('.server-item').forEach(el => el.classList.remove('active'));
+    
+    // Hide server settings button by default
+    const serverSettingsBtn = document.getElementById('server-settings-btn');
+    
+    // Get channel header buttons
+    const addDmBtn = document.getElementById('add-dm-btn');
+    const channelMenuBtn = document.getElementById('channel-header-menu-btn');
+    const mobileMembersBtn = document.getElementById('mobile-members-btn');
+    const contentSubtitle = document.getElementById('content-subtitle');
+    
+    // Clear all typing state when switching servers
+    window.MessageState?.clearAllTypingState?.();
+    
+    if (serverId === 'home') {
+        // If we are already on the home screen, a second click should
+        // close any open chat and return to the welcome/home page rather
+        // than re-opening the most recent DM (see #home-double-click).
+        if (AppState.currentServer === null && !autoSelectDefault) {
+            AppState.currentChannel = null;
+            document.querySelector('.server-item.home')?.classList.add('active');
+            document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
+            document.getElementById('members-sidebar')?.classList.add('hidden');
+            mobileMembersBtn?.classList.add('hidden');
+            serverSettingsBtn?.classList.add('hidden');
+            addDmBtn?.classList.remove('hidden');
+            channelMenuBtn?.classList.add('hidden');
+            document.getElementById('content-title').textContent = 'Welcome';
+            if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+            history.pushState({ server: 'home' }, '', '/app');
+            window.MobileManager?.updateActiveNav?.();
+            return;
+        }
+        AppState.currentServer = null;
+        AppState.currentChannel = null;
+        document.querySelector('.server-item.home')?.classList.add('active');
+        document.getElementById('channel-header').querySelector('h2').textContent = 'Direct Messages';
+        document.getElementById('members-sidebar')?.classList.add('hidden');
+        mobileMembersBtn?.classList.add('hidden');
+        // Hide server settings button when at home
+        serverSettingsBtn?.classList.add('hidden');
+        // Show add DM button, hide server menu button
+        addDmBtn?.classList.remove('hidden');
+        channelMenuBtn?.classList.add('hidden');
+
+        if (!autoSelectDefault) {
+            document.getElementById('content-title').textContent = 'Welcome';
+            if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+        }
+        
+        // Update URL
+        history.pushState({ server: 'home' }, '', '/app');
+        try {
+            await loadFriendsList();
+        } catch (error) {
+            console.warn('[selectServer] Failed to load friends list for home view:', error);
+        }
+
+        // If autoSelectDefault is true, try to restore last DM (ONLY DMs)
+        if (autoSelectDefault && typeof autoOpenLastChat === 'function') {
+            await autoOpenLastChat(true);
+        } else if (autoSelectDefault) {
+            document.getElementById('content-title').textContent = 'Welcome';
+            if (contentSubtitle) contentSubtitle.textContent = 'Jump back into your conversations or create something new.';
+            document.getElementById('welcome-screen')?.classList.remove('hidden');
+            document.getElementById('messages-list')?.classList.add('hidden');
+            document.getElementById('message-input-container')?.classList.add('hidden');
+        }
+
+        window.MobileManager?.updateActiveNav?.();
+        
+        return;
+    }
+    
+    const server = AppState.servers.find(s => String(s.id) === String(serverId));
+    if (!server) {
+        console.warn('[selectServer] Server not found:', serverId);
+        return;
+    }
+    
+    AppState.currentServer = server;
+    // Clear current channel when switching servers to avoid showing old DM
+    AppState.currentChannel = null;
+    document.querySelector(`[data-server-id="${escapeCssSelector(serverId)}"]`)?.classList.add('active');
+    
+    const header = document.getElementById('channel-header');
+    if (header) {
+        const h2 = header.querySelector('h2');
+        if (h2) h2.textContent = server.name;
+    }
+    
+    document.getElementById('members-sidebar')?.classList.remove('hidden');
+    mobileMembersBtn?.classList.remove('hidden');
+    if (contentSubtitle) contentSubtitle.textContent = server.description || '';
+    const membersSubtitle = document.getElementById('members-sidebar-subtitle');
+    if (membersSubtitle) membersSubtitle.textContent = '';
+    const updateServerManagementControls = () => {
+        const canManage = String(server.owner_id) === String(AppState.currentUser?.id) || 
+                          window.hasPermission(serverId, 'server.manage') ||
+                          window.hasPermission(serverId, 'administrator');
+        if (serverSettingsBtn) {
+            serverSettingsBtn.classList.toggle('hidden', !canManage);
+        }
+    };
+    
+    // Start parallel data fetching
+    const dataPromises = [
+        PlexiAPI.getMyPermissions(serverId).then(perms => {
+            if (!perms.error) {
+                AppState.permissions = AppState.permissions || {};
+                AppState.permissions[serverId] = perms;
+                updateServerManagementControls();
+            }
+        }),
+        loadChannels(serverId, autoSelectDefault),
+        loadMembers(serverId)
+    ];
+    
+    updateServerManagementControls();
+    
+    // Hide add DM button, show server menu button
+    addDmBtn?.classList.add('hidden');
+    channelMenuBtn?.classList.remove('hidden');
+    
+    // Update URL
+    history.pushState({ server: serverId }, '', `/app/servers/${serverId}`);
+    
+    await Promise.all(dataPromises);
+    window.MobileManager?.updateActiveNav?.();
+    
+    if (!autoSelectDefault) return;
+
+    // Auto-select the default channel for this server
+    const channels = AppState.channels[serverId] || [];
+    if (channels.length > 0) {
+        // First try to find the server's configured default channel
+        let defaultChannel = null;
+        if (server.default_channel_id) {
+            defaultChannel = channels.find(c => String(c.id) === String(server.default_channel_id) && ['text', 'announcement'].includes(c.channel_type));
+        }
+        // If no default configured, find a channel named "general"
+        if (!defaultChannel) {
+            defaultChannel = channels.find(c => c.name.toLowerCase() === 'general' && ['text', 'announcement'].includes(c.channel_type));
+        }
+        // If still no match, just pick the first text-like channel
+        if (!defaultChannel) {
+            defaultChannel = channels.find(c => ['text', 'announcement'].includes(c.channel_type));
+        }
+        // Select the channel if found
+        if (defaultChannel) {
+            await window.selectChannel(defaultChannel.id);
+        }
+    }
+}
+
+async function loadChannels(serverId, autoSelect = true) {
+    const list = document.getElementById('channel-list');
+    const cached = await getCachedChannels(serverId);
+    if (cached.length > 0) {
+        AppState.channels[serverId] = cached;
+        renderChannelList(serverId);
+    } else {
+        // Show skeleton while loading
+        if (list && typeof renderSkeletonChannels === 'function') {
+            list.innerHTML = window.renderSkeletonChannels(5);
+        }
+    }
+    
+    const result = await PlexiAPI.getServerChannels(serverId);
+    if (result.error) {
+        window.showToast('Failed to load channels: ' + result.error.message, 'error');
+        if (list) {
+            list.innerHTML = `<div class="loading">Failed to load channels</div>`;
+        }
+        return;
+    }
+    
+    AppState.channels[serverId] = Array.isArray(result) ? result : [];
+    await cacheChannels(serverId, AppState.channels[serverId]);
+    renderChannelList(serverId);
+    
+    if (autoSelect && AppState.channels[serverId].length > 0 && !AppState.currentChannel) {
+        const textChannel = AppState.channels[serverId].find(c => ['text', 'announcement'].includes(c.channel_type));
+        if (textChannel) window.selectChannel(textChannel.id);
+    }
+}
+
+function renderChannelList(serverId) {
+    const list = document.getElementById('channel-list');
+    if (!list) return;
+    
+    const channels = AppState.channels[serverId] || [];
+    const categories = channels.filter(c => c.channel_type === 'category');
+    const uncategorized = channels.filter(c => !c.category_id && c.channel_type !== 'category');
+    
+    list.innerHTML = '';
+    
+    const addChannelBtn = document.createElement('div');
+    addChannelBtn.className = 'channel-category';
+    addChannelBtn.innerHTML = `
+        <span>Channels</span>
+        <button class="add-channel-btn" title="Create Channel">
+            <i class="ph ph-plus"></i>
+        </button>
+    `;
+    addChannelBtn.querySelector('.add-channel-btn').addEventListener('click', () => {
+        if (typeof window.openCreateChannelModal === 'function') {
+            window.openCreateChannelModal();
+        } else {
+            window.openModal('create-channel-modal');
+        }
+    });
+    list.appendChild(addChannelBtn);
+    
+    uncategorized.forEach(channel => {
+        list.appendChild(createChannelItem(channel));
+    });
+    
+    categories.forEach(category => {
+        const catEl = document.createElement('div');
+        catEl.className = 'channel-category';
+        catEl.innerHTML = `<span>${window.escapeHtml(category.name)}</span>`;
+        list.appendChild(catEl);
+        
+        channels.filter(c => c.category_id === category.id).forEach(channel => {
+            list.appendChild(createChannelItem(channel));
+        });
+    });
+}
+
+function createChannelItem(channel) {
+    const item = document.createElement('div');
+    item.className = 'channel-item';
+    item.dataset.channelId = channel.id;
+    item.setAttribute('role', 'button');
+    item.tabIndex = 0;
+    item.setAttribute('aria-label', `${channel.channel_type} channel ${channel.name}`);
+    
+    const isVoice = channel.channel_type === 'voice' || channel.channel_type === 'stage';
+    const icon = isVoice 
+        ? '<i class="ph ph-speaker-high"></i>'
+        : '<i class="ph ph-hash"></i>';
+    
+    const unreadCount = AppState.unreadCounts[channel.id] || 0;
+    const badgeHtml = unreadCount > 0 
+        ? `<span class="unread-count-badge">${unreadCount > 99 ? '99+' : unreadCount}</span>` 
+        : '';
+    
+    item.innerHTML = `${icon}<span>${window.escapeHtml(channel.name)}</span>${badgeHtml}`;
+    
+    if (AppState.currentChannel?.id === channel.id) {
+        item.classList.add('active');
+        item.setAttribute('aria-current', 'page');
+    }
+    const closeMobilePanels = () => {
+        if (window.MobileManager?.isMobile) {
+            window.MobileManager.closeAllSidebars?.();
+        }
+    };
+    
+    // Voice channels have different behavior
+    if (isVoice) {
+        item.classList.add('voice-channel');
+        item.addEventListener('click', () => {
+            if (typeof VoiceManager !== 'undefined') {
+                if (VoiceManager.currentChannelId === channel.id) {
+                    VoiceManager.leaveChannel();
+                } else {
+                    VoiceManager.joinChannel(channel.id);
+                }
+                closeMobilePanels();
+            } else {
+                window.showToast('Voice module not loaded', 'error');
+            }
+        });
+    } else {
+        item.addEventListener('click', () => {
+            window.selectChannel(channel.id);
+            closeMobilePanels();
+        });
+    }
+    item.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            item.click();
+        }
+    });
+    
+    item.addEventListener('contextmenu', (e) => showChannelContextMenu(e, channel));
+    
+    // Prefetch messages on hover for immediate channel switching
+    if (!isVoice) {
+        item.addEventListener('mouseenter', () => {
+            if (AppState.currentChannel?.id === channel.id) return;
+            if (AppState.messages[channel.id]?.length > 0) return;
+            _queuePrefetch([channel.id]);
+        });
+    }
+    
+    return item;
+}
+
+// Eager prefetch queue: loads recent channels in background, 1 at a time
+
+export {
+  loadServers,
+  serverActivity,
+  hasPermission,
+  renderServerList,
+  updateServerIcon,
+  selectServer,
+  loadChannels,
+  renderChannelList,
+  createChannelItem,
+};

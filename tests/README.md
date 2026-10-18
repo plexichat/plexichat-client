@@ -1,46 +1,116 @@
 # Tests
 
-This directory contains all tests for the Plexichat client application.
+This directory contains the tests for the Plexichat client.
 
-## Structure
+## Overview
+
+The client has three test suites:
+
+- **Unit** (`tests/unit/`) — fast, in-process tests driven by Node's built-in
+  test runner. They cover pure logic (PlexiSum, PlexiScribe, sanitizers,
+  formatters) and DOM/`window` behaviour through happy-dom, and run without a
+  browser.
+- **End-to-end** (`tests/e2e/`) — Playwright tests that run in a real browser.
+  They verify authentication, navigation, security headers, and session
+  behavior.
+- **Benchmarks** (`tests/bench/`) — PlexiSum function benchmarks.
+
+## Directory structure
 
 ```
 tests/
-├── e2e/   # Playwright smoke coverage
-└── unit/  # Python unit tests for the Flask client and helper modules
+├── unit/   # Node test-runner suites (*.test.mjs) and shared helpers
+├── e2e/    # Playwright end-to-end tests
+└── bench/  # PlexiSum micro-benchmarks (*.bench.mjs)
 ```
 
-## Running tests
+For details about the browser suites, see `tests/e2e/README.md`.
 
-### Python unit tests
+## Prerequisites
+
+Before you run the tests, make sure you have:
+
+- Node.js and npm installed
+- Project dependencies installed (`npm install`)
+- For the end-to-end suite, Playwright browsers installed (`npx playwright install`)
+
+## Run tests
+
+### Run the unit suite
+
+The unit suite uses Node's built-in test runner (the glob is expanded by the
+shell, so it is left unquoted):
 
 ```bash
-pytest tests/unit/
+node --test tests/unit/*.test.mjs
 ```
 
-### Playwright E2E tests
+### Run the end-to-end suite
 
-Fast default run:
+The default suite runs against Chromium with the Vite server at `http://localhost:5173`:
 
 ```bash
 npx playwright test --project=chromium
 ```
 
-Optional full browser matrix:
+You can also use the npm script, which runs the same command:
+
+```bash
+npm test
+```
+
+The default configuration starts a Vite preview server and a temporary backend. To use this default, don't set `TEST_BASE_URL` or `PLAYWRIGHT_NO_BACKEND`.
+
+#### Run tests against all browsers
+
+To run the full browser matrix (Chromium, Firefox, WebKit, and tablet):
 
 ```bash
 PLAYWRIGHT_ALL_PROJECTS=1 npx playwright test
 ```
 
-### Playwright UI mode
+#### Run in UI mode
+
+To debug tests interactively:
 
 ```bash
 npx playwright test --ui
 ```
 
-## Coverage at a glance
+#### Run against a different server
 
-- `unit/` covers Flask routes, configuration loading, security helpers, session handling, and wrapper modules
-- `e2e/` covers auth rendering, protected-route redirects, response/header security checks, navigation, and session flows
+To point tests at an already-running client instance:
 
-See the nested READMEs in `tests/unit/` and `tests/e2e/` for more detail.
+```bash
+TEST_BASE_URL=http://localhost:3000 npx playwright test
+```
+
+When you set `TEST_BASE_URL`, automatic backend startup is disabled.
+
+### Run the benchmarks
+
+```bash
+npm run bench
+```
+
+## Test coverage
+
+The `unit/` directory covers, among other things:
+
+- PlexiSum and PlexiScribe engines and their shared parity case table
+- Settings writers (theme, accent, layout) and their cloud-sync behaviour
+- Sanitizers, formatters, and other pure helpers
+- Cross-module contracts (global bridges, dual-store consistency)
+
+The `e2e/` directory covers:
+
+- Authentication rendering
+- Protected-route redirects
+- Response and header security checks
+- Navigation and deep linking
+- Session flows
+
+## Related documentation
+
+- [Playwright configuration](../../plexichat-client/playwright.config.js)
+- [E2E test details](e2e/README.md)

@@ -1,0 +1,201 @@
+
+
+export async function showEditProfileModal() {
+    let modal = document.getElementById('edit-profile-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'edit-profile-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h2><i class="ph ph-user"></i> Edit Profile</h2>
+                    <button class="icon-btn" data-close>&times;</button>
+                </div>
+                <form id="edit-profile-form">
+                    <div class="form-group">
+                        <label for="profile-bio">Bio</label>
+                        <textarea id="profile-bio" class="form-input" rows="3" maxlength="1000" placeholder="Tell the world about yourself..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col">
+                            <label for="profile-status">Custom Status</label>
+                            <input type="text" id="profile-status" class="form-input" maxlength="128" placeholder="What are you up to?">
+                        </div>
+                        <div class="form-group col">
+                            <label for="profile-status-emoji">Status Emoji</label>
+                            <input type="text" id="profile-status-emoji" class="form-input" maxlength="32" placeholder="💻">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col">
+                            <label for="profile-pronouns">Pronouns</label>
+                            <input type="text" id="profile-pronouns" class="form-input" maxlength="40" placeholder="they/them">
+                        </div>
+                        <div class="form-group col">
+                            <label for="profile-location">Location</label>
+                            <input type="text" id="profile-location" class="form-input" maxlength="100" placeholder="San Francisco, CA">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-timezone">Timezone</label>
+                        <input type="text" id="profile-timezone" class="form-input" maxlength="64" placeholder="America/Los_Angeles">
+                    </div>
+                    <div class="form-group">
+                        <label for="profile-banner">Banner Image URL</label>
+                        <input type="url" id="profile-banner" class="form-input" placeholder="https://example.com/banner.png">
+                    </div>
+                    <div class="settings-card">
+                        <h3>Social Links</h3>
+                        <div class="form-group">
+                            <label for="profile-github">GitHub</label>
+                            <input type="url" id="profile-github" class="form-input" placeholder="https://github.com/username">
+                        </div>
+                        <div class="form-group">
+                            <label for="profile-twitter">Twitter</label>
+                            <input type="url" id="profile-twitter" class="form-input" placeholder="https://twitter.com/username">
+                        </div>
+                        <div class="form-group">
+                            <label for="profile-website">Website</label>
+                            <input type="url" id="profile-website" class="form-input" placeholder="https://yoursite.com">
+                        </div>
+                    </div>
+                    <div id="edit-profile-error" class="error-message"></div>
+                    <div class="modal-actions">
+                        <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Profile</button>
+                    </div>
+                </form>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+
+        // The submit listener is bound ONCE at modal creation, so it must not
+        // close over per-open locals. Prefill state lives on the modal
+        // element and is refreshed on every open below.
+        modal._prefilled = false;
+        modal._existingSocialLinks = [];
+
+        modal.querySelector('#edit-profile-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errorEl = modal.querySelector('#edit-profile-error');
+            errorEl.textContent = '';
+
+            const prefilled = modal._prefilled;
+            const existingSocialLinks = modal._existingSocialLinks;
+
+            const socialLinks = [];
+            // Preserve any existing links for platforms the modal does not edit
+            // (e.g. linkedin, youtube) so saving never silently drops them.
+            // The three editable platforms below are authoritative: a cleared
+            // input must clear the stored link, so they are NOT carried over
+            // from the existing set.
+            const editedPlatforms = ['github', 'twitter', 'website'];
+            const byPlatform = {};
+            if (Array.isArray(existingSocialLinks)) {
+                existingSocialLinks.forEach(link => {
+                    if (
+                        link &&
+                        link.platform &&
+                        !editedPlatforms.includes(link.platform)
+                    ) {
+                        byPlatform[link.platform] = link.url;
+                    }
+                });
+            }
+            const github = modal.querySelector('#profile-github').value.trim();
+            const twitter = modal.querySelector('#profile-twitter').value.trim();
+            const website = modal.querySelector('#profile-website').value.trim();
+            if (github) byPlatform.github = github;
+            if (twitter) byPlatform.twitter = twitter;
+            if (website) byPlatform.website = website;
+            Object.entries(byPlatform).forEach(([platform, url]) => {
+                if (url) socialLinks.push({ platform, url });
+            });
+
+            const bio = modal.querySelector('#profile-bio').value.trim();
+            const pronouns = modal.querySelector('#profile-pronouns').value.trim();
+            const location = modal.querySelector('#profile-location').value.trim();
+            const timezone = modal.querySelector('#profile-timezone').value.trim();
+            const banner = modal.querySelector('#profile-banner').value.trim();
+
+            // Clearing semantics: the server treats an omitted/null field as
+            // "leave unchanged" and an empty string as "clear this field"
+            // ([] for social_links). Inputs are prefilled with the current
+            // values, so a field the user emptied is sent as "" and actually
+            // cleared. If prefill FAILED we never send empty values, because
+            // an empty input would then reflect missing data, not intent.
+            // Arrays (social_links) only count as "present" when non-empty —
+            // [] is truthy but would wipe stored links on a prefill failure.
+            const field = (name, value) => {
+                if (
+                    prefilled ||
+                    (value && (!Array.isArray(value) || value.length))
+                ) {
+                    data[name] = value;
+                }
+            };
+            const data = {};
+            field('bio', bio);
+            field('pronouns', pronouns);
+            field('location', location);
+            field('timezone', timezone);
+            field('banner_url', banner);
+            field('social_links', socialLinks);
+
+            const status = modal.querySelector('#profile-status').value.trim();
+            const statusEmoji = modal.querySelector('#profile-status-emoji').value.trim();
+            field('status', status);
+            field('status_emoji', statusEmoji);
+
+            const result = await PlexiAPI.updateMyProfile(data);
+            if (result.error) {
+                errorEl.textContent = result.error.message;
+            } else {
+                window.showToast('Profile updated!', 'success');
+                modal.classList.add('hidden');
+            }
+        });
+    }
+
+    try {
+        const resp = await PlexiAPI.getUserProfile(AppState.currentUser?.id);
+        // The API wraps the profile under ``profile``; fall back to a flat
+        // object so prefill works regardless of envelope shape.
+        const profile = (resp && resp.profile) ? resp.profile : (resp || {});
+        if (!resp || resp.error) {
+            modal._existingSocialLinks = [];
+            modal._prefilled = false;
+        } else {
+            modal._prefilled = true;
+            modal.querySelector('#profile-bio').value = profile.bio || '';
+            modal.querySelector('#profile-status').value =
+                profile.custom_status_text || profile.status || '';
+            modal.querySelector('#profile-status-emoji').value =
+                profile.custom_status_emoji || profile.status_emoji || '';
+            modal.querySelector('#profile-pronouns').value = profile.pronouns || '';
+            modal.querySelector('#profile-location').value = profile.location || '';
+            modal.querySelector('#profile-timezone').value = profile.timezone || '';
+            modal.querySelector('#profile-banner').value = profile.banner_url || '';
+            // Only treat social_links as loaded when it is actually a
+            // non-empty array; [] must not count as a successful prefill.
+            if (Array.isArray(profile.social_links) && profile.social_links.length) {
+                modal._existingSocialLinks = profile.social_links;
+                profile.social_links.forEach(link => {
+                    const field = modal.querySelector(`#profile-${link.platform}`);
+                    if (field) field.value = link.url;
+                });
+            } else {
+                modal._existingSocialLinks = [];
+            }
+        }
+    } catch {
+        modal._prefilled = false;
+        modal._existingSocialLinks = [];
+    }
+
+    modal.classList.remove('hidden');
+}

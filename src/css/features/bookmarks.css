@@ -1,0 +1,94 @@
+/**
+ * Plexichat Bookmarks Styles
+ */
+
+#bookmarks-list.feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    list-style: none;
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+#bookmarks-list .feature-list-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+#bookmarks-list .feature-list-item:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent);
+}
+
+#bookmarks-list .feature-item-icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent);
+    border-radius: var(--radius);
+    color: #fff;
+    font-size: 14px;
+}
+
+#bookmarks-list .feature-item-content {
+    flex: 1;
+    min-width: 0;
+}
+
+#bookmarks-list .feature-item-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.4;
+    margin-bottom: 2px;
+}
+
+#bookmarks-list .feature-item-preview {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 4px;
+}
+
+#bookmarks-list .feature-item-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+#bookmarks-list .feature-item-remove {
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-size: 14px;
+}
+
+#bookmarks-list .feature-item-remove:hover {
+    background: rgb(239, 68, 68, 0.1);
+    border-color: rgb(239, 68, 68, 0.3);
+    color: #ef4444;
+}

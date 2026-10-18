@@ -1,0 +1,847 @@
+/**
+ * Plexichat Join System - Client Support
+ * 
+ * This module provides client-side support for the Join system:
+ * - Display Joined server indicators
+ * - Show remote users in member lists
+ * - Handle cross-instance messaging UI
+ * - Join indicator badges
+ */
+
+/**
+ * Scheme allow-list for remote-user media URLs (mirrors the
+ * MessageRenderer._normalizeMediaUrl pattern). Returns '' when the URL is
+ * unsafe so callers can fall back to a default asset.
+ */
+function joinSafeMediaUrl(url) {
+    if (!url) return '';
+    const trimmed = String(url).trim();
+    const lower = trimmed.toLowerCase();
+    // Reject protocol-relative URLs explicitly: "/" is in the allow list and
+    // "//host/path".startsWith("/") is true, so without this guard
+    // "//evil.example/x" survived to an <img src> and loaded an off-site
+    // resource (leaking the viewer's IP to a remote instance). Mirrors
+    // MessageRenderer._normalizeMediaUrl.
+    //
+    // A browser's URL parser treats a backslash as a forward slash for
+    // http(s), so "/\host", "\/host" and "\\host" open the same off-site
+    // authority as "//host" — reject a leading pair drawn from both
+    // separators, not just "//". (Same rule as
+    // plexiscribe/collaboration.js::isSafeUrl.)
+    if (/^[/\\][/\\]/.test(trimmed)) return '';
+    const allowed = ['http:', 'https:', '/'];
+    if (!allowed.some((scheme) => lower.startsWith(scheme))) return '';
+    return trimmed;
+}
+
+// Status values style the Join panel dot via .Join-status.<state> (see
+// join.css). Only the states the stylesheet knows are admitted as classes;
+// anything else renders as text only, so a hostile status can neither break
+// out of the class attribute nor smuggle markup into it.
+const JOIN_KNOWN_STATUSES = ['active', 'pending', 'broken'];
+
+function joinStatusClass(status) {
+    const state = String(status ?? '').toLowerCase();
+    return JOIN_KNOWN_STATUSES.includes(state) ? `Join-status ${state}` : 'Join-status';
+}
+
+var PlexiJoin = window.PlexiJoin || {
+    // Active Joins cache
+    activeJoins: new Map(),
+    
+    // Remote user cache (instance_id:user_id -> user_data)
+    remoteUsers: new Map(),
+    
+    // Initialization state
+    initialized: false,
+    
+    /**
+     * Initialize Join client support
+     */
+    init() {
+        if (this.initialized) return;
+        
+        console.log('[Join] Initializing client support');
+        
+        // Load active Joins
+        this.loadJoins();
+        
+        // Set up WebSocket listener for Join events
+        this.setupWebSocketListener();
+        
+        // Add Join indicators to existing UI
+        this.addJoinIndicators();
+        
+        this.initialized = true;
+    },
+    
+    /**
+     * Load active Joins from API
+     */
+    async loadJoins() {
+        try {
+            const response = await PlexiAPI.request('/Join/list');
+            if (response && response.error) {
+                console.warn('[Join] Failed to load Joins:', response.error.message || response.error);
+                return;
+            }
+            if (response && response.Joins) {
+                response.Joins.forEach(Join => {
+                    if (Join.status === 'active') {
+                        this.activeJoins.set(Join.Join_id, Join);
+                    }
+                });
+                console.log(`[Join] Loaded ${this.activeJoins.size} active Joins`);
+            }
+        } catch {
+            console.log('[Join] No Joins loaded (may not be licensed)');
+        }
+    },
+    
+    /**
+     * Set up WebSocket listener for Join events
+     */
+    setupWebSocketListener() {
+        // Listen for Join-related WebSocket events
+        if (window.PlexiWebSocket && window.PlexiWebSocket.addEventListener) {
+            window.PlexiWebSocket.addEventListener('Join_status', (event) => {
+                this.handleJoinStatusUpdate(event.detail);
+            });
+            
+            window.PlexiWebSocket.addEventListener('Join_message', (event) => {
+                this.handleJoinMessage(event.detail);
+            });
+        }
+    },
+    
+    /**
+     * Handle Join status update from WebSocket
+     */
+    handleJoinStatusUpdate(data) {
+        console.log('[Join] Status update:', data);
+        
+        switch (data.type) {
+            case 'Join_created':
+                this.activeJoins.set(data.Join_id, data);
+                this.showJoinNotification(`Join established with ${data.remote_instance_id}`);
+                break;
+            case 'Join_broken':
+                this.activeJoins.delete(data.Join_id);
+                this.showJoinNotification(`Join with ${data.remote_instance_id} has been broken`);
+                break;
+            case 'Join_request':
+                this.showJoinRequestNotification(data);
+                break;
+        }
+        
+        // Refresh UI
+        this.addJoinIndicators();
+    },
+    
+    /**
+     * Handle Join message from WebSocket
+     */
+    handleJoinMessage(data) {
+        console.log('[Join] Message received:', data);
+        
+        switch (data.message_type) {
+            case 'channel_message':
+                this.handleRemoteMessage(data);
+                break;
+            case 'user_dm':
+                this.handleRemoteDM(data);
+                break;
+            case 'typing':
+                this.handleRemoteTyping(data);
+                break;
+            case 'presence':
+                this.handleRemotePresence(data);
+                break;
+        }
+    },
+    
+    /**
+     * Handle channel message from remote instance
+     */
+    handleRemoteMessage(data) {
+        const { channel_id, author, content, instance_id } = data.payload;
+        
+        // Cache remote user
+        const userKey = `${instance_id}:${author.id}`;
+        this.remoteUsers.set(userKey, {
+            ...author,
+            instance_id,
+            is_remote: true
+        });
+        
+        // Add message to channel if currently viewing
+        if (window.PlexiChannels && window.PlexiChannels.currentChannelId === channel_id) {
+            window.PlexiMessages?.renderRemoteMessage({
+                id: `remote_${Date.now()}`,
+                author_id: author.id,
+                author: this.formatRemoteUser(author, instance_id),
+                content: content,
+                created_at: Date.now(),
+                is_remote: true,
+                instance_id
+            });
+        }
+    },
+    
+    /**
+     * Handle remote DM
+     */
+    handleRemoteDM(data) {
+        const { author, content, instance_id } = data.payload;
+        
+        // Show notification
+        this.showJoinNotification(`New message from ${author.username} (remote)`);
+        
+        // Update DM list
+        if (window.PlexiFriends) {
+            window.PlexiFriends.addOrUpdateDM({
+                user: this.formatRemoteUser(author, instance_id),
+                last_message: content,
+                is_remote: true,
+                instance_id
+            });
+        }
+    },
+    
+    /**
+     * Handle remote typing indicator
+     */
+    handleRemoteTyping(data) {
+        const { channel_id, user_id, instance_id } = data.payload;
+        
+        // Show typing indicator in channel
+        if (window.PlexiTyping && window.PlexiChannels?.currentChannelId === channel_id) {
+            const userKey = `${instance_id}:${user_id}`;
+            const user = this.remoteUsers.get(userKey);
+            
+            window.PlexiTyping.showRemoteTyping({
+                user_id: user_id,
+                username: user?.username || 'Remote User',
+                instance_id,
+                is_remote: true
+            });
+        }
+    },
+    
+    /**
+     * Handle remote presence update
+     */
+    handleRemotePresence(data) {
+        const { user_id, status, instance_id } = data.payload;
+        
+        // Update cached user presence
+        const userKey = `${instance_id}:${user_id}`;
+        const user = this.remoteUsers.get(userKey);
+        if (user) {
+            user.presence = status;
+            this.remoteUsers.set(userKey, user);
+        }
+        
+        // Update UI
+        this.updateRemoteUserPresence(user_id, instance_id, status);
+    },
+    
+    /**
+     * Format remote user for display
+     */
+    formatRemoteUser(user, instance_id) {
+        return {
+            ...user,
+            id: user.id,
+            username: user.username,
+            discriminator: user.discriminator || '0000',
+            avatar_url: user.avatar_url,
+            is_remote: true,
+            instance_id,
+            display_name: `${user.username}@${instance_id.slice(0, 8)}...`,
+            badge: {
+                type: 'Join',
+                text: 'Join',
+                color: '#00b894'
+            }
+        };
+    },
+    
+    /**
+     * Add Join indicators to UI
+     */
+    addJoinIndicators() {
+        if (this.activeJoins.size === 0) return;
+        
+        // Add Join badge to server list
+        this.addJoinServerBadges();
+        
+        // Add Join indicator to channel member lists
+        this.addJoinMemberIndicators();
+        
+        // Add Join icon to header
+        this.addJoinHeaderIcon();
+    },
+    
+    /**
+     * Add Join badges to servers in the server list
+     */
+    addJoinServerBadges() {
+        // Find Joined servers and add Join badge
+        document.querySelectorAll('.server-item').forEach(serverEl => {
+            
+            // Check if this server has active Joins
+            this.activeJoins.forEach(Join => {
+                // This would check server mappings in a full implementation
+                if (!serverEl.querySelector('.Join-badge')) {
+                    const badge = document.createElement('div');
+                    badge.className = 'Join-badge';
+                    badge.innerHTML = '<i class="ph ph-sign-in"></i>';
+                    badge.title = `Joined with ${Join.remote_instance_id}`;
+                    serverEl.appendChild(badge);
+                }
+            });
+        });
+    },
+    
+    /**
+     * Add Join indicators to member list
+     */
+    addJoinMemberIndicators() {
+        // Add 'Joined Members' section to member list
+        const memberList = document.querySelector('.member-list');
+        if (!memberList) return;
+        
+        // Check if Joined section already exists
+        if (memberList.querySelector('.Joined-members-section')) return;
+        
+        // Add Joined members section
+        const JoinedSection = document.createElement('div');
+        JoinedSection.className = 'Joined-members-section';
+        JoinedSection.innerHTML = `
+            <h3 class="member-category">
+                <i class="ph ph-sign-in"></i> Joined Members
+                <span class="count">${this.remoteUsers.size}</span>
+            </h3>
+            <div class="Joined-members-list"></div>
+        `;
+        
+        memberList.appendChild(JoinedSection);
+        
+        // Populate Joined members
+        const JoinedList = JoinedSection.querySelector('.Joined-members-list');
+        this.remoteUsers.forEach((user) => {
+            const memberEl = this.createRemoteMemberElement(user);
+            JoinedList.appendChild(memberEl);
+        });
+    },
+    
+    /**
+     * Create remote member element
+     *
+     * SECURITY: username / custom_status are user-controlled strings that end
+     * up in the member list, so they are set via textContent (never
+     * interpolated into innerHTML). The avatar URL goes through a scheme
+     * allow-list (mirrors MessageRenderer._normalizeMediaUrl) so a hostile
+     * javascript:/data: URL can never reach an <img src>.
+     */
+    createRemoteMemberElement(user) {
+        const el = document.createElement('div');
+        el.className = 'member-item remote-member';
+        el.dataset.userId = user.id;
+        el.dataset.instanceId = user.instance_id;
+
+        const avatarWrap = document.createElement('div');
+        avatarWrap.className = 'member-avatar';
+        const img = document.createElement('img');
+        img.src = joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png';
+        img.alt = '';
+        const statusIndicator = document.createElement('div');
+        statusIndicator.className =
+            'status-indicator ' +
+            String(user.presence || 'offline').replace(/[^a-z-]/gi, '');
+        const joinIndicator = document.createElement('div');
+        joinIndicator.className = 'Join-indicator';
+        joinIndicator.title = 'Remote user via Join';
+        avatarWrap.appendChild(img);
+        avatarWrap.appendChild(statusIndicator);
+        avatarWrap.appendChild(joinIndicator);
+
+        const info = document.createElement('div');
+        info.className = 'member-info';
+        const name = document.createElement('div');
+        name.className = 'member-name';
+        name.textContent = user.username;
+        const badge = document.createElement('span');
+        badge.className = 'Join-badge-small';
+        badge.textContent = 'Join';
+        name.appendChild(badge);
+        const statusLine = document.createElement('div');
+        statusLine.className = 'member-status';
+        statusLine.textContent = user.custom_status || 'Remote User';
+        info.appendChild(name);
+        info.appendChild(statusLine);
+
+        el.appendChild(avatarWrap);
+        el.appendChild(info);
+
+        el.addEventListener('click', () => this.showRemoteUserProfile(user));
+
+        return el;
+    },
+    
+    /**
+     * Update remote user presence in UI.
+     *
+     * The ids arrive over federated WS payloads and can contain any
+     * characters, so they are matched against dataset properties in JS
+     * instead of being interpolated into an attribute selector: a quote,
+     * bracket, or backslash in an id must match nothing, never break the
+     * lookup (throw) or widen it.
+     */
+    updateRemoteUserPresence(userId, instanceId, status) {
+        const wantedUser = String(userId ?? '');
+        const wantedInstance = String(instanceId ?? '');
+        const memberEl = [...document.querySelectorAll('.member-item')].find(
+            (el) => el.dataset.userId === wantedUser && el.dataset.instanceId === wantedInstance
+        );
+        
+        if (memberEl) {
+            const indicator = memberEl.querySelector('.status-indicator');
+            if (indicator) {
+                // Presence status arrives over federated WS payloads; strip
+                // everything outside the [a-z-] charset (same filter used in
+                // createRemoteMemberElement) before it reaches className.
+                indicator.className =
+                    'status-indicator ' +
+                    String(status || 'offline').replace(/[^a-z-]/gi, '');
+            }
+        }
+    },
+    
+    /**
+     * Show remote user profile
+     *
+     * SECURITY: ``user`` is a federated payload. The avatar URL passes the
+     * scheme allow-list, but ``joinSafeMediaUrl`` only vouches for the scheme
+     * — a value like ``https://evil/x" onerror="...`` still contains quote
+     * characters. Assign it through the ``img.src`` DOM property (as
+     * ``createRemoteMemberElement`` does) instead of interpolating it into
+     * the modal markup, so it can never break out of the attribute and
+     * inject a live event handler.
+     */
+    showRemoteUserProfile(user) {
+        // Create modal for remote user profile
+        const modal = document.createElement('div');
+        modal.className = 'modal remote-user-profile';
+        modal.innerHTML = `
+            <div class="modal-backdrop"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div class="user-banner Joined"></div>
+                    <div class="user-avatar-large">
+                        <img alt="">
+                        <div class="Join-badge-overlay" title="Joined User">
+                            <i class="ph ph-sign-in"></i>
+                        </div>
+                    </div>
+                    <button class="modal-close">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <h2></h2>
+                    <div class="remote-badge">
+                        <i class="ph ph-sign-in"></i> Joined User from <span class="remote-instance-id"></span>...
+                    </div>
+                    <div class="user-actions">
+                        <button class="btn btn-primary" type="button">
+                            <i class="ph ph-chat-text"></i> Send Message
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(modal);
+
+        // SECURITY: the avatar URL is federated input. Set it via the DOM
+        // property, never an interpolated HTML attribute — see the method
+        // docstring.
+        modal.querySelector('.user-avatar-large img').src =
+            joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png';
+
+        // Username and instance_id are user-controlled (federated WS
+        // payloads): both are set as text, never interpolated into markup.
+        modal.querySelector('.modal-body h2').textContent = user.username;
+        modal.querySelector('.remote-instance-id').textContent =
+            String(user.instance_id || '').slice(0, 12);
+
+        // SECURITY: no inline onclick handler — user.id / user.instance_id
+        // from remote payloads must never pass through an HTML attribute.
+        // The button handler closes over the parsed user object instead.
+        modal
+            .querySelector('.user-actions .btn-primary')
+            .addEventListener('click', () => {
+                this.startRemoteDM(user.id, user.instance_id);
+            });
+
+        // Close on backdrop click
+        modal.querySelector('.modal-backdrop').addEventListener('click', () => {
+            modal.remove();
+        });
+        
+        modal.querySelector('.modal-close').addEventListener('click', () => {
+            modal.remove();
+        });
+    },
+    
+    /**
+     * Start DM with remote user
+     */
+    async startRemoteDM(userId, instanceId) {
+        console.log(`[Join] Starting DM with remote user ${userId}@${instanceId}`);
+        
+        // Find the Join for this instance
+        let targetJoin = null;
+        this.activeJoins.forEach(Join => {
+            if (Join.remote_instance_id === instanceId) {
+                targetJoin = Join;
+            }
+        });
+        
+        if (!targetJoin) {
+            alert('No active Join found for this user\'s instance');
+            return;
+        }
+        
+        // Create or open DM conversation
+        if (window.PlexiFriends) {
+            window.PlexiFriends.openOrCreateDM({
+                user_id: userId,
+                instance_id: instanceId,
+                Join_id: targetJoin.Join_id,
+                is_remote: true
+            });
+        }
+    },
+    
+    /**
+     * Send message through Join
+     */
+    async sendJoinMessage(JoinId, channelId, content) {
+        try {
+            const response = await PlexiAPI.request(`/Join/${JoinId}/message`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    message_type: 'channel_message',
+                    payload: {
+                        channel_id: channelId,
+                        content: content,
+                        author_id: window.AppState?.currentUser?.id
+                    }
+                })
+            });
+
+            if (response && response.error) {
+                const message = response.error.message || 'Join message rejected';
+                console.error('[Join] Failed to send message:', message);
+                throw new Error(message);
+            }
+
+            return response;
+        } catch (err) {
+            console.error('[Join] Failed to send message:', err);
+            throw err;
+        }
+    },
+    
+    /**
+     * Show Join notification
+     */
+    showJoinNotification(message) {
+        if (window.PlexiNotifications) {
+            window.PlexiNotifications.show({
+                title: 'Join',
+                message: message,
+                type: 'info',
+                icon: 'Join'
+            });
+        } else {
+            console.log('[Join] Notification:', message);
+        }
+    },
+    
+    /**
+     * Show Join request notification.
+     *
+     * SECURITY: remote_instance_id and request_id are federated input from
+     * the requesting instance. The instance id is set as text, and the
+     * buttons close over the raw request id via listeners — no inline
+     * onclick attributes, so a quote-breaking id reaches fetch(), never
+     * markup (same pattern as showRemoteUserProfile).
+     */
+    showJoinRequestNotification(data) {
+        const notification = document.createElement('div');
+        notification.className = 'Join-request-notification';
+
+        const content = document.createElement('div');
+        content.className = 'notification-content';
+
+        const icon = document.createElement('div');
+        icon.className = 'notification-icon';
+        icon.innerHTML = '<i class="ph ph-sign-in"></i>';
+
+        const text = document.createElement('div');
+        text.className = 'notification-text';
+        const heading = document.createElement('h4');
+        heading.textContent = 'Join Request';
+        const paragraph = document.createElement('p');
+        paragraph.textContent = `${data.remote_instance_id} wants to establish a Join`;
+        text.appendChild(heading);
+        text.appendChild(paragraph);
+
+        const actions = document.createElement('div');
+        actions.className = 'notification-actions';
+        const approveButton = document.createElement('button');
+        approveButton.className = 'btn btn-success';
+        approveButton.textContent = 'Approve';
+        approveButton.addEventListener('click', () => {
+            this.approveRequest(data.request_id);
+        });
+        const rejectButton = document.createElement('button');
+        rejectButton.className = 'btn btn-danger';
+        rejectButton.textContent = 'Reject';
+        rejectButton.addEventListener('click', () => {
+            this.rejectRequest(data.request_id);
+        });
+        actions.appendChild(approveButton);
+        actions.appendChild(rejectButton);
+
+        content.appendChild(icon);
+        content.appendChild(text);
+        content.appendChild(actions);
+        notification.appendChild(content);
+
+        document.body.appendChild(notification);
+
+        // Auto-remove after 30 seconds
+        setTimeout(() => notification.remove(), 30000);
+    },
+    
+    /**
+     * Approve Join request
+     */
+    async approveRequest(requestId) {
+        try {
+            const response = await PlexiAPI.request(`/Join/${requestId}/approve`, {
+                method: 'POST',
+                body: JSON.stringify({
+                    selected_servers: [] // Would be populated from UI
+                })
+            });
+
+            if (response && response.error) {
+                console.error('[Join] Failed to approve request:', response.error.message || response.error);
+                alert('Failed to approve Join request' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
+            this.showJoinNotification('Join request approved');
+            this.loadJoins(); // Reload Joins
+        } catch (err) {
+            console.error('[Join] Failed to approve request:', err);
+            alert('Failed to approve Join request');
+        }
+    },
+
+    /**
+     * Reject Join request
+     */
+    async rejectRequest(requestId) {
+        try {
+            const response = await PlexiAPI.request(`/Join/${requestId}/reject`, {
+                method: 'POST'
+            });
+
+            if (response && response.error) {
+                console.error('[Join] Failed to reject request:', response.error.message || response.error);
+                alert('Failed to reject Join request' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
+            this.showJoinNotification('Join request rejected');
+        } catch (err) {
+            console.error('[Join] Failed to reject request:', err);
+            alert('Failed to reject Join request');
+        }
+    },
+    
+    /**
+     * Add Join header icon
+     */
+    addJoinHeaderIcon() {
+        const header = document.querySelector('.app-header');
+        if (!header || header.querySelector('.Join-header-icon')) return;
+        
+        const icon = document.createElement('div');
+        icon.className = 'Join-header-icon';
+        icon.innerHTML = `
+            <i class="ph ph-sign-in" title="${this.activeJoins.size} active Joins"></i>
+            <span class="Join-count">${this.activeJoins.size}</span>
+        `;
+        icon.addEventListener('click', () => this.showJoinPanel());
+        
+        header.appendChild(icon);
+    },
+    
+    /**
+     * Show Join panel.
+     *
+     * SECURITY: Join rows come from /Join/list (server-provided, and the
+     * remote side of each Join is federated data). Every field is set as
+     * text, and the action buttons close over the raw Join objects via
+     * listeners — Join ids reach fetch(), never markup or attributes.
+     */
+    showJoinPanel() {
+        const panel = document.createElement('div');
+        panel.className = 'modal Join-panel';
+
+        panel.innerHTML = `
+            <div class="modal-backdrop"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2><i class="ph ph-sign-in"></i> Join Connections</h2>
+                    <button class="modal-close" type="button">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="Join-list"></div>
+                    <div class="Join-actions-footer"></div>
+                </div>
+            </div>
+        `;
+
+        const list = panel.querySelector('.Join-list');
+        if (this.activeJoins.size === 0) {
+            list.innerHTML = '<p class="empty">No active Joins</p>';
+        } else {
+            this.activeJoins.forEach(Join => {
+                const item = document.createElement('div');
+                item.className = 'Join-item';
+
+                const info = document.createElement('div');
+                info.className = 'Join-info';
+                const instance = document.createElement('div');
+                instance.className = 'Join-instance';
+                instance.textContent = Join.remote_instance_id;
+                const url = document.createElement('div');
+                url.className = 'Join-url';
+                url.textContent = Join.remote_url;
+                const status = document.createElement('div');
+                status.className = joinStatusClass(Join.status);
+                status.textContent = Join.status;
+                info.appendChild(instance);
+                info.appendChild(url);
+                info.appendChild(status);
+
+                const actions = document.createElement('div');
+                actions.className = 'Join-actions';
+                const breakButton = document.createElement('button');
+                breakButton.className = 'btn btn-sm btn-danger';
+                breakButton.type = 'button';
+                breakButton.textContent = 'Break Join';
+                breakButton.addEventListener('click', () => {
+                    this.breakJoin(Join.Join_id);
+                });
+                actions.appendChild(breakButton);
+
+                item.appendChild(info);
+                item.appendChild(actions);
+                list.appendChild(item);
+            });
+        }
+
+        const footer = panel.querySelector('.Join-actions-footer');
+        const addButton = document.createElement('button');
+        addButton.className = 'btn btn-primary';
+        addButton.type = 'button';
+        addButton.innerHTML = '<i class="ph ph-plus-circle"></i> Add Join';
+        addButton.addEventListener('click', () => {
+            this.showCreateJoinDialog();
+        });
+        footer.appendChild(addButton);
+
+        document.body.appendChild(panel);
+
+        panel.querySelector('.modal-backdrop').addEventListener('click', () => panel.remove());
+        panel.querySelector('.modal-close').addEventListener('click', () => panel.remove());
+    },
+    
+    /**
+     * Show create Join dialog
+     */
+    showCreateJoinDialog() {
+        const url = prompt('Enter remote instance URL:');
+        if (!url) return;
+        
+        this.createJoin(url);
+    },
+    
+    /**
+     * Create Join request
+     */
+    async createJoin(remoteUrl) {
+        try {
+            const response = await PlexiAPI.request('/Join/request', {
+                method: 'POST',
+                body: JSON.stringify({ remote_url: remoteUrl })
+            });
+
+            if (response && response.error) {
+                console.error('[Join] Failed to create Join:', response.error.message || response.error);
+                alert('Failed to create Join' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
+            this.showJoinNotification(`Join request sent to ${remoteUrl}`);
+        } catch (err) {
+            console.error('[Join] Failed to create Join:', err);
+            alert('Failed to create Join: ' + err.message);
+        }
+    },
+
+    /**
+     * Break Join
+     */
+    async breakJoin(JoinId) {
+        if (!confirm('Are you sure you want to break this Join?')) return;
+
+        try {
+            const response = await PlexiAPI.request(`/Join/${JoinId}/break`, {
+                method: 'POST'
+            });
+
+            if (response && response.error) {
+                console.error('[Join] Failed to break Join:', response.error.message || response.error);
+                alert('Failed to break Join' + (response.error.message ? `: ${response.error.message}` : ''));
+                return;
+            }
+
+            this.activeJoins.delete(JoinId);
+            this.showJoinNotification('Join broken');
+            this.addJoinIndicators(); // Refresh UI
+        } catch (err) {
+            console.error('[Join] Failed to break Join:', err);
+            alert('Failed to break Join');
+        }
+    }
+};
+
+// Initialize when DOM is ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => PlexiJoin.init());
+} else {
+    PlexiJoin.init();
+}
+
+// Export for global access
+window.PlexiJoin = PlexiJoin;
+

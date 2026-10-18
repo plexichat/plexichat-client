@@ -1,0 +1,274 @@
+/**
+ * Settings Module - Passkeys (WebAuthn)
+ * @module settings/security/passkeys
+ */
+
+import { currentPasskeys, setCurrentPasskeys } from '../state.js';
+import { settingsEscapeHtml, settingsEscapeAttribute, base64urlToBuffer, bufferToBase64url } from '../utils.js';
+import { PlexiAPI } from '../../api.js';
+
+/**
+ * Formats a passkey's creation timestamp for display.
+ *
+ * The API serves ``created_at`` in Unix milliseconds (the passkey manager
+ * stamps it with the millisecond helper). A value below the millisecond
+ * epoch boundary is read as seconds so a legacy response still renders
+ * correctly instead of landing in the year ~55,000.
+ *
+ * @param {number|string|null} createdAt - Passkey creation timestamp
+ * @returns {string} Localized date, or 'Unknown' when absent or invalid
+ * @function
+ * @export
+ * @name formatPasskeyCreatedAt
+ */
+export function formatPasskeyCreatedAt(createdAt) {
+    const value = Number(createdAt);
+    if (!Number.isFinite(value) || value <= 0) return 'Unknown';
+    const ms = value < 10000000000 ? value * 1000 : value;
+    return new Date(ms).toLocaleDateString();
+}
+
+/**
+ * Loads passkeys from the server
+ * @async
+ * @function
+ * @export
+ * @name loadPasskeys
+ */
+export async function loadPasskeys() {
+    const passkeyList = document.getElementById('passkey-list');
+    const addPasskeyBtn = document.getElementById('add-passkey-btn');
+    const passkeyUnsupported = document.getElementById('passkey-unsupported');
+
+    if (!window.PublicKeyCredential) {
+        passkeyList.innerHTML = '<p class="text-muted">Passkeys are not supported in this browser.</p>';
+        if (passkeyUnsupported) passkeyUnsupported.style.display = 'block';
+        return;
+    }
+
+    try {
+        const passkeys = await PlexiAPI.listPasskeys();
+        // PlexiAPI resolves with {error} rather than throwing, and that object
+        // is truthy: `passkeys || []` kept it, published it through
+        // setCurrentPasskeys (the rename/revoke flows search that list) and
+        // then threw from `.map`, so a refused load left the shared state a
+        // non-array. Report the refusal and leave the state alone instead.
+        if (!Array.isArray(passkeys)) {
+            passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+            if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
+            return;
+        }
+
+        setCurrentPasskeys(passkeys);
+
+        if (passkeys.length === 0) {
+            passkeyList.innerHTML = '<p class="text-muted">No passkeys registered yet.</p>';
+        } else {
+            // `device_type` and `id` are interpolated raw into innerHTML here,
+            // while the neighbouring `device_name` is escaped. `device_type` is
+            // a free-form Optional[str] on the server (no pattern constraint),
+            // so a stored value carrying markup rendered as HTML; `id` was an
+            // unescaped `data-id="..."` attribute sink. Both now go through the
+            // canonical escapers.
+            passkeyList.innerHTML = passkeys.map(pk => `
+                <div class="passkey-item" data-id="${settingsEscapeAttribute(pk.id)}">
+                    <div class="passkey-info">
+                        <div class="passkey-icon">
+                            <i class="ph ph-lock"></i>
+                        </div>
+                        <div class="passkey-details">
+                            <span class="passkey-name">${settingsEscapeHtml(pk.device_name || 'Unknown Device')}</span>
+                            <span class="passkey-meta">${settingsEscapeHtml(pk.device_type || 'Passkey')} • Added ${formatPasskeyCreatedAt(pk.created_at)}</span>
+                        </div>
+                    </div>
+                    <div class="passkey-actions">
+                        <button class="btn btn-small btn-icon rename-passkey-btn" title="Rename" data-id="${settingsEscapeAttribute(pk.id)}">
+                            <i class="ph ph-pencil-simple"></i>
+                        </button>
+                        <button class="btn btn-small btn-icon btn-danger revoke-passkey-btn" title="Remove" data-id="${settingsEscapeAttribute(pk.id)}">
+                            <i class="ph ph-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            document.querySelectorAll('.revoke-passkey-btn').forEach(btn => {
+                btn.addEventListener('click', () => revokePasskey(btn.dataset.id));
+            });
+            document.querySelectorAll('.rename-passkey-btn').forEach(btn => {
+                btn.addEventListener('click', () => renamePasskey(btn.dataset.id));
+            });
+        }
+
+        if (addPasskeyBtn) addPasskeyBtn.style.display = 'inline-flex';
+    } catch (err) {
+        console.error('Failed to load passkeys:', err);
+        passkeyList.innerHTML = '<p class="text-danger">Failed to load passkeys.</p>';
+    }
+}
+
+/**
+ * Shows the add passkey modal
+ * @function
+ * @export
+ * @name showAddPasskeyModal
+ */
+export function showAddPasskeyModal() {
+    const modal = document.getElementById('add-passkey-modal');
+    if (modal) {
+        modal.classList.remove('hidden');
+        document.getElementById('passkey-device-name').value = '';
+        document.getElementById('add-passkey-error').textContent = '';
+        document.getElementById('passkey-device-name').focus();
+    }
+}
+
+/**
+ * Hides the add passkey modal
+ * @function
+ * @export
+ * @name hideAddPasskeyModal
+ */
+export function hideAddPasskeyModal() {
+    const modal = document.getElementById('add-passkey-modal');
+    if (modal) modal.classList.add('hidden');
+}
+
+/**
+ * Handles the add passkey form submission
+ * @async
+ * @function
+ * @export
+ * @name handleAddPasskey
+ */
+export async function handleAddPasskey(e) {
+    e.preventDefault();
+    const deviceName = document.getElementById('passkey-device-name').value.trim();
+    const errorDiv = document.getElementById('add-passkey-error');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+
+    if (!deviceName) {
+        errorDiv.textContent = 'Please enter a device name.';
+        return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.dataset.originalText = 'Continue';
+    submitBtn.innerHTML = window.renderSpinner('sm') + ' Registering...';
+
+    try {
+        const optionsResult = await PlexiAPI.getPasskeyRegisterOptions(deviceName);
+
+        if (optionsResult.error) {
+            throw new Error(optionsResult.error.message || 'Failed to get registration options');
+        }
+
+        const { challenge_id, options } = optionsResult;
+
+        const regOptions = {
+            ...options,
+            challenge: base64urlToBuffer(options.challenge),
+            user: {
+                ...options.user,
+                id: base64urlToBuffer(options.user.id)
+            },
+            excludeCredentials: options.excludeCredentials ? options.excludeCredentials.map(cred => ({
+                ...cred,
+                id: base64urlToBuffer(cred.id)
+            })) : undefined
+        };
+
+        const credential = await navigator.credentials.create({ publicKey: regOptions });
+
+        const credentialForServer = {
+            id: credential.id,
+            rawId: bufferToBase64url(credential.rawId),
+            type: credential.type,
+            response: {
+                clientDataJSON: bufferToBase64url(credential.response.clientDataJSON),
+                attestationObject: bufferToBase64url(credential.response.attestationObject)
+            }
+        };
+
+        const regResult = await PlexiAPI.registerPasskey(challenge_id, credentialForServer);
+
+        if (regResult.error) {
+            throw new Error(regResult.error.message || 'Registration failed');
+        }
+
+        hideAddPasskeyModal();
+        await loadPasskeys();
+        window.showToast('Passkey added successfully!', 'success');
+
+    } catch (err) {
+        console.error('Passkey registration error:', err);
+        if (err.name === 'NotAllowedError') {
+            errorDiv.textContent = 'Registration was cancelled or timed out.';
+        } else if (err.name === 'SecurityError') {
+            errorDiv.textContent = 'Security error. Ensure you are using HTTPS or localhost.';
+        } else {
+            errorDiv.textContent = err.message || 'Failed to add passkey';
+        }
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Continue';
+    }
+}
+
+/**
+ * Revokes a passkey
+ * @async
+ * @function
+ * @export
+ * @name revokePasskey
+ */
+export async function revokePasskey(passkeyId) {
+    if (!confirm('Are you sure you want to remove this passkey? You will no longer be able to sign in with it.')) {
+        return;
+    }
+
+    try {
+        const result = await PlexiAPI.revokePasskey(passkeyId);
+        if (result.error) {
+            throw new Error(result.error.message);
+        }
+        await loadPasskeys();
+        window.showToast('Passkey removed successfully', 'success');
+    } catch (err) {
+        console.error('Failed to revoke passkey:', err);
+        window.showToast('Failed to remove passkey: ' + err.message, 'error');
+    }
+}
+
+/**
+ * Renames a passkey
+ * @async
+ * @function
+ * @export
+ * @name renamePasskey
+ */
+export async function renamePasskey(passkeyId) {
+    // Normalize with String(): ids arrive as decimal strings from the API
+    // and as dataset strings from the DOM, and loose equality would silently
+    // coerce a 64-bit snowflake through Number and miss the match.
+    const passkey = currentPasskeys.find(pk => String(pk.id) === String(passkeyId));
+    if (!passkey) return;
+
+    const newName = prompt('Enter a new name for this passkey:', passkey.device_name);
+    if (!newName || newName.trim() === passkey.device_name) return;
+
+    try {
+        const result = await PlexiAPI.renamePasskey(passkeyId, newName.trim());
+        if (result.error) {
+            throw new Error(result.error.message);
+        }
+        await loadPasskeys();
+        window.showToast('Passkey renamed successfully', 'success');
+    } catch (err) {
+        console.error('Failed to rename passkey:', err);
+        window.showToast('Failed to rename passkey: ' + err.message, 'error');
+    }
+}
+
+// Re-export state
+export { currentPasskeys, setCurrentPasskeys } from '../state.js';

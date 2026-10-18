@@ -1,0 +1,274 @@
+/**
+ * Settings Module - Profile Index
+ * @module settings/profile
+ */
+
+import { currentUser } from '../state.js';
+import { PlexiAPI } from '../../api.js';
+import { refreshAvatarCache } from '../../ui.js';
+
+/**
+ * Sets up the avatar functionality
+ * @function
+ * @export
+ * @name setupAvatar
+ */
+export function setupAvatar() {
+    const avatarBtn = document.getElementById('change-avatar-btn');
+    const avatarInput = document.getElementById('avatar-input');
+
+    avatarBtn?.addEventListener('click', () => avatarInput?.click());
+
+    avatarInput?.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        if (file.size > 5 * 1024 * 1024) {
+            window.showToast('Avatar must be less than 5MB', 'error');
+            return;
+        }
+
+        if (!file.type.startsWith('image/')) {
+            window.showToast('Please select an image file', 'error');
+            return;
+        }
+
+        showAvatarPreviewModal(file);
+    });
+}
+
+/**
+ * Shows the avatar preview modal
+ * @param {File} file - The selected image file
+ * @function
+ * @export
+ * @name showAvatarPreviewModal
+ */
+export function showAvatarPreviewModal(file) {
+    let modal = document.getElementById('avatar-preview-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'avatar-preview-modal';
+        modal.className = 'modal hidden';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Edit Avatar</h2>
+                    <button class="close-btn" data-close><i class="ph ph-x"></i></button>
+                </div>
+                <div class="avatar-editor">
+                    <div class="avatar-preview-area">
+                        <div class="avatar-crop-container" id="avatar-crop-container">
+                            <img id="avatar-preview-img" src="" alt="Preview" draggable="false">
+                            <div class="avatar-crop-circle"></div>
+                        </div>
+                    </div>
+                    <div class="avatar-controls">
+                        <div class="avatar-zoom-control">
+                            <label>Zoom</label>
+                            <input type="range" id="avatar-zoom" min="1" max="3" step="0.1" value="1">
+                        </div>
+                        <div class="avatar-position-controls">
+                            <button type="button" class="avatar-position-btn" data-dir="up" title="Move up"><i class="ph ph-arrow-up"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="left" title="Move left"><i class="ph ph-arrow-left"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="right" title="Move right"><i class="ph ph-arrow-right"></i></button>
+                            <button type="button" class="avatar-position-btn" data-dir="down" title="Move down"><i class="ph ph-arrow-down"></i></button>
+                        </div>
+                        <p class="avatar-position-hint">
+                            Drag the image or use arrows to position
+                        </p>
+                    </div>
+                    <div class="avatar-result-preview">
+                        <span>Preview:</span>
+                        <div class="avatar-result-circle" id="avatar-result-preview"></div>
+                    </div>
+                </div>
+                <div class="error-message" id="avatar-error"></div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" data-close>Cancel</button>
+                    <button type="button" class="btn btn-primary" id="upload-avatar-btn">Upload Avatar</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(btn => {
+            btn.addEventListener('click', () => modal.classList.add('hidden'));
+        });
+    }
+
+    const img = modal.querySelector('#avatar-preview-img');
+    const container = modal.querySelector('#avatar-crop-container');
+    const zoomSlider = modal.querySelector('#avatar-zoom');
+    const resultPreview = modal.querySelector('#avatar-result-preview');
+    const uploadBtn = modal.querySelector('#upload-avatar-btn');
+    const error = modal.querySelector('#avatar-error');
+
+    let posX = 50, posY = 50;
+    let scale = 1;
+    let isDragging = false;
+    let startX, startY;
+
+    function updatePreview() {
+        img.style.transform = `scale(${scale})`;
+        img.style.transformOrigin = `${posX}% ${posY}%`;
+        resultPreview.style.backgroundSize = `${scale * 100}%`;
+        resultPreview.style.backgroundPosition = `${posX}% ${posY}%`;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        img.src = e.target.result;
+        resultPreview.style.backgroundImage = `url(${e.target.result})`;
+        posX = 50;
+        posY = 50;
+        scale = 1;
+        updatePreview();
+    };
+    reader.readAsDataURL(file);
+
+    zoomSlider.value = 1;
+    zoomSlider.oninput = () => {
+        scale = parseFloat(zoomSlider.value);
+        updatePreview();
+    };
+
+    modal.querySelectorAll('.avatar-position-btn').forEach(btn => {
+        btn.onclick = () => {
+            const dir = btn.dataset.dir;
+            const step = 5;
+            switch (dir) {
+                case 'up': posY = Math.max(0, posY - step); break;
+                case 'down': posY = Math.min(100, posY + step); break;
+                case 'left': posX = Math.max(0, posX - step); break;
+                case 'right': posX = Math.min(100, posX + step); break;
+            }
+            updatePreview();
+        };
+    });
+
+    container.onmousedown = (e) => {
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        container.style.cursor = 'grabbing';
+    };
+
+    document.onmousemove = (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        posX = Math.max(0, Math.min(100, posX - dx * 0.5));
+        posY = Math.max(0, Math.min(100, posY - dy * 0.5));
+        startX = e.clientX;
+        startY = e.clientY;
+        updatePreview();
+    };
+
+    document.onmouseup = () => {
+        isDragging = false;
+        container.style.cursor = 'move';
+    };
+
+    container.ontouchstart = (e) => {
+        isDragging = true;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+    };
+
+    container.ontouchmove = (e) => {
+        if (!isDragging) return;
+        e.preventDefault();
+        const dx = e.touches[0].clientX - startX;
+        const dy = e.touches[0].clientY - startY;
+        posX = Math.max(0, Math.min(100, posX - dx * 0.5));
+        posY = Math.max(0, Math.min(100, posY - dy * 0.5));
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        updatePreview();
+    };
+
+    container.ontouchend = () => {
+        isDragging = false;
+    };
+
+    uploadBtn.onclick = async () => {
+        uploadBtn.disabled = true;
+        uploadBtn.dataset.originalText = 'Upload Avatar';
+        uploadBtn.innerHTML = window.renderSpinner('sm') + ' Uploading...';
+        error.textContent = '';
+
+        try {
+            const result = await PlexiAPI.uploadAvatar(file);
+            if (result.error) {
+                error.textContent = result.error.message || 'Failed to upload avatar';
+                return;
+            }
+
+            PlexiAPI.invalidateCache('/users/@me');
+
+            if (typeof refreshAvatarCache === 'function') {
+                refreshAvatarCache();
+            }
+
+            window.showToast('Avatar updated!', 'success');
+            modal.classList.add('hidden');
+
+            if (result.avatar_url) {
+                currentUser.avatar_url = result.avatar_url;
+                if (typeof AppState !== 'undefined' && AppState.currentUser) {
+                    AppState.currentUser.avatar_url = result.avatar_url;
+                }
+                updateAccountDisplay();
+                if (typeof updateUserPanel === 'function') {
+                    updateUserPanel();
+                }
+            } else {
+                await loadUser();
+            }
+        } catch {
+            error.textContent = 'Failed to upload avatar. Please try again.';
+        } finally {
+            uploadBtn.disabled = false;
+            uploadBtn.textContent = 'Upload Avatar';
+        }
+    };
+
+    modal.classList.remove('hidden');
+}
+
+/**
+ * Updates the account display with current user data
+ * @function
+ * @export
+ * @name updateAccountDisplay
+ */
+export function updateAccountDisplay() {
+    if (!currentUser) return;
+
+    const usernameEl = document.getElementById('account-username');
+    const emailEl = document.getElementById('account-email');
+    const idEl = document.getElementById('account-id');
+
+    if (usernameEl) usernameEl.textContent = currentUser.username || 'Unknown';
+    if (emailEl) emailEl.textContent = currentUser.email || 'Not set';
+    if (idEl) idEl.textContent = currentUser.id || 'Unknown';
+
+    const avatar = document.getElementById('account-avatar');
+    if (avatar) {
+        if (typeof renderAvatar === 'function') {
+            window.renderAvatar(avatar, currentUser);
+        } else {
+            const color = typeof getAvatarColor === 'function'
+                ? getAvatarColor(currentUser.id)
+                : '#4ade80';
+            avatar.style.background = color;
+            avatar.style.backgroundImage = 'none';
+        }
+    }
+}
+
+// Re-export currentUser from state
+export { currentUser } from '../state.js';

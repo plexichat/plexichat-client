@@ -1,0 +1,358 @@
+/**
+ * Plexichat CSS Variables
+ * Design system tokens — OKLCH color space matching server admin panel.
+ */
+
+:root {
+    /* Let the UA render form controls, scrollbars, the canvas and the
+       default focus ring against the app's own palette. Without this the
+       browser kept its light defaults regardless of theme, so date
+       pickers, autofill, and the unfocused scrollbar stuck out on the dark
+       themes. Overridden to `light` by the light theme block. */
+    color-scheme: dark;
+
+    /* ==================== Spacing Scale ==================== */
+    --space-xs: 4px;
+    --space-sm: 8px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 32px;
+    --space-2xl: 48px;
+
+    /* ==================== Border Radius ====================
+       Squircle-first scale. Use --sq* presets for anything that reads as a
+       "rounded rectangle" (cards, fields, buttons, panels); continuous-corner
+       fallbacks give true squircles where the browser supports them. */
+    --radius-sm: 4px;
+    --radius: 8px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-2xl: 20px;
+    --radius-full: 9999px;
+
+    /* Squircle presets (corner-smoothing aware) */
+    --sq-sm: 8px;
+    --sq: 12px;
+    --sq-lg: 16px;
+    --sq-xl: 22px;
+    --sq-2xl: 28px;
+    --corner-smoothing: 60% 60% 60% 60% / 80% 80% 80% 80%;
+
+    /* ==================== Shadows ==================== */
+    --shadow-color: rgb(0, 0, 0, 0.3);
+    --shadow: var(--shadow-color); /* Legacy support */
+    --shadow-sm: 0 1px 2px rgb(0, 0, 0, 0.1);
+    --shadow-md: 0 4px 6px rgb(0, 0, 0, 0.1);
+    --shadow-lg: 0 10px 15px rgb(0, 0, 0, 0.1);
+    --shadow-elevated: 0 8px 24px var(--shadow-color);
+    --shadow-base: 0 2px 8px var(--shadow-color);
+
+    /* Layered elevation for floating surfaces (menus, modals, popovers) */
+    --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.2);
+    --shadow-menu: 0 8px 24px -6px rgb(0 0 0 / 0.35), 0 2px 8px rgb(0 0 0 / 0.22);
+    --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.45), 0 4px 12px rgb(0 0 0 / 0.28);
+
+    /* ==================== Typography ==================== */
+    --font-sans: 'Inter', -apple-system, blinkmacsystemfont, 'Segoe UI', roboto, sans-serif;
+    --font-mono: 'Fira Code', 'Consolas', 'Monaco', monospace;
+    --text-xs: 0.75rem;    /* 12px */
+    --text-sm: 0.875rem;   /* 14px */
+    --text-base: 1rem;     /* 16px */
+    --text-lg: 1.125rem;   /* 18px */
+    --text-xl: 1.25rem;    /* 20px */
+    --text-2xl: 1.5rem;    /* 24px */
+    --font-size-base: 14px;
+
+    /* ==================== Z-Index Scale ==================== */
+    --z-dropdown: 100;
+    --z-sticky: 200;
+    --z-sidebar: 300;
+    --z-nav: 400;
+    --z-overlay: 500;
+    --z-modal-backdrop: 900;
+    --z-modal: 1000;
+    --z-context-menu: 1100;
+    --z-tooltip: 1200;
+    --z-toast: 1300;
+
+    /* ==================== Motion System ====================
+     * Snappy, dynamic easings. --ease-out for entrances, --ease-spring for
+     * playful pops (reactions, toggles), --ease-swift for exits and moves. */
+    --transition: 0.2s ease;
+    --transition-fast: 0.15s ease;
+    --transition-slow: 0.3s ease;
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+    --ease-swift: cubic-bezier(0.55, 0, 0.1, 1);
+    --dur-fast: 120ms;
+    --dur: 180ms;
+    --dur-slow: 280ms;
+    --dur-slower: 420ms;
+
+    /* ==================== Layout Dimensions ==================== */
+    --server-sidebar-width: 72px;
+    --channel-sidebar-width: 240px;
+    --channel-sidebar-compact-width: 60px;
+    --members-sidebar-width: 240px;
+    --header-height: 48px;
+    --user-panel-height: 52px;
+    --mobile-nav-height: 60px;
+    --mobile-panel-width: min(84vw, 320px);
+    --safe-area-top: env(safe-area-inset-top, 0px);
+    --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+    --message-gutter: 72px;
+    --message-padding-left: 16px;
+    --message-padding-right: 16px;
+
+    /* ==================== OKLCH Color Palette (Dark Default — matches admin panel) ==================== */
+
+    /* Background hierarchy */
+    --bg-elevated: oklch(19% 0.005 240deg);
+    --bg-primary: oklch(11% 0.005 240deg);
+    --bg-secondary: oklch(15% 0.005 240deg);
+    --bg-tertiary: oklch(19% 0.005 240deg);
+    --bg-hover: oklch(24% 0.005 240deg);
+
+    /* Text hierarchy — muted raised to clear WCAG AA on near-black surfaces */
+    --text-primary: oklch(96% 0 0deg);
+    --text-secondary: oklch(80% 0 0deg);
+    --text-muted: oklch(68% 0 0deg);
+
+    /* Primary accent — teal/emerald */
+    --accent: oklch(78% 0.17 165deg);
+    --accent-rgb: 0, 230, 179;
+    --accent-hover: oklch(83% 0.16 165deg);
+    --accent-soft: color-mix(in oklch, oklch(78% 0.17 165deg) 16%, transparent);
+
+    /* Semantic colors */
+    --success: oklch(74% 0.19 145deg);
+    --good: oklch(74% 0.19 145deg);
+    --good-rgb: 64, 230, 128;
+    --warning: oklch(80% 0.16 85deg);
+    --error: oklch(66% 0.21 25deg);
+    --danger: oklch(66% 0.21 25deg);
+    --danger-hover: oklch(72% 0.2 25deg);
+
+    /* Borders */
+    --border: oklch(28% 0.005 240deg);
+    --border-strong: oklch(38% 0.005 240deg);
+
+    /* Ring / focus
+       Aliased to --accent rather than pinned to a literal. It used to be a
+       fixed teal oklch() that no theme overrode and that theme-init.js never
+       updated, so focus rings stayed teal while buttons took the user's
+       runtime accent -- two competing "accent" systems in one UI. Aliasing
+       it means it tracks each theme's --accent and the runtime override for
+       free. (The global keyboard ring itself is `outline: 2px solid
+       var(--accent)` in base/reset.css; this token backs the layered
+       offset-ring treatment behind --focus-ring.) */
+    --ring: var(--accent);
+
+    /* Interactive surface tints (white overlays read on any dark hue) */
+    --surface-hover: rgb(255 255 255 / 0.045);
+    --surface-active: rgb(255 255 255 / 0.08);
+    --surface-selected: rgb(var(--accent-rgb), 0.1);
+
+    /* Elevated panel background. suite/plexisum-univer.css consumed
+       var(--surface-elevated, #232733) with a hardcoded dark fallback and
+       `!important`, so the Univer grid rendered dark in the light theme
+       because the token was never defined. Aliasing it to --bg-elevated
+       makes those rules theme-aware while keeping the fallback harmless. */
+    --surface-elevated: var(--bg-elevated);
+
+    /* ==================== Semantic Design Tokens ====================
+       Component-facing aliases. These resolve through the primitive
+       variables above, so they automatically adapt per theme. Prefer
+       these in component CSS over raw primitives. */
+    --color-primary: var(--accent);
+    --color-primary-hover: var(--accent-hover);
+    --color-primary-contrast: oklch(12% 0.01 165deg);
+    --color-danger: var(--danger);
+    --color-danger-hover: var(--danger-hover, var(--danger));
+    --color-warning: var(--warning);
+    --color-success: var(--success);
+    --color-surface: var(--bg-secondary);
+    --color-surface-raised: var(--bg-tertiary);
+    --color-surface-overlay: var(--bg-elevated, var(--bg-tertiary));
+    --color-border: var(--border);
+    --color-border-strong: var(--border-strong, var(--border));
+    --color-text: var(--text-primary);
+    --color-text-secondary: var(--text-secondary);
+    --color-text-muted: var(--text-muted);
+    --focus-ring: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--ring);
+}
+
+/* True squircles where the browser supports them */
+@supports (corner-shape: squircle) {
+    :root {
+        --corner-smoothing: squircle;
+    }
+}
+
+/* Light theme needs its own alias values where contrast direction flips */
+
+/* ==================== Color Themes (OKLCH-based) ==================== */
+
+/* Dark Theme (Default — admin panel match) */
+[data-theme="dark"] {
+    --bg-elevated: oklch(19% 0.005 240deg);
+    --bg-primary: oklch(11% 0.005 240deg);
+    --bg-secondary: oklch(15% 0.005 240deg);
+    --bg-tertiary: oklch(19% 0.005 240deg);
+    --bg-hover: oklch(24% 0.005 240deg);
+    --text-primary: oklch(96% 0 0deg);
+    --text-secondary: oklch(80% 0 0deg);
+    --text-muted: oklch(68% 0 0deg);
+    --border: oklch(28% 0.005 240deg);
+    --border-strong: oklch(38% 0.005 240deg);
+}
+
+/* Light Theme */
+[data-theme="light"] {
+    color-scheme: light;
+
+    --bg-primary: oklch(97% 0 0deg);
+    --bg-secondary: oklch(100% 0 0deg);
+    --bg-tertiary: oklch(93% 0 0deg);
+
+    /* Floating surfaces (modals, toasts, context menus, dropdowns) read
+       --bg-elevated. It was left at the dark :root value here, so the light
+       theme rendered dark modals and dark menus on a white page. */
+    --bg-elevated: oklch(100% 0 0deg);
+    --bg-hover: oklch(88% 0 0deg);
+    --text-primary: oklch(15% 0 0deg);
+    --text-secondary: oklch(35% 0 0deg);
+    --text-muted: oklch(45% 0 0deg);
+    --border: oklch(85% 0 0deg);
+    --shadow-color: rgb(0, 0, 0, 0.08);
+    --color-primary-contrast: #fff;
+    --surface-hover: rgb(0 0 0 / 0.045);
+    --surface-active: rgb(0 0 0 / 0.08);
+    --surface-selected: rgb(var(--accent-rgb), 0.12);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.06);
+    --shadow-md: 0 4px 12px rgb(0 0 0 / 0.08);
+    --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.1);
+    --shadow-menu: 0 8px 24px -6px rgb(0 0 0 / 0.14), 0 2px 8px rgb(0 0 0 / 0.08);
+    --shadow-pop: 0 16px 40px -8px rgb(0 0 0 / 0.18), 0 4px 12px rgb(0 0 0 / 0.1);
+}
+
+/* Midnight Theme — deep ink */
+[data-theme="midnight"] {
+    --bg-primary: oklch(6% 0.005 240deg);
+    --bg-secondary: oklch(9% 0.005 240deg);
+    --bg-tertiary: oklch(12% 0.005 240deg);
+    --bg-elevated: oklch(14% 0.005 240deg);
+    --bg-hover: oklch(16% 0.005 240deg);
+    --text-primary: oklch(90% 0 0deg);
+    --text-secondary: oklch(70% 0 0deg);
+
+    /* Was 45% (2.81:1 on --bg-primary, 2.73:1 on --bg-tertiary) -- below
+       WCAG AA for the timestamps, placeholders and loading labels that read
+       this token. */
+    --text-muted: oklch(60% 0.005 240deg);
+    --border: oklch(17% 0.005 240deg);
+}
+
+/* Abyss Theme — deep teal/violet accent */
+[data-theme="abyss"] {
+    --bg-primary: oklch(6% 0.01 260deg);
+    --bg-secondary: oklch(9% 0.01 260deg);
+    --bg-tertiary: oklch(12% 0.01 260deg);
+    --bg-elevated: oklch(14% 0.01 260deg);
+    --bg-hover: oklch(16% 0.01 260deg);
+    --text-primary: oklch(92% 0 0deg);
+    --text-secondary: oklch(75% 0 0deg);
+
+    /* Was 50% (3.49:1) -- below AA. */
+    --text-muted: oklch(60% 0.01 260deg);
+    --border: oklch(18% 0.01 260deg);
+    --accent: oklch(78% 0.2 160deg);
+    --accent-rgb: 0, 245, 200;
+    --accent-hover: oklch(73% 0.2 160deg);
+    --accent-soft: color-mix(in oklch, oklch(78% 0.2 160deg) 16%, transparent);
+}
+
+/* Forest Theme */
+[data-theme="forest"] {
+    --bg-primary: oklch(10% 0.015 150deg);
+    --bg-secondary: oklch(13% 0.015 150deg);
+    --bg-tertiary: oklch(16% 0.015 150deg);
+    --bg-elevated: oklch(18% 0.015 150deg);
+    --bg-hover: oklch(20% 0.015 150deg);
+    --text-primary: oklch(92% 0.01 150deg);
+    --text-secondary: oklch(76% 0.01 150deg);
+
+    /* Was 52% (3.75:1) -- below AA. */
+    --text-muted: oklch(63% 0.01 150deg);
+    --border: oklch(22% 0.015 150deg);
+    --accent: oklch(70% 0.2 145deg);
+    --accent-rgb: 64, 230, 128;
+    --accent-hover: oklch(65% 0.2 145deg);
+    --accent-soft: color-mix(in oklch, oklch(70% 0.2 145deg) 16%, transparent);
+}
+
+/* Ocean Theme (default) */
+[data-theme="ocean"] {
+    --bg-primary: oklch(8% 0.015 250deg);
+    --bg-secondary: oklch(12% 0.018 250deg);
+    --bg-tertiary: oklch(16% 0.02 250deg);
+    --bg-elevated: oklch(19% 0.02 250deg);
+    --bg-hover: oklch(21% 0.022 250deg);
+    --text-primary: oklch(88% 0.012 250deg);
+    --text-secondary: oklch(70% 0.012 250deg);
+
+    /* Was 50% (3.47:1) -- below AA, in the default theme. */
+    --text-muted: oklch(63% 0.012 250deg);
+    --border: oklch(25% 0.018 250deg);
+    --accent: oklch(72% 0.18 200deg);
+    --accent-rgb: 77, 208, 225;
+    --accent-hover: oklch(67% 0.18 200deg);
+    --accent-soft: color-mix(in oklch, oklch(72% 0.18 200deg) 16%, transparent);
+}
+
+/* Sunset Theme */
+[data-theme="sunset"] {
+    --bg-primary: oklch(10% 0.02 320deg);
+    --bg-secondary: oklch(14% 0.02 320deg);
+    --bg-tertiary: oklch(18% 0.02 320deg);
+    --bg-elevated: oklch(21% 0.02 320deg);
+    --bg-hover: oklch(22% 0.02 320deg);
+    --text-primary: oklch(92% 0.01 320deg);
+    --text-secondary: oklch(75% 0.01 320deg);
+
+    /* Was 50% (3.42:1) -- below AA. */
+    --text-muted: oklch(63% 0.01 320deg);
+    --border: oklch(24% 0.02 320deg);
+    --accent: oklch(65% 0.2 25deg);
+    --accent-rgb: 255, 107, 107;
+    --accent-hover: oklch(60% 0.2 25deg);
+    --accent-soft: color-mix(in oklch, oklch(65% 0.2 25deg) 16%, transparent);
+}
+
+/* Nord Theme
+   Nord is the highest-lightness palette (backgrounds run 25-40%), so muted
+   text needs to sit much higher here than in the other themes to clear AA
+   against --bg-tertiary and --bg-hover. */
+[data-theme="nord"] {
+    --bg-primary: oklch(25% 0.01 250deg);
+    --bg-secondary: oklch(30% 0.01 250deg);
+    --bg-tertiary: oklch(35% 0.01 250deg);
+    --bg-elevated: oklch(38% 0.01 250deg);
+    --bg-hover: oklch(40% 0.01 250deg);
+    --text-primary: oklch(97% 0.01 250deg);
+    --text-secondary: oklch(88% 0.01 250deg);
+
+    /* Was 58% (3.74:1) -- below AA. */
+    --text-muted: oklch(78% 0.01 250deg);
+    --border: oklch(40% 0.01 250deg);
+    --accent: oklch(72% 0.1 210deg);
+    --accent-rgb: 136, 192, 208;
+    --accent-hover: oklch(68% 0.1 210deg);
+    --accent-soft: color-mix(in oklch, oklch(72% 0.1 210deg) 16%, transparent);
+}
+
+/* ==================== Font Size Variable Support ==================== */
+body {
+    font-size: var(--font-size-base, 14px);
+}

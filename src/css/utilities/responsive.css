@@ -1,0 +1,519 @@
+/**
+ * Plexichat Responsive Styles
+ */
+
+.mobile-nav,
+.mobile-menu-btn,
+.mobile-members-btn,
+.mobile-overlay {
+    display: none;
+}
+
+/* ==================== Touch-friendly improvements ==================== */
+@media (hover: none) and (pointer: coarse) {
+    .icon-btn,
+    .header-action-btn,
+    .mobile-nav-item {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .channel-item,
+    .server-item,
+    .member-item,
+    .friend-item {
+        min-height: 48px;
+    }
+
+    .message:hover {
+        background: transparent;
+    }
+
+    .message:hover .message-actions {
+        display: none;
+    }
+
+    .message.show-actions {
+        background: rgb(var(--accent-rgb), 0.08);
+    }
+
+    .message.show-actions .message-actions {
+        display: flex;
+    }
+}
+
+/* ==================== Large Desktop ==================== */
+@media (width >= 1600px) {
+    .members-sidebar {
+        width: 280px;
+    }
+
+    .channel-sidebar {
+        width: 280px;
+    }
+}
+
+/* ==================== Mobile Layout ==================== */
+body.mobile-layout {
+    overflow: hidden;
+}
+
+body.mobile-layout .app-container {
+    grid-template-columns: 1fr;
+    height: 100dvh;
+    transition: height 0.2s ease;
+}
+
+body.mobile-layout .server-sidebar,
+body.mobile-layout .channel-sidebar,
+body.mobile-layout .members-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    z-index: var(--z-sidebar);
+    transition: transform var(--transition-slow);
+    box-shadow: 0 18px 40px rgb(0, 0, 0, 0.35);
+}
+
+/* Mobile sidebars are full-screen overlays, not narrow desktop panels */
+body.mobile-layout .server-sidebar {
+    width: var(--server-sidebar-width);
+    transform: translateX(calc(-1 * var(--server-sidebar-width)));
+}
+
+body.mobile-layout .channel-sidebar {
+    left: var(--server-sidebar-width);
+    width: calc(100vw - var(--server-sidebar-width));
+    transform: translateX(-100vw);
+    padding-top: var(--safe-area-top);
+}
+
+body.mobile-layout .channel-sidebar.compact {
+    width: calc(100vw - var(--server-sidebar-width));
+}
+
+body.mobile-layout .members-sidebar {
+    right: 0;
+    width: 100vw;
+    transform: translateX(100vw);
+    padding-top: calc(var(--header-height) + var(--space-md) + var(--safe-area-top));
+}
+
+body.mobile-layout .server-sidebar.open,
+body.mobile-layout .channel-sidebar.open,
+body.mobile-layout .members-sidebar.open {
+    transform: translateX(0);
+}
+
+body.mobile-layout .main-content {
+    min-height: 100dvh;
+    padding-bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
+}
+
+/* When keyboard is visible, remove bottom nav padding and let content fill available space */
+body.mobile-layout.keyboard-visible .main-content {
+    padding-bottom: 0;
+}
+
+body.mobile-layout.keyboard-visible .message-input-container {
+    padding-bottom: var(--space-sm);
+
+    /* Ensure input stays above keyboard */
+    position: relative;
+    z-index: var(--z-sticky);
+}
+
+/* Smooth bottom nav hide/show transition */
+
+body.mobile-layout .content-header {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    padding: calc(var(--space-sm) + var(--safe-area-top)) var(--space-md) var(--space-sm);
+    backdrop-filter: blur(18px);
+    background: color-mix(in oklch, var(--bg-secondary) 92%, transparent);
+    flex-shrink: 0;
+}
+
+/* Make the header actions touch-friendly on mobile */
+body.mobile-layout .content-header-actions .header-action-btn,
+body.mobile-layout .content-header-actions .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+}
+
+/* Ensure the message input is tall enough for touch on mobile */
+body.mobile-layout #message-input {
+    min-height: 44px;
+    font-size: 16px; /* Prevents iOS zoom on focus */
+}
+
+/* Make composer buttons touch-friendly */
+body.mobile-layout .composer .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+    flex-shrink: 0;
+}
+
+/* On small screens the formatting toolbar holds more buttons than fit.
+   Let the left tool group scroll horizontally (buttons keep their
+   size) so every formatting button stays reachable, while the
+   send button (right group) remains visible. */
+body.mobile-layout .composer-tools-left {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+body.mobile-layout .composer-tools-left::-webkit-scrollbar {
+    display: none;
+}
+
+body.mobile-layout .content-subtitle {
+    display: none;
+}
+
+body.mobile-layout .messages-container {
+    padding: var(--space-md);
+}
+
+body.mobile-layout .message-input-container {
+    padding: var(--space-sm) var(--space-md) calc(var(--space-sm) + var(--safe-area-bottom));
+
+    /* Prevent keyboard from pushing input off-screen */
+    flex-shrink: 0;
+}
+
+/* Mobile: keep the squircle field compact and reduce edge padding */
+body.mobile-layout .composer {
+    border-radius: var(--sq-lg);
+}
+
+body.mobile-layout .composer-input {
+    padding: 11px 12px 4px;
+}
+
+body.mobile-layout .composer-toolbar {
+    padding: 2px 6px 6px;
+}
+
+body.mobile-layout .notification-dropdown {
+    position: fixed;
+    top: calc(var(--header-height) + var(--safe-area-top) + 8px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: min(60vh, 480px);
+}
+
+body.mobile-layout .mobile-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-nav);
+    display: block;
+    padding: 8px 12px calc(8px + var(--safe-area-bottom));
+    background: color-mix(in oklch, var(--bg-secondary) 94%, transparent);
+    backdrop-filter: blur(18px);
+    border-top: 1px solid var(--border);
+    transition: transform var(--transition-slow), opacity var(--transition-fast);
+}
+
+body.mobile-layout .mobile-nav-items {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+}
+
+body.mobile-layout .mobile-nav-item {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: var(--radius-lg);
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+body.mobile-layout .mobile-nav-item.active {
+    background: rgb(var(--accent-rgb), 0.14);
+    color: var(--accent);
+}
+
+body.mobile-layout .mobile-nav-icon {
+    font-size: 18px;
+    line-height: 1;
+}
+
+body.mobile-layout .mobile-nav-label {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+body.mobile-layout .mobile-menu-btn,
+body.mobile-layout .mobile-members-btn {
+    display: inline-flex;
+}
+
+body.mobile-layout .mobile-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-sidebar) - 1);
+    background: color-mix(in oklch, var(--bg-primary) 78%, transparent);
+}
+
+body.mobile-layout .mobile-overlay.active {
+    display: block;
+}
+
+body.mobile-layout .welcome-screen {
+    justify-content: center;
+    min-height: calc(100dvh - var(--header-height) - var(--mobile-nav-height) - 32px - var(--safe-area-bottom));
+    padding: 24px 12px;
+}
+
+body.mobile-layout .welcome-actions {
+    flex-direction: column;
+    width: min(100%, 280px);
+}
+
+body.mobile-layout .welcome-actions .btn {
+    width: 100%;
+}
+
+.mobile-sheet {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal-backdrop);
+    pointer-events: none;
+}
+
+.mobile-sheet-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.52);
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+}
+
+.mobile-sheet-content {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: translateY(100%);
+    transition: transform var(--transition-slow);
+    background: var(--bg-secondary);
+    border-radius: 24px 24px 0 0;
+    padding: var(--space-md) var(--space-md) calc(var(--space-md) + var(--safe-area-bottom));
+    box-shadow: 0 -16px 40px rgb(0, 0, 0, 0.35);
+}
+
+.mobile-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-md);
+    margin-bottom: var(--space-md);
+}
+
+.mobile-sheet-close {
+    width: 40px;
+    height: 40px;
+    border: none;
+    border-radius: 999px;
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+}
+
+.mobile-sheet-body {
+    display: grid;
+    gap: var(--space-lg);
+}
+
+.mobile-servers-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.mobile-server-item,
+.mobile-server-action {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.mobile-server-icon,
+.mobile-server-action-icon {
+    width: 52px;
+    height: 52px;
+    border-radius: 18px;
+    display: grid;
+    place-items: center;
+    font-weight: 700;
+    color: #fff;
+    background: var(--accent);
+}
+
+.mobile-server-action-icon.join {
+    background: rgb(var(--accent-rgb), 0.18);
+    color: var(--accent);
+}
+
+.mobile-server-name,
+.mobile-server-action span {
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+}
+
+.mobile-servers-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.mobile-servers-empty {
+    grid-column: 1 / -1;
+    padding: var(--space-xl) var(--space-md);
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.mobile-servers-empty .hint {
+    margin-top: 6px;
+    color: var(--text-muted);
+}
+
+.mobile-sheet.open {
+    pointer-events: auto;
+}
+
+.mobile-sheet.open .mobile-sheet-overlay {
+    opacity: 1;
+}
+
+.mobile-sheet.open .mobile-sheet-content {
+    transform: translateY(0);
+}
+
+@media (width <= 1024px) {
+    body.mobile-layout .content-subtitle {
+        max-width: 240px;
+    }
+}
+
+/* ==================== Mobile Settings Layout ==================== */
+body.settings-page.mobile-layout .settings-mobile-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-md);
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-secondary);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+
+body.settings-page.mobile-layout .settings-mobile-header .icon-btn,
+body.settings-page.mobile-layout .settings-mobile-header .hamburger {
+    width: 24px;
+    height: 24px;
+    cursor: pointer;
+}
+
+body.settings-page.mobile-layout .settings-container {
+    flex-direction: column;
+    height: 100vh;
+}
+
+body.settings-page.mobile-layout .settings-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 280px;
+    max-width: 85vw;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    z-index: 1000;
+    background: var(--bg-secondary);
+    box-shadow: 2px 0 8px rgb(0, 0, 0, 0.3);
+    overflow-y: auto;
+}
+
+body.settings-page.mobile-layout .settings-sidebar.open {
+    transform: translateX(0);
+}
+
+body.settings-page.mobile-layout .mobile-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgb(0, 0, 0, 0.5);
+    z-index: 900;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+}
+
+body.settings-page.mobile-layout .mobile-overlay.active {
+    display: block;
+    opacity: 1;
+    pointer-events: auto;
+}
+
+body.settings-page.mobile-layout .settings-main {
+    flex: 1;
+    padding: var(--space-md);
+    overflow-y: auto;
+    width: 100%;
+}
+
+body.settings-page.mobile-layout .settings-section {
+    max-width: 100%;
+}
+
+/* Cards in settings become full-width stacked */
+body.settings-page.mobile-layout .settings-card,
+body.settings-page.mobile-layout .settings-option {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-sm);
+}
+
+body.settings-page.mobile-layout .settings-card > div:last-child,
+body.settings-page.mobile-layout .settings-option > div:last-child {
+    text-align: left;
+}
+
+/* Account/profile form inputs stack */
+body.settings-page.mobile-layout .form-group + .form-group {
+    margin-top: var(--space-md);
+}
+
+/* Theme/emoji/accent pickers wrap instead of clipping */
+body.settings-page.mobile-layout .theme-options,
+body.settings-page.mobile-layout .accent-chips,
+body.settings-page.mobile-layout .accent-row {
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+}
+
+/* Two-column security lift becomes single column */
+body.settings-page.mobile-layout .security-grid,
+body.settings-page.mobile-layout .backup-codes-grid {
+    grid-template-columns: 1fr;
+}

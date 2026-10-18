@@ -1,0 +1,689 @@
+/**
+ * Message UI Module
+ * Handles HTML generation, DOM manipulation, and event listeners.
+ */
+
+// One debounce implementation shared with every suite/chat search surface
+// (see src/js/suite/shared/search.js) — the message-search modal previously
+// re-implemented debouncing with ad-hoc setTimeout pairs.
+import { createDebounceGate } from '../../suite/shared/search.js';
+// Canonical quote-safe escapers (ui/sanitize.js): used directly so markup
+// never depends on the window-global bridge installed at app runtime.
+import { escapeAttribute, escapeHtml } from '../../ui/sanitize.js';
+import { normalizeTimestampMs } from '../../ui/format.js';
+
+window.MessageUI = window.MessageUI || (function () {
+    return {
+        _lastRenderTime: 0,
+        RENDER_THROTTLE_MS: 500,
+
+        renderMessages(channelId, handlers, force) {
+            const now = Date.now();
+            // Only throttle repeated re-renders of the SAME channel (e.g. rapid WS
+            // events). A channel switch, or a forced post-fetch render, must always
+            // paint so the instant cache render is never silently dropped.
+            const sameChannel = String(channelId) === String(this._lastRenderedChannelId);
+            if (!force && sameChannel && now - this._lastRenderTime < this.RENDER_THROTTLE_MS) {
+                // Coalesce WS event bursts, but always schedule a trailing paint so
+                // the newest state is never dropped (e.g. a single reaction event
+                // that lands right after the channel-open render).
+                if (this._throttleTimer) clearTimeout(this._throttleTimer);
+                this._throttleTimer = setTimeout(() => {
+                    this._throttleTimer = null;
+                    this.renderMessages(channelId, handlers, true);
+                }, this.RENDER_THROTTLE_MS - (now - this._lastRenderTime));
+                return;
+            }
+            // A pending trailing-paint timer captured the OLD channelId in its
+            // closure. If we got here via a channel switch or a forced render, drop
+            // it so it can never paint a stale channel over the current one.
+            if (this._throttleTimer) {
+                clearTimeout(this._throttleTimer);
+                this._throttleTimer = null;
+            }
+            this._lastRenderTime = now;
+            this._lastRenderedChannelId = String(channelId);
+
+            const list = document.getElementById("messages-list");
+            if (!list) return;
+
+            const messages = AppState.messages[channelId] || [];
+            if (messages.length === 0) {
+                list.innerHTML = '<div class="no-messages">No messages yet. Start the conversation!</div>';
+                return;
+            }
+
+            const INITIAL_RENDER_COUNT = 100;
+            const totalCount = messages.length;
+            const startIndex = Math.max(0, totalCount - INITIAL_RENDER_COUNT);
+            const fragment = document.createDocumentFragment();
+
+            if (startIndex > 0) {
+                const placeholder = document.createElement("div");
+                placeholder.className = "messages-load-more-placeholder";
+                placeholder.innerHTML = `<button class="btn-load-more">Load older messages (${startIndex})</button>`;
+                placeholder.querySelector('button').onclick = () => this.renderFullConversation(channelId, handlers, true);
+                fragment.appendChild(placeholder);
+            }
+
+            // Find last read position for the last-read divider
+            const lastReadInfo = AppState.lastRead[String(channelId)];
+            let lastReadIndex = -1;
+            if (lastReadInfo && lastReadInfo.messageId) {
+                lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
+            }
+
+            // Insert last-read divider
+            let dividerInserted = false;
+            messages.slice(startIndex).forEach((msg, i) => {
+                const globalIndex = startIndex + i;
+                if (!dividerInserted && lastReadIndex >= 0 && globalIndex > lastReadIndex) {
+                    const divider = document.createElement("div");
+                    divider.className = "last-read-divider";
+                    divider.innerHTML = '<span class="last-read-label">— New —</span>';
+                    fragment.appendChild(divider);
+                    dividerInserted = true;
+                }
+                const el = this.createMessageElement(msg, messages, globalIndex, handlers);
+                fragment.appendChild(el);
+            });
+
+            list.innerHTML = "";
+            list.appendChild(fragment);
+        },
+
+        renderFullConversation(channelId, handlers, force) {
+            const now = Date.now();
+            // Bail first: if we're still inside the throttle window, leave the
+            // pending trailing-paint timer alive so the newest state still gets
+            // painted when it fires. Only once we actually render here should the
+            // pending timer be dropped (its forced re-render would be redundant).
+            // An explicit force (e.g. the Load-older-messages button) bypasses
+            // the throttle entirely — previously a click inside the 500ms window
+            // returned silently and the click was lost forever.
+            if (!force && now - this._lastRenderTime < this.RENDER_THROTTLE_MS) {
+                if (!this._fullConvTimer) {
+                    this._fullConvTimer = setTimeout(() => {
+                        this._fullConvTimer = null;
+                        this.renderFullConversation(channelId, handlers, true);
+                    }, this.RENDER_THROTTLE_MS - (now - this._lastRenderTime));
+                }
+                return;
+            }
+            if (this._throttleTimer) {
+                clearTimeout(this._throttleTimer);
+                this._throttleTimer = null;
+            }
+            this._lastRenderTime = now;
+
+            const list = document.getElementById("messages-list");
+            const messages = AppState.messages[channelId] || [];
+            if (!list || messages.length === 0) return;
+
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+            const COMPACT_THRESHOLD = 5 * 60 * 1000;
+
+            const lastReadInfo = AppState.lastRead[String(channelId)];
+            let lastReadIndex = -1;
+            if (lastReadInfo && lastReadInfo.messageId) {
+                lastReadIndex = messages.findIndex(m => String(m.id) === String(lastReadInfo.messageId));
+            }
+
+            const html = [];
+            messages.forEach((msg, i) => {
+                // Insert last-read divider before the first unread message
+                if (lastReadIndex >= 0 && i === lastReadIndex + 1) {
+                    html.push('<div class="last-read-divider"><span class="last-read-label">— New —</span></div>');
+                }
+                let shouldCompact = false;
+                if (compactEnabled && i > 0) {
+                    const prev = messages[i - 1];
+                    const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
+                    if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+                        shouldCompact = true;
+                    }
+                }
+                html.push(this.createMessageHTML(msg, shouldCompact));
+            });
+            list.innerHTML = html.join("");
+
+            const messageById = new Map(messages.map((m) => [String(m.id), m]));
+            list.querySelectorAll(".message").forEach((el) => {
+                const msgId = el.dataset.messageId;
+                const msg = messageById.get(String(msgId));
+                if (msg && handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+                    handlers.setupMessageEventHandlers(el, msg);
+                }
+                const avatarEl = el.querySelector('.message-avatar');
+                if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
+                    loadAvatarByUserId(avatarEl, msg.author_id);
+                }
+            });
+        },
+        updateMessageStatusInDOM(messageId, message) {
+            const msgEl = document.querySelector(`[data-message-id="${messageId}"]`);
+            if (!msgEl) return;
+
+            const statusEl = msgEl.querySelector('.status-icon');
+            if (!statusEl) return;
+
+            const readCount = message.read_by?.length || message.read_count || 0;
+            const deliveryCount = message.delivery_count || 0;
+
+            let state, glyph;
+            if (readCount > 0) {
+                state = 'read';
+                glyph = '<i class="ph ph-checks"></i>';
+            } else if (deliveryCount > 0) {
+                state = 'delivered';
+                glyph = '<i class="ph ph-checks"></i>';
+            } else {
+                state = 'sent';
+                glyph = '<i class="ph ph-check"></i>';
+            }
+
+            const readerNames = (message.read_by || []).map(r => (r.username || r.id)).join(', ');
+            statusEl.className = `status-icon ${state}`;
+            statusEl.title = readerNames ? `Read by: ${readerNames}` : '';
+            statusEl.innerHTML = glyph;
+
+            if (state === 'read') {
+                statusEl.onclick = (e) => {
+                    e.stopPropagation();
+                    if (typeof window.showReadersList === 'function') window.showReadersList(message);
+                };
+            } else {
+                statusEl.onclick = null;
+            }
+        },
+
+        createMessageElement(msg, messages, globalIndex, handlers) {
+            const compactEnabled = AppState.messagingSettings?.compact_messages_enabled ?? (localStorage.getItem('plexichat-compact-messages-enabled') !== 'false');
+            let shouldCompact = false;
+            const COMPACT_THRESHOLD = 5 * 60 * 1000;
+            if (compactEnabled && globalIndex > 0) {
+                const prev = messages[globalIndex - 1];
+                const timeDiff = Math.abs(normalizeTimestampMs(msg.created_at) - normalizeTimestampMs(prev.created_at));
+                if (String(msg.author_id) === String(prev.author_id) && timeDiff < COMPACT_THRESHOLD && !msg.reply_to_id) {
+                    shouldCompact = true;
+                }
+            }
+
+            const temp = document.createElement("div");
+            temp.innerHTML = this.createMessageHTML(msg, shouldCompact);
+            const el = temp.firstElementChild;
+
+            if (handlers && typeof handlers.setupMessageEventHandlers === 'function') {
+                handlers.setupMessageEventHandlers(el, msg);
+            }
+
+            const avatarEl = el.querySelector('.message-avatar');
+            if (avatarEl && typeof loadAvatarByUserId === 'function') {
+                loadAvatarByUserId(avatarEl, msg.author_id);
+            }
+
+            this.hydrateMessageAuthor(el, msg);
+            return el;
+        },
+
+        /**
+         * Resolve a missing author name (rendered as "Unknown User") from the
+         * user cache, falling back to a one-time API fetch. Artifact messages
+         * frequently arrive without author_username; without hydration they
+         * permanently showed "Unknown User" even for known senders.
+         * Only leaves "Unknown User" if the lookup genuinely fails.
+         */
+        _authorFetchAttempted: null,
+        hydrateMessageAuthor(element, message) {
+            if (!element || !message || message.author_username) return;
+            if (message.author_id == null || String(message.author_id) === "0") return;
+            const authorEl = element.querySelector(".message-author");
+            if (!authorEl || authorEl.textContent !== "Unknown User") return;
+
+            const authorId = String(message.author_id);
+            if (!this._authorFetchAttempted) this._authorFetchAttempted = new Set();
+
+            const apply = (name) => {
+                if (!name) return;
+                message.author_username = name;
+                document
+                    .querySelectorAll(`.message[data-author-id="${window.escapeCssSelector ? window.escapeCssSelector(authorId) : authorId}"] .message-author`)
+                    .forEach((el) => {
+                        if (el.textContent === "Unknown User") el.textContent = name;
+                    });
+            };
+
+            // 1) IndexedDB users cache (populated by server/member loads).
+            const finish = async () => {
+                let name = null;
+                try {
+                    if (typeof window.getCachedUser === "function") {
+                        const cached = await window.getCachedUser(authorId);
+                        name = cached && (cached.nickname || cached.username || cached.display_name || null);
+                    }
+                } catch { /* cache unavailable */ }
+                if (!name && !this._authorFetchAttempted.has(authorId)) {
+                    this._authorFetchAttempted.add(authorId);
+                    try {
+                        if (typeof PlexiAPI !== "undefined" && typeof PlexiAPI.getUser === "function") {
+                            const res = await PlexiAPI.getUser(authorId);
+                            const user = res && !res.error ? (res.user || res) : null;
+                            if (user) {
+                                name = user.nickname || user.username || user.display_name || null;
+                                if (name && typeof window.cacheUser === "function") window.cacheUser(user);
+                            }
+                        }
+                    } catch { /* network error — leave Unknown User */ }
+                }
+                apply(name);
+            };
+            void finish();
+        },
+
+        createMessageHTML(message, shouldCompact = false) {
+            // Single source of truth: the canonical MessageRenderer owns the message
+            // markup (tombstones, artifact cards, replies, attachments, polls,
+            // embeds, reactions, status icons). It is wired through
+            // modules/messages/__init__ (see entry-main.js).
+            if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.createMessageHTML === 'function') {
+                return MessageRenderer.createMessageHTML(message, shouldCompact);
+            }
+            // Defensive fallback if the renderer module is not loaded yet (e.g.
+            // in a minimal embed): render a safe plain-text message.
+            const escape = (typeof escapeHtml === 'function') ? escapeHtml : (value) => String(value ?? '');
+            return `
+            <div class="message" data-message-id="${message.id}" data-author-id="${message.author_id}">
+                <div class="message-content">
+                    <div class="message-header">
+                        <span class="message-author">${escape(message.author_username || "Unknown User")}</span>
+                        <span class="message-timestamp">${typeof formatTimestamp === 'function' ? formatTimestamp(message.created_at) : ''}</span>
+                    </div>
+                    <div class="message-text">${escape(message.content || '')}</div>
+                </div>
+            </div>
+        `;
+        },
+
+
+
+
+
+
+
+        showSearchModal() {
+            let modal = document.getElementById("search-modal");
+            if (!modal) {
+                modal = document.createElement("div");
+                modal.id = "search-modal";
+                modal.className = "modal hidden";
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content search-modal-content"><div class="modal-header"><h2>Search Messages</h2><span id="search-backend-badge" class="search-backend-badge" title="Search backend"></span><button class="close-btn" data-close>&times;</button></div><div class="search-container"><div class="search-scope"><button class="scope-btn active" data-scope="channel">This channel</button><button class="scope-btn" data-scope="server">This server</button><button class="scope-btn" data-scope="global">Everywhere</button></div><div class="form-group search-input-group"><input type="text" id="search-input" placeholder='Search messages... (try: from:alice has:image "exact phrase")' autocomplete="off"><div id="search-suggestions" class="search-suggestions hidden"></div></div><div class="search-hint">Filters: <code>from:user</code> <code>in:#channel</code> <code>has:image</code> <code>before:2024-01-01</code> <code>mentions:me</code></div><div id="search-health-note" class="search-health-note hidden"></div><div class="search-results" id="search-results"></div></div></div>`;
+                document.body.appendChild(modal);
+                modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+                // Shared debounce gates (suite/shared/search.js): one for the
+                // server search, one for suggestions. A sequence counter per
+                // gate discards superseded waits (cancel() resolves them early).
+                const resultsGate = createDebounceGate();
+                const suggGate = createDebounceGate();
+                let resultsWaitSeq = 0;
+                let suggWaitSeq = 0;
+                const input = modal.querySelector("#search-input");
+                const suggEl = modal.querySelector("#search-suggestions");
+                let activeScope = "channel";
+                modal.querySelectorAll(".scope-btn").forEach(btn => btn.addEventListener("click", () => {
+                    modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
+                    btn.classList.add("active");
+                    activeScope = btn.dataset.scope;
+                    if (input.value.trim().length >= 2) updateResults();
+                }));
+                const renderSuggestions = (items) => {
+                    if (!items || items.length === 0) { suggEl.classList.add("hidden"); suggEl.innerHTML = ""; return; }
+                    const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+                    suggEl.innerHTML = items.map(s => `<button class="sugg-item" data-sugg="${escAttr(String(s ?? ''))}">${window.escapeHtml(String(s ?? ''))}</button>`).join("");
+                    suggEl.classList.remove("hidden");
+                    suggEl.querySelectorAll(".sugg-item").forEach(b => b.addEventListener("click", () => {
+                        input.value = b.dataset.sugg;
+                        suggEl.classList.add("hidden");
+                        updateResults();
+                    }));
+                };
+                const updateSuggestions = async () => {
+                    const q = input.value;
+                    if (!q || q.length < 1) { suggEl.classList.add("hidden"); return; }
+                    if (typeof PlexiAPI.getSearchSuggestions === "function") {
+                        try {
+                            const res = await PlexiAPI.getSearchSuggestions(q, 6);
+                            const list = res?.suggestions || res?.results || (Array.isArray(res) ? res : []);
+                            renderSuggestions(list);
+                        } catch {}
+                    }
+                    // Fallback: local filter hints based on prefix
+                    if (suggEl.classList.contains("hidden") && q.endsWith(":")) {
+                        renderSuggestions(["from:", "has:image", "has:file", "before:", "after:", "in:", "mentions:"]);
+                    }
+                };
+                const updateResults = async () => {
+                    const query = input.value.trim();
+                    if (query.length < 2) {
+                        container.innerHTML = '<div class="empty-state"><p>Type at least 2 characters to search</p></div>';
+                        return;
+                    }
+                    container.innerHTML = '<div class="empty-state"><p>Searching...</p></div>';
+                    const opts = {};
+                    if (activeScope === "channel" && window.AppState?.currentChannel?.id) opts.channelId = window.AppState.currentChannel.id;
+                    else if (activeScope === "server" && window.AppState?.currentServer?.id) opts.serverId = window.AppState.currentServer.id;
+                    else if (activeScope === "global") opts.global = true;
+                    const results = await window.searchMessages(query, opts);
+                    this.renderSearchResults(results);
+                    suggEl.classList.add("hidden");
+                };
+                const container = modal.querySelector("#search-results");
+                input.addEventListener("input", () => {
+                    const suggSeq = ++suggWaitSeq;
+                    void suggGate.wait(150).then(() => {
+                        if (suggSeq === suggWaitSeq) void updateSuggestions();
+                    });
+                    const seq = ++resultsWaitSeq;
+                    void resultsGate.wait(350).then(() => {
+                        if (seq === resultsWaitSeq) void updateResults();
+                    });
+                });
+                input.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter") {
+                        e.preventDefault();
+                        // Invalidate any pending debounced waits, then run now.
+                        resultsGate.cancel();
+                        suggGate.cancel();
+                        resultsWaitSeq += 1;
+                        suggWaitSeq += 1;
+                        suggEl.classList.add("hidden");
+                        void updateResults();
+                    }
+                    if (e.key === "Escape") { suggEl.classList.add("hidden"); }
+                });
+                input.addEventListener("blur", () => setTimeout(() => suggEl.classList.add("hidden"), 200));
+            }
+            const searchResultsEl = modal.querySelector("#search-results");
+            const searchInputEl = modal.querySelector("#search-input");
+            if (searchInputEl) searchInputEl.value = "";
+            const defaultScopeBtn = modal.querySelector('[data-scope="channel"]');
+            modal.querySelectorAll(".scope-btn").forEach(b => b.classList.remove("active"));
+            if (defaultScopeBtn) defaultScopeBtn.classList.add("active");
+            modal.querySelector("#search-suggestions")?.classList.add("hidden");
+            const suggEl2 = modal.querySelector("#search-suggestions");
+            if (suggEl2) suggEl2.innerHTML = "";
+            // fetch backend health for low-resource vs high-resource indicator
+            (async () => {
+                const badge = modal.querySelector("#search-backend-badge");
+                const note = modal.querySelector("#search-health-note");
+                if (!badge) return;
+                badge.textContent = "...";
+                try {
+                    if (typeof PlexiAPI.getSearchHealth === "function") {
+                        const h = await PlexiAPI.getSearchHealth();
+                        const backend = h?.backend || h?.indexer || "unknown";
+                        const isLow = /postgres|sqlite/i.test(backend || "");
+                        badge.textContent = isLow ? "low-resource" : backend;
+                        badge.title = `Backend: ${backend} (${h?.indexer || ""}) healthy=${h?.healthy}`;
+                        badge.className = "search-backend-badge " + (isLow ? "low" : "high");
+                        if (note) {
+                            if (!h?.healthy) {
+                                note.textContent = "Search backend degraded — results may be limited to recent messages.";
+                                note.classList.remove("hidden");
+                            } else if (isLow) {
+                                note.textContent = "Low-resource mode (Postgres/SQLite FTS). Typo tolerance disabled.";
+                                note.classList.remove("hidden");
+                            } else {
+                                note.classList.add("hidden");
+                            }
+                        }
+                    } else {
+                        badge.textContent = "";
+                    }
+                } catch { badge.textContent = ""; }
+            })();
+            if (searchResultsEl) searchResultsEl.innerHTML = '<div class="empty-state"><p>Type to search messages... Use filters for precise queries.</p></div>';
+            modal.classList.remove("hidden");
+            modal.querySelector("#search-input").focus();
+        },
+
+        renderSearchResults(messages) {
+            const container = document.getElementById("search-results");
+            if (!container) return;
+            if (!messages || messages.length === 0) { container.innerHTML = '<div class="empty-state"><p>No messages found.</p></div>'; return; }
+            container.innerHTML = messages.map(msg => {
+                const channelLabel = msg.channel_id ? `#${window.escapeHtml(String(msg.channel_id).slice(-4))}` : "";
+                const serverLabel = msg.server_id ? `srv ${window.escapeHtml(String(msg.server_id).slice(-4))}` : "";
+                const snippet = window.escapeHtml((msg.content || msg.text || "").substring(0, 240));
+                // SECURITY: never trust server-provided highlight HTML. Escape
+                // it fully, then restore only the literal <mark> tags the
+                // search backend is documented to emit; any other markup in a
+                // malicious highlight becomes inert text instead of stored XSS.
+                let snippetHtml = snippet;
+                if (msg.highlight) {
+                    snippetHtml = window.escapeHtml(String(msg.highlight))
+                        .replace(/&lt;mark&gt;/g, "<mark>")
+                        .replace(/&lt;\/mark&gt;/g, "</mark>");
+                }
+                return `<div class="search-result" data-message-id="${escapeAttribute(String(msg.id ?? ''))}" data-channel-id="${escapeAttribute(String(msg.channel_id ?? ''))}"><div class="search-result-header"><span class="search-author">${window.escapeHtml(msg.author_username || msg.author_name || "Unknown")}</span><span class="search-meta">${channelLabel} ${serverLabel}</span><span class="search-time">${formatTimestamp(msg.created_at || msg.timestamp)}</span></div><div class="search-content">${snippetHtml}</div>${msg.score !== undefined ? `<div class="search-score">relevance ${Number(msg.score).toFixed(2)}</div>` : ''}</div>`;
+            }).join("");
+            container.querySelectorAll(".search-result").forEach(el => el.addEventListener("click", async () => {
+                const chanId = el.dataset.channelId;
+                const msgId = el.dataset.messageId;
+                document.getElementById("search-modal").classList.add("hidden");
+                if (chanId && String(chanId) !== String(window.AppState?.currentChannel?.id)) {
+                    if (typeof window.selectChannel === 'function') {
+                        try { await window.selectChannel(chanId); } catch {}
+                    }
+                }
+                setTimeout(() => window.scrollToMessage(msgId), 250);
+            }));
+        },
+
+        updateTypingIndicator() {
+            let indicator = document.querySelector(".typing-indicator");
+            const channelId = AppState.currentChannel?.id;
+            const typingUsers = channelId ? Object.values(AppState.typingUsers[channelId] || {}) : [];
+            if (typingUsers.length === 0) { indicator?.remove(); return; }
+            if (!indicator) {
+                indicator = document.createElement("div");
+                indicator.className = "typing-indicator";
+                const inputContainer = document.getElementById("message-input-container");
+                inputContainer?.parentNode?.insertBefore(indicator, inputContainer);
+            }
+            const names = typingUsers.map(u => u.username);
+            const text = names.length === 1 ? `${names[0]} is typing` : names.length === 2 ? `${names[0]} and ${names[1]} are typing` : `${names.length} people are typing`;
+            indicator.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div><span>${window.escapeHtml(text)}</span>`;
+        },
+
+        openPdfPreview(url, filename) {
+            let modal = document.getElementById("pdf-preview-modal");
+            if (!modal) {
+                modal = document.createElement("div");
+                modal.id = "pdf-preview-modal";
+                modal.className = "modal";
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content modal-large"><div class="modal-header"><h2 id="pdf-preview-title">PDF Preview</h2><button class="close-btn" data-close>&times;</button></div><div class="pdf-preview-body"><iframe id="pdf-preview-iframe" src="about:blank" title="PDF Preview" frameborder="0" sandbox=""></iframe></div><div class="modal-actions"><a id="pdf-download-btn" href="" download="" class="btn btn-primary"><svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>Download</a><button class="btn btn-secondary" data-close>Close</button></div></div>`;
+                document.body.appendChild(modal);
+                const closeModal = () => { modal.classList.add("hidden"); const iframe = document.getElementById("pdf-preview-iframe"); if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl); iframe._oldUrl = null; iframe.src = "about:blank"; };
+                modal.querySelector(".modal-overlay").addEventListener("click", closeModal);
+                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", closeModal));
+            }
+            document.getElementById("pdf-preview-title").textContent = filename || "PDF Preview";
+            const iframe = document.getElementById("pdf-preview-iframe");
+            iframe.src = "about:blank";
+            let resolvedUrl = url;
+            const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
+            if (resolvedUrl.startsWith("/api/") || resolvedUrl.startsWith("/")) {
+                resolvedUrl = `${apiBase}${resolvedUrl.startsWith("/") ? "" : "/"}${resolvedUrl}`;
+            }
+
+            window.PlexiAPI.fetchMediaSecure(resolvedUrl)
+                .then(result => {
+                    if (result.error) throw new Error(result.error.message);
+                    const blobUrl = result.url;
+                    iframe.src = blobUrl;
+                    const btn = document.getElementById("pdf-download-btn");
+                    btn.href = blobUrl;
+                    btn.download = filename || "document.pdf";
+                    if (iframe._oldUrl) URL.revokeObjectURL(iframe._oldUrl);
+                    iframe._oldUrl = blobUrl;
+                })
+                .catch(err => {
+                    const dl = resolvedUrl + (resolvedUrl.includes('?') ? '&' : '?') + 'download=1';
+                    const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+                    const safeDl = escAttr(dl);
+                    const safeErr = window.escapeHtml(err.message || 'The PDF could not be loaded for preview.');
+                    iframe.srcdoc = `<div style="color: #eaeaea; background: #1a1a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; text-align: center; padding: 20px;"><svg viewBox="0 0 24 24" fill="#e94560" width="48" height="48" style="margin-bottom: 15px;"><path d="M13 14h-2V9h2v5zm0 4h-2v-2h2v2zm-12 3h22L12 2 1 21z"/></svg><div style="font-size: 18px; font-weight: bold; margin-bottom: 10px;">Unable to preview PDF</div><div style="font-size: 14px; opacity: 0.8; margin-bottom: 20px;">${safeErr}</div><a href="${safeDl}" target="_blank" style="background: #e94560; color: white; text-decoration: none; padding: 10px 20px; border-radius: 4px; font-weight: bold;">Download File Instead</a></div>`;
+                    // Ensure sandbox even if iframe was created before the fix
+                    try { iframe.setAttribute('sandbox', ''); } catch {}
+                    const btn = document.getElementById("pdf-download-btn"); btn.href = dl; btn.download = filename || "document.pdf";
+                });
+            modal.classList.remove("hidden");
+        },
+
+        showReportContentModal(message, preselectedAttachmentIndex = null) {
+            let modal = document.getElementById("report-content-modal");
+            if (!modal) {
+                modal = document.createElement("div");
+                modal.id = "report-content-modal";
+                modal.className = "modal";
+                modal.innerHTML = `<div class="modal-overlay"></div><div class="modal-content"><div class="modal-header"><h2>Report Content</h2><button class="close-btn" data-close>&times;</button></div><div class="modal-body"><p style="color: var(--text-muted); margin-bottom: 16px;">Report this content for violating community guidelines. Reports are reviewed by moderators.</p><div id="report-image-preview" style="margin-bottom: 16px; display: none;"><img id="report-preview-img" style="max-width: 200px; max-height: 150px; border-radius: 8px; border: 1px solid var(--border-color);"></div><div class="form-group"><label for="report-attachment">Attachment</label><select id="report-attachment" class="form-input"></select></div><div class="form-group"><label for="report-reason">Reason</label><select id="report-reason" class="form-input"><option value="inappropriate">Inappropriate Content</option><option value="harassment">Harassment</option><option value="spam">Spam</option><option value="illegal">Illegal Content</option><option value="malware">Malware/Virus</option><option value="csam">Child Safety Concern</option><option value="other">Other</option></select></div><div class="form-group"><label for="report-details">Additional Details (optional)</label><textarea id="report-details" class="form-input" rows="3" placeholder="Provide any additional context..."></textarea></div><div class="form-group" style="margin-top: 16px; padding: 12px; background: var(--bg-secondary); border-radius: 8px;"><label style="display: flex; align-items: center; gap: 8px; cursor: pointer;"><input type="checkbox" id="report-block-uploader" style="width: 18px; height: 18px;"><span>Request to block uploader from future uploads</span></label><p style="color: var(--text-muted); font-size: 12px; margin-top: 4px; margin-left: 26px;">Moderators will review this request. Use for repeat offenders.</p></div></div><div class="modal-actions"><button class="btn btn-secondary" data-close>Cancel</button><button class="btn btn-danger" id="submit-report-btn">Submit Report</button></div></div>`;
+                document.body.appendChild(modal);
+                modal.querySelector(".modal-overlay").addEventListener("click", () => modal.classList.add("hidden"));
+                modal.querySelectorAll("[data-close]").forEach(btn => btn.addEventListener("click", () => modal.classList.add("hidden")));
+                document.getElementById("report-attachment").addEventListener("change", () => this.updateReportPreview(modal));
+            }
+            const sel = document.getElementById("report-attachment");
+            sel.innerHTML = "";
+            (message.attachments || []).forEach((att, i) => {
+                const opt = document.createElement("option");
+                opt.value = String(i);
+                opt.dataset.hash = String(att.hash || att.checksum || "");
+                opt.dataset.url = String(att.url || "");
+                opt.textContent = att.filename || `Attachment ${i + 1}`;
+                sel.appendChild(opt);
+            });
+            if (preselectedAttachmentIndex !== null) sel.value = preselectedAttachmentIndex;
+            modal.dataset.messageId = message.id; modal.dataset.authorId = message.author_id; modal.dataset.attachments = JSON.stringify(message.attachments);
+            document.getElementById("report-reason").value = "inappropriate"; document.getElementById("report-details").value = ""; document.getElementById("report-block-uploader").checked = false;
+            this.updateReportPreview(modal);
+            document.getElementById("submit-report-btn").onclick = () => this.submitContentReport(modal, message);
+            modal.classList.remove("hidden");
+        },
+
+        updateReportPreview() {
+            const sel = document.getElementById("report-attachment"), pre = document.getElementById("report-image-preview"), img = document.getElementById("report-preview-img");
+            const url = sel.options[sel.selectedIndex]?.dataset?.url;
+            if (url && this.isImageUrl(url)) { img.src = url; pre.style.display = "block"; } else pre.style.display = "none";
+        },
+
+        isImageUrl(url) {
+            if (!url) return false;
+            return ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'].some(ext => url.toLowerCase().includes(ext));
+        },
+
+        showReportImageModal(message, attachmentIndex) { this.showReportContentModal(message, attachmentIndex); },
+
+        async submitContentReport(modal, message) {
+            const idx = parseInt(document.getElementById("report-attachment").value), reason = document.getElementById("report-reason").value, det = document.getElementById("report-details").value.trim(), block = document.getElementById("report-block-uploader").checked;
+            const atts = JSON.parse(modal.dataset.attachments), att = atts[idx];
+            if (!att) { window.showToast("Please select an attachment to report", "error"); return; }
+            // The server requires hash_value >= 16 chars; the old 10-char
+            // "URL_REPORT" fallback always 422'd. This constant keeps the
+            // same intent ("no content hash available for this URL") in a
+            // length the schema accepts.
+            const hash = att.hash || att.checksum || "URL_REPORT_NO_HASH", btn = document.getElementById("submit-report-btn");
+            btn.disabled = true; btn.textContent = "Submitting...";
+            try {
+                const r = await window.PlexiAPI?.reportContentHash(hash, reason, det || null, { uploaderId: message.author_id, messageId: message.id, attachmentUrl: att.url, blockUploader: block });
+                if (r?.error) window.showToast("Failed to submit report: " + r.error.message, "error");
+                else { window.showToast("Report submitted successfully.", "success"); modal.classList.add("hidden"); }
+            } catch { window.showToast("Failed to submit report", "error"); } finally { btn.disabled = false; btn.textContent = "Submit Report"; }
+        },
+
+        showReadersList(message) {
+            if (!message || !message.read_by || message.read_by.length === 0) return;
+            let modal = document.getElementById('readers-modal');
+            if (!modal) {
+                modal = document.createElement('div'); modal.id = 'readers-modal'; modal.className = 'modal readers-modal';
+                modal.innerHTML = `
+                <div class="modal-overlay"></div>
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2>Message Read By</h2>
+                        <button class="close-btn" data-close>&times;</button>
+                    </div>
+                    <div class="readers-list" id="readers-list-content"></div>
+                </div>`;
+                document.body.appendChild(modal);
+                modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+                modal.querySelector('[data-close]').addEventListener('click', () => modal.classList.add('hidden'));
+            }
+
+            modal.dataset.messageId = message.id;
+            this.renderReadersList(message.read_by);
+            modal.classList.remove('hidden');
+        },
+
+        renderReadersList(readers) {
+            const listContent = document.getElementById('readers-list-content');
+            if (!listContent) return;
+
+            const escAttr = typeof escapeAttribute === 'function' ? escapeAttribute : (typeof window.escapeAttribute === 'function' ? window.escapeAttribute : escapeHtml);
+            const escHtml = typeof escapeHtml === 'function' ? escapeHtml : (typeof window.escapeHtml === 'function' ? window.escapeHtml : (v) => String(v ?? ''));
+            const safeUrl = typeof sanitizeUrl === 'function' ? sanitizeUrl : (typeof window.sanitizeUrl === 'function' ? window.sanitizeUrl : (v) => String(v ?? ''));
+            listContent.innerHTML = `
+            <div class="reader-section-header">Readers (${readers.length})</div>
+            ${readers.map(u => {
+                const uid = escAttr(String(u.id || u.user_id || ''));
+                const avatarColor = getAvatarColor(u.id || u.user_id);
+                const username = String(u.username || '');
+                const initials = escHtml(username.charAt(0).toUpperCase() || '?');
+                const rawAvatar = String(u.avatar_url || '');
+                const sanitized = rawAvatar ? safeUrl(rawAvatar, ['http:', 'https:', 'blob:']) : '';
+                // Only allow http/https/blob for avatars; reject javascript:/data: except image
+                const allowed = sanitized && /^(https?:|blob:)/i.test(sanitized) ? sanitized : '';
+                const safeAlt = escAttr(username);
+                const avatarHtml = allowed ?
+                    `<img src="${escAttr(allowed)}" alt="${safeAlt}">` :
+                    `<span class="avatar-initials">${initials}</span>`;
+
+                return `
+                    <div class="reader-item" data-user-id="${uid}">
+                        <div class="reader-avatar" style="background: ${avatarColor}">
+                            ${avatarHtml}
+                        </div>
+                        <span class="reader-name">${escHtml(username)}</span>
+                    </div>`;
+            }).join('')}
+        `;
+
+            // Add click handlers for profiles
+            listContent.querySelectorAll('.reader-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const userId = item.dataset.userId;
+                    const reader = readers.find(r => String(r.id || r.user_id) === userId);
+                    if (reader && typeof window.showMemberProfile === 'function') {
+                        window.showMemberProfile({
+                            user_id: userId,
+                            id: userId,
+                            username: reader.username,
+                            avatar_url: reader.avatar_url
+                        });
+                    }
+                });
+            });
+        },
+
+        updateReadersList(message) {
+            const modal = document.getElementById('readers-modal');
+            if (!modal || modal.classList.contains('hidden')) return;
+
+            if (String(modal.dataset.messageId) === String(message.id)) {
+                if (message.read_by) {
+                    this.renderReadersList(message.read_by);
+                }
+            }
+        }
+    };
+})();

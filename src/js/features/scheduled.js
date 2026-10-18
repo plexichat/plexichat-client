@@ -1,0 +1,131 @@
+import { formatTimestamp } from './utils.js';
+
+export async function showScheduledMessagesModal() {
+    const channelId = AppState.currentChannel?.id;
+    const result = await PlexiAPI.listScheduledMessages(channelId);
+    if (result.error) {
+        window.showToast('Failed to load scheduled messages: ' + result.error.message, 'error');
+        return;
+    }
+
+    const messages = result.scheduled_messages || result || [];
+    let modal = document.getElementById('scheduled-messages-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'scheduled-messages-modal';
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-overlay"></div>
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h2><i class="ph ph-clock"></i> Scheduled Messages</h2>
+                    <button class="icon-btn" data-close>&times;</button>
+                </div>
+                <div class="modal-body">
+                    <button class="btn btn-primary btn-sm" id="create-scheduled-msg-btn" style="margin-bottom:12px;">+ Schedule a Message</button>
+                    <div id="scheduled-messages-list" class="feature-list"></div>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+        modal.querySelector('.modal-overlay').addEventListener('click', () => modal.classList.add('hidden'));
+        modal.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => modal.classList.add('hidden')));
+        modal.querySelector('#create-scheduled-msg-btn').addEventListener('click', () => {
+            showCreateScheduledMessageForm();
+        });
+    }
+
+    const list = modal.querySelector('#scheduled-messages-list');
+    if (messages.length === 0) {
+        list.innerHTML = '<div class="feature-empty">No scheduled messages. Click the button above to schedule one.</div>';
+    } else {
+        list.innerHTML = messages.map(msg => `
+            <div class="feature-list-item" data-scheduled-id="${window.escapeAttribute(msg.id)}">
+                <div class="feature-item-icon"><i class="ph ph-clock"></i></div>
+                <div class="feature-item-content">
+                    <div class="feature-item-title">${window.escapeHtml((msg.content || '').substring(0, 80))}</div>
+                    <div class="feature-item-meta">Scheduled for: ${formatTimestamp(msg.scheduled_at)}</div>
+                </div>
+                <button class="icon-btn feature-item-remove" data-scheduled-id="${window.escapeAttribute(msg.id)}" title="Cancel scheduled message">&times;</button>
+            </div>
+        `).join('');
+
+        list.querySelectorAll('.feature-item-remove').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const id = btn.dataset.scheduledId;
+                const res = await PlexiAPI.cancelScheduledMessage(id);
+                if (!res.error) {
+                    btn.closest('.feature-list-item').remove();
+                    window.showToast('Scheduled message cancelled', 'success');
+                } else {
+                    window.showToast('Failed to cancel', 'error');
+                }
+            });
+        });
+    }
+
+    modal.classList.remove('hidden');
+}
+
+export function showCreateScheduledMessageForm() {
+    let form = document.getElementById('create-scheduled-form');
+    if (form) form.remove();
+
+    form = document.createElement('div');
+    form.id = 'create-scheduled-form';
+    form.className = 'feature-inline-form';
+    form.innerHTML = `
+        <div class="form-group">
+            <label>Message Content</label>
+            <textarea id="sched-msg-content" class="form-input" rows="3" placeholder="Type your message..."></textarea>
+        </div>
+        <div class="form-row">
+            <div class="form-group col">
+                <label>Date</label>
+                <input type="date" id="sched-msg-date" class="form-input" min="${new Date().toISOString().split('T')[0]}">
+            </div>
+            <div class="form-group col">
+                <label>Time</label>
+                <input type="time" id="sched-msg-time" class="form-input">
+            </div>
+        </div>
+        <div class="form-actions" style="margin-top:8px;">
+            <button class="btn btn-secondary btn-sm" id="cancel-sched-btn">Cancel</button>
+            <button class="btn btn-primary btn-sm" id="submit-sched-btn">Schedule</button>
+        </div>
+    `;
+
+    const list = document.querySelector('#scheduled-messages-list');
+    if (list) list.parentElement.insertBefore(form, list);
+
+    form.querySelector('#cancel-sched-btn').addEventListener('click', () => form.remove());
+    form.querySelector('#submit-sched-btn').addEventListener('click', async () => {
+        const content = form.querySelector('#sched-msg-content').value.trim();
+        const dateVal = form.querySelector('#sched-msg-date').value;
+        const timeVal = form.querySelector('#sched-msg-time').value;
+
+        if (!content) { window.showToast('Please enter a message', 'error'); return; }
+        if (!dateVal || !timeVal) { window.showToast('Please select date and time', 'error'); return; }
+
+        // The route stores ``scheduled_at`` in epoch **milliseconds**
+        // (src/core/messaging/services/scheduled.py validates it against
+        // now + MIN_SCHEDULE_AHEAD_MS, where now is ms). Dividing by 1000 here
+        // sent seconds, so every schedule compared as 1970 and was rejected
+        // with "Scheduled time must be at least 1 minute in the future".
+        const scheduledAt = new Date(`${dateVal}T${timeVal}`).getTime();
+        if (scheduledAt <= Date.now()) { window.showToast('Must be in the future', 'error'); return; }
+
+        const channelId = AppState.currentChannel?.id;
+        if (!channelId) { window.showToast('No channel selected', 'error'); return; }
+
+        const result = await PlexiAPI.createScheduledMessage(channelId, content, scheduledAt);
+        if (result.error) {
+            window.showToast('Failed: ' + result.error.message, 'error');
+        } else {
+            window.showToast('Message scheduled!', 'success');
+            form.remove();
+            showScheduledMessagesModal();
+        }
+    });
+}

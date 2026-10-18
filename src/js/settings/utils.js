@@ -1,0 +1,326 @@
+/**
+ * Settings Module - Utility Functions
+ * @module settings/utils
+ */
+
+/**
+ * Escapes HTML special characters in a string
+ * @param {string} text - Text to escape
+ * @returns {string} Escaped text
+ * @function
+ * @export
+ * @name settingsEscapeHtml
+ */
+export const settingsEscapeHtml = typeof escapeHtml === 'function'
+    ? escapeHtml
+    : (text) => {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    };
+
+/**
+ * Escapes HTML attribute special characters in a string
+ * @param {string|number|null|undefined} value - Value to escape
+ * @returns {string} Escaped value
+ * @function
+ * @export
+ * @name settingsEscapeAttribute
+ */
+export const settingsEscapeAttribute = typeof escapeAttribute === 'function'
+    ? escapeAttribute
+    : (value) => String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+/**
+ * Shows a toast notification
+ * @param {string} message - Message to display
+ * @param {string} [type='info'] - Toast type (info, success, error, warning)
+ * @function
+ * @export
+ * @name showToast
+ */
+export function showToast(message, type = 'info') {
+    let container = document.getElementById('toast-container');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'toast-container';
+        container.className = 'toast-container';
+        document.body.appendChild(container);
+    }
+
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+    }, 3000);
+}
+
+/**
+ * Formats a timestamp for display
+ * @param {number|string} timestamp - Unix timestamp (seconds or milliseconds)
+ * @returns {string} Formatted date string
+ * @function
+ * @export
+ * @name formatDate
+ */
+export function formatDate(timestamp) {
+    if (!timestamp) return 'Unknown';
+    let ts = timestamp;
+    if (ts < 946684800000) {
+        ts = ts * 1000;
+    }
+    const date = new Date(ts);
+    if (date.getFullYear() < 2000) {
+        return 'Unknown';
+    }
+    return date.toLocaleString();
+}
+
+/**
+ * Parses a user agent string to extract browser and OS
+ * @param {string} ua - User agent string
+ * @returns {string|null} Formatted browser/OS string or null if unknown
+ * @function
+ * @export
+ * @name parseUserAgent
+ */
+export function parseUserAgent(ua) {
+    if (!ua) return null;
+
+    let browser = 'Unknown Browser';
+    let os = 'Unknown OS';
+
+    if (ua.includes('Firefox')) browser = 'Firefox';
+    else if (ua.includes('Edg/') || ua.includes('Edge/')) browser = 'Edge';
+    else if (ua.includes('OPR/') || ua.includes('Opera')) browser = 'Opera';
+    else if (ua.includes('Chrome') || ua.includes('CriOS')) browser = 'Chrome';
+    else if (ua.includes('Safari')) browser = 'Safari';
+    else if (ua.includes('MSIE') || ua.includes('Trident/')) browser = 'Internet Explorer';
+    else if (ua.includes('curl')) browser = 'curl';
+    else if (ua.includes('python-requests') || ua.includes('Python')) browser = 'Python';
+    else if (ua.includes('PostmanRuntime')) browser = 'Postman';
+
+    if (ua.includes('Windows NT 10') || ua.includes('Windows NT 11')) os = 'Windows';
+    else if (ua.includes('Windows')) os = 'Windows';
+    else if (ua.includes('Mac OS X') || ua.includes('Macintosh')) os = 'macOS';
+    else if (ua.includes('Android')) os = 'Android';
+    else if (ua.includes('iPhone') || ua.includes('iPad') || ua.includes('iOS')) os = 'iOS';
+    else if (ua.includes('Linux')) os = 'Linux';
+    else if (ua.includes('CrOS')) os = 'Chrome OS';
+
+    if (browser === 'Unknown Browser' && os === 'Unknown OS') {
+        return ua.length > 30 ? ua.substring(0, 30) + '...' : ua;
+    }
+
+    return `${browser} on ${os}`;
+}
+
+/**
+ * Renders an inline loading spinner
+ * @param {string} [text='Loading...'] - Loading text
+ * @returns {string} HTML string
+ * @function
+ * @export
+ * @name renderInlineLoading
+ */
+export function renderInlineLoading(text = 'Loading...') {
+    return `<span class="inline-loading"><span class="spinner"></span> ${settingsEscapeHtml(text)}</span>`;
+}
+
+/**
+ * Renders a spinner for buttons
+ * @param {string} [size='md'] - Spinner size (sm, md, lg)
+ * @returns {string} HTML string
+ * @function
+ * @export
+ * @name renderSpinner
+ */
+export function renderSpinner(size = 'md') {
+    return `<span class="spinner spinner-${size}"></span>`;
+}
+
+/**
+ * Sanitizes a URL for safe use in HTML attributes
+ * @param {string} url - URL to sanitize
+ * @returns {string} Sanitized URL
+ * @function
+ * @export
+ * @name sanitizeUrl
+ */
+export function sanitizeUrl(url) {
+    try {
+        const u = new URL(url);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'about:blank';
+        return u.toString();
+    } catch {
+        return 'about:blank';
+    }
+}
+
+/**
+ * Syncs a setting to the cloud.
+ *
+ * Single canonical writer: the debounced, messaging-aware implementation in
+ * ui/theme.js routes messaging toggles (read receipts / typing indicators /
+ * message compaction) to the validated messaging-settings API and everything
+ * else through the coalescing key-value writer. All settings surfaces must
+ * use this one writer so each logical setting has exactly one storage path.
+ *
+ * @param {string} key - Setting key
+ * @param {*} value - Setting value
+ * @param {number} [delay=1000] - Debounce window in ms
+ * @returns {void}
+ * @function
+ * @export
+ * @name syncSettingToCloud
+ */
+export { syncSettingToCloud } from '../ui/theme.js';
+
+/**
+ * Applies a theme locally.
+ *
+ * The window bridge is the canonical ui/theme.js `applyTheme(theme,
+ * syncToCloud)`: its second parameter is a CLOUD-sync flag, not this module's
+ * `save` flag. Forwarding `save` there made every local apply (loading the
+ * saved theme, applying the server copy) write back to the cloud and made the
+ * appearance change handlers write the same key twice. Cloud writes go through
+ * the canonical `syncSettingToCloud` writer instead, so this wrapper only ever
+ * applies locally.
+ *
+ * @param {string} theme - Theme name
+ * @param {boolean} [save=true] - Whether to mirror the value to localStorage
+ *   when the window bridge is unavailable (the canonical bridge always
+ *   persists it).
+ * @function
+ * @export
+ * @name applyTheme
+ */
+export function applyTheme(theme, save = true) {
+    if (typeof window.applyTheme === 'function') {
+        window.applyTheme(theme);
+    } else {
+        document.documentElement.setAttribute('data-theme', theme);
+        if (save) localStorage.setItem('plexichat-theme', theme);
+    }
+}
+
+/**
+ * Applies an accent color locally.
+ *
+ * See `applyTheme` for why the `save` flag must not be forwarded to the window
+ * bridge (whose second parameter is `syncToCloud`).
+ *
+ * @param {string} color - Accent color hex
+ * @param {boolean} [save=true] - Whether to mirror the value to localStorage
+ *   when the window bridge is unavailable.
+ * @function
+ * @export
+ * @name applyAccentColor
+ */
+export function applyAccentColor(color, save = true) {
+    if (typeof window.applyAccentColor === 'function') {
+        window.applyAccentColor(color);
+    } else {
+        document.documentElement.style.setProperty('--accent-color', color);
+        if (save) localStorage.setItem('plexichat-accent', color);
+    }
+}
+
+/**
+ * Applies a layout mode locally.
+ *
+ * See `applyTheme` for why the `save` flag must not be forwarded to the window
+ * bridge (whose second parameter is `syncToCloud`).
+ *
+ * @param {string} mode - Layout mode
+ * @param {boolean} [save=true] - Whether to mirror the value to localStorage
+ *   when the window bridge is unavailable.
+ * @function
+ * @export
+ * @name applyLayoutMode
+ */
+export function applyLayoutMode(mode, save = true) {
+    if (typeof window.applyLayoutMode === 'function') {
+        window.applyLayoutMode(mode);
+    } else {
+        document.body.classList.remove('layout-next', 'layout-classic', 'layout-compact');
+        document.body.classList.add(`layout-${mode}`);
+        if (save) localStorage.setItem('plexichat-layout-mode', mode);
+    }
+}
+
+/**
+ * Renders an avatar element
+ * @param {HTMLElement} element - Avatar element
+ * @param {Object} user - User object
+ * @function
+ * @export
+ * @name renderAvatar
+ */
+export function renderAvatar(element, user) {
+    if (typeof window.renderAvatar === 'function') {
+        window.renderAvatar(element, user);
+    } else {
+        const color = typeof window.getAvatarColor === 'function'
+            ? window.getAvatarColor(user.id)
+            : '#4ade80';
+        element.style.background = color;
+        element.style.backgroundImage = 'none';
+    }
+}
+
+/**
+ * Gets avatar color for a user ID
+ * @param {string} userId - User ID
+ * @returns {string} Color hex
+ * @function
+ * @export
+ * @name getAvatarColor
+ */
+export function getAvatarColor(userId) {
+    if (typeof window.getAvatarColor === 'function') {
+        return window.getAvatarColor(userId);
+    }
+    let hash = 0;
+    for (let i = 0; i < userId.length; i++) {
+        hash = userId.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    const hue = hash % 360;
+    return `hsl(${hue}, 70%, 45%)`;
+}
+
+export function base64urlToBuffer(base64url) {
+    const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + (4 - base64.length % 4) % 4, '=');
+    const binary = atob(padded);
+    const buffer = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        buffer[i] = binary.charCodeAt(i);
+    }
+    return buffer.buffer;
+}
+
+export function bufferToBase64url(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    const base64 = btoa(binary);
+    return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+}
+
+// Expose the escape helper as a global bridge: the classic-script settings UI
+// resolves it through the bare name (`typeof settingsEscapeHtml`).
+if (typeof window !== 'undefined') {
+    window.settingsEscapeHtml = settingsEscapeHtml;
+}

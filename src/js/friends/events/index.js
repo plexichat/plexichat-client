@@ -1,0 +1,205 @@
+/**
+ * Relationship and presence event handlers
+ */
+
+/**
+ * Handle relationship add event
+ * @param {Object} data - Event data
+ */
+export function handleRelationshipAdd(data) {
+    // Handle both string and number user_id comparisons
+    const userId = String(data.user_id);
+    const existingIndex = AppState.relationships.findIndex(r => String(r.user_id) === userId);
+
+    if (existingIndex !== -1) {
+        // Update existing relationship
+        AppState.relationships[existingIndex] = { ...AppState.relationships[existingIndex], ...data };
+    } else {
+        // Add new relationship
+        AppState.relationships.push(data);
+    }
+
+    // Always cache updated relationships
+    cacheRelationships(AppState.relationships);
+
+    // Always re-render the friends list if it's currently being displayed
+    // or to ensure it's ready when the user switches to it
+    window.renderFriendsList();
+
+    // Show appropriate toast messages
+    if (data.status === 'pending_incoming') {
+        window.showToast(`New friend request from ${data.username || 'a user'}!`, 'info');
+    } else if (data.status === 'friend') {
+        window.showToast(`You are now friends with ${data.username || 'a user'}!`, 'success');
+    } else if (data.status === 'pending_outgoing') {
+        window.showToast(`Friend request sent to ${data.username || 'a user'}.`, 'success');
+    }
+}
+
+/**
+ * Handle relationship remove event
+ * @param {Object} data - Event data
+ */
+export function handleRelationshipRemove(data) {
+    // Handle both string and number user_id comparisons
+    const userId = String(data.user_id);
+    AppState.relationships = AppState.relationships.filter(r => String(r.user_id) !== userId);
+
+    // Cache updated relationships
+    cacheRelationships(AppState.relationships);
+
+    window.renderFriendsList();
+}
+
+/**
+ * Handle presence update event
+ * @param {Object} data - Event data
+ */
+export function handlePresenceUpdate(data) {
+    // Handle both string and number user_id comparisons
+    const userId = String(data.user_id);
+    const presenceData = {
+        status: data.status,
+        custom_status: data.custom_status,
+        custom_emoji: data.custom_emoji
+    };
+
+    // Update in relationships array
+    const rel = AppState.relationships.find(r => String(r.user_id) === userId);
+    if (rel) {
+        rel.presence = presenceData;
+    }
+
+    // Update current user status display if it's our own presence
+    if (userId === String(AppState.currentUser?.id)) {
+        const statusDisplay = document.getElementById('status-display');
+        if (statusDisplay) {
+            statusDisplay.textContent = formatStatusText(data.status, data.custom_status);
+        }
+        // Update user panel presence dot
+        const userPanelDot = document.querySelector('#user-panel .presence-dot');
+        if (userPanelDot) {
+            userPanelDot.className = `presence-dot ${data.status}`;
+        }
+        // Update user presence dot in header
+        const userPresenceDot = document.getElementById('user-presence-dot');
+        if (userPresenceDot) {
+            userPresenceDot.className = `presence-dot ${data.status}`;
+        }
+    }
+
+    // Update friend item in the friends list (always update, even when viewing server)
+    const friendItem = document.querySelector(`.friend-item[data-user-id="${escapeCssSelector(data.user_id)}"]`);
+    if (friendItem) {
+        const statusEl = friendItem.querySelector('.friend-status');
+        if (statusEl && !statusEl.textContent.includes('request')) {
+            statusEl.textContent = formatStatusText(data.status, data.custom_status);
+        }
+        const presenceDot = friendItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${data.status}`;
+        }
+    }
+
+    // Update member list in all cached servers
+    for (const serverId in AppState.members) {
+        const members = AppState.members[serverId];
+        if (members) {
+            const member = members.find(m => String(m.user_id || m.id) === userId);
+            if (member) {
+                const oldStatus = member.presence?.status;
+                member.presence = presenceData;
+
+                // Check if status category changed
+                const wasOnline = oldStatus === 'online' || oldStatus === 'idle' || oldStatus === 'dnd';
+                const isOnline = data.status === 'online' || data.status === 'idle' || data.status === 'dnd';
+
+                if (AppState.currentServer?.id === serverId) {
+                    if (wasOnline !== isOnline) {
+                        // Status category changed, need to re-render to move between sections
+                        if (typeof renderMembersList === 'function') renderMembersList(serverId);
+                    } else {
+                        // Just update the presence dot in place
+                        updateMemberPresenceInPlace(userId, data.status);
+                    }
+                }
+            } else if (String(serverId) === String(AppState.currentServer?.id)) {
+                // Member not in cache but we're viewing this server - reload members
+                // This can happen if presence update arrives before members are loaded
+                if (typeof loadMembers === 'function') {
+                    loadMembers(serverId);
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Update member presence dot in place without re-rendering the entire list
+ * @param {string|number} userId - User ID
+ * @param {string} status - Presence status
+ */
+export function updateMemberPresenceInPlace(userId, status) {
+    const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
+    if (memberItem) {
+        const presenceDot = memberItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${status}`;
+        }
+    }
+}
+
+/**
+ * Format status text for display
+ * @param {string} status - Presence status
+ * @param {string|null} customStatus - Custom status text
+ * @returns {string} Formatted status text
+ */
+export function formatStatusText(status, customStatus = null) {
+    if (customStatus) return customStatus;
+    switch (status) {
+        case 'online': return 'Online';
+        case 'idle': return 'Away';
+        case 'dnd': return 'Busy';
+        case 'invisible': return 'Invisible';
+        default: return 'Offline';
+    }
+}
+
+/**
+ * Update friend presence indicator in the UI
+ * Called from websocket when PRESENCE_UPDATE is received
+ * Note: This is a lightweight update for just the status dot
+ * @param {string|number} userId - User ID
+ * @param {string} status - Presence status
+ */
+export function updateFriendPresence(userId, status) {
+    const userIdStr = String(userId);
+
+    // Update in relationships array
+    const rel = AppState.relationships.find(r => String(r.user_id) === userIdStr);
+    if (rel) {
+        if (!rel.presence) rel.presence = {};
+        rel.presence.status = status;
+    }
+
+    // Update friend item presence dot
+    const friendItem = document.querySelector(`.friend-item[data-user-id="${escapeCssSelector(userId)}"]`);
+    if (friendItem) {
+        const presenceDot = friendItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${status}`;
+        }
+    }
+
+    // Update member item presence dot
+    const memberItem = document.querySelector(`.member-item[data-user-id="${escapeCssSelector(userId)}"]`);
+    if (memberItem) {
+        const presenceDot = memberItem.querySelector('.presence-dot');
+        if (presenceDot) {
+            presenceDot.className = `presence-dot ${status}`;
+        }
+    }
+}
+
+// Import dependencies (external modules are exposed as window globals)

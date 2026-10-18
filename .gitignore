@@ -14,6 +14,9 @@ eggs/
 lib/
 lib64/
 parts/
+# JS source split lives under a directory matching the Python build-artifact
+# pattern above; keep it tracked.
+!src/js/modules/servers/parts/
 sdist/
 var/
 wheels/
@@ -40,6 +43,7 @@ env/
 .env
 .env.local
 .env.*.local
+docker/runtime/
 
 # Logs
 logs/
@@ -61,6 +65,12 @@ pytest-cache-files-*/
 .coverage
 htmlcov/
 test-results/
+test-results.xml
+# The slow-test gate's metrics output (performance:no_slow_tests).
+test-durations.json
+# GitLab security analyzers (security:secret_detection / security:sast) write
+# these into the project dir, here as in the backend repository.
+gl-*.json
 coverage/
 junit.xml
 
@@ -70,3 +80,6 @@ node_modules/
 # Build artifacts
 *.pyc
 *.yaml
+
+# But we want to allow .pre-commit-config.yaml
+!.pre-commit-config.yaml

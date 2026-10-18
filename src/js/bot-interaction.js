@@ -1,0 +1,170 @@
+/**
+ * Plexichat Bot Interaction Handler
+ * Handles bot interactions: buttons, selects, modals
+ */
+
+import { escapeAttribute, escapeHtml } from './ui/sanitize.js';
+
+var BotInteractionHandler = window.BotInteractionHandler || {
+    activeModals: {},
+
+    handleInteraction(data) {
+        if (!data || data.type == null) return;
+
+        // The gateway sends numeric InteractionType values and the bearer
+        // token under `token`; normalize the wire payload once so all client
+        // handlers use the same names and types.
+        var typeNames = {
+            1: 'PING',
+            2: 'APPLICATION_COMMAND',
+            3: 'MESSAGE_COMPONENT',
+            4: 'AUTOCOMPLETE',
+            5: 'MODAL_SUBMIT'
+        };
+        var normalized = Object.assign({}, data, {
+            type: typeNames[data.type] || data.type,
+            interaction_token: data.interaction_token || data.token,
+            server_id: data.server_id || data.guild_id,
+            user_id: data.user_id || (data.user && data.user.id),
+            message_id: data.message_id || (data.message && data.message.id)
+        });
+        if (normalized.data && typeof normalized.data === 'object') {
+            Object.keys(normalized.data).forEach(function(key) {
+                // `data.type` is a command/component field, not the
+                // interaction envelope type.
+                if (key !== 'type') normalized[key] = normalized.data[key];
+            });
+        }
+
+        switch (normalized.type) {
+            case 'MESSAGE_COMPONENT':
+                this.handleComponentInteraction(normalized);
+                break;
+            case 'MODAL_SUBMIT':
+                this.handleModalSubmit(normalized);
+                break;
+            case 'APPLICATION_COMMAND':
+                this.handleCommand(normalized);
+                break;
+            case 'AUTOCOMPLETE':
+                this.handleAutocomplete(normalized);
+                break;
+            case 'PING':
+                this.respondToInteraction(normalized.interaction_token, {
+                    application_id: normalized.application_id,
+                    type: 1
+                }).catch(function() {});
+                break;
+        }
+    },
+
+    handleResponse(data) {
+        if (data && data.message_id && data.channel_id && typeof loadMessages === 'function') {
+            loadMessages(data.channel_id);
+        }
+    },
+
+    handleComponentInteraction(data) {
+        var customId = data.custom_id || '';
+        var channelId = data.channel_id || (data.message ? data.message.channel_id : null);
+
+        // Show loading on clicked button
+        var btn = document.querySelector('[data-custom-id="' + String(customId).replace(/"/g, '&quot;') + '"]');
+        if (btn) { btn.disabled = true; btn.dataset.originalText = btn.textContent; btn.innerHTML = window.renderSpinner('xs') + ' ' + btn.textContent; }
+
+        // Respond with deferred update
+        if (channelId && data.interaction_token) {
+            PlexiAPI.respondToInteraction(data.interaction_token || data.token, {
+                application_id: data.application_id,
+                type: 5,
+                data: {}
+            }).catch(function() {});
+        }
+
+        // Reload messages
+        if (channelId && typeof loadMessages === 'function') {
+            setTimeout(function() { loadMessages(channelId); }, 500);
+        }
+    },
+
+    handleModalSubmit(data) {
+        var modal = document.getElementById('bot-modal-' + (data.custom_id || ''));
+        if (modal) modal.remove();
+        if (data.channel_id && typeof loadMessages === 'function') loadMessages(data.channel_id);
+    },
+
+    handleCommand(data) {
+        if (data.channel_id && typeof loadMessages === 'function') loadMessages(data.channel_id);
+    },
+
+    handleAutocomplete() {},
+
+    respondToInteraction(token, response) {
+        return PlexiAPI.respondToInteraction(token, response);
+    },
+
+    renderComponents(components) {
+        if (!components || components.length === 0) return '';
+        var html = '<div class="interaction-components">';
+        for (var i = 0; i < components.length; i++) {
+            html += this.renderActionRow(components[i]);
+        }
+        html += '</div>';
+        return html;
+    },
+
+    renderActionRow(row) {
+        if (!row || !row.components) return '';
+        var html = '<div class="action-row">';
+        for (var i = 0; i < row.components.length; i++) {
+            html += this.renderComponent(row.components[i]);
+        }
+        html += '</div>';
+        return html;
+    },
+
+    renderComponent(comp) {
+        switch (comp.type) {
+            case 1: return this.renderActionRow(comp);
+            case 2: return this.renderButton(comp);
+            case 3: return this.renderSelectMenu(comp);
+            default: return '';
+        }
+    },
+
+    renderButton(btn) {
+        // Use the statically imported escapers. The previous guards tested
+        // bare globals (`typeof escapeHtml === "function"`) but then called
+        // the `window` bridges, so wherever those bridges were absent the
+        // raw bot-controlled label/custom_id fell through unescaped into
+        // the markup (stored XSS via a malicious/compromised bot or server).
+        var label = escapeHtml(btn.label || '');
+        var cid = escapeAttribute(btn.custom_id || '');
+        var disabled = btn.disabled ? ' disabled' : '';
+        var s = btn.style || 1;
+        var emojiHtml = '';
+        if (btn.emoji) {
+            if (btn.emoji.id) emojiHtml = '<img class="interaction-emoji" src="/api/v1/emojis/' + btn.emoji.id + '.png" alt="" /> ';
+            else if (btn.emoji.name) emojiHtml = '<span class="interaction-emoji">' + escapeHtml(btn.emoji.name) + '</span> ';
+        }
+        return '<button class="interaction-button style-' + s + '" data-custom-id="' + cid + '" type="button"' + disabled + '>' + emojiHtml + label + '</button>';
+    },
+
+    renderSelectMenu(sel) {
+        var cid = escapeAttribute(sel.custom_id || '');
+        var ph = escapeHtml(sel.placeholder || 'Select...');
+        var disabled = sel.disabled ? ' disabled' : '';
+        var opts = sel.options || [];
+        var html = '<select class="interaction-select" data-custom-id="' + cid + '"' + disabled + '><option value="">' + ph + '</option>';
+        for (var i = 0; i < opts.length; i++) {
+            var v = escapeAttribute(opts[i].value || '');
+            var l = escapeHtml(opts[i].label || opts[i].value || '');
+            var d = opts[i].default ? ' selected' : '';
+            html += '<option value="' + v + '"' + d + '>' + l + '</option>';
+        }
+        html += '</select>';
+        return html;
+    }
+};
+
+window.BotInteractionHandler = BotInteractionHandler;

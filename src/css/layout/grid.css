@@ -1,0 +1,90 @@
+/**
+ * Plexichat Grid and Layout Utilities
+ */
+
+/* ==================== App Container ==================== */
+.app-page {
+    overflow: hidden;
+}
+
+.app-container {
+    display: flex;
+    height: 100vh;
+}
+
+/* ==================== Auth Page Layout ==================== */
+.auth-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    background:
+        radial-gradient(1200px 600px at 70% -10%, rgb(var(--accent-rgb), 0.07), transparent 60%),
+        radial-gradient(900px 500px at 10% 110%, rgb(var(--accent-rgb), 0.05), transparent 55%),
+        var(--bg-primary);
+}
+
+.auth-container {
+    width: 100%;
+    max-width: 420px;
+    padding: 20px;
+}
+
+/* ==================== Settings Layout ==================== */
+.settings-page {
+    overflow: hidden;
+}
+
+.settings-container {
+    display: flex;
+    height: 100vh;
+}
+
+.settings-layout {
+    display: flex;
+    gap: var(--space-lg);
+    min-height: 400px;
+}
+
+/* ==================== Server Settings Layout ==================== */
+.server-settings-layout {
+    display: flex;
+    height: 100%;
+}
+
+/* ==================== Flex Utilities ==================== */
+.flex {
+    display: flex;
+}
+
+.flex-col {
+    flex-direction: column;
+}
+
+.flex-1 {
+    flex: 1;
+}
+
+.items-center {
+    align-items: center;
+}
+
+.justify-center {
+    justify-content: center;
+}
+
+.justify-between {
+    justify-content: space-between;
+}
+
+.gap-sm {
+    gap: var(--space-sm);
+}
+
+.gap-md {
+    gap: var(--space-md);
+}
+
+.gap-lg {
+    gap: var(--space-lg);
+}

@@ -1,0 +1,185 @@
+/**
+ * Settings Module - Connection
+ * @module settings/connection
+ */
+
+import { PlexiAPI } from '../../api.js';
+
+/**
+ * Initializes the connection section
+ * @function
+ * @export
+ * @name initConnection
+ */
+export function initConnection() {
+    loadServerConfig();
+    setupServerConfigForm();
+    setupCheckConnectionButton();
+    checkConnection();
+}
+
+/**
+ * Loads the server configuration
+ * @function
+ * @export
+ * @name loadServerConfig
+ */
+export function loadServerConfig() {
+    const serverAddressInput = document.getElementById('server-address');
+    if (!serverAddressInput) return;
+
+    const cfg = window.PLEXICHAT_CONFIG || {};
+    const configuredUrl = (cfg.serverUrl || '').trim();
+    const hideField = cfg.hideServerField === true;
+    const savedAddress = localStorage.getItem('plexichat-server-address');
+    const currentApiUrl = window.PLEXICHAT_API_URL || 'http://localhost:8000';
+
+    serverAddressInput.placeholder = currentApiUrl.replace('/api/v1', '');
+    serverAddressInput.value = configuredUrl || savedAddress || '';
+
+    if (configuredUrl) {
+        localStorage.setItem('plexichat_server_url', configuredUrl);
+    }
+
+    if (hideField) {
+        serverAddressInput.disabled = true;
+        const form = document.getElementById('server-config-form');
+        const submitBtn = form?.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.style.display = 'none';
+    }
+}
+
+/**
+ * Sets up the server config form
+ * @function
+ * @export
+ * @name setupServerConfigForm
+ */
+export function setupServerConfigForm() {
+    document.getElementById('server-config-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const cfg = window.PLEXICHAT_CONFIG || {};
+        const configuredUrl = (cfg.serverUrl || '').trim();
+        const hideField = cfg.hideServerField === true;
+        if (hideField && configuredUrl) {
+            return;
+        }
+
+        let address = document.getElementById('server-address').value.trim();
+
+        if (address) {
+            if (!address.startsWith('http://') && !address.startsWith('https://')) {
+                address = 'https://' + address;
+            }
+            address = address.replace(/\/+$/, '');
+
+            if (address.startsWith('http://')) {
+                const httpsAddress = address.replace('http://', 'https://');
+                window.showToast('Testing HTTPS connection...', 'info');
+
+                try {
+                    const response = await fetch(httpsAddress + '/api/v1/health', {
+                        method: 'GET',
+                        mode: 'cors',
+                        signal: AbortSignal.timeout(5000)
+                    });
+                    if (response.ok) {
+                        address = httpsAddress;
+                        window.showToast('HTTPS available, using secure connection', 'success');
+                    }
+                } catch {
+                    window.showToast('HTTPS not available, using HTTP (insecure)', 'warning');
+                }
+            }
+
+            localStorage.setItem('plexichat-server-address', address);
+            window.showToast('Server address saved. Reconnecting...', 'success');
+            setTimeout(() => window.location.reload(), 1000);
+        } else {
+            localStorage.removeItem('plexichat-server-address');
+            window.showToast('Server address cleared.', 'success');
+        }
+    });
+}
+
+/**
+ * Checks the connection to the server
+ * @async
+ * @function
+ * @export
+ * @name checkConnection
+ */
+export async function checkConnection() {
+    const indicator = document.getElementById('connection-indicator');
+    const statusText = document.getElementById('connection-status-text');
+    const serverInput = document.getElementById('server-address');
+
+    if (!indicator || !statusText) return;
+
+    indicator.className = 'status-indicator checking';
+    statusText.textContent = 'Checking...';
+
+    let testUrl = null;
+    if (serverInput && serverInput.value.trim()) {
+        let addr = serverInput.value.trim();
+        if (!addr.startsWith('http://') && !addr.startsWith('https://')) {
+            addr = 'https://' + addr;
+        }
+        addr = addr.replace(/\/+$/, '');
+        testUrl = addr + '/api/v1/health';
+    }
+
+    try {
+        let result;
+        if (testUrl) {
+            const response = await fetch(testUrl, {
+                method: 'GET',
+                mode: 'cors',
+                signal: AbortSignal.timeout(10000)
+            });
+            if (response.ok) {
+                result = await response.json();
+            } else {
+                result = { error: { message: `HTTP ${response.status}` } };
+            }
+        } else {
+            result = await PlexiAPI.getHealth();
+        }
+
+        if (result.error) {
+            indicator.className = 'status-indicator offline';
+            statusText.textContent = 'Disconnected - ' + (result.error.message || 'Connection failed');
+        } else {
+            indicator.className = 'status-indicator online';
+            let versionStr = 'unknown';
+            if (testUrl) {
+                try {
+                    const versionUrl = testUrl.replace('/health', '/version');
+                    const versionResp = await fetch(versionUrl, { mode: 'cors', signal: AbortSignal.timeout(5000) });
+                    if (versionResp.ok) {
+                        const versionData = await versionResp.json();
+                        versionStr = versionData.version?.string || versionData.version || 'unknown';
+                    }
+                } catch { }
+            } else {
+                const versionResult = await PlexiAPI.getVersion();
+                versionStr = versionResult.version?.string || versionResult.version || 'unknown';
+            }
+            statusText.textContent = `Connected - Server version: ${versionStr}`;
+        }
+    } catch (e) {
+        indicator.className = 'status-indicator offline';
+        statusText.textContent = 'Disconnected - ' + (e.message || 'Connection failed');
+    }
+}
+
+/**
+ * Sets up the check connection button
+ * @function
+ * @export
+ * @name setupCheckConnectionButton
+ */
+export function setupCheckConnectionButton() {
+    document.getElementById('check-connection-btn')?.addEventListener('click', checkConnection);
+}
