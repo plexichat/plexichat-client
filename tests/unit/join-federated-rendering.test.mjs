@@ -231,3 +231,51 @@ test('remote member avatars reject protocol-relative URLs', () => {
         'a relative avatar is preserved',
     );
 });
+
+test('remote user profile keeps a hostile avatar out of the modal markup', () => {
+    clearBody();
+
+    // joinSafeMediaUrl only vouches for the scheme, so a federated avatar may
+    // still carry quote characters. Interpolating it into the modal's
+    // `src="..."` let it close the attribute and inject a live ``onerror``
+    // handler (the attacker URL never loads, so the handler fires) — stored
+    // XSS from a remote instance. The URL must be assigned through the DOM
+    // property instead.
+    PlexiJoin.showRemoteUserProfile({
+        id: 'u1',
+        username: 'remote',
+        instance_id: 'inst',
+        avatar_url: 'https://evil.example/x" onerror="window.__pwned=1',
+    });
+
+    const modal = document.querySelector('.remote-user-profile');
+    assert.equal(modal !== null, true, 'profile modal is rendered');
+    assert.equal(
+        modal.querySelectorAll('[onerror]').length,
+        0,
+        'a federated avatar must not inject an event-handler attribute',
+    );
+    assert.equal(window.__pwned, undefined, 'no payload executed while rendering');
+
+    const img = modal.querySelector('.user-avatar-large img');
+    assert.equal(img !== null, true, 'the avatar image is rendered');
+    assert.equal(
+        img.hasAttribute('onerror'),
+        false,
+        'the avatar carries no onerror attribute',
+    );
+
+    // A normal relative avatar is still applied unchanged.
+    clearBody();
+    PlexiJoin.showRemoteUserProfile({
+        id: 'u2',
+        username: 'remote',
+        instance_id: 'inst',
+        avatar_url: '/uploads/avatar.png',
+    });
+    assert.equal(
+        document.querySelector('.user-avatar-large img').src.endsWith('/uploads/avatar.png'),
+        true,
+        'a safe avatar is preserved',
+    );
+});

@@ -415,6 +415,14 @@ var PlexiJoin = window.PlexiJoin || {
     
     /**
      * Show remote user profile
+     *
+     * SECURITY: ``user`` is a federated payload. The avatar URL passes the
+     * scheme allow-list, but ``joinSafeMediaUrl`` only vouches for the scheme
+     * — a value like ``https://evil/x" onerror="...`` still contains quote
+     * characters. Assign it through the ``img.src`` DOM property (as
+     * ``createRemoteMemberElement`` does) instead of interpolating it into
+     * the modal markup, so it can never break out of the attribute and
+     * inject a live event handler.
      */
     showRemoteUserProfile(user) {
         // Create modal for remote user profile
@@ -426,7 +434,7 @@ var PlexiJoin = window.PlexiJoin || {
                 <div class="modal-header">
                     <div class="user-banner Joined"></div>
                     <div class="user-avatar-large">
-                        <img src="${joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png'}" alt="">
+                        <img alt="">
                         <div class="Join-badge-overlay" title="Joined User">
                             <i class="ph ph-sign-in"></i>
                         </div>
@@ -448,6 +456,12 @@ var PlexiJoin = window.PlexiJoin || {
         `;
 
         document.body.appendChild(modal);
+
+        // SECURITY: the avatar URL is federated input. Set it via the DOM
+        // property, never an interpolated HTML attribute — see the method
+        // docstring.
+        modal.querySelector('.user-avatar-large img').src =
+            joinSafeMediaUrl(user.avatar_url) || '/static/img/default-avatar.png';
 
         // Username and instance_id are user-controlled (federated WS
         // payloads): both are set as text, never interpolated into markup.
