@@ -11,9 +11,11 @@
  * Each job may carry a ceiling of its own (``--job NAME=SECONDS``), because an
  * e2e test pays for a browser and a page that a unit test does not; where the
  * jobs are judged differently the verdict names the job each ceiling binds.
- * Every ceiling is still scaled by the machine factor the unit suite measures
- * for itself, and an exemption for one *test* still cannot be introduced
- * without changing this file.
+ * Every ceiling is still scaled by a machine factor, and each job is scaled by
+ * the one *it* measured: the unit report holds an in-process calibration, the
+ * e2e report a browser one, and a report that carries neither borrows the
+ * run's. An exemption for one *test* still cannot be introduced without
+ * changing this file.
  *
  * Both report shapes are pinned. A developer's Node writes ``file=`` on every
  * testcase and the gate can name a test by its path; the CI image's Node writes
@@ -38,10 +40,14 @@ const {
     CALIBRATION_TEST,
     CALIBRATION_TEST_NAME,
     CALIBRATION_REFERENCE_SECONDS,
+    E2E_CALIBRATION_TEST,
+    E2E_CALIBRATION_TEST_NAME,
+    E2E_CALIBRATION_REFERENCE_SECONDS,
     MAX_LOAD_FACTOR,
     scanTests,
     relativeTestId,
     loadFactor,
+    reportCalibration,
     slowTestsFromXml,
     reportMetricsFromTests,
     findSlowTests,
@@ -98,6 +104,18 @@ function ciReport(cases) {
 /** The calibration testcase as CI reports it: named, timed, and file-less. */
 function ciCalibration(duration) {
     return { name: CALIBRATION_TEST_NAME, time: duration };
+}
+
+/** The e2e report as Playwright writes it: the browser calibration plus cases. */
+function e2eReport(calibration, tests = []) {
+    const cases = [
+        `<testcase name="${E2E_CALIBRATION_TEST_NAME}" time="${calibration.duration}" `
+            + `classname="ci-calibration.spec.cjs" file="/builds/x/${E2E_CALIBRATION_TEST.split('::')[0]}"/>`,
+        ...tests.map(
+            ({ file, name, time }) => `<testcase name="${name}" time="${time}" classname="${file.split('/').pop()}" file="${file}"/>`,
+        ),
+    ].join('');
+    return `<testsuites><testsuite name="${E2E_CALIBRATION_TEST.split('::')[0]}" tests="${cases.length}">${cases}</testsuite></testsuites>`;
 }
 
 test('a test over the threshold is flagged, with its measured duration', () => {
@@ -241,17 +259,22 @@ test('the gate exits 1 and names the offender on a report with a slow test', (t)
 });
 
 test('the test the gate matches for calibration exists under exactly that name', () => {
-    const [file, name] = CALIBRATION_TEST.split('::');
-    assert.equal(name, CALIBRATION_TEST_NAME, 'the id and the name have to agree');
-    const source = readFileSync(resolve(ROOT, file), 'utf8');
-    const declared = new RegExp(`test\\(\\s*['"\`]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`);
-    assert.match(
-        source,
-        declared,
-        `${file} no longer declares \`${name}\`: the gate would refuse every unit report `
-            + 'for want of a measurement of the machine, so rename both together',
-    );
-    assert.ok(CALIBRATION_REFERENCE_SECONDS > 0, 'the reference has to be a real measurement');
+    for (const [id, name, reference, where] of [
+        [CALIBRATION_TEST, CALIBRATION_TEST_NAME, CALIBRATION_REFERENCE_SECONDS, 'unit'],
+        [E2E_CALIBRATION_TEST, E2E_CALIBRATION_TEST_NAME, E2E_CALIBRATION_REFERENCE_SECONDS, 'e2e'],
+    ]) {
+        const [file, declaredName] = id.split('::');
+        assert.equal(declaredName, name, `${where}: the id and the name have to agree`);
+        const source = readFileSync(resolve(ROOT, file), 'utf8');
+        const declared = new RegExp(`test\\(\\s*['"\`]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"\`]`);
+        assert.match(
+            source,
+            declared,
+            `${file} no longer declares \`${name}\`: the gate would judge that job's report `
+                + 'without a measurement of its machine, so rename both together',
+        );
+        assert.ok(reference > 0, `${where}: the reference has to be a real measurement`);
+    }
 });
 
 test('a busy box scales the ceiling by what the calibration test measured', () => {
@@ -420,8 +443,93 @@ test('the machine factor scales each job by its own nominal ceiling', (t) => {
     assert.equal(run.status, 0, `expected both jobs to pass:\n${run.stdout}\n${run.stderr}`);
     assert.match(
         run.stdout,
-        /OK: no test exceeded its ceiling — test:unit 10s, test:e2e 60s x2 machine factor/,
+        /OK: no test exceeded its ceiling — test:unit 10s x2 machine factor, test:e2e 60s x2 machine factor/,
     );
+});
+
+test('an e2e report is scaled by the browser calibration in its own report', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const unitPath = join(dir, 'unit-junit.xml');
+    const e2ePath = join(dir, 'test-results.xml');
+    // The unit job ran on a quiet box (factor 1). The e2e job ran later, on a
+    // box shared with other pipelines: its browser calibration took three times
+    // its reference, and its cold-open test -- 5.7s on an idle box -- measured
+    // 22.7s. Scaled by the unit factor this was a false red (#2045: 22.70s over
+    // the 20s ceiling); scaled by the measurement from its own report it is not.
+    writeFileSync(
+        unitPath,
+        unitReport(
+            { duration: CALIBRATION_REFERENCE_SECONDS },
+            [{ file: '/builds/x/tests/unit/example.test.mjs', name: 'quick one', time: 1.5 }],
+        ),
+    );
+    writeFileSync(
+        e2ePath,
+        e2eReport(
+            { duration: E2E_CALIBRATION_REFERENCE_SECONDS * 3 },
+            [{
+                file: '/builds/x/tests/e2e/offline-merge.spec.cjs',
+                name: 'PlexiSum offline merge › cold-opens from cache, edits offline, and merges back after reconnect',
+                time: 22.7,
+            }],
+        ),
+    );
+
+    const run = runGate(['--job', 'test:unit=5', '--job', 'test:e2e=20', unitPath, e2ePath]);
+    assert.equal(run.status, 0, `expected the loaded e2e box to pass:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /OK: no test exceeded its ceiling — test:unit 5s, test:e2e 60s x3 machine factor/);
+});
+
+test('a regression in the e2e suite still crosses the scaled ceiling', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const e2ePath = join(dir, 'test-results.xml');
+    // 3x box: the 20s ceiling becomes 60s. A test that has actually regressed
+    // past that -- not merely measured on a loaded box -- must still fail.
+    writeFileSync(
+        e2ePath,
+        e2eReport(
+            { duration: E2E_CALIBRATION_REFERENCE_SECONDS * 3 },
+            [{ file: '/builds/x/tests/e2e/chat.spec.cjs', name: 'loads the chat', time: 95 }],
+        ),
+    );
+
+    const run = runGate(['--job', 'test:e2e=20', e2ePath]);
+    assert.equal(run.status, 1, `expected the regression to fail:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /SLOW TEST \(95\.00s > 60s x3 machine factor\): tests\/e2e\/chat\.spec\.cjs::loads the chat/);
+});
+
+test('the e2e calibration is told apart from the unit one by name', () => {
+    assert.notEqual(E2E_CALIBRATION_TEST_NAME, CALIBRATION_TEST_NAME);
+    assert.equal(reportCalibration([{ testId: E2E_CALIBRATION_TEST, duration: E2E_CALIBRATION_REFERENCE_SECONDS * 2 }]).factor, 2);
+    assert.equal(reportCalibration([{ testId: CALIBRATION_TEST, duration: CALIBRATION_REFERENCE_SECONDS * 2 }]).factor, 2);
+    assert.equal(reportCalibration([{ testId: 'tests/e2e/chat.spec.cjs::loads the chat', duration: 9 }]), null);
+});
+
+test('a report with no calibration of its own borrows the run factor', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const unitPath = join(dir, 'unit-junit.xml');
+    const barePath = join(dir, 'bench.json.xml');
+    writeFileSync(
+        unitPath,
+        unitReport(
+            { duration: CALIBRATION_REFERENCE_SECONDS * 2 },
+            [{ file: '/builds/x/tests/unit/example.test.mjs', name: 'quick one', time: 1.5 }],
+        ),
+    );
+    // test:bench carries no calibration test of its own.
+    writeFileSync(
+        barePath,
+        report({ file: '/builds/x/tests/bench/bench.test.mjs', name: 'bench RATE', time: '8' }),
+    );
+
+    const run = runGate(['--job', 'test:unit=5', '--job', 'test:bench=5', unitPath, barePath]);
+    assert.equal(run.status, 0, `expected the run factor to cover the bare report:\n${run.stdout}\n${run.stderr}`);
+    // Both jobs were scaled by the same run factor, so they are held to one
+    // ceiling and the verdict reads as a single one.
+    assert.match(run.stdout, /OK: no test exceeded the 10s ceiling x2 machine factor$/m);
 });
 
 test('jobs held to the same ceiling read as one ceiling', (t) => {

@@ -454,9 +454,15 @@ test:e2e:
 
 # Hard gate: the whole test stage is green, but any single unit or e2e test
 # slower than its job's ceiling still fails the pipeline. Each ceiling is
-# nominal: the gate scales it by the machine factor the unit suite measures for
-# itself (tests/unit/ci-calibration.test.mjs), so a busy runner cannot red the
-# pipeline while a test that has genuinely regressed still does.
+# nominal: the gate scales it by the machine factor *that job* measured, from a
+# fixed-work calibration test it runs alongside its own suite -- node's in
+# tests/unit/ci-calibration.test.mjs, the browser's in
+# tests/e2e/ci-calibration.spec.cjs -- so a busy runner cannot red the pipeline
+# while a test that has genuinely regressed still does. The e2e job needs its
+# own: it runs minutes after the unit job and shares the runner with the other
+# projects' pipelines, and its cold-open test measured 22.7s in #2045 against a
+# 5.7s idle cost, while the unit job's calibration (measured while the box was
+# quiet) said the machine was fine.
 #
 # The jobs are held to different ceilings because their tests are not the same
 # kind of work. The unit suite's 5s sits well above its heaviest case (the

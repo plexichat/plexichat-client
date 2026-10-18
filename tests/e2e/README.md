@@ -8,6 +8,7 @@ This directory contains Playwright end-to-end (E2E) tests for the Plexichat clie
 |---|---|
 | `app-shell.spec.cjs` | App shell integrity, channels, server navigation, artifact launcher handoff, and mobile shell behavior |
 | `auth.spec.cjs` | Login and registration rendering, theme bootstrap, and mocked authenticated redirects |
+| `ci-calibration.spec.cjs` | A fixed-work calibration run so the slow-test gate can scale the e2e ceiling by this job's own machine speed |
 | `helpers.cjs` | Deterministic API fixtures, mock authentication, and browser setup helpers |
 | `navigation.spec.cjs` | Protected routes and authenticated channel deep links |
 | `security.spec.cjs` | Backend API security headers and invalid-credential handling |
