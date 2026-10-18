@@ -238,7 +238,22 @@ plexichat-client/
 
 ## Releases
 
-When you tag `a.1.0-62` or later, CI builds Vite and publishes `dist.zip` to GitLab Releases.
+A release is a tag, not a merge. Tag a commit on `dev` with the shared version
+scheme (`a.1.0-119`, `b.1.1-4`, …) and push the tag:
+
+```bash
+git checkout dev && git pull
+git tag -a a.1.0-120 -m "a.1.0-120"
+git push origin a.1.0-120
+```
+
+That tag pipeline merges `dev` into `master` (`create_merge_request` requires the
+release tag and ignores a green `dev` pipeline without one), builds Vite, pushes
+the nginx bundle, and publishes `dist.zip` to GitLab Releases. `master` then cuts
+a build marker `a.1.0-build<pipeline id>` from `validate_master_and_tag`; that
+marker starts no pipeline and does not match the release pattern.
+
+To install a published build:
 
 1. Download `dist.zip`.
 2. Unzip it to your Nginx root:
