@@ -190,3 +190,44 @@ test('remote presence updates tolerate hostile selector characters', () => {
     assert.equal(threw, null, `presence update must not throw (threw: ${threw})`);
     assert.equal(document.querySelectorAll('img').length, 0);
 });
+
+test('remote member avatars reject protocol-relative URLs', () => {
+    clearBody();
+
+    // A protocol-relative avatar ("//evil.example/x") starts with "/", so the
+    // old allow list ("/" is a permitted prefix) let it through to <img src>
+    // and the viewer's browser fetched it from the remote host with the page's
+    // scheme. It must fall back to the bundled default instead.
+    const hostile = PlexiJoin.createRemoteMemberElement({
+        id: 'u1',
+        username: 'remote',
+        avatar_url: '//evil.example/track.png',
+        instance_id: 'inst',
+        presence: 'online',
+    });
+    const hostileSrc = hostile.querySelector('img').src;
+    assert.equal(
+        hostileSrc.includes('evil.example'),
+        false,
+        `a protocol-relative avatar must not reach src (got ${hostileSrc})`,
+    );
+    assert.equal(
+        hostileSrc.endsWith('/static/img/default-avatar.png'),
+        true,
+        `unsafe avatar falls back to the default asset (got ${hostileSrc})`,
+    );
+
+    // A normal same-origin relative avatar is still accepted unchanged.
+    const relative = PlexiJoin.createRemoteMemberElement({
+        id: 'u2',
+        username: 'remote',
+        avatar_url: '/uploads/avatar.png',
+        instance_id: 'inst',
+        presence: 'online',
+    });
+    assert.equal(
+        relative.querySelector('img').src.endsWith('/uploads/avatar.png'),
+        true,
+        'a relative avatar is preserved',
+    );
+});

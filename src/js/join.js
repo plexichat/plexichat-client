@@ -17,6 +17,12 @@ function joinSafeMediaUrl(url) {
     if (!url) return '';
     const trimmed = String(url).trim();
     const lower = trimmed.toLowerCase();
+    // Reject protocol-relative URLs explicitly: "/" is in the allow list and
+    // "//host/path".startsWith("/") is true, so without this guard
+    // "//evil.example/x" survived to an <img src> and loaded an off-site
+    // resource (leaking the viewer's IP to a remote instance). Mirrors
+    // MessageRenderer._normalizeMediaUrl.
+    if (lower.startsWith('//')) return '';
     const allowed = ['http:', 'https:', '/'];
     if (!allowed.some((scheme) => lower.startsWith(scheme))) return '';
     return trimmed;
