@@ -250,7 +250,8 @@ git push origin a.1.0-120
 That tag pipeline merges `dev` into `master` (`create_merge_request` requires the
 release tag and ignores a green `dev` pipeline without one), builds Vite, pushes
 the nginx bundle, and publishes `dist.zip` to GitLab Releases. `master` then cuts
-a build marker `a.1.0-build<pipeline id>` from `validate_master_and_tag`; that
+a build marker `<version>-build<pipeline id>` from `validate_master_and_tag`,
+with the prefix read from `package.json` (`a.1.0-build<pipeline id>` today); that
 marker starts no pipeline and does not match the release pattern.
 
 To install a published build:

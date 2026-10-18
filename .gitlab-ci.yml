@@ -990,9 +990,12 @@ create_merge_request:
 # runs on a release tag -- and the tag push is verified: a job whose product is
 # the tag has to fail when the tag cannot be created.
 #
-# The tag is a build marker (``a.1.0-build<pipeline id>``), not a release: it
-# does not match the ``a.X.Y-N`` release pattern, and ``-o ci.skip`` keeps it
-# from starting a pipeline of its own.
+# The tag is a build marker (``<version prefix>-build<pipeline id>``), not a
+# release: it does not match the ``a.X.Y-N`` release pattern, and ``-o ci.skip``
+# keeps it from starting a pipeline of its own. The prefix is read from
+# ``package.json`` -- the same string the release tag and the published bundle
+# carry -- so a version bump moves the marker with it instead of leaving
+# ``a.1.0-build<n>`` on an ``a.2.0`` tree.
 validate_master_and_tag:
   extends: .node_base
   stage: test-and-release
@@ -1006,7 +1009,17 @@ validate_master_and_tag:
     - echo "Validating the master bundle..."
     - npm run build
     - |
-      BUILD_TAG="a.1.0-build${CI_PIPELINE_IID}"
+      # "a.1.0-119" -> a.1.0 -> a.1.0-build<pipeline id>.
+      VERSION="$(node -p "require('./package.json').version")"
+      case "$VERSION" in
+        [abcr].[0-9]*.[0-9]*-[0-9]*) ;;
+        *)
+          echo "FAIL: could not read the client version (got '${VERSION}');" >&2
+          echo "refusing to mark master with a build marker built from it." >&2
+          exit 1
+          ;;
+      esac
+      BUILD_TAG="${VERSION%-*}-build${CI_PIPELINE_IID}"
       REPO_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
       # A retried job repeats its pipeline id, so the tag can already exist;
       # that is the desired end state, not a failure.
