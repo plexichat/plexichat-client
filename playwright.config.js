@@ -110,9 +110,13 @@ export default defineConfig({
     // vite dev server, the backend, and the browser pool simultaneously). The
     // retried test is the same strict test - no assertions are weakened.
     retries: process.env.CI ? 2 : 1,
-    // Default workers (half the cores) measured fastest on the reference box;
-    // bumping above that starved the dev server + backend and slowed the run.
-    workers: process.env.CI ? 1 : undefined,
+    // Two workers on the 4-core reference box: the suite is 171 tests, and
+    // they took 6.7 min at 2 workers (repeated twice, all passed) against
+    // 13.0 min at 1 worker in CI job 30705 -- the job is the client
+    // pipeline's critical path, so the second worker is worth ~5 min. Above
+    // 2 the browsers starve the preview server and the backend, and the run
+    // gets slower, not faster.
+    workers: process.env.CI ? 2 : undefined,
     reporter: [
         ['html', { outputFolder: 'test-results/html-report' }],
         ['list']
