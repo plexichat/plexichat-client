@@ -441,6 +441,12 @@ test:e2e:
       # move a dependency the server is tested with. lint:pre-commit installs
       # it from requirements-precommit.txt, which is the only place it runs.
       cd "$CI_PROJECT_DIR"
+  # Nothing here reads the lint or security jobs' output, so it does not wait
+  # for their stage: in pipeline #2055 e2e sat idle from 11:36 to 11:42:48 --
+  # the whole lint + security stage -- before it could take the resource-group
+  # lock it holds until 11:56:48, and that queue was the difference between a
+  # 16-minute pipeline and a 22-minute one.
+  needs: []
   script:
     # The junit reporter (a CLI override, so local runs keep the config's
     # reporters) is what feeds the per-test durations to performance:no_slow_tests,
