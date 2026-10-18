@@ -22,7 +22,13 @@ function joinSafeMediaUrl(url) {
     // "//evil.example/x" survived to an <img src> and loaded an off-site
     // resource (leaking the viewer's IP to a remote instance). Mirrors
     // MessageRenderer._normalizeMediaUrl.
-    if (lower.startsWith('//')) return '';
+    //
+    // A browser's URL parser treats a backslash as a forward slash for
+    // http(s), so "/\host", "\/host" and "\\host" open the same off-site
+    // authority as "//host" — reject a leading pair drawn from both
+    // separators, not just "//". (Same rule as
+    // plexiscribe/collaboration.js::isSafeUrl.)
+    if (/^[/\\][/\\]/.test(trimmed)) return '';
     const allowed = ['http:', 'https:', '/'];
     if (!allowed.some((scheme) => lower.startsWith(scheme))) return '';
     return trimmed;

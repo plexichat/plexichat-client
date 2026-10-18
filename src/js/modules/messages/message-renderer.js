@@ -428,7 +428,13 @@ const MessageRenderer = {
         // Reject protocol-relative URLs explicitly: "/" is in the allow list
         // and "//host/path".startsWith("/") is true, so without this guard
         // "//evil.com/x" survived to a src/href when no apiBase was set.
-        if (lower.startsWith('//')) return '';
+        //
+        // A browser's URL parser treats a backslash as a forward slash for
+        // http(s), so "/\host", "\/host" and "\\host" are the same
+        // off-site authority form as "//host" — reject a leading pair drawn
+        // from both separators. (Same rule as
+        // plexiscribe/collaboration.js::isSafeUrl.)
+        if (/^[/\\][/\\]/.test(trimmed)) return '';
         if (!this._ALLOWED_URL_SCHEMES.some((scheme) => lower.startsWith(scheme))) return '';
         const apiBase = (window.PLEXICHAT_API_URL || "").replace(/\/api\/v1\/?$/, "");
         let resolvedUrl = trimmed;
@@ -440,9 +446,9 @@ const MessageRenderer = {
         }
         // Re-validate the lifted URL against the allow-list in case a
         // misconfigured apiBase introduced an unsafe scheme or reintroduced a
-        // protocol-relative form.
+        // protocol-relative form (including its backslash spellings).
         const liftedLower = resolvedUrl.toLowerCase();
-        if (liftedLower.startsWith('//')) return '';
+        if (/^[/\\][/\\]/.test(resolvedUrl)) return '';
         if (!this._ALLOWED_URL_SCHEMES.some((scheme) => liftedLower.startsWith(scheme))) return '';
         return resolvedUrl;
     },

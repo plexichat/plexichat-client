@@ -232,6 +232,39 @@ test('remote member avatars reject protocol-relative URLs', () => {
     );
 });
 
+test('remote member avatars reject backslash authority URLs', () => {
+    clearBody();
+
+    // A browser reads a leading backslash as a forward slash for http(s), so
+    // "/\", "\/" and "\\" open the same off-site authority as "//". The old
+    // guard only rejected the literal "//", letting a federated avatar fetch
+    // from a remote host. Each spelling must fall back to the bundled default.
+    for (const hostile of [
+        '/\\evil.example/track.png',
+        '\\/evil.example/track.png',
+        '\\\\evil.example/track.png',
+    ]) {
+        const el = PlexiJoin.createRemoteMemberElement({
+            id: 'u1',
+            username: 'remote',
+            avatar_url: hostile,
+            instance_id: 'inst',
+            presence: 'online',
+        });
+        const src = el.querySelector('img').src;
+        assert.equal(
+            src.includes('evil.example'),
+            false,
+            `a backslash authority avatar must not reach src (got ${src})`,
+        );
+        assert.equal(
+            src.endsWith('/static/img/default-avatar.png'),
+            true,
+            `unsafe avatar falls back to the default asset (got ${src})`,
+        );
+    }
+});
+
 test('remote user profile keeps a hostile avatar out of the modal markup', () => {
     clearBody();
 

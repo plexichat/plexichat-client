@@ -83,7 +83,13 @@ const MessageParser = {
         // without this guard "//evil.com/x" was accepted — contradicting
         // the contract documented above and letting an attacker-controlled
         // emoji URL load an off-site resource.
-        if (lower.startsWith("//")) return false;
+        //
+        // A browser's URL parser treats a backslash as a forward slash for
+        // http(s), so "/\host", "\/host" and "\\host" are the same
+        // off-site authority form as "//host" — reject a leading pair drawn
+        // from both separators. (Same rule as
+        // plexiscribe/collaboration.js::isSafeUrl.)
+        if (/^[/\\][/\\]/.test(trimmed)) return false;
         return this._ALLOWED_URL_SCHEMES.some(
             (scheme) => lower.startsWith(scheme) || lower.startsWith(scheme.toLowerCase())
         );
