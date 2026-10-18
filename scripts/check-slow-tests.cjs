@@ -29,6 +29,14 @@
  * is held to ``--threshold``. When the jobs are held to different ceilings, the
  * verdict names the job each ceiling belongs to.
  *
+ * A calibration test only measures the slice of the machine it ran in, and on a
+ * shared runner the slice it missed is the other repository's pipeline: #2071
+ * took the range-paste unit test from 1.9s to 8.5s while the unit calibration
+ * read x1.43, and #2065 took e2e tests from 10.4s to 20.7s while the browser
+ * calibration still read x1. A busy box is not a regression, so the test jobs
+ * also sample ``/proc/loadavg`` while their suite runs (see the ``--load-log``
+ * option) and the gate scales by the busier of the two measurements.
+ *
  * When ``--metrics-out`` is given, a per-job metrics JSON array is written
  * next to the gate verdict. ``scripts/trend-publish.cjs`` merges those
  * snapshots into a ``ci-metrics`` branch history and renders an HTML trend
@@ -37,7 +45,7 @@
  *
  * Usage:
  *   node scripts/check-slow-tests.cjs [--threshold 5] [--job NAME[=SECONDS] ...] \
- *       [--metrics-out file.json] report.xml [...]
+ *       [--load-log PATH ...] [--metrics-out file.json] report.xml [...]
  *
  * The core logic operates on raw XML text so it can be tested in memory
  * without touching the filesystem.
@@ -233,6 +241,58 @@ function reportCalibration(tests) {
     return null;
 }
 
+/**
+ * The factor a busy box justifies, from the load samples a test job took.
+ *
+ * Each line is ``<1-minute load average> <cores this job may use>``, written by
+ * the job's sampler every couple of seconds while the suite ran. The busiest
+ * sample wins: load 8 on 4 cores is a factor of 2, which is what the two
+ * pipelines sharing this runner produced when #2071 redded unit tests that cost
+ * half their measured time.
+ *
+ * The load average counts every runnable task, not just this job's, which is the
+ * part of a wall clock that no in-suite calibration can see. It is clamped to
+ * ``[1, maxFactor]`` like the calibration factors, so a permanently loaded box
+ * cannot be used to hide a regression: at the cap a test still has to be four
+ * times its nominal ceiling.
+ *
+ * @param {string[]} lines - The sampler's output, one sample per line.
+ * @param {number} [maxFactor]
+ * @returns {number|null} The factor, or null when no line parses (no sampler).
+ */
+function loadRoomFactor(lines, maxFactor = MAX_LOAD_FACTOR) {
+    let worst = null;
+    for (const line of lines) {
+        const match = /^\s*([0-9]+(?:\.[0-9]+)?)\s+([0-9]+)\s*$/.exec(line);
+        if (!match) continue;
+        const load = Number.parseFloat(match[1]);
+        const cores = Number.parseInt(match[2], 10);
+        if (!Number.isFinite(load) || !Number.isFinite(cores) || cores < 1) continue;
+        const ratio = load / cores;
+        if (worst === null || ratio > worst) worst = ratio;
+    }
+    if (worst === null) return null;
+    return Number(Math.min(Math.max(worst, 1), maxFactor).toFixed(2));
+}
+
+/**
+ * Read a job's load samples from disk.
+ * @param {string} filePath - The ``--load-log`` path.
+ * @returns {number|null} The factor, or null when the file is unreadable/empty.
+ */
+function loadFactorFromLog(filePath) {
+    let raw;
+    try {
+        raw = fs.readFileSync(filePath, 'utf8');
+    } catch (error) {
+        // A job that predates the sampler, or a locally built report set: the
+        // calibration factor still applies, so this is not a reason to refuse.
+        console.error(`check-slow-tests: no load samples in ${filePath}: ${error.message}`);
+        return null;
+    }
+    return loadRoomFactor(raw.split('\n'));
+}
+
 function slowTests(tests, threshold) {
     return tests.filter((test) => test.duration > threshold);
 }
@@ -329,6 +389,7 @@ function jobThreshold(index, jobs, threshold) {
 function parseArgs(argv) {
     const files = [];
     const jobs = [];
+    const loadLogs = [];
     let threshold = DEFAULT_THRESHOLD_SECONDS;
     let metricsOut = null;
     for (let i = 0; i < argv.length; i += 1) {
@@ -341,6 +402,10 @@ function parseArgs(argv) {
         } else if (argv[i] === '--job') {
             jobs.push(parseJob(argv[i + 1]));
             i += 1;
+        } else if (argv[i] === '--load-log') {
+            if (!argv[i + 1]) throw new Error('--load-log needs a path');
+            loadLogs.push(argv[i + 1]);
+            i += 1;
         } else if (argv[i] === '--metrics-out') {
             metricsOut = argv[i + 1];
             i += 1;
@@ -351,21 +416,26 @@ function parseArgs(argv) {
     if (files.length === 0) {
         throw new Error('at least one JUnit XML report path is required');
     }
-    return { files, jobs, threshold, metricsOut };
+    if (loadLogs.length > files.length) {
+        throw new Error(`${loadLogs.length} --load-log path(s) for ${files.length} report(s)`);
+    }
+    return { files, jobs, loadLogs, threshold, metricsOut };
 }
 
 function main() {
     let files;
     let jobs;
+    let loadLogs;
     let threshold;
     let metricsOut;
     try {
-        ({ files, jobs, threshold, metricsOut } = parseArgs(process.argv.slice(2)));
+        ({ files, jobs, loadLogs, threshold, metricsOut } = parseArgs(process.argv.slice(2)));
     } catch (error) {
         console.error(`check-slow-tests: ${error.message}`);
         console.error(
             'Usage: node scripts/check-slow-tests.cjs [--threshold 5] ' +
-                '[--job NAME[=SECONDS] ...] [--metrics-out file.json] report.xml [...]',
+                '[--job NAME[=SECONDS] ...] [--load-log PATH ...] ' +
+                '[--metrics-out file.json] report.xml [...]',
         );
         process.exit(2);
     }
@@ -420,7 +490,15 @@ function main() {
     for (const [index, report] of reports.entries()) {
         const nominal = jobThreshold(index, jobs, threshold);
         const own = measured[index];
-        report.factor = own === null ? (factor ?? 1) : own.factor;
+        // The box's load covers what the in-suite calibration cannot see: the
+        // neighbours in the other repository's pipeline. The busier of the two
+        // measurements decides, capped like any other factor.
+        const sampled = loadLogs[index] === undefined
+            ? null
+            : loadFactorFromLog(loadLogs[index]);
+        const calibrated = own === null ? (factor ?? 1) : own.factor;
+        report.loadFactor = sampled;
+        report.factor = Number(Math.min(Math.max(calibrated, sampled ?? 1), MAX_LOAD_FACTOR).toFixed(2));
         report.factorIsOwn = own !== null;
         report.ceiling = Number((nominal * report.factor).toFixed(2));
     }
@@ -438,7 +516,13 @@ function main() {
 
     // Each report's factor travels with its own ceiling: the jobs measure
     // different boxes, so a single trailing factor would describe neither.
-    const factorLabel = (report) => (report.factor === 1 ? '' : ` x${report.factor} machine factor`);
+    const factorLabel = (report) => {
+        if (report.factor === 1) return '';
+        const source = report.loadFactor !== null && report.loadFactor >= report.factor
+            ? ', from the run\'s load samples'
+            : '';
+        return ` x${report.factor} machine factor${source}`;
+    };
     const describe = (report) => `${report.ceiling}s${factorLabel(report)}${mixed ? ` for ${report.job}` : ''}`;
     // The per-job pairings a mixed verdict lists, so "over its ceiling" is
     // readable back: test:unit 5s, test:e2e 20s x2.5 machine factor.
@@ -488,6 +572,8 @@ module.exports = {
     relativeTestId,
     loadFactor,
     reportCalibration,
+    loadRoomFactor,
+    loadFactorFromLog,
     parseJob,
     parseArgs,
     slowTests,

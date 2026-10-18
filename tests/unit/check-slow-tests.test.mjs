@@ -47,6 +47,8 @@ const {
     scanTests,
     relativeTestId,
     loadFactor,
+    loadRoomFactor,
+    loadFactorFromLog,
     reportCalibration,
     slowTestsFromXml,
     reportMetricsFromTests,
@@ -583,6 +585,69 @@ test('metrics record each job against the ceiling it was judged by', (t) => {
     // job's 5s, and each entry says which ceiling it was judged by.
     assert.deepEqual(metrics.map((entry) => entry.slow_count), [0, 0]);
     assert.deepEqual(metrics.map((entry) => entry.ceiling_seconds), [5, 30]);
+});
+
+test('the load samples turn a busy box into a machine factor', () => {
+    // #2071: two pipelines on 4 cores, the box at load 8, and the range-paste
+    // test at 8.5s while it costs 1.9s idle. The unit calibration read 1.43.
+    assert.equal(loadRoomFactor(['8.02 4']), 2);
+    assert.equal(loadRoomFactor(['0.40 4', '1.20 4']), 1);
+    assert.equal(loadRoomFactor(['40 4']), MAX_LOAD_FACTOR, 'the cap bounds how lax a box can make the gate');
+    // The busiest sample decides, not the first or the average: a suite that
+    // ran through one contended stretch is judged by that stretch.
+    assert.equal(loadRoomFactor(['1.10 4', '8.02 4', '1.40 4']), 2);
+});
+
+test('load samples that do not parse are no measurement at all', () => {
+    assert.equal(loadRoomFactor([]), null);
+    assert.equal(loadRoomFactor(['', 'garbage', '8.0']), null, 'a line without a core count is not a sample');
+    assert.equal(loadRoomFactor(['8.0 0']), null, 'zero cores would divide by zero');
+});
+
+test('a missing load log falls back to the calibration instead of refusing', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    assert.equal(loadFactorFromLog(join(dir, 'absent.log')), null);
+});
+
+test('a busy runner does not fail a test that its own calibration cannot see', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    const loadPath = join(dir, 'unit-load.log');
+    // The calibration ran while the neighbour pipeline was between jobs, so it
+    // reads x1; the sampler caught the load the heavy test actually ran under.
+    writeFileSync(reportPath, ciReport([
+        ciCalibration(CALIBRATION_REFERENCE_SECONDS),
+        { name: 'copy of a multi-cell range pastes types and formulas at the target', time: '8.5' },
+    ]));
+    writeFileSync(loadPath, '0.90 4\n8.02 4\n1.40 4\n');
+
+    const passed = runGate(['--job', 'test:unit=5', '--load-log', loadPath, reportPath]);
+    assert.equal(passed.status, 0, `expected the busy box to pass:\n${passed.stdout}\n${passed.stderr}`);
+    assert.match(passed.stdout, /OK: no test exceeded the 10s ceiling x2 machine factor/);
+
+    // The same test without the load samples is a failure, which is what #2071
+    // was: the pipeline redded for standing in a queue.
+    const failed = runGate(['--job', 'test:unit=5', reportPath]);
+    assert.equal(failed.status, 1, 'the calibration alone says x1, so 8.5s is over 5s');
+});
+
+test('a regression is still caught on a busy runner', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    const loadPath = join(dir, 'unit-load.log');
+    writeFileSync(reportPath, ciReport([
+        ciCalibration(CALIBRATION_REFERENCE_SECONDS),
+        // Four times its own cost: past the 5s nominal ceiling even at the cap.
+        { name: 'a test that got four times slower', time: '21' },
+    ]));
+    writeFileSync(loadPath, '40.0 4\n');
+
+    const run = runGate(['--job', 'test:unit=5', '--load-log', loadPath, reportPath]);
+    assert.equal(run.status, 1, `a 21s test is over the capped ceiling:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /SLOW TEST \(21\.00s > 20s x4 machine factor/);
 });
 
 test('findSlowTests reads a report from disk', (t) => {

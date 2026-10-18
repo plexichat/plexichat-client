@@ -269,15 +269,29 @@ test:unit:
       if [ "$BUDGET" -gt 2 ]; then BUDGET=2; fi
       if [ "$BUDGET" -lt 1 ]; then BUDGET=1; fi
       echo "unit suite: $CORES visible core(s), running --test-concurrency=$BUDGET"
+      # Sample the box's load while the suite runs, one "<load> <cores>" line
+      # every couple of seconds. A wall clock measures the neighbours as much as
+      # the suite -- #2071 redded this job for tests that cost half their
+      # measured time -- and the gate reads these samples to tell a busy runner
+      # from a slow test (see scripts/check-slow-tests.cjs).
+      ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
+        > test-results/unit-load.log 2>/dev/null &
+      SAMPLER=$!
+      set +e
       node --test \
         --test-concurrency="$BUDGET" \
         --test-reporter=spec --test-reporter-destination=stdout \
         --test-reporter=junit --test-reporter-destination=test-results/unit-junit.xml \
         tests/unit/*.test.mjs
+      SUITE_STATUS=$?
+      set -e
+      kill "$SAMPLER" 2>/dev/null || true
+      exit $SUITE_STATUS
   artifacts:
     when: always
     paths:
       - test-results/unit-junit.xml
+      - test-results/unit-load.log
     expire_in: 1 week
   needs: []
   allow_failure: false
@@ -455,7 +469,22 @@ test:e2e:
     # the gate refused to judge (exit 2). PLAYWRIGHT_JUNIT_OUTPUT_NAME resolves
     # against the config directory, which is this project's root -- the path
     # declared as an artifact below and read by the gate.
-    - PLAYWRIGHT_JUNIT_OUTPUT_NAME=test-results.xml npx playwright test --project=chromium --reporter=list,junit
+    - |
+      # The same load sampling test:unit does, for the same reason: this job
+      # shares the runner with the other repository's pipeline, and its tests
+      # read a backend over HTTP, so a busy box inflates them (#2065 took two
+      # e2e tests from 10.4s to 20.7s while the browser calibration read x1).
+      mkdir -p test-results
+      CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
+      ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
+        > test-results/e2e-load.log 2>/dev/null &
+      SAMPLER=$!
+      set +e
+      PLAYWRIGHT_JUNIT_OUTPUT_NAME=test-results.xml npx playwright test --project=chromium --reporter=list,junit
+      SUITE_STATUS=$?
+      set -e
+      kill "$SAMPLER" 2>/dev/null || true
+      exit $SUITE_STATUS
   artifacts:
     when: always
     paths:
@@ -480,6 +509,14 @@ test:e2e:
 # projects' pipelines, and its cold-open test measured 22.7s in #2045 against a
 # 5.7s idle cost, while the unit job's calibration (measured while the box was
 # quiet) said the machine was fine.
+#
+# A calibration test only samples the slice of the box it ran in, so the test
+# jobs also record /proc/loadavg while their suite runs and the gate scales by
+# the busier measurement. That is the honest reading of a shared runner: load 8
+# on 4 cores is a factor of 2, so the range-paste test at 8.5s in #2071 and the
+# two e2e tests at 20.7s in #2065 no longer red pipelines whose suites only
+# stood in a queue -- while a test that has doubled in cost still crosses the
+# nominal ceiling at the cap.
 #
 # The jobs are held to different ceilings because their tests are not the same
 # kind of work. The unit suite's 5s sits well above its heaviest case (the
@@ -519,7 +556,12 @@ performance:no_slow_tests:
     # moves. The metrics JSON (one entry per job, paired with the report order)
     # is uploaded alongside the gate verdict and feeds the metrics:trend job in
     # the next stage.
-    - node scripts/check-slow-tests.cjs --job test:unit=5 --job test:e2e=20 --job test:formula_parity=20 --job test:bench=5 --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml test-results/formula-parity-junit.xml test-results/bench-junit.xml
+    # The load logs pair with the first two reports (same order): what the box
+    # was carrying while the unit and e2e suites ran. Each job's calibration
+    # only sees its own slice of the machine, so the gate takes the busier of
+    # the two measurements and a contended runner stops failing tests that cost
+    # what they always cost.
+    - node scripts/check-slow-tests.cjs --job test:unit=5 --job test:e2e=20 --job test:formula_parity=20 --job test:bench=5 --load-log test-results/unit-load.log --load-log test-results/e2e-load.log --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml test-results/formula-parity-junit.xml test-results/bench-junit.xml
   artifacts:
     when: always
     paths:
