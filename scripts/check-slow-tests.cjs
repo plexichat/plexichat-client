@@ -29,7 +29,15 @@
  * regression would fail the e2e job for being e2e. A ``--job`` may therefore
  * carry its own nominal ceiling, ``--job test:e2e=20``; a job named without one
  * is held to ``--threshold``. When the jobs are held to different ceilings, the
- * verdict names the job each ceiling belongs to.
+ * verdict names the job each ceiling belongs to. ``--job`` and ``--load-log``
+ * are paired with the reports positionally, so a surplus entry is a usage error
+ * (exit 2) instead of a silently dropped ceiling or sample; a short list is
+ * allowed, and the reports after it fall back to ``CI_JOB_NAME``/
+ * ``--threshold``.
+ *
+ * A report is also refused when it holds testcases but every one of them was
+ * skipped: an empty report is not the only way to measure nothing, and a suite
+ * where every test skipped has still said nothing about its duration.
  *
  * A calibration test only measures the slice of the machine it ran in, and on a
  * shared runner the slice it missed is the other repository's pipeline: #2071
@@ -172,12 +180,13 @@ function scanTests(xml) {
         const tag = TESTCASE_OPEN.exec(element)[0];
         const timeAttr = ATTR('time').exec(tag);
         let duration = timeAttr ? Number.parseFloat(timeAttr[1]) : NaN;
+        const skipped = /<skipped\b/.test(element);
         // A skipped testcase did not run, so it has no duration to be slow
         // with. Anything else without a readable time is unmeasured, and must
         // stay NaN: reading it as 0 made a reshaped or truncated report look
         // like a suite of instantaneous tests. ``main`` refuses such a report.
         if (!Number.isFinite(duration) || duration < 0) {
-            duration = /<skipped\b/.test(element) ? 0 : NaN;
+            duration = skipped ? 0 : NaN;
         }
         const name = (ATTR('name').exec(tag) || [])[1] || '<unnamed>';
         const file = (ATTR('file').exec(tag) || [])[1] || '';
@@ -194,7 +203,7 @@ function scanTests(xml) {
         } else {
             testId = name;
         }
-        tests.push({ duration, testId, name });
+        tests.push({ duration, testId, name, skipped });
     }
     return tests;
 }
@@ -417,6 +426,7 @@ function parseArgs(argv) {
             loadLogs.push(argv[i + 1]);
             i += 1;
         } else if (argv[i] === '--metrics-out') {
+            if (!argv[i + 1]) throw new Error('--metrics-out needs a path');
             metricsOut = argv[i + 1];
             i += 1;
         } else {
@@ -428,6 +438,12 @@ function parseArgs(argv) {
     }
     if (loadLogs.length > files.length) {
         throw new Error(`${loadLogs.length} --load-log path(s) for ${files.length} report(s)`);
+    }
+    // --job is paired positionally too, so a surplus one names no report at
+    // all: a ceiling written for a report that is not in this invocation is a
+    // configuration error, not something to drop silently.
+    if (jobs.length > files.length) {
+        throw new Error(`${jobs.length} --job argument(s) for ${files.length} report(s)`);
     }
     return { files, jobs, loadLogs, threshold, metricsOut };
 }
@@ -482,6 +498,17 @@ function main() {
                 `check-slow-tests: ${unreadable[0].testId} has no usable time attribute `
                 + `in the ${report.job} report (${unreadable.length} testcase(s)); it did not `
                 + 'run rather than run instantly, and a report without durations cannot be judged',
+            );
+            process.exit(2);
+        }
+        // An empty report is not the only way to measure nothing: a suite where
+        // every testcase skipped (a platform guard, a missing fixture) has a
+        // shape but no work, and "no test exceeded its ceiling" over it would
+        // be a green light for a suite that never ran.
+        if (report.tests.every((test) => test.skipped)) {
+            console.error(
+                `check-slow-tests: the ${report.job} report contains only skipped `
+                + 'testcases; nothing ran, so it cannot vouch for the suite\'s duration',
             );
             process.exit(2);
         }

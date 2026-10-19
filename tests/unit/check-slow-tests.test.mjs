@@ -710,6 +710,40 @@ test('a regression is still caught on a busy runner', (t) => {
     assert.match(run.stdout, /SLOW TEST \(21\.00s > 20s x4 machine factor/);
 });
 
+test('the gate refuses a report whose every testcase was skipped', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'e2e.xml');
+    writeFileSync(
+        reportPath,
+        '<testsuites><testsuite name="test" tests="2">'
+            + '<testcase name="needs a browser" classname="test" file="/builds/x/tests/e2e/a.spec.cjs">'
+            + '<skipped message="no browser"/></testcase>'
+            + '<testcase name="needs a server" classname="test" file="/builds/x/tests/e2e/b.spec.cjs">'
+            + '<skipped message="no server"/></testcase>'
+            + '</testsuite></testsuites>',
+    );
+
+    const run = runGate(['--job', 'test:e2e', reportPath]);
+    assert.equal(run.status, 2, `an all-skipped report judges nothing:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stderr, /contains only skipped testcases/);
+    assert.doesNotMatch(run.stdout, /OK:/);
+});
+
+test('a --job that names no report is a usage error, not a dropped ceiling', () => {
+    assert.throws(
+        () => parseArgs(['--job', 'test:unit=5', '--job', 'test:e2e=30', 'unit.xml']),
+        /2 --job argument\(s\) for 1 report\(s\)/,
+    );
+    // A short list is still allowed: the remaining reports fall back to the run
+    // threshold, which is how a locally assembled report set is judged.
+    assert.equal(parseArgs(['--job', 'test:unit=5', 'unit.xml', 'extra.xml']).jobs.length, 1);
+});
+
+test('--metrics-out without a path is a usage error, not a silently lost artifact', () => {
+    assert.throws(() => parseArgs(['a.xml', '--metrics-out']), /--metrics-out needs a path/);
+});
+
 test('findSlowTests reads a report from disk', (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
