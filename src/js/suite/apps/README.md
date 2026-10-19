@@ -25,14 +25,14 @@ All apps share the same shell tokens, typography, focus states, toast behavior, 
 
 App-specific APIs must stay behind `PlexiAPI` conventions and return structured `{ error }` results like existing client helpers. Use these verified contracts:
 
-*   **Channel creation.** Send `channel_type` with a value from `ChannelType` in `plexichat/src/api/schemas/servers.py:85`, not `type`. You can also send `read_receipts_enabled`, `topic`, `category_id`, and moderation fields.
+*   **Channel creation.** Send `channel_type` with a value from `ChannelType` in `plexichat/src/api/schemas/servers.py:87`, not `type`. You can also send `read_receipts_enabled`, `topic`, `category_id`, and moderation fields.
 *   **Message read state.** `MessageResponse.read_by` is `List[ReaderInfo]` where each `ReaderInfo` contains `id`, `username`, and `avatar_url` in `plexichat/src/api/schemas/messages.py:84` and `plexichat/src/api/schemas/messages.py:129`. Additional fields on `MessageResponse` include `deleted`, `mentions`, and `poll` with `poll_results`. When `deleted` is `true`, render a tombstone.
 *   **Presence reads.** `GET /users/{id}/presence` returns `404` when you are not the target user, a friend, or a member of a shared server. See `plexichat/src/api/routes/presence.py:379`.
-*   **OAuth.** The login flow requires `code_challenge` with `S256` at `GET /auth/oauth/{provider}/login` and `code_verifier` at the callback. See `plexichat/src/api/routes/auth/oauth.py:122`. The gateway uses `S256` only and rejects other `code_challenge_method` values.
+*   **OAuth.** The login flow requires `code_challenge` with `S256` at `GET /auth/oauth/{provider}/login` and `code_verifier` at the callback. See `plexichat/src/api/routes/auth/oauth.py:128`. The gateway uses `S256` only and rejects other `code_challenge_method` values.
 *   **Realtime.** The gateway is at `/gateway` in `plexichat/src/api/websocket/gateway.py:261` and the readiness probe is at `GET /api/v1/ready` in `plexichat/src/api/routes/health.py:18`. Listen for opcodes `50` and `60`–`67` and intents `20 ARTIFACTS` and `21 SUMS`.
-*   **Rate limits.** Default limits are `25000` global, `10000` per user, and `5000` per IP per `60` seconds with bursts `5000`/`2500`/`1500` in `plexichat/src/config_defaults.py:273`.
+*   **Rate limits.** Default limits are `25000` global, `10000` per user, and `5000` per IP per `60` seconds with bursts `5000`/`2500`/`1500` in `plexichat/src/config_defaults.py:270`.
 *   **Routes to handle.** Implement handling for bulk message deletion, `GET /media/proxy?url={url}` at `plexichat/src/api/routes/media.py:465`, webhook edits at `plexichat/src/api/routes/webhooks.py:59`, and `PUT /settings/bulk` at `plexichat/src/api/routes/settings.py:147`.
 
 ## Infrastructure and config
 
-The server binds with `server.host` at `plexichat/src/config_defaults.py:54`, exposes `api_prefix: /api/v1` at `plexichat/src/config_defaults.py:131`, configures TLS under `tls` at `plexichat/src/config_defaults.py:599`, and defaults the voice SFU to `aiortc` at `plexichat/src/config_defaults.py:399`. Deploy with Postgres `18-alpine`, Valkey `9.1.1`, and Python `3.14`.
+The server binds with `server.host` at `plexichat/src/config_defaults.py:70`, exposes `api_prefix: /api/v1` at `plexichat/src/config_defaults.py:130`, configures TLS under `tls` at `plexichat/src/config_defaults.py:618`, and defaults the voice SFU to `aiortc` at `plexichat/src/config_defaults.py:396`. Deploy with Postgres `18-alpine`, Valkey `9.1.1`, and Python `3.14`.

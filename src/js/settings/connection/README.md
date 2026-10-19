@@ -75,7 +75,7 @@ Build the API URL as `https://{server.host}:{port}{api_prefix}`.
 
 ## Rate limits
 
-Limits are defined in `config_defaults.py:273`:
+Limits are defined in `config_defaults.py:270`:
 
 | Scope | Requests | Window |
 |---|---|---|
@@ -104,7 +104,7 @@ Send intents when connecting to `/gateway`.
 
 ## Data shapes
 
-*   Channels use `channel_type` (see `servers.py:85`).
+*   Channels use `channel_type` (see `servers.py:87`).
 *   Messages include `read_by` as `ReaderInfo` arrays (see `messages.py:94`).
 
 ## Related endpoints
@@ -118,6 +118,6 @@ Send intents when connecting to `/gateway`.
 
 ## Security
 
-*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:122`).
-*   RBAC rejects wildcard `*` at `roles.py:201`. Use explicit permissions.
+*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:128`).
+*   RBAC rejects wildcard `*` at `roles.py:200`. Use explicit permissions.
 *   `GET /api/v1/users/{id}/presence` returns `404` when the user has no visible presence (see `presence.py:379`). Treat this as offline, not as an error.

@@ -94,7 +94,7 @@ server {
 }
 ```
 
-You use `/gateway`, not `/ws`. You can verify the path in `plexichat/src/api/routes/gateway.py:261` and in `vite.config.js:246`.
+You use `/gateway`, not `/ws`. You can verify the path in `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`) and in `vite.config.js` (`server.proxy`).
 
 ### Option B: Multi-server mode (CORS)
 
@@ -184,7 +184,7 @@ You use `aiortc` for WebRTC. You do not default to `mediasoup` (`config:399`).
 
 ## Rate limits
 
-You plan for the real limits defined in `plexichat/src/config_defaults.py:273`:
+You plan for the real limits defined in `plexichat/src/config_defaults.py:270`:
 
 | Scope | Limit | Window | Burst |
 | --- | --- | --- | --- |
@@ -241,11 +241,11 @@ You test with `wss://chat.example.com/gateway`. You do not use `/ws`.
 
 ### Cache issues
 
-You serve `/assets/` with `immutable`. You serve `*.html` with `no-store`. You bust the cache with the `?v=` hash query in `vite.config.js:10`.
+You serve `/assets/` with `immutable`. You serve `*.html` with `no-store`. You bust the cache with the `?v=` hash query in `vite.config.js` (`hashFile`).
 
 ## Reference files
 
 - You build with `plexichat-client/package.json:3` — version `a.1.0-119`.
-- You bundle with `plexichat-client/vite.config.js:165` — `root: "src"`.
+- You bundle with `plexichat-client/vite.config.js` (`root: "src"`).
 - You serve with `plexichat-client/nginx.conf.example` — reference Nginx config.
 - You run the container with `plexichat-client/Dockerfile:9` — `nginx:stable-alpine`.

@@ -86,7 +86,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 ## Data shapes
 
-*   `channel_type` — Use `channel_type` for channels (see `servers.py:85`). The legacy `type` field is not used.
+*   `channel_type` — Use `channel_type` for channels (see `servers.py:87`). The legacy `type` field is not used.
 *   `read_by` — An array of `ReaderInfo` objects (see `messages.py:94`).
 *   `dataExport` — Statuses include `pending`, `ready`, and `expired`.
 
@@ -110,7 +110,7 @@ that search that list keep working.
 
 ## Rate limits
 
-Default limits are defined in `config_defaults.py:273`:
+Default limits are defined in `config_defaults.py:270`:
 
 | Scope | Requests | Window |
 |---|---|---|
@@ -148,8 +148,8 @@ Request intents when opening the gateway connection.
 
 ## Security
 
-*   OAuth PKCE uses `code_challenge` method `S256` (see `oauth.py:122`). Do not use `plain`.
-*   RBAC rejects wildcard `*` permissions (see `roles.py:201`). Use explicit permissions.
+*   OAuth PKCE uses `code_challenge` method `S256` (see `oauth.py:128`). Do not use `plain`.
+*   RBAC rejects wildcard `*` permissions (see `roles.py:200`). Use explicit permissions.
 
 ## Related files
 

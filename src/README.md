@@ -42,7 +42,7 @@ src/
 
 ## Vite build
 
-You define entries in `vite.config.js:172`:
+You define entries in `vite.config.js` (`build.rollupOptions.input`):
 
 | Entry key | File |
 | --- | --- |
@@ -56,11 +56,11 @@ You define entries in `vite.config.js:172`:
 | `error` | `src/error.html` |
 | `oauth-callback` | `src/oauth-callback.html` |
 
-You run `npm run build` to emit `dist/`. You hash all assets with `vite.config.js:10` and you append `?v=<hash>` to local HTML refs. You keep entry HTML as `no-store` in Nginx.
+You run `npm run build` to emit `dist/`. You hash all assets with `vite.config.js` (`hashFile`) and you append `?v=<hash>` to local HTML refs. You keep entry HTML as `no-store` in Nginx.
 
 ### Proxy for development
 
-You proxy in `vite.config.js:239` (dev) and `vite.config.js:257` (preview):
+You proxy in `vite.config.js` (`server.proxy`, dev) and `vite.config.js` (`preview.proxy`, preview):
 
 | Path | Target |
 | --- | --- |
@@ -72,11 +72,11 @@ You use `/gateway`, not `/ws`. You can override the target with `PLAYWRIGHT_BACK
 
 ### Route middleware
 
-You map `/app`, `/settings`, and `/suite` to their HTML files. You inject the initial route with `vite.config.js:90`. You serve protected routes from `src/` in dev and from `dist/` in preview.
+You map `/app`, `/settings`, and `/suite` to their HTML files. You inject the initial route with `vite.config.js` (`injectInitialRoute`). You serve protected routes from `src/` in dev and from `dist/` in preview.
 
 ### Code splitting
 
-You split chunks in `vite.config.js:184`:
+You split chunks in `vite.config.js` (`build.rollupOptions.output.manualChunks`):
 
 | Chunk | Source |
 | --- | --- |
@@ -108,27 +108,27 @@ Key modules:
 
 ### Important routes
 
-- You use `channel_type`, not `type`. See `plexichat/src/schemas/servers.py:85`. The model includes `read_receipts_enabled`.
-- You read `read_by` as `ReaderInfo` objects `{id, username, avatar_url}`, not strings. See `plexichat/src/schemas/messages.py:94`.
+- You use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py` (`ChannelCreateRequest`). The model includes `read_receipts_enabled`.
+- You read `read_by` as `ReaderInfo` objects `{id, username, avatar_url}`, not strings. See `plexichat/src/api/schemas/messages.py` (`MessageResponse`).
 - You bulk delete with `POST /channels/{id}/messages/bulk-delete`.
 - You get the last read position with `GET /channels/{id}/messages/last-read`.
 - You proxy media with `GET /media/proxy`. See `plexichat/src/api/routes/media.py:465`.
 - You update webhooks with `PATCH /webhooks/{id}` and you regenerate the token with `POST /webhooks/{id}/regenerate-token`. See `plexichat/src/api/routes/webhooks.py:59`.
 - You set settings in bulk with `PUT /users/@me/settings/bulk`. See `plexichat/src/api/routes/settings.py:147`.
-- You access admin sub-routers under `/admin`. See `plexichat/src/api/routes/__init__.py:13`.
+- You access admin sub-routers under `/admin`. See `plexichat/src/api/routes/__init__.py:36`.
 
 ### Authentication details
 
-- You send `code_challenge` with `S256` on OAuth login. See `plexichat/src/api/routes/auth/oauth.py:122`.
-- You send `code_verifier` only on the callback. See `plexichat/src/schemas/auth.py:210`.
+- You send `code_challenge` with `S256` on OAuth login. See `plexichat/src/api/routes/auth/oauth.py` (`oauth_login_init`).
+- You send `code_verifier` only on the callback. See `plexichat/src/api/schemas/auth.py` (`OAuthCallbackRequest`).
 - You send `redirect_uri` that matches the allow-list exactly.
 - A `404` from the presence endpoint does not mean the user is offline. The server returns `404` when you are not a friend or do not share a server. See `plexichat/src/api/routes/presence.py:379`.
-- The server rejects the wildcard `*` in RBAC. See `plexichat/src/api/routes/roles.py:201`.
-- You check permission scopes in `plexichat/src/permissions.py:42`.
+- The server rejects the wildcard `*` in RBAC. See `plexichat/src/api/routes/admin/roles.py:200`.
+- You check permission scopes in `plexichat/src/core/admin/permissions.py:42`.
 
 ### Rate limits
 
-You handle these limits. See `plexichat/src/config_defaults.py:273`:
+You handle these limits. See `plexichat/src/config_defaults.py:270`:
 
 - Global: `25000` per `60` seconds, burst `5000`.
 - Per user: `10000` per `60` seconds, burst `2500`, `300000` per hour, `5000000` per day.
@@ -136,7 +136,7 @@ You handle these limits. See `plexichat/src/config_defaults.py:273`:
 
 ## Gateway
 
-You connect to `/gateway`. See `plexichat/src/api/routes/gateway.py:261`. You use opcodes `0`–`67` as defined in `src/js/websocket.js:7`. You include opcodes `50` and `60`–`67` for the ratchet and fabric. You set intents `1<<20` (`ARTIFACTS`) and `1<<21` (`SUMS`) plus `1<<1` (`GUILD_MEMBERS`) and `1<<8` (`GUILD_PRESENCES`).
+You connect to `/gateway`. See `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`). You use opcodes `0`–`67` as defined in `src/js/websocket.js:7`. You include opcodes `50` and `60`–`67` for the ratchet and fabric. You set intents `1<<20` (`ARTIFACTS`) and `1<<21` (`SUMS`) plus `1<<1` (`GUILD_MEMBERS`) and `1<<8` (`GUILD_PRESENCES`).
 
 ## HTML entry points
 
@@ -185,14 +185,21 @@ You open the editor with `window.openArtifactEditor(artifact)`. You autosave deb
 
 ## Package
 
-You set `name` to `plexichat-client` and `version` to `a.1.0-119`. You can read them in `package.json:2`. You use `vite ^6.0.0` for builds. You use `aiortc` on the backend (`config:399`), not `mediasoup`.
+You set `name` to `plexichat-client` and `version` to `a.1.0-119`. You can read them in `package.json:2-3`. You use `vite ^6.0.0` for builds. You use `aiortc` on the backend (`plexichat/src/config_defaults.py:396`), not `mediasoup`.
+
+## Feature endpoints
+
+The client uses these `/features/*` endpoints; they exist on the server:
+
+- Bookmarks (`POST`/`GET /features/bookmarks`, `DELETE /features/bookmarks/{message_id}`)
+- Message forwarding (`POST /features/forward`)
+- Scheduled messages (`POST`/`GET /features/scheduled-messages`, `DELETE /features/scheduled-messages/{scheduled_id}`)
+
+You reach bookmarks and scheduled messages from the message context menu and from `Ctrl+Shift+B` and `Ctrl+Shift+S`.
 
 ## Endpoints that do not exist
 
 Do not use these endpoints in the client. They do not exist:
 
-- Bookmarks (`POST /features/bookmarks` or `GET /features/bookmarks`)
-- Message forwarding (`POST /features/forward`)
-- Scheduled messages (`POST /features/scheduled-messages`)
 - Trusted devices
 - Per-session duration controls

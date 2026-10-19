@@ -28,7 +28,7 @@ Storage keys:
 * `plexichat_personal_notes` — JSON array of notes.
 * `plexichat-last-channel-id` — Last selected channel ID.
 
-The notes channel uses `channel_type: 'notes'`. Do not use the `type` field. See `plexichat/src/api/schemas/servers.py:85`.
+The notes channel uses `channel_type: 'notes'`. Do not use the `type` field. See `plexichat/src/api/schemas/servers.py:87`.
 
 ### `cloud.js`
 

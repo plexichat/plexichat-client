@@ -29,19 +29,19 @@ Authentication uses `HttpOnly` cookies and server sessions. The client does not 
 ### PKCE
 
 - To start an OAuth login, you send `code_challenge` with `code_challenge_method: S256` to `GET /auth/oauth/{provider}/login`. The server requires `S256` and rejects missing or malformed challenges.
-  - See `plexichat/src/api/routes/auth/oauth.py:122`
+  - See `plexichat/src/api/routes/auth/oauth.py:128`
 - To complete the login, you send `code_verifier` to `POST /auth/oauth/{provider}/callback`. The server checks the verifier with `verify_pkce` against the stored challenge.
-  - See `plexichat/src/api/schemas/auth.py:210` and `plexichat/src/api/routes/auth/oauth.py:413`
+  - See `plexichat/src/api/schemas/auth.py:274` and `plexichat/src/api/routes/auth/oauth.py:419`
 - The `code_challenge` must match `^[A-Za-z0-9\-._~]{43,128}$`. See `plexichat/src/api/routes/auth/oauth.py:85`.
 
 ### State and redirect URI
 
 - The server sets a short-lived `HttpOnly` cookie named `plexichat_oauth_state` when you start the flow. The callback must send the same `state` value, and the cookie must match the `state` with `hmac.compare_digest`. This blocks login CSRF. See `plexichat/src/api/routes/auth/oauth.py:378`.
-- `redirect_uri` must exactly match an entry in `oauth.<provider>.allowed_redirect_uris`. The server normalizes only trailing slashes and does not allow prefix or substring matches. See `plexichat/src/api/routes/auth/oauth.py:68`.
+- `redirect_uri` must exactly match an entry in `oauth.<provider>.allowed_redirect_uris`. The server normalizes only trailing slashes and does not allow prefix or substring matches. See `plexichat/src/api/routes/auth/oauth.py:74`.
 
 ## Rate limits
 
-Real defaults come from `plexichat/config_defaults.py:273`. Do not use the old values of 100, 120, or 60 from outdated docs.
+Real defaults come from `plexichat/src/config_defaults.py:270`. Do not use the old values of 100, 120, or 60 from outdated docs.
 
 | Scope | Limit | Window | Burst |
 |-------|-------|--------|-------|
@@ -54,7 +54,7 @@ Configure the same limits in Nginx and in the server config. If you change a lim
 ## Data shapes you must validate
 
 - The channel type field is `channel_type` (values: `text`, `voice`, `category`). It is not `type`. The schema also includes `read_receipts_enabled`.
-  - See `plexichat/src/api/schemas/servers.py:85` and `plexichat/src/api/schemas/servers.py:107`
+  - See `plexichat/src/api/schemas/servers.py:87` and `plexichat/src/api/schemas/servers.py:107`
 - `MessageResponse.read_by` is a list of `ReaderInfo` objects with `id`, `username`, and `avatar_url`. It is not a list of strings. The response also includes `deleted`, `mentions`, `poll`, and `poll_results`.
   - See `plexichat/src/api/schemas/messages.py:84` and `plexichat/src/api/schemas/messages.py:129`
 - `GET /users/{id}/presence` returns `404` when you do not have a relationship with the user (you are not the user, a friend, or a member of a shared server). It does not return `offline`.
@@ -69,7 +69,7 @@ Configure the same limits in Nginx and in the server config. If you change a lim
 - The detailed health check is at `GET /api/v1/health`.
 - Gateway opcodes you must handle include `50 RATCHET_UPDATE` and `60-67` for `ARTIFACT` and `SUM`. See `plexichat/src/api/websocket/opcodes.py:40`.
 - Gateway intents you must request include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/core/events/types.py:120`.
-- The Vite dev and preview servers proxy both `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js:246`.
+- The Vite dev and preview servers proxy both `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js` (`server.proxy` and `preview.proxy`).
 
 ## Routes that affect security review
 
@@ -79,13 +79,13 @@ Include these routes in your review:
 - `GET /media/proxy?url={url}` — the server fetches the URL with SSRF validation and DNS rebinding protection. See `plexichat/src/api/routes/media.py:465`.
 - `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate` — editing and rotating webhooks. See `plexichat/src/api/routes/webhooks.py:59`.
 - `PUT /settings/bulk` — updating many settings at once. See `plexichat/src/api/routes/settings.py:147`.
-- `GET /api/v1/media/attachments/{filename}` — serving media with a signed URL. See `plexichat/src/api/routes/media_serving.py:30`.
+- `GET /api/v1/media/attachments/{filename}` — serving media with a signed URL. See `plexichat/src/api/media_serving.py` (`register_attachment_route`).
 - Admin sub-routers for `reindex`, `migrations`, and `roles`. See `plexichat/src/api/routes/admin/__init__.py:13`.
 
 ## Admin RBAC
 
 - The server rejects `*` and `users.*` when you create or update a role. The check returns `400`.
-  - See `plexichat/src/api/routes/admin/roles.py:201`
+  - See `plexichat/src/api/routes/admin/roles.py:200`
 - Valid scopes are defined in `plexichat/src/core/admin/permissions.py:42` (`PERMISSION_SCOPES`). Do not use these scopes:
 
 | Invalid scope | What to use instead |
@@ -98,7 +98,7 @@ Include these routes in your review:
 
 | Component | Version | Proof |
 |-----------|---------|-------|
-| Postgres | `18-alpine` | `docker-compose.yml:25` |
+| Postgres | `18-alpine` | `docker-compose.yml` (`db` service) |
 | Valkey | `9.1.1` | `docker-compose.yml` Valkey service |
 | Python | `3.14` | `Dockerfile` |
 
@@ -106,15 +106,15 @@ Include these versions in your SBOM and deployment checks.
 
 ## Configuration keys
 
-Use the correct server keys from `plexichat/config_defaults.py`:
+Use the correct server keys from `plexichat/src/config_defaults.py`:
 
 | Use this | Do not use this | Proof |
 |----------|-----------------|-------|
-| `server.host`, `server.port`, `server.reload` | `api.host`, `api.port`, `api.workers` | `config_defaults.py:54` |
-| `api_prefix` | `api.prefix` | `config_defaults.py:131` |
+| `server.host`, `server.port`, `server.reload` | `api.host`, `api.port`, `api.workers` | `config_defaults.py:70` |
+| `api_prefix` | `api.prefix` | `config_defaults.py:130` |
 | Flat `cors` keys | Nested `cors.*` | Config defaults CORS section |
-| `tls` | `api.ssl` | `config_defaults.py:599` |
-| SFU `aiortc` (default) | `mediasoup` | `config_defaults.py:399` |
+| `tls` | `api.ssl` | `config_defaults.py:618` |
+| SFU `aiortc` (default) | `mediasoup` | `config_defaults.py:396` |
 
 ## Security controls in the app
 

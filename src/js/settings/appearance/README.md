@@ -66,7 +66,7 @@ Defaults are defined in `config_defaults.py`:
 
 ## Rate limits and health
 
-*   Rate limits (see `config_defaults.py:273`): global 25000, per-user 10000, per-IP 5000 requests per 60 seconds.
+*   Rate limits (see `config_defaults.py:270`): global 25000, per-user 10000, per-IP 5000 requests per 60 seconds.
 *   Test readiness with `GET /api/v1/ready` (see `health.py:18`).
 *   Fetch full health at `GET /api/v1/health`.
 
@@ -85,10 +85,10 @@ Request intents when opening the gateway connection.
 
 ## Security
 
-*   OAuth PKCE uses `code_challenge` method `S256` (see `oauth.py:122`).
-*   RBAC rejects wildcard `*` at `roles.py:201`.
+*   OAuth PKCE uses `code_challenge` method `S256` (see `oauth.py:128`).
+*   RBAC rejects wildcard `*` at `roles.py:200`.
 
 ## Data shapes
 
-*   Channels use `channel_type` (see `servers.py:85`).
+*   Channels use `channel_type` (see `servers.py:87`).
 *   Messages include `read_by` as `ReaderInfo` objects (see `messages.py:94`).

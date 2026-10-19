@@ -20,7 +20,7 @@ Use this guide to work with feature modules in the client. Each module owns a si
 
 ### Channel schema
 
-Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:85`.
+Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:87`.
 
 ### Message schema
 
@@ -57,14 +57,14 @@ Target versions: Postgres `18-alpine`, Valkey `9.1.1`, and Python `3.14`.
 
 | Incorrect key | Correct key | Defined in |
 |---------------|-------------|------------|
-| `api.host` | `server.host` | `config_defaults.py:54` |
-| `api.prefix` | `api_prefix` | `config_defaults.py:131` |
-| `api.ssl` | `tls` | `config_defaults.py:599` |
-| `mediasoup` | `aiortc` | `config_defaults.py:399` |
+| `api.host` | `server.host` | `config_defaults.py:70` |
+| `api.prefix` | `api_prefix` | `config_defaults.py:130` |
+| `api.ssl` | `tls` | `config_defaults.py:618` |
+| `mediasoup` | `aiortc` | `config_defaults.py:396` |
 
 ### RBAC
 
-The server rejects wildcard scopes (`*`, `users.*`). See `plexichat/src/api/routes/admin/roles.py:201`.
+The server rejects wildcard scopes (`*`, `users.*`). See `plexichat/src/api/routes/admin/roles.py:200`.
 
 ## Related code
 

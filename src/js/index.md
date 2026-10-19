@@ -41,8 +41,8 @@ js/
 
 ### OAuth PKCE
 
-* At login start, you send `code_challenge` with `code_challenge_method: S256`. Do not send `code_verifier` at this step. See `plexichat/src/api/routes/auth/oauth.py:122`.
-* At callback, you send `code_verifier`. The server verifies it against the stored challenge. See `plexichat/src/api/schemas/auth.py:210`.
+* At login start, you send `code_challenge` with `code_challenge_method: S256`. Do not send `code_verifier` at this step. See `plexichat/src/api/routes/auth/oauth.py:128`.
+* At callback, you send `code_verifier`. The server verifies it against the stored challenge. See `plexichat/src/api/schemas/auth.py:274`.
 * The server supports only `S256`. It rejects other challenge methods.
 
 ## Gateway and health
@@ -81,7 +81,7 @@ Defined in `plexichat/src/core/events/types.py:120`. The default intents value `
 
 ## Channel and message schema
 
-* Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:85`.
+* Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:87`.
 * `read_by` is an array of `ReaderInfo` objects. Each object contains `id`, `username`, and `avatar_url`. Do not treat `read_by` as plain strings. See `plexichat/src/api/schemas/messages.py:94`.
 
 ## Rate limits
@@ -92,13 +92,13 @@ Defined in `plexichat/src/core/events/types.py:120`. The default intents value `
 | User | 10000 | 60 seconds | 2500 |
 | Channel | 5000 | 60 seconds | — |
 
-Defined in `plexichat/config_defaults.py:273`. Use the config file as the source of truth.
+Defined in `plexichat/src/config_defaults.py:270`. Use the config file as the source of truth.
 
 ## Infrastructure
 
 | Service | Version |
 |---------|---------|
-| Postgres | `18-alpine` — see `docker-compose.yml:25` |
+| Postgres | `18-alpine` — see `docker-compose.yml` (`db` service) |
 | Valkey | `9.1.1` |
 | Python | `3.14` |
 
@@ -106,18 +106,18 @@ Defined in `plexichat/config_defaults.py:273`. Use the config file as the source
 
 | Incorrect key | Correct key | Defined in |
 |---------------|-------------|------------|
-| `api.host` | `server.host` | `config_defaults.py:54` |
-| `api.port` | `server.port` | `config_defaults.py:54` |
-| `api.workers` | `server.reload` | `config_defaults.py:54` |
-| `api.prefix` | `api_prefix` | `config_defaults.py:131` |
-| `api.ssl` | `tls` | `config_defaults.py:599` |
-| `mediasoup` | `aiortc` | `config_defaults.py:399` |
+| `api.host` | `server.host` | `config_defaults.py:70` |
+| `api.port` | `server.port` | `config_defaults.py:70` |
+| `api.workers` | `server.reload` | `config_defaults.py:70` |
+| `api.prefix` | `api_prefix` | `config_defaults.py:130` |
+| `api.ssl` | `tls` | `config_defaults.py:618` |
+| `mediasoup` | `aiortc` | `config_defaults.py:396` |
 
 `CORS` remains a flat key, not nested. The SFU implementation uses `aiortc`.
 
 ## RBAC
 
-* The server rejects wildcard scopes such as `*` and `users.*`. See `plexichat/src/api/routes/admin/roles.py:201`.
+* The server rejects wildcard scopes such as `*` and `users.*`. See `plexichat/src/api/routes/admin/roles.py:200`.
 * Use scopes defined in `plexichat/src/core/admin/permissions.py:42`. Scopes such as `users.force_password_change`, `servers.ban`, and `reports.resolve` are not valid.
 
 ## Build

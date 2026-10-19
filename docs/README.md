@@ -22,7 +22,7 @@ Browser -> WebSocket at /gateway -> Plexichat gateway
 ```
 
 - The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
-- The WebSocket gateway is at `/gateway`. See `plexichat-client/vite.config.js:246` and `plexichat/src/api/websocket/gateway.py:261`.
+- The WebSocket gateway is at `/gateway`. See `plexichat-client/vite.config.js` (`server.proxy` and `preview.proxy`) and `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`).
 - The readiness probe is at `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`.
 
 ## Features
@@ -40,7 +40,7 @@ Bookmarks, message forwarding, and scheduled messages exist as `/features/*` end
 
 ## Build steps
 
-You build with Vite. See `plexichat-client/vite.config.js:171`:
+You build with Vite. See `plexichat-client/vite.config.js` (`build`):
 
 1. Run the build:
 
@@ -73,7 +73,7 @@ All entry files are in `src/`:
 
 2. Open `http://localhost:5173` in your browser.
 
-The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js:237`.
+The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js` (`server.proxy`).
 
 ## Run in production
 
@@ -97,16 +97,16 @@ The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `pl
 
 | Topic | Correct behavior |
 |-------|------------------|
-| OAuth login | You send `code_challenge` with `S256` to `GET /auth/oauth/{provider}/login`. You send `code_verifier` to `POST /auth/oauth/{provider}/callback`. The `redirect_uri` must exactly match the allow-list. See `plexichat/src/api/routes/auth/oauth.py:122` and `plexichat/src/api/schemas/auth.py:210`. |
+| OAuth login | You send `code_challenge` with `S256` to `GET /auth/oauth/{provider}/login`. You send `code_verifier` to `POST /auth/oauth/{provider}/callback`. The `redirect_uri` must exactly match the allow-list. See `plexichat/src/api/routes/auth/oauth.py:128` and `plexichat/src/api/schemas/auth.py:274`. |
 | Presence | `GET /users/{id}/presence` returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:379`. |
-| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`, IP `5000/60s`. See `plexichat/config_defaults.py:273`. |
-| Channel schema | Field is `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:85`. |
+| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`, IP `5000/60s`. See `plexichat/src/config_defaults.py:270`. |
+| Channel schema | Field is `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:87`. |
 | Message schema | `read_by` is a list of `ReaderInfo` objects with `id`, `username`, `avatar_url`. The response also includes `deleted`, `mentions`, `poll`, and `poll_results`. See `plexichat/src/api/schemas/messages.py:94`. |
 | Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate`, `PUT /settings/bulk`, media `GET /api/v1/media/attachments/{filename}`. |
-| Admin RBAC | `*` and `users.*` are invalid when you create a role. See `plexichat/src/api/routes/admin/roles.py:201`. Valid scopes are in `plexichat/src/core/admin/permissions.py:42` (for example, use `reports.action`, not `reports.resolve`). |
+| Admin RBAC | `*` and `users.*` are invalid when you create a role. See `plexichat/src/api/routes/admin/roles.py:200`. Valid scopes are in `plexichat/src/core/admin/permissions.py:42` (for example, use `reports.action`, not `reports.resolve`). |
 | Gateway | Path is `/gateway`. Opcodes include `50 RATCHET_UPDATE` and `60-67` for `ARTIFACT`/`SUM`. Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/api/websocket/opcodes.py:40` and `plexichat/src/core/events/types.py:120`. |
 | Health | Readiness is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`. |
-| Infra | Postgres `18-alpine`, Valkey `9.1.1`, Python `3.14`. See `docker-compose.yml:25`. |
+| Infra | Postgres `18-alpine`, Valkey `9.1.1`, Python `3.14`. See `docker-compose.yml` (`db` service). |
 | Server config | Use `server.host`/`server.port`/`server.reload`, `api_prefix`, flat `cors`, `tls`, and SFU `aiortc`. Do not use `api.host`/`api.port`/`api.workers`, `api.prefix`, `api.ssl`, or `mediasoup`. |
 
 ## File map
@@ -126,7 +126,7 @@ plexichat-client/
 
 - For API base and auth flow, read `src/js/api/core.js` and `src/js/api/auth.js`.
 - For gateway opcodes, read `plexichat/src/api/websocket/opcodes.py:40`.
-- For server config keys, read `plexichat/config_defaults.py`.
+- For server config keys, read `plexichat/src/config_defaults.py`.
 - For system docs, read `../../plexichat/docs/index.md` and `../../plexichat/docs/features.md`.
 - For styles, read `../src/css/`.
 - For HTML pages, read `../src/`.

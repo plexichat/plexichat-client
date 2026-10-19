@@ -69,18 +69,18 @@ Send the payload to `POST /api/v1/applications` or `PATCH /api/v1/applications/{
 
 ## Data shapes
 
-*   Channels use `channel_type` (see `servers.py:85`).
+*   Channels use `channel_type` (see `servers.py:87`).
 *   Messages include `read_by` as an array of `ReaderInfo` objects (see `messages.py:94`).
 *   Application `capabilities` are booleans.
 
 ## Security
 
-*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:122`). The server rejects `plain` challenges.
-*   RBAC rejects wildcard `*` at `roles.py:201`. Use explicit permissions.
+*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:128`). The server rejects `plain` challenges.
+*   RBAC rejects wildcard `*` at `roles.py:200`. Use explicit permissions.
 
 ## Rate limits
 
-Limits are defined in `config_defaults.py:273`:
+Limits are defined in `config_defaults.py:270`:
 
 | Scope | Requests | Window |
 |---|---|---|

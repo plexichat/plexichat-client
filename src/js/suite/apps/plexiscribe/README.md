@@ -28,7 +28,7 @@ The workspace provides a full document route, not an overlay on chat:
 ## Data
 
 *   The existing `plexiscribe` artifact remains the persistence identity. Large revisions should use snapshots plus ordered operations instead of unbounded payload replacement.
-*   Use `channel_type` for any discussion channel. See `plexichat/src/api/schemas/servers.py:85`.
+*   Use `channel_type` for any discussion channel. See `plexichat/src/api/schemas/servers.py:87`.
 *   Message data that references documents includes `read_by` as `List[ReaderInfo]` with `id`, `username`, and `avatar_url` in `plexichat/src/api/schemas/messages.py:84`. `MessageResponse` also includes `deleted`, `mentions`, and `poll` fields.
 *   Presence for collaborators is gated. `GET /users/{id}/presence` returns `404` when you cannot view the target. See `plexichat/src/api/routes/presence.py:379`.
 
@@ -46,4 +46,4 @@ When you add document comment threads or history, handle these existing endpoint
 
 ## Configuration
 
-PlexiScribe uses the standard Plexichat config keys: `server.host` at `plexichat/src/config_defaults.py:54`, `api_prefix` at `plexichat/src/config_defaults.py:131`, `tls` at `plexichat/src/config_defaults.py:599`, and `aiortc` as the SFU default at `plexichat/src/config_defaults.py:399`. Deploy with Postgres `18-alpine`, Valkey `9.1.1`, and Python `3.14`.
+PlexiScribe uses the standard Plexichat config keys: `server.host` at `plexichat/src/config_defaults.py:70`, `api_prefix` at `plexichat/src/config_defaults.py:130`, `tls` at `plexichat/src/config_defaults.py:618`, and `aiortc` as the SFU default at `plexichat/src/config_defaults.py:396`. Deploy with Postgres `18-alpine`, Valkey `9.1.1`, and Python `3.14`.

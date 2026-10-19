@@ -15,7 +15,7 @@ Browser -> WebSocket at /gateway -> Plexichat gateway
 ```
 
 - The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
-- The gateway path is `/gateway`. See `plexichat-client/vite.config.js:246` and `plexichat/src/api/websocket/gateway.py:261`.
+- The gateway path is `/gateway`. See `plexichat-client/vite.config.js` (`server.proxy` and `preview.proxy`) and `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`).
 - The readiness probe is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`.
 
 ## Features
@@ -23,12 +23,12 @@ Browser -> WebSocket at /gateway -> Plexichat gateway
 You can do the following in the current client:
 
 - Register, log in, and set up 2FA with a QR code.
-- Log in with OAuth using PKCE: you send `code_challenge` with `S256` to start the login, and you send `code_verifier` on the callback. See `plexichat/src/api/routes/auth/oauth.py:122` and `plexichat/src/api/schemas/auth.py:210`. The `redirect_uri` must exactly match the allow-list.
+- Log in with OAuth using PKCE: you send `code_challenge` with `S256` to start the login, and you send `code_verifier` on the callback. See `plexichat/src/api/routes/auth/oauth.py:128` and `plexichat/src/api/schemas/auth.py:274`. The `redirect_uri` must exactly match the allow-list.
 - Send messages and use threads in channels. Messages include `deleted`, `mentions`, and `poll`/`poll_results` when present.
 - Mention users, roles, `@everyone`, and `@here`. You see highlights and alerts.
 - Receive live updates for messages and presence through the gateway.
 - Manage friends and view user profiles.
-- Upload files and avatars. The server serves files at `/api/v1/media/attachments/{filename}` with a signed URL. See `plexichat/src/api/routes/media_serving.py:30`.
+- Upload files and avatars. The server serves files at `/api/v1/media/attachments/{filename}` with a signed URL. See `plexichat/src/api/media_serving.py` (`register_attachment_route`).
 - Change themes: dark, light, midnight, abyss, forest, ocean, sunset, nord.
 - Sync settings to the cloud (theme, accent, font size, compact mode).
 - Use the app on mobile with a responsive menu.
@@ -49,7 +49,7 @@ Bookmarks, scheduled messages, and message forwarding are implemented in `src/js
 
 - Node.js (see `plexichat-client/package.json` engines if set)
 - Python `3.14` on the server
-- Postgres `18-alpine` and Valkey `9.1.1` on the server. See `docker-compose.yml:25`.
+- Postgres `18-alpine` and Valkey `9.1.1` on the server. See `docker-compose.yml` (`db` service).
 
 ## Install
 
@@ -77,7 +77,7 @@ The app version is `a.1.0-119`. See `plexichat-client/package.json:3`.
 
 2. Open `http://localhost:5173` in your browser.
 
-The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js:237`.
+The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `plexichat-client/vite.config.js` (`server.proxy`).
 
 ## Build
 
@@ -101,7 +101,7 @@ The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `pl
 
 3. Open `http://localhost:4173` in your browser.
 
-Build configuration lives in `plexichat-client/vite.config.js:171`:
+Build configuration lives in `plexichat-client/vite.config.js` (`build`):
 
 - Entry files: `index`, `app`, `suite`, `register`, `settings`, `forgot-password`, `reset-password`, `error`, `oauth-callback`
 - Output dir: `dist/`
@@ -173,10 +173,10 @@ server {
 
 | Topic | Correct value |
 |-------|---------------|
-| Channel create field | `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:85`. |
+| Channel create field | `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:87`. |
 | Message `read_by` | List of `ReaderInfo` objects with `id`, `username`, `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`. |
 | Presence `GET /users/{id}/presence` | Returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:379`. |
-| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/config_defaults.py:273`. |
+| Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/src/config_defaults.py:270`. |
 | Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate`, `PUT /settings/bulk`, media `GET /api/v1/media/attachments/{filename}` |
 
 ## Gateway opcodes and intents
@@ -196,7 +196,7 @@ If you edit the server config, use these keys. The old keys no longer exist:
 | `tls` | `api.ssl` |
 | SFU `aiortc` (default) | `mediasoup` |
 
-Proof: `plexichat/config_defaults.py:54`, `plexichat/config_defaults.py:131`, `plexichat/config_defaults.py:399`, `plexichat/config_defaults.py:599`.
+Proof: `plexichat/src/config_defaults.py:70`, `plexichat/src/config_defaults.py:130`, `plexichat/src/config_defaults.py:396`, `plexichat/src/config_defaults.py:618`.
 
 ## Project layout
 

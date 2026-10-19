@@ -61,9 +61,9 @@ You can combine `theme-next` with any color theme.
 
 ## Build
 
-You run `vite build` from `package.json:7`.
+You run `vite build` from `package.json:8`.
 
-You hash files in `src/vite.config.js:10` with `hashFile()` and the `fullCacheBust` plugin. You cache `/assets/` as `immutable` in `nginx.conf.example:131`. You serve HTML as `no-store`.
+You hash files in `vite.config.js` (`hashFile`) with the `fullCacheBust` plugin. You cache `/assets/` as `immutable` in `nginx.conf.example:131`. You serve HTML as `no-store`.
 
 You serve the client from `nginx:stable-alpine` in `Dockerfile:9`.
 
@@ -75,7 +75,7 @@ You target:
 
 ## Proxy
 
-You proxy these paths in `vite.config.js:237` (`server.proxy`) and `vite.config.js:259` (`preview.proxy`):
+You proxy these paths in `vite.config.js` (`server.proxy` and `preview.proxy`):
 
 *   `/api` to the backend.
 *   `/health` to the backend.

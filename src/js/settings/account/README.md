@@ -81,13 +81,13 @@ Call `initAccount()` on page load. The function runs in this order:
 
 ## Data handling
 
-*   Channels use `channel_type` (see `servers.py:85`).
+*   Channels use `channel_type` (see `servers.py:87`).
 *   Messages include `read_by` as an array of `ReaderInfo` objects (see `messages.py:94`). Each `ReaderInfo` contains `user_id`, `read_at`, and profile fields.
 
 ## OAuth and security
 
-*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:122`). Do not use `plain`.
-*   RBAC rejects wildcard `*` at `roles.py:201`. Use explicit scopes.
+*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:128`). Do not use `plain`.
+*   RBAC rejects wildcard `*` at `roles.py:200`. Use explicit scopes.
 
 ## Presence
 
@@ -97,7 +97,7 @@ Call `initAccount()` on page load. The function runs in this order:
 
 ## Rate limits
 
-Limits are defined in `config_defaults.py:273`:
+Limits are defined in `config_defaults.py:270`:
 
 | Scope | Requests | Window |
 |---|---|---|

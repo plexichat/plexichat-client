@@ -109,7 +109,7 @@ The following globals remain available for legacy code:
 |---|---|
 | Gateway WebSocket | `/gateway` (see `gateway.py:261`) |
 | Health check | `/api/v1/ready` (see `health.py:18`) |
-| API prefix | `/api/v1` (see `config_defaults.py:131`) |
+| API prefix | `/api/v1` (see `config_defaults.py:130`) |
 | Presence gate | Self, friend, or shared server only (see `presence.py:379`) |
-| Rate limits | Global 25000, per-user 10000, per-IP 5000 per 60 seconds (see `config_defaults.py:273`) |
-| Channel field | `channel_type` (see `servers.py:85`) |
+| Rate limits | Global 25000, per-user 10000, per-IP 5000 per 60 seconds (see `config_defaults.py:270`) |
+| Channel field | `channel_type` (see `servers.py:87`) |

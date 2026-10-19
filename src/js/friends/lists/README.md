@@ -70,7 +70,7 @@ There is no `dms.js`. Load DM channels from `friends/index.js` with `loadDMChann
 }
 ```
 
-Channels use `channel_type` (see `servers.py:85`). Messages use `read_by` with `ReaderInfo` (see `messages.py:94`).
+Channels use `channel_type` (see `servers.py:87`). Messages use `read_by` with `ReaderInfo` (see `messages.py:94`).
 
 ## Server capabilities
 
@@ -83,7 +83,7 @@ This module does not handle bulk deletion. The server supports the following sep
 
 Configure media and rate limits on the server:
 
-| Setting | Value (see `config_defaults.py:273`) |
+| Setting | Value (see `config_defaults.py:270`) |
 |---|---|
 | Global limit | 25000 / 60s |
 | Per user | 10000 / 60s |
