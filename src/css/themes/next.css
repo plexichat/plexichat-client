@@ -20,7 +20,6 @@ body.theme-next .app-container {
     position: relative;
     display: flex;
     flex-direction: row;
-    height: 100vh;
     padding-top: var(--next-topbar-height);
     background: var(--bg-primary);
 }
@@ -131,7 +130,7 @@ body.theme-next .channel-header {
 
 body.theme-next .channel-header h2 {
     font-size: 15px;
-    font-weight: 700;
+    font-weight: var(--weight-bold);
 }
 
 body.theme-next .channel-list {
@@ -175,9 +174,9 @@ body.theme-next .channel-item.active .channel-name {
 
 body.theme-next .channel-category {
     padding: 14px 12px 6px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--text-muted);
 }
@@ -225,7 +224,7 @@ body.theme-next .content-header {
 
 body.theme-next .content-header h3 {
     font-size: 15px;
-    font-weight: 700;
+    font-weight: var(--weight-bold);
 }
 
 body.theme-next .content-header-title .content-subtitle {

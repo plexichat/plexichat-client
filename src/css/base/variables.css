@@ -56,6 +56,7 @@
     /* ==================== Typography ==================== */
     --font-sans: 'Inter', -apple-system, blinkmacsystemfont, 'Segoe UI', roboto, sans-serif;
     --font-mono: 'Fira Code', 'Consolas', 'Monaco', monospace;
+    --text-2xs: 0.6875rem; /* 11px — micro labels (badges, timestamps, counts) */
     --text-xs: 0.75rem;    /* 12px */
     --text-sm: 0.875rem;   /* 14px */
     --text-base: 1rem;     /* 16px */
@@ -63,6 +64,25 @@
     --text-xl: 1.25rem;    /* 20px */
     --text-2xl: 1.5rem;    /* 24px */
     --font-size-base: 14px;
+
+    /* Line-height scale. Body copy rests at --leading-normal; headings and
+       single-line UI rows tighten to --leading-tight so they don't drift
+       apart when a label wraps. */
+    --leading-tight: 1.25;
+    --leading-snug: 1.4;
+    --leading-normal: 1.5;
+    --leading-relaxed: 1.65;
+
+    /* Font-weight scale */
+    --weight-normal: 400;
+    --weight-medium: 500;
+    --weight-semibold: 600;
+    --weight-bold: 700;
+
+    /* Letter-spacing: --tracking-tight for display headings, --tracking-caps
+       for the small uppercase section labels shared across the sidebars. */
+    --tracking-tight: -0.01em;
+    --tracking-caps: 0.08em;
 
     /* ==================== Z-Index Scale ==================== */
     --z-dropdown: 100;
@@ -75,6 +95,7 @@
     --z-context-menu: 1100;
     --z-tooltip: 1200;
     --z-toast: 1300;
+    --z-banner: 1400;
 
     /* ==================== Motion System ====================
      * Snappy, dynamic easings. --ease-out for entrances, --ease-spring for

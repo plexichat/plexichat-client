@@ -184,8 +184,8 @@
 
 .channel-header h2 {
     font-size: 15px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-tight);
 
     /* Plexichat unique - truncate long server names with ellipsis */
     white-space: nowrap;
@@ -286,7 +286,7 @@
     min-width: 150px;
     max-width: 250px;
     z-index: 100;
-    box-shadow: 0 4px 12px rgb(0, 0, 0, 0.3);
+    box-shadow: var(--shadow-menu);
 }
 
 .channel-item.voice-channel:hover .voice-channel-participants {
@@ -353,9 +353,9 @@
     align-items: center;
     justify-content: space-between;
     padding: 16px 12px 6px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--text-muted);
 }
@@ -390,9 +390,9 @@
 }
 
 .members-header h3 {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-bold);
+    letter-spacing: var(--tracking-caps);
     text-transform: uppercase;
     color: var(--text-muted);
 }
@@ -406,7 +406,7 @@
 .members-subtitle {
     display: block;
     margin-top: 4px;
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
 }
 
@@ -476,7 +476,7 @@
 }
 
 .settings-nav a.danger:hover {
-    background: rgb(239, 68, 68, 0.1);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
 .nav-divider {
@@ -549,7 +549,7 @@
 
 .server-settings-nav .settings-tab.active {
     background: var(--accent);
-    color: white;
+    color: var(--color-primary-contrast);
 }
 
 .server-settings-nav .settings-tab.danger {
@@ -557,7 +557,7 @@
 }
 
 .server-settings-nav .settings-tab.danger:hover {
-    background: rgb(239, 68, 68, 0.1);
+    background: color-mix(in srgb, var(--error) 12%, transparent);
 }
 
 .server-settings-nav .settings-divider {

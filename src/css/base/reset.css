@@ -17,7 +17,7 @@ html {
 
 body {
     min-height: 100vh;
-    line-height: 1.5;
+    line-height: var(--leading-normal);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
 }

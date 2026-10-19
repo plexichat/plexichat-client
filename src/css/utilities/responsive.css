@@ -59,7 +59,10 @@ body.mobile-layout {
 }
 
 body.mobile-layout .app-container {
-    grid-template-columns: 1fr;
+    /* Height stays the flex basis and the container does not grow, so
+       mobile.js can shrink it inline to the visual viewport when the
+       on-screen keyboard opens. */
+    flex: 0 1 auto;
     height: 100dvh;
     transition: height 0.2s ease;
 }
@@ -361,8 +364,8 @@ body.mobile-layout .welcome-actions .btn {
     border-radius: 18px;
     display: grid;
     place-items: center;
-    font-weight: 700;
-    color: #fff;
+    font-weight: var(--weight-bold);
+    color: var(--color-primary-contrast);
     background: var(--accent);
 }
 
