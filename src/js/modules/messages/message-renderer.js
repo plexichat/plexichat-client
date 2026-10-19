@@ -7,6 +7,57 @@
 import { escapeAttribute, escapeHtml, sanitizeUrl } from '../../ui/sanitize.js';
 import { normalizeTimestampMs } from '../../ui/format.js';
 
+const REACTION_GROUP_LABEL = "Reactions";
+
+/**
+ * Accessible name for a reaction chip: the visible chip is an emoji glyph plus
+ * a bare number, which reads as "thumbs up three" without context.
+ * @param {string} emoji
+ * @param {number} count
+ * @param {boolean} mine whether the current user already reacted
+ */
+function reactionChipLabel(emoji, count, mine) {
+    const noun = count === 1 ? "reaction" : "reactions";
+    const owned = mine ? ", including yours" : "";
+    return `${emoji}: ${count} ${noun}${owned}`;
+}
+
+/**
+ * Hover action bar for a message row. The buttons carry an explicit
+ * aria-label because an icon glyph is not an accessible name, and
+ * type="button" so a stray form association can never turn them into
+ * submit buttons.
+ * @param {{ own?: boolean }} [options]
+ */
+function messageActionsHtml({ own = false } = {}) {
+    return `
+                <div class="message-actions">
+                    <button type="button" class="icon-btn emoji-btn" title="Add Reaction" aria-label="Add reaction"><i class="ph ph-smiley" aria-hidden="true"></i></button>
+                    <button type="button" class="icon-btn reply-btn" title="Reply" aria-label="Reply"><i class="ph ph-arrow-bend-left-up" aria-hidden="true"></i></button>
+                    ${own ? '<button type="button" class="icon-btn edit-btn" title="Edit" aria-label="Edit message"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button>' : ""}
+                    ${own ? '<button type="button" class="icon-btn delete-btn" title="Delete" aria-label="Delete message"><i class="ph ph-trash" aria-hidden="true"></i></button>' : ""}
+                </div>`;
+}
+
+/**
+ * Short plain-text name for a focusable message row. The row markup is rich
+ * (avatars, ticks, embeds), so the body is read back from the rendered text
+ * once it is in the DOM rather than rebuilt from the raw markdown.
+ * @param {HTMLElement} el
+ * @param {Object} message
+ */
+function messageRowLabel(el, message) {
+    const body = el.querySelector(".message-text")?.textContent
+        || el.querySelector(".message-tombstone-text")?.textContent
+        || "";
+    const summary = body.replace(/\s+/g, " ").trim();
+    const clipped = summary.length > 200 ? `${summary.slice(0, 200)}…` : summary;
+    const author = message.author_username || "Unknown User";
+    const time = formatTimestamp(message.created_at, true);
+    const head = time ? `${author}, ${time}` : author;
+    return clipped ? `${head}: ${clipped}` : head;
+}
+
 const MessageRenderer = {
     /**
      * Render compact messages with time-grouping into the messages list.
@@ -129,7 +180,29 @@ const MessageRenderer = {
             if (msg && typeof MessageUI !== 'undefined' && typeof MessageUI.hydrateMessageAuthor === 'function') {
                 MessageUI.hydrateMessageAuthor(el, msg);
             }
+            if (msg) this.labelMessageRow(el, msg);
         });
+    },
+
+    /**
+     * Give a rendered row its accessible name (see messageRowLabel).
+     * Shared with MessageUI's element builder, which renders the same rows.
+     */
+    labelMessageRow(el, message) {
+        if (!el || !message) return;
+        el.setAttribute('aria-label', messageRowLabel(el, message));
+    },
+
+    /**
+     * Accessible name for the read-receipt tick. The tick is an icon-only
+     * control (it opens the readers list), so it needs an explicit name.
+     * @param {number} count
+     * @param {string} names comma-joined reader names, may be empty
+     */
+    readReceiptLabel(count, names) {
+        if (names) return `Read by ${names}. Open the list of readers`;
+        const people = count === 1 ? "1 person" : `${count} people`;
+        return `Read by ${people}. Open the list of readers`;
     },
 
     /**
@@ -159,6 +232,7 @@ const MessageRenderer = {
         if (avatarEl && typeof loadAvatarByUserId === 'function') {
             loadAvatarByUserId(avatarEl, msg.author_id);
         }
+        this.labelMessageRow(el, msg);
         return el;
     },
 
@@ -183,17 +257,21 @@ const MessageRenderer = {
         if (message.reply_to_id) {
             const channelId = message.channel_id || AppState.currentChannel?.id;
             const replyMsg = AppState.messages[channelId]?.find(m => String(m.id) === String(message.reply_to_id));
+            const replyId = escapeAttribute(String(message.reply_to_id ?? ''));
+            // A <button> so the reference is keyboard-reachable; it jumps to
+            // the original message on click (see setupMessageEventHandlers).
             if (replyMsg) {
-                replyRef = `<div class="message-reply-ref" data-reply-id="${escapeAttribute(String(message.reply_to_id ?? ''))}">
-                <i class="ph ph-arrow-bend-left-up"></i>
-                <span class="reply-author">${escapeHtml(replyMsg.author_username || "Unknown")}</span>
+                const replyAuthor = replyMsg.author_username || "Unknown";
+                replyRef = `<button type="button" class="message-reply-ref" data-reply-id="${replyId}" aria-label="${escapeAttribute(`Jump to the message from ${replyAuthor}`)}">
+                <i class="ph ph-arrow-bend-left-up" aria-hidden="true"></i>
+                <span class="reply-author">${escapeHtml(replyAuthor)}</span>
                 <span class="reply-preview">${escapeHtml((replyMsg.content || "").substring(0, 50))}${replyMsg.content?.length > 50 ? "..." : ""}</span>
-            </div>`;
+            </button>`;
             } else {
-                replyRef = `<div class="message-reply-ref" data-reply-id="${escapeAttribute(String(message.reply_to_id ?? ''))}">
-                <i class="ph ph-arrow-bend-left-up"></i>
+                replyRef = `<button type="button" class="message-reply-ref" data-reply-id="${replyId}" aria-label="Load the original message">
+                <i class="ph ph-arrow-bend-left-up" aria-hidden="true"></i>
                 <span class="reply-preview reply-not-loaded">Click to load original message</span>
-            </div>`;
+            </button>`;
             }
         }
 
@@ -202,7 +280,7 @@ const MessageRenderer = {
         // MessageResponse payloads never carry webhook_id/bot/components
         // fields, so those branches were permanently inert in this family.
         if (message.reactions && message.reactions.length > 0) {
-            reactions = `<div class="message-reactions">
+            reactions = `<div class="message-reactions" role="group" aria-label="${escapeAttribute(REACTION_GROUP_LABEL)}">
                 ${message.reactions.map(r => {
                     // Use the statically imported implementation. The previous
                     // guard tested this import (`typeof escapeAttribute ===
@@ -211,11 +289,17 @@ const MessageRenderer = {
                     // threw wherever that bridge was absent — and the fallback
                     // escaped for HTML text instead of an attribute value.
                     const safeEmoji = escapeAttribute(r.emoji);
+                    const count = Number(r.count) || 0;
+                    const isMine = r.me === true;
+                    // A chip is a real <button>: reactions used to be bare divs
+                    // with a click listener, so they were unreachable by keyboard
+                    // and announced no state. aria-pressed mirrors the "me"
+                    // highlight for assistive tech.
                     return `
-                    <div class="reaction${r.me ? " me" : ""}" data-emoji="${safeEmoji}">
-                        <span class="reaction-emoji">${this.renderEmoji(r.emoji, r.url)}</span>
-                        <span class="reaction-count">${Number(r.count) || 0}</span>
-                    </div>`;
+                    <button type="button" class="reaction${isMine ? " me" : ""}" data-emoji="${safeEmoji}" aria-pressed="${isMine}" aria-label="${escapeAttribute(reactionChipLabel(r.emoji, count, isMine))}">
+                        <span class="reaction-emoji" aria-hidden="true">${this.renderEmoji(r.emoji, r.url)}</span>
+                        <span class="reaction-count">${count}</span>
+                    </button>`;
                 }).join("")}
             </div>`;
         }
@@ -236,7 +320,7 @@ const MessageRenderer = {
         if (typeof ArtifactsPane !== 'undefined' && ArtifactsPane.isArtifactMessage(message)) {
             const inlineCard = ArtifactsPane.renderInlineArtifactCard(message);
             return `
-                <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}" data-artifact-id="${escapeAttribute(String(message.metadata?.artifact_id || ''))}">
+                <div class="message message-artifact${actuallyCompact ? " message-compact" : ""}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}" data-artifact-id="${escapeAttribute(String(message.metadata?.artifact_id || ''))}">
                     ${!actuallyCompact ? `
                     <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                         <span class="avatar-initials">${initials}</span>
@@ -254,16 +338,13 @@ const MessageRenderer = {
                         ${inlineCard}
                         ${reactions}
                     </div>
-                    <div class="message-actions">
-                        <button class="icon-btn emoji-btn" title="Add Reaction"><i class="ph ph-smiley"></i></button>
-                        <button class="icon-btn reply-btn" title="Reply"><i class="ph ph-arrow-bend-left-up"></i></button>
-                    </div>
+                    ${messageActionsHtml()}
                 </div>
             `;
         }
 
         return `
-            <div class="message${compactClass}" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
+            <div class="message${compactClass}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
                 ${!actuallyCompact ? `
                 <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${initials}</span>
@@ -283,9 +364,9 @@ const MessageRenderer = {
                         const deliveryCount = message.delivery_count || 0;
                         const readerNames = (message.read_by || []).map(r => escapeHtml(r.username || r.id)).join(', ');
                         const readerInfo = readerNames ? ` title="Read by: ${readerNames}"` : '';
-                        if (readCount > 0) return `<span class="status-icon read"${readerInfo}><i class="ph ph-checks"></i></span>`;
-                        if (deliveryCount > 0) return '<span class="status-icon delivered"><i class="ph ph-checks"></i></span>';
-                        return '<span class="status-icon sent"><i class="ph ph-check"></i></span>';
+                        if (readCount > 0) return `<button type="button" class="status-icon read"${readerInfo} aria-label="${escapeAttribute(this.readReceiptLabel(readCount, readerNames))}"><i class="ph ph-checks" aria-hidden="true"></i></button>`;
+                        if (deliveryCount > 0) return '<button type="button" class="status-icon delivered" disabled><i class="ph ph-checks" aria-hidden="true"></i></button>';
+                        return '<button type="button" class="status-icon sent" disabled><i class="ph ph-check" aria-hidden="true"></i></button>';
                     })()}</div>
                     ` : ""}
                     <div class="message-text">${this.renderMessageContent(message.content)}${edited}</div>
@@ -309,12 +390,7 @@ const MessageRenderer = {
                 })()}
                     ${reactions}
                 </div>
-                <div class="message-actions">
-                    <button class="icon-btn emoji-btn" title="Add Reaction"><i class="ph ph-smiley"></i></button>
-                    <button class="icon-btn reply-btn" title="Reply"><i class="ph ph-arrow-bend-left-up"></i></button>
-                    ${isOwn ? '<button class="icon-btn edit-btn" title="Edit"><i class="ph ph-pencil-simple"></i></button>' : ""}
-                    ${isOwn ? '<button class="icon-btn delete-btn" title="Delete"><i class="ph ph-trash"></i></button>' : ""}
-                </div>
+                ${messageActionsHtml({ own: isOwn })}
             </div>
         `;
     },
@@ -339,7 +415,7 @@ const MessageRenderer = {
         }
 
         return `
-            <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
+            <div class="message message-tombstone${isAutoMod ? " message-tombstone-automod" : " message-tombstone-deleted"}" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${escapeAttribute(String(message.id ?? ''))}" data-author-id="${escapeAttribute(String(message.author_id ?? ''))}">
                 <div class="message-avatar clickable-avatar" style="background: ${avatarColor}" data-user-id="${escapeAttribute(String(message.author_id ?? ''))}">
                     <span class="avatar-initials">${initials}</span>
                     <span class="presence-dot offline"></span>

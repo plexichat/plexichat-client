@@ -133,15 +133,21 @@
         const deleteBtn = element.querySelector(".delete-btn");
 
         emojiBtn?.addEventListener("click", (e) => {
-            const rect = e.target.getBoundingClientRect();
-            window.EmojiPicker?.show(rect.left, rect.top, (emoji) => window.addReaction(message.id, emoji), AppState.currentServer?.id);
+            // Anchor the picker to the button, not the <i> glyph inside it:
+            // e.target is the glyph, whose box sits inside the button's
+            // padding, so the popover opened offset from the button.
+            const rect = e.currentTarget.getBoundingClientRect();
+            window.EmojiPicker?.show(rect.left, rect.top, (emoji) => {
+                window.addReaction?.(message.id, emoji);
+            }, AppState.currentServer?.id);
         });
 
         replyBtn?.addEventListener("click", () => window.setReplyTo(message));
         editBtn?.addEventListener('click', () => window.startEditMessage(message));
         deleteBtn?.addEventListener('click', () => window.deleteMessage(message.id));
 
-        element.querySelector(".status-icon.read")?.addEventListener("click", (e) => {
+        const readTick = element.querySelector(".status-icon.read");
+        readTick?.addEventListener("click", (e) => {
             e.stopPropagation();
             window.showReadersList(message);
         });

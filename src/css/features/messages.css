@@ -36,6 +36,19 @@
   background: var(--surface-hover);
 }
 
+/* Message rows are tab stops (they carry the context-menu and hover actions),
+   so draw the keyboard ring inside the row instead of letting it bleed into
+   its neighbours. */
+.message:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--surface-hover);
+}
+
+.message:focus-visible .message-hover-timestamp {
+  opacity: 0.7 !important;
+}
+
 .message.has-mention {
   background: rgb(var(--accent-rgb), 0.08);
   box-shadow: inset 2px 0 0 var(--accent);
@@ -77,6 +90,14 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
   opacity: 0;
 }
 
+/* The compact-row hover timestamp is declared `!important` below, so the
+   preference alone did not stop it reappearing when a row was hovered — the
+   "always show timestamps" toggle was a no-op for grouped messages. */
+body.hide-timestamps:not(.mobile-layout) .message:hover .message-hover-timestamp,
+body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-timestamp {
+  opacity: 0 !important;
+}
+
 /* ==================== Message Status Icons (Ticks) ==================== */
 .status-icon {
   font-size: 12px;
@@ -102,6 +123,12 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
   color: #2ecc71; /* Green */
   opacity: 1;
   font-weight: bold;
+}
+
+/* Only the read tick opens anything (the readers list); sent/delivered ticks
+   are inert buttons, so they must not advertise a pointer. */
+.status-icon:disabled {
+  cursor: default;
 }
 
 /* Custom Tooltip for Read Receipts */
@@ -400,11 +427,15 @@ body.compact-mode .message-avatar {
   gap: 8px;
   margin-bottom: 4px;
   font-size: 12px;
+  font-family: inherit;
+  text-align: left;
   color: var(--text-muted);
   cursor: pointer;
   padding: 0 4px;
   width: fit-content;
   max-width: 100%;
+  background: transparent;
+  border: none;
   border-left: 2px solid var(--accent);
   transition: color 0.2s ease;
   opacity: 0.8;
@@ -530,7 +561,8 @@ body.compact-mode .message-avatar {
   border: 1px solid var(--border);
 }
 
-.message:hover .message-actions {
+.message:hover .message-actions,
+.message:focus-within .message-actions {
   display: flex;
   gap: 2px;
   animation: actions-pop var(--dur) var(--ease-spring);
@@ -555,6 +587,82 @@ body.compact-mode .message-avatar {
 .message.show-actions .message-actions {
   display: flex;
   gap: 2px;
+}
+
+/* ==================== Reactions ====================
+   Chips wrap under the message body. Each chip is a real <button>
+   (message-renderer.js) so it is reachable with the keyboard and can report
+   its pressed state; before this it rendered as a stack of bare divs with no
+   pill, spacing or own-reaction highlight. */
+.message-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--sq-sm);
+  corner-shape: var(--corner-smoothing);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.reaction:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.reaction:active {
+  transform: scale(0.94);
+}
+
+/* The viewer's own reaction is filled with the accent tint. */
+.reaction.me {
+  background: rgb(var(--accent-rgb), 0.16);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.reaction.me:hover {
+  background: rgb(var(--accent-rgb), 0.24);
+}
+
+.reaction-emoji {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.reaction-emoji img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.reaction-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.reaction.me .reaction-count {
+  color: var(--accent);
 }
 
 /* ==================== Stickers ==================== */

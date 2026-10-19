@@ -158,6 +158,9 @@ window.MessageUI = window.MessageUI || (function () {
                 if (avatarEl && msg && typeof loadAvatarByUserId === 'function') {
                     loadAvatarByUserId(avatarEl, msg.author_id);
                 }
+                if (msg && typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
+                    MessageRenderer.labelMessageRow(el, msg);
+                }
             });
         },
         updateMessageStatusInDOM(messageId, message) {
@@ -173,13 +176,13 @@ window.MessageUI = window.MessageUI || (function () {
             let state, glyph;
             if (readCount > 0) {
                 state = 'read';
-                glyph = '<i class="ph ph-checks"></i>';
+                glyph = '<i class="ph ph-checks" aria-hidden="true"></i>';
             } else if (deliveryCount > 0) {
                 state = 'delivered';
-                glyph = '<i class="ph ph-checks"></i>';
+                glyph = '<i class="ph ph-checks" aria-hidden="true"></i>';
             } else {
                 state = 'sent';
-                glyph = '<i class="ph ph-check"></i>';
+                glyph = '<i class="ph ph-check" aria-hidden="true"></i>';
             }
 
             const readerNames = (message.read_by || []).map(r => (r.username || r.id)).join(', ');
@@ -188,11 +191,20 @@ window.MessageUI = window.MessageUI || (function () {
             statusEl.innerHTML = glyph;
 
             if (state === 'read') {
+                // The tick is a real button (it opens the readers list); the
+                // other states are inert, so they stay disabled and out of the
+                // tab order.
+                statusEl.disabled = false;
+                if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.readReceiptLabel === 'function') {
+                    statusEl.setAttribute('aria-label', MessageRenderer.readReceiptLabel(readCount, readerNames));
+                }
                 statusEl.onclick = (e) => {
                     e.stopPropagation();
                     if (typeof window.showReadersList === 'function') window.showReadersList(message);
                 };
             } else {
+                statusEl.disabled = true;
+                statusEl.removeAttribute('aria-label');
                 statusEl.onclick = null;
             }
         },
@@ -223,6 +235,11 @@ window.MessageUI = window.MessageUI || (function () {
             }
 
             this.hydrateMessageAuthor(el, msg);
+            // The row builder is shared with MessageRenderer; keep the
+            // accessible name in sync for rows it creates directly.
+            if (typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
+                MessageRenderer.labelMessageRow(el, msg);
+            }
             return el;
         },
 
@@ -246,11 +263,18 @@ window.MessageUI = window.MessageUI || (function () {
             const apply = (name) => {
                 if (!name) return;
                 message.author_username = name;
-                document
-                    .querySelectorAll(`.message[data-author-id="${window.escapeCssSelector ? window.escapeCssSelector(authorId) : authorId}"] .message-author`)
-                    .forEach((el) => {
-                        if (el.textContent === "Unknown User") el.textContent = name;
-                    });
+                document.querySelectorAll(`.message[data-author-id="${window.escapeCssSelector ? window.escapeCssSelector(authorId) : authorId}"]`).forEach((row) => {
+                    const el = row.querySelector(".message-author");
+                    if (el && el.textContent === "Unknown User") el.textContent = name;
+                    // The row's accessible name was built from the rendered
+                    // text at paint time, so it still says "Unknown User".
+                    const rowId = row.dataset.messageId;
+                    const rowMessage = AppState.messages?.[message.channel_id || AppState.currentChannel?.id]
+                        ?.find((m) => String(m.id) === String(rowId));
+                    if (rowMessage && typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.labelMessageRow === 'function') {
+                        MessageRenderer.labelMessageRow(row, rowMessage);
+                    }
+                });
             };
 
             // 1) IndexedDB users cache (populated by server/member loads).
@@ -292,7 +316,7 @@ window.MessageUI = window.MessageUI || (function () {
             // in a minimal embed): render a safe plain-text message.
             const escape = (typeof escapeHtml === 'function') ? escapeHtml : (value) => String(value ?? '');
             return `
-            <div class="message" data-message-id="${message.id}" data-author-id="${message.author_id}">
+            <div class="message" role="article" aria-roledescription="Message" tabindex="0" data-message-id="${message.id}" data-author-id="${message.author_id}">
                 <div class="message-content">
                     <div class="message-header">
                         <span class="message-author">${escape(message.author_username || "Unknown User")}</span>
