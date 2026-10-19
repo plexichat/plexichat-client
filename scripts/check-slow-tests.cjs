@@ -12,7 +12,9 @@
  * measures for itself (see ``CALIBRATION_TEST_NAME`` below), so the verdict turns
  * on the code rather than on how busy the runner was. A unit report whose
  * calibration test is missing is refused (exit 2) instead of judged against a
- * ceiling the gate cannot vouch for.
+ * ceiling the gate cannot vouch for. So is a report it cannot measure at all:
+ * one with no testcases, or one whose testcases carry no readable ``time``.
+ * "Every test was fast" is not a verdict an empty or unmeasured report earns.
  *
  * The calibration is located by the test's *name*, not by a file-qualified id:
  * node:22-slim -- the image the test jobs run on -- writes each testcase as
@@ -139,11 +141,13 @@ const CALIBRATIONS = [
     },
 ];
 
-// Matches a <testcase ...> opening tag (attribute values never contain raw
-// '>' in XML -- it is escaped as &gt;), then pulls the standard JUnit
-// attributes out of the tag text. Both Node's junit reporter and Playwright's
-// emit <testcase name=... classname=... file=... time=...>.
-const TESTCASE_TAG = /<testcase\b[^>]*>/g;
+// Matches a whole testcase element -- self-closing or paired -- so the
+// ``<skipped>`` child is visible to :func:`scanTests`. Attribute values never
+// contain a raw '>' in XML (it is escaped as &gt;), so the opening tag is
+// unambiguous. Both Node's junit reporter and Playwright's emit
+// <testcase name=... classname=... file=... time=...>.
+const TESTCASE = /<testcase\b[^>]*\/>|<testcase\b[^>]*>[\s\S]*?<\/testcase>/g;
+const TESTCASE_OPEN = /<testcase\b[^>]*>/;
 const ATTR = (name) => new RegExp(`${name}="([^"]*)"`);
 
 /**
@@ -162,11 +166,19 @@ function relativeTestId(path) {
 function scanTests(xml) {
     const tests = [];
     let match;
-    TESTCASE_TAG.lastIndex = 0;
-    while ((match = TESTCASE_TAG.exec(xml)) !== null) {
-        const tag = match[0];
+    TESTCASE.lastIndex = 0;
+    while ((match = TESTCASE.exec(xml)) !== null) {
+        const element = match[0];
+        const tag = TESTCASE_OPEN.exec(element)[0];
         const timeAttr = ATTR('time').exec(tag);
-        const duration = timeAttr ? Number.parseFloat(timeAttr[1]) : NaN;
+        let duration = timeAttr ? Number.parseFloat(timeAttr[1]) : NaN;
+        // A skipped testcase did not run, so it has no duration to be slow
+        // with. Anything else without a readable time is unmeasured, and must
+        // stay NaN: reading it as 0 made a reshaped or truncated report look
+        // like a suite of instantaneous tests. ``main`` refuses such a report.
+        if (!Number.isFinite(duration) || duration < 0) {
+            duration = /<skipped\b/.test(element) ? 0 : NaN;
+        }
         const name = (ATTR('name').exec(tag) || [])[1] || '<unnamed>';
         const file = (ATTR('file').exec(tag) || [])[1] || '';
         const classname = (ATTR('classname').exec(tag) || [])[1] || '';
@@ -182,9 +194,7 @@ function scanTests(xml) {
         } else {
             testId = name;
         }
-        tests.push({
-            duration: Number.isFinite(duration) ? duration : 0, testId, name,
-        });
+        tests.push({ duration, testId, name });
     }
     return tests;
 }
@@ -454,6 +464,29 @@ function main() {
             process.exit(2);
         }
     }
+    // A report the gate cannot measure is refused, not read as fast. An empty
+    // report judges nothing, and "no test exceeded its ceiling" over it would be
+    // a green light for a suite that never ran; a testcase whose ``time`` cannot
+    // be read is unmeasured rather than instantaneous.
+    for (const report of reports) {
+        if (report.tests.length === 0) {
+            console.error(
+                `check-slow-tests: the ${report.job} report contains no testcases; `
+                + 'a report that judged nothing cannot pass a duration gate',
+            );
+            process.exit(2);
+        }
+        const unreadable = report.tests.filter((test) => !Number.isFinite(test.duration));
+        if (unreadable.length > 0) {
+            console.error(
+                `check-slow-tests: ${unreadable[0].testId} has no usable time attribute `
+                + `in the ${report.job} report (${unreadable.length} testcase(s)); it did not `
+                + 'run rather than run instantly, and a report without durations cannot be judged',
+            );
+            process.exit(2);
+        }
+    }
+
     // Each report is measured by its own calibration. A report that carries none
     // still has to be judged, so it borrows the run's factor: the largest one any
     // report measured, which is the conservative reading of a job whose box was

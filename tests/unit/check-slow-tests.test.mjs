@@ -146,11 +146,22 @@ test('ids drop the runner checkout prefix so they are the same everywhere', () =
     assert.equal(scanned.testId, 'tests/unit/x.test.mjs::n');
 });
 
-test('a testcase with no time attribute counts as instantaneous, not as a failure', () => {
-    const xml = '<testsuites><testsuite><testcase name="skipped" classname="c"/></testsuite></testsuites>';
+test('a skipped testcase with no time attribute counts as instantaneous', () => {
+    // A test that did not run has no work to measure, so it cannot be slow. It
+    // is the one case allowed to stand at zero without a duration.
+    const xml = '<testsuites><testsuite><testcase name="skipped" classname="c">'
+        + '<skipped message="not on this platform"/></testcase></testsuite></testsuites>';
     const [scanned] = scanTests(xml);
     assert.equal(scanned.duration, 0);
     assert.equal(scanned.testId, 'c::skipped');
+});
+
+test('a testcase that ran with no usable time is unmeasured, not instantaneous', () => {
+    // Reading this as 0 turned a reshaped or truncated report into a suite of
+    // instantaneous tests -- a green gate that measured nothing.
+    const xml = '<testsuites><testsuite><testcase name="ran" classname="c"/></testsuite></testsuites>';
+    const [scanned] = scanTests(xml);
+    assert.ok(Number.isNaN(scanned.duration), 'a missing duration must not read as 0');
 });
 
 test('a file-less testcase is identified by its name, not by the reporter\'s placeholder', () => {
@@ -360,6 +371,55 @@ test('the gate fails closed (exit 2) on a report it cannot read', () => {
     const run = runGate([join(tmpdir(), 'no-such-report-9f2c1a.xml')]);
     assert.equal(run.status, 2, `expected the gate to refuse to judge:\n${run.stdout}\n${run.stderr}`);
     assert.match(run.stderr, /cannot read report/);
+});
+
+test('the gate refuses a report with no testcases instead of calling it green', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    writeFileSync(reportPath, '<testsuites><testsuite name="test" tests="0"></testsuite></testsuites>');
+
+    const run = runGate(['--job', 'test:unit', reportPath]);
+    assert.equal(run.status, 2, `expected an empty report to be refused:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stderr, /contains no testcases/);
+    assert.doesNotMatch(run.stdout, /OK:/, '"no test exceeded its ceiling" must not be printed');
+});
+
+test('the gate refuses a testcase whose duration cannot be read', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    writeFileSync(
+        reportPath,
+        '<testsuites><testsuite name="test" tests="2">'
+            + `<testcase name="${CALIBRATION_TEST_NAME}" time="${CALIBRATION_REFERENCE_SECONDS}" classname="calibration"/>`
+            + '<testcase name="unmeasured" classname="test" file="/builds/x/tests/unit/x.test.mjs"/>'
+            + '</testsuite></testsuites>',
+    );
+
+    const run = runGate(['--job', 'test:unit', reportPath]);
+    assert.equal(run.status, 2, `expected an unmeasured testcase to be refused:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stderr, /no usable time attribute/);
+    assert.match(run.stderr, /tests\/unit\/x\.test\.mjs::unmeasured/);
+    assert.doesNotMatch(run.stdout, /OK:/);
+});
+
+test('a skipped testcase with no duration does not fail the gate', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    writeFileSync(
+        reportPath,
+        '<testsuites><testsuite name="test" tests="2">'
+            + `<testcase name="${CALIBRATION_TEST_NAME}" time="${CALIBRATION_REFERENCE_SECONDS}" classname="calibration"/>`
+            + '<testcase name="skipped" classname="test" file="/builds/x/tests/unit/x.test.mjs">'
+            + '<skipped message="not on this platform"/></testcase>'
+            + '</testsuite></testsuites>',
+    );
+
+    const run = runGate(['--job', 'test:unit', reportPath]);
+    assert.equal(run.status, 0, `expected the skipped case to stay green:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /OK: no test exceeded the 5s ceiling/);
 });
 
 test('a --job may name the ceiling that job is held to', () => {
