@@ -31,7 +31,7 @@ App-specific APIs must stay behind `PlexiAPI` conventions and return structured 
 *   **OAuth.** The login flow requires `code_challenge` with `S256` at `GET /auth/oauth/{provider}/login` and `code_verifier` at the callback. See `plexichat/src/api/routes/auth/oauth.py:128`. The gateway uses `S256` only and rejects other `code_challenge_method` values.
 *   **Realtime.** The gateway is at `/gateway` in `plexichat/src/api/websocket/gateway.py:261` and the readiness probe is at `GET /api/v1/ready` in `plexichat/src/api/routes/health.py:18`. Listen for opcodes `50` and `60`–`67` and intents `20 ARTIFACTS` and `21 SUMS`.
 *   **Rate limits.** Default limits are `25000` global, `10000` per user, and `5000` per IP per `60` seconds with bursts `5000`/`2500`/`1500` in `plexichat/src/config_defaults.py:270`.
-*   **Routes to handle.** Implement handling for bulk message deletion, `GET /media/proxy?url={url}` at `plexichat/src/api/routes/media.py:465`, webhook edits at `plexichat/src/api/routes/webhooks.py:59`, and `PUT /settings/bulk` at `plexichat/src/api/routes/settings.py:147`.
+*   **Routes to handle.** Implement handling for bulk message deletion, `GET /media/proxy?url={url}` at `plexichat/src/api/routes/media.py:465`, webhook edits at `plexichat/src/api/routes/webhooks.py:59`, and `PUT /users/@me/settings/bulk` at `plexichat/src/api/routes/settings.py:147`.
 
 ## Infrastructure and config
 

@@ -102,7 +102,7 @@ The dev server proxies `/api` and `/gateway` to `http://127.0.0.1:5411`. See `pl
 | Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`, IP `5000/60s`. See `plexichat/src/config_defaults.py:270`. |
 | Channel schema | Field is `channel_type` (values: `text`, `voice`, `category`), plus `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:87`. |
 | Message schema | `read_by` is a list of `ReaderInfo` objects with `id`, `username`, `avatar_url`. The response also includes `deleted`, `mentions`, `poll`, and `poll_results`. See `plexichat/src/api/schemas/messages.py:94`. |
-| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate`, `PUT /settings/bulk`, media `GET /api/v1/media/attachments/{filename}`. |
+| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token`, `PUT /users/@me/settings/bulk`, media `GET /api/v1/media/attachments/{filename}`. |
 | Admin RBAC | `*` and `users.*` are invalid when you create a role. See `plexichat/src/api/routes/admin/roles.py:200`. Valid scopes are in `plexichat/src/core/admin/permissions.py:42` (for example, use `reports.action`, not `reports.resolve`). |
 | Gateway | Path is `/gateway`. Opcodes include `50 RATCHET_UPDATE` and `60-67` for `ARTIFACT`/`SUM`. Intents include `20 ARTIFACTS` and `21 SUMS`. See `plexichat/src/api/websocket/opcodes.py:40` and `plexichat/src/core/events/types.py:120`. |
 | Health | Readiness is `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`. |

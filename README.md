@@ -177,7 +177,7 @@ server {
 | Message `read_by` | List of `ReaderInfo` objects with `id`, `username`, `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`. |
 | Presence `GET /users/{id}/presence` | Returns `404` when you are not a friend and do not share a server with the target. See `plexichat/src/api/routes/presence.py:379`. |
 | Rate limits | Global `25000/60s` burst `5000`, user `10000/60s` burst `2500`. See `plexichat/src/config_defaults.py:270`. |
-| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate`, `PUT /settings/bulk`, media `GET /api/v1/media/attachments/{filename}` |
+| Extra routes | `POST /channels/{id}/messages/bulk-delete`, `GET /channels/{id}/messages/last-read`, `GET /media/proxy`, webhook `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token`, `PUT /users/@me/settings/bulk`, media `GET /api/v1/media/attachments/{filename}` |
 
 ## Gateway opcodes and intents
 

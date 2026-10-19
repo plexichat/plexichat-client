@@ -51,7 +51,7 @@ Call `initAccount()` on page load. The function runs in this order:
 
 | Export | Description |
 |---|---|
-| `loadCloudSettingsForSettingsPage()` | Fetch `GET /api/v1/settings` and apply theme, font, privacy, and messaging settings to the DOM. |
+| `loadCloudSettingsForSettingsPage()` | Fetch `GET /api/v1/users/@me/settings` and apply theme, font, privacy, and messaging settings to the DOM. |
 
 ## UI elements
 
@@ -72,8 +72,8 @@ Call `initAccount()` on page load. The function runs in this order:
 |---|---|---|
 | `GET` | `/api/v1/users/@me` | Load the current user. |
 | `DELETE` | `/api/v1/users/@me` | Schedule account deletion. Requires password and, if enabled, a 2FA code. |
-| `GET` | `/api/v1/settings` | Load all cloud settings. |
-| `PUT` | `/api/v1/settings/bulk` | Sync multiple settings in one call (see settings bulk handler, line 147). |
+| `GET` | `/api/v1/users/@me/settings` | Load all cloud settings. |
+| `PUT` | `/api/v1/users/@me/settings/bulk` | Sync multiple settings in one call (see settings bulk handler, line 147). |
 | `GET` | `/api/v1/data-exports` | List export requests. |
 | `POST` | `/api/v1/data-exports` | Request a new export. Limited to one per 24 hours. |
 | `POST` | `/api/v1/data-exports/{id}/cancel` | Cancel a pending export. |

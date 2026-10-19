@@ -14,7 +14,7 @@ The `src/js/settings/appearance/` module controls theme and layout. It persists 
 |---|---|
 | `setupTheme()` | Bind listeners for theme, accent, font size, compact mode, timestamps, sidebar, and layout. |
 | `loadSavedTheme()` | Load theme and accent from `localStorage` and apply them to the DOM. |
-| `syncSettingToCloud(key, value)` | Sync a single setting to `PUT /api/v1/settings/{key}` or `PUT /api/v1/settings/bulk`. |
+| `syncSettingToCloud(key, value)` | Sync a single setting to `PUT /api/v1/users/@me/settings/{key}` or `PUT /api/v1/users/@me/settings/bulk`. |
 
 `syncSettingToCloud` is re-exported from `../ui/theme.js`. That file is the single writer for cloud settings.
 
@@ -22,15 +22,15 @@ The `src/js/settings/appearance/` module controls theme and layout. It persists 
 
 | Setting | Control | Storage |
 |---|---|---|
-| Theme | Radio `input[name="theme"]` | `localStorage` key `plexichat-theme` and `PUT /api/v1/settings/theme` |
-| Accent color | Radio `input[name="accent"]` | `localStorage` key `plexichat-accent` and `PUT /api/v1/settings/accent_color` |
-| Font size | Range `#font-size` | `localStorage` key `plexichat-font-size` and `PUT /api/v1/settings/font_size` |
-| Compact mode | Checkbox `#compact-mode` | `localStorage` key `plexichat-compact` and `PUT /api/v1/settings/compact_mode` |
+| Theme | Radio `input[name="theme"]` | `localStorage` key `plexichat-theme` and `PUT /api/v1/users/@me/settings/theme` |
+| Accent color | Radio `input[name="accent"]` | `localStorage` key `plexichat-accent` and `PUT /api/v1/users/@me/settings/accent_color` |
+| Font size | Range `#font-size` | `localStorage` key `plexichat-font-size` and `PUT /api/v1/users/@me/settings/font_size` |
+| Compact mode | Checkbox `#compact-mode` | `localStorage` key `plexichat-compact` and `PUT /api/v1/users/@me/settings/compact_mode` |
 | Desktop notifications | Checkbox `#desktop-notifications` | `localStorage` key `plexichat-browser-notif` |
 | Notification sounds | Checkbox `#notification-sounds` | `localStorage` key `plexichat-sound-enabled` |
-| Always show timestamps | Checkbox `#always-show-timestamps` | `localStorage` key `plexichat-hide-timestamps` and `PUT /api/v1/settings/always_show_timestamps` |
-| Collapsible sidebar | Checkbox `#collapsible-sidebar` | `localStorage` key `plexichat-collapsible-sidebar` and `PUT /api/v1/settings/collapsible_sidebar` |
-| Layout mode | Radio `input[name="layout-mode"]` | `localStorage` key `plexichat-layout-mode` and `PUT /api/v1/settings/layout_mode` |
+| Always show timestamps | Checkbox `#always-show-timestamps` | `localStorage` key `plexichat-hide-timestamps` and `PUT /api/v1/users/@me/settings/always_show_timestamps` |
+| Collapsible sidebar | Checkbox `#collapsible-sidebar` | `localStorage` key `plexichat-collapsible-sidebar` and `PUT /api/v1/users/@me/settings/collapsible_sidebar` |
+| Layout mode | Radio `input[name="layout-mode"]` | `localStorage` key `plexichat-layout-mode` and `PUT /api/v1/users/@me/settings/layout_mode` |
 
 ## Usage
 
@@ -47,9 +47,9 @@ setupTheme();
 
 ## Cloud sync
 
-*   Read all settings from `GET /api/v1/settings`.
-*   Write a single key to `PUT /api/v1/settings/{key}`.
-*   Write multiple keys to `PUT /api/v1/settings/bulk` (see settings bulk handler, line 147).
+*   Read all settings from `GET /api/v1/users/@me/settings`.
+*   Write a single key to `PUT /api/v1/users/@me/settings/{key}`.
+*   Write multiple keys to `PUT /api/v1/users/@me/settings/bulk` (see settings bulk handler, line 147).
 *   `syncSettingToCloud` in `ui/theme.js` debounces writes.
 *   Messaging toggles are routed to the messaging settings API.
 

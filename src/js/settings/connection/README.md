@@ -111,7 +111,7 @@ Send intents when connecting to `/gateway`.
 
 | Feature | Path | Reference |
 |---|---|---|
-| Settings bulk update | `PUT /api/v1/settings/bulk` | line 147 |
+| Settings bulk update | `PUT /api/v1/users/@me/settings/bulk` | line 147 |
 | Webhooks | `/api/v1/webhooks` | line 59 |
 | Media proxy | `/api/v1/media/proxy` | line 465 |
 | Bulk delete | `/api/v1/channels/{id}/messages/bulk-delete` | server messages route |

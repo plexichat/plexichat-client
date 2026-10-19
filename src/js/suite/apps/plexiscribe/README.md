@@ -38,7 +38,7 @@ When you add document comment threads or history, handle these existing endpoint
 
 *   `POST /channels/{id}/messages/bulk-delete` for bulk deletion with `BulkDeleteRequest` in `plexichat/src/api/schemas/messages.py:61`.
 *   `GET /media/proxy?url={url}` for proxied external images in `plexichat/src/api/routes/media.py:465`.
-*   `PUT /settings/bulk` for bulk settings updates in `plexichat/src/api/routes/settings.py:147`.
+*   `PUT /users/@me/settings/bulk` for bulk settings updates in `plexichat/src/api/routes/settings.py:147`.
 
 ## Compatibility
 

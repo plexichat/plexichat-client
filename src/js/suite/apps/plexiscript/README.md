@@ -41,8 +41,8 @@ When you add code review threads or file comments, use these existing endpoints:
 
 *   `POST /channels/{id}/messages/bulk-delete` and `GET /channels/{id}/messages/last-read` for message management.
 *   `GET /media/proxy?url={url}` at `plexichat/src/api/routes/media.py:465` for external image previews.
-*   `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate` at `plexichat/src/api/routes/webhooks.py:59` for webhook management.
-*   `PUT /settings/bulk` at `plexichat/src/api/routes/settings.py:147` for bulk settings updates.
+*   `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token` at `plexichat/src/api/routes/webhooks.py:59` for webhook management.
+*   `PUT /users/@me/settings/bulk` at `plexichat/src/api/routes/settings.py:147` for bulk settings updates.
 
 Rate limits default to `25000` global, `10000` per user, and `5000` per IP per `60` seconds in `plexichat/src/config_defaults.py:270`. The server rejects wildcard `*` and `users.*` for roles at `plexichat/src/api/routes/admin/roles.py:200`.
 

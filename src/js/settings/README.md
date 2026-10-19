@@ -73,11 +73,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/v1/settings` | Fetch all cloud settings. |
-| `GET` | `/api/v1/settings/{key}` | Fetch a single setting. |
-| `PUT` | `/api/v1/settings/{key}` | Create or update a single setting. |
-| `PUT` | `/api/v1/settings/bulk` | Update multiple settings atomically (see `settings` bulk handler, line 147). |
-| `DELETE` | `/api/v1/settings/{key}` | Delete a single setting. |
+| `GET` | `/api/v1/users/@me/settings` | Fetch all cloud settings. |
+| `GET` | `/api/v1/users/@me/settings/{key}` | Fetch a single setting. |
+| `PUT` | `/api/v1/users/@me/settings/{key}` | Create or update a single setting. |
+| `PUT` | `/api/v1/users/@me/settings/bulk` | Update multiple settings atomically (see `settings` bulk handler, line 147). |
+| `DELETE` | `/api/v1/users/@me/settings/{key}` | Delete a single setting. |
 | `GET` | `/api/v1/users/{id}/presence` | Fetch presence. Returns `404` when the user has no visible presence (see `presence.py:379`). |
 | `PUT` | `/api/v1/users/@me/presence` | Update the current user's presence. |
 | `DELETE` | `/api/v1/channels/{id}/messages/bulk-delete` | Delete multiple messages in one request. |

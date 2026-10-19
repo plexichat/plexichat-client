@@ -55,7 +55,7 @@ Send the payload to `POST /api/v1/applications` or `PATCH /api/v1/applications/{
 | `PATCH` | `/api/v1/applications/{id}` | Update a single application. |
 | `DELETE` | `/api/v1/applications/{id}` | Delete a single application. |
 | `GET` | `/api/v1/applications/{id}/bot-token` | Fetch the bot token. The token is shown only once at creation. |
-| `POST` | `/api/v1/applications/{id}/bot-token/regenerate` | Regenerate the bot token. |
+| `POST` | `/api/v1/applications/{id}/regenerate-secret` | Regenerate the bot token. |
 | `GET` | `/api/v1/webhooks` | List webhooks (line 59). |
 | `POST` | `/api/v1/channels/{id}/messages/bulk-delete` | Delete multiple messages in one request. |
 | `GET` | `/api/v1/media/proxy/{id}` | Proxy media files (line 465). |

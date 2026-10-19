@@ -102,7 +102,7 @@ Key modules:
 | `messages` | `api/messages.js` | Send, edit, delete, bulk-delete, last-read |
 | `media` | `api/media.js` | Upload, chunked upload, `GET /media/proxy` |
 | `webhooks` | `api/webhooks.js` | Create, `PATCH`, `regenerate-token` |
-| `settings` | `api/settings.js` | `PUT /settings/bulk` |
+| `settings` | `api/settings.js` | `PUT /users/@me/settings/bulk` |
 | `servers` | `api/servers.js` | Servers, members, roles |
 | `health` | `api/health.js` | `/health`, `/ready`, `/capabilities` |
 

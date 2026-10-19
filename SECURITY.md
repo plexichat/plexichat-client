@@ -77,8 +77,8 @@ Include these routes in your review:
 
 - `POST /channels/{id}/messages/bulk-delete` and `GET /channels/{id}/messages/last-read`
 - `GET /media/proxy?url={url}` — the server fetches the URL with SSRF validation and DNS rebinding protection. See `plexichat/src/api/routes/media.py:465`.
-- `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate` — editing and rotating webhooks. See `plexichat/src/api/routes/webhooks.py:59`.
-- `PUT /settings/bulk` — updating many settings at once. See `plexichat/src/api/routes/settings.py:147`.
+- `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token` — editing and rotating webhooks. See `plexichat/src/api/routes/webhooks.py:59`.
+- `PUT /users/@me/settings/bulk` — updating many settings at once. See `plexichat/src/api/routes/settings.py:147`.
 - `GET /api/v1/media/attachments/{filename}` — serving media with a signed URL. See `plexichat/src/api/media_serving.py` (`register_attachment_route`).
 - Admin sub-routers for `reindex`, `migrations`, and `roles`. See `plexichat/src/api/routes/admin/__init__.py:13`.
 
