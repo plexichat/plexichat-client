@@ -38,14 +38,29 @@ function makeState(message) {
     return state;
 }
 
-test('a thrown remove restores the optimistic removal', async () => {
+// retryWhenTransient arms a 400ms backoff between the first attempt and its
+// retry. Waiting it out in real time made every failure-path test here (and in
+// message-toggle-reaction.test.mjs) cost ~0.4s for no added coverage. Run the
+// backoff on the mock clock instead -- the retry is the only timer these paths
+// arm -- and let the first attempt settle before advancing it.
+async function runWithRetry(t, operation) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.after(() => t.mock.timers.reset());
+    const pending = operation();
+    // Flush microtasks so the first attempt has thrown and armed its backoff.
+    await new Promise((resolve) => { setImmediate(resolve); });
+    t.mock.timers.tick(400);
+    return pending;
+}
+
+test('a thrown remove restores the optimistic removal', async (t) => {
     const message = { id: 'm1', reactions: [{ emoji: '\u{1F44D}', count: 1, me: true }] };
     makeState(message);
     globalThis.PlexiAPI = {
         removeReaction: async () => { throw new Error('network'); },
     };
 
-    await MessageReactions.removeReaction('m1', '\u{1F44D}');
+    await runWithRetry(t, () => MessageReactions.removeReaction('m1', '\u{1F44D}'));
 
     assert.equal(message.reactions.length, 1, 'the reaction is back');
     assert.equal(message.reactions[0].emoji, '\u{1F44D}');
@@ -78,7 +93,7 @@ test('a successful remove keeps the optimistic removal', async () => {
     assert.equal(message.reactions[0].me, false);
 });
 
-test('a transient remove failure is retried before rolling back', async () => {
+test('a transient remove failure is retried before rolling back', async (t) => {
     const message = { id: 'r1', reactions: [{ emoji: '\u{1F44D}', count: 1, me: true }] };
     makeState(message);
     let calls = 0;
@@ -90,7 +105,7 @@ test('a transient remove failure is retried before rolling back', async () => {
         },
     };
 
-    await MessageReactions.removeReaction('r1', '\u{1F44D}');
+    await runWithRetry(t, () => MessageReactions.removeReaction('r1', '\u{1F44D}'));
 
     assert.equal(calls, 2, 'the idempotent DELETE is retried once');
     assert.equal(message.reactions.length, 0, 'the removal stands once the retry succeeds');
@@ -108,13 +123,13 @@ test('a refused add repaints the rolled-back reaction', async () => {
     assert.equal(RENDERS.length, 2, 'the optimistic paint and the rollback both repaint');
 });
 
-test('a thrown add repaints the rolled-back reaction', async () => {
+test('a thrown add repaints the rolled-back reaction', async (t) => {
     const message = { id: 'a2', reactions: [] };
     makeState(message);
     globalThis.PlexiAPI = { addReaction: async () => { throw new Error('network'); } };
     RENDERS.length = 0;
 
-    await MessageReactions.addReaction('a2', '\u{1F44D}');
+    await runWithRetry(t, () => MessageReactions.addReaction('a2', '\u{1F44D}'));
 
     assert.equal(message.reactions.length, 0, 'the optimistic reaction is gone again');
     assert.equal(RENDERS.length, 2, 'the optimistic paint and the rollback both repaint');
@@ -128,10 +143,14 @@ test('message-reactions.js is the only owner of the reaction globals', () => {
     const state = fs.readFileSync(new URL('../../src/js/modules/messages/message-state.js', import.meta.url), 'utf8');
     const reactions = fs.readFileSync(new URL('../../src/js/modules/messages/message-reactions.js', import.meta.url), 'utf8');
 
-    assert.doesNotMatch(messages, /window\.addReaction\s*=/, 'messages.js must not shadow window.addReaction');
-    assert.doesNotMatch(messages, /window\.removeReaction\s*=/, 'messages.js must not shadow window.removeReaction');
-    assert.match(reactions, /window\.addReaction\s*=/, 'message-reactions.js owns window.addReaction');
-    assert.match(reactions, /window\.removeReaction\s*=/, 'message-reactions.js owns window.removeReaction');
+    // Match an *assignment* (`window.addReaction = ...`), not a comparison:
+    // messages.js legitimately guards the call with `typeof window.addReaction
+    // === 'function'`, whose `===` the old bare `=` pattern mistook for a
+    // shadowing write.
+    assert.doesNotMatch(messages, /window\.addReaction\s*=(?!=)/, 'messages.js must not shadow window.addReaction');
+    assert.doesNotMatch(messages, /window\.removeReaction\s*=(?!=)/, 'messages.js must not shadow window.removeReaction');
+    assert.match(reactions, /window\.addReaction\s*=(?!=)/, 'message-reactions.js owns window.addReaction');
+    assert.match(reactions, /window\.removeReaction\s*=(?!=)/, 'message-reactions.js owns window.removeReaction');
     assert.doesNotMatch(state, /async addReaction\s*\(/, 'MessageState must not duplicate addReaction');
     assert.doesNotMatch(state, /async removeReaction\s*\(/, 'MessageState must not duplicate removeReaction');
 });
