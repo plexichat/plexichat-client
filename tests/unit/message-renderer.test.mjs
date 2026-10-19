@@ -293,6 +293,27 @@ test('read-receipt ticks are buttons: interactive when read, disabled otherwise'
     assert.match(read.getAttribute('aria-label'), /Read by ana/);
 });
 
+test('reader names are escaped once in the tick label and tooltip', () => {
+    const now = Date.now();
+    const rows = renderRows([
+        {
+            id: 'x1', channel_id: CHANNEL, author_id: 'user-1', author_username: 'me', content: 'hi', created_at: now,
+            read_by: [{ id: 'u1', username: 'Tom & Jerry' }, { id: 'u2', username: '<script>' }],
+        },
+    ]);
+
+    const tick = rows[0].querySelector('.status-icon.read');
+    // setAttribute is already unescaped, so the label reads the names exactly.
+    assert.equal(tick.getAttribute('aria-label'), 'Read by Tom & Jerry, <script>. Open the list of readers');
+    assert.equal(tick.title, 'Read by: Tom & Jerry, <script>');
+    // The serialized markup escapes each name once, not twice. (The DOM
+    // serializer only escapes `&` in attribute values, hence the narrower
+    // assertion.)
+    const html = rows[0].outerHTML;
+    assert.match(html, /Read by Tom &amp; Jerry, <script>\./);
+    assert.doesNotMatch(html, /&amp;amp;|&amp;lt;/);
+});
+
 test('message rows are focusable and carry an accessible name', () => {
     const now = Date.now();
     const rows = renderRows([

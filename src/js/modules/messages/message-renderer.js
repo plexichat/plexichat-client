@@ -362,8 +362,11 @@ const MessageRenderer = {
                         if (AppState.messagingSettings?.read_receipts_enabled === false) return "";
                         const readCount = message.read_by?.length || message.read_count || 0;
                         const deliveryCount = message.delivery_count || 0;
-                        const readerNames = (message.read_by || []).map(r => escapeHtml(r.username || r.id)).join(', ');
-                        const readerInfo = readerNames ? ` title="Read by: ${readerNames}"` : '';
+                        // Keep the names raw and escape at the attribute: escaping
+                        // here as well made the aria-label doubly escaped, so
+                        // `Tom & Jerry` was announced as "Tom and amp Jerry".
+                        const readerNames = (message.read_by || []).map(r => r.username || r.id).join(', ');
+                        const readerInfo = readerNames ? ` title="Read by: ${escapeAttribute(readerNames)}"` : '';
                         if (readCount > 0) return `<button type="button" class="status-icon read"${readerInfo} aria-label="${escapeAttribute(this.readReceiptLabel(readCount, readerNames))}"><i class="ph ph-checks" aria-hidden="true"></i></button>`;
                         if (deliveryCount > 0) return '<button type="button" class="status-icon delivered" disabled><i class="ph ph-checks" aria-hidden="true"></i></button>';
                         return '<button type="button" class="status-icon sent" disabled><i class="ph ph-check" aria-hidden="true"></i></button>';
