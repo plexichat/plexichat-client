@@ -34,5 +34,5 @@ window.PLEXICHAT_CONFIG = {
   serverUrl: "",
   hideServerField: false,
   defaultTheme: "ocean",
-  version: "a.1.0-119"
+  version: "a.1.0-120"
 };
