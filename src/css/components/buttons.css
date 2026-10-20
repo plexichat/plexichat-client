@@ -148,7 +148,7 @@
 
 .header-action-btn.active {
     background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: transparent;
 }
 
@@ -198,7 +198,7 @@
     gap: 6px;
     padding: 8px 16px;
     background: var(--accent-soft);
-    color: var(--color-primary);
+    color: var(--accent-ink);
     border: none;
     border-radius: var(--radius);
     font-size: 13px;
@@ -209,7 +209,7 @@
 
 .add-friend-btn:hover {
     background: color-mix(in srgb, var(--accent-soft) 60%, var(--bg-hover));
-    color: var(--color-primary-hover);
+    color: var(--accent-ink-hover);
 }
 
 .add-friend-btn svg {
@@ -226,7 +226,7 @@
 
 .channel-item.add-friend-btn svg,
 .channel-item.add-friend-btn i {
-    color: var(--color-primary);
+    color: var(--accent-ink);
 }
 
 .channel-item.add-friend-btn:hover {
@@ -250,7 +250,7 @@
 }
 
 .text-btn:hover {
-    color: var(--color-primary);
+    color: var(--accent-ink);
     background: var(--accent-soft);
 }
 

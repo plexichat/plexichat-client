@@ -224,9 +224,9 @@
     background-color: var(--accent);
     background-size: cover;
     background-position: center;
-    color: #fff;
+    color: var(--color-primary-contrast);
     font-size: 0.9rem;
-    font-weight: 600;
+    font-weight: var(--weight-semibold);
     text-transform: uppercase;
     cursor: default;
     user-select: none;

@@ -20,8 +20,8 @@ You authenticate with these methods on `PlexiAPI`:
 
 You use PKCE for OAuth:
 
-- You send `code_challenge` with `S256` when you initiate login. See `plexichat/src/api/routes/auth/oauth.py:122`.
-- You send `code_verifier` only on the callback. See `plexichat/src/schemas/auth.py:210`.
+- You send `code_challenge` with `S256` when you initiate login. See `plexichat/src/api/routes/auth/oauth.py` (`oauth_login_init`).
+- You send `code_verifier` only on the callback. See `plexichat/src/api/schemas/auth.py` (`OAuthCallbackRequest`).
 - You send `redirect_uri` that matches the allow-list exactly. An exact match is required; the server rejects other values.
 
 ### Token handling
@@ -46,11 +46,11 @@ You respect server rate limits and you use the `X-RateLimit-Remaining`, `X-RateL
 | Per IP | 5000 | 60 seconds | — | — |
 | Per IP (burst) | 1500 | — | — | Short burst |
 
-These values are defined in `plexichat/src/config_defaults.py:273`. The limits are not `100`, `120`, or `60`.
+These values are defined in `plexichat/src/config_defaults.py:270`. The limits are not `100`, `120`, or `60`.
 
 ## Gateway (WebSocket)
 
-You connect to `/gateway`, not `/ws`. See `plexichat/src/api/routes/gateway.py:261` and `plexichat-client/vite.config.js:246`. In production, you use `wss://host/gateway` and you request a one-time ticket with `POST /auth/ws-ticket`.
+You connect to `/gateway`, not `/ws`. See `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`) and `plexichat-client/vite.config.js` (`server.proxy` and `preview.proxy`). In production, you use `wss://host/gateway` and you request a one-time ticket with `POST /auth/ws-ticket`.
 
 ### Opcodes
 
@@ -146,11 +146,11 @@ You update presence with `PlexiAPI.updatePresence(status, customStatus, customEm
 
 ### Channel model
 
-You use `channel_type`, not `type`. See `plexichat/src/schemas/servers.py:85`. The model includes:
+You use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py` (`ChannelCreateRequest`). The model includes:
 
 - `channel_type` — the channel type string.
 - `read_receipts_enabled` — whether read receipts are enabled.
-- `read_by` — an array of `ReaderInfo` objects, not strings. Each entry is `{id, username, avatar_url}`. See `plexichat/src/schemas/messages.py:94`.
+- `read_by` — an array of `ReaderInfo` objects, not strings. Each entry is `{id, username, avatar_url}`. See `plexichat/src/api/schemas/messages.py` (`MessageResponse`).
 
 ## Messages
 
@@ -229,11 +229,11 @@ You set multiple settings at once with `PlexiAPI.setSettingsBulk(settings)`.
 | Assign role | `PUT /servers/{id}/members/{memberId}/roles/{roleId}` |
 | Remove role | `DELETE /servers/{id}/members/{memberId}/roles/{roleId}` |
 
-You check permission scopes in `plexichat/src/permissions.py:42`. The server rejects the wildcard `*` in RBAC. See `plexichat/src/api/routes/roles.py:201`. You must request explicit scopes; do not use `*`.
+You check permission scopes in `plexichat/src/core/admin/permissions.py:42`. The server rejects the wildcard `*` in RBAC. See `plexichat/src/api/routes/admin/roles.py:200`. You must request explicit scopes; do not use `*`.
 
 ## Admin
 
-You access admin sub-routers under `/admin`. See `plexichat/src/api/routes/__init__.py:13`:
+You access admin sub-routers under `/admin`. See `plexichat/src/api/routes/__init__.py:36`:
 
 - `/admin/security` — blocked IPs and force logout
 - `/admin/users` — user management
@@ -247,14 +247,19 @@ You need an admin scope for each admin route.
 
 You cache `GET` results in memory and you persist stable data in `localStorage`. You invalidate the cache on `POST`, `PATCH`, and `DELETE`. You clear matching entries with `PlexiAPI.invalidateCache(pattern)`.
 
+## Feature endpoints
+
+You call these `/features/*` endpoints; they exist on the server:
+
+- Bookmarks — `POST /features/bookmarks`, `GET /features/bookmarks`, `DELETE /features/bookmarks/{message_id}`
+- Forward a message — `POST /features/forward`
+- Scheduled messages — `POST /features/scheduled-messages`, `GET /features/scheduled-messages`, `DELETE /features/scheduled-messages/{scheduled_id}`
+
+The client reaches bookmarks and scheduled messages from the message context menu and from `Ctrl+Shift+B` (bookmarks) and `Ctrl+Shift+S` (scheduled messages).
+
 ## Endpoints that do not exist
 
 Do not call these endpoints. They do not exist on the server:
 
-- `POST /features/bookmarks` or `GET /features/bookmarks` — bookmarks do not exist
-- `POST /features/forward` — message forwarding does not exist
-- `POST /features/scheduled-messages` or `GET /features/scheduled-messages` — scheduled messages do not exist
 - Per-session duration controls
 - Trusted devices APIs
-
-If you need to save a message or forward content, you implement it client-side.

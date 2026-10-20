@@ -29,11 +29,11 @@ The workspace reuses the core loading primitives `renderLoadingBlock`, `renderSp
 *   Cursor events are ephemeral. Do not treat them as durable content.
 *   Realtime collaboration uses the Plexichat gateway at `/gateway` in `plexichat/src/api/websocket/gateway.py:261`. PlexiBoard subscribes with artifact opcodes `60 ARTIFACT_SUBSCRIBE`, `61 ARTIFACT_UNSUBSCRIBE`, `62 ARTIFACT_OP`, and `63 ARTIFACT_SYNC` from `plexichat/src/api/websocket/opcodes.py:40`. The required intent is `20 ARTIFACTS` from `plexichat/src/core/events/types.py:120`.
 *   Presence reads follow the same rule as the rest of the suite: `GET /users/{id}/presence` returns `404` when you are not the target user, a friend, or a member of a shared server. See `plexichat/src/api/routes/presence.py:379`.
-*   Channels that host board discussions use `channel_type` from `plexichat/src/api/schemas/servers.py:85`, not `type`.
+*   Channels that host board discussions use `channel_type` from `plexichat/src/api/schemas/servers.py:87`, not `type`.
 
 ## Permissions and roles
 
-Board access is gated by Plexichat server permissions. The server rejects wildcard `*` and `users.*` when you create or update a role and returns `400`. See `plexichat/src/api/routes/admin/roles.py:201`. Use the scopes in `plexichat/src/core/admin/permissions.py:42`.
+Board access is gated by Plexichat server permissions. The server rejects wildcard `*` and `users.*` when you create or update a role and returns `400`. See `plexichat/src/api/routes/admin/roles.py:200`. Use the scopes in `plexichat/src/core/admin/permissions.py:42`.
 
 ## Compatibility
 

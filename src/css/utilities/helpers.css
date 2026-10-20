@@ -103,13 +103,13 @@
     font-size: 8rem;
     font-weight: bold;
     color: var(--accent, #6366f1);
-    text-shadow: 0 0 20px rgb(99 102 241 / 0.3);
+    text-shadow: 0 0 20px color-mix(in srgb, var(--accent) 30%, transparent);
     margin-bottom: 1rem;
 }
 
 .error-title {
     font-size: 1.5rem;
-    color: var(--text-color, #e2e8f0);
+    color: var(--text-primary);
     margin-bottom: 2rem;
 }
 

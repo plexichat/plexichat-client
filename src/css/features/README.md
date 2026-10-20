@@ -41,7 +41,7 @@ You style these parts in `src/css/features/messages.css`:
 *   Use `src/css/features/channels.css` for text and voice channel rows and categories.
 *   Use `src/css/features/servers.css` for the server bar, icons, and divider.
 
-Use `channel_type` for the channel kind. Do not use `type` for channels — the backend field is `channel_type` (`servers.py:85` uses the same convention).
+Use `channel_type` for the channel kind. Do not use `type` for channels — the backend field is `channel_type` (`servers.py:87` uses the same convention).
 
 ## Members and friends
 
@@ -51,7 +51,7 @@ Use `channel_type` for the channel kind. Do not use `type` for channels — the 
 
 ## Voice
 
-You style mute, deafen, video, and screen share in `src/css/features/voice.css`. You style speaking indicators with `box-shadow` on the avatar. The backend targets `aiortc` for WebRTC (`config_defaults.py:399`).
+You style mute, deafen, video, and screen share in `src/css/features/voice.css`. You style speaking indicators with `box-shadow` on the avatar. The backend targets `aiortc` for WebRTC (`config_defaults.py:396`).
 
 ## Settings and artifacts
 

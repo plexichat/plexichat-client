@@ -60,10 +60,10 @@ You do not use `@univerjs/facade` at runtime. You import `FUniver` from `@univer
 
 ## Other bundled libraries
 
-- **CodeMirror 6** (`@codemirror/*`, `@lezer/*`) — MIT — You use it for artifact and PlexiScript editors. Vite keeps it in separate chunks. See `plexichat-client/vite.config.js:184`.
+- **CodeMirror 6** (`@codemirror/*`, `@lezer/*`) — MIT — You use it for artifact and PlexiScript editors. Vite keeps it in separate chunks. See `plexichat-client/vite.config.js` (`build.rollupOptions.output.manualChunks`).
 - **Phosphor Icons** (`phosphor-icons`) — MIT
-- **Vite** — MIT — Build tool. See `plexichat-client/package.json:42`.
-- **Playwright** — Apache-2.0 — Test tool. See `plexichat-client/package.json:33`.
+- **Vite** — MIT — Build tool. See `plexichat-client/package.json:44`.
+- **Playwright** — Apache-2.0 — Test tool. See `plexichat-client/package.json:35`.
 - **sqlite-wasm** (`@sqlite.org/sqlite-wasm`) — MIT
 - **fzstd** — MIT
 
@@ -87,23 +87,23 @@ These versions are part of your SBOM context:
 
 | Component | Version | Proof |
 |-----------|---------|-------|
-| Postgres | `18-alpine` | `docker-compose.yml:25` |
+| Postgres | `18-alpine` | `docker-compose.yml` (`db` service) |
 | Valkey | `9.1.1` | `docker-compose.yml` |
 | Python | `3.14` | `Dockerfile` |
 
 ## Configuration and API notes that affect distribution
 
 - The API base is `/api/v1`. See `plexichat-client/src/js/api/core.js`.
-- The WebSocket gateway is at `/gateway`. It is not `/ws/`. See `plexichat-client/vite.config.js:246` and `plexichat/src/api/websocket/gateway.py:261`.
+- The WebSocket gateway is at `/gateway`. It is not `/ws/`. See `plexichat-client/vite.config.js` (`server.proxy` and `preview.proxy`) and `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`).
 - The readiness probe is at `GET /api/v1/ready`. See `plexichat/src/api/routes/health.py:18`.
 - The detailed health check is at `GET /api/v1/health`.
-- If you fork the server, use the correct config keys: `server.host`/`server.port`/`server.reload`, `api_prefix`, `tls`, and SFU `aiortc`. See `plexichat/config_defaults.py:54`, `plexichat/config_defaults.py:131`, `plexichat/config_defaults.py:399`, and `plexichat/config_defaults.py:599`.
+- If you fork the server, use the correct config keys: `server.host`/`server.port`/`server.reload`, `api_prefix`, `tls`, and SFU `aiortc`. See `plexichat/src/config_defaults.py:70`, `plexichat/src/config_defaults.py:130`, `plexichat/src/config_defaults.py:396`, and `plexichat/src/config_defaults.py:618`.
 
 Additional API shapes that affect client compliance:
 
-- The channel field is `channel_type`, not `type`, and includes `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:85`.
+- The channel field is `channel_type`, not `type`, and includes `read_receipts_enabled`. See `plexichat/src/api/schemas/servers.py:87`.
 - Message `read_by` is a list of `ReaderInfo` objects with `id`, `username`, and `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`.
-- The server rejects wildcard `*` and `users.*` for role scopes. See `plexichat/src/api/routes/admin/roles.py:201`. Valid scopes are in `plexichat/src/core/admin/permissions.py:42`.
+- The server rejects wildcard `*` and `users.*` for role scopes. See `plexichat/src/api/routes/admin/roles.py:200`. Valid scopes are in `plexichat/src/core/admin/permissions.py:42`.
 
 ## How to check licenses
 

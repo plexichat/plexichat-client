@@ -55,7 +55,7 @@ Send the payload to `POST /api/v1/applications` or `PATCH /api/v1/applications/{
 | `PATCH` | `/api/v1/applications/{id}` | Update a single application. |
 | `DELETE` | `/api/v1/applications/{id}` | Delete a single application. |
 | `GET` | `/api/v1/applications/{id}/bot-token` | Fetch the bot token. The token is shown only once at creation. |
-| `POST` | `/api/v1/applications/{id}/bot-token/regenerate` | Regenerate the bot token. |
+| `POST` | `/api/v1/applications/{id}/regenerate-secret` | Regenerate the bot token. |
 | `GET` | `/api/v1/webhooks` | List webhooks (line 59). |
 | `POST` | `/api/v1/channels/{id}/messages/bulk-delete` | Delete multiple messages in one request. |
 | `GET` | `/api/v1/media/proxy/{id}` | Proxy media files (line 465). |
@@ -69,18 +69,18 @@ Send the payload to `POST /api/v1/applications` or `PATCH /api/v1/applications/{
 
 ## Data shapes
 
-*   Channels use `channel_type` (see `servers.py:85`).
+*   Channels use `channel_type` (see `servers.py:87`).
 *   Messages include `read_by` as an array of `ReaderInfo` objects (see `messages.py:94`).
 *   Application `capabilities` are booleans.
 
 ## Security
 
-*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:122`). The server rejects `plain` challenges.
-*   RBAC rejects wildcard `*` at `roles.py:201`. Use explicit permissions.
+*   OAuth PKCE requires `code_challenge` method `S256` (see `oauth.py:128`). The server rejects `plain` challenges.
+*   RBAC rejects wildcard `*` at `roles.py:200`. Use explicit permissions.
 
 ## Rate limits
 
-Limits are defined in `config_defaults.py:273`:
+Limits are defined in `config_defaults.py:270`:
 
 | Scope | Requests | Window |
 |---|---|---|

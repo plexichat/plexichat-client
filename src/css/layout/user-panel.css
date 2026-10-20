@@ -10,7 +10,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
+    gap: var(--space-2xs) var(--space-2xs);
     min-height: 56px;
     overflow: visible;
     position: relative;
@@ -48,7 +48,7 @@
 .user-actions {
     display: flex;
     flex-wrap: nowrap;
-    gap: 2px;
+    gap: 0;
     flex: 0 0 auto;
     justify-content: flex-end;
     margin-left: auto;
@@ -56,8 +56,8 @@
 }
 
 .user-actions .icon-btn {
-    width: 32px;
-    height: 32px;
+    width: 26px;
+    height: 26px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -80,13 +80,13 @@
 }
 
 .user-actions .icon-btn svg {
-    width: 18px;
-    height: 18px;
+    width: 15px;
+    height: 15px;
 }
 
 .user-actions .icon-btn.active {
     background: var(--surface-selected);
-    color: var(--accent);
+    color: var(--accent-ink);
     border-color: transparent;
 }
 
@@ -142,7 +142,7 @@
 
 /* ==================== Voice Panel ==================== */
 .voice-panel {
-    background: linear-gradient(180deg, rgb(74, 222, 128, 0.1), var(--bg-secondary));
+    background: linear-gradient(180deg, color-mix(in srgb, var(--success) 10%, transparent), var(--bg-secondary));
     border-top: 2px solid var(--success);
     padding: 12px;
 }
@@ -211,7 +211,7 @@
 }
 
 .voice-participant.speaking {
-    background: rgb(74, 222, 128, 0.15);
+    background: color-mix(in srgb, var(--success) 15%, transparent);
 }
 
 .voice-participant.speaking .voice-participant-avatar {
@@ -253,7 +253,7 @@
     align-items: center;
     gap: 6px;
     font-size: 12px;
-    color: #ef4444;
+    color: var(--error);
     font-weight: 600;
     padding: 4px 8px;
 }
@@ -266,7 +266,7 @@
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #ef4444;
+    background: var(--error);
     animation: recording-pulse 1.5s ease-in-out infinite;
 }
 
@@ -289,7 +289,7 @@
 /* ==================== Volume Bar ==================== */
 .voice-volume-bar {
     height: 4px;
-    background: #2a2a3a;
+    background: var(--bg-hover);
     border-radius: 2px;
     flex: 0 0 100%;
     margin-top: 4px;
@@ -298,7 +298,7 @@
 
 .voice-volume-fill {
     height: 100%;
-    background: #3ba55c;
+    background: var(--success);
     border-radius: 2px;
     transition: width 0.1s ease;
 }
@@ -314,11 +314,12 @@
 /* ==================== Context Menu ==================== */
 .voice-context-menu {
     position: fixed;
-    z-index: 1000;
-    background: #1e1e2e;
-    border: 1px solid #2a2a3a;
-    border-radius: 8px;
-    box-shadow: 0 8px 24px rgb(0,0,0,0.4);
+    z-index: var(--z-context-menu);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    box-shadow: var(--shadow-menu);
     padding: 6px;
     min-width: 180px;
 }
@@ -326,17 +327,17 @@
 .voice-context-menu-item {
     padding: 8px 12px;
     font-size: 13px;
-    color: #c8c8d4;
+    color: var(--text-secondary);
     cursor: pointer;
-    border-radius: 4px;
+    border-radius: var(--radius-sm);
     display: flex;
     align-items: center;
     gap: 8px;
 }
 
 .voice-context-menu-item:hover {
-    background: #2a2a3a;
-    color: #fff;
+    background: var(--surface-hover);
+    color: var(--text-primary);
 }
 
 .voice-volume-slider {
@@ -444,20 +445,7 @@
 
 .mobile-nav-item.active,
 .mobile-nav-item:hover {
-    color: var(--accent);
-}
-
-.mobile-nav-item .nav-badge {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    background: var(--error);
-    color: white;
-    font-size: 10px;
-    padding: 2px 6px;
-    border-radius: 10px;
-    min-width: 16px;
-    text-align: center;
+    color: var(--accent-ink);
 }
 
 /* ==================== Mobile Overlay ==================== */

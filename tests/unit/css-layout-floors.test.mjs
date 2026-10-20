@@ -151,6 +151,28 @@ function parseRules(css, lineOffsetFor) {
     return rules;
 }
 
+/**
+ * Map a character index in `source` to its 1-based line number, resolved in
+ * O(1) per lookup.
+ *
+ * The obvious `source.slice(0, index).split('\n').length` is O(n) per call,
+ * which turned the whole scan quadratic: phosphor.css alone is ~21k lines and
+ * ~4500 declarations, so every declaration re-sliced and re-split the file up
+ * to its own offset. That single callback dominated this suite's runtime
+ * (seconds, not milliseconds). Precomputing the line of every index once keeps
+ * the same numbers without the repeated scans.
+ */
+function lineIndex(source) {
+    const lines = new Uint32Array(source.length + 1);
+    let line = 1;
+    for (let i = 0; i < source.length; i += 1) {
+        lines[i] = line;
+        if (source[i] === '\n') line += 1;
+    }
+    lines[source.length] = line;
+    return (index) => lines[index];
+}
+
 /** Every rule across src/css, annotated with its file. */
 function allRules() {
     const out = [];
@@ -158,7 +180,7 @@ function allRules() {
         const relative = path.relative(path.join(CSS_ROOT, '..', '..'), file).split(path.sep).join('/');
         const raw = fs.readFileSync(file, 'utf8');
         const source = stripComments(raw);
-        const lineOffsetFor = (index) => source.slice(0, index).split('\n').length;
+        const lineOffsetFor = lineIndex(source);
         for (const rule of parseRules(source, lineOffsetFor)) out.push({ ...rule, file: relative });
     }
     return out;

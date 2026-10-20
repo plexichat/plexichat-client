@@ -26,7 +26,7 @@ Handle all message work in this module. You split work across focused files.
 
 Use the canonical schema when you read or write messages:
 
-* Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:85`.
+* Use `channel_type`, not `type`. See `plexichat/src/api/schemas/servers.py:87`.
 * Read `read_by` as a list of `ReaderInfo` objects. Each entry contains `id`, `username`, and `avatar_url`. See `plexichat/src/api/schemas/messages.py:94`.
 * Treat `read_by` as objects, not plain strings.
 

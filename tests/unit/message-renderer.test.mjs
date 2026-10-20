@@ -247,6 +247,138 @@ test('renderMessages shows the empty state for channels with no messages', async
     document.body.appendChild(list);
 
     await MessageRenderer.renderMessages(EMPTY_CHANNEL, {});
-    assert.match(list.querySelector('.no-messages').textContent, /No messages yet/);
+    const empty = list.querySelector('.no-messages');
+    assert.match(empty.textContent, /No messages yet/);
+    assert.match(empty.textContent, /Start the conversation/);
+    assert.ok(empty.querySelector('.no-messages-icon i'), 'empty state carries a glyph rather than bare text');
+    assert.match(empty.querySelector('.no-messages-title').textContent, /No messages yet/);
     list.remove();
+});
+
+test('service events render as centered system notes, not author rows', () => {
+    const now = Date.now();
+    const rows = renderRows([
+        {
+            id: 'sys1', channel_id: CHANNEL, author_id: '0', author_username: 'User 0',
+            content: 'Ada joined the conversation', created_at: now,
+            metadata: { system: true, event_type: 'user_added' },
+        },
+        {
+            id: 'sys2', channel_id: CHANNEL, author_id: '0', author_username: 'User 0',
+            content: 'The group was renamed', created_at: now, message_type: 'system',
+            metadata: { event_type: 'group_renamed' },
+        },
+    ]);
+
+    for (const row of rows) {
+        assert.ok(row.classList.contains('message-system'), 'system rows carry their own layout class');
+        assert.equal(row.getAttribute('role'), 'note');
+        assert.equal(row.querySelector('.message-avatar'), null, 'no author avatar is invented for id 0');
+        assert.equal(row.querySelector('.message-header'), null, 'no author header is invented for id 0');
+        assert.equal(row.querySelector('.message-actions'), null, 'no reply/react actions on service events');
+        assert.equal(row.classList.contains('message-compact'), false, 'system rows never collapse into a group');
+        assert.doesNotMatch(row.textContent, /User 0/);
+    }
+
+    assert.ok(rows[0].querySelector('.message-system-icon.ph-user-plus'), 'user_added uses the add-member glyph');
+    assert.ok(rows[1].querySelector('.message-system-icon.ph-pencil-simple'), 'group_renamed uses the edit glyph');
+    assert.match(rows[0].querySelector('.message-system-text').textContent, /Ada joined/);
+    assert.match(rows[0].getAttribute('aria-label'), /^System message: Ada joined/);
+});
+
+// The message row and its actions are keyboard-reachable: the row is a tab
+// stop, reaction chips are buttons that report their pressed state, and every
+// icon-only control carries an accessible name.
+
+test('reaction chips are buttons that expose their pressed state', () => {
+    const now = Date.now();
+    const rows = renderRows([
+        {
+            id: 'rc2', channel_id: CHANNEL, author_id: 'user-2', author_username: 'ana', content: 'react', created_at: now,
+            reactions: [
+                { emoji: '👍', count: 3, me: true },
+                { emoji: '🎉', count: 1, me: false },
+            ],
+        },
+    ]);
+
+    const chips = [...rows[0].querySelectorAll('.reaction')];
+    assert.deepEqual(chips.map((chip) => chip.tagName), ['BUTTON', 'BUTTON'],
+        'chips must be real buttons so they are focusable and activatable');
+    assert.equal(chips[0].getAttribute('aria-pressed'), 'true', 'own reaction reports pressed');
+    assert.equal(chips[1].getAttribute('aria-pressed'), 'false');
+    assert.match(chips[0].getAttribute('aria-label'), /3 reactions, including yours/);
+    assert.match(chips[1].getAttribute('aria-label'), /1 reaction$/);
+});
+
+test('read-receipt ticks are buttons: interactive when read, disabled otherwise', () => {
+    const now = Date.now();
+    const step = 6 * 60 * 1000;
+    const rows = renderRows([
+        { id: 'k1', channel_id: CHANNEL, author_id: 'user-1', author_username: 'me', content: 'sent only', created_at: now - 2 * step },
+        { id: 'k2', channel_id: CHANNEL, author_id: 'user-1', author_username: 'me', content: 'read', created_at: now, read_by: [{ id: 'u9', username: 'ana' }] },
+    ]);
+
+    const sent = rows[0].querySelector('.status-icon');
+    const read = rows[1].querySelector('.status-icon');
+    assert.equal(sent.tagName, 'BUTTON');
+    assert.equal(read.tagName, 'BUTTON');
+    assert.equal(sent.disabled, true, 'inert ticks must not be tab stops');
+    assert.equal(read.disabled, false, 'the readers list is reachable by keyboard');
+    assert.match(read.getAttribute('aria-label'), /Read by ana/);
+});
+
+test('reader names are escaped once in the tick label and tooltip', () => {
+    const now = Date.now();
+    const rows = renderRows([
+        {
+            id: 'x1', channel_id: CHANNEL, author_id: 'user-1', author_username: 'me', content: 'hi', created_at: now,
+            read_by: [{ id: 'u1', username: 'Tom & Jerry' }, { id: 'u2', username: '<script>' }],
+        },
+    ]);
+
+    const tick = rows[0].querySelector('.status-icon.read');
+    // setAttribute is already unescaped, so the label reads the names exactly.
+    assert.equal(tick.getAttribute('aria-label'), 'Read by Tom & Jerry, <script>. Open the list of readers');
+    assert.equal(tick.title, 'Read by: Tom & Jerry, <script>');
+    // The serialized markup escapes each name once, not twice. (The DOM
+    // serializer only escapes `&` in attribute values, hence the narrower
+    // assertion.)
+    const html = rows[0].outerHTML;
+    assert.match(html, /Read by Tom &amp; Jerry, <script>\./);
+    assert.doesNotMatch(html, /&amp;amp;|&amp;lt;/);
+});
+
+test('message rows are focusable and carry an accessible name', () => {
+    const now = Date.now();
+    const rows = renderRows([
+        { id: 'f1', channel_id: CHANNEL, author_id: 'user-2', author_username: 'ana', content: 'hello there', created_at: now },
+    ]);
+
+    assert.equal(rows[0].getAttribute('tabindex'), '0', 'rows are tab stops');
+    assert.equal(rows[0].getAttribute('role'), 'article');
+    const label = rows[0].getAttribute('aria-label');
+    assert.match(label, /ana/);
+    assert.match(label, /hello there/);
+});
+
+test('reply references and hover actions expose accessible names', () => {
+    const now = Date.now();
+    const rows = renderRows([
+        { id: 'r1', channel_id: CHANNEL, author_id: 'user-2', author_username: 'ana', content: 'original', created_at: now },
+        { id: 'r2', channel_id: CHANNEL, author_id: 'user-1', author_username: 'me', content: 'mine', created_at: now, reply_to_id: 'r1' },
+    ]);
+
+    const ref = rows[1].querySelector('.message-reply-ref');
+    assert.equal(ref.tagName, 'BUTTON', 'reply reference is activatable by keyboard');
+    assert.match(ref.getAttribute('aria-label'), /ana/);
+
+    const buttons = [...rows[1].querySelectorAll('.message-actions button')];
+    assert.deepEqual(
+        buttons.map((btn) => btn.getAttribute('aria-label')),
+        ['Add reaction', 'Reply', 'Edit message', 'Delete message'],
+    );
+    for (const btn of buttons) {
+        assert.equal(btn.getAttribute('type'), 'button');
+    }
 });

@@ -158,7 +158,7 @@ You let Vite hash the output in `dist/assets/`. You cache `/assets/` as `immutab
 
 ## Build and deploy
 
-You build with `vite build` (`package.json:7`). You hash filenames with `vite.config.js:10`. You copy `public/favicon.svg` and `public/robots.txt` verbatim. You serve the client from `nginx:stable-alpine` (`Dockerfile:9`). You target backend `postgres 18`, `valkey 9.1.1`, and `python 3.14`.
+You build with `vite build` (`package.json:8`). You hash filenames with `vite.config.js` (`hashFile`). You copy `public/favicon.svg` and `public/robots.txt` verbatim. You serve the client from `nginx:stable-alpine` (`Dockerfile:9`). You target backend `postgres 18`, `valkey 9.1.1`, and `python 3.14`.
 
 ## Development
 

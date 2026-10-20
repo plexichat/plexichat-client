@@ -162,12 +162,12 @@ body ::-webkit-scrollbar-track {
 }
 
 body ::-webkit-scrollbar-thumb {
-    background: rgb(255, 255, 255, 0.08);
+    background: color-mix(in srgb, var(--text-primary) 14%, transparent);
     border-radius: 3px;
 }
 
 body ::-webkit-scrollbar-thumb:hover {
-    background: rgb(255, 255, 255, 0.15);
+    background: color-mix(in srgb, var(--text-primary) 28%, transparent);
 }
 
 /* ==================== Focus Ring ====================

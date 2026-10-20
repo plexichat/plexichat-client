@@ -59,8 +59,13 @@ body.mobile-layout {
 }
 
 body.mobile-layout .app-container {
-    grid-template-columns: 1fr;
+    /* Height stays the flex basis and the container does not grow, so
+       mobile.js can shrink it inline to the visual viewport when the
+       on-screen keyboard opens. The desktop top bar does not exist here, so
+       its reserved offset is dropped too. */
+    flex: 0 1 auto;
     height: 100dvh;
+    padding-top: 0;
     transition: height 0.2s ease;
 }
 
@@ -75,10 +80,40 @@ body.mobile-layout .members-sidebar {
     box-shadow: 0 18px 40px rgb(0, 0, 0, 0.35);
 }
 
-/* Mobile sidebars are full-screen overlays, not narrow desktop panels */
+/* Mobile sidebars are full-screen overlays, not narrow desktop panels.
+   The server rail has to undo the desktop horizontal top bar it is styled as
+   under the next layout: height, direction, and the right-hand anchor. */
 body.mobile-layout .server-sidebar {
+    left: 0;
+    right: auto;
     width: var(--server-sidebar-width);
+    height: auto;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: calc(var(--space-3) + var(--safe-area-top)) 0 var(--space-3);
+    overflow: hidden auto;
+    background: var(--bg-primary);
     transform: translateX(calc(-1 * var(--server-sidebar-width)));
+}
+
+body.mobile-layout .server-list {
+    flex-direction: column;
+    align-items: center;
+}
+
+body.mobile-layout .server-item,
+body.mobile-layout #add-server-btn {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    border-radius: var(--sq-lg);
+}
+
+body.mobile-layout .server-divider {
+    width: 24px;
+    height: 1px;
+    margin: var(--space-1) 0;
 }
 
 body.mobile-layout .channel-sidebar {
@@ -96,7 +131,10 @@ body.mobile-layout .members-sidebar {
     right: 0;
     width: 100vw;
     transform: translateX(100vw);
-    padding-top: calc(var(--header-height) + var(--space-md) + var(--safe-area-top));
+
+    /* The drawer covers the header, so it only needs the safe-area inset,
+       not the header's height. */
+    padding-top: calc(var(--space-3) + var(--safe-area-top));
 }
 
 body.mobile-layout .server-sidebar.open,
@@ -106,7 +144,7 @@ body.mobile-layout .members-sidebar.open {
 }
 
 body.mobile-layout .main-content {
-    min-height: 100dvh;
+    min-height: 0;
     padding-bottom: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
 }
 
@@ -174,7 +212,7 @@ body.mobile-layout .content-subtitle {
 }
 
 body.mobile-layout .messages-container {
-    padding: var(--space-md);
+    padding: var(--space-3) var(--space-md) var(--space-md);
 }
 
 body.mobile-layout .message-input-container {
@@ -213,7 +251,11 @@ body.mobile-layout .mobile-nav {
     bottom: 0;
     z-index: var(--z-nav);
     display: block;
-    padding: 8px 12px calc(8px + var(--safe-area-bottom));
+
+    /* The token is what the shell reserves under the composer, so the bar's
+       own height has to come from it rather than from its content. */
+    height: calc(var(--mobile-nav-height) + var(--safe-area-bottom));
+    padding: 0 var(--space-3) var(--safe-area-bottom);
     background: color-mix(in oklch, var(--bg-secondary) 94%, transparent);
     backdrop-filter: blur(18px);
     border-top: 1px solid var(--border);
@@ -223,7 +265,8 @@ body.mobile-layout .mobile-nav {
 body.mobile-layout .mobile-nav-items {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 8px;
+    gap: var(--space-sm);
+    height: 100%;
 }
 
 body.mobile-layout .mobile-nav-item {
@@ -231,11 +274,12 @@ body.mobile-layout .mobile-nav-item {
     background: transparent;
     color: var(--text-secondary);
     border-radius: var(--radius-lg);
-    padding: 8px 6px;
+    padding: var(--space-2xs) var(--space-2xs);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 4px;
+    justify-content: center;
+    gap: var(--space-1);
 }
 
 body.mobile-layout .mobile-nav-item.active {
@@ -361,8 +405,8 @@ body.mobile-layout .welcome-actions .btn {
     border-radius: 18px;
     display: grid;
     place-items: center;
-    font-weight: 700;
-    color: #fff;
+    font-weight: var(--weight-bold);
+    color: var(--color-primary-contrast);
     background: var(--accent);
 }
 

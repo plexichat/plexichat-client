@@ -4,7 +4,7 @@ You build the client with Vite, you serve static files with Nginx, and you confi
 
 ## Runtime config file
 
-You serve `/config.js` from the document root and you populate `window.PLEXICHAT_CONFIG`. You can read the source in `src/js/api/index.js:147`.
+You serve `/config.js` from the document root and you populate `window.PLEXICHAT_CONFIG`. You can read the source in `src/js/api/index.js:177`.
 
 Create `public/config.js` or `/usr/share/nginx/html/config.js`:
 
@@ -26,7 +26,7 @@ You cache the active URL in `localStorage.plexichat_server_url`. You also accept
 
 ## Build-time config with Vite
 
-You set `root: "src"` in `vite.config.js:165`. You build to `dist/` with `vite build`. You set the dev proxy in `vite.config.js:239` and the preview proxy in `vite.config.js:257`.
+You set `root: "src"` in `vite.config.js` (`root`). You build to `dist/` with `vite build`. You set the dev proxy in `vite.config.js` (`server.proxy`) and the preview proxy in `vite.config.js` (`preview.proxy`).
 
 | Proxy path | Target |
 | --- | --- |
@@ -42,10 +42,10 @@ You configure the backend separately. You do not copy client keys to the server.
 
 | Correct key | Incorrect key | Location |
 | --- | --- | --- |
-| `server.host` | `api.host` | `plexichat/src/config.py:54` |
-| `api_prefix` | `prefix` | `plexichat/src/config.py:131` |
-| `tls` | `api.ssl` | `plexichat/src/config.py:599` |
-| `aiortc` (default) | `mediasoup` | `plexichat/src/config.py:399` |
+| `server.host` | `api.host` | `plexichat/src/config_defaults.py:70` |
+| `api_prefix` | `prefix` | `plexichat/src/config_defaults.py:130` |
+| `tls` | `api.ssl` | `plexichat/src/config_defaults.py:618` |
+| `aiortc` (default) | `mediasoup` | `plexichat/src/config_defaults.py:396` |
 
 Guidance:
 
@@ -79,7 +79,7 @@ location /gateway {
 }
 ```
 
-You use `/gateway`, not `/ws`. You can verify the path in `plexichat/src/api/routes/gateway.py:261`.
+You use `/gateway`, not `/ws`. You can verify the path in `plexichat/src/api/websocket/gateway.py` (`gateway_endpoint`).
 
 ## Gateway intents and opcodes
 

@@ -9,6 +9,50 @@
   padding: 8px 0;
 }
 
+/* ==================== Empty Channel ==================== */
+.no-messages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: clamp(40px, 12vh, 96px) var(--space-5);
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.no-messages-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-1);
+  color: var(--text-muted);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--sq);
+  corner-shape: var(--corner-smoothing);
+}
+
+.no-messages-icon i {
+  font-size: 24px;
+}
+
+.no-messages-title {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.no-messages-hint {
+  max-width: 36ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-normal);
+}
+
 /* ==================== Base Message Row (flat, Slack-style) ====================
    Messages are borderless rows on the surface. Hover raises a soft squircle
    pill; grouped rows collapse to zero margin so a burst of messages reads
@@ -36,9 +80,71 @@
   background: var(--surface-hover);
 }
 
+/* Message rows are tab stops (they carry the context-menu and hover actions),
+   so draw the keyboard ring inside the row instead of letting it bleed into
+   its neighbours. */
+.message:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--surface-hover);
+}
+
+.message:focus-visible .message-hover-timestamp {
+  opacity: 0.7 !important;
+}
+
 .message.has-mention {
   background: rgb(var(--accent-rgb), 0.08);
   box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* ==================== System Events ====================
+   Service events (joins, leaves, renames) are centered notes rather than
+   author rows: there is no user behind them and no actions to offer. */
+.message-system {
+  justify-content: center;
+  padding: 1px var(--message-padding-right) 1px var(--message-padding-left);
+}
+
+.message-system:hover,
+.message-system:focus-within {
+  background: transparent;
+}
+
+.message-system-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  max-width: min(100%, 640px);
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-align: left;
+}
+
+.message-system:hover .message-system-inner {
+  background: var(--surface-hover);
+}
+
+.message-system-icon {
+  flex: 0 0 auto;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.message-system-text {
+  overflow-wrap: break-word;
+}
+
+.message-system-time {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.65;
 }
 
 /* Base message content */
@@ -77,6 +183,14 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
   opacity: 0;
 }
 
+/* The compact-row hover timestamp is declared `!important` below, so the
+   preference alone did not stop it reappearing when a row was hovered — the
+   "always show timestamps" toggle was a no-op for grouped messages. */
+body.hide-timestamps:not(.mobile-layout) .message:hover .message-hover-timestamp,
+body.hide-timestamps:not(.mobile-layout) .message:focus-visible .message-hover-timestamp {
+  opacity: 0 !important;
+}
+
 /* ==================== Message Status Icons (Ticks) ==================== */
 .status-icon {
   font-size: 12px;
@@ -99,9 +213,15 @@ body.hide-timestamps:not(.mobile-layout) .message-hover-timestamp {
 }
 
 .status-icon.read {
-  color: #2ecc71; /* Green */
+  color: var(--success);
   opacity: 1;
   font-weight: bold;
+}
+
+/* Only the read tick opens anything (the readers list); sent/delivered ticks
+   are inert buttons, so they must not advertise a pointer. */
+.status-icon:disabled {
+  cursor: default;
 }
 
 /* Custom Tooltip for Read Receipts */
@@ -400,11 +520,15 @@ body.compact-mode .message-avatar {
   gap: 8px;
   margin-bottom: 4px;
   font-size: 12px;
+  font-family: inherit;
+  text-align: left;
   color: var(--text-muted);
   cursor: pointer;
   padding: 0 4px;
   width: fit-content;
   max-width: 100%;
+  background: transparent;
+  border: none;
   border-left: 2px solid var(--accent);
   transition: color 0.2s ease;
   opacity: 0.8;
@@ -530,7 +654,8 @@ body.compact-mode .message-avatar {
   border: 1px solid var(--border);
 }
 
-.message:hover .message-actions {
+.message:hover .message-actions,
+.message:focus-within .message-actions {
   display: flex;
   gap: 2px;
   animation: actions-pop var(--dur) var(--ease-spring);
@@ -555,6 +680,82 @@ body.compact-mode .message-avatar {
 .message.show-actions .message-actions {
   display: flex;
   gap: 2px;
+}
+
+/* ==================== Reactions ====================
+   Chips wrap under the message body. Each chip is a real <button>
+   (message-renderer.js) so it is reachable with the keyboard and can report
+   its pressed state; before this it rendered as a stack of bare divs with no
+   pill, spacing or own-reaction highlight. */
+.message-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--sq-sm);
+  corner-shape: var(--corner-smoothing);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-spring);
+}
+
+.reaction:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.reaction:active {
+  transform: scale(0.94);
+}
+
+/* The viewer's own reaction is filled with the accent tint. */
+.reaction.me {
+  background: rgb(var(--accent-rgb), 0.16);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.reaction.me:hover {
+  background: rgb(var(--accent-rgb), 0.24);
+}
+
+.reaction-emoji {
+  display: inline-flex;
+  align-items: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.reaction-emoji img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.reaction-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.reaction.me .reaction-count {
+  color: var(--accent);
 }
 
 /* ==================== Stickers ==================== */
@@ -836,7 +1037,7 @@ body.compact-mode .message-avatar {
 
 .poll-bar {
   height: 6px;
-  background: rgb(255, 255, 255, 0.05);
+  background: var(--surface-hover);
   border-radius: 3px;
   overflow: hidden;
   position: relative;
@@ -1398,13 +1599,13 @@ body.compact-mode .message-avatar {
 }
 
 .bot-status-badge.online {
-  background: rgb(46, 204, 113, 0.15);
-  color: #2ecc71;
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+  color: var(--success);
 }
 
 .bot-status-badge.offline {
-  background: rgb(149, 165, 166, 0.15);
-  color: #95a5a6;
+  background: var(--surface-hover);
+  color: var(--text-muted);
 }
 
 /* ==================== Last Read Divider ==================== */
@@ -1470,7 +1671,7 @@ body.compact-mode .message-avatar {
 
 .jump-to-last-read-btn:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--color-primary-contrast);
   border-color: var(--accent);
 }
 
@@ -1513,11 +1714,11 @@ body.compact-mode .message-avatar {
 }
 
 .message-tombstone-automod .message-tombstone-text i {
-  color: #f59e0b;
+  color: var(--warning);
 }
 
 .message-tombstone-automod .message-tombstone-text {
-  color: #f59e0b;
+  color: var(--warning);
 }
 
 .automod-audit-link {

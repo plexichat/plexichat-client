@@ -47,6 +47,8 @@ const {
     scanTests,
     relativeTestId,
     loadFactor,
+    loadRoomFactor,
+    loadFactorFromLog,
     reportCalibration,
     slowTestsFromXml,
     reportMetricsFromTests,
@@ -144,11 +146,22 @@ test('ids drop the runner checkout prefix so they are the same everywhere', () =
     assert.equal(scanned.testId, 'tests/unit/x.test.mjs::n');
 });
 
-test('a testcase with no time attribute counts as instantaneous, not as a failure', () => {
-    const xml = '<testsuites><testsuite><testcase name="skipped" classname="c"/></testsuite></testsuites>';
+test('a skipped testcase with no time attribute counts as instantaneous', () => {
+    // A test that did not run has no work to measure, so it cannot be slow. It
+    // is the one case allowed to stand at zero without a duration.
+    const xml = '<testsuites><testsuite><testcase name="skipped" classname="c">'
+        + '<skipped message="not on this platform"/></testcase></testsuite></testsuites>';
     const [scanned] = scanTests(xml);
     assert.equal(scanned.duration, 0);
     assert.equal(scanned.testId, 'c::skipped');
+});
+
+test('a testcase that ran with no usable time is unmeasured, not instantaneous', () => {
+    // Reading this as 0 turned a reshaped or truncated report into a suite of
+    // instantaneous tests -- a green gate that measured nothing.
+    const xml = '<testsuites><testsuite><testcase name="ran" classname="c"/></testsuite></testsuites>';
+    const [scanned] = scanTests(xml);
+    assert.ok(Number.isNaN(scanned.duration), 'a missing duration must not read as 0');
 });
 
 test('a file-less testcase is identified by its name, not by the reporter\'s placeholder', () => {
@@ -358,6 +371,55 @@ test('the gate fails closed (exit 2) on a report it cannot read', () => {
     const run = runGate([join(tmpdir(), 'no-such-report-9f2c1a.xml')]);
     assert.equal(run.status, 2, `expected the gate to refuse to judge:\n${run.stdout}\n${run.stderr}`);
     assert.match(run.stderr, /cannot read report/);
+});
+
+test('the gate refuses a report with no testcases instead of calling it green', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    writeFileSync(reportPath, '<testsuites><testsuite name="test" tests="0"></testsuite></testsuites>');
+
+    const run = runGate(['--job', 'test:unit', reportPath]);
+    assert.equal(run.status, 2, `expected an empty report to be refused:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stderr, /contains no testcases/);
+    assert.doesNotMatch(run.stdout, /OK:/, '"no test exceeded its ceiling" must not be printed');
+});
+
+test('the gate refuses a testcase whose duration cannot be read', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    writeFileSync(
+        reportPath,
+        '<testsuites><testsuite name="test" tests="2">'
+            + `<testcase name="${CALIBRATION_TEST_NAME}" time="${CALIBRATION_REFERENCE_SECONDS}" classname="calibration"/>`
+            + '<testcase name="unmeasured" classname="test" file="/builds/x/tests/unit/x.test.mjs"/>'
+            + '</testsuite></testsuites>',
+    );
+
+    const run = runGate(['--job', 'test:unit', reportPath]);
+    assert.equal(run.status, 2, `expected an unmeasured testcase to be refused:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stderr, /no usable time attribute/);
+    assert.match(run.stderr, /tests\/unit\/x\.test\.mjs::unmeasured/);
+    assert.doesNotMatch(run.stdout, /OK:/);
+});
+
+test('a skipped testcase with no duration does not fail the gate', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    writeFileSync(
+        reportPath,
+        '<testsuites><testsuite name="test" tests="2">'
+            + `<testcase name="${CALIBRATION_TEST_NAME}" time="${CALIBRATION_REFERENCE_SECONDS}" classname="calibration"/>`
+            + '<testcase name="skipped" classname="test" file="/builds/x/tests/unit/x.test.mjs">'
+            + '<skipped message="not on this platform"/></testcase>'
+            + '</testsuite></testsuites>',
+    );
+
+    const run = runGate(['--job', 'test:unit', reportPath]);
+    assert.equal(run.status, 0, `expected the skipped case to stay green:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /OK: no test exceeded the 5s ceiling/);
 });
 
 test('a --job may name the ceiling that job is held to', () => {
@@ -583,6 +645,103 @@ test('metrics record each job against the ceiling it was judged by', (t) => {
     // job's 5s, and each entry says which ceiling it was judged by.
     assert.deepEqual(metrics.map((entry) => entry.slow_count), [0, 0]);
     assert.deepEqual(metrics.map((entry) => entry.ceiling_seconds), [5, 30]);
+});
+
+test('the load samples turn a busy box into a machine factor', () => {
+    // #2071: two pipelines on 4 cores, the box at load 8, and the range-paste
+    // test at 8.5s while it costs 1.9s idle. The unit calibration read 1.43.
+    assert.equal(loadRoomFactor(['8.02 4']), 2);
+    assert.equal(loadRoomFactor(['0.40 4', '1.20 4']), 1);
+    assert.equal(loadRoomFactor(['40 4']), MAX_LOAD_FACTOR, 'the cap bounds how lax a box can make the gate');
+    // The busiest sample decides, not the first or the average: a suite that
+    // ran through one contended stretch is judged by that stretch.
+    assert.equal(loadRoomFactor(['1.10 4', '8.02 4', '1.40 4']), 2);
+});
+
+test('load samples that do not parse are no measurement at all', () => {
+    assert.equal(loadRoomFactor([]), null);
+    assert.equal(loadRoomFactor(['', 'garbage', '8.0']), null, 'a line without a core count is not a sample');
+    assert.equal(loadRoomFactor(['8.0 0']), null, 'zero cores would divide by zero');
+});
+
+test('a missing load log falls back to the calibration instead of refusing', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    assert.equal(loadFactorFromLog(join(dir, 'absent.log')), null);
+});
+
+test('a busy runner does not fail a test that its own calibration cannot see', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    const loadPath = join(dir, 'unit-load.log');
+    // The calibration ran while the neighbour pipeline was between jobs, so it
+    // reads x1; the sampler caught the load the heavy test actually ran under.
+    writeFileSync(reportPath, ciReport([
+        ciCalibration(CALIBRATION_REFERENCE_SECONDS),
+        { name: 'copy of a multi-cell range pastes types and formulas at the target', time: '8.5' },
+    ]));
+    writeFileSync(loadPath, '0.90 4\n8.02 4\n1.40 4\n');
+
+    const passed = runGate(['--job', 'test:unit=5', '--load-log', loadPath, reportPath]);
+    assert.equal(passed.status, 0, `expected the busy box to pass:\n${passed.stdout}\n${passed.stderr}`);
+    assert.match(passed.stdout, /OK: no test exceeded the 10s ceiling x2 machine factor/);
+
+    // The same test without the load samples is a failure, which is what #2071
+    // was: the pipeline redded for standing in a queue.
+    const failed = runGate(['--job', 'test:unit=5', reportPath]);
+    assert.equal(failed.status, 1, 'the calibration alone says x1, so 8.5s is over 5s');
+});
+
+test('a regression is still caught on a busy runner', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'unit-junit.xml');
+    const loadPath = join(dir, 'unit-load.log');
+    writeFileSync(reportPath, ciReport([
+        ciCalibration(CALIBRATION_REFERENCE_SECONDS),
+        // Four times its own cost: past the 5s nominal ceiling even at the cap.
+        { name: 'a test that got four times slower', time: '21' },
+    ]));
+    writeFileSync(loadPath, '40.0 4\n');
+
+    const run = runGate(['--job', 'test:unit=5', '--load-log', loadPath, reportPath]);
+    assert.equal(run.status, 1, `a 21s test is over the capped ceiling:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stdout, /SLOW TEST \(21\.00s > 20s x4 machine factor/);
+});
+
+test('the gate refuses a report whose every testcase was skipped', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'slow-tests-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const reportPath = join(dir, 'e2e.xml');
+    writeFileSync(
+        reportPath,
+        '<testsuites><testsuite name="test" tests="2">'
+            + '<testcase name="needs a browser" classname="test" file="/builds/x/tests/e2e/a.spec.cjs">'
+            + '<skipped message="no browser"/></testcase>'
+            + '<testcase name="needs a server" classname="test" file="/builds/x/tests/e2e/b.spec.cjs">'
+            + '<skipped message="no server"/></testcase>'
+            + '</testsuite></testsuites>',
+    );
+
+    const run = runGate(['--job', 'test:e2e', reportPath]);
+    assert.equal(run.status, 2, `an all-skipped report judges nothing:\n${run.stdout}\n${run.stderr}`);
+    assert.match(run.stderr, /contains only skipped testcases/);
+    assert.doesNotMatch(run.stdout, /OK:/);
+});
+
+test('a --job that names no report is a usage error, not a dropped ceiling', () => {
+    assert.throws(
+        () => parseArgs(['--job', 'test:unit=5', '--job', 'test:e2e=30', 'unit.xml']),
+        /2 --job argument\(s\) for 1 report\(s\)/,
+    );
+    // A short list is still allowed: the remaining reports fall back to the run
+    // threshold, which is how a locally assembled report set is judged.
+    assert.equal(parseArgs(['--job', 'test:unit=5', 'unit.xml', 'extra.xml']).jobs.length, 1);
+});
+
+test('--metrics-out without a path is a usage error, not a silently lost artifact', () => {
+    assert.throws(() => parseArgs(['a.xml', '--metrics-out']), /--metrics-out needs a path/);
 });
 
 test('findSlowTests reads a report from disk', (t) => {

@@ -8,6 +8,31 @@
     display: none;
 }
 
+/* ==================== Choice Cards (theme / accent / layout) ====================
+   The native radio stays in the DOM and in the tab order; only its box is
+   clipped. Hiding it with `display: none` made every appearance choice
+   unusable by keyboard, and the checked/focus styling below had nothing to
+   attach to. */
+.theme-option,
+.accent-option,
+.layout-mode-option {
+    position: relative;
+}
+
+.theme-option input,
+.accent-option input,
+.layout-mode-option input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 /* ==================== Theme Options ==================== */
 .theme-options {
     display: flex;
@@ -21,10 +46,6 @@
     align-items: center;
     gap: var(--space-sm);
     cursor: pointer;
-}
-
-.theme-option input {
-    display: none;
 }
 
 .theme-preview {
@@ -43,6 +64,10 @@
 .theme-option input:checked + .theme-preview {
     border-color: var(--accent);
     box-shadow: 0 0 0 3px rgb(var(--accent-rgb), 0.18);
+}
+
+.theme-option input:focus-visible + .theme-preview {
+    box-shadow: var(--focus-ring);
 }
 
 /* Theme Preview Colors */
@@ -104,10 +129,6 @@
     cursor: pointer;
 }
 
-.accent-option input {
-    display: none;
-}
-
 .accent-option span {
     display: block;
     width: 40px;
@@ -121,6 +142,10 @@
     border-color: var(--text-primary);
     transform: scale(1.15);
     box-shadow: 0 0 0 4px rgb(var(--accent-rgb), 0.2);
+}
+
+.accent-option input:focus-visible + span {
+    box-shadow: var(--focus-ring);
 }
 
 .accent-option:hover span {
@@ -382,10 +407,6 @@
     cursor: pointer;
 }
 
-.layout-mode-option input {
-    display: none;
-}
-
 .layout-mode-card {
     display: flex;
     flex-direction: column;
@@ -402,6 +423,10 @@
 .layout-mode-option input:checked + .layout-mode-card {
     border-color: var(--accent);
     background: var(--bg-hover);
+}
+
+.layout-mode-option input:focus-visible + .layout-mode-card {
+    box-shadow: var(--focus-ring);
 }
 
 .layout-mode-card:hover {

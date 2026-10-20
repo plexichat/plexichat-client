@@ -127,21 +127,31 @@
      * Set up event handlers for a message element
      */
     window.setupMessageEventHandlers = (element, message) => {
+        // Service events are not addressable: there is no author to open a
+        // profile for and reply/react actions would be rejected server-side.
+        if (window.MessageRenderer?.isSystemMessage?.(message)) return;
+
         const emojiBtn = element.querySelector(".emoji-btn");
         const replyBtn = element.querySelector(".reply-btn");
         const editBtn = element.querySelector(".edit-btn");
         const deleteBtn = element.querySelector(".delete-btn");
 
         emojiBtn?.addEventListener("click", (e) => {
-            const rect = e.target.getBoundingClientRect();
-            window.EmojiPicker?.show(rect.left, rect.top, (emoji) => window.addReaction(message.id, emoji), AppState.currentServer?.id);
+            // Anchor the picker to the button, not the <i> glyph inside it:
+            // e.target is the glyph, whose box sits inside the button's
+            // padding, so the popover opened offset from the button.
+            const rect = e.currentTarget.getBoundingClientRect();
+            window.EmojiPicker?.show(rect.left, rect.top, (emoji) => {
+                window.addReaction?.(message.id, emoji);
+            }, AppState.currentServer?.id);
         });
 
         replyBtn?.addEventListener("click", () => window.setReplyTo(message));
         editBtn?.addEventListener('click', () => window.startEditMessage(message));
         deleteBtn?.addEventListener('click', () => window.deleteMessage(message.id));
 
-        element.querySelector(".status-icon.read")?.addEventListener("click", (e) => {
+        const readTick = element.querySelector(".status-icon.read");
+        readTick?.addEventListener("click", (e) => {
             e.stopPropagation();
             window.showReadersList(message);
         });

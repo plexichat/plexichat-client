@@ -60,7 +60,7 @@
 /* ==================== Self Indicator ==================== */
 .self-indicator {
     font-size: 11px;
-    color: var(--accent);
+    color: var(--accent-ink);
     background: var(--accent-soft);
     padding: 2px 7px;
     border-radius: 10px;
@@ -122,7 +122,7 @@
 /* ==================== Bot Tag ==================== */
 .bot-tag {
     background: var(--accent-soft);
-    color: var(--color-primary);
+    color: var(--accent-ink);
     font-size: 10px;
     font-weight: 700;
     padding: 1px 4px;

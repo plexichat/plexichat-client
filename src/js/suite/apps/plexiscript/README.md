@@ -30,7 +30,7 @@ Code content is untrusted data. Preview and syntax highlighting must not execute
 
 ## Data and realtime
 
-*   The artifact remains the identity for files. Use `channel_type` for discussion channels. See `plexichat/src/api/schemas/servers.py:85`.
+*   The artifact remains the identity for files. Use `channel_type` for discussion channels. See `plexichat/src/api/schemas/servers.py:87`.
 *   `MessageResponse.read_by` is `List[ReaderInfo]` with `id`, `username`, and `avatar_url` in `plexichat/src/api/schemas/messages.py:84`.
 *   Presence for collaborators follows `GET /users/{id}/presence` returning `404` for non-visible targets in `plexichat/src/api/routes/presence.py:379`.
 *   Realtime edits use the gateway at `/gateway` in `plexichat/src/api/websocket/gateway.py:261` and the readiness probe at `GET /api/v1/ready` in `plexichat/src/api/routes/health.py:18`. Required artifacts opcodes are `60 ARTIFACT_SUBSCRIBE`, `61 ARTIFACT_UNSUBSCRIBE`, `62 ARTIFACT_OP`, and `63 ARTIFACT_SYNC` from `plexichat/src/api/websocket/opcodes.py:40`. The sum workbook opcodes `64`–`67` are reserved for PlexiSum but share the same gateway. Required intents are `20 ARTIFACTS` and `21 SUMS` from `plexichat/src/core/events/types.py:120`.
@@ -41,10 +41,10 @@ When you add code review threads or file comments, use these existing endpoints:
 
 *   `POST /channels/{id}/messages/bulk-delete` and `GET /channels/{id}/messages/last-read` for message management.
 *   `GET /media/proxy?url={url}` at `plexichat/src/api/routes/media.py:465` for external image previews.
-*   `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate` at `plexichat/src/api/routes/webhooks.py:59` for webhook management.
-*   `PUT /settings/bulk` at `plexichat/src/api/routes/settings.py:147` for bulk settings updates.
+*   `PATCH /webhooks/{id}` and `POST /webhooks/{id}/regenerate-token` at `plexichat/src/api/routes/webhooks.py:59` for webhook management.
+*   `PUT /users/@me/settings/bulk` at `plexichat/src/api/routes/settings.py:147` for bulk settings updates.
 
-Rate limits default to `25000` global, `10000` per user, and `5000` per IP per `60` seconds in `plexichat/src/config_defaults.py:273`. The server rejects wildcard `*` and `users.*` for roles at `plexichat/src/api/routes/admin/roles.py:201`.
+Rate limits default to `25000` global, `10000` per user, and `5000` per IP per `60` seconds in `plexichat/src/config_defaults.py:270`. The server rejects wildcard `*` and `users.*` for roles at `plexichat/src/api/routes/admin/roles.py:200`.
 
 ## Compatibility
 

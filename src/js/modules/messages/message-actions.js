@@ -10,13 +10,29 @@ const MessageActions = {
      */
     showMessageContextMenu(e, message) {
         e.preventDefault();
-        const isOwn = String(message.author_id) === String(AppState.currentUser?.id);
+        // A keyboard-invoked context menu (Shift+F10 / the Menu key) reports
+        // clientX/clientY as 0,0, which pinned the menu to the viewport corner
+        // and opened the emoji picker there too. Fall back to the focused row's
+        // own box so both open next to the message the user is on.
+        let x = e.clientX;
+        let y = e.clientY;
+        if (!x && !y) {
+            const row = (e.target && typeof e.target.closest === 'function' && e.target.closest('.message'))
+                || e.currentTarget;
+            const rect = row && typeof row.getBoundingClientRect === 'function' ? row.getBoundingClientRect() : null;
+            if (rect) {
+                x = rect.left + 16;
+                y = rect.top + Math.min(rect.height, 20);
+            }
+        }
+        const myId = AppState.currentUser?.id ?? AppState.currentUser?.user_id;
+        const isOwn = myId != null && String(message.author_id) === String(myId);
         const isPinned = message.pinned;
         const items = [
             { label: "Reply", action: "reply", icon: "arrow-bend-up-left", handler: () => { if (typeof window.setReplyTo === 'function') window.setReplyTo(message); } },
             { label: "Add Reaction", action: "react", icon: "smiley", handler: () => {
                 const serverId = AppState.currentServer?.id;
-                window.EmojiPicker?.show(e.clientX, e.clientY, (emoji) => {
+                window.EmojiPicker?.show(x, y, (emoji) => {
                     if (typeof window.addReaction === 'function') window.addReaction(message.id, emoji);
                 }, serverId);
             }},

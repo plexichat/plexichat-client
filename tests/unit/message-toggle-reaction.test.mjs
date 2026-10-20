@@ -34,7 +34,20 @@ function makeState(reaction) {
     return { message, renders, render: (channelId) => renders.push(channelId) };
 }
 
-test('a thrown remove restores the optimistic toggle and rerenders', async () => {
+// retryWhenTransient arms a 400ms backoff before the retry. Waiting it out in
+// real time cost every failure-path test here ~0.4s for no added coverage; run
+// the backoff on the mock clock instead and let the first attempt settle first.
+async function settleWithRetry(t, operation) {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    t.after(() => t.mock.timers.reset());
+    const pending = operation();
+    // Flush microtasks so the first attempt has thrown and armed its backoff.
+    await new Promise((resolve) => { setImmediate(resolve); });
+    t.mock.timers.tick(400);
+    await pending;
+}
+
+test('a thrown remove restores the optimistic toggle and rerenders', async (t) => {
     const { message, renders, render } = makeState({ emoji: EMOJI, count: 1, me: true });
     globalThis.showToast = () => {};
     window.showToast = () => {};
@@ -44,7 +57,7 @@ test('a thrown remove restores the optimistic toggle and rerenders', async () =>
     };
 
     await assert.doesNotReject(
-        MessageState.toggleReaction('m1', EMOJI, render),
+        settleWithRetry(t, () => MessageState.toggleReaction('m1', EMOJI, render)),
         'a thrown call must not escape to the click handler',
     );
 
@@ -53,7 +66,7 @@ test('a thrown remove restores the optimistic toggle and rerenders', async () =>
     assert.equal(renders.length, 2, 'the rollback repaints as well as the optimistic paint');
 });
 
-test('a thrown add restores the optimistic toggle and rerenders', async () => {
+test('a thrown add restores the optimistic toggle and rerenders', async (t) => {
     const { message, renders, render } = makeState({ emoji: EMOJI, count: 3, me: false });
     globalThis.showToast = () => {};
     window.showToast = () => {};
@@ -62,7 +75,7 @@ test('a thrown add restores the optimistic toggle and rerenders', async () => {
         addReaction: async () => { throw new Error('network'); },
     };
 
-    await assert.doesNotReject(MessageState.toggleReaction('m1', EMOJI, render));
+    await assert.doesNotReject(settleWithRetry(t, () => MessageState.toggleReaction('m1', EMOJI, render)));
 
     assert.equal(message.reactions[0].count, 3, 'the previous count is restored');
     assert.equal(message.reactions[0].me, false, 'the previous ownership is restored');

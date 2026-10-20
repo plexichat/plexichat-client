@@ -63,7 +63,7 @@ Handles both numeric and string IDs. Compares against `AppState.currentUser.id` 
 
 | Item | Value |
 |---|---|
-| OAuth PKCE | Requires `code_challenge` with `S256` only (see `oauth.py:122`). |
-| RBAC wildcard | The server rejects wildcard permissions (see `roles.py:201`). |
-| TLS | Configure with the `tls` block (see `config_defaults.py:599`). |
-| API prefix | `/api/v1` (see `config_defaults.py:131`). |
+| OAuth PKCE | Requires `code_challenge` with `S256` only (see `oauth.py:128`). |
+| RBAC wildcard | The server rejects wildcard permissions (see `roles.py:200`). |
+| TLS | Configure with the `tls` block (see `config_defaults.py:618`). |
+| API prefix | `/api/v1` (see `config_defaults.py:130`). |

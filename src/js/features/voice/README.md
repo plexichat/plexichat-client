@@ -60,8 +60,8 @@ Call `wireVoiceControls()` once at application startup to bind user-panel contro
 |---|---|
 | Gateway WebSocket | `/gateway` (see `gateway.py:261`) |
 | Health check | `/api/v1/ready` (see `health.py:18`) |
-| API prefix | `/api/v1` (see `config_defaults.py:131`) |
-| Server host | `127.0.0.1` (see `config_defaults.py:54`) |
-| Voice backend | `aiortc` (see `config_defaults.py:399`) |
+| API prefix | `/api/v1` (see `config_defaults.py:130`) |
+| Server host | `127.0.0.1` (see `config_defaults.py:70`) |
+| Voice backend | `aiortc` (see `config_defaults.py:396`) |
 
-Server ports and TLS are configured on the server, not in this module. See `config_defaults.py:599` for the `tls` block.
+Server ports and TLS are configured on the server, not in this module. See `config_defaults.py:618` for the `tls` block.
