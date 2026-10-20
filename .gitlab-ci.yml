@@ -1089,7 +1089,7 @@ validate_master_and_tag:
     - echo "Validating the master bundle..."
     - npm run build
     - |
-      # "a.1.0-122" -> a.1.0 -> a.1.0-build<pipeline id>.
+      # "a.1.0-123" -> a.1.0 -> a.1.0-build<pipeline id>.
       VERSION="$(node -p "require('./package.json').version")"
       case "$VERSION" in
         [abcr].[0-9]*.[0-9]*-[0-9]*) ;;
