@@ -799,6 +799,14 @@ docker:nginx_bundle:
   services:
     - name: docker:27-dind
       alias: docker
+      # This deployment serves the registry over plain HTTP only: nginx on
+      # the GitLab host listens on :80 (never :443) and the registry's own
+      # /v2/ challenge advertises the matching http realm
+      # ("http://gitlab.plexichat.com/jwt/auth"). A daemon that has not been
+      # told the registry is insecure answers every login with
+      # "server gave HTTP response to HTTPS client" -- which is why no
+      # release tag produced a client image.
+      command: ["--insecure-registry=registry.plexichat.com:80"]
   variables:
     DOCKER_TLS_CERTDIR: ""
     DOCKER_HOST: tcp://docker:2375
@@ -808,10 +816,12 @@ docker:nginx_bundle:
   script:
     - |
       set -euo pipefail
-      REGISTRY_HOST="$CI_REGISTRY"
-      REGISTRY_IMAGE="$CI_REGISTRY_IMAGE"
-      IMAGE_TAG="$REGISTRY_IMAGE/nginx:$CI_COMMIT_TAG"
-      IMAGE_LATEST="$REGISTRY_IMAGE/nginx:latest"
+      # "name:80", not "name": without an explicit port Docker tries https
+      # first, and the registry has no TLS listener at all.
+      REGISTRY_HOST="${CI_REGISTRY%:*}:80"
+      REGISTRY_IMAGE="${REGISTRY_HOST}/${CI_PROJECT_PATH}/nginx"
+      IMAGE_TAG="$REGISTRY_IMAGE:$CI_COMMIT_TAG"
+      IMAGE_LATEST="$REGISTRY_IMAGE:latest"
       # The GitLab host is on a wireless link that drops out, which surfaces
       # as transient 502s from the registry. Those are blips, not a failed
       # release: retry login/push with a short backoff.
