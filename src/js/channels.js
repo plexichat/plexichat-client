@@ -14,15 +14,38 @@ function showChannelContextMenu(e, channel) {
 
     if (unreadCount > 0) {
         items.push({ label: 'Mark as Read', action: 'mark-read', handler: () => {
-            PlexiAPI.acknowledgeMessages(channel.id).then(() => {
+            PlexiAPI.acknowledgeMessages(channel.id).then(result => {
+                // Clearing a failed acknowledgement would hide a badge the
+                // server still counts, and the next read would silently
+                // re-show it; only clear what the server actually cleared.
+                if (result && result.error) {
+                    console.warn('Failed to mark as read:', result.error);
+                    return;
+                }
                 delete AppState.unreadCounts[String(channel.id)];
                 if (typeof updateUnreadUI === 'function') updateUnreadUI();
             }).catch(err => console.warn('Failed to mark as read:', err));
         }});
     } else {
         items.push({ label: 'Mark as Unread', action: 'mark-unread', handler: () => {
-            PlexiAPI.markUnread(channel.id).then(count => {
-                AppState.unreadCounts[String(channel.id)] = count;
+            PlexiAPI.markUnread(channel.id).then(result => {
+                // The API answers ``{ success, unread_count }``, not a bare
+                // number: storing the response object made the count an object,
+                // which is never ``> 0`` (so no badge appeared) and summed as
+                // zero in the tab total -- Mark as Unread looked like a no-op.
+                if (result && result.error) {
+                    console.warn('Failed to mark as unread:', result.error);
+                    return;
+                }
+                const raw = typeof result === 'number'
+                    ? result
+                    : result?.unread_count ?? result?.count ?? 0;
+                const count = Math.max(0, Number(raw) || 0);
+                if (count > 0) {
+                    AppState.unreadCounts[String(channel.id)] = count;
+                } else {
+                    delete AppState.unreadCounts[String(channel.id)];
+                }
                 if (typeof updateUnreadUI === 'function') updateUnreadUI();
             }).catch(err => console.warn('Failed to mark as unread:', err));
         }});
