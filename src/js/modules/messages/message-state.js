@@ -5,6 +5,19 @@
 
 import { retryWhenTransient } from '../../api/retry.js';
 
+/**
+ * Service-generated event (join, leave, rename). These carry author_id 0 and
+ * are not attributable to a user, so they must not count as unread activity
+ * or trigger DM/notification side effects.
+ * @param {Object} message
+ */
+function isSystemEvent(message) {
+    if (!message) return false;
+    if (message.metadata?.system === true) return true;
+    if (String(message.message_type || '').toLowerCase() === 'system') return true;
+    return String(message.author_id) === '0';
+}
+
 window.MessageState = window.MessageState || (function() {
     return {
         messagesFetchedAt: {},
@@ -560,11 +573,12 @@ window.MessageState = window.MessageState || (function() {
             if (!AppState.messages[channelId].find(m => String(m.id) === String(data.id))) {
                 AppState.messages[channelId].push(data);
                 const currentChannelId = AppState.currentChannel?.id;
+                const systemEvent = isSystemEvent(data);
                 if (currentChannelId && String(currentChannelId) === String(channelId)) {
                     if (handlers && handlers.onNewMessageRender) handlers.onNewMessageRender(data);
                 } else {
                     const myId = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
-                    if (String(data.author_id) !== myId && !data._isOwnMessage) {
+                    if (!systemEvent && String(data.author_id) !== myId && !data._isOwnMessage) {
                         AppState.unreadCounts[channelId] = (AppState.unreadCounts[channelId] || 0) + 1;
                         if (typeof updateUnreadUI === "function") updateUnreadUI();
                     }
@@ -575,7 +589,7 @@ window.MessageState = window.MessageState || (function() {
                 // so new DMs appear without a manual reload.
                 const myId2 = String(AppState.currentUser?.id || AppState.currentUser?.user_id || "");
                 const isDM = !data.server_id || String(data.server_id) === "0";
-                if (isDM && String(data.author_id) !== myId2) {
+                if (!systemEvent && isDM && String(data.author_id) !== myId2) {
                     const known = (AppState.dmChannels || []).some(ch => String(ch.id) === String(channelId));
                     if (!known && typeof window.loadFriendsList === 'function') {
                         clearTimeout(this._dmRefreshTimer);

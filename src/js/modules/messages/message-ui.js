@@ -49,7 +49,9 @@ window.MessageUI = window.MessageUI || (function () {
 
             const messages = AppState.messages[channelId] || [];
             if (messages.length === 0) {
-                list.innerHTML = '<div class="no-messages">No messages yet. Start the conversation!</div>';
+                list.innerHTML = typeof MessageRenderer !== 'undefined' && typeof MessageRenderer.emptyStateHTML === 'function'
+                    ? MessageRenderer.emptyStateHTML()
+                    : '<div class="no-messages">No messages yet. Start the conversation!</div>';
                 return;
             }
 

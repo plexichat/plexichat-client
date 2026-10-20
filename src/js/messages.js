@@ -127,6 +127,10 @@
      * Set up event handlers for a message element
      */
     window.setupMessageEventHandlers = (element, message) => {
+        // Service events are not addressable: there is no author to open a
+        // profile for and reply/react actions would be rejected server-side.
+        if (window.MessageRenderer?.isSystemMessage?.(message)) return;
+
         const emojiBtn = element.querySelector(".emoji-btn");
         const replyBtn = element.querySelector(".reply-btn");
         const editBtn = element.querySelector(".edit-btn");

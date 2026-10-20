@@ -247,8 +247,43 @@ test('renderMessages shows the empty state for channels with no messages', async
     document.body.appendChild(list);
 
     await MessageRenderer.renderMessages(EMPTY_CHANNEL, {});
-    assert.match(list.querySelector('.no-messages').textContent, /No messages yet/);
+    const empty = list.querySelector('.no-messages');
+    assert.match(empty.textContent, /No messages yet/);
+    assert.match(empty.textContent, /Start the conversation/);
+    assert.ok(empty.querySelector('.no-messages-icon i'), 'empty state carries a glyph rather than bare text');
+    assert.match(empty.querySelector('.no-messages-title').textContent, /No messages yet/);
     list.remove();
+});
+
+test('service events render as centered system notes, not author rows', () => {
+    const now = Date.now();
+    const rows = renderRows([
+        {
+            id: 'sys1', channel_id: CHANNEL, author_id: '0', author_username: 'User 0',
+            content: 'Ada joined the conversation', created_at: now,
+            metadata: { system: true, event_type: 'user_added' },
+        },
+        {
+            id: 'sys2', channel_id: CHANNEL, author_id: '0', author_username: 'User 0',
+            content: 'The group was renamed', created_at: now, message_type: 'system',
+            metadata: { event_type: 'group_renamed' },
+        },
+    ]);
+
+    for (const row of rows) {
+        assert.ok(row.classList.contains('message-system'), 'system rows carry their own layout class');
+        assert.equal(row.getAttribute('role'), 'note');
+        assert.equal(row.querySelector('.message-avatar'), null, 'no author avatar is invented for id 0');
+        assert.equal(row.querySelector('.message-header'), null, 'no author header is invented for id 0');
+        assert.equal(row.querySelector('.message-actions'), null, 'no reply/react actions on service events');
+        assert.equal(row.classList.contains('message-compact'), false, 'system rows never collapse into a group');
+        assert.doesNotMatch(row.textContent, /User 0/);
+    }
+
+    assert.ok(rows[0].querySelector('.message-system-icon.ph-user-plus'), 'user_added uses the add-member glyph');
+    assert.ok(rows[1].querySelector('.message-system-icon.ph-pencil-simple'), 'group_renamed uses the edit glyph');
+    assert.match(rows[0].querySelector('.message-system-text').textContent, /Ada joined/);
+    assert.match(rows[0].getAttribute('aria-label'), /^System message: Ada joined/);
 });
 
 // The message row and its actions are keyboard-reachable: the row is a tab
