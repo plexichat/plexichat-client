@@ -806,23 +806,46 @@ docker:nginx_bundle:
   rules:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
-    - export REGISTRY_HOST="${CI_REGISTRY}:80"
-    - export REGISTRY_IMAGE="${CI_REGISTRY_IMAGE/$CI_REGISTRY/$REGISTRY_HOST}"
-    - export IMAGE_TAG="$REGISTRY_IMAGE/nginx:$CI_COMMIT_TAG"
-    - export IMAGE_LATEST="$REGISTRY_IMAGE/nginx:latest"
-    - echo "$CI_REGISTRY_PASSWORD" | docker login --username "$CI_REGISTRY_USER" --password-stdin "$REGISTRY_HOST"
-    - docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
-    - docker push "$IMAGE_TAG"
-    - docker push "$IMAGE_LATEST"
-    # Push to Docker Hub (best-effort: do not fail the job if creds missing)
     - |
-      if [ -n "$DOCKER_HUB_TOKEN" ] && [ -n "$DOCKER_HUB_USER" ]; then
+      set -euo pipefail
+      REGISTRY_HOST="$CI_REGISTRY"
+      REGISTRY_IMAGE="$CI_REGISTRY_IMAGE"
+      IMAGE_TAG="$REGISTRY_IMAGE/nginx:$CI_COMMIT_TAG"
+      IMAGE_LATEST="$REGISTRY_IMAGE/nginx:latest"
+      # The GitLab host is on a wireless link that drops out, which surfaces
+      # as transient 502s from the registry. Those are blips, not a failed
+      # release: retry login/push with a short backoff.
+      retry() {
+        for attempt in 1 2 3 4 5 6; do
+          if "$@"; then return 0; fi
+          echo "attempt ${attempt} failed; retrying in $((attempt * 5))s" >&2
+          sleep $((attempt * 5))
+        done
+        echo "FAIL: giving up on: $*" >&2
+        return 1
+      }
+      login() {
+        echo "$CI_REGISTRY_PASSWORD" | \
+          docker login --username "$CI_REGISTRY_USER" --password-stdin "$REGISTRY_HOST"
+      }
+      docker build -t "$IMAGE_TAG" -t "$IMAGE_LATEST" .
+      retry login
+      retry docker push "$IMAGE_TAG"
+      retry docker push "$IMAGE_LATEST"
+      # Docker Hub is best-effort: missing credentials (or a hub hiccup) must
+      # not fail a release whose own registry push already succeeded.
+      if [ -n "${DOCKER_HUB_TOKEN:-}" ] && [ -n "${DOCKER_HUB_USER:-}" ]; then
         echo "Pushing to Docker Hub as $DOCKER_HUB_USER"
-        echo "$DOCKER_HUB_TOKEN" | docker login --username "$DOCKER_HUB_USER" --password-stdin
-        docker tag "$IMAGE_TAG" plexichat/plexichat-client:$CI_COMMIT_TAG
-        docker tag "$IMAGE_TAG" plexichat/plexichat-client:latest
-        docker push plexichat/plexichat-client:$CI_COMMIT_TAG || echo "WARN: docker push $CI_COMMIT_TAG failed"
-        docker push plexichat/plexichat-client:latest || echo "WARN: docker push latest failed"
+        if echo "$DOCKER_HUB_TOKEN" | docker login --username "$DOCKER_HUB_USER" --password-stdin; then
+          docker tag "$IMAGE_TAG" "plexichat/plexichat-client:${CI_COMMIT_TAG}"
+          docker tag "$IMAGE_TAG" plexichat/plexichat-client:latest
+          docker push "plexichat/plexichat-client:${CI_COMMIT_TAG}" \
+            || echo "WARN: Docker Hub push of $CI_COMMIT_TAG failed"
+          docker push plexichat/plexichat-client:latest \
+            || echo "WARN: Docker Hub push of latest failed"
+        else
+          echo "WARN: Docker Hub login failed; skipping hub push"
+        fi
       else
         echo "Skipping Docker Hub push: DOCKER_HUB_TOKEN or DOCKER_HUB_USER not set"
       fi
@@ -1056,7 +1079,7 @@ validate_master_and_tag:
     - echo "Validating the master bundle..."
     - npm run build
     - |
-      # "a.1.0-121" -> a.1.0 -> a.1.0-build<pipeline id>.
+      # "a.1.0-122" -> a.1.0 -> a.1.0-build<pipeline id>.
       VERSION="$(node -p "require('./package.json').version")"
       case "$VERSION" in
         [abcr].[0-9]*.[0-9]*-[0-9]*) ;;
