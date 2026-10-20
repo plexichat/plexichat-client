@@ -345,16 +345,35 @@ test:formula_parity:
         git clone --depth 1 "${BACKEND_URL}" ../plexichat
       fi
       cd ../plexichat
-      # Align the server to the branch the client is testing, so the two
-      # engines compared here are the ones that will ship together. Falls back
-      # to the default branch when this branch does not exist on the server.
+      # Align the server to the source the client is testing, so the two
+      # engines compared here are the ones that will ship together.
+      #
+      # The checked-out ref must be one that was just fetched. This used to
+      # fall back to the *local* default branch, and the runner reuses the
+      # build directory: a stale local ``master`` kept whatever commit the
+      # first clone had, so the fallback compared against an arbitrarily old
+      # server (pipeline #2096: "no src/core/suite/sum/formulas.py").
+      #
+      # A tag pipeline has no branch of its own. The release tag is merged
+      # into master from ``dev``, so ``dev`` is the server source that ships
+      # with this client tag -- master is what last shipped, which lags every
+      # unreleased formula change.
       if git fetch --depth 1 origin "+refs/heads/${CI_COMMIT_REF_NAME}:refs/remotes/origin/${CI_COMMIT_REF_NAME}"; then
-        git checkout -f "origin/${CI_COMMIT_REF_NAME}"
-        echo "Aligned backend to ${CI_COMMIT_REF_NAME}"
+        ALIGN_REF="origin/${CI_COMMIT_REF_NAME}"
+        echo "Backend branch ${CI_COMMIT_REF_NAME} available; aligning to it"
+      elif git fetch --depth 1 origin "+refs/heads/dev:refs/remotes/origin/dev"; then
+        ALIGN_REF="origin/dev"
+        echo "No '${CI_COMMIT_REF_NAME}' branch on the server (tag pipeline?); aligning to dev"
       else
-        echo "Backend branch ${CI_COMMIT_REF_NAME} not available; using default branch"
-        git checkout -f "${CI_DEFAULT_BRANCH}"
+        if ! git fetch --depth 1 origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"; then
+          echo "FAIL: could not fetch any server ref to compare against." >&2
+          exit 1
+        fi
+        ALIGN_REF="origin/${CI_DEFAULT_BRANCH}"
+        echo "Neither '${CI_COMMIT_REF_NAME}' nor dev available; aligning to ${CI_DEFAULT_BRANCH}"
       fi
+      git checkout -f "$ALIGN_REF"
+      echo "Aligned backend to $ALIGN_REF ($(git rev-parse --short HEAD))"
       cd "$CI_PROJECT_DIR"
   script:
     - export PLEXICHAT_SERVER_PATH="$CI_PROJECT_DIR/../plexichat"
