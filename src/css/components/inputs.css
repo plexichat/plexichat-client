@@ -124,14 +124,26 @@
 
 /* ==================== Toggle Switch ==================== */
 .toggle {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
     cursor: pointer;
 }
 
+/* Keep the native checkbox focusable. `display: none` removed it from the tab
+   order as well as the layout, so every settings switch was unreachable by
+   keyboard and the focus-visible ring on the slider below never fired. */
 .toggle input {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 .toggle-slider {
@@ -154,6 +166,7 @@
     border-radius: 50%;
     top: 2px;
     left: 3px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
     transition: left var(--dur) var(--ease-spring), transform var(--dur) var(--ease-spring);
 }
 
@@ -168,6 +181,14 @@
 
 .toggle input:focus-visible + .toggle-slider {
     box-shadow: var(--focus-ring);
+}
+
+.toggle input:disabled + .toggle-slider {
+    opacity: 0.5;
+}
+
+.toggle:has(input:disabled) {
+    cursor: not-allowed;
 }
 
 /* ==================== Checkbox Group ==================== */
