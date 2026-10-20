@@ -1,6 +1,6 @@
 {
   "name": "plexichat-client",
-  "version": "a.1.0-121",
+  "version": "a.1.0-123",
   "description": "A modern web client for the Plexichat server.",
   "main": "index.js",
   "scripts": {
