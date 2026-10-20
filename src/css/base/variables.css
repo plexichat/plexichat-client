@@ -11,13 +11,29 @@
        themes. Overridden to `light` by the light theme block. */
     color-scheme: dark;
 
-    /* ==================== Spacing Scale ==================== */
-    --space-xs: 4px;
-    --space-sm: 8px;
-    --space-md: 16px;
-    --space-lg: 24px;
-    --space-xl: 32px;
-    --space-2xl: 48px;
+    /* ==================== Spacing Scale ====================
+       A 2px-base numeric scale, with the t-shirt names the component CSS
+       already uses aliased onto it. The 6/12/20 steps matter: rows, headers
+       and the composer gutter all land on them, and without a token those
+       values were hard-coded inline and drifted apart between modules. */
+    --space-3xs: 2px;
+    --space-2xs: 6px;
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-12: 48px;
+
+    /* T-shirt aliases (kept so existing component CSS keeps resolving) */
+    --space-xs: var(--space-1);
+    --space-sm: var(--space-2);
+    --space-md: var(--space-4);
+    --space-lg: var(--space-6);
+    --space-xl: var(--space-8);
+    --space-2xl: var(--space-12);
 
     /* ==================== Border Radius ====================
        Squircle-first scale. Use --sq* presets for anything that reads as a
@@ -116,15 +132,15 @@
     --channel-sidebar-width: 240px;
     --channel-sidebar-compact-width: 60px;
     --members-sidebar-width: 240px;
-    --header-height: 48px;
+    --header-height: 64px;
     --user-panel-height: 52px;
-    --mobile-nav-height: 60px;
+    --mobile-nav-height: 72px;
     --mobile-panel-width: min(84vw, 320px);
     --safe-area-top: env(safe-area-inset-top, 0px);
     --safe-area-bottom: env(safe-area-inset-bottom, 0px);
     --message-gutter: 72px;
-    --message-padding-left: 16px;
-    --message-padding-right: 16px;
+    --message-padding-left: 20px;
+    --message-padding-right: 20px;
 
     /* ==================== OKLCH Color Palette (Dark Default — matches admin panel) ==================== */
 
@@ -170,6 +186,13 @@
        offset-ring treatment behind --focus-ring.) */
     --ring: var(--accent);
 
+    /* Accent used as *ink* (link text, active labels, small glyphs) rather
+       than as a fill. Dark themes can use the accent directly because it is
+       light on a dark surface; the light theme deepens it below so accent
+       text clears WCAG AA instead of sitting at ~2.8:1. */
+    --accent-ink: var(--accent);
+    --accent-ink-hover: var(--accent-hover);
+
     /* Interactive surface tints (white overlays read on any dark hue) */
     --surface-hover: rgb(255 255 255 / 0.045);
     --surface-active: rgb(255 255 255 / 0.08);
@@ -188,7 +211,11 @@
        these in component CSS over raw primitives. */
     --color-primary: var(--accent);
     --color-primary-hover: var(--accent-hover);
-    --color-primary-contrast: oklch(12% 0.01 165deg);
+
+    /* Label colour on an accent fill. Every chip in the accent picker is light
+       enough that black clears AA on it (the darkest, indigo, lands at 4.7:1);
+       white sat at 2.8:1 on the default teal. */
+    --color-primary-contrast: oklch(0% 0 0deg);
     --color-danger: var(--danger);
     --color-danger-hover: var(--danger-hover, var(--danger));
     --color-warning: var(--warning);
@@ -246,8 +273,26 @@
     --text-secondary: oklch(35% 0 0deg);
     --text-muted: oklch(45% 0 0deg);
     --border: oklch(85% 0 0deg);
+    --border-strong: oklch(72% 0 0deg);
     --shadow-color: rgb(0, 0, 0, 0.08);
-    --color-primary-contrast: #fff;
+
+    /* Accent as ink. color-mix keeps the user's hue while dropping lightness
+       far enough that every chip in the accent picker clears AA on white
+       (the lightest, cyan, lands at ~5.4:1). */
+    --accent-ink: color-mix(in oklch, var(--accent), black 45%);
+    --accent-ink-hover: color-mix(in oklch, var(--accent), black 55%);
+    --ring: var(--accent-ink);
+
+    /* Semantic colours double as fills with white text and as text on the
+       page. The dark-theme values are tuned for dark surfaces and were
+       unreadable here (success sat at ~1.9:1 on white), so the light theme
+       uses a mid-dark tone that clears AA in both directions. */
+    --success: oklch(50% 0.15 148deg);
+    --good: oklch(50% 0.15 148deg);
+    --warning: oklch(52% 0.13 70deg);
+    --error: oklch(50% 0.18 25deg);
+    --danger: oklch(50% 0.18 25deg);
+    --danger-hover: oklch(45% 0.17 25deg);
     --surface-hover: rgb(0 0 0 / 0.045);
     --surface-active: rgb(0 0 0 / 0.08);
     --surface-selected: rgb(var(--accent-rgb), 0.12);

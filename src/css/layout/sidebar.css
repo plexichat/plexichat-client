@@ -68,7 +68,7 @@
 
 .server-item.add-server:hover {
     border-color: var(--accent);
-    color: var(--accent);
+    color: var(--accent-ink);
     background: rgb(var(--accent-rgb), 0.08);
     transform: scale(1.06);
 }
@@ -174,11 +174,13 @@
 
 /* ==================== Channel Header ==================== */
 .channel-header {
-    padding: var(--space-md);
+    height: var(--header-height);
+    padding: 0 var(--space-md);
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: var(--space-sm);
     background: transparent;
 }
 
@@ -246,7 +248,7 @@
 /* Channel icons are Phosphor font glyphs (<i>), not inline SVG. */
 .channel-item.active i,
 .channel-item.active svg {
-    color: var(--accent);
+    color: var(--accent-ink);
 }
 
 .channel-item svg {

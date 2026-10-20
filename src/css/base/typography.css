@@ -10,13 +10,14 @@ body {
 
 /* ==================== Links ==================== */
 a {
-    color: var(--accent);
+    color: var(--accent-ink);
     text-decoration: none;
     transition: color var(--transition-fast);
 }
 
 a:hover {
-    color: var(--accent-hover);
+    color: var(--accent-ink-hover);
+    text-decoration: underline;
 }
 
 /* ==================== Headings ==================== */
@@ -35,7 +36,7 @@ h4 { font-size: var(--text-base); }
 .text-primary { color: var(--text-primary); }
 .text-secondary { color: var(--text-secondary); }
 .text-muted { color: var(--text-muted); }
-.text-accent { color: var(--accent); }
+.text-accent { color: var(--accent-ink); }
 .text-success { color: var(--success); }
 .text-warning { color: var(--warning); }
 .text-error { color: var(--error); }
@@ -93,5 +94,5 @@ pre code {
 /* ==================== Selection ==================== */
 ::selection {
     background: var(--accent);
-    color: white;
+    color: var(--color-primary-contrast);
 }

@@ -45,6 +45,7 @@
 .form-group input::placeholder,
 .form-group textarea::placeholder {
     color: var(--text-muted);
+    opacity: 1; /* Firefox dims placeholders on top of the colour; keep AA contrast. */
 }
 
 /* ==================== Hint Text ==================== */
@@ -292,6 +293,7 @@ input[type="range"]::-moz-range-thumb {
 
 .input-wrapper input::placeholder {
     color: var(--text-muted);
+    opacity: 1;
 }
 
 /* Send button in input wrapper */
@@ -469,6 +471,7 @@ input[type="range"]::-moz-range-thumb {
 
 .composer-input::placeholder {
     color: var(--text-muted);
+    opacity: 1;
 }
 
 .composer-toolbar {
