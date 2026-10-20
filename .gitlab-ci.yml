@@ -321,16 +321,22 @@ test:unit:
 # pip -- and a stale .venv left in the shared build directory is harmless: the
 # probe only needs an interpreter that runs. formula-probe-isolation pins that
 # with a `python -S` run, which has the standard library and nothing more.
-test:formula_parity:
-  stage: test
-  image: ${NODE_IMAGE}
-  timeout: 15m
-  # Same resource group as test:unit: see the note above it.
-  resource_group: node-test-suite
-  variables:
-    PLEXICHAT_REQUIRE_SERVER: "1"
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3
+# Clone (or refresh) the backend checkout that the jobs driving ../plexichat
+# compare against, and leave it on the source this client will ship with.
+#
+# Two jobs drive ../plexichat -- the formula parity comparison and the e2e
+# backend -- and both used to inherit whatever commit the runner's leftover
+# clone was on: the fallback checked out the *local* default branch instead of
+# a freshly fetched ref, and a tag pipeline has no backend branch of its own,
+# so a release tag always took that fallback. Pipeline #2096 failed both jobs
+# from one stale checkout ("no src/core/suite/sum/formulas.py", then the e2e
+# backend dying on a NameError the current server does not have).
+#
+# Preference order: the client's own branch, then dev (what a release tag is
+# merged from), then a freshly fetched default branch. Nothing fetchable is a
+# hard failure -- comparing against an unknown tree is not a pass.
+.backend_alignment:
+  script:
     - |
       BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
       BACKEND_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git"
@@ -345,28 +351,15 @@ test:formula_parity:
         git clone --depth 1 "${BACKEND_URL}" ../plexichat
       fi
       cd ../plexichat
-      # Align the server to the source the client is testing, so the two
-      # engines compared here are the ones that will ship together.
-      #
-      # The checked-out ref must be one that was just fetched. This used to
-      # fall back to the *local* default branch, and the runner reuses the
-      # build directory: a stale local ``master`` kept whatever commit the
-      # first clone had, so the fallback compared against an arbitrarily old
-      # server (pipeline #2096: "no src/core/suite/sum/formulas.py").
-      #
-      # A tag pipeline has no branch of its own. The release tag is merged
-      # into master from ``dev``, so ``dev`` is the server source that ships
-      # with this client tag -- master is what last shipped, which lags every
-      # unreleased formula change.
       if git fetch --depth 1 origin "+refs/heads/${CI_COMMIT_REF_NAME}:refs/remotes/origin/${CI_COMMIT_REF_NAME}"; then
         ALIGN_REF="origin/${CI_COMMIT_REF_NAME}"
         echo "Backend branch ${CI_COMMIT_REF_NAME} available; aligning to it"
       elif git fetch --depth 1 origin "+refs/heads/dev:refs/remotes/origin/dev"; then
         ALIGN_REF="origin/dev"
-        echo "No '${CI_COMMIT_REF_NAME}' branch on the server (tag pipeline?); aligning to dev"
+        echo "No '${CI_COMMIT_REF_NAME}' branch on the backend (tag pipeline?); aligning to dev"
       else
         if ! git fetch --depth 1 origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"; then
-          echo "FAIL: could not fetch any server ref to compare against." >&2
+          echo "FAIL: could not fetch any backend ref to compare against." >&2
           exit 1
         fi
         ALIGN_REF="origin/${CI_DEFAULT_BRANCH}"
@@ -375,6 +368,18 @@ test:formula_parity:
       git checkout -f "$ALIGN_REF"
       echo "Aligned backend to $ALIGN_REF ($(git rev-parse --short HEAD))"
       cd "$CI_PROJECT_DIR"
+
+test:formula_parity:
+  stage: test
+  image: ${NODE_IMAGE}
+  timeout: 15m
+  # Same resource group as test:unit: see the note above it.
+  resource_group: node-test-suite
+  variables:
+    PLEXICHAT_REQUIRE_SERVER: "1"
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3
+    - !reference [.backend_alignment, script]
   script:
     - export PLEXICHAT_SERVER_PATH="$CI_PROJECT_DIR/../plexichat"
     # The junit report carries the per-test durations the performance gate
@@ -440,31 +445,12 @@ test:e2e:
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3-venv libatomic1
     - npm ci
+    # Align the backend first, then build its venv on the commit that landed:
+    # the e2e webServer runs ../plexichat/main.py, so a venv built before the
+    # checkout can belong to a different revision.
+    - !reference [.backend_alignment, script]
     - |
-      BACKEND_PROJECT="${BACKEND_PROJECT:-plexichat/plexichat}"
-      BACKEND_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${BACKEND_PROJECT}.git"
-      # The runner reuses the build directory across pipelines, so a prior
-      # e2e run can leave a stale ../plexichat and make `git clone` abort with
-      # "destination path already exists". Reuse it when it is a git repo,
-      # otherwise remove and clone fresh.
-      if [ -d ../plexichat/.git ]; then
-        git -C ../plexichat fetch --depth 1 origin || true
-      else
-        rm -rf ../plexichat
-        git clone --depth 1 "${BACKEND_URL}" ../plexichat
-      fi
       cd ../plexichat
-      # Align the backend to the same branch the client is testing so the e2e
-      # specs exercise the matching server endpoints. Falls back to the
-      # cloned default branch when the branch does not exist (or is not
-      # fetchable) on the backend, so the job never hard-fails at checkout.
-      if git fetch --depth 1 origin "+refs/heads/${CI_COMMIT_REF_NAME}:refs/remotes/origin/${CI_COMMIT_REF_NAME}"; then
-        git checkout -f "origin/${CI_COMMIT_REF_NAME}"
-        echo "Aligned backend to ${CI_COMMIT_REF_NAME}"
-      else
-        echo "Backend branch ${CI_COMMIT_REF_NAME} not available; using default branch for e2e"
-        git checkout -f "${CI_DEFAULT_BRANCH}"
-      fi
       python3 -m venv .venv
       . .venv/bin/activate
       pip install --upgrade pip
