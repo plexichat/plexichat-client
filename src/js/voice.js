@@ -596,15 +596,39 @@ init() {
 
     /**
      * Answer a server-initiated offer on this client's SFU session.
+     *
+     * The gateway dispatcher does not await this handler, and the server can
+     * send one renegotiation per newly forwarded producer. Two offers can
+     * therefore be in flight at once, and answering them concurrently puts
+     * the connection through states the spec forbids (apply offer #2 while
+     * #1 is still `have-remote-offer`) and can leave the second producer
+     * unaudible until the next reconnect. Serialize them on this chain: the
+     * second offer is applied only after the first answer has been sent.
      */
     async _answerServerOffer(data) {
         const pc = this._ensureSfuSession();
         if (!pc) return;
+        const run = () => this._applyServerOffer(pc, data);
+        const previous = this._sfuOfferChain || Promise.resolve();
+        this._sfuOfferChain = previous.then(run, run);
+        return this._sfuOfferChain;
+    },
+
+    /**
+     * Apply one server offer to the SFU session (runs on the offer chain).
+     */
+    async _applyServerOffer(pc, data) {
+        // A queued offer whose session was torn down while it waited has no
+        // connection left to negotiate on.
+        if (this._sfuSession !== pc) return;
         try {
-            if (pc.signalingState !== 'stable') {
+            if (pc.signalingState === 'have-local-offer') {
                 // Glare: the server initiated while we had our own offer out.
                 // Roll back and take theirs (the server is the authority on
-                // the media plane).
+                // the media plane). Rollback is only legal in this state -- in
+                // `have-remote-offer` an earlier offer is mid-answer, which
+                // the chain above prevents but a reset session can still
+                // produce.
                 await pc.setLocalDescription({ type: 'rollback' });
             }
             await pc.setRemoteDescription(new RTCSessionDescription({
@@ -679,6 +703,13 @@ init() {
             if (this._isSfuSessionMessage(data)) {
                 const sfu = this._ensureSfuSession();
                 if (!sfu) return;
+                // A late or duplicated answer (the offer it belongs to was
+                // already rolled back) would throw and leave the session
+                // wedged, so apply it only where an answer is expected.
+                if (sfu.signalingState !== 'have-local-offer') {
+                    console.warn('Ignoring stale SFU answer in state:', sfu.signalingState);
+                    return;
+                }
                 await sfu.setRemoteDescription(new RTCSessionDescription({
                     type: data.type || 'answer',
                     sdp: data.sdp
@@ -1387,11 +1418,14 @@ _setupSpeakingDetection() {
         this.peerConnections.clear();
         this.peers.clear();
 
-        // Close the SFU session and drop its remote media elements.
+        // Close the SFU session and drop its remote media elements. Any
+        // offer still queued on the negotiation chain sees the session gone
+        // and bails out.
         if (this._sfuSession) {
             try { this._sfuSession.close(); } catch { }
             this._sfuSession = null;
         }
+        this._sfuOfferChain = null;
         this._sfuRemoteStreams.forEach((stream, key) => {
             const safeKey = this._sanitizePeerId(key);
             document.getElementById(`voice-audio-${safeKey}`)?.remove();
