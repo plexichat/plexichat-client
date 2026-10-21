@@ -135,7 +135,14 @@ Use the correct server keys from `plexichat/src/config_defaults.py`:
 
 - `script-src` uses nonces or hashes. Do not add `unsafe-inline` or `unsafe-eval`.
 - `style-src` uses nonces. The exception is `unsafe-inline` for `style-src-attr` only.
-- `connect-src` is limited to the API origin and `/gateway`.
+- `connect-src` is limited to the API origin and `/gateway`. In the nginx
+  image it comes from `PLEXICHAT_CONNECT_SRC` (rendered into
+  `/etc/nginx/conf.d/default.conf` at container start); the default is
+  `'self'`, which only works when `serverUrl` is the page's own origin.
+  A deployment pointing `serverUrl` at another host (e.g.
+  `https://api.example.com`) must set
+  `PLEXICHAT_CONNECT_SRC="'self' https://api.example.com wss://api.example.com"`
+  or the browser blocks every API call with a connect-src violation.
 - You can test with `csp_report_only`.
 
 ### Local workbook files

@@ -10,7 +10,12 @@ FROM nginx:stable-alpine
 
 RUN apk add --no-cache curl
 
-COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+# Rendered to /etc/nginx/conf.d/default.conf by the base image's
+# /docker-entrypoint.d/20-envsubst-on-templates.sh before nginx starts, so
+# operators can widen the CSP connect-src to a cross-origin API host without
+# rebuilding the image. The default keeps the historical same-origin policy.
+ENV PLEXICHAT_CONNECT_SRC="'self'"
+COPY docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 80
