@@ -81,6 +81,13 @@ var VoiceManager = window.VoiceManager || {
     ],
     iceServersFetched: false,
 
+    // How long the panel may sit on "Connecting..." before the join is
+    // declared dead. Without this the status only ever changed in the
+    // VOICE_SERVER_UPDATE handler, so an unreachable voice server (or a dead
+    // uplink) left the channel looking like it was still connecting forever.
+    VOICE_CONNECT_TIMEOUT_MS: 15000,
+    _connectWatchdog: null,
+
     // Peers currently in-channel (strings)
     peers: new Set(),
 
@@ -173,12 +180,16 @@ init() {
         }
 
         try {
-            // Fetch ICE servers from server (includes TURN credentials)
+            // Fetch ICE servers from server (includes TURN credentials). The
+            // request is time-boxed: with the uplink down this fetch used to
+            // hang, so clicking a voice channel did nothing at all for a
+            // minute or more before the join even started.
             try {
                 const iceResponse = await fetch(`${PlexiAPI.baseUrl}/voice/ice-servers`, {
                     headers: {
                         'Authorization': `Bearer ${PlexiAPI?.token || window.PLEXICHAT_TOKEN || ''}`
-                    }
+                    },
+                    signal: this._iceFetchSignal(5000)
                 });
                 if (iceResponse.ok) {
                     const iceData = await iceResponse.json();
@@ -201,10 +212,21 @@ init() {
 
             this.currentChannelId = channelId;
 
+            // The join is signalled over the gateway socket; if that is not
+            // open there is nothing to connect to, and waiting would just
+            // leave the panel on "Connecting...".
+            if (!AppState.ws || AppState.ws.readyState !== WebSocket.OPEN) {
+                throw new Error('Not connected to the server yet');
+            }
+
             // Send voice connect to server
             this._sendVoiceMessage(this.OPCODES.VOICE_CONNECT, {
                 channel_id: channelId
             });
+
+            // Start the watchdog before the UI shows "Connecting..." so a
+            // silent voice server cannot leave it there indefinitely.
+            this._startConnectWatchdog();
 
             // Setup speaking detection
             this._setupSpeakingDetection();
@@ -812,6 +834,10 @@ init() {
     handleVoiceServerUpdate(data) {
         console.log('Voice server update received:', data);
 
+        // The join is acknowledged: stop the watchdog that would otherwise
+        // tear the channel down on a slow but working connection.
+        this._clearConnectWatchdog();
+
         // Update ICE servers if provided
         if (data.ice_servers && data.ice_servers.length > 0) {
             this.iceServers = data.ice_servers;
@@ -993,6 +1019,66 @@ _setupSpeakingDetection() {
             op: opcode,
             d: data
         })));
+    },
+
+    /**
+     * AbortSignal that fires after ``ms``, or undefined when unsupported.
+     *
+     * Kept as a tiny helper so the time-box is applied at the call site
+     * instead of relying on the browser's default (which can be minutes).
+     */
+    _iceFetchSignal(ms) {
+        try {
+            return typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+                ? AbortSignal.timeout(ms)
+                : undefined;
+        } catch {
+            return undefined;
+        }
+    },
+
+    /**
+     * Stop waiting for the voice server to acknowledge the join.
+     */
+    _clearConnectWatchdog() {
+        if (this._connectWatchdog) {
+            clearTimeout(this._connectWatchdog);
+            this._connectWatchdog = null;
+        }
+    },
+
+    /**
+     * Fail a join that the voice server never acknowledged.
+     *
+     * VOICE_SERVER_UPDATE is the only message that moves the panel off
+     * "Connecting...". If the voice server is unreachable -- or the whole
+     * gateway link is down -- that message never arrives, and the channel
+     * used to look like it was still connecting forever. Say so, release
+     * the microphone and drop the voice state instead of hanging.
+     */
+    _startConnectWatchdog() {
+        this._clearConnectWatchdog();
+        this._connectWatchdog = setTimeout(() => {
+            this._connectWatchdog = null;
+            const statusEl = document.getElementById('voice-connection-status');
+            if (statusEl) {
+                statusEl.textContent = 'Voice unavailable';
+                statusEl.className = 'voice-status failed';
+            }
+            window.showToast(
+                'Could not reach the voice server. Check your connection and try again.',
+                'error'
+            );
+            if (this.currentChannelId) {
+                this._sendVoiceMessage(this.OPCODES.VOICE_DISCONNECT, {
+                    channel_id: this.currentChannelId
+                });
+            }
+            this.currentChannelId = null;
+            this._cleanup();
+            this._updateVoiceUI();
+            this._updateVoiceParticipants();
+        }, this.VOICE_CONNECT_TIMEOUT_MS);
     },
 
     /**
@@ -1382,6 +1468,10 @@ _setupSpeakingDetection() {
      * Cleanup all voice resources
      */
     _cleanup() {
+        // Any pending "Connecting..." deadline belongs to the session being
+        // torn down; leaving it armed would fire against the next join.
+        this._clearConnectWatchdog();
+
         // Stop speaking detection
         if (this.speakingCheckInterval) {
             clearInterval(this.speakingCheckInterval);
