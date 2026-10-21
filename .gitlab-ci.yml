@@ -879,7 +879,12 @@ docker:cleanup_old_images:
   stage: docker
   image: ${NODE_IMAGE}
   variables:
-    REGISTRY_KEEP: "20"
+    REGISTRY_KEEP: "5"
+    # The registry lives on the LAN host and this GitLab serves plain HTTP on
+    # :80; the bare CI_API_V4_URL is https, which no job container can dial.
+    # Without this override the script died on "fetch failed" before it could
+    # even try to authenticate, so the retention job never deleted anything.
+    CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
   rules:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
