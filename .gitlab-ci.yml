@@ -656,6 +656,11 @@ build:vite:
     - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
   script:
     - npm run build
+    # Fail the release if any compressible asset has no pre-built .gz twin:
+    # nginx's gzip_static silently falls back to the plain file otherwise, so
+    # a precompression regression would ship an uncompressed bundle with
+    # nothing red anywhere.
+    - node scripts/check-precompressed.cjs dist
     # Bundle the dist into a single zip that the backend can fetch
     - apt-get update -qq && apt-get upgrade -y -qq && apt-get install -y -qq --no-install-recommends zip
     - (cd dist && zip -r ../dist.zip .)
