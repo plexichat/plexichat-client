@@ -537,6 +537,13 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
             // logout that discarded the user's live session.
             const refreshed = await _trySilentTokenRefresh();
             if (refreshed && retryCount < 1) {
+              // Drop our own pending-dedup entry first: this GET registered
+              // itself in _pendingRequests, so recursing with the same
+              // cacheKey would hand back THIS in-flight promise and the
+              // request would await itself forever — the caller hangs, the
+              // sign-out below never runs, and every later /users/@me waits
+              // on the same dead promise for the life of the page.
+              if (method === "GET") _pendingRequests.delete(cacheKey);
               return request(method, endpoint, data, false, retryCount + 1);
             }
             console.log("Session expired, signing out...");
