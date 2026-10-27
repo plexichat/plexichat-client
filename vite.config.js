@@ -2,6 +2,7 @@ import { defineConfig } from "vite";
 import { resolve, sep } from "path";
 import { readdirSync, statSync, readFileSync, writeFileSync } from "fs";
 import crypto from "crypto";
+import { execFileSync } from "child_process";
 
 // Content-hash EVERY emitted file and append ?v=<hash> to all local references
 // in the HTML. This makes caching safe: the HTML/config are served no-cache by
@@ -157,6 +158,35 @@ function protectedRoutePlugin() {
     // needs to map the protected routes to their built HTML entry files.
     configurePreviewServer(server) {
       server.middlewares.use(protectedRouteMiddleware(true, null));
+    },
+  };
+}
+
+// Write a ``.gz`` next to every compressible file in the bundle.
+//
+// The client image is served by nginx with ``gzip_static on``, which answers
+// with the pre-built file instead of compressing per request -- the assets are
+// content-hashed and immutable, so the work is paid once at build time. Runs
+// after ``fullCacheBust`` so the ``.gz`` files are not folded into any hashed
+// URL, and before the chunk budget check, which only looks at JS chunks.
+//
+// The script runs as a child process rather than being imported: it is a
+// CommonJS CLI with its own tests (tests/unit/precompress.test.mjs), and
+// esbuild rewrites this config to ESM, where a bundled CJS ``require`` of
+// ``node:fs`` breaks. Running the real entrypoint also means a failure here
+// fails the build instead of silently shipping an uncompressed bundle.
+function precompressPlugin() {
+  return {
+    name: "plexichat-precompress",
+    apply: "build",
+    closeBundle() {
+      const dist = resolve(__dirname, "dist");
+      if (!statSync(dist, { throwIfNoExist: false })) return;
+      execFileSync(
+        process.execPath,
+        [resolve(__dirname, "scripts", "precompress.cjs"), dist],
+        { stdio: "inherit" },
+      );
     },
   };
 }
@@ -321,5 +351,10 @@ export default defineConfig({
       "@": resolve(__dirname, "src"),
     },
   },
-  plugins: [protectedRoutePlugin(), fullCacheBust(), chunkBudgetPlugin()],
+  plugins: [
+    protectedRoutePlugin(),
+    fullCacheBust(),
+    precompressPlugin(),
+    chunkBudgetPlugin(),
+  ],
 });

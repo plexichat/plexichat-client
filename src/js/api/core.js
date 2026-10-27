@@ -86,7 +86,7 @@ async function _initAsync(apiUrl, bearerToken = null) {
   state.token = null;
   state.accessToken = null;
   _getAccessToken();
-  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "a.1.0-123";
+  state.clientVersion = window.PLEXICHAT_VERSION || window.PLEXICHAT_CONFIG?.version || "a.1.0-130";
 
   const bootstrap = bearerToken ? String(bearerToken).trim() : "";
   if (state.accessToken && bootstrap && bootstrap !== state.accessToken) {
@@ -331,12 +331,23 @@ async function _trySilentTokenRefresh() {
         credentials: "include",
       });
       if (!res.ok) return false;
+      // A 2xx IS a successful refresh. Browser (cookie) flows deliberately
+      // omit the token from the body — the rotated credential arrives in the
+      // re-issued HttpOnly cookie — so treating "no token in body" as failure
+      // left the caller holding a pre-rotation bearer that the server had
+      // already invalidated: every later request 401'd until a page reload.
       const body = await res.json().catch(() => null);
       const token =
         body && (body.token || body.access_token || body.data?.token);
-      if (!token) return false;
-      state.token = token;
-      _setAccessToken(token);
+      if (token) {
+        state.token = token;
+        _setAccessToken(token);
+      } else {
+        // Cookie flow: drop any stale in-memory bearer (and the DOM bootstrap
+        // copy) so the freshly rotated cookie is the only credential sent.
+        state.token = null;
+        _setAccessToken(null);
+      }
       return true;
     } catch {
       return false;
@@ -519,6 +530,22 @@ async function request(method, endpoint, data = null, useCache = true, retryCoun
           const authCritical = endpoint === "/users/@me" || endpoint === "/users/me";
 
           if (authCritical) {
+            // One refresh attempt before destroying the session: a 401 here is
+            // frequently just a token the server rotated a moment ago (another
+            // tab refreshed first), and the refresh endpoint can recover it.
+            // Signing out on the first 401 turned that race into a forced
+            // logout that discarded the user's live session.
+            const refreshed = await _trySilentTokenRefresh();
+            if (refreshed && retryCount < 1) {
+              // Drop our own pending-dedup entry first: this GET registered
+              // itself in _pendingRequests, so recursing with the same
+              // cacheKey would hand back THIS in-flight promise and the
+              // request would await itself forever — the caller hangs, the
+              // sign-out below never runs, and every later /users/@me waits
+              // on the same dead promise for the life of the page.
+              if (method === "GET") _pendingRequests.delete(cacheKey);
+              return request(method, endpoint, data, false, retryCount + 1);
+            }
             console.log("Session expired, signing out...");
             // Capture bearer credential before wiping state so the server
             // can actually revoke a bearer-only session (F5). clearSessionState

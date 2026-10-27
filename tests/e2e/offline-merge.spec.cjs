@@ -91,6 +91,17 @@ async function buildContainerBytes() {
 }
 
 test.describe('PlexiSum offline merge', () => {
+    // This spec drives a whole offline lifecycle in one test: cold open from
+    // IndexedDB, edit, auto-save, reload, merge, cache re-stamp. Playwright's
+    // 30s default could never accommodate the waits written below it -- the
+    // merge prompt alone is allowed 45s -- so on a loaded runner the test died
+    // at 30s inside a wait that was still legitimately in progress. The retries
+    // then interrupted the reload, which surfaced as "page.reload:
+    // net::ERR_ABORTED" and a waitForRequest timeout: three symptoms of one
+    // budget problem, not three separate flakes. The deadline is raised to fit
+    // the flow; no assertion is relaxed and no wait is shortened.
+    test.describe.configure({ timeout: 120000 });
+
     test('cold-opens from cache, edits offline, and merges back after reconnect', async ({ page }) => {
         const containerBytes = await buildContainerBytes();
         const containerBase64 = containerBytes.toString('base64');
@@ -157,23 +168,34 @@ test.describe('PlexiSum offline merge', () => {
         // workspace warms the cache with it); the workbook GET is 503'd while
         // offlinePhase is set, then falls through to the mock on reconnect.
         let offlinePhase = true;
+        // Requests currently inside this handler. Reloading while the app is
+        // still retrying the 503'd workbook GET aborts that request, and
+        // Playwright reports the navigation itself as ERR_ABORTED. The count
+        // makes "the offline phase has gone quiet" something the test can
+        // wait for deterministically instead of guessing with a sleep.
+        let inFlight = 0;
         await page.route('**/api/v1/suite/sum/workbooks/101**', async (route) => {
-            const req = route.request();
-            if (req.url().endsWith('/file') && req.method() === 'GET') {
-                return route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ content: containerBase64 }),
-                });
+            inFlight += 1;
+            try {
+                const req = route.request();
+                if (req.url().endsWith('/file') && req.method() === 'GET') {
+                    return await route.fulfill({
+                        status: 200,
+                        contentType: 'application/json',
+                        body: JSON.stringify({ content: containerBase64 }),
+                    });
+                }
+                if (offlinePhase && req.method() === 'GET') {
+                    return await route.fulfill({
+                        status: 503,
+                        contentType: 'application/json',
+                        body: JSON.stringify({ error: { message: 'offline (simulated)' } }),
+                    });
+                }
+                return await route.fallback();
+            } finally {
+                inFlight -= 1;
             }
-            if (offlinePhase && req.method() === 'GET') {
-                return route.fulfill({
-                    status: 503,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ error: { message: 'offline (simulated)' } }),
-                });
-            }
-            return route.fallback();
         });
 
         // ── 1. Offline cold-open from the cache ───────────────────────────
@@ -194,8 +216,11 @@ test.describe('PlexiSum offline merge', () => {
         expect(draft[0]).toMatchObject({ id: WORKBOOK_ID, linked: true });
 
         // ── 3. Reconnect: the live workspace surfaces the merge prompt ────
+        // Let the offline retry loop finish first: the draft is already durable
+        // (polled above), and a reload issued mid-request aborts it.
+        await expect.poll(() => inFlight, { timeout: 15000 }).toBe(0);
         offlinePhase = false;
-        await page.reload();
+        await page.reload({ waitUntil: 'domcontentloaded' });
         await expect(page.locator('.plexisuite-merge-prompt')).toBeVisible({ timeout: 45000 });
         await expect(page.locator('.plexisuite-merge-prompt')).toContainText('Merge edits to server');
 

@@ -119,6 +119,9 @@ Follow these rules in production:
 - You use `https://` for `serverUrl` and `wss://` for the gateway.
 - You set CSP headers in `nginx.conf.example:121`.
 - You set `connect-src` to `https://api.plexichat.com` and `wss://api.plexichat.com`.
+  With the nginx image, set `PLEXICHAT_CONNECT_SRC` instead of editing the
+  image: `PLEXICHAT_CONNECT_SRC="'self' https://api.example.com wss://api.example.com"`.
+  It defaults to `'self'`, which only covers a same-origin `serverUrl`.
 - You restrict `script-src` to `self` and `cdn.jsdelivr.net`.
 - You do not configure CORS in Nginx. You let the backend handle CORS.
 
