@@ -169,7 +169,34 @@ server {
     # references are picked up. The versioned assets referenced by them are
     # served immutable above.
     location = /config.js {
-        add_header Cache-Control "no-cache" always;
+        # config.js is the one file whose served bytes are not decided at build
+        # time: docker-compose overlays the operator's (or the deploy script's)
+        # docker/runtime/client-config.js on top of the build-time template at
+        # container start. `gzip_static on` would answer with a stale
+        # `config.js.gz` twin instead -- a shadow copy that keeps reporting the
+        # version it was built from. That is not hypothetical: app.plexichat.com
+        # served `version: "a.1.0-124"` from a container running a.1.0-131
+        # exactly this way, while the file on disk said 131.
+        #
+        # The served bytes must always be the file in this location. Dynamic
+        # `gzip on` still covers it (above the minimum length), and
+        # scripts/precompress.cjs no longer writes a twin for it.
+        gzip_static off;
+        # `no-store`, not `no-cache`: nothing may keep a copy of this file.
+        # The bytes are decided at deploy time, so they can change while the
+        # URL does not (deploy.sh -b rewrites serverUrl for the same release),
+        # and any cache holding it serves a configuration nobody deployed.
+        # This is not theoretical: Cloudflare edge-caches `.js` by extension,
+        # so `no-cache` made it store config.js and -- because the response was
+        # then cached -- rewrite the header to `max-age=14400`. A version or
+        # serverUrl correction therefore reached browsers up to four hours
+        # late, which is exactly what the served-version check in deploy.sh
+        # cannot see from inside the host. `no-store` is the only value that
+        # keeps the response out of both the CDN and the browser cache.
+        # Cloudflare-CDN-Cache-Control states the same thing to the edge
+        # explicitly, for zones whose Cache Rules set an Edge TTL.
+        add_header Cache-Control "no-store" always;
+        add_header Cloudflare-CDN-Cache-Control "no-store" always;
         add_header Strict-Transport-Security "max-age=15768000; includeSubDomains" always;
         add_header X-Frame-Options "SAMEORIGIN" always;
         add_header X-Content-Type-Options "nosniff" always;
