@@ -1131,3 +1131,35 @@ validate_master_and_tag:
       fi
   rules:
     - if: $CI_COMMIT_BRANCH == "master"
+
+# The shipped nginx server block, executed rather than read as text.
+#
+# docker/nginx/default.conf.template decides what every deployment answers for
+# /config.js: whether a CDN may store it, whether a stale `.gz` twin wins, and
+# whether the bundle stays compressed. The unit tests can pin the presence of a
+# directive but not its effect, and each of those failures has shipped once --
+# a.1.0-124 served from a running a.1.0-131, config.js edge-cached for four
+# hours, a bundle served uncompressed. This builds the template into the same
+# nginx base image the Dockerfile uses (so the entrypoint renders it exactly as
+# at container start) and asks the running server.
+#
+# dind is needed because it starts a container; the TLS variables mirror
+# docker:nginx_bundle. PLEXICHAT_DOCKER_TEST makes a missing daemon a failure
+# here instead of the suite's local skip.
+test:nginx_served_config:
+  stage: test
+  image: docker:27-cli
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_HOST: tcp://docker:2375
+    PLEXICHAT_DOCKER_TEST: "1"
+  before_script:
+    - apk add --no-cache bash openssl
+  script:
+    - bash tests/docker/nginx-served-config.sh
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH
