@@ -10,9 +10,10 @@
  * running a.1.0-131 that way, while the file on disk said 131, which is why a
  * version correction looked successful and changed nothing for users.
  *
- * Two independent guards keep that from coming back, and both are pinned here:
- * the nginx location disables `gzip_static`, and the precompressor never writes
- * a twin for the file in the first place.
+ * Three independent guards keep that from coming back, and all are pinned here:
+ * the nginx location disables `gzip_static`, the precompressor never writes a
+ * twin for the file in the first place, and the location is marked `no-store`
+ * so no cache in front of it can hold a configuration that has been replaced.
  *
  * Run with: node --test tests/unit/client-config-js-serving.test.mjs
  */
@@ -49,6 +50,30 @@ test('the nginx location for /config.js disables gzip_static', () => {
         block,
         /^\s*gzip_static off;/m,
         'gzip_static would serve the build-time config.js.gz instead of the overlaid file',
+    );
+});
+
+test('/config.js is uncacheable, at the CDN and in the browser', () => {
+    const block = configLocation(readFileSync(TEMPLATE, 'utf8'));
+    assert.ok(block, 'the exact-match location for /config.js must exist');
+    assert.match(
+        block,
+        /^\s*add_header Cache-Control "no-store" always;/m,
+        'the runtime config changes without its URL changing; caches must not store it',
+    );
+    assert.match(
+        block,
+        /^\s*add_header Cloudflare-CDN-Cache-Control "no-store" always;/m,
+        'our edge caches .js by extension, so tell it the edge TTL is zero too',
+    );
+    // `no-cache` is what broke production: Cloudflare stored the response and
+    // rewrote it to max-age=14400, so a config correction took up to 4h to
+    // reach browsers. Any Cache-Control here that permits storing it again
+    // re-opens that window.
+    assert.doesNotMatch(
+        block,
+        /add_header Cache-Control "(?!no-store")/,
+        'only no-store may be sent for /config.js',
     );
 });
 
