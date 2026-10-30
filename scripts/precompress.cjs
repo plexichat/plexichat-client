@@ -20,6 +20,7 @@
  *   - already-compressed formats (png/jpg/webp/avif/woff2/zip/mp4...),
  *   - sourcemaps (.map): devtools-only and huge, they would add minutes to the
  *     build and megabytes to the image for a request nobody repeats,
+ *   - the runtime configuration (`config.js`, see NO_TWIN below),
  *   - anything under --min-bytes, where the gzip header and the extra request
  *     copy cost more than the saving,
  *   - anything that does not actually get smaller.
@@ -59,6 +60,20 @@ const DEFAULT_MIN_BYTES = 1024;
 const DEFAULT_LEVEL = 9;
 
 /**
+ * Files that must never get a ``.gz`` twin, as paths from the directory root.
+ *
+ * ``config.js`` is the client's runtime configuration. The image ships a build
+ * template of it, but docker-compose overlays the deployment's own file on top
+ * at container start (``docker/runtime/client-config.js``), so a build-time
+ * twin describes bytes that are not the ones served: with ``gzip_static on``
+ * nginx answered ``/config.js`` with that twin and the client kept reporting
+ * the version it was built from. The nginx config turns ``gzip_static`` off for
+ * this location too; not writing the twin means there is nothing stale to
+ * serve, and the checker below does not demand one.
+ */
+const NO_TWIN = new Set(['config.js']);
+
+/**
  * Every regular file under ``dir``, recursively.
  * @param {string} dir
  * @param {string[]} [out]
@@ -90,8 +105,9 @@ function precompressDir(dir, options = {}) {
     const report = { compressed: [], skipped: 0, rawBytes: 0, gzBytes: 0 };
 
     for (const file of collectFiles(dir)) {
+        const relativePath = relative(dir, file).split(sep).join('/');
         const extension = extname(file).toLowerCase();
-        if (!extensions.has(extension)) {
+        if (!extensions.has(extension) || NO_TWIN.has(relativePath)) {
             report.skipped += 1;
             continue;
         }
@@ -108,7 +124,7 @@ function precompressDir(dir, options = {}) {
             continue;
         }
         writeFileSync(`${file}.gz`, gz);
-        report.compressed.push(relative(dir, file).split(sep).join('/'));
+        report.compressed.push(relativePath);
         report.rawBytes += raw.length;
         report.gzBytes += gz.length;
     }
@@ -180,6 +196,7 @@ module.exports = {
     COMPRESSIBLE_EXTENSIONS,
     DEFAULT_LEVEL,
     DEFAULT_MIN_BYTES,
+    NO_TWIN,
     collectFiles,
     parseArgs,
     precompressDir,

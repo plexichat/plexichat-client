@@ -26,6 +26,7 @@ const { extname, join, relative, sep } = require('node:path');
 const {
     COMPRESSIBLE_EXTENSIONS,
     DEFAULT_MIN_BYTES,
+    NO_TWIN,
     collectFiles,
     parseArgs,
 } = require('./precompress.cjs');
@@ -43,6 +44,7 @@ function expectedTwins(dir, options = {}) {
     const expected = [];
     for (const file of collectFiles(dir)) {
         if (!extensions.has(extname(file).toLowerCase())) continue;
+        if (NO_TWIN.has(relative(dir, file).split(sep).join('/'))) continue;
         if (statSync(file).size < minBytes) continue;
         expected.push(relative(dir, file).split(sep).join('/'));
     }
