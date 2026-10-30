@@ -162,6 +162,31 @@ function protectedRoutePlugin() {
   };
 }
 
+// Stamp the copied ``dist/config.js`` with the version in ``package.json``.
+//
+// ``public/config.js`` is copied verbatim, so the artifact otherwise ships
+// whatever literal the template was last edited to -- a release that bumps
+// ``package.json`` and misses it publishes a bundle reporting an older build
+// (a.1.0-131 shipped "a.1.0-124"). Runs before ``fullCacheBust``, which hashes
+// this file into the entry pages' ``?v=`` query, and before ``precompress``,
+// which deliberately writes no twin for it.
+function configVersionPlugin() {
+  return {
+    name: "plexichat-config-version",
+    apply: "build",
+    closeBundle() {
+      const dist = resolve(__dirname, "dist");
+      if (!statSync(dist, { throwIfNoExist: false })) return;
+      const version = JSON.parse(readFileSync(resolve(__dirname, "package.json"), "utf8")).version;
+      execFileSync(
+        process.execPath,
+        [resolve(__dirname, "scripts", "stamp-config-version.cjs"), dist, "--version", version],
+        { stdio: "inherit" },
+      );
+    },
+  };
+}
+
 // Write a ``.gz`` next to every compressible file in the bundle.
 //
 // The client image is served by nginx with ``gzip_static on``, which answers
@@ -353,6 +378,7 @@ export default defineConfig({
   },
   plugins: [
     protectedRoutePlugin(),
+    configVersionPlugin(),
     fullCacheBust(),
     precompressPlugin(),
     chunkBudgetPlugin(),

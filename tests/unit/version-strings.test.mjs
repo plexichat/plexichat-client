@@ -7,10 +7,14 @@
  *
  *   - `public/config.js` carries it into the browser (`window.PLEXICHAT_CONFIG`
  *     feeds version negotiation and the update banner),
- *   - every entry page appends it to `/config.js?v=<version>` so a release
- *     busts the edge cache of the runtime config,
  *   - `src/js/api/core.js` falls back to it when no config has been injected,
  *   - the READMEs and deployment docs tell an operator which build to run.
+ *
+ * The entry pages' `/config.js?v=` value is deliberately NOT checked here: it is
+ * a placeholder. The `fullCacheBust` plugin rewrites it to a content hash of the
+ * built `config.js` (`?v=92fffbae0ecd`), so the literal in `src/` never ships and
+ * pinning it to the release version would only force eight pointless edits per
+ * bump. What is checked is that every page still asks for `/config.js` at all.
  *
  * This drift is not hypothetical. The version bump to a.1.0-131 updated
  * `package.json`, `src/js/api/core.js` and the lockfile, and missed the rest:
@@ -44,7 +48,7 @@ const read = (path) => readFileSync(join(ROOT, path), 'utf8');
  * illustrative versions are deliberately not matched, so each one is narrow.
  */
 const PUBLISHED_CLAIMS = [
-    ['public/config.js', /^\s*version: "([^"]+)"/m, 'build-time runtime config'],
+    ['public/config.js', /^\s*version: "([^"]+)"/m, 'dev-server runtime config'],
     ['src/js/api/core.js', /window\.PLEXICHAT_CONFIG\?\.version \|\| "([^"]+)"/m, 'client version fallback'],
     ['README.md', /The app version is `([^`]+)`/, "README 'app version' line"],
     ['README.md', /^git push origin ([abcr]\.\d+\.\d+-\d+)$/m, 'README release-tag example'],
@@ -68,22 +72,18 @@ for (const [path, pattern, note] of PUBLISHED_CLAIMS) {
     });
 }
 
-test('every entry page asks for its config.js at the current version', () => {
+test('every entry page loads its config.js', () => {
     const pages = readdirSync(join(ROOT, 'src')).filter((name) => name.endsWith('.html'));
-    const references = [];
+    const missing = [];
     for (const page of pages) {
-        for (const match of read(join('src', page)).matchAll(/\/config\.js\?v=([^"']+)/g)) {
-            references.push([page, match[1]]);
-        }
+        const source = read(join('src', page));
+        const match = /\/config\.js\?v=([^"']+)/.exec(source);
+        // The value is a placeholder the build replaces with a content hash.
+        if (!match || match[1].trim() === '') missing.push(page);
     }
+    assert.deepEqual(missing, [], 'these entry pages no longer load /config.js with a cache-busting query');
     assert.ok(
-        references.length >= 8,
-        `expected every entry page to load /config.js, found ${references.length} reference(s) in ${pages.length} page(s)`,
-    );
-    const stale = [...new Set(references.filter(([, v]) => v !== VERSION).map(([page, v]) => `${page}: ${v}`))];
-    assert.deepEqual(
-        stale,
-        [],
-        `these pages cache-bust /config.js at a version package.json does not publish: ${stale.join(', ')}`,
+        pages.filter((name) => /\/config\.js\?v=/.test(read(join('src', name)))).length >= 8,
+        `expected the entry pages to load /config.js, found ${pages.length} page(s)`,
     );
 });
