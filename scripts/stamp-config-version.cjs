@@ -23,7 +23,7 @@
  * to ``package.json`` so it cannot drift either.
  *
  * Usage:
- *   node scripts/stamp-config-version.cjs dist [--version a.1.0-131]
+ *   node scripts/stamp-config-version.cjs dist [--version 1.0.0a131]
  *
  * Exit codes: 0 when the directory was processed, 2 when the request or the
  * version is invalid.
@@ -36,7 +36,7 @@
 const { existsSync, readFileSync, statSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 
-const VERSION_PATTERN = /^[abcr]\.\d+\.\d+-\d+$/;
+const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?(?:\.post(\d+))?(?:\.dev(\d+))?(?:\+(.+))?$/;
 const VERSION_LINE = /^(\s*version:\s*")([^"]*)(")/m;
 
 const PACKAGE_JSON = resolve(__dirname, '..', 'package.json');
@@ -105,7 +105,7 @@ function main(argv) {
         options = parseArgs(argv);
     } catch (error) {
         console.error(`stamp-config-version: ${error.message}`);
-        console.error('Usage: node scripts/stamp-config-version.cjs <dir> [--version a.1.0-131]');
+        console.error('Usage: node scripts/stamp-config-version.cjs <dir> [--version 1.0.0a131]');
         return 2;
     }
 

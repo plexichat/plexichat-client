@@ -652,8 +652,8 @@ build:vite:
   cache:
     policy: pull
   rules:
-    # Only run on version tags matching pattern a.X.Y-Z (e.g., a.1.0-52)
-    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
+    # Only run on version tags matching PEP 440 pattern (e.g., 1.0.0a52)
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
   script:
     - npm run build
     # Fail the release if any compressible asset has no pre-built .gz twin:
@@ -908,8 +908,8 @@ release:create_release:
   variables:
     CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
   rules:
-    # Only run on version tags matching pattern a.X.Y-Z (e.g., a.1.0-52)
-    - if: '$CI_COMMIT_TAG =~ /^a\.\d+\.\d+-\d+$/'
+    # Only run on version tags matching PEP 440 pattern (e.g., 1.0.0a52)
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
   script:
     - |
       # The container-registry images are listed on the project's packages
@@ -1004,7 +1004,7 @@ create_merge_request:
         exit 1
       }
       RELEASE_TAG=$(echo "$TAGS" | jq -r '.[].name' \
-        | grep -E '^[abcr]\.[0-9]+\.[0-9]+-[0-9]+$' | head -n 1 || true)
+        | grep -E '^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$' | head -n 1 || true)
       if [ -z "$RELEASE_TAG" ]; then
         echo "No release tag <stage>.<major>.<minor>-<build> on ${CI_COMMIT_SHA}."
         echo "Tags on this commit: $(echo "$TAGS" | jq -r '[.[].name] | join(", ")')"
@@ -1069,7 +1069,7 @@ create_merge_request:
     # dev pipeline has run, so the tag pipeline is the one that can see it.
     # Neither arm merges without the release-tag check in the script above.
     - if: $CI_COMMIT_BRANCH == "dev"
-    - if: '$CI_COMMIT_TAG =~ /^[abcr]\.[0-9]+\.[0-9]+-[0-9]+$/'
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
 
 # Validate the master bundle, then mark the commit as a build.
 #
@@ -1099,17 +1099,14 @@ validate_master_and_tag:
     - echo "Validating the master bundle..."
     - npm run build
     - |
-      # "a.1.0-133" -> a.1.0 -> a.1.0-build<pipeline id>.
+      # "1.0.0a133" -> 1.0.0a133-build<pipeline id>.
       VERSION="$(node -p "require('./package.json').version")"
-      case "$VERSION" in
-        [abcr].[0-9]*.[0-9]*-[0-9]*) ;;
-        *)
-          echo "FAIL: could not read the client version (got '${VERSION}');" >&2
-          echo "refusing to mark master with a build marker built from it." >&2
-          exit 1
-          ;;
-      esac
-      BUILD_TAG="${VERSION%-*}-build${CI_PIPELINE_IID}"
+      if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([abrc][0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?(\+.+)?$'; then
+        echo "FAIL: could not read the client version (got '${VERSION}');" >&2
+        echo "refusing to mark master with a build marker built from it." >&2
+        exit 1
+      fi
+      BUILD_TAG="${VERSION}-build${CI_PIPELINE_IID}"
       REPO_URL="http://gitlab-ci-token:${CI_JOB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
       # A retried job repeats its pipeline id, so the tag can already exist;
       # that is the desired end state, not a failure.

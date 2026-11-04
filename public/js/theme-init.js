@@ -162,7 +162,7 @@
             if (version) {
                 window.PLEXICHAT_VERSION = version;
                 document.querySelectorAll('.version-badge').forEach(function (el) {
-                    if (!el.textContent || el.textContent.indexOf('1.0-') === -1) {
+                    if (!el.textContent || el.textContent.indexOf('1.0.0') === -1) {
                         el.textContent = version;
                     }
                 });
