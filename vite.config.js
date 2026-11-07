@@ -167,7 +167,7 @@ function protectedRoutePlugin() {
 // ``public/config.js`` is copied verbatim, so the artifact otherwise ships
 // whatever literal the template was last edited to -- a release that bumps
 // ``package.json`` and misses it publishes a bundle reporting an older build
-// (a.1.0-131 shipped "a.1.0-124"). Runs before ``fullCacheBust``, which hashes
+// (1.0.0a131 shipped "1.0.0a124"). Runs before ``fullCacheBust``, which hashes
 // this file into the entry pages' ``?v=`` query, and before ``precompress``,
 // which deliberately writes no twin for it.
 function configVersionPlugin() {
