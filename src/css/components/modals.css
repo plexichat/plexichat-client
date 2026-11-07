@@ -61,7 +61,7 @@
 
 .modal-content.modal-fullscreen {
     width: 100vw;
-    height: 100vh;
+    height: 100dvh;
     max-width: none;
     max-height: none;
     border-radius: 0;
@@ -182,7 +182,7 @@
 }
 
 .template-icon {
-    font-size: 24px;
+    font-size: var(--text-2xl);
 }
 
 .template-name {
@@ -201,7 +201,7 @@
 }
 
 .http-warning-title {
-    font-size: 18px;
+    font-size: var(--text-lg);
     font-weight: 600;
     color: var(--text-primary);
     margin-bottom: var(--space-sm);
@@ -413,11 +413,12 @@
     font-size: var(--text-sm);
 }
 
-#report-message-modal .form-input:focus,
-#report-user-modal .form-input:focus,
-#report-content-modal .form-input:focus {
+#report-message-modal .form-input:focus-visible,
+#report-user-modal .form-input:focus-visible,
+#report-content-modal .form-input:focus-visible {
     outline: none;
     border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgb(var(--accent-rgb), 0.12);
 }
 
 #report-message-modal textarea.form-input,

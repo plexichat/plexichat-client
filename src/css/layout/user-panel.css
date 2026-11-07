@@ -27,7 +27,7 @@
 
 .user-info .username {
     display: block;
-    font-size: 14px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-primary);
     line-height: 1.4;
@@ -39,7 +39,7 @@
 
 .user-info .status {
     display: block;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     line-height: 1.3;
     margin-top: 2px;
@@ -123,7 +123,7 @@
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
     color: var(--text-secondary);
-    font-size: 13px;
+    font-size: 0.8125rem;
     text-align: left;
     cursor: pointer;
     transition: background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
@@ -135,7 +135,7 @@
 }
 
 .user-tools-item i {
-    font-size: 18px;
+    font-size: var(--text-lg);
     width: 18px;
     text-align: center;
 }
@@ -161,7 +161,7 @@
 .voice-channel-name {
     font-weight: 600;
     color: var(--success);
-    font-size: 13px;
+    font-size: 0.8125rem;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -170,11 +170,11 @@
 .voice-channel-name::before {
     content: "\f59d";
     font-family: Phosphor, sans-serif;
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .voice-status {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
 }
 
@@ -228,7 +228,7 @@
 
 .voice-participant-name {
     flex: 1;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
@@ -252,7 +252,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--error);
     font-weight: 600;
     padding: 4px 8px;
@@ -326,7 +326,7 @@
 
 .voice-context-menu-item {
     padding: 8px 12px;
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-secondary);
     cursor: pointer;
     border-radius: var(--radius-sm);
@@ -347,7 +347,7 @@
 
 /* ==================== PTT Hint ==================== */
 .voice-participant-ptt-hint {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
     font-style: italic;
 }
@@ -435,7 +435,7 @@
     cursor: pointer;
     border-radius: var(--radius);
     transition: var(--transition);
-    font-size: 10px;
+    font-size: var(--text-2xs);
 }
 
 .mobile-nav-item svg {

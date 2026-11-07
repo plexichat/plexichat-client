@@ -16,7 +16,7 @@ html {
 }
 
 body {
-    min-height: 100vh;
+    min-height: 100dvh;
     line-height: var(--leading-normal);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -52,13 +52,44 @@ h1, h2, h3, h4, h5, h6 {
     font-weight: inherit;
 }
 
-/* Remove default focus outline, we'll add custom ones */
-:focus {
+/* Mouse focus keeps no ring; keyboard users get the ring below. */
+:focus:not(:focus-visible) {
     outline: none;
 }
 
 /* Accessible focus for keyboard navigation */
 :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+/* Forced-colors mode (Windows High Contrast): shadows disappear, so use a
+   real outline that survives forced-colors. */
+@media (forced-colors: active) {
+    :focus-visible {
+        outline: 2px solid CanvasText;
+        outline-offset: 2px;
+    }
+}
+
+/* Keyboard skip link: off-screen until focused, then pinned to the top-left
+   above the app chrome. */
+.skip-link {
+    position: fixed;
+    top: var(--space-2, 8px);
+    left: var(--space-2, 8px);
+    z-index: var(--z-toast);
+    padding: 10px 16px;
+    border-radius: var(--radius-md, 8px);
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    transform: translateY(-200%);
+    transition: transform var(--transition-fast);
+}
+
+.skip-link:focus-visible {
+    transform: translateY(0);
     outline: 2px solid var(--ring);
     outline-offset: 2px;
 }

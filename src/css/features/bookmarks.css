@@ -39,7 +39,7 @@
     background: var(--accent);
     border-radius: var(--radius);
     color: #fff;
-    font-size: 14px;
+    font-size: var(--text-sm);
 }
 
 #bookmarks-list .feature-item-content {
@@ -48,7 +48,7 @@
 }
 
 #bookmarks-list .feature-item-title {
-    font-size: 14px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-primary);
     line-height: 1.4;
@@ -56,7 +56,7 @@
 }
 
 #bookmarks-list .feature-item-preview {
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--text-muted);
     line-height: 1.4;
     display: -webkit-box;
@@ -67,7 +67,7 @@
 }
 
 #bookmarks-list .feature-item-meta {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     color: var(--text-muted);
 }
 
@@ -83,8 +83,8 @@
     border-radius: var(--radius-sm);
     color: var(--text-muted);
     cursor: pointer;
-    transition: all 0.15s ease;
-    font-size: 14px;
+    transition: background-color, border-color, color, box-shadow, transform, opacity 0.15s ease;
+    font-size: var(--text-sm);
 }
 
 #bookmarks-list .feature-item-remove:hover {

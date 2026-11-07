@@ -3,7 +3,7 @@
  *
  * Full dark-theme code editor with syntax highlighting, line numbers,
  * find/replace bar, toolbar, and status bar. Uses Plexichat colors
- * (bg #0b0f19, surface #111827, border #1f2937, accent #6366f1).
+ * (bg var(--bg-primary), surface var(--bg-secondary), border var(--bg-tertiary), accent var(--accent)).
  */
 
 /* ==================== Container ==================== */
@@ -29,8 +29,8 @@
   flex-shrink: 0;
   overflow: hidden;
   position: relative;
-  background: var(--plexiscript-bg, #0b0f19);
-  border-left: 1px solid #1f2937;
+  background: var(--plexiscript-bg, var(--bg-primary));
+  border-left: 1px solid var(--bg-tertiary);
 }
 
 .plexiscript-minimap-code {
@@ -39,7 +39,7 @@
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
   font-size: 1.5px;
   line-height: 1;
-  color: var(--plexiscript-fg, #e6e6e6);
+  color: var(--plexiscript-fg, var(--text-primary));
   opacity: 0.7;
   white-space: pre;
   user-select: none;
@@ -53,7 +53,7 @@
   right: 0;
   top: 0;
   background: rgb(99 102 241 / 0.12);
-  border-left: 2px solid #6366f1;
+  border-left: 2px solid var(--accent);
   pointer-events: none;
   box-sizing: border-box;
 }
@@ -64,8 +64,8 @@
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  background: #111827;
-  border-bottom: 1px solid #1f2937;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--bg-tertiary);
   flex-shrink: 0;
   flex-wrap: wrap;
   user-select: none;
@@ -76,7 +76,7 @@
   align-items: center;
   gap: 2px;
   padding: 0 6px;
-  border-right: 1px solid #1f2937;
+  border-right: 1px solid var(--bg-tertiary);
 }
 
 .plexiscript-toolbar-group:last-child {
@@ -92,26 +92,26 @@
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--text-primary);
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--text-sm);
   padding: 0;
   transition: background 0.15s, color 0.15s;
 }
 
 .plexiscript-tb-btn:hover {
-  background: #1f2937;
-  color: #fff;
+  background: var(--bg-tertiary);
+  color: var(--color-primary-contrast, #fff);
 }
 
 .plexiscript-tb-btn:active {
-  background: #6366f1;
-  color: #fff;
+  background: var(--accent);
+  color: var(--color-primary-contrast, #fff);
 }
 
 .plexiscript-tb-btn.active {
   background: rgb(99, 102, 241, 0.2);
-  color: #6366f1;
+  color: var(--accent);
 }
 
 .plexiscript-tb-btn:disabled {
@@ -121,29 +121,28 @@
 
 .plexiscript-tb-select {
   padding: 4px 6px;
-  font-size: 11px;
-  color: #e6e6e6;
-  background: #1f2937;
-  border: 1px solid #374151;
+  font-size: var(--text-2xs);
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
   cursor: pointer;
   max-width: 120px;
   font-family: inherit;
-  outline: none;
 }
 
 .plexiscript-tb-select:focus {
-  border-color: #6366f1;
+  border-color: var(--accent);
 }
 
 .plexiscript-tb-select option {
-  background: #111827;
-  color: #e6e6e6;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
 }
 
 .plexiscript-tb-label {
-  font-size: 11px;
-  color: #e6e6e6;
+  font-size: var(--text-2xs);
+  color: var(--text-primary);
   min-width: 20px;
   text-align: center;
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
@@ -163,33 +162,32 @@
   width: 44px;
   min-width: 44px;
   background: #0f172a;
-  color: #6b7280;
+  color: var(--text-muted);
   text-align: right;
   padding: 8px 8px 8px 0;
   user-select: none;
   overflow: hidden;
-  border-right: 1px solid #1f2937;
+  border-right: 1px solid var(--bg-tertiary);
   flex-shrink: 0;
 }
 
 .plexiscript-line-num {
   line-height: 1.5;
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
   padding-right: 4px;
-  color: #6b7280;
+  color: var(--text-muted);
 }
 
 /* ==================== Editor ==================== */
 .plexiscript-editor {
   flex: 1;
-  background: var(--plexiscript-bg, #0b0f19);
-  color: var(--plexiscript-fg, #e6e6e6);
+  background: var(--plexiscript-bg, var(--bg-primary));
+  color: var(--plexiscript-fg, var(--text-primary));
   font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   padding: 8px 12px;
-  outline: none;
   white-space: pre;
   overflow: auto;
   tab-size: 4;
@@ -205,16 +203,16 @@
 }
 
 .plexiscript-editor::-webkit-scrollbar-track {
-  background: #0b0f19;
+  background: var(--bg-primary);
 }
 
 .plexiscript-editor::-webkit-scrollbar-thumb {
-  background: #1f2937;
+  background: var(--bg-tertiary);
   border-radius: 4px;
 }
 
 .plexiscript-editor::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: var(--border-strong);
 }
 
 .plexiscript-editor[contenteditable="false"] {
@@ -228,8 +226,8 @@
   align-items: center;
   gap: 6px;
   padding: 4px 8px;
-  background: #1f2937;
-  border-bottom: 1px solid #374151;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-strong);
   flex-shrink: 0;
   flex-wrap: wrap;
 }
@@ -240,23 +238,22 @@
 
 .plexiscript-find-input {
   padding: 3px 8px;
-  font-size: 12px;
-  color: #e6e6e6;
-  background: #111827;
-  border: 1px solid #374151;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
-  outline: none;
   font-family: inherit;
   min-width: 140px;
 }
 
 .plexiscript-find-input:focus {
-  border-color: #6366f1;
+  border-color: var(--accent);
 }
 
 .plexiscript-findbar .find-count {
-  color: #9ca3af;
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--text-2xs);
   min-width: 30px;
   text-align: center;
 }
@@ -268,10 +265,10 @@
   width: 26px;
   height: 24px;
   padding: 0;
-  font-size: 12px;
-  color: #e6e6e6;
-  background: #374151;
-  border: 1px solid #4b5563;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  background: var(--border-strong);
+  border: 1px solid var(--border-strong);
   border-radius: 4px;
   cursor: pointer;
   font-family: inherit;
@@ -279,12 +276,12 @@
 }
 
 .plexiscript-find-btn:hover {
-  background: #4b5563;
+  background: var(--border-strong);
 }
 
 /* ==================== Syntax Highlighting ==================== */
 .syn-keyword {
-  color: #6366f1;
+  color: var(--accent);
 }
 
 .syn-string {
@@ -292,12 +289,12 @@
 }
 
 .syn-comment {
-  color: #6b7280;
+  color: var(--text-muted);
   font-style: italic;
 }
 
 .syn-number {
-  color: #f59e0b;
+  color: var(--warning);
 }
 
 /* ==================== Status Bar ==================== */
@@ -306,11 +303,11 @@
   align-items: center;
   gap: 16px;
   padding: 4px 12px;
-  border-top: 1px solid #1f2937;
+  border-top: 1px solid var(--bg-tertiary);
   background: #0f172a;
   flex-shrink: 0;
-  font-size: 11px;
-  color: #9ca3af;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
   overflow: hidden;
   white-space: nowrap;
 }
@@ -322,7 +319,7 @@
 }
 
 .plexiscript-statusbar i {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* ==================== Terminal ==================== */
@@ -331,8 +328,8 @@
   min-height: 60px;
   display: flex;
   flex-direction: column;
-  background: #0a0e14;
-  border-top: 1px solid #1f2937;
+  background: var(--bg-primary);
+  border-top: 1px solid var(--bg-tertiary);
   flex-shrink: 0;
 }
 
@@ -345,9 +342,9 @@
   align-items: center;
   justify-content: space-between;
   padding: 2px 8px;
-  font-size: 11px;
-  color: #9ca3af;
-  border-bottom: 1px solid #1f2937;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--bg-tertiary);
   user-select: none;
 }
 
@@ -356,22 +353,22 @@
   overflow-y: auto;
   padding: 4px 8px;
   font-family: 'Fira Code', Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
 }
 
 .plexiscript-terminal-line {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: #d4d4d4;
+  color: var(--text-primary);
 }
 
 .plexiscript-terminal-line.cmd {
-  color: #6366f1;
+  color: var(--accent);
 }
 
 .plexiscript-terminal-line.error {
-  color: #f87171;
+  color: var(--error);
 }
 
 /* ==================== IntelliSense popup ==================== */
@@ -381,8 +378,8 @@
   min-width: 220px;
   max-height: 260px;
   overflow-y: auto;
-  background: #111827;
-  border: 1px solid #1f2937;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
   border-radius: 8px;
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
   padding: 4px;
@@ -392,15 +389,15 @@
   padding: 4px 8px;
   border-radius: 4px;
   font-family: 'Fira Code', Consolas, monospace;
-  font-size: 12px;
-  color: #d4d4d4;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
 .plexiscript-completion-item:hover,
 .plexiscript-completion-item.active {
   background: rgb(99 102 241 / 0.2);
-  color: #fff;
+  color: var(--color-primary-contrast, #fff);
 }
 
 /* ==================== Multi-file tabs ==================== */
@@ -408,10 +405,10 @@
   display: flex;
   gap: 2px;
   padding: 4px 8px 0;
-  background: #0b0f19;
+  background: var(--bg-primary);
   overflow-x: auto;
   flex-shrink: 0;
-  border-bottom: 1px solid #1f2937;
+  border-bottom: 1px solid var(--bg-tertiary);
 }
 
 .plexiscript-file-tab {
@@ -419,18 +416,18 @@
   align-items: center;
   gap: 6px;
   padding: 4px 6px 4px 10px;
-  background: #111827;
-  border: 1px solid #1f2937;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
-  font-size: 12px;
-  color: #9ca3af;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
 .plexiscript-file-tab.active {
   background: #0f172a;
-  color: #e5e7eb;
+  color: var(--border);
 }
 
 .plexiscript-file-tab-label {
@@ -446,7 +443,7 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1;
   padding: 0 2px;
   cursor: pointer;
@@ -455,19 +452,19 @@
 
 .plexiscript-file-tab-close:hover {
   opacity: 1;
-  color: #f87171;
+  color: var(--error);
 }
 
 /* ==================== Overlays (commit panel, diff, debugger) ==================== */
 .plexiscript-overlay {
   position: fixed;
   z-index: 100001;
-  background: #111827;
-  border: 1px solid #1f2937;
+  background: var(--bg-secondary);
+  border: 1px solid var(--bg-tertiary);
   border-radius: 10px;
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.55);
   padding: 12px;
-  color: #e5e7eb;
+  color: var(--border);
   font-family: system-ui, sans-serif;
 }
 
@@ -498,7 +495,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .plexiscript-overlay-head .icon-btn {
@@ -506,7 +503,7 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 18px;
+  font-size: var(--text-lg);
   cursor: pointer;
 }
 
@@ -533,7 +530,7 @@
   gap: 8px;
   padding: 8px;
   background: #0f172a;
-  border: 1px solid #1f2937;
+  border: 1px solid var(--bg-tertiary);
   border-radius: 8px;
 }
 
@@ -545,34 +542,34 @@
 }
 
 .plexiscript-commit-meta strong {
-  font-size: 12px;
+  font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .plexiscript-commit-meta span {
-  font-size: 10px;
-  color: #6b7280;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
 }
 
 .plexiscript-overlay-empty {
-  font-size: 12px;
-  color: #6b7280;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
   margin: 4px 0;
 }
 
 .plexiscript-diff-view {
   margin: 0;
   padding: 10px;
-  background: #0a0e14;
-  border: 1px solid #1f2937;
+  background: var(--bg-primary);
+  border: 1px solid var(--bg-tertiary);
   border-radius: 8px;
   font-family: 'Fira Code', Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   overflow: auto;
-  color: #d4d4d4;
+  color: var(--text-primary);
 }
 
 .plexiscript-debug-overlay {
@@ -588,11 +585,11 @@
 }
 
 .plexiscript-debug-header strong {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .plexiscript-debug-overlay.is-paused .plexiscript-debug-header strong {
-  color: #fbbf24;
+  color: var(--warning);
 }
 
 .plexiscript-debug-controls {
@@ -614,7 +611,7 @@
 
 .plexiscript-debug-col {
   background: #0f172a;
-  border: 1px solid #1f2937;
+  border: 1px solid var(--bg-tertiary);
   border-radius: 8px;
   padding: 8px;
   min-height: 0;
@@ -622,8 +619,8 @@
 
 .plexiscript-debug-col h4 {
   margin: 0 0 6px;
-  font-size: 11px;
-  color: #9ca3af;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
 }
 
 .plexiscript-debug-source {
@@ -636,8 +633,8 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 11px;
-  color: #9ca3af;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
   max-height: 120px;
   overflow: auto;
 }
@@ -652,15 +649,15 @@
   appearance: none;
   border: 0;
   background: transparent;
-  color: #f87171;
+  color: var(--error);
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1;
   padding: 0 2px;
 }
 
 .plexiscript-debug-frame {
-  color: #93c5fd;
+  color: var(--accent);
 }
 
 .plexiscript-debug-var {
@@ -674,21 +671,21 @@
 }
 
 .plexiscript-debug-var-val {
-  color: #86efac;
+  color: var(--success);
   overflow-wrap: anywhere;
 }
 
 .plexiscript-debug-code {
   margin: 0;
   padding: 8px;
-  background: #0a0e14;
-  border: 1px solid #1f2937;
+  background: var(--bg-primary);
+  border: 1px solid var(--bg-tertiary);
   border-radius: 6px;
   font-family: 'Fira Code', Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.5;
   overflow: auto;
-  color: #d4d4d4;
+  color: var(--text-primary);
   white-space: pre;
 }
 
@@ -717,9 +714,9 @@
   gap: 2px;
   padding: 8px;
   background: #0f172a;
-  border: 1px solid #1f2937;
+  border: 1px solid var(--bg-tertiary);
   border-radius: 8px;
-  color: #e5e7eb;
+  color: var(--border);
   cursor: pointer;
   text-align: left;
   font-family: inherit;
@@ -730,19 +727,19 @@
 }
 
 .plexiscript-stash-row-title {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 
 .plexiscript-stash-row-sub {
-  font-size: 10px;
-  color: #6b7280;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
 }
 
 .plexiscript-statusbar .breakpoint-chip {
   padding: 1px 8px;
   border-radius: 999px;
   background: rgb(251 191 36 / 0.15);
-  color: #fbbf24;
+  color: var(--warning);
 }
 
 .plexiscript-statusbar .presence-badge {
@@ -750,7 +747,7 @@
   border-radius: 999px;
   background: rgb(99 102 241 / 0.15);
   color: #a5b4fc;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   white-space: nowrap;
 }
 
@@ -774,9 +771,9 @@
   left: 0;
   padding: 0 4px;
   border-radius: 3px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   line-height: 1.4;
-  color: #fff;
+  color: var(--color-primary-contrast, #fff);
   pointer-events: none;
   white-space: nowrap;
 }
@@ -794,7 +791,7 @@
 
   .plexiscript-tb-select {
     max-width: 80px;
-    font-size: 10px;
+    font-size: var(--text-2xs);
   }
 
   .plexiscript-gutter {
@@ -804,6 +801,6 @@
 
   .plexiscript-statusbar {
     gap: 8px;
-    font-size: 10px;
+    font-size: var(--text-2xs);
   }
 }

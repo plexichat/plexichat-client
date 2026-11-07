@@ -5,14 +5,13 @@
 /* ==================== App Container ====================
    The shell is a flex column so in-flow chrome above it (the provisional
    licence banner) takes its natural height and the app fills the rest of the
-   viewport. With a fixed `height: 100vh` on the container the banner used to
+   viewport. With a fixed `height: 100dvh` on the container the banner used to
    push the shell past the viewport, and `overflow: hidden` then clipped the
    bottom of the composer. `100dvh` keeps the shell matched to the visible
    viewport when mobile browser chrome collapses. */
 .app-page {
     display: flex;
     flex-direction: column;
-    height: 100vh;
     height: 100dvh;
     overflow: hidden;
 }
@@ -76,7 +75,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 100vh;
+    min-height: 100dvh;
     background:
         radial-gradient(1200px 600px at 70% -10%, rgb(var(--accent-rgb), 0.07), transparent 60%),
         radial-gradient(900px 500px at 10% 110%, rgb(var(--accent-rgb), 0.05), transparent 55%),
@@ -96,7 +95,7 @@
 
 .settings-container {
     display: flex;
-    height: 100vh;
+    height: 100dvh;
 }
 
 .settings-layout {

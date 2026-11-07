@@ -38,7 +38,7 @@
 }
 
 .artifact-editor-title-wrap i {
-    font-size: 20px;
+    font-size: var(--text-xl);
     color: var(--accent);
 }
 
@@ -137,7 +137,7 @@
 }
 
 .artifact-editor-conflict i {
-    font-size: 16px;
+    font-size: var(--text-base);
 }
 
 .artifact-editor-conflict-msg {
@@ -159,7 +159,7 @@
 
 .artifact-editor-body .cm-editor {
     height: 100%;
-    font-size: 13px;
+    font-size: 0.8125rem;
 }
 
 .artifact-editor-body .cm-scroller {
@@ -168,5 +168,6 @@
 }
 
 .artifact-editor-body .cm-editor.cm-focused {
-    outline: none;
+    box-shadow: 0 0 0 2px var(--ring);
+    border-radius: var(--radius-sm);
 }

@@ -338,7 +338,6 @@
 .plexisum-context-menu button:focus-visible {
     background: var(--bg-hover);
     color: var(--accent);
-    outline: none;
 }
 
 /* Load-more overlay inside the Univer host: the engine owns the host surface,
@@ -389,7 +388,6 @@
 .plexisum-format-btn:hover,
 .plexisum-format-btn:focus-visible {
     background: var(--bg-hover);
-    outline: none;
 }
 
 .plexisum-format-btn.is-active {
@@ -704,7 +702,7 @@
 }
 
 .plexisum-col-header-icon {
-    font-size: 10px;
+    font-size: var(--text-2xs);
     opacity: 0.7;
 }
 

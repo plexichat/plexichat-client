@@ -38,7 +38,7 @@
     align-items: center;
     justify-content: center;
     color: white;
-    font-size: 20px;
+    font-size: var(--text-xl);
     transition: var(--transition);
 }
 
@@ -80,14 +80,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 36px;
+    font-size: 2.25rem;
     font-weight: 700;
     color: white;
     box-shadow: 0 4px 12px rgb(0, 0, 0, 0.2);
 }
 
 .profile-avatar .avatar-initials {
-    font-size: 36px;
+    font-size: 2.25rem;
     font-weight: 700;
     color: white;
     line-height: 1;
@@ -118,7 +118,7 @@
 }
 
 .profile-username {
-    font-size: 22px;
+    font-size: 1.375rem;
     font-weight: 700;
     color: var(--text-primary);
     margin: 0 0 4px;
@@ -126,7 +126,7 @@
 }
 
 .profile-user-id {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     font-family: var(--font-mono);
     display: block;
@@ -134,7 +134,7 @@
 }
 
 .profile-status {
-    font-size: 14px;
+    font-size: var(--text-sm);
     color: var(--text-secondary);
     padding: 6px 12px;
     background: var(--bg-tertiary);
@@ -167,7 +167,7 @@
     padding: 6px 12px;
     background: var(--bg-tertiary);
     border-radius: var(--radius-lg);
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 500;
     color: var(--text-primary);
     transition: var(--transition);
@@ -180,7 +180,7 @@
 }
 
 .badge-icon {
-    font-size: 14px;
+    font-size: var(--text-sm);
 }
 
 .badge-name {
@@ -248,13 +248,13 @@
 }
 
 .detail-label {
-    font-size: 12px;
+    font-size: var(--text-xs);
     font-weight: 600;
     color: var(--text-muted);
 }
 
 .detail-value {
-    font-size: 14px;
+    font-size: var(--text-sm);
     color: var(--text-primary);
 }
 
@@ -275,7 +275,7 @@
 }
 
 .profile-self-label {
-    font-size: 14px;
+    font-size: var(--text-sm);
     color: var(--text-muted);
     font-style: italic;
     padding: 8px 16px;
@@ -324,17 +324,17 @@
 }
 
 .tier-tooltip-icon {
-    font-size: 18px;
+    font-size: var(--text-lg);
 }
 
 .tier-tooltip-name {
-    font-size: 14px;
+    font-size: var(--text-sm);
     font-weight: 600;
     text-transform: capitalize;
 }
 
 .tier-tooltip-subtitle {
-    font-size: 11px;
+    font-size: var(--text-2xs);
     font-weight: 600;
     color: var(--text-muted);
     padding: 8px 16px 4px;
@@ -352,7 +352,7 @@
     justify-content: space-between;
     align-items: center;
     padding: 6px 16px;
-    font-size: 12px;
+    font-size: var(--text-xs);
 }
 
 .tier-limit-row:hover {

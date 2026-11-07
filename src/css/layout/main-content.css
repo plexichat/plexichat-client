@@ -105,7 +105,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-sm);
-    font-size: 13px;
+    font-size: 0.8125rem;
     color: var(--accent-ink);
     font-weight: 500;
 }
@@ -269,7 +269,7 @@
 .empty-state i,
 .empty-state svg,
 .empty-state .empty-icon {
-    font-size: 28px;
+    font-size: 1.75rem;
     color: var(--color-primary, var(--accent));
     opacity: 0.9;
 }
