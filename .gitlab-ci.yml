@@ -114,7 +114,10 @@ security:secret_detection:
     max: 2
     when:
       - runner_system_failure
-      - stuck_or_timeout_failure
+      - stuck_pending_with_matching_runners
+      - stuck_pending_no_matching_runners
+      - no_updates_running
+      - no_updates_canceling
       - api_failure
   # Blocking, like the backend's secret_detection job. With this advisory too,
   # neither of the repository's secret scanners could fail a pipeline. The
