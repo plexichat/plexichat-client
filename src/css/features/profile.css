@@ -5,10 +5,16 @@
 
 /* ==================== Profile Modal ==================== */
 .modal-profile {
-    max-width: 360px;
+    /* The modal root must span the viewport so its overlay and backdrop cover
+       the whole screen. The previous max-width here constrained the entire
+       fixed-position modal to a narrow strip on the left. */
+    width: 100%;
+    max-width: none;
 }
 
 .modal-profile .modal-content {
+    width: min(400px, calc(100vw - 32px));
+    max-width: 400px;
     padding: 0;
     overflow: hidden;
     border-radius: var(--radius-lg);
@@ -44,6 +50,15 @@
 
 .modal-profile .close-btn:hover {
     background: rgb(0, 0, 0, 0.7);
+}
+
+@media (width <= 600px) {
+    .modal-profile .modal-content {
+        width: calc(100% - 32px);
+        max-width: none;
+        margin: 16px;
+        max-height: calc(100dvh - 32px);
+    }
 }
 
 /* ==================== Profile Content ==================== */
