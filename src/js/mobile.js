@@ -338,11 +338,8 @@ var MobileManager = window.MobileManager || {
                     break;
                 case 'nav-suite':
                     this.closeAllSidebars();
-                    if (typeof window.openSuiteHome === 'function') {
-                        void window.openSuiteHome();
-                    } else {
-                        window.location.hash = 'app=plexichat';
-                    }
+                    // Open the standalone suite so the rail and ribbon persist.
+                    window.location.href = '/suite';
                     break;
                 case 'nav-settings':
                     window.location.href = '/settings';

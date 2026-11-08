@@ -38,6 +38,7 @@
 
 .suite-frame {
     display: flex;
+    position: relative;
     width: 100%;
     height: 100dvh;
     background: var(--bg-primary);
@@ -48,7 +49,7 @@
 
 .suite-rail {
     flex: 0 0 auto;
-    width: 208px;
+    width: 72px;
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
@@ -85,6 +86,17 @@
     box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
+.suite-rail-brand img {
+    width: 30px;
+    height: 30px;
+    display: block;
+    border-radius: 8px;
+}
+
+.suite-rail-label {
+    display: none;
+}
+
 .suite-rail-nav,
 .suite-rail-footer {
     display: flex;
@@ -99,8 +111,9 @@
 .suite-rail-item {
     display: flex;
     align-items: center;
+    justify-content: center;
     gap: var(--space-sm);
-    padding: 10px 12px;
+    padding: 10px;
     border: none;
     border-radius: var(--sq-sm);
     corner-shape: var(--corner-smoothing);
@@ -146,8 +159,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-lg);
-    min-height: 60px;
-    padding: var(--space-sm) var(--space-xl);
+    min-height: 56px;
+    padding: 8px 20px;
     border-bottom: 1px solid var(--border);
     background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
     backdrop-filter: blur(16px);
@@ -241,6 +254,7 @@
    replaces the shell's own header (hidden below to avoid duplicates). */
 .suite-page .plexisuite-shell {
     flex: 1 1 0;
+    width: 100%;
     min-width: 0;
     min-height: 0;
     height: 100%;
@@ -264,17 +278,14 @@
 }
 
 .suite-page .plexisuite-content {
-    padding: var(--space-lg) var(--space-xl);
-    max-width: 1400px;
-    margin: 0 auto;
+    padding: 0;
+    max-width: none;
+    margin: 0;
     width: 100%;
+    height: 100%;
 }
 
 /* Workspace mode needs the full stage edge-to-edge for editor canvases. */
-.suite-page .plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
-    max-width: none;
-    padding: var(--space-md);
-}
 
 /* The chat app's fixed mobile nav does not exist on this page. */
 .suite-page .mobile-nav {
@@ -285,7 +296,7 @@
 
 @media (width <= 900px) {
     .suite-rail {
-        width: 64px;
+        width: 60px;
         padding: var(--space-sm) var(--space-xs);
     }
 
@@ -303,6 +314,367 @@
     }
 
     .suite-page .plexisuite-content {
-        padding: var(--space-md);
+        padding: 0;
+    }
+}
+
+/* ---------- Persistent ribbon ---------- */
+
+.suite-ribbon {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--bg-secondary) 94%, transparent);
+    overflow-x: auto;
+}
+
+.suite-ribbon-app {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px 0 4px;
+    margin-right: 4px;
+    border-right: 1px solid var(--border);
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.suite-ribbon-app i {
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.suite-ribbon-group {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 14px;
+    border-right: 1px solid var(--border);
+}
+
+.suite-ribbon-group:last-child {
+    border-right: 0;
+}
+
+.suite-ribbon-group-right {
+    margin-left: auto;
+}
+
+.suite-ribbon-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.suite-ribbon-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.suite-ribbon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: var(--sq-sm);
+    corner-shape: var(--corner-smoothing);
+    background: transparent;
+    color: var(--text-secondary);
+    font: inherit;
+    font-size: 0.82rem;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.suite-ribbon-btn:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.suite-ribbon-btn.is-primary {
+    background: var(--accent);
+    color: var(--color-primary-contrast);
+}
+
+.suite-ribbon-btn.is-primary:hover {
+    background: var(--accent-strong, var(--accent));
+    color: var(--color-primary-contrast);
+}
+
+.suite-ribbon-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.suite-ribbon-btn i {
+    font-size: 1rem;
+}
+
+.suite-settings {
+    position: relative;
+}
+
+.suite-settings-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: var(--z-dropdown);
+    min-width: 210px;
+    display: flex;
+    flex-direction: column;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--sq-lg);
+    corner-shape: var(--corner-smoothing);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-menu);
+}
+
+.suite-settings-menu.hidden {
+    display: none;
+}
+
+.suite-settings-menu a,
+.suite-settings-menu button {
+    display: block;
+    width: 100%;
+    padding: 8px 10px;
+    border: 0;
+    border-radius: var(--sq-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    font-size: 0.85rem;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.suite-settings-menu a:hover,
+.suite-settings-menu button:hover {
+    background: var(--surface-hover);
+}
+
+.suite-settings-heading {
+    margin: 8px 10px 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.suite-settings-sep {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--border);
+}
+
+/* ---------- M365-style compact home + full-width app stage ---------- */
+
+.suite-page .plexisuite-hero {
+    min-height: 0;
+    align-items: center;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    box-shadow: none;
+}
+
+.suite-page .plexisuite-hero-icon {
+    padding: 10px;
+    font-size: 1.4rem;
+}
+
+.suite-page .plexisuite-hero h2 {
+    font-size: 1.25rem;
+}
+
+.suite-page .plexisuite-hero p:last-child {
+    margin-top: 4px;
+    max-width: none;
+    font-size: 0.9rem;
+}
+
+.suite-page .plexisuite-app-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+}
+
+.suite-page .plexisuite-shell.plexisuite-workspace-mode .plexisuite-content {
+    max-width: none;
+    padding: 0;
+    height: 100%;
+}
+
+.suite-page .plexisuite-shell.plexisuite-workspace-mode .plexisuite-recent-grid {
+    width: 100%;
+}
+
+.suite-page .plexisum-workspace.plexisuite-domain-workspace {
+    padding: var(--space-sm);
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+}
+
+/* ---------- M365-style app picker (opened by the Plexichat mark) ---------- */
+
+.suite-app-picker {
+    position: absolute;
+    top: 14px;
+    left: 84px;
+    z-index: var(--z-dropdown, 1000);
+    display: flex;
+    flex-direction: column;
+    width: min(580px, calc(100vw - 100px));
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-xl, 0 24px 64px rgb(0 0 0 / 0.35));
+}
+
+.suite-app-picker.hidden {
+    display: none;
+}
+
+.suite-app-picker-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 2px 4px 14px;
+}
+
+.suite-app-picker-head strong {
+    font-size: var(--text-lg);
+}
+
+.suite-app-picker-head span {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.suite-app-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.suite-app-picker-app {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.suite-app-picker-app:hover,
+.suite-app-picker-app:focus-visible {
+    border-color: var(--border);
+    background: var(--surface-hover);
+    outline: none;
+}
+
+.suite-app-picker-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.suite-app-picker-copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.suite-app-picker-copy strong {
+    font-size: var(--text-sm);
+}
+
+.suite-app-picker-copy span {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.suite-app-picker-footer {
+    display: flex;
+    gap: 14px;
+    margin-top: 14px;
+    padding: 12px 4px 0;
+    border-top: 1px solid var(--border);
+    font-size: var(--text-xs);
+}
+
+.suite-app-picker-footer button {
+    border: 0;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+}
+
+.suite-app-picker-footer a {
+    color: var(--text-secondary);
+    text-decoration: none;
+}
+
+.suite-app-picker-footer a:hover,
+.suite-app-picker-footer button:hover {
+    color: var(--accent);
+}
+
+@media (width <= 900px) {
+    .suite-app-picker {
+        top: 10px;
+        left: 68px;
+        width: min(540px, calc(100vw - 76px));
+    }
+
+    .suite-app-picker-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (width <= 560px) {
+    .suite-app-picker {
+        top: 64px;
+        right: 8px;
+        left: 8px;
+        width: auto;
+    }
+
+    .suite-app-picker-grid {
+        grid-template-columns: 1fr;
     }
 }
