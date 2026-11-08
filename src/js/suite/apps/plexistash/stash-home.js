@@ -8,6 +8,7 @@
  */
 
 import { ensureStashDropzone } from './upload.js';
+import { formatStorageBytes, getStorageQuota } from '../../../api/storage-quota.js';
 
 // Activate drag-and-drop upload for the Stash home as soon as this module is
 // loaded in a browser context (no-op outside the DOM, idempotent).
@@ -413,107 +414,302 @@ export function renderStashDashboard({
     onNewLink,
     onNewNote,
     onNewFolder,
+    onRefresh,
+    viewMode = 'grid',
+    onViewModeChange,
+    sort = 'modified',
+    onSortChange,
+    selectedCount = 0,
+    onBulkAction,
+    onClearSelection,
 } = {}) {
-    const dash = document.createElement('div');
-    dash.className = 'plexistash-dashboard';
+    const root = document.createElement('div');
+    root.className = 'plexistash-filemanager';
 
-    // Filter tabs (All / Favorites / Personal / Server)
-    const tabs = document.createElement('div');
-    tabs.className = 'plexistash-tabs';
-    tabs.setAttribute('role', 'tablist');
-    tabs.setAttribute('aria-label', 'Stash filters');
+    // ── Left rail: views, collections, storage ─────────────────────────────
+    const sidebar = document.createElement('aside');
+    sidebar.className = 'plexistash-sidebar';
+    sidebar.setAttribute('aria-label', 'Stash navigation');
+
+    const brand = document.createElement('div');
+    brand.className = 'plexistash-sidebar-brand';
+    const brandIcon = iconElement('vault');
+    brandIcon.classList.add('plexistash-sidebar-brand-icon');
+    const brandCopy = document.createElement('div');
+    const brandTitle = document.createElement('strong');
+    brandTitle.textContent = 'Stash';
+    const brandDetail = document.createElement('span');
+    brandDetail.textContent = 'PlexiSuite files';
+    brandCopy.append(brandTitle, brandDetail);
+    brand.append(brandIcon, brandCopy);
+    sidebar.appendChild(brand);
+
+    const views = document.createElement('nav');
+    views.className = 'plexistash-views';
+    views.setAttribute('aria-label', 'Stash views');
+    const viewIcons = { '': 'house', pinned: 'bookmark-simple', personal: 'user', server: 'hard-drives' };
     for (const scope of scopes) {
-        const tab = document.createElement('button');
-        tab.type = 'button';
-        tab.className = 'plexistash-tab';
-        tab.dataset.scope = scope.id || 'all';
-        tab.setAttribute('role', 'tab');
-        tab.setAttribute('aria-selected', String((scope.id || '') === activeScope));
-        if ((scope.id || '') === activeScope) tab.classList.add('is-active');
-        tab.textContent = scope.label;
-        tab.addEventListener('click', () => {
-            if ((scope.id || '') === activeScope) return;
-            onSelectScope?.(scope.id || '');
-        });
-        tabs.appendChild(tab);
+        const scopeId = scope.id || '';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'plexistash-view-item';
+        button.dataset.scope = scopeId || 'all';
+        if (scopeId === activeScope && !activeCollectionId) button.classList.add('is-active');
+        button.append(
+            iconElement(viewIcons[scopeId] || 'folder'),
+            document.createTextNode(scope.label),
+        );
+        button.addEventListener('click', () => onSelectScope?.(scopeId));
+        views.appendChild(button);
     }
-    dash.appendChild(tabs);
+    sidebar.appendChild(views);
 
-    // Collection breadcrumb when the home is filtered to one collection.
+    const collectionsHead = document.createElement('div');
+    collectionsHead.className = 'plexistash-sidebar-heading';
+    const collectionsLabel = document.createElement('span');
+    collectionsLabel.textContent = 'Collections';
+    const newCollection = document.createElement('button');
+    newCollection.type = 'button';
+    newCollection.className = 'plexistash-sidebar-add';
+    newCollection.title = 'New collection';
+    newCollection.setAttribute('aria-label', 'New collection');
+    newCollection.textContent = '+';
+    newCollection.addEventListener('click', () => onCreateCollection?.());
+    collectionsHead.append(collectionsLabel, newCollection);
+    sidebar.appendChild(collectionsHead);
+
+    const collectionList = document.createElement('nav');
+    collectionList.className = 'plexistash-collections';
+    collectionList.setAttribute('aria-label', 'Collections');
+    const allCollections = document.createElement('button');
+    allCollections.type = 'button';
+    allCollections.className = 'plexistash-view-item plexistash-collection';
+    allCollections.dataset.collectionId = '';
+    allCollections.classList.toggle('is-active', !activeCollectionId);
+    allCollections.append(iconElement('folders'), document.createTextNode('All collections'));
+    allCollections.addEventListener('click', () => onSelectCollection?.(null));
+    collectionList.appendChild(allCollections);
+    if (Array.isArray(collections)) {
+        for (const collection of collections) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'plexistash-view-item plexistash-collection';
+            button.dataset.collectionId = String(collection.id);
+            button.classList.toggle('is-active', String(collection.id) === String(activeCollectionId));
+            button.append(
+                iconElement('folder'),
+                document.createTextNode(collection.name || 'Untitled'),
+            );
+            if (collection.item_count != null) {
+                const count = document.createElement('span');
+                count.className = 'plexistash-view-count';
+                count.textContent = String(collection.item_count);
+                button.appendChild(count);
+            }
+            button.addEventListener('click', () => onSelectCollection?.(String(collection.id)));
+            collectionList.appendChild(button);
+        }
+    }
+    sidebar.appendChild(collectionList);
+
+    const storage = document.createElement('div');
+    storage.className = 'plexistash-storage';
+    storage.dataset.stashStorage = '';
+    storage.setAttribute('aria-live', 'polite');
+    storage.innerHTML = '<span class="plexistash-storage-loading">Loading storage...</span>';
+    sidebar.appendChild(storage);
+    root.appendChild(sidebar);
+
+    // ── Main pane: command ribbon, breadcrumb, selection, file host ────────
+    const main = document.createElement('section');
+    main.className = 'plexistash-main';
+
+    const ribbon = document.createElement('div');
+    ribbon.className = 'plexistash-commandbar';
+    ribbon.setAttribute('aria-label', 'File commands');
+
+    const createGroup = document.createElement('div');
+    createGroup.className = 'plexistash-command-group';
+    const createLabel = document.createElement('span');
+    createLabel.className = 'plexistash-command-label';
+    createLabel.textContent = 'Create';
+    const createRow = document.createElement('div');
+    createRow.className = 'plexistash-command-row';
+    const upload = commandButton('Upload', 'upload-simple', onUpload, true);
+    createRow.append(
+        upload,
+        commandButton('Folder', 'folder-plus', onNewFolder),
+        commandButton('Note', 'note', onNewNote),
+        commandButton('Link', 'link', onNewLink),
+    );
+    createGroup.append(createLabel, createRow);
+    ribbon.appendChild(createGroup);
+
+    const manageGroup = document.createElement('div');
+    manageGroup.className = 'plexistash-command-group';
+    const manageLabel = document.createElement('span');
+    manageLabel.className = 'plexistash-command-label';
+    manageLabel.textContent = 'Manage';
+    const manageRow = document.createElement('div');
+    manageRow.className = 'plexistash-command-row';
+    manageRow.appendChild(commandButton('Refresh', 'arrows-clockwise', onRefresh));
+    manageGroup.append(manageLabel, manageRow);
+    ribbon.appendChild(manageGroup);
+
+    const viewGroup = document.createElement('div');
+    viewGroup.className = 'plexistash-command-group plexistash-command-group-right';
+    const viewLabel = document.createElement('span');
+    viewLabel.className = 'plexistash-command-label';
+    viewLabel.textContent = 'View';
+    const viewRow = document.createElement('div');
+    viewRow.className = 'plexistash-command-row';
+    viewRow.appendChild(renderStashViewToggle(viewMode, onViewModeChange));
+    const sortSelect = document.createElement('select');
+    sortSelect.className = 'plexistash-sort-select';
+    sortSelect.setAttribute('aria-label', 'Sort files');
+    for (const optionDef of [
+        ['modified', 'Last modified'],
+        ['name', 'Name'],
+        ['size', 'Size'],
+    ]) {
+        const option = document.createElement('option');
+        option.value = optionDef[0];
+        option.textContent = optionDef[1];
+        if (sort === optionDef[0]) option.selected = true;
+        sortSelect.appendChild(option);
+    }
+    sortSelect.addEventListener('change', () => onSortChange?.(sortSelect.value));
+    viewRow.appendChild(sortSelect);
+    viewGroup.append(viewLabel, viewRow);
+    ribbon.appendChild(viewGroup);
+    main.appendChild(ribbon);
+
+    const context = document.createElement('div');
+    context.className = 'plexistash-contextbar';
     const breadcrumb = renderStashBreadcrumb({
         collections,
         activeCollectionId,
         onSelectCollection,
     });
-    if (breadcrumb) dash.appendChild(breadcrumb);
+    if (breadcrumb) context.appendChild(breadcrumb);
+    else {
+        const current = document.createElement('strong');
+        current.className = 'plexistash-context-title';
+        const active = scopes.find((scope) => (scope.id || '') === activeScope);
+        current.textContent = active?.label || 'All files';
+        context.appendChild(current);
+    }
+    const contextHint = document.createElement('span');
+    contextHint.className = 'plexistash-context-hint';
+    contextHint.textContent = 'Drag files anywhere to upload';
+    context.appendChild(contextHint);
+    main.appendChild(context);
 
-    const body = document.createElement('div');
-    body.className = 'plexistash-dashboard-body';
+    const selectionBar = document.createElement('div');
+    selectionBar.className = 'plexistash-selectionbar';
+    selectionBar.dataset.stashSelectionBar = '';
+    selectionBar.hidden = true;
+    const selectionText = document.createElement('strong');
+    selectionText.dataset.stashSelectionText = '';
+    selectionText.textContent = `${selectedCount} selected`;
+    const selectionActions = document.createElement('div');
+    selectionActions.className = 'plexistash-selection-actions';
+    selectionActions.append(
+        commandButton('Download', 'download-simple', () => onBulkAction?.('download')),
+        commandButton('Pin', 'push-pin', () => onBulkAction?.('pin')),
+        commandButton('Delete', 'trash', () => onBulkAction?.('delete'), false, 'plexistash-danger'),
+    );
+    const clear = commandButton('Clear', 'x', () => onClearSelection?.());
+    selectionActions.appendChild(clear);
+    selectionBar.append(selectionText, selectionActions);
+    main.appendChild(selectionBar);
 
-    // Collections sidebar
-    const sidebar = document.createElement('nav');
-    sidebar.className = 'plexistash-collections';
-    sidebar.setAttribute('aria-label', 'Collections');
+    const items = document.createElement('div');
+    items.className = 'plexistash-items';
+    items.dataset.stashItems = '';
+    main.appendChild(items);
 
-    const allItem = document.createElement('button');
-    allItem.type = 'button';
-    allItem.className = 'plexistash-collection';
-    allItem.dataset.collectionId = '';
-    allItem.textContent = 'All collections';
-    if (activeCollectionId === null || activeCollectionId === '') allItem.classList.add('is-active');
-    allItem.addEventListener('click', () => {
-        if (activeCollectionId === null || activeCollectionId === '') return;
-        onSelectCollection?.(null);
-    });
-    sidebar.appendChild(allItem);
+    const dropHint = document.createElement('div');
+    dropHint.className = 'plexistash-drop-hint';
+    dropHint.innerHTML = '<i class="ph ph-upload-simple" aria-hidden="true"></i><span>Drop files to upload</span>';
+    main.appendChild(dropHint);
 
-    if (Array.isArray(collections) && collections.length) {
-        for (const col of collections) {
-            const colBtn = document.createElement('button');
-            colBtn.type = 'button';
-            colBtn.className = 'plexistash-collection';
-            colBtn.dataset.collectionId = String(col.id);
-            const count = col.item_count != null ? ` (${col.item_count})` : '';
-            colBtn.textContent = `${col.name || 'Untitled'}${count}`;
-            if (String(col.id) === String(activeCollectionId)) colBtn.classList.add('is-active');
-            colBtn.addEventListener('click', () => {
-                if (String(col.id) === String(activeCollectionId)) return;
-                onSelectCollection?.(String(col.id));
-            });
-            sidebar.appendChild(colBtn);
+    root.appendChild(main);
+    return root;
+
+    function commandButton(label, icon, handler, primary = false, extraClass = '') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `plexistash-command${primary ? ' is-primary' : ''}${extraClass ? ` ${extraClass}` : ''}`;
+        button.append(iconElement(icon), document.createTextNode(` ${label}`));
+        if (typeof handler === 'function') button.addEventListener('click', handler);
+        else button.disabled = true;
+        return button;
+    }
+}
+
+function renderStashViewToggle(viewMode, onChange) {
+    const group = document.createElement('div');
+    group.className = 'plexistash-view-toggle';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'View mode');
+    for (const mode of STASH_VIEW_MODES) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'plexistash-view-toggle-btn';
+        button.dataset.viewMode = mode;
+        button.classList.toggle('is-active', viewMode === mode);
+        button.setAttribute('aria-pressed', String(viewMode === mode));
+        button.title = mode === 'grid' ? 'Grid view' : 'List view';
+        button.appendChild(iconElement(mode === 'grid' ? 'squares-four' : 'list-bullets'));
+        button.addEventListener('click', () => {
+            if (mode !== viewMode) onChange?.(mode);
+        });
+        group.appendChild(button);
+    }
+    return group;
+}
+
+/** Fill the sidebar storage card from the quota endpoint. */
+export async function hydrateStashStorage(container) {
+    const card = container?.querySelector?.('[data-stash-storage]');
+    if (!card) return;
+    try {
+        const response = await getStorageQuota();
+        if (response?.error) throw new Error(response.error.message || 'Unavailable');
+        const status = response?.data && response.data.used_bytes != null ? response.data : response;
+        card.replaceChildren();
+        const head = document.createElement('div');
+        head.className = 'plexistash-storage-head';
+        const title = document.createElement('strong');
+        title.textContent = 'Storage';
+        const value = document.createElement('span');
+        value.textContent = status.unlimited
+            ? 'Unlimited'
+            : `${formatStorageBytes(status.used_bytes)} / ${formatStorageBytes(status.limit_bytes)}`;
+        head.append(title, value);
+        card.appendChild(head);
+        if (!status.unlimited && status.limit_bytes > 0) {
+            const track = document.createElement('div');
+            track.className = 'plexistash-storage-track';
+            const fill = document.createElement('div');
+            fill.className = 'plexistash-storage-fill';
+            fill.style.width = `${Math.min(100, Number(status.percent_used) || 0)}%`;
+            fill.classList.toggle('is-high', Number(status.percent_used) >= 85);
+            track.appendChild(fill);
+            card.appendChild(track);
+            const source = document.createElement('span');
+            source.className = 'plexistash-storage-source';
+            source.textContent = status.source === 'override'
+                ? 'Admin limit'
+                : `Tier: ${status.tier || 'standard'}`;
+            card.appendChild(source);
         }
+    } catch {
+        card.replaceChildren();
+        const failed = document.createElement('span');
+        failed.className = 'plexistash-storage-loading';
+        failed.textContent = 'Storage usage unavailable';
+        card.appendChild(failed);
     }
-
-    if (onCreateCollection) {
-        const newCol = document.createElement('button');
-        newCol.type = 'button';
-        newCol.className = 'plexistash-collection plexistash-collection-new';
-        newCol.textContent = '+ New collection';
-        newCol.addEventListener('click', () => onCreateCollection());
-        sidebar.appendChild(newCol);
-    }
-    body.appendChild(sidebar);
-
-    // Quick-create actions
-    const actions = document.createElement('div');
-    actions.className = 'plexistash-actions';
-    const actionDefs = [
-        { label: 'Upload', icon: 'upload-simple', fn: onUpload },
-        { label: 'New folder', icon: 'folder-plus', fn: onNewFolder },
-        { label: 'New link', icon: 'link', fn: onNewLink },
-        { label: 'New note', icon: 'note', fn: onNewNote },
-    ];
-    for (const def of actionDefs) {
-        if (!def.fn) continue;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn-secondary plexistash-action';
-        btn.append(iconElement(def.icon), document.createTextNode(` ${def.label}`));
-        btn.addEventListener('click', () => def.fn());
-        actions.appendChild(btn);
-    }
-    body.appendChild(actions);
-
-    dash.appendChild(body);
-    return dash;
 }

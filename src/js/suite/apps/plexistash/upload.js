@@ -84,7 +84,7 @@ function activeUploadContext() {
         ? document.querySelector('.plexisuite-stash-home')
         : null;
     let collectionId = null;
-    const activeCollection = home?.querySelector('.plexistash-collection.is-active[data-collection-id]');
+    const activeCollection = home?.querySelector('.plexistash-view-item.is-active[data-collection-id]')
     const rawId = activeCollection?.dataset.collectionId;
     // Snowflake ids exceed Number.MAX_SAFE_INTEGER: keep the raw string so
     // Number() cannot round it onto a different collection.
