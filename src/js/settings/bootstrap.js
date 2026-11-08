@@ -28,6 +28,14 @@ import { initPlexiscribeSettings } from './artifacts/plexiscribe.js';
 import { initPlexiscriptSettings } from './artifacts/plexiscript.js';
 import { initWhiteboardSettings } from './artifacts/whiteboard.js';
 import { initPlexisumSettings } from './artifacts/plexisum.js';
+import { initPlexistashSettings } from './artifacts/plexistash.js';
+import { renderInlineLoading } from '../ui/loading.js';
+
+function paintLoadingPlaceholders(root = document) {
+    root.querySelectorAll('[data-loading-label]').forEach((element) => {
+        element.innerHTML = renderInlineLoading(element.dataset.loadingLabel || 'Loading...');
+    });
+}
 
 /**
  * Main initialization function
@@ -38,6 +46,7 @@ import { initPlexisumSettings } from './artifacts/plexisum.js';
  */
 export async function init() {
     console.log('Settings init() starting...');
+    paintLoadingPlaceholders();
 
     const cfg = window.PLEXICHAT_CONFIG || {};
     const configUrl = (cfg.serverUrl || "").trim();
@@ -194,6 +203,7 @@ export async function init() {
       if (typeof initPlexiscriptSettings === 'function') initPlexiscriptSettings();
       if (typeof initWhiteboardSettings === 'function') initWhiteboardSettings();
       if (typeof initPlexisumSettings === 'function') initPlexisumSettings();
+      if (typeof initPlexistashSettings === 'function') initPlexistashSettings();
     } catch (e) {
       console.error('Error setting up artifact settings:', e);
     }

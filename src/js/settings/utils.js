@@ -133,6 +133,9 @@ export function parseUserAgent(ua) {
  * @name renderInlineLoading
  */
 export function renderInlineLoading(text = 'Loading...') {
+    if (typeof window !== 'undefined' && typeof window.renderInlineLoading === 'function') {
+        return window.renderInlineLoading(text);
+    }
     return `<span class="inline-loading"><span class="spinner"></span> ${settingsEscapeHtml(text)}</span>`;
 }
 
@@ -145,6 +148,9 @@ export function renderInlineLoading(text = 'Loading...') {
  * @name renderSpinner
  */
 export function renderSpinner(size = 'md') {
+    if (typeof window !== 'undefined' && typeof window.renderSpinner === 'function') {
+        return window.renderSpinner(size);
+    }
     return `<span class="spinner spinner-${size}"></span>`;
 }
 

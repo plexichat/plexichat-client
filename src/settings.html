@@ -57,18 +57,21 @@
                         <a href="#applications" data-section="applications">Applications</a>
                     </div>
                     <div class="nav-section">
-                        <h4>Artifacts</h4>
+                        <h4>PlexiSuite</h4>
+                        <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
+                            <i class="ph ph-table"></i> Sum
+                        </a>
                         <a href="#plexiscribe" class="settings-nav-link" data-section="plexiscribe">
-                            <i class="ph ph-file-text"></i> Plexiscribe
+                            <i class="ph ph-file-text"></i> Scribe
                         </a>
                         <a href="#plexiscript" class="settings-nav-link" data-section="plexiscript">
-                            <i class="ph ph-code-block"></i> Plexiscript
+                            <i class="ph ph-code-block"></i> Script
                         </a>
                         <a href="#whiteboard" class="settings-nav-link" data-section="whiteboard">
-                            <i class="ph ph-chalkboard"></i> Whiteboard
+                            <i class="ph ph-chalkboard"></i> Board
                         </a>
-                        <a href="#plexisum" class="settings-nav-link" data-section="plexisum">
-                            <i class="ph ph-table"></i> Plexisum
+                        <a href="#plexistash" class="settings-nav-link" data-section="plexistash">
+                            <i class="ph ph-vault"></i> Stash
                         </a>
                     </div>
                     <div class="nav-divider"></div>
@@ -111,9 +114,7 @@
                             <div class="account-details">
                                 <div class="detail-row">
                                     <label>Username</label>
-                                    <span id="account-username"
-                                        >Loading...</span
-                                    >
+                                    <span id="account-username" data-loading-label="Loading account..."></span>
                                     <button
                                         class="btn btn-small"
                                         data-edit="username"
@@ -123,7 +124,7 @@
                                 </div>
                                 <div class="detail-row">
                                     <label>Email</label>
-                                    <span id="account-email">Loading...</span>
+                                    <span id="account-email" data-loading-label="Loading account..."></span>
                                     <button
                                         class="btn btn-small"
                                         data-edit="email"
@@ -133,7 +134,7 @@
                                 </div>
                                 <div class="detail-row">
                                     <label>User ID</label>
-                                    <span id="account-id">Loading...</span>
+                                    <span id="account-id" data-loading-label="Loading account..."></span>
                                     <button
                                         class="btn btn-small"
                                         id="copy-user-id-btn"
@@ -261,7 +262,7 @@
                     <h2>Security</h2>
                     <div class="settings-card">
                         <h3>Two-Factor Authentication</h3>
-                        <p id="2fa-status">Loading 2FA status...</p>
+                        <p id="2fa-status" data-loading-label="Loading 2FA status..."></p>
                         <div id="2fa-actions">
                             <button
                                 class="btn btn-secondary"
@@ -381,9 +382,7 @@
                             Manage your passkeys for passwordless
                             authentication.
                         </p>
-                        <div id="passkey-list" class="passkey-list">
-                            <p>Loading passkeys...</p>
-                        </div>
+                        <div id="passkey-list" class="passkey-list" data-loading-label="Loading passkeys..."></div>
                         <div id="passkey-actions" class="passkey-actions">
                             <button
                                 class="btn btn-secondary"
@@ -503,9 +502,7 @@
                     <div class="settings-card">
                         <h3>Active Sessions</h3>
                         <p>Manage your active sessions across devices.</p>
-                        <div id="sessions-list" class="sessions-list">
-                            <p>Loading sessions...</p>
-                        </div>
+                        <div id="sessions-list" class="sessions-list" data-loading-label="Loading sessions..."></div>
                         <button
                             class="btn btn-danger"
                             id="revoke-all-sessions-btn"
@@ -1333,9 +1330,7 @@
                     <div class="settings-card">
                         <h3>My Applications</h3>
                         <p>Create and manage applications for building bots and integrations.</p>
-                        <div class="applications-list" id="applications-list">
-                            <div class="loading">Loading applications...</div>
-                        </div>
+                        <div class="applications-list" id="applications-list" data-loading-label="Loading applications..."></div>
                         <div class="form-actions" style="margin-top:16px;">
                             <button class="btn btn-primary" id="create-app-btn" type="button">New Application</button>
                         </div>
@@ -1407,7 +1402,7 @@
 
                 <!-- Plexiscript Section -->
                 <section id="plexiscript-section" class="settings-section">
-                  <h2><i class="ph ph-code-block"></i> Plexiscript</h2>
+                  <h2><i class="ph ph-code-block"></i> Script</h2>
                   <div class="settings-card">
                     <h3>Code Editor Preferences</h3>
                     <p>Configure your Plexiscript code editor defaults.</p>
@@ -1495,7 +1490,7 @@
 
                 <!-- Plexiscribe Section -->
                 <section id="plexiscribe-section" class="settings-section">
-                  <h2><i class="ph ph-file-text"></i> Plexiscribe</h2>
+                  <h2><i class="ph ph-file-text"></i> Scribe</h2>
                   <div class="settings-card">
                     <h3>Document Editor Preferences</h3>
                     <p>Configure your Plexiscribe word processor defaults.</p>
@@ -1548,7 +1543,7 @@
 
                 <!-- Whiteboard Section -->
                 <section id="whiteboard-section" class="settings-section">
-                  <h2><i class="ph ph-chalkboard"></i> Whiteboard</h2>
+                  <h2><i class="ph ph-chalkboard"></i> Board</h2>
                   <div class="settings-card">
                     <h3>Whiteboard Preferences</h3>
                     <p>Configure your whiteboard defaults.</p>
@@ -1574,10 +1569,10 @@
 
                 <!-- PlexiSum Section -->
                 <section id="plexisum-section" class="settings-section">
-                    <h2><i class="ph ph-table"></i> Plexisum</h2>
+                    <h2><i class="ph ph-table"></i> Sum</h2>
                     <div class="settings-card">
                         <h3>Workbook Preferences</h3>
-                        <p>Configure how PlexiSum workbooks render.</p>
+                        <p>Configure how Plexisum workbooks render.</p>
                         <div class="setting-field">
                             <label for="plexisum-render-quality">Render quality</label>
                             <select id="plexisum-render-quality">
@@ -1587,6 +1582,23 @@
                             </select>
                         </div>
                         <p class="settings-hint">Lower quality reduces GPU and CPU load on large workbooks.</p>
+                    </div>
+                </section>
+
+                <!-- PlexiStash Section -->
+                <section id="plexistash-section" class="settings-section">
+                    <h2><i class="ph ph-vault"></i> Stash</h2>
+                    <div class="settings-card">
+                        <h3>Stash Preferences</h3>
+                        <p>Configure how Plexistash displays your saved items.</p>
+                        <div class="setting-field">
+                            <label for="plexistash-view-mode">Default view</label>
+                            <select id="plexistash-view-mode">
+                                <option value="grid">Grid</option>
+                                <option value="list">List</option>
+                            </select>
+                        </div>
+                        <p class="settings-hint">This preference is stored on this device.</p>
                     </div>
                 </section>
 
