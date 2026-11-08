@@ -8,7 +8,8 @@
 export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   Object.freeze({
     id: 'plexichat',
-    label: 'Plexichat',
+    label: 'Chat',
+    fullLabel: 'Plexichat',
     icon: 'ph-chat-circle',
     color: 'chat',
     artifactTypes: [],
@@ -25,7 +26,8 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexiscribe',
-    label: 'PlexiScribe',
+    label: 'Scribe',
+    fullLabel: 'Plexiscribe',
     icon: 'ph-notebook',
     color: 'scribe',
     artifactTypes: ['plexiscribe'],
@@ -42,7 +44,8 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexiscript',
-    label: 'PlexiScript',
+    label: 'Script',
+    fullLabel: 'Plexiscript',
     icon: 'ph-code',
     color: 'script',
     artifactTypes: ['plexiscript'],
@@ -59,7 +62,8 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexiboard',
-    label: 'PlexiBoard',
+    label: 'Board',
+    fullLabel: 'Plexiboard',
     icon: 'ph-chalkboard',
     color: 'board',
     artifactTypes: ['whiteboard'],
@@ -76,7 +80,8 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexistash',
-    label: 'PlexiStash',
+    label: 'Stash',
+    fullLabel: 'Plexistash',
     icon: 'ph-vault',
     color: 'stash',
     artifactTypes: ['stash'],
@@ -93,7 +98,8 @@ export const PLEXISUITE_APP_MANIFESTS = Object.freeze([
   }),
   Object.freeze({
     id: 'plexisum',
-    label: 'PlexiSum',
+    label: 'Sum',
+    fullLabel: 'Plexisum',
     icon: 'ph-table',
     color: 'sum',
     artifactTypes: ['sum'],

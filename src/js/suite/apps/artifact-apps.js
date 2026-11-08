@@ -11,7 +11,7 @@
 export const ARTIFACT_APP_MANIFESTS = {
     plexiscribe: {
         id: 'plexiscribe',
-        label: 'PlexiScribe',
+        label: 'Scribe',
         artifactType: 'plexiscribe',
         tagline: 'Collaborative documents with live co-editing, comments, and tracked changes.',
         icon: 'ph-file-text',
@@ -31,7 +31,7 @@ export const ARTIFACT_APP_MANIFESTS = {
     },
     plexiscript: {
         id: 'plexiscript',
-        label: 'PlexiScript',
+        label: 'Script',
         artifactType: 'plexiscript',
         tagline: 'A code editor with IntelliSense, a sandboxed runtime, and a terminal.',
         icon: 'ph-code',
@@ -51,7 +51,7 @@ export const ARTIFACT_APP_MANIFESTS = {
     },
     plexiboard: {
         id: 'plexiboard',
-        label: 'PlexiBoard',
+        label: 'Board',
         artifactType: 'whiteboard',
         tagline: 'An infinite canvas whiteboard with shapes, connectors, and live cursors.',
         icon: 'ph-chalkboard',

@@ -798,13 +798,13 @@ var ArtifactsPane = (function () {
   // Chat artifact cards are PREVIEW-ONLY: they never host an editor. Each
   // editable type routes to its PlexiSuite app via a single primary action.
   const SUITE_APP_BY_TYPE = {
-    plexiscribe: { id: "plexiscribe", label: "PlexiScribe" },
-    plexiscript: { id: "plexiscript", label: "PlexiScript" },
-    whiteboard: { id: "plexiboard", label: "PlexiBoard" },
-    sum: { id: "plexisum", label: "PlexiSum" },
-    stash: { id: "plexistash", label: "PlexiStash" },
-    upload: { id: "plexistash", label: "PlexiStash" },
-    file: { id: "plexistash", label: "PlexiStash" },
+    plexiscribe: { id: "plexiscribe", label: "Scribe" },
+    plexiscript: { id: "plexiscript", label: "Script" },
+    whiteboard: { id: "plexiboard", label: "Board" },
+    sum: { id: "plexisum", label: "Sum" },
+    stash: { id: "plexistash", label: "Stash" },
+    upload: { id: "plexistash", label: "Stash" },
+    file: { id: "plexistash", label: "Stash" },
   };
 
   function suiteAppForType(type) {

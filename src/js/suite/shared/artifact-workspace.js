@@ -22,9 +22,9 @@ import { renderWorkspaceHeader } from './workspace-header.js';
 import '../../../css/features/suite-workspace-fixes.css';
 
 const APP_META = {
-  plexiscribe: { label: 'PlexiScribe', icon: 'notebook', opener: 'openPlexiscribe', native: 'plexiscribe', modalId: 'plexiscribe-modal' },
-  plexiscript: { label: 'PlexiScript', icon: 'code', opener: 'openPlexiscript', native: 'plexiscript', modalId: 'plexiscript-modal' },
-  plexiboard: { label: 'PlexiBoard', icon: 'chalkboard', opener: 'openWhiteboard', native: 'plexiboard', modalId: 'whiteboard-modal' },
+  plexiscribe: { label: 'Scribe', fullLabel: 'Plexiscribe', icon: 'notebook', opener: 'openPlexiscribe', native: 'plexiscribe', modalId: 'plexiscribe-modal', settingsPath: '/settings#plexiscribe' },
+  plexiscript: { label: 'Script', fullLabel: 'Plexiscript', icon: 'code', opener: 'openPlexiscript', native: 'plexiscript', modalId: 'plexiscript-modal', settingsPath: '/settings#plexiscript' },
+  plexiboard: { label: 'Board', fullLabel: 'Plexiboard', icon: 'chalkboard', opener: 'openWhiteboard', native: 'plexiboard', modalId: 'whiteboard-modal', settingsPath: '/settings#whiteboard' },
 };
 
 function statusTone(status) {
@@ -154,6 +154,11 @@ export async function mountArtifactWorkspace(container, artifact, appId, opts = 
       if (typeof opts.onBack === 'function') opts.onBack();
     },
     actions: [
+      {
+        label: 'Settings',
+        icon: 'gear-six',
+        onClick: () => { window.location.href = meta.settingsPath; },
+      },
       {
         label: 'Rename',
         icon: 'pencil-simple',
