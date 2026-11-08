@@ -278,6 +278,30 @@
     color: var(--text-primary);
 }
 
+/* Close glyphs are buttons, not links. Several are rendered as a bare "×"
+   and inherited a hairline underline from surrounding link styles; keep every
+   close/remove control visually flat. */
+button.icon-btn,
+button.close-btn,
+button.modal-close,
+button.toast-dismiss,
+button.feature-item-remove,
+button.remove-attachment,
+button.cancel-reply,
+button.cancel-edit,
+.plexistash-upload-queue-close,
+.plexistash-panel-close,
+.plexistash-viewer-close {
+    border-bottom: 0;
+    text-decoration: none;
+}
+
+/* Theme-next draws a rule under modal headers; when the header is just a
+   close affordance that rule reads as a line under the "×". */
+body.theme-next .modal-header:has(.close-btn, .icon-btn, .modal-close) {
+    border-bottom: 0;
+}
+
 /* ==================== Option Button (Add Server) ==================== */
 .option-btn {
     display: flex;
