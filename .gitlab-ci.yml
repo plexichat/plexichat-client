@@ -22,19 +22,27 @@ variables:
   # 192.168.4.106.
   PIP_INDEX_URL: "http://192.168.4.106:3141/root/pypi/+simple/"
   PIP_TRUSTED_HOST: "192.168.4.106"
+  # npm ci removes node_modules before installing, so caching node_modules only
+  # copies ~25k files in and then deletes them again. Cache npm's content-
+  # addressable package cache instead; --prefer-offline then avoids re-downloading
+  # the tarballs the lockfile already resolved.
+  NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
+  NPM_CONFIG_PREFER_OFFLINE: "true"
+  NPM_CONFIG_AUDIT: "false"
+  NPM_CONFIG_FUND: "false"
 
 cache:
   key:
     files:
-      - package.json
+      - package-lock.json
   paths:
-    - node_modules/
+    - .npm/
   policy: pull-push
 
 .node_base:
   image: ${NODE_IMAGE}
   before_script:
-    - npm ci
+    - npm ci --prefer-offline --no-audit --no-fund
 
 # =============================================================================
 # LINT STAGE (Consolidated via pre-commit)
@@ -48,7 +56,7 @@ lint:pre-commit:
     PRE_COMMIT_HOME: "$CI_PROJECT_DIR/.cache/pre-commit"
   before_script:
     - apt-get update -qq && apt-get upgrade -y -qq && apt-get install -y -qq --no-install-recommends python3-venv git
-    - npm ci
+    - npm ci --prefer-offline --no-audit --no-fund
     - python3 -m venv .venv
     - source .venv/bin/activate
     # --require-hashes cannot be met by a bare requirement: pip needs a pin
@@ -59,14 +67,16 @@ lint:pre-commit:
   cache:
     - key:
         files:
-          - package.json
+          - package-lock.json
+          - requirements-precommit.txt
       paths:
-        - node_modules/
+        - .npm/
         - .venv/
       policy: pull-push
     - key:
         files:
-          - package-lock.json
+          - .pre-commit-config.yaml
+          - requirements-precommit.txt
         prefix: precommit-tools-${CI_COMMIT_REF_SLUG}
       paths:
         - .cache/pre-commit
@@ -149,8 +159,6 @@ security:npm_audit:
   extends: .node_base
   stage: security
   timeout: 1h
-  cache:
-    policy: pull
   script:
     # npm 10.9.x, the version node:22-slim ships, posts to
     # registry.npmjs.org/-/npm/v1/security/audits/quick -- the endpoint npm has
@@ -184,8 +192,6 @@ security:license_audit:
   extends: .node_base
   stage: security
   timeout: 1h
-  cache:
-    policy: pull
   script:
     - npm run audit:licenses
   needs: []
@@ -212,8 +218,6 @@ test:unit:
   stage: test
   timeout: 30m
   resource_group: node-test-suite
-  cache:
-    policy: pull
   script:
     # Run the unit suite. The glob is left unquoted so the shell expands it
     # (Node 20's test runner does not expand globs itself); the spec reporter
@@ -414,8 +418,6 @@ test:bench:
   timeout: 1h
   # Its junit report is judged by the same gate; see the note at test:unit.
   resource_group: node-test-suite
-  cache:
-    policy: pull
   script:
     # --junit merges each file's per-function cases into one report, the way the
     # unit and e2e jobs each emit one, so the performance gate can judge a
@@ -447,7 +449,7 @@ test:e2e:
     PLAYWRIGHT_NO_BACKEND: "0"
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3-venv libatomic1
-    - npm ci
+    - npm ci --prefer-offline --no-audit --no-fund
     # Align the backend first, then build its venv on the commit that landed:
     # the e2e webServer runs ../plexichat/main.py, so a venv built before the
     # checkout can belong to a different revision.
@@ -652,8 +654,6 @@ build:vite:
   extends: .node_base
   stage: build
   timeout: 1h
-  cache:
-    policy: pull
   rules:
     # Only run on version tags matching PEP 440 pattern (e.g., 1.0.0a52)
     - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
@@ -1093,11 +1093,9 @@ validate_master_and_tag:
   extends: .node_base
   stage: test-and-release
   timeout: 1h
-  cache:
-    policy: pull
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
-    - npm ci
+    - npm ci --prefer-offline --no-audit --no-fund
   script:
     - echo "Validating the master bundle..."
     - npm run build
