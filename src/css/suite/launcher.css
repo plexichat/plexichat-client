@@ -1347,3 +1347,161 @@
     white-space: nowrap;
     font-size: var(--text-sm);
 }
+
+/* Same Plexichat mark inside the embedded suite header */
+.plexisuite-brand-img {
+    width: 28px;
+    height: 28px;
+    display: block;
+    border-radius: 6px;
+}
+
+/* Canonical inline spinner spacing in settings */
+.inline-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+}
+
+/* ── M365-style "Jump back in" rail ────────────────────────────────────── */
+
+.plexisuite-jump {
+    margin: 0 0 var(--space-xl);
+}
+
+.plexisuite-jump .plexisuite-section-heading {
+    margin-bottom: var(--space-sm);
+}
+
+.plexisuite-section-note {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plexisuite-jump-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.plexisuite-jump-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.plexisuite-jump-card:hover,
+.plexisuite-jump-card:focus-visible {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    background: var(--surface-hover);
+    outline: none;
+    transform: translateY(-1px);
+}
+
+.plexisuite-jump-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 1.1rem;
+}
+
+.plexisuite-jump-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    width: 100%;
+}
+
+.plexisuite-jump-copy strong {
+    overflow: hidden;
+    font-size: var(--text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.plexisuite-jump-copy span {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.plexisuite-jump-meta {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    margin-top: auto;
+    color: var(--text-muted);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.plexisuite-jump-empty {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 18px;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-lg);
+    color: var(--text-muted);
+}
+
+.plexisuite-jump-empty i {
+    font-size: 1.5rem;
+    color: var(--accent);
+}
+
+.plexisuite-jump-empty div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.plexisuite-jump-empty strong {
+    color: var(--text-primary);
+}
+
+.plexisuite-jump-empty span {
+    font-size: var(--text-sm);
+}
+
+@media (width <= 1100px) {
+    .plexisuite-jump-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (width <= 760px) {
+    .plexisuite-jump-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (width <= 480px) {
+    .plexisuite-jump-grid {
+        grid-template-columns: 1fr;
+    }
+}

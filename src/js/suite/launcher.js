@@ -15,6 +15,7 @@ import {
     createStashCollection,
     createStashDownloadTicket,
     createStashItem,
+    deleteStashItem,
     getStashCollections,
     getStashItem,
     getStashItems,
@@ -32,14 +33,20 @@ import {
 } from '../api/sum.js';
 import { mountSumWorkspace } from './apps/plexisum/workspace.js';
 import { mountStashWorkspace } from './apps/plexistash/workspace.js';
+import { openFilePickerUpload } from './apps/plexistash/upload.js';
+import {
+    downloadStashItem,
+    openStashViewer,
+} from './apps/plexistash/viewer.js';
 import { mountArtifactWorkspace } from './shared/artifact-workspace.js';
 import {
     createStashCardPreview,
     createStashFileTypePreview,
     createThumbnailResolver,
     getStashViewMode,
+    hydrateStashStorage,
     setStashViewMode,
-    renderStashViewToolbar,
+    stashItemMetaLine,
     renderStashDashboard,
     STASH_HOME_SCOPES,
 } from './apps/plexistash/stash-home.js';
@@ -199,7 +206,7 @@ const ARTIFACT_TEMPLATES = {
             buildPayload: () => scriptTemplatePayload({
                 language: 'javascript',
                 filename: 'main.js',
-                content: '// Welcome to PlexiScript\n// Edit this file and run it with the Run button.\n\nconst greeting = "Hello, PlexiSuite!";\nconsole.log(greeting);\n',
+                content: '// Welcome to Script\n// Edit this file and run it with the Run button.\n\nconst greeting = "Hello, PlexiSuite!";\nconsole.log(greeting);\n',
             }),
         },
         {
@@ -211,7 +218,7 @@ const ARTIFACT_TEMPLATES = {
             buildPayload: () => scriptTemplatePayload({
                 language: 'python',
                 filename: 'main.py',
-                content: '#!/usr/bin/env python3\n# Welcome to PlexiScript\n\nname = "PlexiSuite"\nprint(f"Hello, {name}!")\n',
+                content: '#!/usr/bin/env python3\n# Welcome to Script\n\nname = "PlexiSuite"\nprint(f"Hello, {name}!")\n',
             }),
         },
         {
@@ -223,7 +230,7 @@ const ARTIFACT_TEMPLATES = {
             buildPayload: () => scriptTemplatePayload({
                 language: 'sql',
                 filename: 'query.sql',
-                content: '-- Welcome to PlexiScript\n-- Write a read-only query, then share it with your team.\n\nSELECT *\nFROM users\nORDER BY created_at DESC\nLIMIT 25;\n',
+                content: '-- Welcome to Script\n-- Write a read-only query, then share it with your team.\n\nSELECT *\nFROM users\nORDER BY created_at DESC\nLIMIT 25;\n',
             }),
         },
     ],
@@ -300,6 +307,8 @@ const state = {
     initialized: false,
     stash: { items: [], total: 0, hasMore: false },
     stashViewMode: getStashViewMode(),
+    stashSort: 'modified',
+    stashSelection: new Set(),
     stashFilter: { scope: '', pinned: false, collectionId: null, serverId: '' },
     stashCollections: [],
     sum: { items: [], total: 0, hasMore: false },
@@ -334,6 +343,9 @@ function elements() {
         breadcrumb: document.getElementById('plexisuite-breadcrumb'),
         appGrid: document.getElementById('plexisuite-app-grid'),
         appStatus: document.getElementById('plexisuite-app-status'),
+        jumpSection: document.getElementById('plexisuite-jump-section'),
+        jumpGrid: document.getElementById('plexisuite-jump-grid'),
+        jumpStatus: document.getElementById('plexisuite-jump-status'),
         recentGrid: document.getElementById('plexisuite-recent-grid'),
         recentSection: document.getElementById('plexisuite-recent-section'),
         recentTitle: document.getElementById('plexisuite-recent-title'),
@@ -715,7 +727,72 @@ function renderFeedItems(items, grid, status, emptyTitle, emptyDetail, icon = 's
 function setUniversalHomeVisible(visible) {
     const ui = elements();
     ui.appGrid?.closest('.plexisuite-section')?.classList.toggle('hidden', !visible);
+    ui.jumpSection?.classList.toggle('hidden', !visible);
+    // On the universal home, "Jump back in" replaces the generic recent
+    // section; app homes still use the recent section for their own work.
+    ui.recentSection?.classList.toggle('hidden', visible);
     document.getElementById('plexisuite-home-feeds')?.classList.toggle('hidden', !visible);
+}
+
+function renderJumpBackIn() {
+    const ui = elements();
+    const grid = ui.jumpGrid;
+    if (!grid) return;
+    grid.innerHTML = '';
+    const items = Array.isArray(state.recent) ? state.recent.slice(0, 8) : [];
+    setStatus(ui.jumpStatus, items.length ? `${items.length} recent` : 'Nothing yet');
+    if (!items.length) {
+        const empty = document.createElement('div');
+        empty.className = 'plexisuite-jump-empty';
+        empty.appendChild(createIcon('sparkle'));
+        const copy = document.createElement('div');
+        const title = document.createElement('strong');
+        title.textContent = 'Your next idea starts here';
+        const detail = document.createElement('span');
+        detail.textContent = 'Open an app below or create something new.';
+        copy.append(title, detail);
+        empty.appendChild(copy);
+        grid.appendChild(empty);
+        return;
+    }
+    for (const item of items) {
+        const manifest = getSuiteAppManifest(item.appId) ||
+            PLEXISUITE_APP_MANIFESTS.find((entry) => entry.artifactTypes.includes(item.artifactType));
+        if (!manifest) continue;
+        const app = state.apps.find((entry) => entry.id === manifest.id) || manifest;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `plexisuite-jump-card suite-app-${manifest.color || manifest.id}`;
+        card.dataset.itemId = item.id || '';
+        if (!isAppOpenable(app)) {
+            card.disabled = true;
+            card.setAttribute('aria-disabled', 'true');
+        } else {
+            card.addEventListener('click', () => openAppHome(manifest.id, item));
+        }
+        const icon = document.createElement('span');
+        icon.className = 'plexisuite-jump-icon';
+        icon.appendChild(createIcon(manifest.icon || 'file'));
+        const copy = document.createElement('span');
+        copy.className = 'plexisuite-jump-copy';
+        const title = document.createElement('strong');
+        title.textContent = item.title || 'Untitled';
+        const detail = document.createElement('span');
+        detail.textContent = item.summary || manifest.fullLabel || manifest.label;
+        copy.append(title, detail);
+        const meta = document.createElement('span');
+        meta.className = 'plexisuite-jump-meta';
+        meta.textContent = manifest.label;
+        const stamp = document.createElement('time');
+        const value = Number(item.updatedAt || item.createdAt);
+        if (Number.isFinite(value) && value > 0) {
+            stamp.dateTime = new Date(value).toISOString();
+            stamp.textContent = new Date(value).toLocaleDateString();
+        }
+        meta.appendChild(stamp);
+        card.append(icon, copy, meta);
+        grid.appendChild(card);
+    }
 }
 
 function renderUniversalFeeds() {
@@ -778,6 +855,16 @@ function filterArtifactDomainItems(appId, items, query) {
     ].join(' '));
 }
 
+// Close any open per-card Stash action menu when the user clicks elsewhere.
+if (typeof document !== 'undefined') {
+    document.addEventListener('click', () => {
+        document.querySelectorAll('.plexistash-card-menu').forEach((menu) => { menu.hidden = true; });
+        document.querySelectorAll('.plexistash-card-more[aria-expanded="true"]').forEach((button) => {
+            button.setAttribute('aria-expanded', 'false');
+        });
+    });
+}
+
 // Permission-checked thumbnail URLs for image Stash items, cached by item id
 // until their signed-URL expiry. Ticket/redeem are the real API bindings.
 const resolveStashThumbnail = createThumbnailResolver({
@@ -785,15 +872,151 @@ const resolveStashThumbnail = createThumbnailResolver({
     redeemTicket: redeemStashDownloadTicket,
 });
 
+function sortStashItems(items, sort) {
+    const list = Array.isArray(items) ? [...items] : [];
+    if (sort === 'name') {
+        list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+    } else if (sort === 'size') {
+        list.sort((a, b) => Number(b.metadata?.size || 0) - Number(a.metadata?.size || 0));
+    } else {
+        list.sort((a, b) => Number(b.updated_at || b.created_at || 0) - Number(a.updated_at || a.created_at || 0));
+    }
+    return list;
+}
+
+function updateStashSelectionUi() {
+    const root = document.querySelector('.plexistash-filemanager');
+    if (!root) return;
+    const bar = root.querySelector('[data-stash-selection-bar]');
+    const text = root.querySelector('[data-stash-selection-text]');
+    const count = state.stashSelection.size;
+    if (bar) bar.hidden = count === 0;
+    if (text) text.textContent = `${count} selected`;
+    root.querySelectorAll('[data-stash-select]').forEach((checkbox) => {
+        checkbox.checked = state.stashSelection.has(String(checkbox.dataset.itemId || ''));
+        checkbox.closest('.plexistash-file-card')?.classList.toggle('is-selected', checkbox.checked);
+    });
+}
+
+function clearStashSelection() {
+    state.stashSelection.clear();
+    updateStashSelectionUi();
+}
+
+async function runStashBulkAction(action) {
+    const selected = state.stash.items.filter((item) => state.stashSelection.has(String(item.id)));
+    if (!selected.length) return;
+    if (action === 'download') {
+        for (const item of selected) await downloadStashItem(item);
+        window.showToast?.(`${selected.length} download${selected.length === 1 ? '' : 's'} started`, 'success');
+        return;
+    }
+    if (action === 'pin') {
+        const results = await Promise.all(
+            selected.filter((item) => !item.pinned).map((item) => pinStashItem(item.id, true)),
+        );
+        if (results.some((result) => result?.error)) {
+            window.showToast?.('Some items could not be pinned', 'error');
+        } else {
+            window.showToast?.(`${selected.length} item${selected.length === 1 ? '' : 's'} pinned`, 'success');
+        }
+        clearStashSelection();
+        await loadDomainHome('plexistash');
+        return;
+    }
+    if (action === 'delete') {
+        if (!window.confirm(`Delete ${selected.length} selected item${selected.length === 1 ? '' : 's'}?`)) return;
+        const results = await Promise.all(selected.map((item) => deleteStashItem(item.id)));
+        if (results.some((result) => result?.error)) {
+            window.showToast?.('Some items could not be deleted', 'error');
+        } else {
+            window.showToast?.(`${selected.length} item${selected.length === 1 ? '' : 's'} deleted`, 'success');
+        }
+        state.stashSelection.clear();
+        await loadDomainHome('plexistash');
+    }
+}
+
+function createStashCardMenu(item, appId) {
+    const wrap = document.createElement('div');
+    wrap.className = 'plexistash-card-menu-wrap';
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'icon-btn plexistash-card-more';
+    trigger.setAttribute('aria-label', 'More actions');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.appendChild(createIcon('dots-three'));
+
+    const menu = document.createElement('div');
+    menu.className = 'plexistash-card-menu';
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
+
+    const add = (label, iconName, handler, danger = false) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `plexistash-card-menu-item${danger ? ' plexistash-danger' : ''}`;
+        button.setAttribute('role', 'menuitem');
+        button.append(createIcon(iconName), document.createTextNode(label));
+        button.addEventListener('click', async (event) => {
+            event.stopPropagation();
+            menu.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            await handler();
+        });
+        menu.appendChild(button);
+    };
+
+    add('Preview', 'eye', () => {
+        openStashViewer(item, { onDetails: () => void openSuiteHome(appId, item) });
+    });
+    add('Details', 'info', () => void openSuiteHome(appId, item));
+    add('Download', 'download-simple', async () => {
+        if (!(await downloadStashItem(item))) return;
+        window.showToast?.('Download started', 'success');
+    });
+    add(item.pinned ? 'Unpin' : 'Pin', 'push-pin', async () => {
+        const result = await pinStashItem(item.id, !item.pinned);
+        if (result?.error) {
+            window.showToast?.(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        await loadDomainHome(appId);
+    });
+    add('Delete', 'trash', async () => {
+        if (!window.confirm(`Delete "${item.title || 'this item'}"?`)) return;
+        const result = await deleteStashItem(item.id);
+        if (result?.error) {
+            window.showToast?.(`Could not delete item: ${result.error.message || 'request failed'}`, 'error');
+            return;
+        }
+        state.stashSelection.delete(String(item.id));
+        window.showToast?.('Item deleted', 'success');
+        await loadDomainHome(appId);
+    }, true);
+
+    trigger.addEventListener('click', (event) => {
+        event.stopPropagation();
+        const willOpen = menu.hidden;
+        document.querySelectorAll('.plexistash-card-menu').forEach((other) => { other.hidden = true; });
+        menu.hidden = !willOpen;
+        trigger.setAttribute('aria-expanded', String(willOpen));
+    });
+    wrap.addEventListener('click', (event) => event.stopPropagation());
+    wrap.append(trigger, menu);
+    return wrap;
+}
+
 function renderDomainItems(appId, items, hasMore = false) {
     const { recentGrid } = elements();
     if (!recentGrid) return;
     recentGrid.classList.remove('plexisuite-workspace-grid', 'plexisuite-domain-grid', 'plexisuite-stash-home');
     recentGrid.innerHTML = '';
+    let host = recentGrid;
     if (appId === 'plexistash') {
         recentGrid.classList.add('plexisuite-stash-home');
         recentGrid.classList.toggle('is-list', state.stashViewMode === 'list');
-        recentGrid.appendChild(renderStashDashboard({
+        const shell = renderStashDashboard({
             scopes: STASH_HOME_SCOPES,
             activeScope: state.stashFilter.scope === 'pinned' ? 'pinned' : state.stashFilter.scope,
             collections: state.stashCollections || [],
@@ -807,34 +1030,51 @@ function renderDomainItems(appId, items, hasMore = false) {
                 void loadDomainHome('plexistash', null, state.routeGeneration, null);
             },
             onCreateCollection: () => void createStashCollectionFlow(),
-            // Every quick-create action routes through the ONE shared Stash
-            // creator dialog, pre-filtered to the matching type; "+ New" opens
-            // it unfiltered (see resolveSuiteCreator).
-            onUpload: () => void openStashCreator({ initialType: 'file' }),
+            onUpload: () => openFilePickerUpload(),
             onNewLink: () => void openStashCreator({ initialType: 'link' }),
             onNewNote: () => void openStashCreator({ initialType: 'note' }),
             onNewFolder: () => void createStashCollectionFlow(),
-        }));
-        recentGrid.appendChild(renderStashViewToolbar({
+            onRefresh: () => void loadDomainHome('plexistash', null, state.routeGeneration, null),
             viewMode: state.stashViewMode,
-            onChange: (mode) => {
+            onViewModeChange: (mode) => {
                 state.stashViewMode = mode;
                 setStashViewMode(mode);
                 void loadDomainHome('plexistash', null, state.routeGeneration, null);
             },
-        }));
+            sort: state.stashSort,
+            onSortChange: (sort) => {
+                state.stashSort = sort;
+                void loadDomainHome('plexistash', null, state.routeGeneration, null);
+            },
+            selectedCount: state.stashSelection.size,
+            onBulkAction: (action) => void runStashBulkAction(action),
+            onClearSelection: clearStashSelection,
+        });
+        shell.classList.toggle('is-list', state.stashViewMode === 'list');
+        recentGrid.appendChild(shell);
+        host = shell.querySelector('[data-stash-items]') || shell;
+        void hydrateStashStorage(shell);
     }
     if (!items.length) {
         const empty = document.createElement('div');
-        empty.className = 'plexisuite-empty-state';
+        empty.className = 'plexistash-empty plexisuite-empty-state';
         empty.appendChild(createIcon(appId === 'plexistash' ? 'vault' : 'table'));
         const heading = document.createElement('strong');
         heading.textContent = appId === 'plexistash' ? 'No matching Stash items' : 'No matching workbooks';
         const detail = document.createElement('span');
         detail.textContent = appId === 'plexisum'
-            ? 'PlexiSum turns Plexichat conversations into collaborative spreadsheets. Create your first workbook to get started.'
+            ? 'Sum turns Plexichat conversations into collaborative spreadsheets. Create your first workbook to get started.'
             : 'Try a different search or create something new.';
         empty.append(heading, detail);
+        if (appId === 'plexistash') {
+            const upload = document.createElement('button');
+            upload.type = 'button';
+            upload.className = 'btn btn-primary';
+            upload.append(createIcon('upload-simple'));
+            upload.appendChild(document.createTextNode(' Upload files'));
+            upload.addEventListener('click', () => openFilePickerUpload());
+            empty.appendChild(upload);
+        }
         if (appId === 'plexisum') {
             const actions = document.createElement('div');
             actions.className = 'plexisuite-empty-actions';
@@ -854,11 +1094,13 @@ function renderDomainItems(appId, items, hasMore = false) {
             actions.appendChild(openFile);
             empty.appendChild(actions);
         }
-        recentGrid.appendChild(empty);
+        host.appendChild(empty);
         if (appId === 'plexisum') void renderLocalDrafts(recentGrid);
+        updateStashSelectionUi();
         return;
     }
-    for (const item of items) recentGrid.appendChild(renderDomainCard(item, appId));
+    const sorted = appId === 'plexistash' ? sortStashItems(items, state.stashSort) : items;
+    for (const item of sorted) host.appendChild(renderDomainCard(item, appId));
     if (appId === 'plexisum') {
         const importRow = document.createElement('button');
         importRow.type = 'button';
@@ -879,14 +1121,74 @@ function renderDomainItems(appId, items, hasMore = false) {
             const q = elements().search?.value.trim().toLowerCase() || null;
             void loadDomainHome(appId, null, state.routeGeneration, q, true);
         });
-        recentGrid.appendChild(loadMore);
+        host.appendChild(loadMore);
     }
+    updateStashSelectionUi();
 }
 
 function renderDomainCard(item, appId) {
     const card = document.createElement('article');
-    card.className = 'plexisuite-recent-card plexisuite-domain-card';
+    card.className = appId === 'plexistash'
+        ? 'plexistash-file-card plexisuite-domain-card'
+        : 'plexisuite-recent-card plexisuite-domain-card';
     card.dataset.itemId = item.id || '';
+
+    if (appId === 'plexistash') {
+        const itemId = String(item.id);
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'plexistash-select';
+        checkbox.dataset.stashSelect = '';
+        checkbox.dataset.itemId = itemId;
+        checkbox.checked = state.stashSelection.has(itemId);
+        checkbox.setAttribute('aria-label', `Select ${item.title || 'item'}`);
+        checkbox.addEventListener('click', (event) => event.stopPropagation());
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) state.stashSelection.add(itemId);
+            else state.stashSelection.delete(itemId);
+            card.classList.toggle('is-selected', checkbox.checked);
+            updateStashSelectionUi();
+        });
+        card.appendChild(checkbox);
+
+        const primary = document.createElement('button');
+        primary.type = 'button';
+        primary.className = 'plexistash-file-main';
+        primary.setAttribute('aria-label', `Preview ${item.title || 'untitled item'}`);
+        const thumb = createStashCardPreview(item, resolveStashThumbnail)
+            || createStashFileTypePreview(item);
+        if (thumb) {
+            primary.appendChild(thumb);
+        } else {
+            const icon = document.createElement('span');
+            icon.className = 'plexistash-file-icon';
+            icon.appendChild(createIcon(item.item_type === 'note'
+                ? 'note'
+                : item.item_type === 'link'
+                    ? 'link'
+                    : 'file'));
+            primary.appendChild(icon);
+        }
+        const copy = document.createElement('span');
+        copy.className = 'plexistash-file-copy';
+        const title = document.createElement('strong');
+        title.textContent = item.title || 'Untitled';
+        const detail = document.createElement('span');
+        detail.textContent = stashItemMetaLine(item) || (item.scope === 'server' ? 'Shared' : 'Personal');
+        copy.append(title, detail);
+        primary.appendChild(copy);
+        if (item.pinned) {
+            const pinMark = document.createElement('span');
+            pinMark.className = 'plexistash-file-pinned';
+            pinMark.append(createIcon('push-pin'), document.createTextNode('Pinned'));
+            primary.appendChild(pinMark);
+        }
+        primary.addEventListener('click', () => {
+            openStashViewer(item, { onDetails: () => void openSuiteHome(appId, item) });
+        });
+        card.append(primary, createStashCardMenu(item, appId));
+        return card;
+    }
 
     const open = () => {
         void openSuiteHome(appId, item);
@@ -898,7 +1200,7 @@ function renderDomainCard(item, appId) {
 
     const icon = document.createElement('span');
     icon.className = 'plexisuite-recent-icon';
-    icon.appendChild(createIcon(appId === 'plexistash' ? 'vault' : 'table'));
+    icon.appendChild(createIcon('table'));
     primary.appendChild(icon);
 
     const copy = document.createElement('span');
@@ -906,44 +1208,13 @@ function renderDomainCard(item, appId) {
     const title = document.createElement('strong');
     title.textContent = item.title || 'Untitled';
     const detail = document.createElement('span');
-    detail.textContent = appId === 'plexistash'
-        ? `${item.item_type || 'item'}${item.scope === 'server' ? ' · shared' : ' · personal'}`
-        : `Revision ${item.current_revision || 0}${item.scope === 'server' ? ' · shared' : ' · personal'}`;
+    detail.textContent = `Revision ${item.current_revision || 0}${item.scope === 'server' ? ' · shared' : ' · personal'}`;
     copy.append(title, detail);
     primary.appendChild(copy);
     primary.addEventListener('click', open);
 
-    // Image/video/audio/PDF items render a permission-checked preview on the
-    // card; everything else keeps the plain vault icon. The preview is created
-    // here but inserted only after ``primary`` is a child of the card, because
-    // ``insertBefore`` requires an in-tree reference node.
-    let cardThumb = null;
-    if (appId === 'plexistash') {
-        cardThumb = createStashCardPreview(item, resolveStashThumbnail)
-            || createStashFileTypePreview(item);
-    }
-
     card.appendChild(primary);
-    if (cardThumb) card.insertBefore(cardThumb, primary);
 
-    if (appId === 'plexistash') {
-        const pin = document.createElement('button');
-        pin.type = 'button';
-        pin.className = 'icon-btn plexisuite-card-action';
-        pin.title = item.pinned ? 'Unpin item' : 'Pin item';
-        pin.setAttribute('aria-label', pin.title);
-        pin.appendChild(createIcon(item.pinned ? 'push-pin' : 'push-pin-simple'));
-        pin.addEventListener('click', async () => {
-            const result = await pinStashItem(item.id, !item.pinned);
-            if (result?.error) {
-                window.showToast(`Could not update pin: ${result.error.message || 'request failed'}`, 'error');
-                return;
-            }
-            await loadDomainHome(appId);
-            window.showToast(item.pinned ? 'Item unpinned' : 'Item pinned', 'success');
-        });
-        card.appendChild(pin);
-    }
     if (appId === 'plexisum') {
         // Pin/unpin floats the workbook to the top of the Sum home.
         const pin = document.createElement('button');
@@ -1250,7 +1521,7 @@ async function loadDomainHome(appId, selectedId = null, routeGeneration = state.
     // large vaults/workspaces are not silently capped at the first page.
     const offset = append ? (Array.isArray(state[bucket].items) ? state[bucket].items.length : 0) : 0;
     const serverQuery = query || undefined;
-    setContainerLoading(recentGrid, true, `Loading ${appId === 'plexistash' ? 'PlexiStash' : 'PlexiSum'}...`);
+    setContainerLoading(recentGrid, true, `Loading ${appId === 'plexistash' ? 'Stash' : 'Sum'}...`);
     try {
         if (appId === 'plexistash') {
             try {
@@ -1503,6 +1774,7 @@ function renderUniversalHome() {
     state.activeAppId = null;
     updateBreadcrumb([]);
     setUniversalHomeVisible(true);
+    renderJumpBackIn();
     title.textContent = 'PlexiSuite';
     subtitle.textContent = 'Your apps, artifacts, and shared work in one place.';
     recentTitle.textContent = 'Recent work';
@@ -2845,7 +3117,15 @@ function init() {
     if (!ui.shell || !ui.launcherButton) return;
     state.initialized = false;
 
-    ui.launcherButton.addEventListener('click', () => void openSuiteHome());
+    ui.launcherButton.addEventListener('click', () => {
+        // The launcher always opens the standalone suite shell so the same
+        // Plexichat mark, rail, and ribbon persist inside every app.
+        if (!isStandaloneSuitePage()) {
+            window.location.href = '/suite';
+            return;
+        }
+        void openSuiteHome();
+    });
     // Note: the duplicate "Open Plexichat" header button (#plexisuite-back-chat)
     // was removed from app.html — chat opens via its app card / rail item.
     ui.switcherButton?.addEventListener('click', () => {
