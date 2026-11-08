@@ -3118,13 +3118,12 @@ function init() {
     state.initialized = false;
 
     ui.launcherButton.addEventListener('click', () => {
-        // The launcher always opens the standalone suite shell so the same
-        // Plexichat mark, rail, and ribbon persist inside every app.
-        if (!isStandaloneSuitePage()) {
-            window.location.href = '/suite';
-            return;
-        }
-        void openSuiteHome();
+        // On the chat page the mark opens the standalone suite shell. On the
+        // standalone page the shell chrome owns this button as the app-picker
+        // trigger; navigating home here would both fight the picker and push
+        // an extra #suite=home entry onto browser history.
+        if (isStandaloneSuitePage()) return;
+        window.location.href = '/suite';
     });
     // Note: the duplicate "Open Plexichat" header button (#plexisuite-back-chat)
     // was removed from app.html — chat opens via its app card / rail item.

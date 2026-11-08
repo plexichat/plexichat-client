@@ -661,6 +661,7 @@ function renderStashViewToggle(viewMode, onChange) {
         button.classList.toggle('is-active', viewMode === mode);
         button.setAttribute('aria-pressed', String(viewMode === mode));
         button.title = mode === 'grid' ? 'Grid view' : 'List view';
+        button.setAttribute('aria-label', button.title);
         button.appendChild(iconElement(mode === 'grid' ? 'squares-four' : 'list-bullets'));
         button.addEventListener('click', () => {
             if (mode !== viewMode) onChange?.(mode);

@@ -14,7 +14,13 @@ async function openSuiteHome(page) {
     } else {
         await page.locator('#plexisuite-home-btn').click();
     }
+    await expect(page).toHaveURL(/\/suite(?:#|$)/);
+    // The URL changes at navigation commit, before suite.html's module entry
+    // has wired the shell (picker, global-search forwarding). Wait for load so
+    // the next interaction cannot race that wiring.
+    await page.waitForLoadState('load');
     await expect(page.locator('#plexisuite-shell')).not.toHaveClass(/hidden/);
+    await expect(page.locator('#suite-global-search')).toBeVisible();
 }
 
 test.describe('PlexiSuite domain homes', () => {
@@ -110,15 +116,18 @@ test.describe('PlexiSuite domain homes', () => {
         expect(session.status).toBe(200);
 
         await page.goto('/app.html#app=plexistash');
-        const card = page.locator('.plexisuite-domain-card').first();
-        const openButton = card.locator('.plexisuite-card-main');
+        const card = page.locator('.plexistash-file-card').first();
+        const openButton = card.locator('.plexistash-file-main');
         await expect(openButton).toBeVisible();
         await expect(card).not.toHaveAttribute('role', 'button');
-        await expect(card.locator('button')).toHaveCount(2);
         await openButton.focus();
         await openButton.press('Enter');
 
-        await expect(page.locator('.plexisuite-domain-workspace')).toContainText('Keyboard brief');
+        const viewer = page.locator('.plexistash-viewer');
+        await expect(viewer).toBeVisible();
+        await expect(viewer).toContainText('Keyboard brief');
+        await viewer.getByRole('button', { name: 'Details' }).click();
+        await expect(page.locator('.plexistash-workspace')).toContainText('Keyboard brief');
         await expect(page).toHaveURL(/#app=plexistash&item=stash-keyboard$/);
     });
 
@@ -278,7 +287,7 @@ test.describe('PlexiSuite domain homes', () => {
         await page.goto('/app');
         await openSuiteHome(page);
         await expect(page.locator('#plexisuite-title')).toHaveText('PlexiSuite');
-        await page.locator('#plexisuite-search').fill('launch notes');
+        await page.locator('#suite-global-search').fill('launch notes');
 
         await expect(page.locator('#plexisuite-recent-title')).toHaveText('Search results');
         await expect(page.locator('.plexisuite-recent-card')).toHaveCount(1);
@@ -308,9 +317,9 @@ test.describe('PlexiSuite domain homes', () => {
         await openSuiteHome(page);
         const appCards = page.locator('.plexisuite-app-card');
         await expect(appCards).toHaveCount(6);
-        await page.locator('#plexisuite-search').fill('not present');
+        await page.locator('#suite-global-search').fill('not present');
         await expect(page.locator('#plexisuite-recent-title')).toHaveText('Search results');
-        await page.locator('#plexisuite-search').fill('');
+        await page.locator('#suite-global-search').fill('');
 
         await expect(appCards).toHaveCount(6);
         await expect(page.locator('.plexisuite-app-card:visible')).toHaveCount(6);
@@ -329,12 +338,11 @@ test.describe('PlexiSuite domain homes', () => {
         await expect(page).toHaveURL(/#suite=home$/);
         await page.getByRole('button', { name: 'Open PlexiStash' }).click();
         await expect(page).toHaveURL(/#app=plexistash$/);
-        // Exit via the app switcher (the back-chat button no longer exists).
-        await page.locator('#plexisuite-switcher-btn').click();
-        await page.locator('.plexisuite-switcher-item', { hasText: 'Plexichat' }).click();
-        await expect(page.locator('#plexisuite-shell')).toHaveClass(/hidden/);
-        await expect(page).not.toHaveURL(/#(?:suite=home|app=)/);
-        await expect(page.locator('.main-content')).not.toHaveClass(/hidden/);
+        // Exit via the standalone app picker (the in-shell header is hidden).
+        await page.locator('#plexisuite-home-btn').click();
+        await page.locator('.suite-app-picker-app[data-app-id="plexichat"]').click();
+        await expect(page).toHaveURL(/\/app(?:\\.html)?$/);
+        await expect(page.locator('.main-content')).toBeVisible();
 
         await page.goBack();
         await expect(page).toHaveURL(/#app=plexistash$/);
@@ -352,10 +360,11 @@ test.describe('PlexiSuite domain homes', () => {
 
         await page.goto('/app');
         await openSuiteHome(page);
-        await page.locator('#plexisuite-switcher-btn').click();
-        await expect(page.locator('#plexisuite-switcher')).toBeVisible();
-        await expect(page.locator('#plexisuite-switcher-btn')).toHaveAttribute('aria-expanded', 'true');
-        await page.getByRole('menuitem', { name: 'PlexiStash' }).click();
+        await page.locator('#plexisuite-home-btn').click();
+        const picker = page.locator('#suite-app-picker');
+        await expect(picker).toBeVisible();
+        await expect(page.locator('#plexisuite-home-btn')).toHaveAttribute('aria-expanded', 'true');
+        await picker.locator('.suite-app-picker-app[data-app-id="plexistash"]').click();
         await expect(page).toHaveURL(/#app=plexistash$/);
         await expect(page.locator('#plexisuite-title')).toHaveText('PlexiStash');
     });
