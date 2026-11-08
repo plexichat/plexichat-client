@@ -620,7 +620,56 @@ export function mountSumWorkspace(container, workbook, { onBack } = {}) {
     deleteBtn.addEventListener('click', () => void deleteWorkbook());
     toolbar.appendChild(deleteBtn);
 
+    // Group the long command surface into a real ribbon. The buttons keep
+    // their existing handlers and disabled-state wiring; this only moves
+    // them into labelled groups so the commands stay findable.
+    const settingsBtn = document.createElement('button');
+    settingsBtn.type = 'button';
+    settingsBtn.className = 'btn btn-secondary btn-sm';
+    settingsBtn.append(createIcon('gear-six'));
+    settingsBtn.appendChild(document.createTextNode(' Settings'));
+    settingsBtn.title = 'Open Sum settings';
+    settingsBtn.addEventListener('click', () => {
+        window.location.href = '/settings#plexisum';
+    });
+
+    const ribbon = document.createElement('div');
+    ribbon.className = 'plexisum-ribbon';
+    ribbon.setAttribute('aria-label', 'Workbook commands');
+    const ribbonGroups = [
+        {
+            label: 'File',
+            buttons: [csvImport, csvExport, uploadBtn, downloadBtn, xlsxImport, xlsxExport, snapshotBtn, versionsBtn],
+        },
+        {
+            label: 'Edit',
+            buttons: [undoBtn, redoBtn, formatRulesBtn, freezeBtn, sortAscBtn, sortDescBtn, autoFitBtn],
+        },
+        {
+            label: 'Analyze',
+            buttons: [chartBtn, pivotBtn, sparklineBtn, featuresBtn, validationBtn, commentsBtn, filterBtn, dataBtn],
+        },
+        {
+            label: 'Share',
+            buttons: [shareBtn, templateBtn, lockBtn, pinBtn, settingsBtn, deleteBtn],
+        },
+    ];
+    for (const group of ribbonGroups) {
+        const section = document.createElement('div');
+        section.className = 'plexisum-ribbon-group';
+        const label = document.createElement('span');
+        label.className = 'plexisum-ribbon-label';
+        label.textContent = group.label;
+        section.appendChild(label);
+        const row = document.createElement('div');
+        row.className = 'plexisum-ribbon-row';
+        for (const button of group.buttons) row.appendChild(button);
+        section.appendChild(row);
+        ribbon.appendChild(section);
+    }
+
     root.appendChild(toolbar);
+    root.appendChild(ribbon);
 
     const formatBar = document.createElement('div');
     formatBar.className = 'plexisum-format-bar';

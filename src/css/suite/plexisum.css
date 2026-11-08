@@ -974,3 +974,49 @@
     padding: var(--space-xs);
     background: var(--bg-primary);
 }
+
+/* Workbook ribbon: labelled command groups instead of a 30-button wrap. */
+.plexisum-ribbon {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    overflow-x: auto;
+    padding: 6px 0;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+}
+
+.plexisum-ribbon-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: max-content;
+    padding: 0 12px;
+    border-right: 1px solid var(--border);
+}
+
+.plexisum-ribbon-group:first-child {
+    padding-left: 0;
+}
+
+.plexisum-ribbon-group:last-child {
+    border-right: 0;
+}
+
+.plexisum-ribbon-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.plexisum-ribbon-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.plexisum-ribbon .btn {
+    white-space: nowrap;
+}
