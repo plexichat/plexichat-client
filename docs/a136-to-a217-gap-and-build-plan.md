@@ -29,10 +29,11 @@ Four commits touched `src/api/routes` after the client's a136 release
 - `e9f3d0c9` fix(messaging): repair dangling server-channel conversations —
   data repair.
 
-None of them removes or renames a path the client calls: the client's
-`/artifacts/*`, `/avatars/*` and messaging paths still resolve on a217, and the
-live gate exercises the messaging surface (60 checks, 0 failures). So a137 is a
-feature release, not a compatibility fix.
+None of them removes or renames a path the client calls: on a217,
+`GET /artifacts/{id}` answers `401` unauthenticated and `GET /avatars/users/{id}`
+answers `200` -- both routes are mounted, and a missing route answers `404`.
+The live gate exercises the messaging surface too (49-60 checks, 0 failures).
+So a137 is a feature release, not a compatibility fix.
 
 ## What the client does not implement
 
