@@ -52,12 +52,19 @@ Confirmed user-facing gap:
 | `GET /auth/devices` | `auth/devices.py` | Nothing: no device list at all |
 | `PATCH /auth/devices/{id}` | same | — |
 | `DELETE /auth/devices/{id}` | same | — |
-| `POST /auth/devices/trust`, `/untrust` | same | — |
+| `POST /auth/devices/trust`, `/untrust` | same | — (blocked: see below) |
 
 The client's session screen (`src/js/api/sessions.js`) lists and revokes
 `/auth/sessions`, which is a different object. Device trust is what lets a
 second-factor prompt be skipped on a known device, so the feature exists server
 side and has no UI: this is the one gap worth a release.
+
+The trust/untrust routes take a device *fingerprint*, and `GET /auth/devices`
+returns only id, name, type, trusted flag and timestamps -- so a client can list,
+rename and forget devices but cannot trust one it did not sign in from. Trusting
+the current device is the login-time "Remember this device" flow. Exposing the
+fingerprint on the list, or taking a device id on the trust routes, is a
+server-side follow-up; until then the UI ships list/rename/forget and says so.
 
 Minor, worth a look while in there: `GET /voice/channels` exists on the server
 (`src/api/routes/voice.py`) and the client only calls `/voice/ice-servers`; and
@@ -76,8 +83,8 @@ the server's own dashboard, not the web client:
 
 ## Build plan for `1.0.0a137`
 
-1. **Scope**: device management (list, rename, trust/untrust) in the existing
-   sessions settings pane, calling the four routes above. Do not raise
+1. **Scope**: device management (list, rename, forget) in the existing sessions
+   settings pane, calling those routes. Do not raise
    `versioning.min_supported_version` — a137 does not require it, and raising it
    would strand every a136 client, which is exactly the failure fixed on
    2026-11-10.

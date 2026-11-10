@@ -21,6 +21,7 @@ import * as password from './password.js';
 import * as twofa from './twofa.js';
 import * as passkeys from './passkeys.js';
 import * as sessions from './sessions.js';
+import * as devices from './devices.js';
 import * as relationships from './relationships.js';
 import * as servers from './servers.js';
 import * as members from './members.js';
@@ -68,6 +69,7 @@ const methods = {
   ...twofa,
   ...passkeys,
   ...sessions,
+  ...devices,
   ...relationships,
   ...servers,
   ...members,

@@ -9,6 +9,7 @@ import { setupDataExport } from './account/data-export.js';
 import { setupAvatar } from './profile/index.js';
 import { setupTheme } from './appearance/index.js';
 import { loadSessions } from './sessions/index.js';
+import { loadDevices } from './sessions/devices.js';
 import { loadServerConfig, checkConnection } from './connection/index.js';
 import { loadApplications } from './applications/index.js';
 import { setupNavigation } from './navigation.js';
@@ -124,6 +125,12 @@ export async function init() {
     }
 
     try {
+        await loadDevices();
+    } catch (e) {
+        console.error('Error loading devices:', e);
+    }
+
+    try {
         loadServerConfig();
         checkConnection();
     } catch (e) {
@@ -178,6 +185,8 @@ export {
 } from './sessions/index.js';
 
 export { setupSessionSettings } from './sessions/settings.js';
+
+export { loadDevices, renameDevice, revokeDevice } from './sessions/devices.js';
 
 export {
     setupTheme,
