@@ -655,6 +655,50 @@ test:e2e:
     - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
     - apt_install git python3-venv libatomic1
+    - |
+      # The backend and client pipelines share one 4-slot runner, and this job
+      # is what pays for it: 383.6s with the box to itself (#2515), 672.1s
+      # beside the backend suite (#2519). Wait for a running backend pipeline
+      # to finish before starting. Only the client waits -- the backend never
+      # waits on us -- so the ordering cannot deadlock.
+      python3 - <<'PY'
+      import json
+      import os
+      import time
+      import urllib.error
+      import urllib.parse
+      import urllib.request
+
+      project = os.environ.get("BACKEND_PROJECT", "plexichat/plexichat")
+      url = (f"{os.environ['CI_API_V4_URL']}/projects/"
+             f"{urllib.parse.quote(project, safe='')}/pipelines?status=running")
+      pat = os.environ.get("PLEXICHAT_MR_PAT", "")
+      headers = {"PRIVATE-TOKEN": pat} if pat else {"JOB-TOKEN": os.environ.get("CI_JOB_TOKEN", "")}
+      limit = int(os.environ.get("BACKEND_PIPELINE_WAIT_MAX", "1800"))
+      started = time.monotonic()
+      while True:
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as response:
+                  running = json.load(response)
+          except urllib.error.HTTPError as error:
+              print(f"WARNING: cannot query {project} pipelines (HTTP {error.code}); "
+                    "starting without waiting for the backend.", flush=True)
+              break
+          except OSError as error:
+              print(f"WARNING: cannot reach the GitLab API ({error}); "
+                    "starting without waiting for the backend.", flush=True)
+              break
+          if not running:
+              break
+          waited = int(time.monotonic() - started)
+          if waited > limit:
+              print(f"FAIL: {project} has had a pipeline running for {waited}s; giving up "
+                    "so this job does not hold the resource group indefinitely.", flush=True)
+              raise SystemExit(1)
+          print(f"waiting for {project} pipeline #{running[0]['id']} "
+                f"({running[0].get('status')}, {waited}s)", flush=True)
+          time.sleep(20)
+      PY
     - npm ci --prefer-offline --no-audit --no-fund
     # Align the backend first, then build its venv on the commit that landed:
     # the e2e webServer runs ../plexichat/main.py, so a venv built before the
