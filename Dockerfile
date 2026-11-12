@@ -11,6 +11,10 @@ COPY package*.json /app/
 RUN npm ci --legacy-peer-deps
 COPY . /app
 RUN npm run build
+# The version this bundle carries, read from the same package.json the build
+# and the release tag use. The entrypoint compares a bind-mounted runtime
+# config against it (see docker/nginx/30-client-config-version.sh).
+RUN node -p "require('./package.json').version" > /app/VERSION
 
 FROM nginx:stable-alpine
 
@@ -28,6 +32,12 @@ RUN apk add --no-cache curl "brotli-libs>=1.2.1"
 ENV PLEXICHAT_CONNECT_SRC="'self'"
 COPY docker/nginx/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /app/VERSION /usr/share/nginx/html/.client-version
+# Runs from the base image's entrypoint before nginx starts, so a container
+# started by `docker compose up` (not just by deploy.sh) keeps the mounted
+# docker/runtime/client-config.js naming the version that is actually served.
+COPY docker/nginx/30-client-config-version.sh /docker-entrypoint.d/30-client-config-version.sh
+RUN chmod +x /docker-entrypoint.d/30-client-config-version.sh
 
 EXPOSE 80
 EXPOSE 443
