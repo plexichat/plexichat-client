@@ -251,6 +251,7 @@ lint:pre-commit:
 
 security:secret_detection:
   stage: security
+  timeout: 20m
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/secrets:latest
   variables:
     GIT_DEPTH: 100
@@ -283,6 +284,7 @@ security:secret_detection:
 
 security:sast:
   stage: security
+  timeout: 30m
   # Release path only. This scanner is advisory (allow_failure: true below) and
   # costs ~260s on the runner -- more than the whole test stage's unit job --
   # for a verdict that cannot fail a push. The tag pipeline still runs it, so
@@ -767,6 +769,7 @@ test:e2e:
 # its ceiling for sweeps that belong to test:formula_parity.
 performance:no_slow_tests:
   stage: performance
+  timeout: 15m
   image: ${ALPINE_NODE_IMAGE}
   before_script:
     - !reference [.script_guard, script]
@@ -830,6 +833,7 @@ performance:no_slow_tests:
 # reddening the pipeline; the next run catches the branch up.
 metrics:trend:
   stage: metrics
+  timeout: 15m
   image: ${ALPINE_NODE_IMAGE}
   before_script:
     - !reference [.script_guard, script]
@@ -933,6 +937,7 @@ build:vite:
 ots:timestamp_commit:
   interruptible: false
   stage: timestamp
+  timeout: 20m
   image: python:3.14.8-slim-trixie
   # A calendar submission of the commit sha: it reads no artifact and no test
   # result, so it runs alongside everything else instead of after the tests.
@@ -996,6 +1001,7 @@ ots:timestamp_commit:
 ots:push_proofs:
   interruptible: false
   stage: test-and-release
+  timeout: 20m
   image: python:3.14.8-slim-trixie
   needs:
     - ots:timestamp_commit
@@ -1064,6 +1070,7 @@ ots:push_proofs:
 docker:nginx_bundle:
   interruptible: false
   stage: docker
+  timeout: 1h
   image: docker:27
   services:
     - name: docker:27-dind
@@ -1153,6 +1160,7 @@ docker:nginx_bundle:
 docker:cleanup_old_images:
   interruptible: false
   stage: docker
+  timeout: 20m
   image: ${ALPINE_NODE_IMAGE}
   before_script:
     - !reference [.script_guard, script]
@@ -1178,6 +1186,7 @@ docker:cleanup_old_images:
 release:create_release:
   interruptible: false
   stage: release
+  timeout: 30m
   image: curlimages/curl:latest
   variables:
     CI_API_V4_URL: "http://gitlab.plexichat.com/api/v4"
@@ -1219,6 +1228,7 @@ release:create_release:
 
 create_merge_request:
   stage: request-merge
+  timeout: 20m
   image: alpine:latest
   variables:
     # The runner reaches this GitLab over the LAN on http -- that is what its
@@ -1420,6 +1430,7 @@ validate_master_and_tag:
 # here instead of the suite's local skip.
 test:nginx_served_config:
   stage: test
+  timeout: 20m
   image: docker:27-cli
   services:
     - name: docker:27-dind
