@@ -558,13 +558,16 @@ test:e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.57.0-noble
   timeout: 1h
-  # Four shards. The suite is 171 chromium tests, 711s of test time at 2 workers,
-  # and it was the pipeline's critical path on its own: 358s of running plus ~40s
-  # of setup made a 403-406s job. Sharded 4 ways each job runs a quarter of the
-  # tests, so the wall clock is setup + ~1/4 of the suite instead of setup + all
-  # of it. No resource_group (see test:unit) -- the shards are meant to run at
-  # the same time, and a shared group would queue them one behind the other.
-  parallel: 4
+  # Two shards, not four. The suite is 171 chromium tests, 711s of test time at
+  # 2 workers, and unsharded it was 403-406s (358s of running plus ~40s setup).
+  # Four shards measured worse, not better: pipeline #2502 ran four jobs of two
+  # workers each -- eight browsers, four vite builds and four backends -- beside
+  # the unit, bench, lint, sast and audit jobs on an 8-core runner, and the whole
+  # stage inflated instead of dividing: e2e shards 500s+, test:bench 105s -> 308s,
+  # test:unit 117s -> 161s, lint:pre-commit 183s -> 291s, sast 202s -> 411s. Two
+  # shards put four browsers on the box next to those jobs, which is what it can
+  # actually hold. No resource_group (see test:unit): the shards run together.
+  parallel: 2
   variables:
     # Backend requirements install from the internal PyPI mirror (same as
     # the backend pipeline).
@@ -1343,6 +1346,12 @@ test:nginx_served_config:
     DOCKER_TLS_CERTDIR: ""
     DOCKER_HOST: tcp://docker:2375
     PLEXICHAT_DOCKER_TEST: "1"
+  # No needs: this job builds its own dind container from the template and reads
+  # nothing the security stage produces. Without it, it waits for that stage to
+  # empty out -- pipeline #2502 started it at 11:45:18, the moment
+  # security:sast (411s) finished, and it then ran 97s while every other job but
+  # the gate was already done.
+  needs: []
   before_script:
     - apk add --no-cache bash openssl
   script:
