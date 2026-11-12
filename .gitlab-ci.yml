@@ -17,6 +17,38 @@ stages:
 variables:
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
   NODE_IMAGE: node:22-slim
+  # The musl twin, for every job whose work is node, apk and nothing glibc:
+  # build:vite, test:unit, test:bench, test:formula_parity, security:npm_audit,
+  # docker:cleanup_old_images, metrics:trend and validate_master_and_tag. Each of
+  # them used to pay for an apt-get to obtain git, python3 or zip -- build:vite
+  # spent 54s upgrading the base image to get zip, where `apk add --no-cache
+  # zip` is 1-2s. The jobs that stay on Debian are the ones whose dependencies
+  # have no musl build: test:e2e (playwright publishes no musl chromium), and
+  # the jobs pip-installing a --require-hashes file (lint:pre-commit and the two
+  # ots jobs), whose pins carry only manylinux and macOS wheels.
+  ALPINE_NODE_IMAGE: node:22-alpine
+  # Every script the pipeline executes is pinned here by sha256. Each job runs
+  # .script_guard before it touches anything in scripts/, and the guard pipes
+  # this list through `sha256sum -c`, so an edited or swapped script fails the
+  # job before it runs. Re-pin with:
+  #   find scripts -type f | sort | xargs sha256sum
+  # tests/unit/ci-script-checksums.test.mjs recomputes these from the working
+  # tree, so a script edited without a re-pin fails test:unit too.
+  SCRIPT_CHECKSUMS: |
+    396cf954737bc65c42c3b3fa70ad561949d1ec84ab73695c0d817092a87ddac8  scripts/apt-cache.sh
+    7ec4b68ff180a3e3a06dca7a520e8b72a6db747109c1d9960c4e9de42e92a0cc  scripts/bench-sum.cjs
+    574e433de998432f311eb7d32967236e3771efeb0e8df219ed0030be386d13bc  scripts/bench-univer.mjs
+    840380170f4f47fe1d6b8998d1893e90c2fc361523b0414fadcce348d80c11f3  scripts/bench.cjs
+    5118503212e0c4c1fb9b02866219defb3d985b8bcca067cc7df9807fc1e488a6  scripts/check-precompressed.cjs
+    fa38ec367f5d4e365040cb1a0c7eae64387cd9c3b8d77773a251ee466ca280bb  scripts/check-slow-tests.cjs
+    cf81e3f3f4a4b83b7d25f5d80039539f30920c2aefb1af52f3e77177a603c3ff  scripts/license-audit.cjs
+    ba3b77632f559156b36029e7aa703617c0ff6d81bf422077756bf9812e145895  scripts/precompress.cjs
+    e5cbb273b577881516b4710ef548c7d95d2b9d1c31933886696eca6d8ac19e51  scripts/registry-cleanup.cjs
+    9cf1141e3a9f437c29aad041039075a2410365e61fcfceecec9bf2974cc5144e  scripts/shims/register-hooks.mjs
+    e0ba399fa7286c8f4be71ebfbf41438cbe30dff51c6e126bc45c6aab76125e4e  scripts/shims/resolve-hook.mjs
+    ecfdaf07c0a69c452e9fdbf5bc004d4d581f4a797791e37502fc19b9dd1959a9  scripts/stamp-config-version.cjs
+    1c596a10f53357652d8a0ab1f629df2edc067c79465788c9c9b47dc75660cf07  scripts/trend-publish.cjs
+    f54278842910feb4c771f65f14a93584e4b3a6a974395ac9b08ac90f02261045  scripts/verify-mobile-scroll.cjs
   # Backend pip installs use the internal PyPI mirror (same as the backend
   # pipeline). The failed run used 192.168.3.133; the mirror is at
   # 192.168.4.106.
@@ -53,9 +85,40 @@ variables:
 cache:
   - *npm_cache
 
+# Verify scripts/ before a job executes one of them.
+#
+# The pipeline runs helpers from scripts/ that decide a release: the duration
+# gate, the precompression check, the bundle build, the registry cleanup, the
+# metrics publisher, and the apt helper every Debian job sources. Pinning them
+# by sha256 in SCRIPT_CHECKSUMS and checking the checkout against those pins
+# before the first one runs means a change to any of them is a reviewed change
+# to .gitlab-ci.yml, not something that rides along in a commit that looks
+# unrelated.
+.script_guard:
+  script:
+    - |
+      if ! printf '%s\n' "$SCRIPT_CHECKSUMS" | sha256sum -c - > /tmp/script-checksums.txt 2>&1; then
+        cat /tmp/script-checksums.txt >&2
+        echo "FAIL: a file in scripts/ does not match the sha256 pinned in .gitlab-ci.yml." >&2
+        echo "Review the diff, then re-pin it:" >&2
+        echo "  find scripts -type f | sort | xargs sha256sum" >&2
+        echo "and paste the result into the SCRIPT_CHECKSUMS variable in this file." >&2
+        exit 1
+      fi
+      echo "scripts/: $(printf '%s\n' "$SCRIPT_CHECKSUMS" | grep -c .) file(s) verified against .gitlab-ci.yml"
+
 .node_base:
   image: ${NODE_IMAGE}
   before_script:
+    - !reference [.script_guard, script]
+    - npm ci --prefer-offline --no-audit --no-fund
+
+# The musl twin of .node_base, for the jobs that need no glibc. Same guard,
+# same install; see ALPINE_NODE_IMAGE above for why these moved.
+.alpine_node_base:
+  image: ${ALPINE_NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
     - npm ci --prefer-offline --no-audit --no-fund
 
 # =============================================================================
@@ -69,6 +132,7 @@ lint:pre-commit:
   variables:
     PRE_COMMIT_HOME: "$CI_PROJECT_DIR/.cache/pre-commit"
   before_script:
+    - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
     - apt_upgrade_install python3-venv git
     - npm ci --prefer-offline --no-audit --no-fund
@@ -173,6 +237,7 @@ security:sast:
 
 security:npm_audit:
   extends: .node_base
+  image: ${ALPINE_NODE_IMAGE}
   stage: security
   timeout: 1h
   variables:
@@ -187,6 +252,7 @@ security:npm_audit:
         - .npm-global/
       policy: pull-push
   before_script:
+    - !reference [.script_guard, script]
     - npm ci --prefer-offline --no-audit --no-fund
     - export PATH="$NPM_CONFIG_PREFIX/bin:$PATH"
   script:
@@ -247,7 +313,7 @@ security:license_audit:
 # the note in test:unit) fixed the suite oversubscribing itself; this fixes the
 # pipeline doing it across jobs.
 test:unit:
-  extends: .node_base
+  extends: .alpine_node_base
   stage: test
   timeout: 30m
   resource_group: node-test-suite
@@ -411,18 +477,17 @@ test:unit:
 
 test:formula_parity:
   stage: test
-  image: ${NODE_IMAGE}
+  image: ${ALPINE_NODE_IMAGE}
   timeout: 15m
   # Same resource group as test:unit: see the note above it.
   resource_group: node-test-suite
   variables:
     PLEXICHAT_REQUIRE_SERVER: "1"
   before_script:
-    - . scripts/apt-cache.sh
-    - apt_install git python3
+    - !reference [.script_guard, script]
+    - apk add --no-cache git python3
     - !reference [.backend_alignment, script]
-  cache:
-    - *apt_cache
+  cache: {}
   script:
     - export PLEXICHAT_SERVER_PATH="$CI_PROJECT_DIR/../plexichat"
     # The junit report carries the per-test durations the performance gate
@@ -449,7 +514,7 @@ test:formula_parity:
   allow_failure: false
 
 test:bench:
-  extends: .node_base
+  extends: .alpine_node_base
   stage: test
   timeout: 1h
   # Its junit report is judged by the same gate; see the note at test:unit.
@@ -484,6 +549,7 @@ test:e2e:
     PIP_TRUSTED_HOST: "192.168.4.106"
     PLAYWRIGHT_NO_BACKEND: "0"
   before_script:
+    - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
     - apt_install git python3-venv libatomic1
     - npm ci --prefer-offline --no-audit --no-fund
@@ -591,7 +657,9 @@ test:e2e:
 # its ceiling for sweeps that belong to test:formula_parity.
 performance:no_slow_tests:
   stage: performance
-  image: ${NODE_IMAGE}
+  image: ${ALPINE_NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
   needs:
     - test:unit
     - test:e2e
@@ -630,14 +698,13 @@ performance:no_slow_tests:
 # reddening the pipeline; the next run catches the branch up.
 metrics:trend:
   stage: metrics
-  image: ${NODE_IMAGE}
+  image: ${ALPINE_NODE_IMAGE}
   before_script:
-    - . scripts/apt-cache.sh
-    - apt_install git
+    - !reference [.script_guard, script]
+    - apk add --no-cache git
     - git config --global user.email "ci@plexichat.com"
     - git config --global user.name "Plexichat CI"
-  cache:
-    - *apt_cache
+  cache: {}
   needs:
     - performance:no_slow_tests
   script:
@@ -695,6 +762,7 @@ metrics:trend:
 
 build:vite:
   extends: .node_base
+  image: ${ALPINE_NODE_IMAGE}
   stage: build
   timeout: 1h
   rules:
@@ -707,16 +775,16 @@ build:vite:
     # a precompression regression would ship an uncompressed bundle with
     # nothing red anywhere.
     - node scripts/check-precompressed.cjs dist
-    # Bundle the dist into a single zip that the backend can fetch
-    - . scripts/apt-cache.sh
-    - apt_upgrade_install zip
+    # Bundle the dist into a single zip that the backend can fetch. A release
+    # job, so an apk install here is one download per tag; it replaces the
+    # 54s apt upgrade this job used to run just to obtain zip.
+    - apk add --no-cache zip
     - (cd dist && zip -r ../dist.zip .)
     - sha256sum dist.zip | awk '{print $1}' > dist.zip.sha256
     - 'echo "dist.zip size: $(stat -c%s dist.zip) bytes"'
     - 'echo "dist.zip sha256: $(cat dist.zip.sha256)"'
   cache:
     - *npm_cache
-    - *apt_cache
   artifacts:
     paths:
       - dist/
@@ -734,6 +802,7 @@ ots:timestamp_commit:
   stage: timestamp
   image: python:3.14.8-slim-trixie
   before_script:
+    - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
     - apt_install git
     - pip install --require-hashes -r requirements-ots.txt
@@ -794,6 +863,7 @@ ots:push_proofs:
   needs:
     - ots:timestamp_commit
   before_script:
+    - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
     - apt_install git
     - pip install --require-hashes -r requirements-ots.txt
@@ -938,7 +1008,9 @@ docker:nginx_bundle:
 # fails (yellow) with the reason instead of pretending to clean.
 docker:cleanup_old_images:
   stage: docker
-  image: ${NODE_IMAGE}
+  image: ${ALPINE_NODE_IMAGE}
+  before_script:
+    - !reference [.script_guard, script]
   variables:
     REGISTRY_KEEP: "5"
     # The registry lives on the LAN host and this GitLab serves plain HTTP on
@@ -1143,16 +1215,15 @@ create_merge_request:
 # carry -- so a version bump moves the marker with it instead of leaving
 # ``a.1.0-build<n>`` on an ``a.2.0`` tree.
 validate_master_and_tag:
-  extends: .node_base
+  extends: .alpine_node_base
   stage: test-and-release
   timeout: 1h
   before_script:
-    - . scripts/apt-cache.sh
-    - apt_install git
+    - !reference [.script_guard, script]
+    - apk add --no-cache git
     - npm ci --prefer-offline --no-audit --no-fund
   cache:
     - *npm_cache
-    - *apt_cache
   script:
     - echo "Validating the master bundle..."
     - npm run build
