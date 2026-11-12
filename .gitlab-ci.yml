@@ -558,16 +558,26 @@ test:e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.57.0-noble
   timeout: 1h
-  # Two shards, not four. The suite is 171 chromium tests, 711s of test time at
-  # 2 workers, and unsharded it was 403-406s (358s of running plus ~40s setup).
-  # Four shards measured worse, not better: pipeline #2502 ran four jobs of two
-  # workers each -- eight browsers, four vite builds and four backends -- beside
-  # the unit, bench, lint, sast and audit jobs on an 8-core runner, and the whole
-  # stage inflated instead of dividing: e2e shards 500s+, test:bench 105s -> 308s,
-  # test:unit 117s -> 161s, lint:pre-commit 183s -> 291s, sast 202s -> 411s. Two
-  # shards put four browsers on the box next to those jobs, which is what it can
-  # actually hold. No resource_group (see test:unit): the shards run together.
-  parallel: 2
+  # One job, no shards -- both sharding widths were measured and both cost more
+  # than they saved. The suite is 171 chromium tests, 711s of test time at 2
+  # workers, which is 358s of running plus ~40s of setup in one job.
+  #
+  #   one job, locked behind the test jobs' resource_group (#2501): 406s, and
+  #   the pipeline     690s, because unit+formula+bench ran first (257s);
+  #   four shards (#2502): shards 500s+, bench 105s -> 308s, sast -> 411s;
+  #   two shards (#2503): shards 624s and 670s, pipeline 845s -- worse than the
+  #   serialised baseline it replaced.
+  #
+  # The runner is 8 cores (the load samples record it) and nothing caps how many
+  # jobs it takes, so the test stage already runs 11 jobs at once; every extra
+  # shard adds a vite build, a browser pool and a python backend to that queue and
+  # the whole stage inflates instead of dividing. So this job runs once, starting
+  # with the pipeline (no resource_group, see test:unit), and the throughput work
+  # belongs to the workers inside it, not to more copies of it.
+  #
+  # The shard paths below are kept, with CI_NODE_INDEX/TOTAL defaulted, so
+  # re-enabling `parallel:` is a one-line change and the gate still finds the
+  # report.
   variables:
     # Backend requirements install from the internal PyPI mirror (same as
     # the backend pipeline).
@@ -617,20 +627,23 @@ test:e2e:
       # read a backend over HTTP, so a busy box inflates them (#2065 took two
       # e2e tests from 10.4s to 20.7s while the browser calibration read x1).
       #
-      # Each shard writes under test-results/shard-<n>/. Shards are separate jobs
-      # whose artifacts land in the same directory, so a shared file name would
-      # have three of the four reports overwritten by whichever shard uploaded
-      # last, and the gate would judge a quarter of the suite as if it were all
-      # of it.
-      mkdir -p "test-results/shard-${CI_NODE_INDEX}"
+      # The report goes under test-results/shard-<n>/ even with one job: shards
+      # are separate jobs whose artifacts land in the same directory, so a shared
+      # file name would have one overwrite another and the gate would judge a
+      # fraction of the suite as if it were all of it. CI_NODE_INDEX/TOTAL are
+      # only set for a parallel job, so the defaults make this job write shard 1
+      # of 1 (--shard=1/1 is the whole suite) and the gate's loop still finds it.
+      SHARD="${CI_NODE_INDEX:-1}"
+      TOTAL="${CI_NODE_TOTAL:-1}"
+      mkdir -p "test-results/shard-${SHARD}"
       CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
       ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
-        > "test-results/shard-${CI_NODE_INDEX}/e2e-load.log" 2>/dev/null &
+        > "test-results/shard-${SHARD}/e2e-load.log" 2>/dev/null &
       SAMPLER=$!
       set +e
-      PLAYWRIGHT_JUNIT_OUTPUT_NAME="test-results/shard-${CI_NODE_INDEX}/test-results.xml" \
+      PLAYWRIGHT_JUNIT_OUTPUT_NAME="test-results/shard-${SHARD}/test-results.xml" \
         npx playwright test --project=chromium --reporter=list,junit \
-        --shard="${CI_NODE_INDEX}/${CI_NODE_TOTAL}"
+        --shard="${SHARD}/${TOTAL}"
       SUITE_STATUS=$?
       set -e
       kill "$SAMPLER" 2>/dev/null || true
