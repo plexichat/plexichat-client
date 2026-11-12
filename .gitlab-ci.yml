@@ -355,7 +355,9 @@ test:unit:
   # after another before e2e could even start, so 257s of the pipeline was
   # queueing. The gate scales each ceiling by that job's own calibration *and*
   # its /proc/loadavg samples (see performance:no_slow_tests), which is a
-  # measurement of the contention rather than a rule against it.
+  # measurement of the contention rather than a rule against it. test:e2e and
+  # test:bench do take it again (see test:e2e): those two are the ones a busy box
+  # actually breaks, and only they serialise.
   script:
     # Run the unit suite. The glob is left unquoted so the shell expands it
     # (Node 20's test runner does not expand globs itself); the spec reporter
@@ -555,7 +557,10 @@ test:bench:
   extends: .alpine_node_base
   stage: test
   timeout: 1h
-  # Its junit report is judged by the same gate; no resource_group (see test:unit).
+  # Its junit report is judged by the same gate. It takes the same lock as
+  # test:e2e: a per-case budget measures the machine as much as the code, and
+  # both jobs are only honest when they are not sharing cores with a browser.
+  resource_group: node-test-suite
   script:
     # --junit merges each file's per-function cases into one report, the way the
     # unit and e2e jobs each emit one, so the performance gate can judge a
@@ -576,6 +581,13 @@ test:e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.57.0-noble
   timeout: 1h
+  # e2e and test:bench are the two jobs that need the box to themselves. This
+  # one measured 406s when the suite ran alone (#2501) and 752s beside the rest of
+  # the stage (#2509), which is what turned a 690s pipeline into an 803s one; the
+  # bench job failed its 10s per-case budget outright (#2505, IFERROR 11.2s).
+  # They share this lock so they run one at a time; unit, formula, lint, sast and
+  # the audits do not take it and run alongside.
+  resource_group: node-test-suite
   # One job, no shards -- both sharding widths were measured and both cost more
   # than they saved. The suite is 171 chromium tests, 711s of test time at 2
   # workers, which is 358s of running plus ~40s of setup in one job.
