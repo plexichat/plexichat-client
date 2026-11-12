@@ -331,7 +331,13 @@ test:unit:
   extends: .alpine_node_base
   stage: test
   timeout: 30m
-  resource_group: node-test-suite
+  # No resource_group. The four test jobs used to share one (``node-test-suite``)
+  # so a duration gate never measured a neighbour's load, and the cost was
+  # serialisation: pipeline #2501 ran unit 117s, formula 35s and bench 105s one
+  # after another before e2e could even start, so 257s of the pipeline was
+  # queueing. The gate scales each ceiling by that job's own calibration *and*
+  # its /proc/loadavg samples (see performance:no_slow_tests), which is a
+  # measurement of the contention rather than a rule against it.
   script:
     # Run the unit suite. The glob is left unquoted so the shell expands it
     # (Node 20's test runner does not expand globs itself); the spec reporter
@@ -494,8 +500,7 @@ test:formula_parity:
   stage: test
   image: ${ALPINE_NODE_IMAGE}
   timeout: 15m
-  # Same resource group as test:unit: see the note above it.
-  resource_group: node-test-suite
+  # No resource_group, for the reason at test:unit.
   variables:
     PLEXICHAT_REQUIRE_SERVER: "1"
   before_script:
@@ -532,8 +537,7 @@ test:bench:
   extends: .alpine_node_base
   stage: test
   timeout: 1h
-  # Its junit report is judged by the same gate; see the note at test:unit.
-  resource_group: node-test-suite
+  # Its junit report is judged by the same gate; no resource_group (see test:unit).
   script:
     # --junit merges each file's per-function cases into one report, the way the
     # unit and e2e jobs each emit one, so the performance gate can judge a
@@ -554,9 +558,13 @@ test:e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.57.0-noble
   timeout: 1h
-  # Same resource group as test:unit: playwright drives a real browser on this
-  # box, which is exactly the load a duration gate must not be measuring.
-  resource_group: node-test-suite
+  # Four shards. The suite is 171 chromium tests, 711s of test time at 2 workers,
+  # and it was the pipeline's critical path on its own: 358s of running plus ~40s
+  # of setup made a 403-406s job. Sharded 4 ways each job runs a quarter of the
+  # tests, so the wall clock is setup + ~1/4 of the suite instead of setup + all
+  # of it. No resource_group (see test:unit) -- the shards are meant to run at
+  # the same time, and a shared group would queue them one behind the other.
+  parallel: 4
   variables:
     # Backend requirements install from the internal PyPI mirror (same as
     # the backend pipeline).
@@ -605,13 +613,21 @@ test:e2e:
       # shares the runner with the other repository's pipeline, and its tests
       # read a backend over HTTP, so a busy box inflates them (#2065 took two
       # e2e tests from 10.4s to 20.7s while the browser calibration read x1).
-      mkdir -p test-results
+      #
+      # Each shard writes under test-results/shard-<n>/. Shards are separate jobs
+      # whose artifacts land in the same directory, so a shared file name would
+      # have three of the four reports overwritten by whichever shard uploaded
+      # last, and the gate would judge a quarter of the suite as if it were all
+      # of it.
+      mkdir -p "test-results/shard-${CI_NODE_INDEX}"
       CORES=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN)
       ( while :; do echo "$(cut -d' ' -f1 /proc/loadavg) $CORES"; sleep 2; done ) \
-        > test-results/e2e-load.log 2>/dev/null &
+        > "test-results/shard-${CI_NODE_INDEX}/e2e-load.log" 2>/dev/null &
       SAMPLER=$!
       set +e
-      PLAYWRIGHT_JUNIT_OUTPUT_NAME=test-results.xml npx playwright test --project=chromium --reporter=list,junit
+      PLAYWRIGHT_JUNIT_OUTPUT_NAME="test-results/shard-${CI_NODE_INDEX}/test-results.xml" \
+        npx playwright test --project=chromium --reporter=list,junit \
+        --shard="${CI_NODE_INDEX}/${CI_NODE_TOTAL}"
       SUITE_STATUS=$?
       set -e
       kill "$SAMPLER" 2>/dev/null || true
@@ -620,7 +636,6 @@ test:e2e:
     when: always
     paths:
       - test-results/
-      - test-results.xml
     expire_in: 7 days
   needs: []
   allow_failure: false
@@ -694,7 +709,29 @@ performance:no_slow_tests:
     # only sees its own slice of the machine, so the gate takes the busier of
     # the two measurements and a contended runner stops failing tests that cost
     # what they always cost.
-    - node scripts/check-slow-tests.cjs --job test:unit=5 --job test:e2e=20 --job test:formula_parity=20 --job test:bench=5 --load-log test-results/unit-load.log --load-log test-results/e2e-load.log --metrics-out test-durations.json test-results/unit-junit.xml test-results.xml test-results/formula-parity-junit.xml test-results/bench-junit.xml
+    - |
+      # e2e runs as four shards, each with its own report and load samples under
+      # test-results/shard-<n>/. Every shard is judged as its own job on the same
+      # 20s ceiling: a shard that did not receive tests/e2e/ci-calibration.spec.cjs
+      # borrows the run's machine factor, the largest one any report measured,
+      # which is the conservative reading. --job/--load-log pair with the reports
+      # positionally, so all three lists are built in one order: unit, each shard,
+      # then formula_parity and bench.
+      jobs="--job test:unit=5"
+      logs="--load-log test-results/unit-load.log"
+      reports="test-results/unit-junit.xml"
+      for dir in test-results/shard-*; do
+        [ -d "$dir" ] || continue
+        index="${dir##*shard-}"
+        jobs="$jobs --job test:e2e-shard${index}=20"
+        logs="$logs --load-log ${dir}/e2e-load.log"
+        reports="$reports ${dir}/test-results.xml"
+      done
+      jobs="$jobs --job test:formula_parity=20 --job test:bench=5"
+      reports="$reports test-results/formula-parity-junit.xml test-results/bench-junit.xml"
+      # Unquoted on purpose: these are argument lists, assembled one flag at a time.
+      # shellcheck disable=SC2086
+      node scripts/check-slow-tests.cjs $jobs $logs --metrics-out test-durations.json $reports
   artifacts:
     when: always
     paths:
@@ -816,6 +853,9 @@ build:vite:
 ots:timestamp_commit:
   stage: timestamp
   image: python:3.14.8-slim-trixie
+  # A calendar submission of the commit sha: it reads no artifact and no test
+  # result, so it runs alongside everything else instead of after the tests.
+  needs: []
   before_script:
     - !reference [.script_guard, script]
     - . scripts/apt-cache.sh
@@ -959,6 +999,12 @@ docker:nginx_bundle:
     DOCKER_BUILDKIT: "1"
   rules:
     - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
+  # Start with the pipeline, not after the tests. The Dockerfile builds its own
+  # bundle in its builder stage (npm ci && npm run build), so this job needs no
+  # artifact from build:vite and nothing the test jobs produce: under stage
+  # ordering it sat behind the whole test stage for no reason, and on tag
+  # #2494 the release could not start until 09:20:56 for a 79s image build.
+  needs: []
   script:
     - |
       set -euo pipefail
