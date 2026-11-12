@@ -11,6 +11,9 @@
  *     regression guard), so a slow-down is caught by CI.
  */
 
+import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
+
 import { createFormulaEngine } from '../../src/js/suite/apps/plexisum/formula-engine/index.js';
 import { createColumnStore } from '../../src/js/suite/apps/plexisum/formula-engine/column-store.js';
 
@@ -122,7 +125,37 @@ export function cellsPerSecond(iterations, ms, cells = 1) {
  * @param {Object} [options.store] - { resolver, rangeReader } column-major
  *   store; enables the engine's bulk range fast path.
  */
+/**
+ * The factor a per-case wall-clock budget is scaled by.
+ *
+ * The budget is a regression guard, not a measurement of the box. This bench job
+ * runs on a shared runner: 8 cores, no cap on how many jobs the runner takes, and
+ * the other repository's pipeline on the same host. BETAINV measured 11.0s under
+ * that load for a case that takes 5.1s idle, and the bench job failed with
+ * nothing having regressed -- the budget was reading the machine. Two cases were
+ * given smaller iteration counts for it, which fixes those two; this fixes the
+ * reading for every case.
+ *
+ * The scaling is the one ``performance:no_slow_tests`` already applies to its
+ * ceilings: the 1-minute load average per usable core, clamped to [1, 4], so a
+ * permanently loaded box cannot hide a regression -- at the cap a case still has
+ * to be four times its budget.
+ */
+export function budgetFactor(maxFactor = 4) {
+    let load;
+    try {
+        load = Number.parseFloat(readFileSync('/proc/loadavg', 'utf8').split(/\s+/)[0]);
+    } catch {
+        return 1;
+    }
+    const cores = availableParallelism();
+    if (!Number.isFinite(load) || !Number.isFinite(cores) || cores < 1) return 1;
+    return Number(Math.min(Math.max(load / cores, 1), maxFactor).toFixed(2));
+}
+
 export function benchCase(t, name, formula, resolver, { iterations = 100000, budgetMs = 10000, check = null, engine = null, cells = 1, store = null } = {}) {
+    const factor = budgetFactor();
+    const budget = budgetMs * factor;
     const { ms, result } = timeFormula(formula, resolver, iterations, { engine, store });
     const cellsPerSec = cellsPerSecond(iterations, ms, cells);
     const perEval = iterations > 0 ? ms / iterations : 0;
@@ -130,9 +163,14 @@ export function benchCase(t, name, formula, resolver, { iterations = 100000, bud
     if (check) {
         check(result);
     }
-    // Generous guard: catches pathological O(n^2) regressions, not noise.
-    if (ms > budgetMs) {
-        throw new Error(`${name} exceeded budget: ${ms.toFixed(1)}ms > ${budgetMs}ms`);
+    // Generous guard: catches pathological O(n^2) regressions, not noise. It is
+    // scaled by the load the box is carrying (see budgetFactor) so the job reads
+    // the code rather than the neighbours.
+    if (ms > budget) {
+        throw new Error(
+            `${name} exceeded budget: ${ms.toFixed(1)}ms > ${budget.toFixed(0)}ms`
+                + (factor > 1 ? ` (x${factor} machine factor)` : ''),
+        );
     }
     return { ms, cellsPerSec, result };
 }
