@@ -85,10 +85,12 @@ test('the unit job bounds test-file concurrency by the container CPU budget', ()
     // calibration test cannot see that inflation, so it reds test:unit on such
     // a runner -- which is what pipelines #2018/#2020 did.
     //
-    // The cap came down from four for the same reason: pipelines #2048/#2049
-    // measured the range-paste test at 5.93s and 7.60s on the runner while the
-    // calibration stood at 1.34, and #2049 redded on it; the same test is 1.93s
-    // in-suite at two concurrent files and 0.83s run on its own.
+    // The cap was two while the runner ran up to eight jobs at once: pipelines
+    // #2048/#2049 measured the range-paste test at 5.93s and 7.60s on the
+    // runner while the calibration stood at 1.34, and #2049 redded on it. The
+    // runner is now capped at four jobs, so the suite's four files are the
+    // only load the job shares the box with, and four files is the faster
+    // configuration on an idle box (wall clock 31s against 44s at two).
     const unit = jobLines('test:unit').join('\n');
     assert.match(
         unit,
@@ -104,8 +106,8 @@ test('the unit job bounds test-file concurrency by the container CPU budget', ()
     );
     assert.match(
         unit,
-        /BUDGET" -gt 2 \]; then BUDGET=2/,
-        'the budget is capped at two concurrent files: each extra co-resident DOM and sqlite '
+        /BUDGET" -gt 4 \]; then BUDGET=4/,
+        'the budget is capped at four concurrent files: each extra co-resident DOM and sqlite '
             + 'fixture inflates the per-test wall clock, and a CPU-scaled ceiling cannot see it',
     );
 });

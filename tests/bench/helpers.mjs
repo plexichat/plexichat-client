@@ -155,11 +155,23 @@ export function budgetFactor(maxFactor = 4) {
 
 export function benchCase(t, name, formula, resolver, { iterations = 100000, budgetMs = 10000, check = null, engine = null, cells = 1, store = null } = {}) {
     const factor = budgetFactor();
-    const budget = budgetMs * factor;
-    const { ms, result } = timeFormula(formula, resolver, iterations, { engine, store });
-    const cellsPerSec = cellsPerSecond(iterations, ms, cells);
-    const perEval = iterations > 0 ? ms / iterations : 0;
-    t.diagnostic(`${name}: ${cellsPerSec.toLocaleString()} cells/sec (${perEval.toFixed(4)}ms/eval x ${iterations.toLocaleString()} evals, ${cells.toLocaleString()} cells each)`);
+    // Do less work on a loaded box instead of waiting longer for the same work.
+    // Scaling the budget alone (the previous behaviour) absorbed the load in
+    // the verdict but not in the wall clock: the suite took 105s with the box
+    // to itself and 337s beside lint and sast, because every one of its 266
+    // cases ran the full iteration count at the load factor. Dividing the
+    // iteration count by the same factor keeps each case at its idle cost, so
+    // the job's duration stops tracking the neighbours -- and the budget stays
+    // the nominal one, because the planned work is what it was written for.
+    const runs = Math.max(1, Math.round(iterations / factor));
+    const budget = budgetMs;
+    const { ms, result } = timeFormula(formula, resolver, runs, { engine, store });
+    const cellsPerSec = cellsPerSecond(runs, ms, cells);
+    const perEval = runs > 0 ? ms / runs : 0;
+    const scaled = runs === iterations
+        ? ''
+        : ` (${iterations.toLocaleString()} at rest, /${factor} machine factor)`;
+    t.diagnostic(`${name}: ${cellsPerSec.toLocaleString()} cells/sec (${perEval.toFixed(4)}ms/eval x ${runs.toLocaleString()} evals${scaled}, ${cells.toLocaleString()} cells each)`);
     if (check) {
         check(result);
     }

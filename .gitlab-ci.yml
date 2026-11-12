@@ -196,7 +196,39 @@ lint:pre-commit:
     - *apt_cache
   script:
     - source .venv/bin/activate
-    - pre-commit run --all-files --show-diff-on-failure
+    # Lint this pipeline's changes, not the whole tree.
+    #
+    # --all-files re-lints every JS, CSS and HTML file and re-runs both build
+    # hooks on every push, whatever it touched. The trace of job 37279 (213s)
+    # shows what that actually costs: 43s of apt, 40s of npm ci + venv + pip,
+    # and 101s of hooks -- eslint 0.4s, htmlhint 13s, stylelint 1.8s,
+    # vite-build 9s, detect-secrets 0.3s, and vite-precompressed 77s. The
+    # file-list hooks are the cheap part and the part a range makes cheaper; the
+    # two build hooks still run on any push that touches src/, because a bundle
+    # that would ship uncompressed is exactly what they exist to catch.
+    #
+    # The range is the pipeline's own commits: the merge-request target for an
+    # MR, otherwise the commit this push started from. A new branch has an
+    # all-zero before-sha and a shallow clone may not contain it, so the check
+    # falls back to --all-files there -- the full gate still runs somewhere.
+    - |
+      BASE=""
+      if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ] && \
+         git fetch --no-tags --depth 200 origin \
+           "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"; then
+        BASE="origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+      elif [ -n "${CI_COMMIT_BEFORE_SHA:-}" ] && \
+           [ "${CI_COMMIT_BEFORE_SHA}" != "0000000000000000000000000000000000000000" ] && \
+           git cat-file -e "${CI_COMMIT_BEFORE_SHA}^{commit}" 2>/dev/null; then
+        BASE="${CI_COMMIT_BEFORE_SHA}"
+      fi
+      if [ -n "$BASE" ]; then
+        echo "pre-commit: checking ${BASE}..HEAD"
+        pre-commit run --from-ref "$BASE" --to-ref HEAD --show-diff-on-failure
+      else
+        echo "pre-commit: no diff base available, checking every file"
+        pre-commit run --all-files --show-diff-on-failure
+      fi
   artifacts:
     paths:
       - .cache/pre-commit
@@ -251,6 +283,15 @@ security:secret_detection:
 
 security:sast:
   stage: security
+  # Release path only. This scanner is advisory (allow_failure: true below) and
+  # costs ~260s on the runner -- more than the whole test stage's unit job --
+  # for a verdict that cannot fail a push. The tag pipeline still runs it, so
+  # no release ships unscanned, and the blocking scanners (detect-secrets,
+  # npm audit, license audit) still cover every commit. A nightly full run is
+  # not needed: a tag is cut from dev, and the semgrep image pins its own
+  # ruleset, so there is nothing on dev that the release scan will not see.
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(?:(a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+.+)?$/'
   image: registry.gitlab.com/gitlab-org/security-products/analyzers/semgrep:latest
   variables:
     SAST_EXCLUDED_PATHS: "venv/,node_modules/,.cache/"
@@ -393,6 +434,13 @@ test:unit:
     # the worst case under a third of what four did (suite test time 54.7s at
     # four against 37.1s at two, wall clock 31s against 44s), so the cap trades
     # 13s of a job that takes minutes for a gate that tracks the code.
+    #
+    # The cap is four now that the runner itself is capped (concurrent = 4 in
+    # the runner's config.toml). The reds above were the suite sharing the box
+    # with five other jobs; four files on a box carrying four jobs is the load
+    # the gate's calibration and load sampling are written for, and four is
+    # also the faster configuration on an otherwise idle box (wall clock 31s
+    # against 44s at two).
     - mkdir -p test-results
     - |
       # nproc, not getconf: nproc respects the CPU affinity mask a container is
@@ -414,7 +462,7 @@ test:unit:
       # Plain ``if``s, not ``[ ... ] && X=``: a false test as the last command
       # of a script line returns non-zero and fails the job.
       if [ "$BUDGET" -gt "$CORES" ]; then BUDGET="$CORES"; fi
-      if [ "$BUDGET" -gt 2 ]; then BUDGET=2; fi
+      if [ "$BUDGET" -gt 4 ]; then BUDGET=4; fi
       if [ "$BUDGET" -lt 1 ]; then BUDGET=1; fi
       echo "unit suite: $CORES visible core(s), running --test-concurrency=$BUDGET"
       # Sample the box's load while the suite runs, one "<load> <cores>" line
