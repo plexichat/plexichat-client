@@ -349,7 +349,8 @@ test:unit:
   extends: .alpine_node_base
   stage: test
   timeout: 30m
-  # No resource_group. The four test jobs used to share one (``node-test-suite``)
+  resource_group: node-test-suite
+  # Locked with the other three test jobs on purpose (``node-test-suite``)
   # so a duration gate never measured a neighbour's load, and the cost was
   # serialisation: pipeline #2501 ran unit 117s, formula 35s and bench 105s one
   # after another before e2e could even start, so 257s of the pipeline was
@@ -520,7 +521,8 @@ test:formula_parity:
   stage: test
   image: ${ALPINE_NODE_IMAGE}
   timeout: 15m
-  # No resource_group, for the reason at test:unit.
+  # Same lock as test:unit: see the note there.
+  resource_group: node-test-suite
   variables:
     PLEXICHAT_REQUIRE_SERVER: "1"
   before_script:
@@ -557,9 +559,11 @@ test:bench:
   extends: .alpine_node_base
   stage: test
   timeout: 1h
-  # Its junit report is judged by the same gate. No lock: test:e2e needs this job,
-  # so the browser suite cannot start until the benchmark has finished, and the
-  # per-case budget is scaled by the load it actually measured (budgetFactor).
+  # Its junit report is judged by the same gate. Same lock as test:unit: a
+  # per-case budget measures the machine as much as the code, and this job read
+  # 337s beside lint and sast against 105s alone. The budget is also scaled by
+  # the load it measured (budgetFactor), for the case where the box is busy.
+  resource_group: node-test-suite
   script:
     # --junit merges each file's per-function cases into one report, the way the
     # unit and e2e jobs each emit one, so the performance gate can judge a
@@ -580,23 +584,17 @@ test:e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.57.0-noble
   timeout: 1h
-  # e2e is the pipeline's long pole and the job a busy box doubles: 406s alone
-  # (#2501), 752s with the whole stage up (#2509), 755s with lint and sast still
-  # running beside it (#2510). Locking it against one neighbour was not enough --
-  # the neighbours that matter are all of them -- so it waits for the jobs that
-  # use cores. They take ~200s in parallel, then e2e has the box to itself.
-  needs:
-    - lint:pre-commit
-    - security:sast
-    - test:unit
-    - test:formula_parity
-    - test:bench
-  variables:
-    # The suite is 171 tests, 711s of test time at 2 workers -- tuned for the
-    # 4-core box the note in playwright.config.js describes. Alone on the
-    # runner's 8 cores there is room for two more browser workers, which is the
-    # only lever left once e2e is the bottom of the pipeline.
-    PLAYWRIGHT_WORKERS: "4"
+  # The lock is what keeps this job honest, and it is the only thing that ever
+  # did: 406s with the box to itself (#2501), 737s beside the rest of the stage
+  # (#2511), 752s with the whole stage up (#2509), 755s with only lint and sast
+  # still running (#2510). The four test jobs share node-test-suite, so they run
+  # one at a time and each pays its solo cost -- 663s of the 690s pipeline.
+  #
+  # Five attempts to overlap them all measured worse, because these jobs are
+  # CPU-bound on an 8-core runner: the overlap inflates each one by more than it
+  # saves (bench alone 105s, 337s beside lint and sast; e2e 406s vs 737s). The
+  # throughput lever is inside this job (workers), not more copies of the stage.
+  resource_group: node-test-suite
   variables:
     # Backend requirements install from the internal PyPI mirror (same as
     # the backend pipeline).
