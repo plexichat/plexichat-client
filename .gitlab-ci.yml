@@ -31,13 +31,27 @@ variables:
   NPM_CONFIG_AUDIT: "false"
   NPM_CONFIG_FUND: "false"
 
-cache:
+# Shared cache entries. A job that declares `cache:` REPLACES the global entry
+# below rather than adding to it, so each such job names every anchor it needs.
+.npm_cache: &npm_cache
   key:
     files:
       - package-lock.json
   paths:
     - .npm/
   policy: pull-push
+
+# apt's own roots cannot be archived, so scripts/apt-cache.sh copies them into
+# .cache/apt before installing and back afterwards. Without this every apt-get
+# in this file re-downloaded the same indexes and .deb files on every pipeline.
+.apt_cache: &apt_cache
+  key: apt-cache-v1
+  paths:
+    - .cache/apt
+  policy: pull-push
+
+cache:
+  - *npm_cache
 
 .node_base:
   image: ${NODE_IMAGE}
@@ -55,7 +69,8 @@ lint:pre-commit:
   variables:
     PRE_COMMIT_HOME: "$CI_PROJECT_DIR/.cache/pre-commit"
   before_script:
-    - apt-get update -qq && apt-get upgrade -y -qq && apt-get install -y -qq --no-install-recommends python3-venv git
+    - . scripts/apt-cache.sh
+    - apt_upgrade_install python3-venv git
     - npm ci --prefer-offline --no-audit --no-fund
     - python3 -m venv .venv
     - source .venv/bin/activate
@@ -81,6 +96,7 @@ lint:pre-commit:
       paths:
         - .cache/pre-commit
       policy: pull-push
+    - *apt_cache
   script:
     - source .venv/bin/activate
     - pre-commit run --all-files --show-diff-on-failure
@@ -159,6 +175,20 @@ security:npm_audit:
   extends: .node_base
   stage: security
   timeout: 1h
+  variables:
+    # Global installs land in the project directory so the job's cache can
+    # carry npm@11 between pipelines; every run used to download and install it
+    # again (35-51s here) before the audit could start.
+    NPM_CONFIG_PREFIX: "$CI_PROJECT_DIR/.npm-global"
+  cache:
+    - *npm_cache
+    - key: npm-global-v1
+      paths:
+        - .npm-global/
+      policy: pull-push
+  before_script:
+    - npm ci --prefer-offline --no-audit --no-fund
+    - export PATH="$NPM_CONFIG_PREFIX/bin:$PATH"
   script:
     # npm 10.9.x, the version node:22-slim ships, posts to
     # registry.npmjs.org/-/npm/v1/security/audits/quick -- the endpoint npm has
@@ -169,7 +199,10 @@ security:npm_audit:
     # request shape, not this lockfile: a current npm posts to the bulk
     # advisory endpoint instead, and audits this same lockfile clean
     # (0 production advisories) against the live registry.
-    - npm install -g npm@11
+    - |
+      if ! npm --version | grep -q '^11\.'; then
+        npm install -g --prefer-offline --no-audit --no-fund npm@11
+      fi
     # Full report (dev tooling included) is kept as an artifact for
     # visibility.
     - npm audit --json > npm-audit-report.json || true
@@ -385,8 +418,11 @@ test:formula_parity:
   variables:
     PLEXICHAT_REQUIRE_SERVER: "1"
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3
+    - . scripts/apt-cache.sh
+    - apt_install git python3
     - !reference [.backend_alignment, script]
+  cache:
+    - *apt_cache
   script:
     - export PLEXICHAT_SERVER_PATH="$CI_PROJECT_DIR/../plexichat"
     # The junit report carries the per-test durations the performance gate
@@ -448,7 +484,8 @@ test:e2e:
     PIP_TRUSTED_HOST: "192.168.4.106"
     PLAYWRIGHT_NO_BACKEND: "0"
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git python3-venv libatomic1
+    - . scripts/apt-cache.sh
+    - apt_install git python3-venv libatomic1
     - npm ci --prefer-offline --no-audit --no-fund
     # Align the backend first, then build its venv on the commit that landed:
     # the e2e webServer runs ../plexichat/main.py, so a venv built before the
@@ -465,6 +502,9 @@ test:e2e:
       # move a dependency the server is tested with. lint:pre-commit installs
       # it from requirements-precommit.txt, which is the only place it runs.
       cd "$CI_PROJECT_DIR"
+  cache:
+    - *npm_cache
+    - *apt_cache
   # Nothing here reads the lint or security jobs' output, so it does not wait
   # for their stage: in pipeline #2055 e2e sat idle from 11:36 to 11:42:48 --
   # the whole lint + security stage -- before it could take the resource-group
@@ -592,9 +632,12 @@ metrics:trend:
   stage: metrics
   image: ${NODE_IMAGE}
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - . scripts/apt-cache.sh
+    - apt_install git
     - git config --global user.email "ci@plexichat.com"
     - git config --global user.name "Plexichat CI"
+  cache:
+    - *apt_cache
   needs:
     - performance:no_slow_tests
   script:
@@ -665,11 +708,15 @@ build:vite:
     # nothing red anywhere.
     - node scripts/check-precompressed.cjs dist
     # Bundle the dist into a single zip that the backend can fetch
-    - apt-get update -qq && apt-get upgrade -y -qq && apt-get install -y -qq --no-install-recommends zip
+    - . scripts/apt-cache.sh
+    - apt_upgrade_install zip
     - (cd dist && zip -r ../dist.zip .)
     - sha256sum dist.zip | awk '{print $1}' > dist.zip.sha256
     - 'echo "dist.zip size: $(stat -c%s dist.zip) bytes"'
     - 'echo "dist.zip sha256: $(cat dist.zip.sha256)"'
+  cache:
+    - *npm_cache
+    - *apt_cache
   artifacts:
     paths:
       - dist/
@@ -687,8 +734,11 @@ ots:timestamp_commit:
   stage: timestamp
   image: python:3.14.8-slim-trixie
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - . scripts/apt-cache.sh
+    - apt_install git
     - pip install --require-hashes -r requirements-ots.txt
+  cache:
+    - *apt_cache
   script:
     - |
       python3 << 'PYEOF'
@@ -744,8 +794,11 @@ ots:push_proofs:
   needs:
     - ots:timestamp_commit
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - . scripts/apt-cache.sh
+    - apt_install git
     - pip install --require-hashes -r requirements-ots.txt
+  cache:
+    - *apt_cache
   script:
     # The commit is stamped once, by ots:timestamp_commit, and the proof arrives
     # here as that job's artifact (``needs`` downloads it before the script
@@ -1094,8 +1147,12 @@ validate_master_and_tag:
   stage: test-and-release
   timeout: 1h
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends git
+    - . scripts/apt-cache.sh
+    - apt_install git
     - npm ci --prefer-offline --no-audit --no-fund
+  cache:
+    - *npm_cache
+    - *apt_cache
   script:
     - echo "Validating the master bundle..."
     - npm run build
