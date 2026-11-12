@@ -670,8 +670,13 @@ test:e2e:
       import urllib.request
 
       project = os.environ.get("BACKEND_PROJECT", "plexichat/plexichat")
-      url = (f"{os.environ['CI_API_V4_URL']}/projects/"
-             f"{urllib.parse.quote(project, safe='')}/pipelines?status=running")
+      # The bare CI_API_V4_URL is https, which no job container can dial, so the
+      # release and MR jobs override it the same way; CI_SERVER_HOST is the host
+      # the backend alignment already clones over.
+      api = os.environ.get("PLEXICHAT_API_URL") or f"http://{os.environ['CI_SERVER_HOST']}/api/v4"
+      url = (f"{api}/projects/{urllib.parse.quote(project, safe='')}"
+             "/pipelines?status=running")
+      print(f"waiting check: {url}", flush=True)
       pat = os.environ.get("PLEXICHAT_MR_PAT", "")
       headers = {"PRIVATE-TOKEN": pat} if pat else {"JOB-TOKEN": os.environ.get("CI_JOB_TOKEN", "")}
       limit = int(os.environ.get("BACKEND_PIPELINE_WAIT_MAX", "1800"))
