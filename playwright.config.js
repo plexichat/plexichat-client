@@ -110,20 +110,16 @@ export default defineConfig({
     // vite dev server, the backend, and the browser pool simultaneously). The
     // retried test is the same strict test - no assertions are weakened.
     retries: process.env.CI ? 2 : 1,
-    // The job is the client pipeline's critical path, so the worker count is
-    // the throughput lever: 171 tests took 13.0 min at 1 worker in CI job
-    // 30705, 6.7 min at 2 (repeated, all passed), and four workers fit the
-    // runner's 8-core budget once the runner's own job cap keeps the stage to
-    // four concurrent jobs. Each worker runs a browser against the same
-    // preview server and backend, so the limit is CPU: at eight workers the
-    // browsers starve both servers and the run gets slower, not faster.
-    // Override per run with PW_WORKERS to measure a different count without
-    // editing this file.
-    workers: process.env.PW_WORKERS
-        ? Number(process.env.PW_WORKERS)
-        : process.env.CI
-            ? 4
-            : undefined,
+    // Two workers on the 4-core reference box: the suite is 171 tests, and
+    // they took 6.7 min at 2 workers (repeated twice, all passed) against
+    // 13.0 min at 1 worker in CI job 30705 -- the job is the client
+    // pipeline's critical path, so the second worker is worth ~5 min. Above
+    // 2 the browsers starve the preview server and the backend, and the run
+    // gets slower, not faster: four workers on pipeline #2513 (runner capped
+    // at four jobs, so the box had nothing else on it) took 15.3 min with 4
+    // flaky and 1 failed test, all page.waitForLoadState 30s timeouts, against
+    // 6.8 min at two on the same job in #2501.
+    workers: process.env.CI ? 2 : undefined,
     reporter: [
         ['html', { outputFolder: 'test-results/html-report' }],
         ['list']
