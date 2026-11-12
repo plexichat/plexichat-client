@@ -105,6 +105,19 @@ test('the guard verifies the pins with sha256sum', () => {
     assert.match(guard, /SCRIPT_CHECKSUMS/, 'the guard must read the pins from the CI file');
     assert.match(guard, /sha256sum -c/, 'the guard must check the digests, not just print them');
     assert.match(guard, /exit 1/, 'a mismatch must fail the job rather than warn');
+    // The pins arrive as a YAML block scalar, so the value carries a trailing
+    // newline; BusyBox's sha256sum counts that blank line as a failed checksum
+    // (pipeline #2500: "1 of 15" for fourteen good pins), so the guard filters
+    // to well-formed entries before handing them over.
+    assert.ok(
+        guard.includes("grep -E '^[0-9a-f]+  [^ ]'"),
+        'the guard must filter SCRIPT_CHECKSUMS to well-formed pins before sha256sum sees them',
+    );
+    assert.match(
+        guard,
+        /find scripts -type f \| wc -l/,
+        'a pin for a file that is gone (or a missing pin) must fail the count, not slip past',
+    );
 });
 
 test('every job that runs a script verifies the pins first', () => {

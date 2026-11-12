@@ -97,7 +97,22 @@ cache:
 .script_guard:
   script:
     - |
-      if ! printf '%s\n' "$SCRIPT_CHECKSUMS" | sha256sum -c - > /tmp/script-checksums.txt 2>&1; then
+      # Only well-formed "<sha256>  <path>" lines are pins. The variable is a YAML
+      # block scalar, so it arrives with a trailing newline, and BusyBox's
+      # sha256sum treats a blank or comment line as a checksum that did not match:
+      # pipeline #2500 reported "1 of 15" for fourteen good pins, which failed
+      # every alpine job on a clean tree.
+      pins=$(printf '%s\n' "$SCRIPT_CHECKSUMS" | grep -E '^[0-9a-f]+  [^ ]' || true)
+      pinned=$(printf '%s\n' "$pins" | grep -c . || true)
+      present=$(find scripts -type f | wc -l)
+      if [ "$pinned" -ne "$present" ]; then
+        echo "FAIL: scripts/ holds ${present} file(s) but SCRIPT_CHECKSUMS pins ${pinned}." >&2
+        echo "Re-pin the whole directory after reviewing the diff:" >&2
+        echo "  find scripts -type f | sort | xargs sha256sum" >&2
+        echo "and paste the result into the SCRIPT_CHECKSUMS variable in this file." >&2
+        exit 1
+      fi
+      if ! printf '%s\n' "$pins" | sha256sum -c - > /tmp/script-checksums.txt 2>&1; then
         cat /tmp/script-checksums.txt >&2
         echo "FAIL: a file in scripts/ does not match the sha256 pinned in .gitlab-ci.yml." >&2
         echo "Review the diff, then re-pin it:" >&2
@@ -105,7 +120,7 @@ cache:
         echo "and paste the result into the SCRIPT_CHECKSUMS variable in this file." >&2
         exit 1
       fi
-      echo "scripts/: $(printf '%s\n' "$SCRIPT_CHECKSUMS" | grep -c .) file(s) verified against .gitlab-ci.yml"
+      echo "scripts/: ${pinned} file(s) verified against .gitlab-ci.yml"
 
 .node_base:
   image: ${NODE_IMAGE}
