@@ -557,10 +557,9 @@ test:bench:
   extends: .alpine_node_base
   stage: test
   timeout: 1h
-  # Its junit report is judged by the same gate. It takes the same lock as
-  # test:e2e: a per-case budget measures the machine as much as the code, and
-  # both jobs are only honest when they are not sharing cores with a browser.
-  resource_group: node-test-suite
+  # Its junit report is judged by the same gate. No lock: test:e2e needs this job,
+  # so the browser suite cannot start until the benchmark has finished, and the
+  # per-case budget is scaled by the load it actually measured (budgetFactor).
   script:
     # --junit merges each file's per-function cases into one report, the way the
     # unit and e2e jobs each emit one, so the performance gate can judge a
@@ -581,33 +580,23 @@ test:e2e:
   stage: test
   image: mcr.microsoft.com/playwright:v1.57.0-noble
   timeout: 1h
-  # e2e and test:bench are the two jobs that need the box to themselves. This
-  # one measured 406s when the suite ran alone (#2501) and 752s beside the rest of
-  # the stage (#2509), which is what turned a 690s pipeline into an 803s one; the
-  # bench job failed its 10s per-case budget outright (#2505, IFERROR 11.2s).
-  # They share this lock so they run one at a time; unit, formula, lint, sast and
-  # the audits do not take it and run alongside.
-  resource_group: node-test-suite
-  # One job, no shards -- both sharding widths were measured and both cost more
-  # than they saved. The suite is 171 chromium tests, 711s of test time at 2
-  # workers, which is 358s of running plus ~40s of setup in one job.
-  #
-  #   one job, locked behind the test jobs' resource_group (#2501): 406s, and
-  #   the pipeline     690s, because unit+formula+bench ran first (257s);
-  #   four shards (#2502): shards 500s+, bench 105s -> 308s, sast -> 411s;
-  #   two shards (#2503): shards 624s and 670s, pipeline 845s -- worse than the
-  #   serialised baseline it replaced.
-  #
-  # The runner is 8 cores (the load samples record it) and nothing caps how many
-  # jobs it takes, so the test stage already runs 11 jobs at once; every extra
-  # shard adds a vite build, a browser pool and a python backend to that queue and
-  # the whole stage inflates instead of dividing. So this job runs once, starting
-  # with the pipeline (no resource_group, see test:unit), and the throughput work
-  # belongs to the workers inside it, not to more copies of it.
-  #
-  # The shard paths below are kept, with CI_NODE_INDEX/TOTAL defaulted, so
-  # re-enabling `parallel:` is a one-line change and the gate still finds the
-  # report.
+  # e2e is the pipeline's long pole and the job a busy box doubles: 406s alone
+  # (#2501), 752s with the whole stage up (#2509), 755s with lint and sast still
+  # running beside it (#2510). Locking it against one neighbour was not enough --
+  # the neighbours that matter are all of them -- so it waits for the jobs that
+  # use cores. They take ~200s in parallel, then e2e has the box to itself.
+  needs:
+    - lint:pre-commit
+    - security:sast
+    - test:unit
+    - test:formula_parity
+    - test:bench
+  variables:
+    # The suite is 171 tests, 711s of test time at 2 workers -- tuned for the
+    # 4-core box the note in playwright.config.js describes. Alone on the
+    # runner's 8 cores there is room for two more browser workers, which is the
+    # only lever left once e2e is the bottom of the pipeline.
+    PLAYWRIGHT_WORKERS: "4"
   variables:
     # Backend requirements install from the internal PyPI mirror (same as
     # the backend pipeline).
@@ -642,7 +631,6 @@ test:e2e:
   # the whole lint + security stage -- before it could take the resource-group
   # lock it holds until 11:56:48, and that queue was the difference between a
   # 16-minute pipeline and a 22-minute one.
-  needs: []
   script:
     # The junit reporter (a CLI override, so local runs keep the config's
     # reporters) is what feeds the per-test durations to performance:no_slow_tests,

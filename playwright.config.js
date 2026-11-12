@@ -116,7 +116,12 @@ export default defineConfig({
     // pipeline's critical path, so the second worker is worth ~5 min. Above
     // 2 the browsers starve the preview server and the backend, and the run
     // gets slower, not faster.
-    workers: process.env.CI ? 2 : undefined,
+    // PLAYWRIGHT_WORKERS overrides the CI default: the job knows how many cores
+    // it has been left with (test:e2e waits for the rest of the stage, so it runs
+    // alone on 8 cores), while a local run keeps Playwright's own default.
+    workers: process.env.PLAYWRIGHT_WORKERS
+        ? Number(process.env.PLAYWRIGHT_WORKERS)
+        : (process.env.CI ? 2 : undefined),
     reporter: [
         ['html', { outputFolder: 'test-results/html-report' }],
         ['list']
