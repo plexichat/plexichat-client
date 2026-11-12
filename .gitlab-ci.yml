@@ -14,6 +14,24 @@ stages:
   - request-merge
   - test-and-release
 
+# One pipeline at a time per ref.
+#
+# The test jobs no longer share a resource_group (see test:unit), and that group
+# was doing two jobs: keeping the test jobs apart *and* keeping two pipelines
+# from sharing the runner. Without it, back-to-back pushes on dev left #2505 and
+# #2506 running at once -- 22 jobs on the runner's 8 cores -- and measured every
+# job 2-3x slower than the same job alone (lint 183s -> 439s, sast 202s -> 512s,
+# unit 117s -> 270s). A superseded run is worth nothing: cancel it instead.
+#
+# Release, timestamp and docker jobs opt out below, so a tag pipeline that is
+# mid-publish is never cancelled by an unrelated push.
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+
+default:
+  interruptible: true
+
 variables:
   # Use direct Docker Hub image to avoid dependency proxy pull failures.
   NODE_IMAGE: node:22-slim
@@ -867,6 +885,7 @@ build:vite:
 # =============================================================================
 
 ots:timestamp_commit:
+  interruptible: false
   stage: timestamp
   image: python:3.14.8-slim-trixie
   # A calendar submission of the commit sha: it reads no artifact and no test
@@ -929,6 +948,7 @@ ots:timestamp_commit:
   allow_failure: true
 
 ots:push_proofs:
+  interruptible: false
   stage: test-and-release
   image: python:3.14.8-slim-trixie
   needs:
@@ -996,6 +1016,7 @@ ots:push_proofs:
   allow_failure: true
 
 docker:nginx_bundle:
+  interruptible: false
   stage: docker
   image: docker:27
   services:
@@ -1084,6 +1105,7 @@ docker:nginx_bundle:
 # retention is housekeeping rather than a correctness gate -- but the job now
 # fails (yellow) with the reason instead of pretending to clean.
 docker:cleanup_old_images:
+  interruptible: false
   stage: docker
   image: ${ALPINE_NODE_IMAGE}
   before_script:
@@ -1108,6 +1130,7 @@ docker:cleanup_old_images:
 # =============================================================================
 
 release:create_release:
+  interruptible: false
   stage: release
   image: curlimages/curl:latest
   variables:
