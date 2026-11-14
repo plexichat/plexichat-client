@@ -223,6 +223,18 @@ server {
         try_files /app.html =404;
     }
 
+    # Standalone PlexiSuite shell. Without this route `/suite` falls through to
+    # `location /` and is answered with index.html -- the login SPA -- which
+    # sends the browser on to /app.html, so a 200 response was the only thing
+    # that ever arrived and PlexiSuite could not be opened at all.
+    location = /suite {
+        try_files /suite.html =404;
+    }
+
+    location ^~ /suite/ {
+        try_files /suite.html =404;
+    }
+
     location = /settings {
         try_files /settings.html =404;
     }
