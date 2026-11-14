@@ -29,6 +29,10 @@ const ROUTES = [
     { path: '/app', entry: 'app.html' },
     { path: '/suite', entry: 'suite.html' },
     { path: '/settings', entry: 'settings.html' },
+    { path: '/register', entry: 'register.html' },
+    { path: '/forgot-password', entry: 'forgot-password.html' },
+    { path: '/reset-password', entry: 'reset-password.html' },
+    { path: '/oauth-callback', entry: 'oauth-callback.html' },
 ];
 
 const escape = (value) => value.replace(/[/^~]/g, (match) => `\\${match}`);
@@ -49,6 +53,37 @@ for (const { path, entry } of ROUTES) {
         );
     });
 }
+
+test('every HTML route the example serves has a location in the template', () => {
+    // The template drifted from the example once already: /suite, and then the
+    // register and password-reset pages, existed in the example and not in the
+    // image. Reading the example's own routes makes that drift a test failure
+    // instead of a 200 that renders the wrong page.
+    const example = readFileSync(join(ROOT, 'nginx.conf.example'), 'utf8');
+    // Read the example a block at a time instead of with one expression: the
+    // header and the try_files line are separate lines, and matching them as a
+    // unit would silently stop finding routes the moment either is reflowed.
+    const served = [];
+    const lines = example.split('\n');
+    for (let index = 0; index < lines.length; index += 1) {
+        const header = lines[index].match(/location ~ \^\/([a-z-]+)/);
+        if (!header) continue;
+        const block = lines.slice(index, index + 4).join(' ');
+        const body = block.match(/try_files \/([a-z-]+)\.html =404;/);
+        if (body) served.push({ route: `/${header[1]}`, entry: `${body[1]}.html` });
+    }
+    assert.ok(
+        served.length >= ROUTES.length,
+        `the example must declare at least the routes this test pins (found ${served.length})`,
+    );
+    for (const { route, entry } of served) {
+        assert.match(
+            TEMPLATE,
+            new RegExp(`location = ${escape(route)} \\{\\s*try_files /${escape(entry)} =404;`),
+            `${route} from the example must exist in the container template`,
+        );
+    }
+});
 
 test('the example config and the container template agree on /suite', () => {
     // The example is the non-container reference deployment. It had the route

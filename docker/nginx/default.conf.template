@@ -243,6 +243,44 @@ server {
         try_files /settings.html =404;
     }
 
+    # Register, password reset and the OAuth callback are separate vite inputs,
+    # so each needs its own route for the same reason /suite did: without one
+    # the request falls through to `location /` and is answered with index.html
+    # -- the login SPA -- instead of the form an email or an identity provider
+    # sent the browser to. nginx.conf.example has had these routes all along;
+    # the container template was the only deployment missing them.
+    location = /register {
+        try_files /register.html =404;
+    }
+
+    location ^~ /register/ {
+        try_files /register.html =404;
+    }
+
+    location = /forgot-password {
+        try_files /forgot-password.html =404;
+    }
+
+    location ^~ /forgot-password/ {
+        try_files /forgot-password.html =404;
+    }
+
+    location = /reset-password {
+        try_files /reset-password.html =404;
+    }
+
+    location ^~ /reset-password/ {
+        try_files /reset-password.html =404;
+    }
+
+    location = /oauth-callback {
+        try_files /oauth-callback.html =404;
+    }
+
+    location ^~ /oauth-callback/ {
+        try_files /oauth-callback.html =404;
+    }
+
     location / {
         try_files $uri $uri/ /index.html;
     }
