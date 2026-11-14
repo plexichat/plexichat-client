@@ -661,6 +661,11 @@ test:e2e:
       # beside the backend suite (#2519). Wait for a running backend pipeline
       # to finish before starting. Only the client waits -- the backend never
       # waits on us -- so the ordering cannot deadlock.
+      #
+      # The wait buys throughput and nothing else, so it is best-effort: a
+      # backend pipeline that stays busy past the limit must not fail this job.
+      # It did exactly that on tag pipeline #2571 -- 1821s of polling, then a
+      # red release, with the same suite passing 171/171 on the retry.
       python3 - <<'PY'
       import json
       import os
@@ -697,9 +702,12 @@ test:e2e:
               break
           waited = int(time.monotonic() - started)
           if waited > limit:
-              print(f"FAIL: {project} has had a pipeline running for {waited}s; giving up "
-                    "so this job does not hold the resource group indefinitely.", flush=True)
-              raise SystemExit(1)
+              print(f"WARNING: {project} has had a pipeline running for {waited}s; "
+                    "starting anyway. Running beside the backend only makes this job "
+                    "slower, and a busy backend pipeline must not fail a client "
+                    "release. Raise BACKEND_PIPELINE_WAIT_MAX to wait longer.",
+                    flush=True)
+              break
           print(f"waiting for {project} pipeline #{running[0]['id']} "
                 f"({running[0].get('status')}, {waited}s)", flush=True)
           time.sleep(20)
