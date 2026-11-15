@@ -78,9 +78,15 @@ export function showFindReplace(editor, _onFind, _onReplace) {
 
     setTimeout(function () { findInput.focus(); }, 50);
 
+    // updateFindMatches() walks the document; coalesce keystrokes.
+    var findTimer = null;
     findInput.addEventListener("input", function () {
-        updateFindMatches(findInput.value);
-        if (findCountEl) findCountEl.textContent = String(FIND_MATCHES.length) + " matches";
+        if (findTimer) clearTimeout(findTimer);
+        findTimer = setTimeout(function () {
+            findTimer = null;
+            updateFindMatches(findInput.value);
+            if (findCountEl) findCountEl.textContent = String(FIND_MATCHES.length) + " matches";
+        }, 80);
     });
 
     if (findPrevBtn) {
