@@ -147,6 +147,18 @@ function updateFindMatches(query) {
     }
 }
 
+function clearFindMatches() {
+    FIND_MATCHES = [];
+    FIND_CURRENT_INDEX = -1;
+    clearFindHighlights();
+}
+
+// The dialog is opened for whichever editor is mounted; ask the DOM rather than
+// closing over one editor, because replace-all can run after a re-mount.
+function findEditorElement() {
+    return document.querySelector(".plexiscribe-editor");
+}
+
 function navigateFindMatch(dir) {
     if (FIND_MATCHES.length === 0) return;
     FIND_CURRENT_INDEX = FIND_CURRENT_INDEX + dir;

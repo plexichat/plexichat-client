@@ -467,7 +467,7 @@ var WebSocketManager = window.WebSocketManager || {
             PlexiAPI.token = null;
             PlexiAPI.accessToken = null;
         }
-        try { if (typeof state !== 'undefined' && state) state.token = null; } catch {}
+        try { if (globalThis.state) globalThis.state.token = null; } catch {}
     },
 
     handleServerStatus(data) {

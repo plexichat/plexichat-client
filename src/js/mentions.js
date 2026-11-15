@@ -1,3 +1,4 @@
+import { getAuthenticatedMediaUrl } from './ui/media.js';
 /**
  * Plexichat Mentions System
  * Handles @mentions with autocomplete

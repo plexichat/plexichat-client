@@ -5,6 +5,7 @@
  * entry point so the historical "import './servers'" path stays stable.
  */
 
+import { getAuthenticatedMediaUrl } from '../../../ui/media.js';
 import {
   generateInviteQRCode,
 } from './server-join-ui.js';

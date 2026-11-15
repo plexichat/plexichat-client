@@ -1,3 +1,4 @@
+import { showAvatarPreviewModal } from '../../settings/profile/index.js';
 /**
  * Settings UI Module
  * Base settings modal tabs, event navigation, and form handlers.
@@ -184,7 +185,7 @@ function setupDeleteAccount() {
         form.reset();
         if (error) error.textContent = '';
         if (twofaGroup) {
-            const user = window.currentUser || (typeof currentUser !== 'undefined' ? currentUser : null);
+            const user = window.currentUser || window.AppState?.currentUser || null;
             twofaGroup.style.display = user?.totp_enabled ? 'block' : 'none';
         }
         modal.classList.remove('hidden');
@@ -264,11 +265,7 @@ function setupAvatar() {
         if (file.size > 5 * 1024 * 1024) { window.showToast('Avatar must be less than 5MB', 'error'); return; }
         if (!file.type.startsWith('image/')) { window.showToast('Please select an image file', 'error'); return; }
         // Delegates to the original settings.js implementation
-        if (typeof window.showAvatarPreviewModal === 'function') {
-            window.showAvatarPreviewModal(file);
-        } else if (typeof showAvatarPreviewModal === 'function') {
-            showAvatarPreviewModal(file);
-        }
+        showAvatarPreviewModal(file);
     });
 }
 

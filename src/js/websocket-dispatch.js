@@ -40,7 +40,7 @@ export function handleGatewayDispatch(manager, eventType, data) {
             const statusDisplay = document.getElementById('status-display');
             const presenceDot = document.getElementById('user-presence-dot');
             if (statusDisplay) {
-                statusDisplay.textContent = typeof formatUserStatus !== 'undefined' ? formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
+                statusDisplay.textContent = typeof window.formatUserStatus === 'function' ? window.formatUserStatus(displayStatus) : (displayStatus.charAt(0).toUpperCase() + displayStatus.slice(1));
             }
             if (presenceDot) {
                 presenceDot.className = `presence-dot ${displayStatus}`;
