@@ -50,7 +50,7 @@ export async function showForwardModal(message) {
         if (!dmResult.error && Array.isArray(dmResult)) {
             dmResult.forEach(ch => {
                 const name = ch.name || ch.recipient?.username || 'DM';
-                select.innerHTML += `<option value="${ch.id}">${window.escapeHtml(name)}</option>`;
+                select.innerHTML += `<option value="${window.escapeHtml(String(ch.id))}">${window.escapeHtml(name)}</option>`;
             });
         }
     } catch {}
@@ -60,7 +60,7 @@ export async function showForwardModal(message) {
             const server = AppState.servers.find(s => String(s.id) === String(serverId));
             const serverName = server?.name || 'Server';
             channels.filter(c => c.channel_type === 'text').forEach(ch => {
-                select.innerHTML += `<option value="${ch.id}"># ${window.escapeHtml(serverName)} / ${window.escapeHtml(ch.name)}</option>`;
+                select.innerHTML += `<option value="${window.escapeHtml(String(ch.id))}"># ${window.escapeHtml(serverName)} / ${window.escapeHtml(ch.name)}</option>`;
             });
         }
     });
