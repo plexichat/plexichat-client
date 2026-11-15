@@ -37,6 +37,10 @@ export function createBoardIo(ctx) {
   function exportWhiteboardPDF() {
     if (!state.canvas) return;
     var dataURL = state.canvas.toDataURL("image/png");
+    // toDataURL always returns a base64 image, but the value is interpolated
+    // into an <img src> in a popup document. Refuse anything else so a future
+    // tainted-canvas fallback cannot smuggle markup into that attribute.
+    if (typeof dataURL !== "string" || dataURL.indexOf("data:image/") !== 0) return;
     var img = new Image();
     img.onload = function () {
       var win = window.open("", "_blank");
