@@ -542,16 +542,25 @@ async function showMemberProfile(member) {
         // and coerce digit-only strings (new Date('1704067200000') is
         // Invalid Date while the numeric form is valid).
         let createdAt = userData.created_at;
-        if (typeof createdAt === 'string' && /^\d+$/.test(createdAt)) {
-            createdAt = Number(createdAt);
+        // ISO strings and epoch numbers both arrive here. A missing or
+        // unparsable created_at used to fall through `undefined < 1e10`
+        // (false) into new Date(undefined), and the profile sheet then showed
+        // "Invalid Date" as if it were a real join date.
+        if (typeof createdAt === 'string') {
+            createdAt = /^\d+$/.test(createdAt) ? Number(createdAt) : Date.parse(createdAt);
         }
-        const timestamp = createdAt < 10000000000 ? createdAt * 1000 : createdAt;
+        let timestamp = Number(createdAt);
+        if (Number.isFinite(timestamp) && timestamp > 0 && timestamp < 10000000000) {
+            timestamp *= 1000;
+        }
         const date = new Date(timestamp);
-        createdAtEl.textContent = date.toLocaleDateString(undefined, {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
+        createdAtEl.textContent = Number.isFinite(date.getTime())
+            ? date.toLocaleDateString(undefined, {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            })
+            : 'Unknown';
     }
     
     // Populate badges with tier limits tooltip

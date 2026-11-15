@@ -114,6 +114,9 @@ export function showCreateScheduledMessageForm() {
         // sent seconds, so every schedule compared as 1970 and was rejected
         // with "Scheduled time must be at least 1 minute in the future".
         const scheduledAt = new Date(`${dateVal}T${timeVal}`).getTime();
+        // An unparsable date yields NaN, and `NaN <= Date.now()` is false, so
+        // the future check alone let it through and the request carried null.
+        if (!Number.isFinite(scheduledAt)) { window.showToast('Please pick a valid date and time', 'error'); return; }
         if (scheduledAt <= Date.now()) { window.showToast('Must be in the future', 'error'); return; }
 
         const channelId = AppState.currentChannel?.id;
