@@ -1,0 +1,435 @@
+/** Formatting rules, freeze panes, sorting, auto-fit and data validation panels. */
+
+import { cellAddress, parseCellAddress } from './helpers.js';
+import { deleteSumConditionalFormat, deleteSumValidation, listSumConditionalFormats, listSumValidations, setSumConditionalFormat, setSumFreeze, setSumValidation, sortSumRange } from '../../../../api/sum.js';
+import { estimateCellWidth } from '../dynamic-format.js';
+
+export function installFormattingPanels(ctx) {
+    const { state, root, api } = ctx;
+
+    async function openFormatRulesPanel() {
+            if (state.formatRulesPanel && document.contains(state.formatRulesPanel)) {
+                state.formatRulesPanel.remove();
+                state.formatRulesPanel = null;
+                return;
+            }
+            const panel = document.createElement('div');
+            panel.className = 'plexisum-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Conditional formatting rules');
+            panel.innerHTML = `
+                <div class="plexisum-panel-head">
+                    <strong>Conditional formatting</strong>
+                    <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+                </div>
+                <div class="plexisum-panel-body">
+                    <div class="plexisum-format-rules-list"></div>
+                    <hr>
+                    <div class="plexisum-format-rules-form">
+                        <label>Rule type
+                            <select class="cf-rule-type">
+                                <option value="cell_value">Cell value</option>
+                                <option value="text_contains">Text contains</option>
+                                <option value="blank">Is blank</option>
+                                <option value="duplicate">Duplicate values</option>
+                            </select>
+                        </label>
+                        <label>Range
+                            <input class="cf-range" placeholder="A1:C20" value="A1:C20">
+                        </label>
+                        <label>Operator
+                            <select class="cf-operator">
+                                <option value="gt">&gt;</option>
+                                <option value="gte">≥</option>
+                                <option value="lt">&lt;</option>
+                                <option value="lte">≤</option>
+                                <option value="eq">=</option>
+                                <option value="neq">≠</option>
+                            </select>
+                        </label>
+                        <label>Value <input class="cf-value" type="text"></label>
+                        <label>Text <input class="cf-text" type="text" placeholder="substring"></label>
+                        <label>Fill color <input class="cf-fill" type="color" value="#ffd7a7"></label>
+                        <button type="button" class="btn btn-primary btn-sm cf-add">Add rule</button>
+                    </div>
+                </div>
+            `;
+            const close = panel.querySelector('.plexisum-panel-close');
+            close.addEventListener('click', () => {
+                panel.remove();
+                state.formatRulesPanel = null;
+            });
+            root.appendChild(panel);
+            state.formatRulesPanel = panel;
+
+            const listEl = panel.querySelector('.plexisum-format-rules-list');
+            const ruleType = panel.querySelector('.cf-rule-type');
+            const operator = panel.querySelector('.cf-operator');
+            const valueInput = panel.querySelector('.cf-value');
+            const textInput = panel.querySelector('.cf-text');
+            const fillInput = panel.querySelector('.cf-fill');
+            const rangeInput = panel.querySelector('.cf-range');
+
+            // Refresh the rule list from the server so the panel always shows the
+            // authoritative set (including rules added by collaborators).
+            void (async () => {
+                const result = await listSumConditionalFormats(state.workbookId, state.activeSheetId);
+                if (!result?.error) {
+                    state.conditionalFormats = Array.isArray(result.items) ? result.items : state.conditionalFormats;
+                }
+                renderRules();
+            })();
+
+            const renderRules = () => {
+                listEl.innerHTML = '';
+                (state.conditionalFormats || []).forEach((rule) => {
+                    const rowEl = document.createElement('div');
+                    rowEl.className = 'plexisum-format-rule-row';
+                    rowEl.textContent = `${rule.rule_type}: ${rule.criteria?.operator || ''} ${rule.criteria?.value ?? rule.criteria?.text ?? ''} @ ${cellAddress(Number(rule.row_start), Number(rule.column_start))}:${cellAddress(Math.max(0, Number(rule.row_end) - 1), Math.max(0, Number(rule.column_end) - 1))}`;
+                    if (rule.style?.fill?.color) {
+                        rowEl.style.borderLeft = `4px solid ${rule.style.fill.color}`;
+                    }
+                    const remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'btn btn-danger btn-sm';
+                    remove.textContent = 'Delete';
+                    remove.addEventListener('click', async () => {
+                        const result = await deleteSumConditionalFormat(
+                            state.workbookId,
+                            state.activeSheetId,
+                            rule.id,
+                        );
+                        if (result?.error) {
+                            window.showToast(`Could not delete rule: ${result.error.message || 'request failed'}`, 'error');
+                            return;
+                        }
+                        state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== rule.id);
+                        renderRules();
+                        // Reload so the engine's conditional-format layer is
+                        // rebuilt from the authoritative server rule list.
+                        await api.loadViewport();
+                    });
+                    rowEl.appendChild(remove);
+                    listEl.appendChild(rowEl);
+                });
+            };
+            renderRules();
+
+            const typeToggle = () => {
+                const type = ruleType.value;
+                operator.style.display = type === 'cell_value' ? '' : 'none';
+                valueInput.style.display = type === 'cell_value' ? '' : 'none';
+                textInput.style.display = type === 'text_contains' ? '' : 'none';
+            };
+            ruleType.addEventListener('change', typeToggle);
+            typeToggle();
+
+            panel.querySelector('.cf-add').addEventListener('click', async () => {
+                const type = ruleType.value;
+                const parts = String(rangeInput.value || '').split(':');
+                const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
+                const end = parseCellAddress(parts[1] || parts[0]) || start;
+                const criteria = type === 'text_contains'
+                    ? { text: textInput.value.trim() }
+                    : { operator: operator.value, value: Number(valueInput.value) };
+                const style = { fill: { color: fillInput.value } };
+                const payload = {
+                    rule_type: type,
+                    row_start: Math.min(start.row, end.row),
+                    row_end: Math.max(start.row, end.row) + 1,
+                    column_start: Math.min(start.column, end.column),
+                    column_end: Math.max(start.column, end.column) + 1,
+                    criteria,
+                    style,
+                };
+                const result = await setSumConditionalFormat(
+                    state.workbookId,
+                    state.activeSheetId,
+                    payload,
+                );
+                if (result?.error) {
+                    window.showToast(`Could not add rule: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                state.conditionalFormats = state.conditionalFormats.filter((r) => r.id !== result.id);
+                state.conditionalFormats.push(result);
+                renderRules();
+                // Reload so the engine's conditional-format layer is rebuilt from
+                // the authoritative server rule list (including the new rule).
+                await api.loadViewport();
+                api.setStatus('Conditional format rule added', 'success');
+            });
+        }
+
+    async function toggleFreeze() {
+            if (!state.canEdit) return;
+            const current = state.freeze || { freeze_rows: 0, freeze_columns: 0 };
+            const rangeStartRow = Number(state.selectedRange?.startRow);
+            const rangeStartColumn = Number(state.selectedRange?.startColumn);
+            const anchorRow = Number.isFinite(rangeStartRow) ? rangeStartRow : state.selectedRow;
+            const anchorColumn = Number.isFinite(rangeStartColumn) ? rangeStartColumn : state.selectedColumn;
+            const alreadyFrozen = (
+                Number(current.freeze_rows) === anchorRow
+                && Number(current.freeze_columns) === anchorColumn
+            );
+            const freezeRows = alreadyFrozen ? 0 : anchorRow;
+            const freezeColumns = alreadyFrozen ? 0 : anchorColumn;
+            const result = await setSumFreeze(
+                state.workbookId,
+                state.activeSheetId,
+                freezeRows,
+                freezeColumns,
+            );
+            if (result?.error) {
+                window.showToast(`Could not update freeze panes: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            // Normalize the flat SumFreezeResponse into the viewport's nested
+            // ``{freeze: {freeze_rows, freeze_columns}}`` shape so the rest of
+            // the workspace reads one form consistently.
+            state.freeze = {
+                freeze_rows: Number(result.freeze_rows) || 0,
+                freeze_columns: Number(result.freeze_columns) || 0,
+            };
+            await api.loadViewport();
+            api.setStatus(alreadyFrozen ? 'Freeze panes cleared' : `Frozen at ${cellAddress(anchorRow, anchorColumn)}`, 'success');
+        }
+
+    async function sortSelection(direction) {
+            if (!state.canEdit) return;
+            const range = state.selectedRange;
+            if (!range) {
+                window.showToast('Select a range to sort first', 'warning');
+                return;
+            }
+            // A single-cell selection sorts nothing; the backend needs at least
+            // two rows to reorder. Surface it instead of firing a no-op write.
+            if (Number(range.endRow) <= Number(range.startRow)) {
+                window.showToast('Select at least two rows to sort', 'warning');
+                return;
+            }
+            const result = await sortSumRange(state.workbookId, state.activeSheetId, {
+                column: Number(range.startColumn),
+                start_row: Number(range.startRow),
+                end_row: Math.max(Number(range.endRow) + 1, Number(range.startRow) + 1),
+                direction: direction === 'desc' ? 'desc' : 'asc',
+                base_revision: state.revision,
+            });
+            if (result?.error) {
+                window.showToast(`Could not sort range: ${result.error.message || 'request failed'}`, 'error');
+                return;
+            }
+            await api.loadViewport();
+            api.setStatus(`Range sorted ${direction === 'desc' ? 'descending' : 'ascending'}`, 'success');
+        }
+
+    async function autoFitColumns() {
+            if (!state.canEdit) {
+                window.showToast('This workbook is view-only', 'warning');
+                return;
+            }
+            // Measure every column that has any visible cell in the loaded grid.
+            const widths = new Map(); // column -> recommended width (chars)
+            for (const [key, cell] of state.cells) {
+                const { row, column } = api.parseCellKey(key);
+                if (Number.isNaN(row) || Number.isNaN(column)) continue;
+                if (cell.value_type === 'blank' && cell.value == null) continue;
+                const value = cell.value_type === 'formula' ? (cell.computed ?? cell.value) : cell.value;
+                if (value == null || value === '') continue;
+                const width = estimateCellWidth(value, cell.style || {});
+                const current = widths.get(column) || 0;
+                widths.set(column, Math.max(current, width));
+            }
+            if (!widths.size) {
+                window.showToast('Nothing to auto-fit yet', 'warning');
+                return;
+            }
+            // Ask the renderer to apply column widths; Univer exposes a
+            // setColumnWidths bridge for this. Fall back to a status message so
+            // the button stays useful even when the renderer lacks the bridge.
+            let applied = false;
+            if (state.univerHandle && typeof state.univerHandle.setColumnWidths === 'function') {
+                const widthsPayload = Array.from(widths.entries()).map(([column, width]) => ({
+                    column,
+                    width: Math.min(Math.round(width * 8), 400),
+                }));
+                const ok = state.univerHandle.setColumnWidths(widthsPayload);
+                if (ok !== false) {
+                    applied = true;
+                    api.setStatus(`Auto-fit ${widths.size} column${widths.size === 1 ? '' : 's'}`, 'success');
+                }
+            }
+            if (!applied) {
+                api.setStatus(`Auto-fit measured ${widths.size} column${widths.size === 1 ? '' : 's'} (renderer resize pending)`, 'success');
+            }
+        }
+
+    async function openValidationPanel() {
+            if (state.validationPanel && document.contains(state.validationPanel)) {
+                state.validationPanel.remove();
+                state.validationPanel = null;
+                return;
+            }
+            const panel = document.createElement('div');
+            panel.className = 'plexisum-panel';
+            panel.setAttribute('role', 'dialog');
+            panel.setAttribute('aria-label', 'Data validation rules');
+            panel.innerHTML = `
+                <div class="plexisum-panel-head">
+                    <strong>Data validation</strong>
+                    <button type="button" class="icon-btn plexisum-panel-close" aria-label="Close">×</button>
+                </div>
+                <div class="plexisum-panel-body">
+                    <div class="plexisum-validation-list"></div>
+                    <hr>
+                    <div class="plexisum-validation-form">
+                        <label>Rule type
+                            <select class="val-rule-type">
+                                <option value="whole">Whole number</option>
+                                <option value="decimal">Decimal</option>
+                                <option value="list">List</option>
+                                <option value="length">Text length</option>
+                                <option value="date">Date</option>
+                            </select>
+                        </label>
+                        <label>Range
+                            <input class="val-range" placeholder="A1:C20" value="A1:C20">
+                        </label>
+                        <label>Operator
+                            <select class="val-operator">
+                                <option value="between">between</option>
+                                <option value="gt">&gt;</option>
+                                <option value="gte">≥</option>
+                                <option value="lt">&lt;</option>
+                                <option value="lte">≤</option>
+                                <option value="eq">=</option>
+                                <option value="neq">≠</option>
+                            </select>
+                        </label>
+                        <label>Min <input class="val-min" type="text"></label>
+                        <label>Max <input class="val-max" type="text"></label>
+                        <label>Allowed values <input class="val-list" type="text" placeholder="a, b, c"></label>
+                        <label>Message <input class="val-message" type="text" placeholder="Error prompt (optional)"></label>
+                        <button type="button" class="btn btn-primary btn-sm val-add">Add rule</button>
+                    </div>
+                </div>
+            `;
+            const close = panel.querySelector('.plexisum-panel-close');
+            close.addEventListener('click', () => {
+                panel.remove();
+                state.validationPanel = null;
+            });
+            root.appendChild(panel);
+            state.validationPanel = panel;
+
+            const listEl = panel.querySelector('.plexisum-validation-list');
+            const ruleType = panel.querySelector('.val-rule-type');
+            const operator = panel.querySelector('.val-operator');
+            const minInput = panel.querySelector('.val-min');
+            const maxInput = panel.querySelector('.val-max');
+            const listInput = panel.querySelector('.val-list');
+            const messageInput = panel.querySelector('.val-message');
+            const rangeInput = panel.querySelector('.val-range');
+
+            const refresh = async () => {
+                const result = await listSumValidations(state.workbookId, state.activeSheetId);
+                if (result?.error) {
+                    // Server error messages can echo author-controlled text (e.g.
+                    // validation rule messages); render as text, never HTML.
+                    const errorEl = document.createElement('div');
+                    errorEl.className = 'plexisum-panel-error';
+                    errorEl.textContent = result.error.message || 'Could not load validations';
+                    listEl.innerHTML = '';
+                    listEl.appendChild(errorEl);
+                    return;
+                }
+                state.validations = Array.isArray(result.items) ? result.items : [];
+                listEl.innerHTML = '';
+                if (!state.validations.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'plexisum-panel-empty';
+                    empty.textContent = 'No validation rules yet.';
+                    listEl.appendChild(empty);
+                    return;
+                }
+                state.validations.forEach((rule) => {
+                    const rowEl = document.createElement('div');
+                    rowEl.className = 'plexisum-validation-rule-row';
+                    rowEl.textContent = `${rule.rule_type} @ ${cellAddress(Number(rule.row_start), Number(rule.column_start))}:${cellAddress(Math.max(0, Number(rule.row_end) - 1), Math.max(0, Number(rule.column_end) - 1))}`;
+                    const remove = document.createElement('button');
+                    remove.type = 'button';
+                    remove.className = 'btn btn-danger btn-sm';
+                    remove.textContent = 'Delete';
+                    remove.addEventListener('click', async () => {
+                        const del = await deleteSumValidation(state.workbookId, state.activeSheetId, rule.id);
+                        if (del?.error) {
+                            window.showToast(`Could not delete validation: ${del.error.message || 'request failed'}`, 'error');
+                            return;
+                        }
+                        await refresh();
+                        await api.loadViewport();
+                        api.setStatus('Validation rule removed', 'success');
+                    });
+                    rowEl.appendChild(remove);
+                    listEl.appendChild(rowEl);
+                });
+            };
+            void refresh();
+
+            const typeToggle = () => {
+                const type = ruleType.value;
+                const numeric = type === 'whole' || type === 'decimal' || type === 'length' || type === 'date';
+                operator.style.display = numeric ? '' : 'none';
+                minInput.parentElement.style.display = numeric ? '' : 'none';
+                maxInput.parentElement.style.display = (numeric && operator.value === 'between') ? '' : 'none';
+                listInput.parentElement.style.display = type === 'list' ? '' : 'none';
+            };
+            ruleType.addEventListener('change', typeToggle);
+            operator.addEventListener('change', typeToggle);
+            typeToggle();
+
+            panel.querySelector('.val-add').addEventListener('click', async () => {
+                const type = ruleType.value;
+                const parts = String(rangeInput.value || '').split(':');
+                const start = parseCellAddress(parts[0]) || { row: 0, column: 0 };
+                const end = parseCellAddress(parts[1] || parts[0]) || start;
+                const criteria = {};
+                if (type === 'list') {
+                    criteria.allowed = String(listInput.value || '').split(',').map((s) => s.trim()).filter(Boolean);
+                } else if (type === 'length') {
+                    // Server enforces ``{min, max}`` character-count bounds.
+                    if (minInput.value !== '') criteria.min = Number(minInput.value);
+                    if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
+                } else if (type === 'date') {
+                    // Server enforces ``{after, before}`` epoch-ms bounds.
+                    if (minInput.value !== '') criteria.after = Number(minInput.value);
+                    if (maxInput.value !== '' && operator.value === 'between') criteria.before = Number(maxInput.value);
+                } else {
+                    // Server enforces ``{min, max}`` numeric bounds; the operator
+                    // select only controls whether a max bound is sent.
+                    if (minInput.value !== '') criteria.min = Number(minInput.value);
+                    if (maxInput.value !== '' && operator.value === 'between') criteria.max = Number(maxInput.value);
+                }
+                const payload = {
+                    rule_type: type,
+                    row_start: Math.min(start.row, end.row),
+                    row_end: Math.max(start.row, end.row) + 1,
+                    column_start: Math.min(start.column, end.column),
+                    column_end: Math.max(start.column, end.column) + 1,
+                    criteria,
+                    allow_blank: true,
+                    message: messageInput.value.trim() || null,
+                };
+                const result = await setSumValidation(state.workbookId, state.activeSheetId, payload);
+                if (result?.error) {
+                    window.showToast(`Could not add validation: ${result.error.message || 'request failed'}`, 'error');
+                    return;
+                }
+                await refresh();
+                await api.loadViewport();
+                api.setStatus('Validation rule added', 'success');
+            });
+        }
+
+    Object.assign(api, { openFormatRulesPanel, toggleFreeze, sortSelection, autoFitColumns, openValidationPanel });
+}

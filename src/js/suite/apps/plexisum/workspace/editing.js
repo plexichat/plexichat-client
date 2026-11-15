@@ -1,0 +1,507 @@
+/**
+ * Cell editing, the write-ahead log, formatting, undo/redo and the context
+ * menu for the Sum workspace. Every mutation goes through the WAL so a dropped
+ * connection cannot strand a half-applied batch.
+ */
+
+import { cellAddress, classifyValue, displayValue, newOperationId } from './helpers.js';
+import { applySumOperation, getSumWorkbook } from '../../../../api/sum.js';
+import { ClientWAL } from '../../../shared/client-wal.js';
+import { extractRefs } from '../client-formulas.js';
+import { cellInReadOnlyRanges } from '../protection.js';
+
+export function installEditing(ctx) {
+        const { state, root, undoBtn, redoBtn, boldBtn, italicBtn, underlineBtn, fontSize, textColor, fillColor, api, live, alignLeft, alignCenter, alignRight } = ctx;
+
+    function cellKey(row, column) {
+        return row * 16384 + column;
+    }
+
+    function parseCellKey(key) {
+    return { row: Math.floor(key / 16384), column: key % 16384 };
+}
+
+function openContextMenu(event, items) {
+    const existing = document.querySelector('.plexisum-context-menu');
+    if (existing) existing.remove();
+    const menu = document.createElement('div');
+    menu.className = 'plexisum-context-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Grid actions');
+    for (const item of items) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('role', 'menuitem');
+        button.textContent = item.label;
+        if (item.disabled) button.disabled = true;
+        button.addEventListener('click', () => {
+            menu.remove();
+            item.action();
+        });
+        menu.appendChild(button);
+    }
+    document.body.appendChild(menu);
+    menu.style.left = `${Math.max(4, Math.min(event.clientX, window.innerWidth - 180))}px`;
+    menu.style.top = `${Math.max(4, Math.min(event.clientY, window.innerHeight - items.length * 34 - 12))}px`;
+    const dismiss = (clickEvent) => {
+        if (menu.contains(clickEvent.target)) return;
+        menu.remove();
+        document.removeEventListener('mousedown', dismiss, true);
+        window.removeEventListener('blur', dismiss);
+    };
+    setTimeout(() => document.addEventListener('mousedown', dismiss, true), 0);
+    window.addEventListener('blur', dismiss);
+}
+
+function selectCell(row, column) {
+    state.selectedRow = row;
+    state.selectedColumn = column;
+    const addressEl = root.querySelector('.plexisum-address');
+    if (addressEl) addressEl.textContent = cellAddress(row, column);
+    const cellData = state.cells.get(api.cellKey(row, column));
+    const inputEl = root.querySelector('.plexisum-formula-input');
+    if (inputEl) inputEl.value = displayValue(cellData);
+    api.syncFormatButtons();
+}
+
+function cancelEdit() {
+    const cellData = state.cells.get(api.cellKey(state.selectedRow, state.selectedColumn));
+    const inputEl = root.querySelector('.plexisum-formula-input');
+    if (inputEl) inputEl.value = displayValue(cellData);
+    api.selectCell(state.selectedRow, state.selectedColumn);
+}
+
+function commitFormulaInput() {
+    const inputEl = root.querySelector('.plexisum-formula-input');
+    const raw = inputEl ? inputEl.value : '';
+    if (raw === displayValue(state.cells.get(api.cellKey(state.selectedRow, state.selectedColumn)))) {
+        api.selectCell(state.selectedRow, state.selectedColumn);
+        return;
+    }
+    void api.commitCell(state.selectedRow, state.selectedColumn, raw);
+}
+
+async function commitCell(row, column, raw) {
+    if (!state.canEdit) {
+        window.showToast('This workbook is view-only', 'warning');
+        return;
+    }
+    const parsed = classifyValue(raw);
+    const previous = state.cells.get(api.cellKey(row, column)) || {};
+    const nextCell = {
+        value_type: parsed.value_type,
+        value: parsed.value,
+        formula: parsed.value_type === 'formula' ? parsed.value : null,
+        style: previous.style || null,
+        revision: state.revision,
+    };
+    // Optimistic local echo: paint the edit immediately, then queue the
+    // idempotent operation for the debounced flush below. The flush uses
+    // the SAME operation_id, so a retry or redelivery stays idempotent.
+    state.cells.set(api.cellKey(row, column), nextCell);
+    // Client-side formula evaluation: compute the formula locally (and any
+    // dependents) so the grid shows the result instantly without waiting
+    // for the server round-trip. The server still persists the formula.
+    if (parsed.value_type === 'formula') {
+        state.formulaRuntime.recalc.registerFormula(row, column, parsed.value, extractRefs);
+        const results = state.formulaRuntime.recomputeAffected([{ row, column }]);
+        for (const [key, value] of results) {
+            const cell = state.cells.get(key);
+            if (cell) cell.computed = value;
+        }
+    } else {
+        // A value edit can invalidate formulas that referenced the old
+        // value; recompute just the dependents. Only a full re-index
+        // when the cell previously held a formula (its old dependency
+        // edges must be dropped); plain value edits leave the
+        // dependency graph untouched, so re-indexing the whole sheet
+        // on every keystroke would be O(n) work for a no-op.
+        if (previous.formula) {
+            state.formulaRuntime.indexFormulas();
+        }
+        const results = state.formulaRuntime.recomputeAffected([{ row, column }]);
+        for (const [key, value] of results) {
+            const cell = state.cells.get(key);
+            if (cell) cell.computed = value;
+        }
+    }
+    if (state.univerHandle) {
+        state.univerHandle.setViewport({ cells: [{ row, column, ...nextCell }] });
+    }
+    api.selectCell(row, column);
+    const payload = {
+        operation_id: newOperationId(),
+        operation_type: 'set_cell',
+        base_revision: state.revision,
+        cells: [{
+            row,
+            column,
+            value_type: parsed.value_type,
+            value: parsed.value,
+            formula: parsed.value_type === 'formula' ? parsed.value : null,
+            style: previous.style || null,
+        }],
+    };
+    api.pushUndo(
+        'set_cell',
+        [api.cellEntry(row, column, nextCell)],
+        [api.cellEntry(row, column, previous)],
+    );
+    api.enqueueCellOp(payload);
+    // Formulas are now computed client-side, so there is no need to block
+    // on a server round-trip to display the result. The flush still
+    // persists the formula text in the background.
+    if (parsed.value_type === 'formula') {
+        void api.flushPendingOps();
+    }
+}
+
+function currentCellStyle() {
+    const cellData = state.cells.get(
+        api.cellKey(state.selectedRow, state.selectedColumn),
+    );
+    return cellData?.style || {};
+}
+
+async function applyFormat(stylePatch) {
+    if (state.busy || !state.canEdit) return;
+    const row = state.selectedRow;
+    const column = state.selectedColumn;
+    const previous = state.cells.get(api.cellKey(row, column)) || {};
+    const merged = { ...api.currentCellStyle(), ...stylePatch };
+    const nextCell = { ...previous, style: merged, revision: state.revision };
+    // Optimistic echo for the format toggle, then debounced flush. In
+    // Univer mode the style is painted into the engine as the cell's `s`
+    // key so bold/italic/color/fill/alignment apply to the canvas.
+    state.cells.set(api.cellKey(row, column), nextCell);
+    // Keep the formula runtime's numeric-keyed shadow index in sync:
+    // the cell object was replaced (spread) even though only the style
+    // changed, so the fast resolver must see the new object.
+    state.formulaRuntime.syncCells([{ row, column }]);
+    if (state.univerHandle) {
+        state.univerHandle.setViewport({ cells: [{ row, column, ...nextCell }] });
+    }
+    api.selectCell(row, column);
+    api.syncFormatButtons(merged);
+    const payload = {
+        operation_id: newOperationId(),
+        operation_type: 'set_format',
+        base_revision: state.revision,
+        cells: [{ row, column, style: merged }],
+    };
+    api.pushUndo(
+        'set_format',
+        [api.cellEntry(row, column, nextCell)],
+        [api.cellEntry(row, column, previous)],
+    );
+    api.enqueueCellOp(payload);
+}
+
+async function applyFormatRange(stylePatch) {
+    if (state.busy || !state.canEdit) return;
+    const { startRow, startColumn, endRow, endColumn } = state.selectedRange;
+    const r0 = Math.min(startRow, endRow);
+    const r1 = Math.max(startRow, endRow);
+    const c0 = Math.min(startColumn, endColumn);
+    const c1 = Math.max(startColumn, endColumn);
+    const cellCount = (r1 - r0 + 1) * (c1 - c0 + 1);
+    // Bound a single style application so an accidental full-column
+    // selection can't generate a million-cell op.
+    if (cellCount > 10000) {
+        window.showToast('Select a smaller range (max 10,000 cells) to apply a style preset.', 'warning');
+        return;
+    }
+    const changes = [];
+    const forward = [];
+    const inverse = [];
+    for (let r = r0; r <= r1; r += 1) {
+        for (let c = c0; c <= c1; c += 1) {
+            if (api.isProtectedCell(r, c)) continue;
+            const previous = state.cells.get(api.cellKey(r, c)) || {};
+            const merged = { ...(previous.style || {}), ...stylePatch };
+            const nextCell = { ...previous, style: merged, revision: state.revision };
+            state.cells.set(api.cellKey(r, c), nextCell);
+            changes.push({ row: r, column: c });
+            forward.push(api.cellEntry(r, c, nextCell));
+            inverse.push(api.cellEntry(r, c, previous));
+        }
+    }
+    if (!changes.length) return;
+    state.formulaRuntime.syncCells(changes);
+    if (state.univerHandle) {
+        state.univerHandle.setViewport({
+            cells: changes.map(({ row, column }) => ({
+                row,
+                column,
+                ...state.cells.get(api.cellKey(row, column)),
+            })),
+        });
+    }
+    api.selectCell(state.selectedRow, state.selectedColumn);
+    const payload = {
+        operation_id: newOperationId(),
+        operation_type: 'set_format',
+        base_revision: state.revision,
+        cells: changes.map(({ row, column }) => ({
+            row,
+            column,
+            style: state.cells.get(api.cellKey(row, column)).style,
+        })),
+    };
+    api.pushUndo('set_format', forward, inverse);
+    api.enqueueCellOp(payload);
+}
+
+function syncFormatButtons(style) {
+    const current = style || api.currentCellStyle();
+    boldBtn.classList.toggle('is-active', Boolean(current.bold));
+    italicBtn.classList.toggle('is-active', Boolean(current.italic));
+    underlineBtn.classList.toggle('is-active', Boolean(current.underline));
+    if (current.fontSize) fontSize.value = String(current.fontSize);
+    if (current.color) textColor.value = current.color;
+    if (current.fill?.color) fillColor.value = current.fill.color;
+    [alignLeft, alignCenter, alignRight].forEach((button) => {
+        button.classList.toggle('is-active', button.dataset.align === (current.align || 'left'));
+    });
+}
+
+function isProtectedCell(row, column) {
+    return cellInReadOnlyRanges(row, column, state.readOnlyRanges);
+}
+
+function cellEntry(row, column, cell) {
+    return {
+        row,
+        column,
+        value_type: cell?.value_type || 'blank',
+        value: cell?.value ?? null,
+        formula: cell?.formula || null,
+        style: cell?.style || null,
+        // Keep the server-computed formula value so undo/redo paints in
+        // Univer mode can render the computed result instead of the raw
+        // formula text (the engine has no formula worker).
+        computed: cell?.computed ?? null,
+    };
+}
+
+async function openWal() {
+    if (live.wal) return live.wal;
+    live.wal = new ClientWAL(state.workbookId);
+    await live.wal.open();
+    return live.wal;
+}
+
+async function appendWal(payload) {
+    try {
+        const store = await api.openWal();
+        await store.appendOp({ ...payload, sheet_id: state.activeSheetId });
+    } catch (error) {
+        // Best-effort: a WAL write failure must never block an edit.
+        console.warn('[PlexiSum] WAL append failed:', error);
+    }
+}
+
+async function removeWal(operationId) {
+    if (!live.wal) return;
+    try {
+        await live.wal.removeOp(operationId);
+    } catch (error) {
+        console.warn('[PlexiSum] WAL remove failed:', error);
+    }
+}
+
+function enqueueCellOp(payload) {
+    if (state.disposed) return;
+    state.pendingOps.push(payload);
+    void api.appendWal(payload);
+    api.scheduleFlush();
+}
+
+function scheduleFlush() {
+    if (state.pendingTimer) window.clearTimeout(state.pendingTimer);
+    state.pendingTimer = window.setTimeout(() => void api.flushPendingOps(), 450);
+}
+
+async function flushPendingOps() {
+    if (state.pendingTimer) {
+        window.clearTimeout(state.pendingTimer);
+        state.pendingTimer = null;
+    }
+    // A flush is already draining the queue (the loop re-checks
+    // pendingOps.length, so ops enqueued since it started are included).
+    // Await its REAL outcome instead of optimistically reporting success,
+    // so an undo whose op fails in that run can still restore its stacks.
+    if (state.pendingFlushing && state.flushPromise) {
+        try {
+            return await state.flushPromise;
+        } catch {
+            return false;
+        }
+    }
+    // Resolves true when every queued op was persisted (or there was
+    // nothing to flush); callers like undo/redo restore their stacks and
+    // repaint from the server when it resolves false.
+    if (state.pendingFlushing || !state.pendingOps.length) return true;
+    state.pendingFlushing = true;
+    const count = state.pendingOps.length;
+    api.setBusy(true, `Saving ${count} cell${count === 1 ? '' : 's'}...`);
+    const run = async () => {
+        try {
+            while (state.pendingOps.length && !state.disposed) {
+                const payload = state.pendingOps[0];
+                let result = await applySumOperation(
+                    state.workbookId,
+                    state.activeSheetId,
+                    payload,
+                );
+                if (result?.error && result.error.code === 409) {
+                    // Another writer advanced the revision while we typed;
+                    // refetch and re-apply this op once. The operation_id
+                    // is stable, so idempotency is preserved server-side.
+                    const fresh = await getSumWorkbook(state.workbookId);
+                    if (!fresh?.error) {
+                        state.revision = Number(fresh.current_revision) || state.revision;
+                        payload.base_revision = state.revision;
+                        result = await applySumOperation(
+                            state.workbookId,
+                            state.activeSheetId,
+                            payload,
+                        );
+                    }
+                }
+                if (result?.error) {
+                    state.pendingOps.length = 0;
+                    api.setStatus(result.error.message || 'Could not save cell', 'error');
+                    window.showToast(`Could not save cell: ${result.error.message || 'request failed'}`, 'error');
+                    // A write conflict (409) means another editor advanced
+                    // the revision while we typed: the optimistic paint was
+                    // reverted, so surface it and offer the server copy.
+                    if (Number(result.error.code) === 409) {
+                        api.surfaceConflict(
+                            'Another editor changed this workbook, so your unsaved edits could not be saved and were reverted. Reload the server copy to continue.',
+                        );
+                    }
+                    // The optimistic paint may now disagree with the server.
+                    void api.loadViewport();
+                    return false;
+                }
+                state.pendingOps.shift();
+                void api.removeWal(payload.operation_id);
+                state.revision = Number(result.revision) || state.revision + 1;
+                api.broadcastSumOp(
+                    payload.operation_id,
+                    payload.operation_type,
+                    payload.base_revision,
+                    payload.cells,
+                );
+            }
+            api.updateRevisionLabel();
+            api.setStatus(
+                `Saved ${count} cell${count === 1 ? '' : 's'} at revision ${state.revision}`,
+                'success',
+            );
+            return true;
+        } finally {
+            api.setBusy(false);
+            state.pendingFlushing = false;
+        }
+    };
+    state.flushPromise = run();
+    try {
+        return await state.flushPromise;
+    } finally {
+        state.flushPromise = null;
+    }
+}
+
+function pushUndo(operationType, forwardCells, inverseCells) {
+    if (!state.canEdit) return;
+    state.undoStack.push({ operation_type: operationType, forward: forwardCells, inverse: inverseCells });
+    if (state.undoStack.length > 100) state.undoStack.shift();
+    state.redoStack.length = 0;
+    api.updateUndoRedoButtons();
+}
+
+function updateUndoRedoButtons() {
+    undoBtn.disabled = !state.undoStack.length;
+    redoBtn.disabled = !state.redoStack.length;
+}
+
+function applyCellsLocally(cells) {
+    for (const cell of cells) {
+        state.cells.set(api.cellKey(cell.row, cell.column), {
+            value_type: cell.value_type || 'blank',
+            value: cell.value,
+            formula: cell.formula || null,
+            computed: cell.computed ?? null,
+            style: cell.style || null,
+            revision: state.revision,
+        });
+    }
+    // Keep the formula runtime's numeric-keyed shadow index in sync so
+    // range aggregates see the undo/redo state (objects were replaced).
+    state.formulaRuntime.syncCells(cells);
+    // The canvas owns the grid surface, so paint the undo/redo delta into
+    // the engine directly (the DOM re-render is a no-op). The server still
+    // persists it via the pending flush.
+    if (state.univerHandle) {
+        state.univerHandle.setViewport({ cells });
+        return;
+    }
+    api.selectCell(state.selectedRow, state.selectedColumn);
+}
+
+async function undoLastEdit() {
+    const entry = state.undoStack.pop();
+    if (!entry) return;
+    api.updateUndoRedoButtons();
+    state.redoStack.push(entry);
+    api.applyCellsLocally(entry.inverse);
+    api.enqueueCellOp({
+        operation_id: newOperationId(),
+        operation_type: entry.operation_type,
+        base_revision: state.revision,
+        cells: entry.inverse,
+    });
+    // The server is the history authority. If the inverse op was rejected
+    // (a 409 that survived the single retry, or a network failure), undo
+    // the local stack movement and repaint from the authoritative
+    // viewport so the grid never claims an undo the server did not
+    // persist. The operation_id is stable, so a later retry stays
+    // idempotent. Restore by identity: a concurrent undo/redo may have
+    // moved the stacks while the flush ran, and a blind pop() could then
+    // remove the wrong entry.
+    if (!(await api.flushPendingOps())) {
+        if (state.redoStack[state.redoStack.length - 1] === entry) {
+            state.redoStack.pop();
+            state.undoStack.push(entry);
+        }
+        api.updateUndoRedoButtons();
+        void api.loadViewport();
+    }
+}
+
+async function redoLastEdit() {
+    const entry = state.redoStack.pop();
+    if (!entry) return;
+    api.updateUndoRedoButtons();
+    state.undoStack.push(entry);
+    api.applyCellsLocally(entry.forward);
+    api.enqueueCellOp({
+        operation_id: newOperationId(),
+        operation_type: entry.operation_type,
+        base_revision: state.revision,
+        cells: entry.forward,
+    });
+    if (!(await api.flushPendingOps())) {
+        if (state.undoStack[state.undoStack.length - 1] === entry) {
+            state.undoStack.pop();
+            state.redoStack.push(entry);
+        }
+        api.updateUndoRedoButtons();
+        void api.loadViewport();
+    }
+}
+
+    Object.assign(api, { cellKey, parseCellKey, openContextMenu, selectCell, cancelEdit, commitFormulaInput, commitCell, currentCellStyle, applyFormat, applyFormatRange, syncFormatButtons, isProtectedCell, cellEntry, openWal, appendWal, removeWal, enqueueCellOp, scheduleFlush, flushPendingOps, pushUndo, updateUndoRedoButtons, applyCellsLocally, undoLastEdit, redoLastEdit });
+}
