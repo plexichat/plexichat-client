@@ -137,7 +137,7 @@ export async function showUserAuditLogsModal(serverId = null) {
 
         const filter = modal.querySelector('#audit-log-server-filter');
         AppState.servers.forEach(s => {
-            filter.innerHTML += `<option value="${s.id}">${escapeHtml(s.name)}</option>`;
+            filter.innerHTML += `<option value="${escapeHtml(String(s.id))}">${escapeHtml(s.name)}</option>`;
         });
 
         filter.addEventListener('change', async () => {
