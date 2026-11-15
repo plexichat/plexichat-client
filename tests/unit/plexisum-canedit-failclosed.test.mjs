@@ -6,6 +6,10 @@ const workspace = fs.readFileSync(
   new URL('../../src/js/suite/apps/plexisum/workspace.js', import.meta.url),
   'utf8',
 );
+const grid = fs.readFileSync(
+  new URL('../../src/js/suite/apps/plexisum/workspace/grid.js', import.meta.url),
+  'utf8',
+);
 
 // PlexiSum is the only PlexiSuite surface that derived its initial edit state
 // with `my_permissions?.can_edit !== false`, so a missing (or failed)
@@ -39,7 +43,7 @@ test('the workspace initializer uses the fail-closed comparison', () => {
 
 test('the viewport refresh still adopts an explicit boolean', () => {
   assert.match(
-    workspace,
-    /if \(typeof result\.can_edit === 'boolean'\) state\.canEdit = result\.can_edit;/,
+    grid,
+    /if \(typeof result\.can_edit === 'boolean'\) state\.canEdit = result\.can_edit;/
   );
 });
