@@ -65,7 +65,7 @@ Bookmarks, scheduled messages, and message forwarding are implemented in `src/js
    npm install
    ```
 
-The app version is `1.0.0a141`. See `plexichat-client/package.json:3`.
+The app version is `1.0.0a142`. See `plexichat-client/package.json:3`.
 
 ## Develop
 
@@ -239,12 +239,12 @@ plexichat-client/
 ## Releases
 
 A release is a tag, not a merge. Tag a commit on `dev` with the shared version
-scheme (`1.0.0a141`, `1.0.0b1`, …) and push the tag:
+scheme (`1.0.0a142`, `1.0.0b1`, …) and push the tag:
 
 ```bash
 git checkout dev && git pull
-git tag -a 1.0.0a141 -m "1.0.0a141"
-git push origin 1.0.0a141
+git tag -a 1.0.0a142 -m "1.0.0a142"
+git push origin 1.0.0a142
 ```
 
 That tag pipeline merges `dev` into `master` (`create_merge_request` requires the
