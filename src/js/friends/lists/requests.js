@@ -10,10 +10,10 @@ export function createFriendRequestItem(rel) {
 
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
     const messageHtml = rel.message ? `<span class="friend-request-message">"${window.escapeHtml(rel.message)}"</span>` : '';
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    const initials = safeInitials(displayName);
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+        <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}">
             <span class="avatar-initials">${initials}</span>
         </div>
         <div class="friend-info">
@@ -60,10 +60,10 @@ export function createOutgoingRequestItem(rel) {
     item.dataset.userId = rel.user_id;
 
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    const initials = safeInitials(displayName);
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+        <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}">
             <span class="avatar-initials">${initials}</span>
         </div>
         <div class="friend-info">
@@ -95,3 +95,4 @@ export function createOutgoingRequestItem(rel) {
 // Import dependencies (external modules are exposed as window globals)
 import { acceptFriendRequest, declineFriendRequest, cancelFriendRequest } from '../actions/requests.js';
 import { loadUserInfo } from '../profile/index.js';
+import { safeAvatarColor, safeInitials } from './render-safety.js';

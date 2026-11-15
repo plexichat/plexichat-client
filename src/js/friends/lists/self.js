@@ -10,10 +10,10 @@ export function createSelfItem() {
     const displayName = AppState.currentUser?.username || 'You';
     const presenceStatus = 'online'; // Self is always online when viewing
     const presenceIndicator = `<span class="presence-dot ${presenceStatus}"></span>`;
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    const initials = safeInitials(displayName);
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(AppState.currentUser?.id || 0)}">
+        <div class="friend-avatar" style="background: ${safeAvatarColor(AppState.currentUser?.id || 0)}">
             <span class="avatar-initials">${initials}</span>
             ${presenceIndicator}
         </div>
@@ -43,3 +43,4 @@ export function createSelfItem() {
 
 // Import dependencies (external modules are exposed as window globals)
 import { openPersonalNotes } from '../notes/index.js';
+import { safeAvatarColor, safeInitials } from './render-safety.js';

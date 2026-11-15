@@ -43,7 +43,6 @@ import {
     createStashCardPreview,
     createStashFileTypePreview,
     createThumbnailResolver,
-    getStashViewMode,
     hydrateStashStorage,
     setStashViewMode,
     stashItemMetaLine,
@@ -63,272 +62,27 @@ import {
     suiteHash,
     suiteHomeHash,
 } from './shared/navigation.js';
-import { createDebounceGate, filterByText } from './shared/search.js';
+import {
+    ARTIFACT_DOMAIN_APPS,
+    DOMAIN_SEARCH_APPS,
+    ARTIFACT_TEMPLATES,
+    APP_HERO_COPY,
+    RECENT_TITLES,
+    appLabelFor,
+    artifactIconForApp,
+    artifactTypeForApp,
+    statusTone,
+} from './launcher/catalog.js';
+import { initialSuiteHash, state, searchGate } from './launcher/state.js';
+import { artifactScopeLabel, filterDomainItems, filterArtifactDomainItems } from './launcher/filters.js';
+import { filterByText } from './shared/search.js';
 
 // Capture the first validated Suite hash before the chat bootstrap can update
 // history while its authenticated state is loading. The value is only used as
 // an initial-route fallback; subsequent browser navigation always uses the URL.
-const initialSuiteHash = typeof window !== 'undefined'
-    ? (window.PLEXISUITE_INITIAL_HASH || window.location.hash)
-    : '';
-
-
 // Apps whose homes are backed by the artifact listing endpoint. Each of these
 // has its own document list, templates, search, and legacy modal editor
 // adapter (window.openPlexiscribe / openPlexiscript / openWhiteboard).
-const ARTIFACT_DOMAIN_APPS = ['plexiscribe', 'plexiscript', 'plexiboard'];
-const DOMAIN_SEARCH_APPS = ['plexistash', 'plexisum', ...ARTIFACT_DOMAIN_APPS];
-
-function artifactTypeForApp(appId) {
-    if (appId === 'plexiboard') return 'whiteboard';
-    if (appId === 'plexiscript') return 'plexiscript';
-    return 'plexiscribe';
-}
-
-function artifactIconForApp(appId) {
-    if (appId === 'plexiscript') return 'code';
-    if (appId === 'plexiboard') return 'chalkboard';
-    return 'notebook';
-}
-
-function appLabelFor(appId) {
-    return getSuiteAppManifest(appId)?.label || appId;
-}
-
-const RECENT_TITLES = {
-    plexiscribe: 'Documents',
-    plexiscript: 'Files',
-    plexiboard: 'Boards',
-    plexistash: 'Items',
-    plexisum: 'Workbooks',
-};
-
-const APP_HERO_COPY = {
-    plexiscribe: {
-        kicker: 'Writing workspace',
-        detail: 'Write long-form documents, notes, and plans. Create a new document or start from a template.',
-    },
-    plexiscript: {
-        kicker: 'Code workspace',
-        detail: 'Edit scripts and snippets with syntax-aware editing. Open a file or start from a template.',
-    },
-    plexiboard: {
-        kicker: 'Visual workspace',
-        detail: 'Sketch, plan, and collaborate on an infinite canvas. Create a board or start from a template.',
-    },
-};
-
-const STATUS_TONES = {
-    completed: 'success',
-    live: 'success',
-    published: 'success',
-    draft: 'warning',
-    archived: 'muted',
-    deleted: 'danger',
-};
-
-function statusTone(status) {
-    return STATUS_TONES[String(status || '').toLowerCase()] || 'muted';
-}
-
-// Build a canonical plexiscribe template payload matching the editor's own
-// create flow (``payload.document`` = serialized JSON whose parsed value has
-// ``document.content_html``). This is what makes template documents open in
-// the editor with their starter HTML instead of a blank page.
-function scribeTemplatePayload(contentHtml) {
-    return {
-        document: JSON.stringify({
-            version: 1,
-            created_at: Date.now(),
-            metadata: { author_id: '', author_name: '', word_count: 0 },
-            document: { content_html: contentHtml },
-            media: [],
-        }),
-    };
-}
-
-// Build a canonical plexiscript template payload matching ``serializeToPayload``
-// in plexiscript.js (``payload.source`` = serialized editor metadata).
-function scriptTemplatePayload({ language, filename, content, theme = 'plexidark', tabSize = 4, fontSize = 13, wordWrap = false }) {
-    return {
-        source: JSON.stringify({
-            version: 1,
-            language,
-            filename,
-            content,
-            theme,
-            tab_size: tabSize,
-            font_size: fontSize,
-            word_wrap: wordWrap,
-        }),
-        language,
-        content,
-    };
-}
-
-// Starter content per app, keyed by app id. Payloads match the editor formats
-// produced by the legacy create flows (plexiscribe.js / plexiscript.js /
-// whiteboard.js) so a template artifact opens directly in the editor.
-const ARTIFACT_TEMPLATES = {
-    plexiscribe: [
-        {
-            id: 'scribe-meeting-notes',
-            title: 'Meeting notes',
-            icon: 'notepad',
-            summary: 'Agenda, decisions, and action items',
-            artifactType: 'plexiscribe',
-            buildPayload: () => scribeTemplatePayload('<h1>Meeting notes</h1><h2>Agenda</h2><ul><li>Item one</li><li>Item two</li></ul><h2>Decisions</h2><ul><li>Decision one</li></ul><h2>Action items</h2><ul><li>[ ] Owner — task</li></ul>'),
-        },
-        {
-            id: 'scribe-project-brief',
-            title: 'Project brief',
-            icon: 'target',
-            summary: 'Context, goals, scope, and milestones',
-            artifactType: 'plexiscribe',
-            buildPayload: () => scribeTemplatePayload('<h1>Project brief</h1><h2>Context</h2><p>Why this project exists.</p><h2>Goals</h2><ul><li>Goal one</li></ul><h2>Scope</h2><p>What is in and out of scope.</p><h2>Milestones</h2><ul><li>Milestone one</li></ul>'),
-        },
-        {
-            id: 'scribe-daily-log',
-            title: 'Daily log',
-            icon: 'calendar-blank',
-            summary: 'Highlights, blockers, and next steps',
-            artifactType: 'plexiscribe',
-            buildPayload: () => scribeTemplatePayload('<h1>Daily log</h1><h2>Highlights</h2><ul><li>What went well</li></ul><h2>Blockers</h2><ul><li>What is stuck</li></ul><h2>Next steps</h2><ul><li>What is next</li></ul>'),
-        },
-    ],
-    plexiscript: [
-        {
-            id: 'script-hello-js',
-            title: 'JavaScript starter',
-            icon: 'code',
-            summary: 'A friendly console script',
-            artifactType: 'plexiscript',
-            buildPayload: () => scriptTemplatePayload({
-                language: 'javascript',
-                filename: 'main.js',
-                content: '// Welcome to Script\n// Edit this file and run it with the Run button.\n\nconst greeting = "Hello, PlexiSuite!";\nconsole.log(greeting);\n',
-            }),
-        },
-        {
-            id: 'script-python',
-            title: 'Python starter',
-            icon: 'terminal-window',
-            summary: 'A minimal Python script',
-            artifactType: 'plexiscript',
-            buildPayload: () => scriptTemplatePayload({
-                language: 'python',
-                filename: 'main.py',
-                content: '#!/usr/bin/env python3\n# Welcome to Script\n\nname = "PlexiSuite"\nprint(f"Hello, {name}!")\n',
-            }),
-        },
-        {
-            id: 'script-sql',
-            title: 'SQL query',
-            icon: 'database',
-            summary: 'A read-only query starter',
-            artifactType: 'plexiscript',
-            buildPayload: () => scriptTemplatePayload({
-                language: 'sql',
-                filename: 'query.sql',
-                content: '-- Welcome to Script\n-- Write a read-only query, then share it with your team.\n\nSELECT *\nFROM users\nORDER BY created_at DESC\nLIMIT 25;\n',
-            }),
-        },
-    ],
-    plexiboard: [
-        {
-            id: 'board-brainstorm',
-            title: 'Brainstorm canvas',
-            icon: 'chalkboard',
-            summary: 'A free canvas for ideas',
-            artifactType: 'whiteboard',
-            buildPayload: () => ({
-                board: JSON.stringify({
-                    version: 2,
-                    updated_at: Date.now(),
-                    metadata: { author_id: '', author_name: '', participant_count: 1, tools_used: ['pen'] },
-                    canvas: { width: 800, height: 600, background: '#1a1a2e', grid: { enabled: true, size: 20 } },
-                    strokes: [],
-                    text_elements: [],
-                    shapes: [],
-                    layers: [{ id: 'layer-1', name: 'Layer 1', visible: true, locked: false, z: 0 }],
-                    snapshot_png: null,
-                }),
-            }),
-        },
-        {
-            id: 'board-retro',
-            title: 'Retro board',
-            icon: 'arrow-counter-clockwise',
-            summary: 'What went well, what to improve',
-            artifactType: 'whiteboard',
-            buildPayload: () => ({
-                board: JSON.stringify({
-                    version: 2,
-                    updated_at: Date.now(),
-                    metadata: { author_id: '', author_name: '', participant_count: 1, tools_used: ['pen'] },
-                    canvas: { width: 800, height: 600, background: '#1a1a2e', grid: { enabled: true, size: 20 } },
-                    strokes: [],
-                    text_elements: [],
-                    shapes: [],
-                    layers: [{ id: 'layer-1', name: 'Layer 1', visible: true, locked: false, z: 0 }],
-                    snapshot_png: null,
-                }),
-            }),
-        },
-        {
-            id: 'board-roadmap',
-            title: 'Roadmap planning',
-            icon: 'map-trifold',
-            summary: 'Milestones and delivery lanes',
-            artifactType: 'whiteboard',
-            buildPayload: () => ({
-                board: JSON.stringify({
-                    version: 2,
-                    updated_at: Date.now(),
-                    metadata: { author_id: '', author_name: '', participant_count: 1, tools_used: ['pen'] },
-                    canvas: { width: 800, height: 600, background: '#1a1a2e', grid: { enabled: true, size: 20 } },
-                    strokes: [],
-                    text_elements: [],
-                    shapes: [],
-                    layers: [{ id: 'layer-1', name: 'Layer 1', visible: true, locked: false, z: 0 }],
-                    snapshot_png: null,
-                }),
-            }),
-        },
-    ],
-};
-
-
-const state = {
-    apps: [],
-    recent: [],
-    feeds: { pinned: [], shared: [], activity: [] },
-    activeAppId: null,
-    initialized: false,
-    stash: { items: [], total: 0, hasMore: false },
-    stashViewMode: getStashViewMode(),
-    stashSort: 'modified',
-    stashSelection: new Set(),
-    stashFilter: { scope: '', pinned: false, collectionId: null, serverId: '' },
-    stashCollections: [],
-    sum: { items: [], total: 0, hasMore: false },
-    artifactItems: { plexiscribe: [], plexiscript: [], plexiboard: [] },
-    artifactPages: {
-        plexiscribe: { offset: 0, total: 0, hasMore: false },
-        plexiscript: { offset: 0, total: 0, hasMore: false },
-        plexiboard: { offset: 0, total: 0, hasMore: false },
-    },
-    domainLoadSeq: 0,
-    suiteDataPromise: null,
-    routeGeneration: 0,
-    searchRequestSeq: 0,
-    switcherPreviousFocus: null,
-};
-
-// Keystroke debouncing for the shared suite search box (one implementation
-// from src/js/suite/shared/search.js, previously re-implemented per branch).
-const searchGate = createDebounceGate();
-
 function elements() {
     return {
         shell: document.getElementById('plexisuite-shell'),
@@ -826,33 +580,6 @@ function renderUniversalFeeds() {
 function renderFeedFailure(grid, status, message, retry) {
     renderError(grid, message, retry);
     setStatus(status, 'Unavailable', 'alert');
-}
-
-function filterDomainItems(appId, items, query) {
-    return filterByText(items, query, [
-        'title',
-        'description',
-        'item_type',
-        'scope',
-        'tags',
-        'current_revision',
-    ]);
-}
-
-function artifactScopeLabel(item) {
-    const scope = item.scope || {};
-    if (scope.serverId || scope.channelId || scope.conversationId) return 'shared';
-    return 'personal';
-}
-
-function filterArtifactDomainItems(appId, items, query) {
-    return filterByText(items, query, (item) => [
-        item.title,
-        item.summary,
-        item.status,
-        item.artifactType,
-        artifactScopeLabel(item),
-    ].join(' '));
 }
 
 // Close any open per-card Stash action menu when the user clicks elsewhere.

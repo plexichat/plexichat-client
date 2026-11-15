@@ -10,9 +10,9 @@ export function createFriendItem(rel) {
 
     // Use the username from the relationship data (already enriched by server)
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
-    const presenceStatus = rel.presence?.status || 'offline';
+    const presenceStatus = safePresence(rel.presence?.status);
     const statusText = formatStatusText(presenceStatus, rel.presence?.custom_status);
-    const initials = typeof getAvatarInitials === 'function' ? getAvatarInitials(displayName) : displayName.charAt(0).toUpperCase();
+    const initials = safeInitials(displayName);
 
     // Check if this is the current user (self-friend indicator)
     const isSelf = String(rel.user_id) === String(AppState.currentUser?.id);
@@ -20,7 +20,7 @@ export function createFriendItem(rel) {
     const presenceIndicator = `<span class="presence-dot ${presenceStatus}"></span>`;
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}">
+        <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}">
             <span class="avatar-initials">${initials}</span>
             ${presenceIndicator}
         </div>
@@ -70,3 +70,4 @@ import { openPersonalNotes } from '../notes/index.js';
 import { openDM } from '../actions/dm.js';
 import { showFriendContextMenu } from '../context-menu.js';
 import { loadUserInfo } from '../profile/index.js';
+import { safeAvatarColor, safeInitials, safePresence } from './render-safety.js';

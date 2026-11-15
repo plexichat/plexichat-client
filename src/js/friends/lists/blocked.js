@@ -11,7 +11,7 @@ export function createBlockedItem(rel) {
     const displayName = rel.username || 'User ' + String(rel.user_id).slice(-4);
 
     item.innerHTML = `
-        <div class="friend-avatar" style="background: ${getAvatarColor(rel.user_id)}"></div>
+        <div class="friend-avatar" style="background: ${safeAvatarColor(rel.user_id)}"></div>
         <div class="friend-info">
             <span class="friend-name">${window.escapeHtml(displayName)}</span>
             <span class="friend-status">Blocked</span>
@@ -49,3 +49,4 @@ export function createBlockedItem(rel) {
 // Import dependencies (external modules are exposed as window globals)
 import { unblockUser } from '../actions/blocking.js';
 import { loadUserInfo } from '../profile/index.js';
+import { safeAvatarColor } from './render-safety.js';
